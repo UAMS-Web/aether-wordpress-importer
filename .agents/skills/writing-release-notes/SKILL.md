@@ -10,8 +10,9 @@ description: >-
   `- <PR title> [#N](…/pull/N)`: using the API PR title (never the branch-name merge-commit
   subject), no `by @author`, inline code preserved. Covers the label-and-path routing rules, the
   bundled generator `gen_release_notes.py` (`--repo` required; per-repository routing by option),
-  the 0.x milestone/semver convention (minor = feature/structural, patch = refinement; prerelease
-  until 1.0), the REST fallback when the GraphQL quota is spent, and the retroactive-tag footer.
+  the 0.x milestone/semver convention (minor = feature/structural, patch = refinement), the
+  pre-release flag as a per-repository decision (a full release unless a repository records
+  otherwise), the REST fallback when the GraphQL quota is spent, and the retroactive-tag footer.
   Activate whenever drafting, rewriting, or critiquing a GitHub Release title or body, generating
   release notes, or cutting a tag.
 ---
@@ -33,18 +34,23 @@ depends on changed shape, then bucket the changes.
 ## Versioning (recap: the numbers this skill annotates)
 
 Convention for a repository still before `1.0.0`: **`0.x.0` (minor) = feature / structural work;
-`0.x.y` (patch) = refinement-only**, and every release is published as a **pre-release**
-(`--prerelease`). Whether a repository is in that phase, and what moves it to `1.0.0`, is that
-repository's decision, recorded with its other decisions; a repository already past `1.0.0`
-follows ordinary semver. What a tag *is* differs by repository, and that decides what a breaking
+`0.x.y` (patch) = refinement-only**. Whether a repository is in that phase, and what moves it to
+`1.0.0`, is that repository's decision, recorded with its other decisions; a repository already
+past `1.0.0` follows ordinary semver.
+
+**The pre-release flag (`--prerelease`) is the repository's decision too, and the default is a
+full release.** A repository that has recorded nothing publishes every release without the flag,
+`0.x` included. A repository opts in only by recording it, and only where its code runs on no
+production site. The flag does not change what Composer resolves; it changes whether GitHub can
+mark a release as the latest. What a tag *is* differs by repository, and that decides what a breaking
 change means there.
 
 This repo is a Composer **package** with a **real external consumer**: `uams-statamic` pins it by
 a tagged caret range (`"uams-web/aether-wordpress-importer": "^0.x"`), not `dev-main`. So a tag here is
 not a commemorative milestone marker: it is the **delivery mechanism**, and merged work is
 unreachable by the app until one exists. `1.0.0` is the eventual Launch, not any pre-launch
-point, and every release is a pre-release until then. *When* to cut is the
-[`cutting-releases`](../rule-cutting-releases/SKILL.md) rule; the full rationale lives in
+point. Its releases are full releases, not pre-releases, as its decision record states. *When* to
+cut is the [`cutting-releases`](../rule-cutting-releases/SKILL.md) rule; the full rationale lives in
 [`docs/DECISIONS.md`](../../../docs/DECISIONS.md).
 
 ## Who may cut it
@@ -389,10 +395,10 @@ them here finds a failure before the pull request does.
 ## Creating / editing releases with `gh`
 
 Write the body to a file and pass `--notes-file` (never inline `--notes`: the bodies are dense
-with backticks, `#`, and `U+2014` that the shell mangles). Keep `--prerelease` while the repository is before `1.0.0`.
+with backticks, `#`, and `U+2014` that the shell mangles). Add `--prerelease` only where the repository has recorded that decision (see *Versioning*); otherwise publish a full release.
 
 ```
-gh release create vX.Y.Z --title 'vX.Y.Z — <Theme>' --notes-file notes.md --prerelease --verify-tag
+gh release create vX.Y.Z --title 'vX.Y.Z — <Theme>' --notes-file notes.md --verify-tag
 gh release edit   vX.Y.Z --title 'vX.Y.Z — <Theme>' --notes-file notes.md
 ```
 
@@ -414,10 +420,10 @@ minute:
 ```bash
 # Build the payload from the notes file rather than inline.
 jq -n --arg tag vX.Y.Z --arg name 'vX.Y.Z — <Theme>' --rawfile body notes.md \
-  '{tag_name:$tag, name:$name, body:$body, prerelease:true, draft:false}' > rel.json
+  '{tag_name:$tag, name:$name, body:$body, prerelease:false, draft:false}' > rel.json
 
 gh api --method POST repos/{owner}/{repo}/releases --input rel.json
-# {"tag_name":"vX.Y.Z","prerelease":true}
+# {"tag_name":"vX.Y.Z","prerelease":false}
 ```
 
 Pass the body **from a file** here too: `--input` takes JSON, so the body is a JSON string field,
