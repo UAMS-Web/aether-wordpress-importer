@@ -1,19 +1,21 @@
 <!--
-  Skeleton only — .claude/skills/writing-pull-requests/SKILL.md is the source of truth.
+  Skeleton only: .claude/skills/writing-pull-requests/SKILL.md is the source of truth.
   Delete the sections you don't need, and delete these comments before submitting.
 
-  Title — it renders verbatim into the GitHub Release notes, so write it for someone
+  Title: it renders verbatim into the GitHub Release notes, so write it for someone
   skimming "what shipped": imperative, verb-first, no trailing period, no Conventional-Commit
   prefix, and no internal-process references (no `Wave N`, `Group X`, `Iteration N`, batch or
   merge-order hints). Correct acronym casing; "and", never "&".
 
-  Before opening: pass the local gate — `composer test`, `vendor/bin/pint --test`, and
-  `vendor/bin/phpstan analyse` — plus the host-app-bound tests via the `host-app-tests` skill
-  when the change touches their surface. Open as a DRAFT until it has (`gh pr create --draft`,
-  then `gh pr ready <n>`); a docs-only PR opens ready.
+  Before opening: this repository is public, so its remote checks run on a pull request.
+  Open it as a draft, let those checks run, and mark it ready once every one is green. Run
+  locally only what the remote checks do not cover.
+  Never add an attribution footer or a session link to the body.
 
-  Closing multiple issues? Repeat the keyword — `Closes #1, Closes #2.` A comma-separated
+  Closing multiple issues? Repeat the keyword: `Closes #1, Closes #2.` A comma-separated
   list links only the FIRST issue.
+
+  Pull requests from an issue's branch go to `main`. See CONTRIBUTING.md for the flow and for which environment each test plan covers.
 -->
 
 Closes #
@@ -31,7 +33,7 @@ Closes #
 
 ## Files
 
-<!-- - **edit** [`path/to/file.php`](https://github.com/UAMS-Web/wordpress-importer-archive/blob/<branch>/path/to/file.php) — reason. -->
+<!-- - **edit** [`path/to/file`](https://github.com/OWNER/REPO/blob/BRANCH/path/to/file): reason. -->
 
 ## Verification
 
@@ -39,9 +41,8 @@ Closes #
 
 ## Companion PRs
 
-<!-- Sibling PRs in uams-statamic, uams-statamic-content, etc. State the merge order and the
-     one-line reason. An importer change the app consumes also needs a release tag before the
-     app can require it — see .claude/rules/cutting-releases.md. -->
+<!-- Sibling PRs in other repositories. When this depends on a companion, state the merge
+     order and which side breaks if the order is ignored. -->
 
 ## Out of scope
 
@@ -49,8 +50,18 @@ Closes #
 
 ## Test plan
 
-<!-- Mandatory, and always last. `- [x]` = verified locally; `- [ ]` = deferred to CI, review,
-     or a live import run. Name the command, fixture, or observation. Host-app-bound tests
-     (`tests/Feature/`) don't run in this package's CI — say so and record the host-app run. -->
+<!--
+  Mandatory, and always last. First line: the environment this plan was run on.
+    To `main`: Run on the local environment.
+  `- [x]` = verified here; `- [ ]` = deferred to CI or review. A check that needs another environment goes under `## Follow-up`. Name the
+  command, URL, or observation. Check a box only for a check you actually ran.
+-->
 
-- [ ] CI green (Pest, Pint, PHPStan).
+Run on
+
+<!-- uams-claude-skills:repository-begin -->
+<!-- A gate item belongs here only where no status check is required; see the writing-pull-requests skill. -->
+<!-- Host-app-bound tests (`tests/Feature/`) run in no required check. When the change reaches
+     behavior only they exercise, add an item naming each file run in the host app and its
+     result (the host-app-tests skill and the host-only-behavior-needs-a-host-run rule). -->
+<!-- uams-claude-skills:repository-end -->
