@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "ec01c4a2ca44bb733c33b84bde9d57ef",
+    "content-hash": "e25f092ce90162ec8ee45e70b4d5b552",
     "packages": [
         {
             "name": "ajthinking/archetype",
@@ -5075,16 +5075,16 @@
         },
         {
             "name": "statamic/cms",
-            "version": "v6.44.0",
+            "version": "v6.43.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/statamic/cms.git",
-                "reference": "dad88809575288c18cba8f18b2925c7130e45571"
+                "reference": "71387ae6a13659529b135d87b0c5b8eafe2ca7c0"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/statamic/cms/zipball/dad88809575288c18cba8f18b2925c7130e45571",
-                "reference": "dad88809575288c18cba8f18b2925c7130e45571",
+                "url": "https://api.github.com/repos/statamic/cms/zipball/71387ae6a13659529b135d87b0c5b8eafe2ca7c0",
+                "reference": "71387ae6a13659529b135d87b0c5b8eafe2ca7c0",
                 "shasum": ""
             },
             "require": {
@@ -5121,8 +5121,7 @@
                 "wilderborn/partyline": "^1.0"
             },
             "conflict": {
-                "algolia/algoliasearch-client-php": "<4.32",
-                "statamic/eloquent-driver": "<5.14.0"
+                "algolia/algoliasearch-client-php": "<4.32"
             },
             "require-dev": {
                 "algolia/algoliasearch-client-php": "^4.32",
@@ -5184,7 +5183,7 @@
             ],
             "support": {
                 "issues": "https://github.com/statamic/cms/issues",
-                "source": "https://github.com/statamic/cms/tree/v6.44.0"
+                "source": "https://github.com/statamic/cms/tree/v6.43.1"
             },
             "funding": [
                 {
@@ -5192,7 +5191,8 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-11-24T18:57:35+00:00"
+            "time": "2026-11-21T17:32:13+00:00",
+            "published-time": "2026-11-21T17:32:22+00:00"
         },
         {
             "name": "statamic/stringy",
@@ -13690,5 +13690,5 @@
     "platform-overrides": {
         "php": "8.4.27"
     },
-    "plugin-api-version": "2.9.0"
+    "plugin-api-version": "2.11.0"
 }
