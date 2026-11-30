@@ -97,7 +97,7 @@ jobs:
   # The shared chain. Keep the reference a release tag.
   checks:
     if: vars.RUN_REMOTE_CI != 'false'
-    uses: UAMS-Web/uams-ci-workflows/.github/workflows/ci.yml@v0.17.0
+    uses: UAMS-Web/uams-ci-workflows/.github/workflows/ci.yml@v0.18.0
     with:
       # Keeps the Windows and macOS legs of `pest` and `mutate-ignore`; see the header (#605).
       linux-only: false
