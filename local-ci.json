@@ -66,7 +66,7 @@
     {
       "name": "synced-files",
       "_note": "Local only. A hand edit to a file the shared sync manages fails the run.",
-      "run": "node .claude/skills/synced-files/scripts/check-synced-files.mjs",
+      "run": "node .claude/skills/synced-files/scripts/check-synced-files.mjs && node .claude/skills/synced-files/scripts/check-workflow-copies.mjs",
       "always": true
     },
     {
