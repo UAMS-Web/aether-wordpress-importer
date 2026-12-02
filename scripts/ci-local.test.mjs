@@ -141,7 +141,7 @@ describe('local-ci.json against ci.yml', () => {
     it('runs the synced-files check and the handed-back drift check', () => {
         const run = Object.fromEntries(config.jobs.map((job) => [job.name, job.run]))
 
-        assert.equal(run['synced-files'], 'node .claude/skills/synced-files/scripts/check-synced-files.mjs')
+        assert.equal(run['synced-files'], 'node .claude/skills/synced-files/scripts/check-synced-files.mjs && node .claude/skills/synced-files/scripts/check-workflow-copies.mjs')
         assert.equal(run['handed-back-workflow'], 'node .claude/skills/handed-back-label/scripts/check-handed-back-workflow.mjs')
     })
 
