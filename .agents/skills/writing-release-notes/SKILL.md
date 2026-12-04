@@ -396,6 +396,16 @@ reproduce that on any platform with `PYTHONIOENCODING=cp1252`.
 The gate's `python-test` job runs them too (#1155), through `scripts/python-tests.mjs`, but running
 them here finds a failure before the pull request does.
 
+## Which commit to tag
+
+Tag the newest commit on `main` whose own `CI` run concluded `success`: the tip when the tip's run has succeeded. Wait for a tip whose run is still going, and never tag a commit whose run concluded `cancelled`, since pushes that share a concurrency group with `cancel-in-progress` on cancel a superseded run and leave that commit with no passing run of its own. Read the run, never the check-runs count (a run cancelled while pending still shows settled green checks), and require both fields:
+
+```bash
+gh api 'repos/{o}/{r}/actions/workflows/ci.yml/runs?head_sha=<sha>&event=push&per_page=100' --jq '.workflow_runs[] | [.status, .conclusion] | @tsv'
+```
+
+The line must read `completed` and `success`; an empty result means no run was found, which is not a pass. [`cutting-releases`](../rule-cutting-releases/SKILL.md) item 1 states the rule this step carries out.
+
 ## Creating / editing releases with `gh`
 
 Write the body to a file and pass `--notes-file` (never inline `--notes`: the bodies are dense
