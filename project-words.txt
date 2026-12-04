@@ -340,3 +340,9 @@ ampcode
 cntrl
 phpcs
 sprintf
+gsub
+inrun
+inscore
+intests
+PATHEXT
+perfile
