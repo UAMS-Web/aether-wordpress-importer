@@ -19,6 +19,12 @@ declare(strict_types=1);
  * @command  php vendor/bin/pest tests/Unit/ArchitectureTest.php
  */
 
+// DIAGNOSTIC (#669): not registered on Windows, to test whether these cases cause the
+// silent Windows Pest exit. Removed before review.
+if (PHP_OS_FAMILY === 'Windows') {
+    return;
+}
+
 // ---
 // Rule: parsing and form mapping do no network or filesystem I/O
 // ---
