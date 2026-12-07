@@ -19,11 +19,10 @@ declare(strict_types=1);
  * @command  php vendor/bin/pest tests/Unit/ArchitectureTest.php
  */
 
-// DIAGNOSTIC (#669): not registered on Windows, to test whether these cases cause the
-// silent Windows Pest exit. Removed before review.
-if (PHP_OS_FAMILY === 'Windows') {
-    return;
-}
+// Skipped on Windows (#670): registering these cases there ends the Pest run partway
+// through, silently. The rules read source only, so Linux and macOS give the same result.
+$skipOnWindows = PHP_OS_FAMILY === 'Windows';
+$windowsSkipReason = 'Ends the Windows Pest run partway through; tracked in #670. Linux and macOS cover these source-only rules.';
 
 // ---
 // Rule: parsing and form mapping do no network or filesystem I/O
@@ -33,6 +32,7 @@ if (PHP_OS_FAMILY === 'Windows') {
 // migration-API and verification classes; parsers and form mappers only
 // transform what they are given.
 arch('parsers and form mappers make no network or filesystem calls')
+    ->skip($skipOnWindows, $windowsSkipReason)
     ->expect([
         'UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers',
         'UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms',
@@ -51,30 +51,37 @@ arch('parsers and form mappers make no network or filesystem calls')
 
 // Controls: the matcher sees each forbidden name where it is used
 arch('the I/O rule sees the HTTP client where it is used')
+    ->skip($skipOnWindows, $windowsSkipReason)
     ->expect('UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\GuardedHttpFetcher')
     ->toUse('Illuminate\Http\Client');
 
 arch('the I/O rule sees the Http facade where it is used')
+    ->skip($skipOnWindows, $windowsSkipReason)
     ->expect('UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\Client')
     ->toUse('Illuminate\Support\Facades\Http');
 
 arch('the I/O rule sees the Storage and File facades where they are used')
+    ->skip($skipOnWindows, $windowsSkipReason)
     ->expect('UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\VerificationWorkspace')
     ->toUse(['Illuminate\Support\Facades\Storage', 'Illuminate\Support\Facades\File']);
 
 arch('the I/O rule sees file reads and deletes where they are made')
+    ->skip($skipOnWindows, $windowsSkipReason)
     ->expect('UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetDownloader')
     ->toUse(['file_get_contents', 'unlink']);
 
 arch('the I/O rule sees file writes where they are made')
+    ->skip($skipOnWindows, $windowsSkipReason)
     ->expect('UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\WxrMaterializer')
     ->toUse('file_put_contents');
 
 arch('the I/O rule sees a stream opened where one is')
+    ->skip($skipOnWindows, $windowsSkipReason)
     ->expect('UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WxrSanitizedStream')
     ->toUse('fopen');
 
 arch('the I/O rule sees a directory made where one is')
+    ->skip($skipOnWindows, $windowsSkipReason)
     ->expect('UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\SourcesImportFromApi')
     ->toUse('mkdir');
 
@@ -85,6 +92,7 @@ arch('the I/O rule sees a directory made where one is')
 // These classes compute values from their arguments alone, which is what lets
 // their tests run with nothing booted.
 arch('the pure helper namespaces use no framework class or helper')
+    ->skip($skipOnWindows, $windowsSkipReason)
     ->expect([
         'UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Utilities',
         'UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Taxonomies\Validators',
@@ -94,17 +102,21 @@ arch('the pure helper namespaces use no framework class or helper')
 
 // Controls: the matcher sees each forbidden name where it is used
 arch('the framework rule sees an Illuminate class where one is used')
+    ->skip($skipOnWindows, $windowsSkipReason)
     ->expect('UAMSWeb\Aether\WordPressImporter\ServiceProvider')
     ->toUse('Illuminate');
 
 arch('the framework rule sees a Statamic class where one is used')
+    ->skip($skipOnWindows, $windowsSkipReason)
     ->expect('UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\ChecksImportMemory')
     ->toUse('Statamic');
 
 arch('the framework rule sees app() where it is called')
+    ->skip($skipOnWindows, $windowsSkipReason)
     ->expect('UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Concerns\ImportsTaxonomyTerms')
     ->toUse('app');
 
 arch('the framework rule sees config() where it is called')
+    ->skip($skipOnWindows, $windowsSkipReason)
     ->expect('UAMSWeb\Aether\WordPressImporter\Console\Commands\ImportWordPress')
     ->toUse('config');
