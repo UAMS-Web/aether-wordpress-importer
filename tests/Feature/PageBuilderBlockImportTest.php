@@ -404,6 +404,7 @@ it('processes a single [blogroll] shortcode as a uamsweb_block_news page builder
  */
 function pageBuilderYamlFieldValidationProvider(): array
 {
+    /** @var array<string, array<string, mixed>> $testCases */
     $testCases = [];
     $entryVariantTypes = [];
 
