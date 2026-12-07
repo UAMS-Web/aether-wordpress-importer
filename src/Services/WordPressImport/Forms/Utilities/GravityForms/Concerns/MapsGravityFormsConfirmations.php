@@ -170,10 +170,8 @@ trait MapsGravityFormsConfirmations
                 $formFields,
                 static::FORM_CONFIGURATION_ACTION_MAPPING_CONFIRMATION,
                 function (string $statamicKey, $value, $mappingConfig) use (&$currentFormData): void {
-                    if (
-                        ! isset($currentFormData['confirmation_settings_default'])
-                        || ! \is_array($currentFormData['confirmation_settings_default'])
-                    ) {
+                    // `??=` above leaves the key set, so only its type needs checking
+                    if (! \is_array($currentFormData['confirmation_settings_default'])) {
                         $currentFormData['confirmation_settings_default'] = [];
                     }
 
@@ -327,10 +325,8 @@ trait MapsGravityFormsConfirmations
                 }
 
                 // Add the replicator set to the additional confirmations array
-                if (
-                    ! isset($currentFormData['confirmation_additional'])
-                    || ! \is_array($currentFormData['confirmation_additional'])
-                ) {
+                // `??=` above leaves the key set, so only its type needs checking
+                if (! \is_array($currentFormData['confirmation_additional'])) {
                     $currentFormData['confirmation_additional'] = [];
                 }
 
