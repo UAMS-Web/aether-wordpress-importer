@@ -363,6 +363,9 @@ trait MapsGravityFormsConfirmations
         array $formData,
         string $siteHandle,
         $assetImporter = null,
+        // Killed by the default-shape case in GravityFormsFormConfigurationManagerTest
+        // (verified by hand), but reported uncovered: coverage never marks a parameter default
+        // @pest-mutate-ignore: FalseToTrue
         bool $isAdditional = false
     ): ?array {
         $mappedData = [];
