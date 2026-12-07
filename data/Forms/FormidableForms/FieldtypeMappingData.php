@@ -1833,11 +1833,15 @@ final class FieldtypeMappingData
         //   - file
         //
         // Value type: boolean
+        //
+        // There is no analog to this in Statamic. A Statamic form email attaches uploads
+        // per email (its `attachments` setting), never per field (`statamic/cms`
+        // `v6.43.2`, `src/Forms/Email.php`, `addAttachments()`), so the per-field flag is
+        // dropped rather than written as a key nothing reads (#658). The exports corpus
+        // carries it on 12 file fields, every one `false`.
         // --------------------------------------------------------------------------------
         'attach' => [
-            'statamic_attribute' => [
-                'default' => 'attach_to_email',
-            ],
+            'statamic_attribute' => null,
         ],
 
         // Auto Grow

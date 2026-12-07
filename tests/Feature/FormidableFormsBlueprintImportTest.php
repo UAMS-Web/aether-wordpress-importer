@@ -3009,7 +3009,6 @@ function formidableAttributeMappingProvider(): array
                         'dynamic' => 'id',
                         'restrict' => true,
                         'max_files' => 1,
-                        'attach_to_email' => true,
                     ],
                 ],
             ],
