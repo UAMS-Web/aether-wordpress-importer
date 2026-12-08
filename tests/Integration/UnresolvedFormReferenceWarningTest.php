@@ -48,7 +48,6 @@ uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
 function seedCreatedGravityForms(array $handles): void
 {
     $property = new ReflectionProperty(FormPluginCoordinator::class, 'createdGravityFormsHandles');
-    $property->setAccessible(true);
     $property->setValue(null, $handles);
 }
 

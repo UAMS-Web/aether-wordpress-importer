@@ -166,7 +166,6 @@ function treeBuilderExpects(LegacyMockInterface|MockInterface $mock, string $met
     $composite = $mock->shouldReceive($method);
 
     $property = (new ReflectionClass(CompositeExpectation::class))->getProperty('_expectations');
-    $property->setAccessible(true);
 
     /** @var list<ExpectationInterface> $expectations */
     $expectations = $property->getValue($composite);

@@ -16,7 +16,6 @@ function notificationSkipConfigs(array $notifications, string $formId = '6'): ar
 {
     $manager = new FormConfigurationManager;
     $method = (new ReflectionClass($manager))->getMethod('mapNotificationsToEmailConfigurations');
-    $method->setAccessible(true);
 
     $formData = [
         'id' => $formId,

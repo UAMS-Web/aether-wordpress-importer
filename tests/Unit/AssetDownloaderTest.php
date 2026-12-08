@@ -50,7 +50,6 @@ function unwrapExpectation(ExpectationInterface $composite): Expectation
 {
     $reflection = new ReflectionClass(CompositeExpectation::class);
     $property = $reflection->getProperty('_expectations');
-    $property->setAccessible(true);
 
     /** @var list<ExpectationInterface> $expectations */
     $expectations = $property->getValue($composite);

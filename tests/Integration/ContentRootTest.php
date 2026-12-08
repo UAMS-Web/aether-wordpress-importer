@@ -293,7 +293,6 @@ it('confines the duplicate-entry cleanup to the tree the run writes to', functio
         withStoreDirectory('entries', $runRoot, function () use ($runDir, $submoduleDir): void {
             $builder = app(TreeBuilder::class);
             $cleanup = (new ReflectionClass($builder))->getMethod('cleanupDuplicateEntryFiles');
-            $cleanup->setAccessible(true);
             $cleanup->invoke($builder, 'pages', 'default', new BufferedOutput);
 
             // It de-duplicated the tree the run wrote to…

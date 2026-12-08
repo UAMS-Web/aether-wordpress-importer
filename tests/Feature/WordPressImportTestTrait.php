@@ -2896,7 +2896,6 @@ content. -->
 
         $property = (new ReflectionClass(CompositeExpectation::class))
             ->getProperty('_expectations');
-        $property->setAccessible(true);
         $expectations = $property->getValue($composite);
         self::assertIsArray($expectations);
 

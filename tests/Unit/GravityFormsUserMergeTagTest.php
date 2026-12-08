@@ -12,7 +12,6 @@ function gravityProcessComplexFormatMappings(string $value): string
 {
     $manager = new FormConfigurationManager;
     $method = (new ReflectionClass($manager))->getMethod('processCurrentUserMergeTags');
-    $method->setAccessible(true);
 
     $result = $method->invoke($manager, $value);
 
@@ -30,7 +29,6 @@ function gravityEmailConfigForNotification(array $notification): array
 {
     $manager = new FormConfigurationManager;
     $method = (new ReflectionClass($manager))->getMethod('mapNotificationsToEmailConfigurations');
-    $method->setAccessible(true);
 
     $formData = [
         'id' => '1',

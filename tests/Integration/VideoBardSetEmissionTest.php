@@ -107,7 +107,6 @@ function embedProcessorVideoHtml(
 function contentParserVideoHtml(string $iframeSrc): string
 {
     $method = new ReflectionMethod(ContentParser::class, 'convertIframesToVideoEmbeds');
-    $method->setAccessible(true);
 
     $result = $method->invoke(
         new ContentParser,

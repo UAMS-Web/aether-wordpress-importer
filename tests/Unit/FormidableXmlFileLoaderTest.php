@@ -37,7 +37,6 @@ function formidableXmlConvert(string $xml): array
     $loader = new FormidableXmlFileLoader('FormidableForms');
 
     $method = new ReflectionMethod($loader, 'convertXmlToArray');
-    $method->setAccessible(true);
 
     $forms = $method->invoke($loader, new SimpleXMLElement($xml));
     expect($forms)->toBeArray();
@@ -253,7 +252,6 @@ it('maps unmapped excerpts without a PHP warning and yields no email configurati
     $manager = new FormConfigurationManager;
 
     $method = new ReflectionMethod($manager, 'mapNotificationsToEmailConfigurations');
-    $method->setAccessible(true);
 
     $formData = [
         'id' => 1,

@@ -65,7 +65,6 @@ function mapSingleNotification(array $notificationOverrides): array
         FormConfigurationManager::class,
         'mapNotificationsToEmailConfigurations'
     );
-    $method->setAccessible(true);
 
     $configs = $method->invoke(new FormConfigurationManager, $formData, 'test_site', null);
     $configs = is_array($configs) ? $configs : [];

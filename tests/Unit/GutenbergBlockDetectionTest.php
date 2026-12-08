@@ -40,7 +40,6 @@ function invokeGutenbergBlockMethod(
 ): mixed {
     $reflection = new ReflectionClass($command);
     $reflectionMethod = $reflection->getMethod($method);
-    $reflectionMethod->setAccessible(true);
 
     return $reflectionMethod->invoke(
         $command,

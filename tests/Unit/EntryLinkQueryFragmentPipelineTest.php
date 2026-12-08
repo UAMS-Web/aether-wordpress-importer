@@ -114,7 +114,6 @@ function assetImporterForBaseUrl(): AssetImporter
         ->newInstanceWithoutConstructor();
 
     $property = new ReflectionProperty(AssetImporter::class, 'baseBlogUrl');
-    $property->setAccessible(true);
     $property->setValue($assetImporter, BASE);
 
     return $assetImporter;
@@ -131,7 +130,6 @@ function resetLinkProcessorState(): void
 
     foreach (['processedLinksCache', 'unresolvedLinksCache'] as $name) {
         $property = new ReflectionProperty(LinkProcessor::class, $name);
-        $property->setAccessible(true);
         $property->setValue(null, []);
     }
 }

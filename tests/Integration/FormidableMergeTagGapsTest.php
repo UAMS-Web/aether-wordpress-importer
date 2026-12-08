@@ -58,7 +58,6 @@ function formidableTranslateFieldReferences(string $text, array $fields): string
 {
     $manager = new FormConfigurationManager;
     $method = (new ReflectionClass($manager))->getMethod('translateFieldReferences');
-    $method->setAccessible(true);
 
     $result = $method->invoke($manager, $text, $fields);
 
@@ -72,7 +71,6 @@ function formidableProcessComplexFormatMappings(string $text): string
 {
     $manager = new FormConfigurationManager;
     $method = (new ReflectionClass($manager))->getMethod('processComplexFormatMappings');
-    $method->setAccessible(true);
 
     $result = $method->invoke($manager, $text);
 

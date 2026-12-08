@@ -53,7 +53,6 @@ function redirectDomainAssetImporter(): AssetImporter
         ->newInstanceWithoutConstructor();
 
     $property = new ReflectionProperty(AssetImporter::class, 'baseBlogUrl');
-    $property->setAccessible(true);
     $property->setValue($assetImporter, REDIRECT_TEST_BASE);
 
     return $assetImporter;
@@ -70,7 +69,6 @@ function resetRedirectDomainLinkState(): void
 
     foreach (['processedLinksCache', 'unresolvedLinksCache'] as $name) {
         $property = new ReflectionProperty(LinkProcessor::class, $name);
-        $property->setAccessible(true);
         $property->setValue(null, []);
     }
 }
@@ -93,7 +91,6 @@ function isInternalRedirectDomainLink(
     string $wordPressUrl
 ): bool {
     $method = new ReflectionMethod(LinkProcessor::class, 'isInternalPageLink');
-    $method->setAccessible(true);
 
     return (bool) $method->invoke(new LinkProcessor, $wordPressUrl, REDIRECT_TEST_BASE);
 }

@@ -1022,7 +1022,7 @@ class TextProcessor
 
             // Check if node has already been processed
             if (
-                $consumedNodes->contains($node)
+                $consumedNodes->offsetExists($node)
                 || \in_array(
                     $nodeHtml,
                     $processedNodes,
@@ -1173,7 +1173,7 @@ class TextProcessor
                                 // empty string, which no node's HTML equals.
                                 // @pest-mutate-ignore: InstanceOfToTrue
                                 if ($processedNode instanceof DOMNode) {
-                                    $consumedNodes->attach($processedNode);
+                                    $consumedNodes->offsetSet($processedNode);
                                 }
 
                                 // Skip the block's nodes after its opening comment (#152)
@@ -1840,7 +1840,7 @@ class TextProcessor
         while ($remaining > 0 && $node->nextSibling instanceof DOMNode) {
             // Consume the next sibling
             $node = $node->nextSibling;
-            $consumedNodes->attach($node);
+            $consumedNodes->offsetSet($node);
 
             // Whitespace between a block's nodes does not count toward the skip
             if ($node instanceof DOMText && \trim($node->data) === '') {

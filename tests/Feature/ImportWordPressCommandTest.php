@@ -211,7 +211,6 @@ function importCommandExpectation(LegacyMockInterface|MockInterface $mock, strin
     );
 
     $property = (new ReflectionClass(CompositeExpectation::class))->getProperty('_expectations');
-    $property->setAccessible(true);
 
     /** @var list<ExpectationInterface> $expectations */
     $expectations = $property->getValue($composite);
