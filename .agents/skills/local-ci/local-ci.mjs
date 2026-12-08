@@ -246,7 +246,7 @@ import { createHash } from 'node:crypto'
 import { accessSync, constants, cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync, unlinkSync } from 'node:fs'
 import { constants as osConstants, homedir, tmpdir } from 'node:os'
 import { basename, delimiter, dirname, extname, join, posix, relative, resolve } from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
 
 const isWindows = process.platform === 'win32'
 const CONFIG_FILE = 'local-ci.json'
@@ -2910,10 +2910,20 @@ function main(argv) {
     return exitStatus(results)
 }
 
-// Run only when invoked directly, never on import. process.argv[1] is absent
-// under `node -e` and a REPL, where pathToFileURL(undefined) would throw.
-const entryPoint = process.argv[1] ? pathToFileURL(process.argv[1]).href : null
-if (import.meta.url === entryPoint) {
+// import.meta.url is the real path, so argv[1] is resolved through any symlink before the
+// comparison; otherwise a run through a symlinked directory (macOS /tmp, a subst drive)
+// would skip the entry block and exit 0 having done nothing.
+function invokedDirectly() {
+    if (!process.argv[1]) return false
+    try {
+        return realpathSync(resolve(process.argv[1])) === realpathSync(fileURLToPath(import.meta.url))
+    } catch {
+        return false
+    }
+}
+
+// Run only when invoked directly, never on import.
+if (invokedDirectly()) {
     try {
         process.exitCode = main(process.argv.slice(2))
     } catch (error) {
