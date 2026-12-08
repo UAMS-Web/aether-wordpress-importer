@@ -266,7 +266,9 @@ There is no `/comments` route and no comment payload; `PostPayload` carries `com
 
 ### Options
 
-`{options, acf, denylist, denied}`. `options` is the whole table minus a reviewed denylist; `denied` reports **how many** rows were withheld, `by_name` and `by_shape` — never which.
+`{options, acf, denylist, denied, plugins}`. `options` is the whole table minus a reviewed denylist; `denied` reports **how many** rows were withheld, as `total`, `by_name` and `by_shape`, never which. `denylist` says what the denylist was reviewed against: `reviewed_against` and `current` (counts), `stale`, and the plugin slugs `added` and `removed` since. `plugins` lists each active plugin as `{path, scope, header}`, where `scope` is `site` or `network` and `header` is `{Name, Version, TextDomain}`, or `null` for a plugin that is active but not installed; the MinervaKB loader reads the text domain from it. `acf` is the options-page ACF view, served as `[]` where a site has none.
+
+The committed fixtures in [`tests/Fixtures/migration-api/options/`](../tests/Fixtures/migration-api/options) hold only the options the importer reads, with invented values, and two checks keep them that way (#70): [`MigrationApiOptionsFixtureTest`](../tests/Unit/MigrationApiOptionsFixtureTest.php) for the names, and the `Option fixture values` workflow for the values. The shape above is read from `includes/Content/OptionsPayload.php` on `UAMS-Web/aether-wordpress-migration-api` at `81dbbd1` (the file last changed in `f036894`) and from the 2026-11 capture.
 
 Two properties matter for consumers:
 

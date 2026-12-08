@@ -1,0 +1,78 @@
+name: Option fixture values
+
+# The value half of the options fixture check (#70): fails when a committed options fixture under
+# `tests/Fixtures/migration-api/options/` holds a value the private migration API capture holds.
+# The name half, an option the importer does not read, is `MigrationApiOptionsFixtureTest` in the
+# Unit suite, needs no secret, and runs in `CI`.
+#
+# The capture never reaches this repository. Its values arrive as hashes, one per line, in the
+# Actions secret MIGRATION_API_OPTION_VALUE_HASHES, built by `scripts/build-option-capture-hashes.mjs`
+# from a local copy of the capture. The hashes are not committed: a hash of a short or guessable
+# value can be reversed.
+#
+# Where the secret is absent the `Values` job is SKIPPED, and skipped is not a pass. That is every
+# Dependabot pull request and every pull request from a fork, because neither can read a
+# repository secret, so this workflow must not block their merge. The push to `main` and the
+# weekly schedule run with the secret, so a committed value always meets the check somewhere.
+# Do not make `Values` a required status check until a run that holds the secret has passed.
+#
+# Gated on RUN_REMOTE_CI like the rest of CI.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    # Mondays, 14:00 UTC
+    - cron: '0 14 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  # A secret cannot be read in a job-level `if:`, so this job says whether it exists, without
+  # printing it, and `values` is skipped rather than run without it.
+  secret:
+    name: Option value hashes present
+    if: vars.RUN_REMOTE_CI != 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      present: ${{ steps.probe.outputs.present }}
+    steps:
+      - id: probe
+        env:
+          HASHES: ${{ secrets.MIGRATION_API_OPTION_VALUE_HASHES }}
+        run: |
+          if [ -n "$HASHES" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::MIGRATION_API_OPTION_VALUE_HASHES is not available to this run, so the option values are not checked here. This is not a pass."
+          fi
+
+  values:
+    name: Values
+    needs: secret
+    if: needs.secret.outputs.present == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      # Exit 3 (not run) cannot happen here, since the job only starts with the secret; it would
+      # still fail the step rather than pass it.
+      - name: Compare committed option values with the capture's hashes
+        env:
+          MIGRATION_API_OPTION_VALUE_HASHES: ${{ secrets.MIGRATION_API_OPTION_VALUE_HASHES }}
+        run: node scripts/check-option-fixture-values.mjs
