@@ -254,6 +254,8 @@ Each field record carries `id`, `field_key`, `name`, `description`, `type`, `def
 
 **`/forms/ninja` supplies the one thing a `.nff` cannot: an `id`.** `.nff` files are JSON despite the extension, carry one form per file, and have no id at any level — while post content references forms by numeric id (`[ninja_form id=3]`). That mismatch is why Ninja Forms alone drives a per-form-ID operator prompt (#10), and serving `id` is what retires it.
 
+The committed fixtures in [`tests/Fixtures/migration-api/forms/`](../tests/Fixtures/migration-api/forms) carry these shapes with invented values (#70): one form per plugin, holding one field of each type the importer maps, a Gravity user-registration feed, and the `plugin_not_active` error object. The field types come from each plugin's `FieldtypeMapping`, through [`forms-policy.json`](../tests/Fixtures/migration-api/forms-policy.json), not from the capture; the capture supplies only each type's member names and JSON types. [`MigrationApiFormsFixtureTest`](../tests/Unit/MigrationApiFormsFixtureTest.php) holds the policy to the mappings and the fixtures to the members above. Measured on the 2026-11 capture: every Gravity and Formidable type the importer maps occurs there; four Ninja Forms types (`checkbox`, `date`, `listcheckbox`, `zip`) do not, so the Ninja fixture holds 15 of the 19.
+
 ### Comments — not served, and not consumed
 
 There is no `/comments` route and no comment payload; `PostPayload` carries `comment_status` (the open/closed flag) and nothing else.

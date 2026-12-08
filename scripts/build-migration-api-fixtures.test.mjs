@@ -114,6 +114,51 @@ describe('build-migration-api-fixtures', () => {
         }
     });
 
+    it('builds form fixtures from mapped field types alone, with no captured value', () => {
+        const field = (type) => ({ id: 4, type, label: `CAPTURED ${type} label`, formId: 9, choices: [{ text: 'CAPTURED choice', value: 'CAPTURED' }] });
+        const capture = fakeCapture({
+            'net/site-1/posts/post/page-0001.json': [capturedPost(1)],
+            'net/site-1/terms/category/page-0001.json': [{ id: 3, taxonomy: 'category' }],
+            'net/site-1/forms__gravity/page-0001.json': [
+                { id: 9, title: 'CAPTURED form', fields: [field('text'), field('CAPTURED_unmapped'), field('text')] },
+            ],
+            'net/site-1/forms__formidable/page-0001.json': {
+                code: 'uamswp_migration_api_forms_plugin_not_active', message: 'CAPTURED message', data: { status: 404 },
+            },
+            'net/site-1/forms__gravity__feeds/page-0001.json': [
+                { id: 5, form_id: 9, addon_slug: 'gravityformsuserregistration', meta: { feedName: 'CAPTURED feed' } },
+                { id: 6, form_id: 9, addon_slug: 'CAPTURED-addon', meta: { secret: 'CAPTURED' } },
+            ],
+        });
+        const out = mkdtempSync(join(tmpdir(), 'api-fixtures-out-'));
+        writeFileSync(join(out, 'forms-policy.json'), JSON.stringify({
+            fieldTypes: { gravity: ['text', 'email'], formidable: ['text'], ninja: ['textbox'] },
+            feedAddons: ['gravityformsuserregistration'],
+            errorCodes: ['uamswp_migration_api_forms_plugin_not_active'],
+        }));
+        try {
+            const result = run([capture, '--out', out]);
+            assert.equal(result.status, 0, result.stderr);
+            assert.deepEqual(readdirSync(join(out, 'forms')).sort(), ['gravity-feeds.json', 'gravity.json', 'plugin-not-active.json']);
+
+            const written = ['gravity', 'gravity-feeds', 'plugin-not-active'].map((name) => readFileSync(join(out, 'forms', `${name}.json`), 'utf8'));
+            for (const text of written) {
+                assert.doesNotMatch(text, /CAPTURED/);
+            }
+            // One field per mapped type the capture holds: `email` is mapped and never captured
+            const [form] = JSON.parse(written[0]);
+            assert.deepEqual(form.fields.map((f) => f.type), ['text']);
+            assert.equal(form.fields[0].formId, form.id);
+            assert.deepEqual(JSON.parse(written[1]).map((f) => f.addon_slug), ['gravityformsuserregistration']);
+            assert.equal(JSON.parse(written[2]).code, 'uamswp_migration_api_forms_plugin_not_active');
+            assert.match(result.stdout, /forms\/gravity: 1 forms from 1 sites; 1 mapped field types, 1 mapped but never captured, 1 captured but not mapped/);
+            assert.match(result.stdout, /forms\/formidable: no forms captured, no fixture/);
+        } finally {
+            rmSync(capture, { recursive: true, force: true });
+            rmSync(out, { recursive: true, force: true });
+        }
+    });
+
     it('refuses to run without a capture root, and fails on a directory that is not one', () => {
         assert.equal(run([]).status, 2);
 

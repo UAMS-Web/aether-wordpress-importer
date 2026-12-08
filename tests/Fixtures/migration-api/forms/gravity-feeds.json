@@ -1,0 +1,67 @@
+[
+    {
+        "id": 1,
+        "form_id": 1001,
+        "addon_slug": "gravityformsuserregistration",
+        "meta_readable": false,
+        "is_active": false,
+        "feed_order": 1,
+        "event_type": "example event_type 1",
+        "meta": {
+            "displayname": "example displayname 1",
+            "email": "example-gravityformsuserregistration-1@example.test",
+            "feedName": "example feedName 1",
+            "feedType": "example feedType 1",
+            "feed_condition_conditional_logic": "example feed_condition_conditional_logic 1",
+            "feed_condition_conditional_logic_object": {
+                "conditionalLogic": {
+                    "actionType": "example actionType 1",
+                    "logicType": "example logicType 1",
+                    "rules": [
+                        {
+                            "fieldId": "example fieldId 1",
+                            "operator": "example operator 1",
+                            "value": "example value 1"
+                        }
+                    ]
+                }
+            },
+            "first_name": "example first_name 1",
+            "gf_user_registration_ldcourses": {
+                "1280": "example 1280 1",
+                "1401": "example 1401 1",
+                "1448": "example 1448 1",
+                "1473": "example 1473 1",
+                "1495": "example 1495 1",
+                "1511": "example 1511 1",
+                "20360": "example 20360 1",
+                "24810": "example 24810 1"
+            },
+            "last_name": "example last_name 1",
+            "nickname": "example nickname 1",
+            "password": "example password 1",
+            "registrationCondition": "example registrationCondition 1",
+            "role": "example role 1",
+            "sendEmail": "example sendEmail 1",
+            "sendEmailEnable": "example sendEmailEnable 1",
+            "sendEmailValue": "example sendEmailValue 1",
+            "userActivation": "example userActivation 1",
+            "userActivationEnable": "example userActivationEnable 1",
+            "userActivationValue": "example userActivationValue 1",
+            "userMeta": [
+                {
+                    "custom_key": "example custom_key 1",
+                    "custom_value": "example custom_value 1",
+                    "key": "example key 1",
+                    "value": "example value 1"
+                }
+            ],
+            "username": "example username 1"
+        },
+        "denied": {
+            "by_name": 1,
+            "by_shape": 1,
+            "total": 1
+        }
+    }
+]

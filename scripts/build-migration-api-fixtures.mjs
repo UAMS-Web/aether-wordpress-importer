@@ -24,7 +24,7 @@
  *
  * Pass every capture folder (for the 2026-11 capture, the 2026-11-21 and 2026-11-22 folders).
  */
-import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const KEEP_SHARE = 0.5;
@@ -85,16 +85,20 @@ const titleCase = (text) => text.replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => 
 
 /** An invented string for a member, from its name. */
 function inventString(key, context) {
-    const { kind, name, n } = context;
+    const { kind, name, n, fieldType } = context;
     const slug = `example-${name}-${n}`.replace(/_/g, '-');
     const k = key.toLowerCase();
+    // A form field's type, and Gravity's `inputType`, are the vocabulary the importer maps from
+    if (fieldType !== undefined && (k === 'type' || k === 'inputtype')) return fieldType;
+    if (kind === 'forms' && k === 'addon_slug') return name;
     if (k === 'type') return kind === 'posts' ? name : 'example';
     if (k === 'taxonomy') return name;
     if (k === 'slug' || k === 'nicename' || k === 'parent_slug') return k === 'parent_slug' ? '' : slug;
     if (k === 'status') return 'publish';
     if (k === 'ping_status' || k === 'comment_status') return 'closed';
     if (k === 'post_password') return '';
-    if (k.startsWith('date')) return `2026-01-0${n} 12:00:00`;
+    // A timestamp member (`date`, `date_gmt`, `date_created`), not a format or type setting
+    if (k === 'date' || k.startsWith('date_')) return `2026-01-${String(n).padStart(2, '0')} 12:00:00`;
     if (k === 'link' || k === 'guid' || k === 'url' || k.endsWith('_url')) return `https://example.test/${slug}/`;
     if (k === 'mime_type' || k === 'mime-type') return 'image/jpeg';
     if (k === 'file') return `2026/01/${slug}.jpg`;
@@ -137,6 +141,151 @@ function invent(shape, key, context, topLevel = false) {
         default:
             throw new Error(`unexpected type ${type} for ${key}`);
     }
+}
+
+/** The form routes, by the directory name the capture stores each under. */
+const FORM_ROUTES = { gravity: 'forms__gravity', formidable: 'forms__formidable', ninja: 'forms__ninja' };
+const FEED_ROUTE = 'forms__gravity__feeds';
+
+/** Every site directory holding the given route directory, across every capture root. */
+function routeDirs(roots, route) {
+    const dirs = [];
+    const visit = (dir, depth) => {
+        for (const entry of readdirSync(dir)) {
+            const path = join(dir, entry);
+            if (!statSync(path).isDirectory()) continue;
+            if (entry === route) dirs.push(path);
+            else if (depth < 3 && !entry.startsWith('forms__') && entry !== 'posts' && entry !== 'terms') visit(path, depth + 1);
+        }
+    };
+    for (const root of roots) visit(root, 0);
+
+    return dirs;
+}
+
+/** Every page body under the given route directories, counting the pages that are not JSON. */
+function pages(dirs) {
+    const bodies = [];
+    let unreadable = 0;
+    for (const dir of dirs) {
+        for (const file of readdirSync(dir)) {
+            if (!file.endsWith('.json')) continue;
+            try {
+                bodies.push(JSON.parse(readFileSync(join(dir, file), 'utf8')));
+            } catch {
+                unreadable++;
+            }
+        }
+    }
+
+    return { bodies, unreadable };
+}
+
+/** Build one form route's fixture: one form, holding one field per mapped type the capture holds. */
+function buildForm(plugin, bodies, fieldTypes) {
+    const formShape = node();
+    const fieldShapes = new Map();
+    const errorShape = node();
+    let forms = 0;
+    const unmapped = new Set();
+    for (const body of bodies) {
+        if (!Array.isArray(body)) {
+            merge(errorShape, body, 0);
+            continue;
+        }
+        for (const form of body) {
+            forms++;
+            const { fields = [], ...rest } = form;
+            merge(formShape, rest, 0);
+            for (const field of Array.isArray(fields) ? fields : []) {
+                const type = field?.type;
+                if (!fieldTypes.includes(type)) {
+                    unmapped.add(type);
+                    continue;
+                }
+                if (!fieldShapes.has(type)) fieldShapes.set(type, node());
+                merge(fieldShapes.get(type), field, 0);
+            }
+        }
+    }
+    if (forms === 0) {
+        return { forms, errorShape };
+    }
+
+    // Top-level form members the forms commonly carry: Gravity adds one per add-on, site by site
+    const context = { kind: 'forms', name: plugin, n: 1 };
+    const form = invent({ ...formShape, members: new Map(keptMembers(formShape, false)) }, '', context, true);
+    form.fields = fieldTypes
+        .filter((type) => fieldShapes.has(type))
+        .map((type, index) => {
+            const field = invent(fieldShapes.get(type), '', { kind: 'forms', name: `${plugin}-${type}`, n: index + 1, fieldType: type }, false);
+            if (typeof field.id === 'number') field.id = index + 1;
+            // Formidable names the form reference `form_id`, Gravity `formId`
+            if ('form_id' in field) field.form_id = form.id;
+            if ('formId' in field) field.formId = form.id;
+            return field;
+        });
+    for (const action of Array.isArray(form.actions) ? form.actions : []) {
+        if (action && typeof action === 'object' && 'form_id' in action) action.form_id = form.id;
+    }
+    const absent = fieldTypes.filter((type) => !fieldShapes.has(type));
+
+    return { forms, form, absent, unmapped: unmapped.size, errorShape };
+}
+
+/** Build the fixtures under `forms/` from the form routes, as the policy's vocabulary allows. */
+function buildForms(roots, out, policy) {
+    rmSync(join(out, 'forms'), { recursive: true, force: true });
+    mkdirSync(join(out, 'forms'), { recursive: true });
+    const write = (name, value) => writeFileSync(join(out, 'forms', `${name}.json`), `${JSON.stringify(value, null, 4)}\n`);
+    let errorShape = null;
+    for (const [plugin, route] of Object.entries(FORM_ROUTES)) {
+        const dirs = routeDirs(roots, route);
+        const { bodies, unreadable } = pages(dirs);
+        const built = buildForm(plugin, bodies, policy.fieldTypes[plugin] ?? []);
+        if (built.errorShape.seen > 0 && errorShape === null) errorShape = built.errorShape;
+        if (built.forms === 0) {
+            process.stdout.write(`forms/${plugin}: no forms captured, no fixture\n`);
+            continue;
+        }
+        write(plugin, [built.form]);
+        const skipped = unreadable ? `, ${unreadable} page(s) not JSON and skipped` : '';
+        process.stdout.write(
+            `forms/${plugin}: ${built.forms} forms from ${dirs.length} sites; ${built.form.fields.length} mapped field types,`
+                + ` ${built.absent.length} mapped but never captured, ${built.unmapped} captured but not mapped${skipped}\n`,
+        );
+    }
+
+    // The error a route answers with where its plugin is inactive; its code is the API's own constant
+    if (errorShape !== null) {
+        const error = invent(errorShape, '', { kind: 'forms', name: 'error', n: 1 }, true);
+        error.code = policy.errorCodes[0];
+        error.message = 'Example message: the form plugin is not active on this site.';
+        if (error.data && typeof error.data === 'object') error.data.status = 404;
+        write('plugin-not-active', error);
+    }
+
+    // One feed per add-on the importer reads, built from that add-on's captured feeds alone
+    const feedShapes = new Map();
+    for (const body of pages(routeDirs(roots, FEED_ROUTE)).bodies) {
+        for (const feed of Array.isArray(body) ? body : []) {
+            if (!policy.feedAddons.includes(feed?.addon_slug)) continue;
+            if (!feedShapes.has(feed.addon_slug)) feedShapes.set(feed.addon_slug, { shape: node(), count: 0 });
+            const entry = feedShapes.get(feed.addon_slug);
+            merge(entry.shape, feed, 0);
+            entry.count++;
+        }
+    }
+    const feeds = policy.feedAddons
+        .filter((addon) => feedShapes.has(addon))
+        .map((addon, index) => {
+            const feed = invent(feedShapes.get(addon).shape, '', { kind: 'forms', name: addon, n: index + 1 }, true);
+            if (typeof feed.id === 'number') feed.id = index + 1;
+            if (typeof feed.form_id === 'number') feed.form_id = 1001;
+            return feed;
+        });
+    write('gravity-feeds', feeds);
+    process.stdout.write(`forms/gravity-feeds: ${feeds.length} add-on feed(s), from ${[...feedShapes.values()].map((e) => e.count).join('+') || 0} captured\n`);
 }
 
 /** Every directory of records for each name under `posts/` or `terms/`, across every site. */
@@ -217,6 +366,14 @@ function main(argv) {
             const skipped = unreadable ? `, ${unreadable} page(s) not JSON and skipped` : '';
             process.stdout.write(`${kind}/${name}: ${records} records from ${dirs.length} sites${skipped}\n`);
         }
+    }
+
+    // The field types come from the importer's mappings through the policy, never from the capture
+    const policyPath = join(out, 'forms-policy.json');
+    if (existsSync(policyPath)) {
+        buildForms(roots, out, JSON.parse(readFileSync(policyPath, 'utf8')));
+    } else {
+        process.stdout.write(`forms: no ${policyPath}, so no form fixtures were built\n`);
     }
 
     return 0;

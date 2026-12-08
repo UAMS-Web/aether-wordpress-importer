@@ -1,0 +1,712 @@
+[
+    {
+        "actions": [
+            {
+                "active": "example active 1",
+                "bcc": "example bcc 1",
+                "cc": "example cc 1",
+                "conditions": {
+                    "collapsed": "example collapsed 1",
+                    "connector": "example connector 1",
+                    "else": [],
+                    "process": "example process 1",
+                    "then": [
+                        {
+                            "key": "example key 1",
+                            "modelType": "example modelType 1",
+                            "trigger": "example trigger 1",
+                            "type": "example",
+                            "value": "example value 1"
+                        }
+                    ],
+                    "when": [
+                        {
+                            "comparator": "example comparator 1",
+                            "connector": "example connector 1",
+                            "key": "example key 1",
+                            "modelType": "example modelType 1",
+                            "type": "example",
+                            "value": "example value 1"
+                        }
+                    ]
+                },
+                "created_at": "example created_at 1",
+                "drawerDisabled": "example drawerDisabled 1",
+                "editActive": "example editActive 1",
+                "email_format": "example email_format 1",
+                "email_message": "example email_message 1",
+                "email_message_plain": "example email_message_plain 1",
+                "email_subject": "example email_subject 1",
+                "from_address": "example from_address 1",
+                "from_name": "example from_name 1",
+                "id": 1001,
+                "key": "example key 1",
+                "label": "example label 1",
+                "objectDomain": "example objectDomain 1",
+                "objectType": "example objectType 1",
+                "order": "example order 1",
+                "parent_id": "example parent_id 1",
+                "reply_to": "example reply_to 1",
+                "title": "Example Ninja 1",
+                "to": "example to 1",
+                "type": "example"
+            }
+        ],
+        "id": 1001,
+        "key": "example key 1",
+        "settings": {
+            "add_submit": "example add_submit 1",
+            "calculations": [
+                {
+                    "dec": "example dec 1",
+                    "eq": "example eq 1",
+                    "errors": [],
+                    "max_options": "example max_options 1",
+                    "name": "Example Ninja 1",
+                    "new": "example new 1",
+                    "options": [],
+                    "order": "example order 1",
+                    "settingModel": {
+                        "columns": {
+                            "dec": {},
+                            "eq": {},
+                            "name": {}
+                        },
+                        "error": false,
+                        "group": "example group 1",
+                        "hide_merge_tags": false,
+                        "label": "example label 1",
+                        "name": "Example Ninja 1",
+                        "settings": false,
+                        "tmpl_row": "example tmpl_row 1",
+                        "type": "example",
+                        "use_merge_tags": {
+                            "exclude": []
+                        },
+                        "width": "example width 1"
+                    }
+                }
+            ],
+            "changeDateErrorMsg": "example changeDateErrorMsg 1",
+            "changeEmailErrorMsg": "example changeEmailErrorMsg 1",
+            "clear_complete": "example clear_complete 1",
+            "conditions": [
+                {
+                    "collapsed": "example collapsed 1",
+                    "connector": "example connector 1",
+                    "else": [
+                        {
+                            "key": "example key 1",
+                            "modelType": "example modelType 1",
+                            "trigger": "example trigger 1",
+                            "type": "example",
+                            "value": "example value 1"
+                        }
+                    ],
+                    "process": "example process 1",
+                    "then": [
+                        {
+                            "key": "example key 1",
+                            "modelType": "example modelType 1",
+                            "trigger": "example trigger 1",
+                            "type": "example",
+                            "value": "example value 1"
+                        }
+                    ],
+                    "when": [
+                        {
+                            "comparator": "example comparator 1",
+                            "connector": "example connector 1",
+                            "key": "example key 1",
+                            "modelType": "example modelType 1",
+                            "type": "example",
+                            "value": "example value 1"
+                        }
+                    ]
+                }
+            ],
+            "confirmFieldErrorMsg": "example confirmFieldErrorMsg 1",
+            "created_at": "example created_at 1",
+            "currency": "example currency 1",
+            "default_label_pos": "example default_label_pos 1",
+            "document_body": "example document_body 1",
+            "document_title": "example document_title 1",
+            "drawerDisabled": "example drawerDisabled 1",
+            "editActive": "example editActive 1",
+            "element_class": "example element_class 1",
+            "fieldNumberIncrementBy": "example fieldNumberIncrementBy 1",
+            "fieldNumberNumMaxError": "example fieldNumberNumMaxError 1",
+            "fieldNumberNumMinError": "example fieldNumberNumMinError 1",
+            "fieldsMarkedRequired": "example fieldsMarkedRequired 1",
+            "formContentData": [
+                "example formContentData 1"
+            ],
+            "formErrorsCorrectErrors": "example formErrorsCorrectErrors 1",
+            "form_title": "example form_title 1",
+            "header_position": "example header_position 1",
+            "hide_complete": "example hide_complete 1",
+            "honeypotHoneypotError": "example honeypotHoneypotError 1",
+            "key": "example key 1",
+            "logged_in": "example logged_in 1",
+            "not_logged_in_msg": "example not_logged_in_msg 1",
+            "objectType": "example objectType 1",
+            "repeatable_fieldsets": "example repeatable_fieldsets 1",
+            "seq_num": null,
+            "show_title": "example show_title 1",
+            "sub_limit_msg": "example sub_limit_msg 1",
+            "title": "Example Ninja 1",
+            "toggle_header_settings": "example toggle_header_settings 1",
+            "unique_field_error": "example unique_field_error 1",
+            "use_document_body": "example use_document_body 1",
+            "use_document_title": "example use_document_title 1",
+            "validateRequiredField": "example validateRequiredField 1",
+            "wrapper_class": "example wrapper_class 1"
+        },
+        "title": "Example Ninja 1",
+        "fields": [
+            {
+                "admin_label": "example admin_label 1",
+                "container_class": "example container_class 1",
+                "custom_mask": "example custom_mask 1",
+                "default": "example default 1",
+                "desc_text": "example desc_text 1",
+                "disable_browser_autocomplete": "example disable_browser_autocomplete 1",
+                "disable_input": "example disable_input 1",
+                "editActive": "example editActive 1",
+                "element_class": "example element_class 1",
+                "field_key": "example field_key 1",
+                "field_label": "example field_label 1",
+                "help_text": "example help_text 1",
+                "id": 1,
+                "input_limit": "example input_limit 1",
+                "input_limit_msg": "example input_limit_msg 1",
+                "input_limit_type": "example input_limit_type 1",
+                "key": "example key 1",
+                "label": "example label 1",
+                "label_pos": "example label_pos 1",
+                "manual_key": "example manual_key 1",
+                "mask": "example mask 1",
+                "objectDomain": "example objectDomain 1",
+                "objectType": "example objectType 1",
+                "order": "example order 1",
+                "placeholder": "example placeholder 1",
+                "required": "example required 1",
+                "type": "textbox",
+                "wrap_styles_background-color": "example wrap_styles_background-color 1",
+                "wrap_styles_border": "example wrap_styles_border 1",
+                "wrap_styles_border-color": "example wrap_styles_border-color 1",
+                "wrap_styles_border-style": "example wrap_styles_border-style 1",
+                "wrap_styles_color": "example wrap_styles_color 1",
+                "wrap_styles_display": "example wrap_styles_display 1",
+                "wrap_styles_float": "example wrap_styles_float 1",
+                "wrap_styles_font-size": "example wrap_styles_font-size 1",
+                "wrap_styles_height": "example wrap_styles_height 1",
+                "wrap_styles_margin": "example wrap_styles_margin 1",
+                "wrap_styles_padding": "example wrap_styles_padding 1",
+                "wrap_styles_width": "example wrap_styles_width 1",
+                "wrapper_class": "example wrapper_class 1"
+            },
+            {
+                "admin_label": "example admin_label 2",
+                "container_class": "example container_class 2",
+                "custom_name_attribute": "example custom_name_attribute 2",
+                "default": "example default 2",
+                "editActive": "example editActive 2",
+                "element_class": "example element_class 2",
+                "field_key": "example field_key 2",
+                "field_label": "example field_label 2",
+                "help_text": "example help_text 2",
+                "id": 2,
+                "idAttribute": "example idAttribute 2",
+                "key": "example key 2",
+                "label": "example label 2",
+                "label_pos": "example label_pos 2",
+                "objectDomain": "example objectDomain 2",
+                "objectType": "example objectType 2",
+                "order": "example order 2",
+                "parent_id": "example parent_id 2",
+                "personally_identifiable": "example personally_identifiable 2",
+                "placeholder": "example placeholder 2",
+                "required": "example required 2",
+                "type": "firstname",
+                "value": "example value 2"
+            },
+            {
+                "admin_label": "example admin_label 3",
+                "container_class": "example container_class 3",
+                "custom_name_attribute": "example custom_name_attribute 3",
+                "default": "example default 3",
+                "editActive": "example editActive 3",
+                "element_class": "example element_class 3",
+                "field_key": "example field_key 3",
+                "field_label": "example field_label 3",
+                "help_text": "example help_text 3",
+                "id": 3,
+                "idAttribute": "example idAttribute 3",
+                "key": "example key 3",
+                "label": "example label 3",
+                "label_pos": "example label_pos 3",
+                "objectDomain": "example objectDomain 3",
+                "objectType": "example objectType 3",
+                "order": "example order 3",
+                "parent_id": "example parent_id 3",
+                "personally_identifiable": "example personally_identifiable 3",
+                "placeholder": "example placeholder 3",
+                "required": "example required 3",
+                "type": "lastname",
+                "value": "example value 3"
+            },
+            {
+                "admin_label": "example admin_label 4",
+                "container_class": "example container_class 4",
+                "custom_name_attribute": "example custom_name_attribute 4",
+                "default": "example default 4",
+                "editActive": "example editActive 4",
+                "element_class": "example element_class 4",
+                "field_key": "example field_key 4",
+                "field_label": "example field_label 4",
+                "help_text": "example help_text 4",
+                "id": 4,
+                "idAttribute": "example idAttribute 4",
+                "key": "example key 4",
+                "label": "example label 4",
+                "label_pos": "example label_pos 4",
+                "objectDomain": "example objectDomain 4",
+                "objectType": "example objectType 4",
+                "order": "example order 4",
+                "parent_id": "example parent_id 4",
+                "personally_identifiable": "example personally_identifiable 4",
+                "placeholder": "example placeholder 4",
+                "required": "example required 4",
+                "type": "email",
+                "value": "example value 4"
+            },
+            {
+                "admin_label": "example admin_label 5",
+                "container_class": "example container_class 5",
+                "custom_mask": "example custom_mask 5",
+                "custom_name_attribute": "example custom_name_attribute 5",
+                "default": "example default 5",
+                "editActive": "example editActive 5",
+                "element_class": "example element_class 5",
+                "field_key": "example field_key 5",
+                "field_label": "example field_label 5",
+                "help_text": "example help_text 5",
+                "id": 5,
+                "idAttribute": "example idAttribute 5",
+                "input_limit": "example input_limit 5",
+                "input_limit_msg": "example input_limit_msg 5",
+                "input_limit_type": "example input_limit_type 5",
+                "key": "example key 5",
+                "label": "example label 5",
+                "label_pos": "example label_pos 5",
+                "manual_key": "example manual_key 5",
+                "mask": "example mask 5",
+                "objectDomain": "example objectDomain 5",
+                "objectType": "example objectType 5",
+                "order": "example order 5",
+                "parent_id": "example parent_id 5",
+                "personally_identifiable": "example personally_identifiable 5",
+                "placeholder": "example placeholder 5",
+                "required": "example required 5",
+                "type": "phone",
+                "value": "example value 5"
+            },
+            {
+                "admin_label": "example admin_label 6",
+                "container_class": "example container_class 6",
+                "custom_mask": "example custom_mask 6",
+                "custom_name_attribute": "example custom_name_attribute 6",
+                "default": "example default 6",
+                "drawerDisabled": "example drawerDisabled 6",
+                "editActive": "example editActive 6",
+                "element_class": "example element_class 6",
+                "field_key": "example field_key 6",
+                "field_label": "example field_label 6",
+                "help_text": "example help_text 6",
+                "id": 6,
+                "idAttribute": "example idAttribute 6",
+                "input_limit": "example input_limit 6",
+                "input_limit_msg": "example input_limit_msg 6",
+                "input_limit_type": "example input_limit_type 6",
+                "key": "example key 6",
+                "label": "example label 6",
+                "label_pos": "example label_pos 6",
+                "manual_key": "example manual_key 6",
+                "mask": "example mask 6",
+                "objectDomain": "example objectDomain 6",
+                "objectType": "example objectType 6",
+                "order": "example order 6",
+                "parent_id": "example parent_id 6",
+                "personally_identifiable": "example personally_identifiable 6",
+                "placeholder": "example placeholder 6",
+                "required": "example required 6",
+                "type": "address",
+                "value": "example value 6"
+            },
+            {
+                "admin_label": "example admin_label 7",
+                "container_class": "example container_class 7",
+                "custom_mask": "example custom_mask 7",
+                "custom_name_attribute": "example custom_name_attribute 7",
+                "default": "example default 7",
+                "editActive": "example editActive 7",
+                "element_class": "example element_class 7",
+                "field_key": "example field_key 7",
+                "field_label": "example field_label 7",
+                "help_text": "example help_text 7",
+                "id": 7,
+                "idAttribute": "example idAttribute 7",
+                "input_limit": "example input_limit 7",
+                "input_limit_msg": "example input_limit_msg 7",
+                "input_limit_type": "example input_limit_type 7",
+                "key": "example key 7",
+                "label": "example label 7",
+                "label_pos": "example label_pos 7",
+                "manual_key": "example manual_key 7",
+                "mask": "example mask 7",
+                "objectDomain": "example objectDomain 7",
+                "objectType": "example objectType 7",
+                "order": "example order 7",
+                "parent_id": "example parent_id 7",
+                "personally_identifiable": "example personally_identifiable 7",
+                "placeholder": "example placeholder 7",
+                "required": "example required 7",
+                "type": "city",
+                "value": "example value 7"
+            },
+            {
+                "admin_label": "example admin_label 8",
+                "container_class": "example container_class 8",
+                "editActive": "example editActive 8",
+                "element_class": "example element_class 8",
+                "field_key": "example field_key 8",
+                "field_label": "example field_label 8",
+                "help_text": "example help_text 8",
+                "id": 8,
+                "idAttribute": "example idAttribute 8",
+                "key": "example key 8",
+                "label": "example label 8",
+                "label_pos": "example label_pos 8",
+                "objectDomain": "example objectDomain 8",
+                "objectType": "example objectType 8",
+                "options": [
+                    {
+                        "calc": "example calc 8",
+                        "errors": [],
+                        "label": "example label 8",
+                        "max_options": "example max_options 8",
+                        "order": "example order 8",
+                        "selected": "example selected 8",
+                        "settingModel": {
+                            "columns": {
+                                "calc": {
+                                    "default": "example default 8",
+                                    "header": "example header 8"
+                                },
+                                "label": {
+                                    "default": "example default 8",
+                                    "header": "example header 8"
+                                },
+                                "selected": {
+                                    "default": 8,
+                                    "header": "example header 8"
+                                },
+                                "value": {
+                                    "default": "example default 8",
+                                    "header": "example header 8"
+                                }
+                            },
+                            "error": false,
+                            "group": "example group 8",
+                            "hide_merge_tags": false,
+                            "label": "example label 8",
+                            "name": "Example Ninja Liststate 8",
+                            "settings": false,
+                            "type": "liststate",
+                            "value": [
+                                {
+                                    "calc": "example calc 8",
+                                    "label": "example label 8",
+                                    "order": 8,
+                                    "selected": 8,
+                                    "value": "example value 8"
+                                }
+                            ],
+                            "width": "example width 8"
+                        },
+                        "value": "example value 8"
+                    }
+                ],
+                "order": "example order 8",
+                "parent_id": "example parent_id 8",
+                "required": "example required 8",
+                "type": "liststate"
+            },
+            {
+                "admin_label": "example admin_label 9",
+                "container_class": "example container_class 9",
+                "default": "example default 9",
+                "drawerDisabled": "example drawerDisabled 9",
+                "editActive": "example editActive 9",
+                "element_class": "example element_class 9",
+                "field_key": "example field_key 9",
+                "field_label": "example field_label 9",
+                "help_text": "example help_text 9",
+                "id": 9,
+                "idAttribute": "example idAttribute 9",
+                "key": "example key 9",
+                "label": "example label 9",
+                "label_pos": "example label_pos 9",
+                "manual_key": "example manual_key 9",
+                "num_max": "example num_max 9",
+                "num_min": "example num_min 9",
+                "num_step": "example num_step 9",
+                "order": "example order 9",
+                "placeholder": "example placeholder 9",
+                "required": "example required 9",
+                "type": "number",
+                "value": "example value 9"
+            },
+            {
+                "admin_label": "example admin_label 10",
+                "container_class": "example container_class 10",
+                "drawerDisabled": "example drawerDisabled 10",
+                "editActive": "example editActive 10",
+                "element_class": "example element_class 10",
+                "field_key": "example field_key 10",
+                "field_label": "example field_label 10",
+                "help_text": "example help_text 10",
+                "id": 10,
+                "idAttribute": "example idAttribute 10",
+                "key": "example key 10",
+                "label": "example label 10",
+                "label_pos": "example label_pos 10",
+                "objectDomain": "example objectDomain 10",
+                "objectType": "example objectType 10",
+                "options": [
+                    {
+                        "calc": "example calc 10",
+                        "errors": [],
+                        "label": "example label 10",
+                        "max_options": "example max_options 10",
+                        "order": "example order 10",
+                        "selected": "example selected 10",
+                        "settingModel": {
+                            "columns": {
+                                "calc": {
+                                    "default": "example default 10",
+                                    "header": "example header 10"
+                                },
+                                "label": {
+                                    "default": "example default 10",
+                                    "header": "example header 10"
+                                },
+                                "selected": {
+                                    "default": 10,
+                                    "header": "example header 10"
+                                },
+                                "value": {
+                                    "default": "example default 10",
+                                    "header": "example header 10"
+                                }
+                            },
+                            "error": false,
+                            "group": "example group 10",
+                            "hide_merge_tags": false,
+                            "label": "example label 10",
+                            "name": "Example Ninja Listselect 10",
+                            "settings": false,
+                            "type": "listselect",
+                            "value": [
+                                {
+                                    "calc": "example calc 10",
+                                    "label": "example label 10",
+                                    "order": 10,
+                                    "selected": 10,
+                                    "value": "example value 10"
+                                }
+                            ],
+                            "width": "example width 10"
+                        },
+                        "value": "example value 10"
+                    }
+                ],
+                "order": "example order 10",
+                "parent_id": "example parent_id 10",
+                "required": "example required 10",
+                "type": "listselect"
+            },
+            {
+                "admin_label": "example admin_label 11",
+                "container_class": "example container_class 11",
+                "drawerDisabled": "example drawerDisabled 11",
+                "editActive": "example editActive 11",
+                "element_class": "example element_class 11",
+                "field_key": "example field_key 11",
+                "field_label": "example field_label 11",
+                "help_text": "example help_text 11",
+                "id": 11,
+                "idAttribute": "example idAttribute 11",
+                "key": "example key 11",
+                "label": "example label 11",
+                "label_pos": "example label_pos 11",
+                "options": [
+                    {
+                        "calc": "example calc 11",
+                        "errors": [],
+                        "label": "example label 11",
+                        "max_options": 11,
+                        "order": 11,
+                        "selected": 11,
+                        "settingModel": {
+                            "columns": {
+                                "calc": {
+                                    "default": "example default 11",
+                                    "header": "example header 11"
+                                },
+                                "label": {
+                                    "default": "example default 11",
+                                    "header": "example header 11"
+                                },
+                                "selected": {
+                                    "default": 11,
+                                    "header": "example header 11"
+                                },
+                                "value": {
+                                    "default": "example default 11",
+                                    "header": "example header 11"
+                                }
+                            },
+                            "error": false,
+                            "group": "example group 11",
+                            "hide_merge_tags": false,
+                            "label": "example label 11",
+                            "name": "Example Ninja Listradio 11",
+                            "settings": false,
+                            "type": "listradio",
+                            "value": [
+                                {
+                                    "calc": "example calc 11",
+                                    "label": "example label 11",
+                                    "order": 11,
+                                    "selected": 11,
+                                    "value": "example value 11"
+                                }
+                            ],
+                            "width": "example width 11"
+                        },
+                        "value": "example value 11"
+                    }
+                ],
+                "order": "example order 11",
+                "required": "example required 11",
+                "type": "listradio"
+            },
+            {
+                "admin_label": "example admin_label 12",
+                "container_class": "example container_class 12",
+                "default": "example default 12",
+                "drawerDisabled": "example drawerDisabled 12",
+                "editActive": "example editActive 12",
+                "element_class": "example element_class 12",
+                "field_key": "example field_key 12",
+                "field_label": "example field_label 12",
+                "id": 12,
+                "idAttribute": "example idAttribute 12",
+                "key": "example key 12",
+                "label": "example label 12",
+                "objectDomain": "example objectDomain 12",
+                "objectType": "example objectType 12",
+                "order": "example order 12",
+                "parent_id": "example parent_id 12",
+                "type": "html"
+            },
+            {
+                "container_class": "example container_class 13",
+                "editActive": "example editActive 13",
+                "element_class": "example element_class 13",
+                "field_key": "example field_key 13",
+                "field_label": "example field_label 13",
+                "id": 13,
+                "idAttribute": "example idAttribute 13",
+                "key": "example key 13",
+                "label": "example label 13",
+                "objectDomain": "example objectDomain 13",
+                "objectType": "example objectType 13",
+                "order": "example order 13",
+                "parent_id": "example parent_id 13",
+                "type": "hr"
+            },
+            {
+                "button_text": "example button_text 14",
+                "container_class": "example container_class 14",
+                "desc_text": "example desc_text 14",
+                "drawerDisabled": "example drawerDisabled 14",
+                "editActive": "example editActive 14",
+                "element_class": "example element_class 14",
+                "field_key": "example field_key 14",
+                "field_label": "example field_label 14",
+                "fields": [
+                    {
+                        "admin_label": "example admin_label 14",
+                        "container_class": "example container_class 14",
+                        "custom_autocomplete": null,
+                        "custom_mask": "example custom_mask 14",
+                        "custom_name_attribute": "example custom_name_attribute 14",
+                        "default": "example default 14",
+                        "desc_text": null,
+                        "disable_browser_autocomplete": null,
+                        "disable_input": null,
+                        "drawerDisabled": false,
+                        "editActive": false,
+                        "element_class": "example element_class 14",
+                        "help_text": "example help_text 14",
+                        "id": "example id 14",
+                        "idAttribute": "example idAttribute 14",
+                        "input_limit": "example input_limit 14",
+                        "input_limit_msg": "example input_limit_msg 14",
+                        "input_limit_type": "example input_limit_type 14",
+                        "key": "example key 14",
+                        "label": "example label 14",
+                        "label_pos": "example label_pos 14",
+                        "manual_key": false,
+                        "mask": "example mask 14",
+                        "objectDomain": "example objectDomain 14",
+                        "objectType": "example objectType 14",
+                        "order": 14,
+                        "personally_identifiable": "example personally_identifiable 14",
+                        "placeholder": "example placeholder 14",
+                        "repeaterField": false,
+                        "required": 14,
+                        "type": "repeater",
+                        "value": "example value 14"
+                    }
+                ],
+                "id": 14,
+                "idAttribute": "example idAttribute 14",
+                "key": "example key 14",
+                "label": "example label 14",
+                "order": "example order 14",
+                "type": "repeater"
+            },
+            {
+                "container_class": "example container_class 15",
+                "editActive": "example editActive 15",
+                "element_class": "example element_class 15",
+                "field_key": "example field_key 15",
+                "field_label": "example field_label 15",
+                "id": 15,
+                "idAttribute": "example idAttribute 15",
+                "key": "example key 15",
+                "label": "example label 15",
+                "objectDomain": "example objectDomain 15",
+                "objectType": "example objectType 15",
+                "order": "example order 15",
+                "parent_id": "example parent_id 15",
+                "processing_label": "example processing_label 15",
+                "type": "submit"
+            }
+        ]
+    }
+]
