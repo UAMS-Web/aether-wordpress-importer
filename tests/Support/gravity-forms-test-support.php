@@ -263,7 +263,6 @@ function gravityInvokeCreateBlueprintField(
 ): array {
     $reflection = new ReflectionClass($blueprintCreator);
     $method = $reflection->getMethod('createBlueprintField');
-    $method->setAccessible(true);
 
     $result = $method->invoke(
         $blueprintCreator,
@@ -289,7 +288,6 @@ function gravityInvokeGenerateFieldHandle(
 ): string {
     $reflection = new ReflectionClass($blueprintCreator);
     $method = $reflection->getMethod('generateFieldHandle');
-    $method->setAccessible(true);
 
     $result = $method->invoke(
         $blueprintCreator,

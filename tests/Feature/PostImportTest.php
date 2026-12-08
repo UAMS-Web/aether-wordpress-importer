@@ -593,7 +593,6 @@ it('handles category and tag lookups in streaming XML parser mode', function ():
     // Verify that the XML parser is in streaming mode (xml property is null)
     $reflection = new ReflectionClass($xmlParser);
     $xmlProperty = $reflection->getProperty('xml');
-    $xmlProperty->setAccessible(true);
     expect($xmlProperty->getValue($xmlParser))->toBeNull();
 
     // Setup other required instances

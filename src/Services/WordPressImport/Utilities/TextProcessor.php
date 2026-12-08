@@ -473,7 +473,13 @@ class TextProcessor
         string $site,
         AssetImporter $assetImporter,
         OutputInterface $output,
+        // PCOV reports no line for a parameter's default, so its mutant reads as
+        // uncovered; 'applies neither WpAutoP nor InnerBlocks handling by default' in
+        // TextProcessorForBardTest calls this method without it and fails on true
+        // @pest-mutate-ignore: FalseToTrue
         bool $applyWpAutoP = false,
+        // Uncovered for the same reason, and asserted by the same test
+        // @pest-mutate-ignore: FalseToTrue
         bool $isInnerBlocks = false,
         array $attachments = [],
         array $terms = [],
@@ -487,7 +493,9 @@ class TextProcessor
         // blocks in a group, matches only its own split parts, and hands the outer
         // call's back when it ends. The outer call maps the nodes an inner call
         // returns again, so the reset changes only nodes it does not reach, such as
-        // those inside a set
+        // those inside a set. Any other reset value is bare text, and the mapper reads
+        // attributes only from elements, so it holds no `id` to match either
+        // @pest-mutate-ignore: EmptyStringToNotEmpty
         $outerSplitIdParts = BardContentAccumulator::swapSplitIdParts('');
 
         try {
@@ -541,15 +549,15 @@ class TextProcessor
         string $site,
         AssetImporter $assetImporter,
         OutputInterface $output,
-        bool $applyWpAutoP = false,
-        bool $isInnerBlocks = false,
-        array $attachments = [],
-        array $terms = [],
-        ?string $pageSlug = null,
-        ?string $statamicEntryId = null,
-        ?string $collectionHandle = null,
-        array $preProcessedNodes = [],
-        ?string $xmlPath = null
+        bool $applyWpAutoP,
+        bool $isInnerBlocks,
+        array $attachments,
+        array $terms,
+        ?string $pageSlug,
+        ?string $statamicEntryId,
+        ?string $collectionHandle,
+        array $preProcessedNodes,
+        ?string $xmlPath
     ): array {
         // Check if processors are already cached to avoid repeated instantiation
         if (! isset(self::$cachedProcessors['bardParser'])) {
@@ -1022,7 +1030,7 @@ class TextProcessor
 
             // Check if node has already been processed
             if (
-                $consumedNodes->contains($node)
+                $consumedNodes->offsetExists($node)
                 || \in_array(
                     $nodeHtml,
                     $processedNodes,
@@ -1173,7 +1181,7 @@ class TextProcessor
                                 // empty string, which no node's HTML equals.
                                 // @pest-mutate-ignore: InstanceOfToTrue
                                 if ($processedNode instanceof DOMNode) {
-                                    $consumedNodes->attach($processedNode);
+                                    $consumedNodes->offsetSet($processedNode);
                                 }
 
                                 // Skip the block's nodes after its opening comment (#152)
@@ -1691,10 +1699,7 @@ class TextProcessor
         // Loop through each character in the JSON string to find the matching closing
         // brace
         // ---
-        for ($i = 0; $i < \strlen($jsonString); $i++) {
-            // Get the current character
-            $char = $jsonString[$i];
-
+        foreach (\str_split($jsonString) as $i => $char) {
             // ---
             // Handle string escaping
             // ---
@@ -1840,7 +1845,7 @@ class TextProcessor
         while ($remaining > 0 && $node->nextSibling instanceof DOMNode) {
             // Consume the next sibling
             $node = $node->nextSibling;
-            $consumedNodes->attach($node);
+            $consumedNodes->offsetSet($node);
 
             // Whitespace between a block's nodes does not count toward the skip
             if ($node instanceof DOMText && \trim($node->data) === '') {

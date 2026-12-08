@@ -36,7 +36,6 @@ function runFormHandleUpdate(array $content, array $map): array
     // coordinators, none of which this test has an opinion about.
     $coordinator = app(FormPluginCoordinator::class);
     $method = new ReflectionMethod($coordinator, 'updateAllFormHandlesInArray');
-    $method->setAccessible(true);
 
     /** @var array{array<int|string, mixed>, array<int, mixed>, array<int, mixed>} $result */
     $result = $method->invoke($coordinator, $content, $map);

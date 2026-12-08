@@ -629,7 +629,6 @@ it('resolves a link whose item sits after a poisoned one via LinkProcessor', fun
     $reflection = new ReflectionClass(LinkProcessor::class);
     $processor = $reflection->newInstanceWithoutConstructor();
     $method = $reflection->getMethod('findPostDataByUrl');
-    $method->setAccessible(true);
 
     $resolved = $method->invoke($processor, 'https://example.test/third/', $path, null);
 

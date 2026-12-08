@@ -31,7 +31,6 @@ function nfCreator(string $method, mixed ...$args): mixed
 {
     $creator = new FormBlueprintCreator;
     $reflected = (new ReflectionClass($creator))->getMethod($method);
-    $reflected->setAccessible(true);
 
     return $reflected->invoke($creator, ...$args);
 }

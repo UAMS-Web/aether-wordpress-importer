@@ -1980,3 +1980,37 @@ it('carries no id from a quote, while a paragraph keeps its own (#374)', functio
     'a wp:quote block' => ['<!-- wp:quote --><blockquote id="quote-anchor" class="wp-block-quote"><p>Quoted</p><cite>Who</cite></blockquote><!-- /wp:quote -->'],
     'a bare blockquote' => ['<blockquote id="quote-anchor"><p>Quoted</p></blockquote>'],
 ]);
+
+it('keeps the node right after a block whose count is its comment alone', function (): void {
+    textProcessorForBardFakes();
+
+    // A reusable block's count is 1, its own comment, so the walk past it consumes
+    // nothing, and the paragraph after it is kept
+    expect(array_map(textProcessorForBardSummary(...), textProcessorForBard('<!-- wp:block {"ref":12} /--><p>After</p>')))
+        ->toBe(['set:reusable_content', 'paragraph:After']);
+});
+
+it('reads a block\'s processed node once, when it lies past the nodes the count covers', function (): void {
+    textProcessorForBardFakes();
+
+    // The embed's count covers its comment, its figure and its closing comment; the two
+    // paragraphs ahead of the figure use up the count, so only the processed node the
+    // processor returns keeps the figure from being read again as content
+    $content = textProcessorForBard(
+        '<!-- wp:embed {"url":"https://www.youtube.com/watch?v=abc","providerNameSlug":"youtube"} -->'
+        .'<p>One</p><p>Two</p>'
+        .'<figure class="wp-block-embed"><div class="wp-block-embed__wrapper">https://www.youtube.com/watch?v=abc</div></figure>'
+        .'<!-- /wp:embed -->'
+    );
+
+    expect(array_map(textProcessorForBardSummary(...), $content))->toBe(['set:youtube']);
+});
+
+it('renumbers the content of a node whose content keys are not a list', function (): void {
+    $method = new ReflectionMethod(TextProcessor::class, 'withoutEmptyListItemParagraphs');
+    $text = ['type' => 'text', 'text' => 'A'];
+
+    // Bard content is a JSON array, which only a list encodes as
+    expect($method->invoke(null, ['type' => 'paragraph', 'content' => [3 => $text]]))
+        ->toBe(['type' => 'paragraph', 'content' => [$text]]);
+});

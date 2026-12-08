@@ -46,7 +46,6 @@ function nfMatches(string $method, string $content): bool
 {
     $detector = new ContentDetector;
     $reflected = (new ReflectionClass($detector))->getMethod($method);
-    $reflected->setAccessible(true);
 
     return (bool) $reflected->invoke($detector, $content);
 }

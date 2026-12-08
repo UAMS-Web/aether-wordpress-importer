@@ -28,7 +28,6 @@ it('maps a field without usable subfields to no subfield attributes, without a w
     $blueprintCreator = new FormBlueprintCreator;
     $reflection = new ReflectionClass($blueprintCreator);
     $method = $reflection->getMethod('getMappedSubfieldAttributes');
-    $method->setAccessible(true);
 
     // Promote any PHP warning (e.g. "Undefined array key") to an exception so
     // the missing isset() guard would fail this test loudly.

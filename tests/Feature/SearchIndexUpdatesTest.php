@@ -148,7 +148,6 @@ function searchIndexForgetTermSavedListener(string $listener): void
 {
     $events = searchIndexEventDispatcher();
     $property = new ReflectionProperty($events, 'listeners');
-    $property->setAccessible(true);
 
     $listenersRaw = $property->getValue($events);
 
