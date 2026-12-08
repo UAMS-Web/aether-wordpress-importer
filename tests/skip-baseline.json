@@ -2,8 +2,8 @@
     "_comment": "Read by the Pest job of the shared CI chain (.github/workflows/ci.yml, #415) through .claude/skills/pest-testing/scripts/check-skip-baseline.php. One band covers every runner, so expected is the highest count any runner produces.",
     "bands": {
         "suite": {
-            "expected": 39,
-            "why": "Measured on main at 99ece857 in the CI run that preceded #415: 3 skipped on ubuntu-latest and 26 on windows-latest. The 3 are the tests that read the private exports corpus, which CI does not check out (TaxonomyDestinationTest, AccordionShortcodeProcessorTest, AdvertCorpusImportTest). Windows adds the cases guarded by PHP_OS_FAMILY: Laravel Prompts does not run there, chmod() does not deny access there, and opening a directory as a file stream fails there. The 13 arch() cases in ArchitectureTest (two rules and eleven controls) are skipped on Windows because registering them there ends the Pest run partway through (#670); Linux and macOS run them, so the band rose from 26 to 39 with #669."
+            "expected": 26,
+            "why": "Measured on main at 99ece857 in the CI run that preceded #415: 3 skipped on ubuntu-latest and 26 on windows-latest. The 3 are the tests that read the private exports corpus, which CI does not check out (TaxonomyDestinationTest, AccordionShortcodeProcessorTest, AdvertCorpusImportTest). Windows adds the cases guarded by PHP_OS_FAMILY: Laravel Prompts does not run there, chmod() does not deny access there, and opening a directory as a file stream fails there. #669 raised the band to 39 while the 13 arch() cases were skipped on Windows; #670 found the cause (OPcache running out of shared memory on Windows) and runs them there, so the band is back to 26."
         }
     }
 }

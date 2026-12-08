@@ -20,6 +20,11 @@ description: Install PHP (8.4 by default), restore the Composer cache, and insta
 #   `opcache.jit_max_root_traces` does not avoid it. `opcache.jit=function` cannot start in
 #   Rector's parallel worker processes ("Could not enable JIT: could not compile prologue").
 #   Whenever the PHP 8.4 pin moves, re-try `opcache.jit=tracing` on Windows once.
+#   `opcache.memory_consumption=512` on Windows (#670): at the default 128 MB the Windows Pest leg
+#   ends with an access violation (0xC0000005) once the `arch()` tests are registered, at the same
+#   test on every run of one configuration, and raising `opcache.interned_strings_buffer` alone, which
+#   comes out of the same 128 MB, makes it end sooner. At 512 MB it passes. Linux has not crashed at
+#   the default and keeps it.
 # - The Composer GitHub token: every dependency is public, so the token only lifts api.github.com's
 #   anonymous rate limit for dist downloads.
 
@@ -43,7 +48,7 @@ runs:
         extensions: intl, mbstring, dom, fileinfo, simplexml, xml, gd, pdo_sqlite, sqlite3
         coverage: ${{ inputs.coverage }}
         tools: composer:v2
-        ini-values: ${{ runner.os == 'Windows' && 'opcache.enable_cli=1, opcache.jit=off' || 'opcache.enable_cli=1, opcache.jit_buffer_size=64M, opcache.jit=tracing' }}
+        ini-values: ${{ runner.os == 'Windows' && 'opcache.enable_cli=1, opcache.jit=off, opcache.memory_consumption=512' || 'opcache.enable_cli=1, opcache.jit_buffer_size=64M, opcache.jit=tracing' }}
 
     - name: Configure Composer GitHub token
       shell: bash
