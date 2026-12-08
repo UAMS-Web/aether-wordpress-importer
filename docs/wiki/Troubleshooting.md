@@ -1,5 +1,3 @@
-Written against v0.35.0.
-
 One entry per symptom, as you meet it: the message or behavior, its cause, and the fix. Errors are logged to `storage/logs/laravel.log`; [Command reference](Command-reference.md#starting-from-a-clean-log) shows how to start a run with an empty log.
 
 - [The command refuses the export file](#the-command-refuses-the-export-file)

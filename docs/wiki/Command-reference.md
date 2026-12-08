@@ -1,5 +1,3 @@
-Written against v0.35.0.
-
 The package registers one console command, `statamic:import:wordpress`, through `UAMSWeb\Aether\WordPressImporter\ServiceProvider`. The command class is `UAMSWeb\Aether\WordPressImporter\Console\Commands\ImportWordPress`.
 
 ## Signature

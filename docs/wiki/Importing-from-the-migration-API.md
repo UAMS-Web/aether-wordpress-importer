@@ -1,5 +1,3 @@
-Written against v0.35.0.
-
 You want to import content a WXR export cannot carry, such as site settings and current Find-a-Doc values, by reading a WordPress site directly through the [UAMS migration API plugin](https://github.com/UAMS-Web/uamswp-migration-api). **Skip this page if you are importing an export file**; [Your first import](Your-first-import.md) covers that.
 
 You need the plugin active on the WordPress side, a credential issued there, and that credential pasted into the import when it runs. **Nothing is stored in this application** (step 3).

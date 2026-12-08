@@ -1,5 +1,3 @@
-Written against v0.35.0.
-
 You want a MinervaKB knowledge base in Statamic: the knowledge base itself, its topics and its articles (`kb`).
 
 ## Steps

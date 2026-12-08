@@ -1,5 +1,3 @@
-Written against v0.35.0.
-
 You want to know what an import would do (how many entries, how many redirects, what it would warn about) without changing the application. `--verify` runs the whole import against a temporary copy and prints the same summary lines.
 
 ## Steps
