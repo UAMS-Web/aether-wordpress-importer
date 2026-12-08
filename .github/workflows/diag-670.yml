@@ -14,13 +14,14 @@ permissions:
 
 jobs:
   windows-arch:
-    name: Windows arch run (${{ matrix.variant }})
+    name: Windows arch run (${{ matrix.variant }}, ${{ matrix.attempt }})
     runs-on: windows-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        variant: [default, opcache-off]
+        variant: [default, opcache-off, arch-off, optimizer-off]
+        attempt: [1, 2]
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
@@ -28,14 +29,17 @@ jobs:
       - name: Run the suites with the arch cases on
         shell: pwsh
         env:
-          ARCH_ON_WINDOWS: '1'
+          ARCH_ON_WINDOWS: ${{ matrix.variant == 'arch-off' && '0' || '1' }}
           VARIANT: ${{ matrix.variant }}
         run: |
           $ini = @('-d', 'display_errors=stderr', '-d', 'error_reporting=-1', '-d', 'log_errors=1', '-d', 'error_log=php-errors.log')
           if ($env:VARIANT -eq 'opcache-off') { $ini += @('-d', 'opcache.enable_cli=0') }
+          if ($env:VARIANT -eq 'optimizer-off') { $ini += @('-d', 'opcache.optimization_level=0') }
+          $started = Get-Date
           php -r 'echo PHP_VERSION, " memory_limit=", ini_get("memory_limit"), " opcache.enable_cli=", ini_get("opcache.enable_cli"), " zend.max_allowed_stack_size=", ini_get("zend.max_allowed_stack_size"), PHP_EOL;'
           & php @ini vendor/bin/pest --testsuite=Unit,Integration --log-junit=junit.xml --log-events-verbose-text=events.txt
           $code = $LASTEXITCODE
+          '::notice::{0}: wall time {1:N0}s' -f $env:VARIANT, ((Get-Date) - $started).TotalSeconds
           '::notice::pest exit status {0} (0x{1:X8})' -f $code, $code
           "exit=$code" | Out-File -Encoding ascii exit-status.txt
           exit 0
@@ -58,7 +62,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: diag-670-${{ matrix.variant }}
+          name: diag-670-${{ matrix.variant }}-${{ matrix.attempt }}
           path: |
             events.txt
             exit-status.txt
