@@ -26,6 +26,13 @@ final class MigrationApiFixtures
     public const string BASE_URL = 'https://example.test';
 
     /**
+     * Each document decoded so far, by name.
+     *
+     * @var array<string, array<mixed>>
+     */
+    private static array $documents = [];
+
+    /**
      * A decoded fixture document.
      *
      * @param  string  $name  The path under `tests/Fixtures/migration-api/`, without `.json`
@@ -33,6 +40,11 @@ final class MigrationApiFixtures
      */
     public static function document(string $name): array
     {
+        // Decoded once per process; arrays are copied on return, so a caller cannot change it
+        if (isset(self::$documents[$name])) {
+            return self::$documents[$name];
+        }
+
         $path = __DIR__.'/../Fixtures/migration-api/'.$name.'.json';
         $json = \file_get_contents($path);
 
@@ -46,7 +58,7 @@ final class MigrationApiFixtures
             throw new UnexpectedValueException("{$path} is not a JSON document.");
         }
 
-        return $decoded;
+        return self::$documents[$name] = $decoded;
     }
 
     /**
@@ -70,6 +82,85 @@ final class MigrationApiFixtures
 
         /** @var array<string, mixed> $record */
         return \array_replace($record, $overrides);
+    }
+
+    /**
+     * A post record of the given type, with the given members replaced.
+     *
+     * Starts from that type's fixture where one exists, and from `posts/post` with
+     * `type` replaced where the capture had none, so every member the API serves
+     * is present whatever the type.
+     *
+     * @param  string  $type  The post type
+     * @param  array<string, mixed>  $overrides  Members to replace or add
+     * @return array<string, mixed> The record
+     */
+    public static function post(string $type, array $overrides = []): array
+    {
+        $name = \is_file(__DIR__.'/../Fixtures/migration-api/posts/'.$type.'.json') ? 'posts/'.$type : 'posts/post';
+
+        return self::record($name, \array_replace(['type' => $type], $overrides));
+    }
+
+    /**
+     * The form a plugin's forms fixture holds, with the given members replaced.
+     *
+     * @param  string  $plugin  `gravity`, `formidable` or `ninja`
+     * @param  array<string, mixed>  $overrides  Members to replace or add
+     * @return array<string, mixed> The form
+     */
+    public static function form(string $plugin, array $overrides = []): array
+    {
+        return self::record('forms/'.$plugin, $overrides);
+    }
+
+    /**
+     * The first action of a plugin's fixture form, with the given members replaced.
+     *
+     * @param  string  $plugin  `formidable` or `ninja`
+     * @param  array<string, mixed>  $overrides  Members to replace or add
+     * @return array<string, mixed> The action
+     */
+    public static function formAction(string $plugin, array $overrides = []): array
+    {
+        $actions = self::form($plugin)['actions'] ?? null;
+        $action = \is_array($actions) ? ($actions[0] ?? null) : null;
+
+        if (! \is_array($action)) {
+            throw new UnexpectedValueException("forms/{$plugin} has no action.");
+        }
+
+        /** @var array<string, mixed> $action */
+        return \array_replace($action, $overrides);
+    }
+
+    /**
+     * An options fixture's settings document.
+     *
+     * @param  string  $name  The fixture under `options/`, such as `minervakb-v2`
+     * @return array<mixed> The document
+     */
+    public static function options(string $name): array
+    {
+        return self::document('options/'.$name);
+    }
+
+    /**
+     * One `wp_options` row an options fixture serves.
+     *
+     * @param  string  $name  The fixture under `options/`, such as `minervakb-v1`
+     * @param  string  $row  The option name
+     * @return mixed The row's value, as served
+     */
+    public static function option(string $name, string $row): mixed
+    {
+        $options = self::options($name)['options'] ?? null;
+
+        if (! \is_array($options) || ! \array_key_exists($row, $options)) {
+            throw new UnexpectedValueException("options/{$name} serves no {$row} row.");
+        }
+
+        return $options[$row];
     }
 
     /**
@@ -149,7 +240,9 @@ final class MigrationApiFixtures
 
         // Remove everything written there when the process ends
         \register_shutdown_function(static function () use ($directory): void {
-            foreach (\glob($directory.\DIRECTORY_SEPARATOR.'*') ?: [] as $file) {
+            $files = \glob($directory.\DIRECTORY_SEPARATOR.'*');
+
+            foreach ($files === false ? [] : $files as $file) {
                 \unlink($file);
             }
 

@@ -9,6 +9,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\Mater
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\WxrMaterializer;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
+use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
 
 /**
  * A scoped run reads the attachments its items reference, not the whole site's (wordpress-importer-archive#1175).
@@ -55,7 +56,7 @@ function referencedAttachment(
     int $id,
     string $file
 ): array {
-    return [
+    return MigrationApiFixtures::post('attachment', [
         'id' => $id,
         'type' => 'attachment',
         'slug' => 'attachment-'.$id,
@@ -64,7 +65,7 @@ function referencedAttachment(
         'link' => 'https://example.test/attachment-'.$id.'/',
         'attachment' => ['url' => 'https://example.test/wp-content/uploads/'.$file],
         'meta' => ['_wp_attached_file' => [$file]],
-    ];
+    ]);
 }
 
 /**
@@ -276,10 +277,10 @@ function manifestAttachments(string $directory): array
  */
 function referencingPost(array $fields): array
 {
-    return \array_merge([
+    return MigrationApiFixtures::post('post', \array_merge([
         'id' => 101, 'type' => 'post', 'slug' => 'post-101', 'status' => 'publish',
         'title' => 'Post 101', 'link' => 'https://example.test/post-101/', 'meta' => [],
-    ], $fields);
+    ], $fields));
 }
 
 it('reads only the referenced attachments, by id and by file', function (): void {

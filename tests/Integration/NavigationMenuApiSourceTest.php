@@ -11,6 +11,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\NavigationMenuSelector;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\OutboundUrlGuard;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
+use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
 
 /**
  * Answering the navigation-menu prompts from the migration API (issue wordpress-importer-archive#1145).
@@ -60,13 +61,11 @@ afterEach(function (): void {
  */
 function fakeNavigationOptions(array $options): void
 {
+    // The endpoint's own envelope from the fixture, serving these rows
     Http::fake([
-        '*/options*' => Http::response([
+        '*/options*' => Http::response(\array_replace(MigrationApiFixtures::options('no-knowledge-base'), [
             'options' => $options,
-            'acf' => [],
-            'denylist' => [],
-            'denied' => ['total' => 0],
-        ], 200),
+        ]), 200),
     ]);
 }
 
@@ -82,40 +81,31 @@ function apiSourcedSelector(): NavigationMenuSelector
 }
 
 /**
- * A parser over a WXR part carrying the given `nav_menu` terms.
+ * A parser over the WXR the API path writes for the given `nav_menu` terms.
  *
  * @param  string  $directory  The directory to write the part into
  * @param  array<int, array{id: int, slug: string, name: string}>  $menus  The menus to write
  */
 function navigationParser(string $directory, array $menus): XmlParser
 {
-    $terms = '';
+    // Each menu is the `terms/nav_menu` record with its id, slug and name, materialized
+    // beside one `nav_menu_item` so the part has an item to carry
+    $terms = \array_map(static fn (array $menu): array => MigrationApiFixtures::record('terms/nav_menu', [
+        'id' => $menu['id'],
+        'term_taxonomy_id' => $menu['id'],
+        'slug' => $menu['slug'],
+        'name' => $menu['name'],
+    ]), $menus);
 
-    // Build one wp:term element per menu, in the shape getTerms() reads.
-    foreach ($menus as $menu) {
-        $terms .= '<wp:term>'
-            .'<wp:term_id>'.$menu['id'].'</wp:term_id>'
-            .'<wp:term_taxonomy>nav_menu</wp:term_taxonomy>'
-            .'<wp:term_slug>'.$menu['slug'].'</wp:term_slug>'
-            .'<wp:term_name>'.$menu['name'].'</wp:term_name>'
-            .'</wp:term>';
-    }
-
-    $path = $directory.\DIRECTORY_SEPARATOR.'part-1.xml';
-
-    \file_put_contents(
-        $path,
-        '<?xml version="1.0" encoding="UTF-8"?>'
-        .'<rss version="2.0" xmlns:wp="http://wordpress.org/export/1.2/">'
-        .'<channel>'
-        .'<wp:base_blog_url>https://example.test</wp:base_blog_url>'
-        .$terms
-        .'</channel>'
-        .'</rss>'
+    $paths = MigrationApiFixtures::materialize(
+        $directory,
+        ['nav_menu_item' => [MigrationApiFixtures::post('nav_menu_item')]],
+        ['nav_menu' => \array_values($terms)],
+        'https://example.test'
     );
 
     $parser = new XmlParser;
-    $parser->setFilePaths([$path]);
+    $parser->setFilePaths($paths);
 
     // The file-sourced branch builds a menu-locations link from this; the API branch returns
     // before touching the parser at all.
@@ -269,7 +259,9 @@ it('skips when the assigned menu is absent from the export', function (): void {
 it('keeps the operator prompt and its guidance on a file-sourced run', function (): void {
     // The constraint the prompt exists for is real for WXR, so this path must not change.
     // The guidance asks the export's login page whether it answers; answer here rather than
-    // let the check wait out its timeout against a host this suite never reaches
+    // let the check wait out its timeout against a host this suite never reaches. The parser
+    // is built first: its WXR comes from a faked API, which this catch-all would answer
+    $parser = navigationParser($this->workingDirectory, []);
     Http::fake(['*' => Http::response('', 404)]);
     $selector = new NavigationMenuSelector;
     $selector->clearMigrationApiSource();
@@ -277,7 +269,7 @@ it('keeps the operator prompt and its guidance on a file-sourced run', function 
     $output = new BufferedOutput;
 
     $answer = $selector->confirmActivePrimaryNavigation(
-        navigationParser($this->workingDirectory, []),
+        $parser,
         new ArrayInput([]),
         $output,
         new Command

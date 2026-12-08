@@ -11,6 +11,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\Migra
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\WxrMaterializer;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
+use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
 
 /**
  * Tests the parts of `WxrMaterializer` the other materializer files do not pin: the part's
@@ -183,10 +184,10 @@ function wmcValues(string $path, string $expression): array
  */
 function wmcPost(int $id, array $fields = []): array
 {
-    return \array_merge([
+    return MigrationApiFixtures::post('post', \array_merge([
         'id' => $id, 'type' => 'post', 'slug' => 'post-'.$id, 'status' => 'publish',
         'title' => 'Post '.$id, 'link' => 'https://example.test/post-'.$id.'/',
-    ], $fields);
+    ], $fields));
 }
 
 /**
