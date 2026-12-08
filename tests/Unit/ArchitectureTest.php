@@ -21,7 +21,7 @@ declare(strict_types=1);
 
 // Skipped on Windows (#670): registering these cases there ends the Pest run partway
 // through, silently. The rules read source only, so Linux and macOS give the same result.
-$skipOnWindows = PHP_OS_FAMILY === 'Windows';
+$skipOnWindows = PHP_OS_FAMILY === 'Windows' && getenv('ARCH_ON_WINDOWS') !== '1';
 $windowsSkipReason = 'Ends the Windows Pest run partway through; tracked in #670. Linux and macOS cover these source-only rules.';
 
 // ---

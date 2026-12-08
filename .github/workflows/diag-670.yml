@@ -1,0 +1,66 @@
+# cspell:ignore opcache LASTEXITCODE
+# Temporary diagnostic for #670: removed before the pull request merges.
+# Runs the Unit and Integration suites on Windows with the arch() cases registered, records the
+# process's real exit status (which `composer test` hides) and a per-event log with memory telemetry,
+# so the point where the process stops is known exactly rather than from buffered output.
+name: Diagnose 670
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  windows-arch:
+    name: Windows arch run (${{ matrix.variant }})
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [default, opcache-off]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+
+      - name: Run the suites with the arch cases on
+        shell: pwsh
+        env:
+          ARCH_ON_WINDOWS: '1'
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          $ini = @('-d', 'display_errors=stderr', '-d', 'error_reporting=-1', '-d', 'log_errors=1', '-d', 'error_log=php-errors.log')
+          if ($env:VARIANT -eq 'opcache-off') { $ini += @('-d', 'opcache.enable_cli=0') }
+          php -r 'echo PHP_VERSION, " memory_limit=", ini_get("memory_limit"), " opcache.enable_cli=", ini_get("opcache.enable_cli"), " zend.max_allowed_stack_size=", ini_get("zend.max_allowed_stack_size"), PHP_EOL;'
+          & php @ini vendor/bin/pest --testsuite=Unit,Integration --log-junit=junit.xml --log-events-verbose-text=events.txt
+          $code = $LASTEXITCODE
+          '::notice::pest exit status {0} (0x{1:X8})' -f $code, $code
+          "exit=$code" | Out-File -Encoding ascii exit-status.txt
+          exit 0
+
+      - name: Report where the process stopped
+        if: always()
+        shell: bash
+        run: |
+          cat exit-status.txt || true
+          echo "--- php-errors.log"; cat php-errors.log 2>/dev/null || echo "(none)"
+          echo "--- events.txt: $(wc -l < events.txt 2>/dev/null) lines"
+          echo "--- prepared vs finished"
+          grep -c 'Test Prepared' events.txt || true
+          grep -c 'Test Finished' events.txt || true
+          echo "--- last 60 events"
+          tail -n 60 events.txt || true
+          echo "--- junit size"; wc -c junit.xml 2>/dev/null || echo "(none)"
+
+      - name: Upload the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: diag-670-${{ matrix.variant }}
+          path: |
+            events.txt
+            exit-status.txt
+            php-errors.log
+          if-no-files-found: warn
