@@ -17,6 +17,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\MinervaKbS
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\MinervaKbSettings\Validator;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\LfBufferedOutput;
+use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
 
 /**
  * Sourcing MinervaKB plugin configuration from the options endpoint (issue wordpress-importer-archive#586).
@@ -60,7 +61,16 @@ afterEach(function (): void {
  */
 function minervaKbSettings(): array
 {
-    return [
+    // The v1 fixture's stored settings, with the keys these tests assert on pinned
+    $stored = MigrationApiFixtures::option('minervakb-v1', 'minerva-kb-options');
+    $base = \is_string($stored) ? \json_decode($stored, true, 512, JSON_THROW_ON_ERROR) : null;
+
+    if (! \is_array($base)) {
+        throw new RuntimeException('options/minervakb-v1 holds no MinervaKB settings.');
+    }
+
+    /** @var array<string, mixed> $base */
+    return \array_replace($base, [
         'search_title' => 'Search the knowledge base',
         'search_placeholder' => 'What are you looking for?',
         'breadcrumbs_home_label' => 'Home',
@@ -73,7 +83,7 @@ function minervaKbSettings(): array
         ],
         'knowledge_base_search_query' => 'kb_search',
         'knowledge_base_search_title' => 'Results',
-    ];
+    ]);
 }
 
 /**
@@ -94,13 +104,12 @@ function fakeOptionsEndpoint(?array $settings, array $denied = ['by_shape' => 0,
 
     $options['blogname'] = 'UAMS News';
 
+    // The endpoint's own envelope from the fixture, serving these rows
     Http::fake([
-        '*/options*' => Http::response([
+        '*/options*' => Http::response(\array_replace(MigrationApiFixtures::options('no-knowledge-base'), [
             'options' => $options,
-            'acf' => [],
-            'denylist' => [],
             'denied' => $denied + ['total' => \array_sum($denied)],
-        ], 200),
+        ]), 200),
     ]);
 }
 
@@ -124,13 +133,12 @@ function fakeOptionsRows(array $rows, array $denied = ['by_shape' => 0, 'by_name
 
     $options['blogname'] = 'UAMS News';
 
+    // The endpoint's own envelope from the fixture, serving these rows
     Http::fake([
-        '*/options*' => Http::response([
+        '*/options*' => Http::response(\array_replace(MigrationApiFixtures::options('no-knowledge-base'), [
             'options' => $options,
-            'acf' => [],
-            'denylist' => [],
             'denied' => $denied + ['total' => \array_sum($denied)],
-        ], 200),
+        ]), 200),
     ]);
 }
 

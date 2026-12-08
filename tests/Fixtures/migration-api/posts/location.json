@@ -1,0 +1,662 @@
+[
+    {
+        "id": 1001,
+        "type": "location",
+        "slug": "example-location-1",
+        "status": "publish",
+        "title": "Example Location 1",
+        "author": {
+            "display_name": "Example Location 1",
+            "id": 1001,
+            "login": "example-author-1"
+        },
+        "date_created": "2026-01-01 12:00:00",
+        "date_created_gmt": "2026-01-01 12:00:00",
+        "date_modified": "2026-01-01 12:00:00",
+        "date_modified_gmt": "2026-01-01 12:00:00",
+        "content": "<p>Example Location content 1.</p>",
+        "excerpt": "",
+        "parent": 0,
+        "menu_order": 0,
+        "guid": "https://example.test/example-location-1/",
+        "link": "https://example.test/example-location-1/",
+        "is_sticky": false,
+        "ping_status": "closed",
+        "comment_status": "closed",
+        "post_password": "",
+        "terms": {
+            "building": [
+                {
+                    "description": "",
+                    "name": "Example Location 1",
+                    "parent": 0,
+                    "slug": "example-location-1",
+                    "term_id": 1001
+                }
+            ],
+            "gmb_cat_location": [
+                {
+                    "description": "",
+                    "name": "Example Location 1",
+                    "parent": 0,
+                    "slug": "example-location-1",
+                    "term_id": 1001
+                }
+            ],
+            "location_type": [
+                {
+                    "description": "",
+                    "name": "Example Location 1",
+                    "parent": 0,
+                    "slug": "example-location-1",
+                    "term_id": 1001
+                }
+            ],
+            "portal": [
+                {
+                    "description": "",
+                    "name": "Example Location 1",
+                    "parent": 0,
+                    "slug": "example-location-1",
+                    "term_id": 1001
+                }
+            ],
+            "region": [
+                {
+                    "description": "",
+                    "name": "Example Location 1",
+                    "parent": 0,
+                    "slug": "example-location-1",
+                    "term_id": 1001
+                }
+            ]
+        },
+        "attachment": null,
+        "meta": {
+            "_edit_last": [
+                "example _edit_last 1"
+            ],
+            "_edit_lock": [
+                "example _edit_lock 1"
+            ],
+            "_has_wheelchair_accessible_elevator": [
+                "example _has_wheelchair_accessible_elevator 1"
+            ],
+            "_location_about": [
+                "example _location_about 1"
+            ],
+            "_location_affiliation": [
+                "example _location_affiliation 1"
+            ],
+            "_location_alert_modification": [
+                "example _location_alert_modification 1"
+            ],
+            "_location_closing": [
+                "example _location_closing 1"
+            ],
+            "_location_conditions_cpt": [
+                "example _location_conditions_cpt 1"
+            ],
+            "_location_expertise": [
+                "example _location_expertise 1"
+            ],
+            "_location_fax": [
+                "example _location_fax 1"
+            ],
+            "_location_gmb_exclude": [
+                "example _location_gmb_exclude 1"
+            ],
+            "_location_hidden": [
+                "example _location_hidden 1"
+            ],
+            "_location_hours_group": [
+                "example _location_hours_group 1"
+            ],
+            "_location_hours_group_location_hours_variable": [
+                "example _location_hours_group_location_hours_variable 1"
+            ],
+            "_location_hours_group_location_telemed_query": [
+                "example _location_hours_group_location_telemed_query 1"
+            ],
+            "_location_parent": [
+                "example _location_parent 1"
+            ],
+            "_location_phone": [
+                "example _location_phone 1"
+            ],
+            "_location_phone_numbers": [
+                "example _location_phone_numbers 1"
+            ],
+            "_location_portal": [
+                "example _location_portal 1"
+            ],
+            "_location_prescription_query": [
+                "example _location_prescription_query 1"
+            ],
+            "_location_region": [
+                "example _location_region 1"
+            ],
+            "_location_short_desc": [
+                "example _location_short_desc 1"
+            ],
+            "_location_treatments_cpt": [
+                "example _location_treatments_cpt 1"
+            ],
+            "_location_type": [
+                "example _location_type 1"
+            ],
+            "_location_youtube_link": [
+                "example _location_youtube_link 1"
+            ],
+            "_physician_locations": [
+                "example _physician_locations 1"
+            ],
+            "_seopress_analysis_data": [
+                "example _seopress_analysis_data 1"
+            ],
+            "_seopress_analysis_target_kw": [
+                "example _seopress_analysis_target_kw 1"
+            ],
+            "location_alert_modification": [
+                "example location_alert_modification 1"
+            ],
+            "location_closing": [
+                "example location_closing 1"
+            ],
+            "location_conditions_cpt": [
+                "example location_conditions_cpt 1"
+            ],
+            "location_fax": [
+                "example location_fax 1"
+            ],
+            "location_hidden": [
+                "example location_hidden 1"
+            ],
+            "location_hours_group": [
+                "example location_hours_group 1"
+            ],
+            "location_hours_group_location_hours_variable": [
+                "example location_hours_group_location_hours_variable 1"
+            ],
+            "location_hours_group_location_telemed_query": [
+                "example location_hours_group_location_telemed_query 1"
+            ],
+            "location_parent": [
+                "example location_parent 1"
+            ],
+            "location_prescription_query": [
+                "example location_prescription_query 1"
+            ],
+            "location_treatments_cpt": [
+                "example location_treatments_cpt 1"
+            ],
+            "location_type": [
+                "example location_type 1"
+            ]
+        },
+        "acf": {
+            "defaulted": {
+                "keys": {
+                    "field_location_address_override_parent": "example field_location_address_override_parent 1",
+                    "field_location_address_override_parent_facility": "example field_location_address_override_parent_facility 1",
+                    "field_location_address_override_parent_map": "example field_location_address_override_parent_map 1",
+                    "field_location_address_override_parent_street": "example field_location_address_override_parent_street 1",
+                    "field_location_address_override_parent_unit": "example field_location_address_override_parent_unit 1",
+                    "field_location_alert_suppress": 1,
+                    "field_location_medical_specialties": false,
+                    "field_location_medical_terms": false,
+                    "field_location_parking_override_parent": "example field_location_parking_override_parent 1",
+                    "field_location_parking_override_parent_directions": "example field_location_parking_override_parent_directions 1",
+                    "field_location_parking_override_parent_parking": "example field_location_parking_override_parent_parking 1",
+                    "field_location_prescription_type": "example field_location_prescription_type 1"
+                },
+                "names": {
+                    "location_address_override_parent": "example location_address_override_parent 1",
+                    "location_address_override_parent_facility": "example location_address_override_parent_facility 1",
+                    "location_address_override_parent_map": "example location_address_override_parent_map 1",
+                    "location_address_override_parent_street": "example location_address_override_parent_street 1",
+                    "location_address_override_parent_unit": "example location_address_override_parent_unit 1",
+                    "location_alert_suppress": 1,
+                    "location_medical_specialties": false,
+                    "location_medical_terms": false,
+                    "location_parking_override_parent": "example location_parking_override_parent 1",
+                    "location_parking_override_parent_directions": "example location_parking_override_parent_directions 1",
+                    "location_parking_override_parent_parking": "example location_parking_override_parent_parking 1",
+                    "location_prescription_type": "example location_prescription_type 1"
+                }
+            },
+            "keys": {
+                "field_location_about": "example field_location_about 1",
+                "field_location_ac_appointments_primary": null,
+                "field_location_ac_appointments_query": "example field_location_ac_appointments_query 1",
+                "field_location_ac_appointments_specialty": null,
+                "field_location_ac_query": "example field_location_ac_query 1",
+                "field_location_address_1": "example field_location_address_1 1",
+                "field_location_affiliation": "example field_location_affiliation 1",
+                "field_location_appointment": "example field_location_appointment 1",
+                "field_location_appointment_bring": "example field_location_appointment_bring 1",
+                "field_location_appointment_expect": "example field_location_appointment_expect 1",
+                "field_location_appointment_phone_query": "example field_location_appointment_phone_query 1",
+                "field_location_appointments_query": "example field_location_appointments_query 1",
+                "field_location_brandorg": {
+                    "field_schema_brandorg": null
+                },
+                "field_location_brandorg_query": {
+                    "field_schema_brandorg_query": "example field_schema_brandorg_query 1"
+                },
+                "field_location_building_query": "example field_location_building_query 1",
+                "field_location_city": "example field_location_city 1",
+                "field_location_clinic_phone_query": "example field_location_clinic_phone_query 1",
+                "field_location_current_prescription_clinic": null,
+                "field_location_current_prescription_pharm": null,
+                "field_location_direction": "example field_location_direction 1",
+                "field_location_epic_dep_ids": false,
+                "field_location_fax": "example field_location_fax 1",
+                "field_location_featured_image": "example field_location_featured_image 1",
+                "field_location_image_override_parent": "example field_location_image_override_parent 1",
+                "field_location_image_override_parent_featured": "example field_location_image_override_parent_featured 1",
+                "field_location_image_override_parent_wayfinding": "example field_location_image_override_parent_wayfinding 1",
+                "field_location_new_appointments_phone": null,
+                "field_location_parent": "example field_location_parent 1",
+                "field_location_parent_id": null,
+                "field_location_parking": "example field_location_parking 1",
+                "field_location_phone": "example field_location_phone 1",
+                "field_location_phone_numbers": false,
+                "field_location_prepend_the": "example field_location_prepend_the 1",
+                "field_location_prescription": "example field_location_prescription 1",
+                "field_location_return_appointments_phone": null,
+                "field_location_service_line": [
+                    1
+                ],
+                "field_location_short_desc": "example field_location_short_desc 1",
+                "field_location_suite": "example field_location_suite 1",
+                "field_location_youtube_link": "example field_location_youtube_link 1",
+                "field_location_zip": "example field_location_zip 1"
+            },
+            "name_collisions": [],
+            "names": {
+                "_thumbnail_id": "example _thumbnail_id 1",
+                "location_about": "example location_about 1",
+                "location_ac_appointments_primary": null,
+                "location_ac_appointments_query": "example location_ac_appointments_query 1",
+                "location_ac_appointments_specialty": null,
+                "location_ac_query": "example location_ac_query 1",
+                "location_address_1": "example location_address_1 1",
+                "location_affiliation": "example location_affiliation 1",
+                "location_appointment": "example location_appointment 1",
+                "location_appointment_bring": "example location_appointment_bring 1",
+                "location_appointment_expect": "example location_appointment_expect 1",
+                "location_appointment_phone_query": "example location_appointment_phone_query 1",
+                "location_appointments_query": "example location_appointments_query 1",
+                "location_brandorg": {
+                    "schema_brandorg": null
+                },
+                "location_brandorg_query": {
+                    "schema_brandorg_query": "example schema_brandorg_query 1"
+                },
+                "location_building_query": "example location_building_query 1",
+                "location_city": "example location_city 1",
+                "location_clinic_phone_query": "example location_clinic_phone_query 1",
+                "location_current_prescription_clinic": null,
+                "location_current_prescription_pharm": null,
+                "location_direction": "example location_direction 1",
+                "location_epic_dep_ids": false,
+                "location_fax": "example location_fax 1",
+                "location_image_override_parent": "example location_image_override_parent 1",
+                "location_image_override_parent_featured": "example location_image_override_parent_featured 1",
+                "location_image_override_parent_wayfinding": "example location_image_override_parent_wayfinding 1",
+                "location_new_appointments_phone": null,
+                "location_parent": "example location_parent 1",
+                "location_parent_id": null,
+                "location_parking": "example location_parking 1",
+                "location_phone": "example location_phone 1",
+                "location_phone_numbers": false,
+                "location_prepend_the": "example location_prepend_the 1",
+                "location_prescription": "example location_prescription 1",
+                "location_return_appointments_phone": null,
+                "location_service_line": [
+                    1
+                ],
+                "location_short_desc": "example location_short_desc 1",
+                "location_suite": "example location_suite 1",
+                "location_youtube_link": "example location_youtube_link 1",
+                "location_zip": "example location_zip 1"
+            }
+        },
+        "identifiers": {
+            "epic_dep_ids": [
+                "example epic_dep_ids 1"
+            ]
+        }
+    },
+    {
+        "id": 1002,
+        "type": "location",
+        "slug": "example-location-2",
+        "status": "publish",
+        "title": "Example Location 2",
+        "author": {
+            "display_name": "Example Location 2",
+            "id": 1002,
+            "login": "example-author-2"
+        },
+        "date_created": "2026-01-02 12:00:00",
+        "date_created_gmt": "2026-01-02 12:00:00",
+        "date_modified": "2026-01-02 12:00:00",
+        "date_modified_gmt": "2026-01-02 12:00:00",
+        "content": "<p>Example Location content 2.</p>",
+        "excerpt": "",
+        "parent": 0,
+        "menu_order": 0,
+        "guid": "https://example.test/example-location-2/",
+        "link": "https://example.test/example-location-2/",
+        "is_sticky": false,
+        "ping_status": "closed",
+        "comment_status": "closed",
+        "post_password": "",
+        "terms": {
+            "building": [
+                {
+                    "description": "",
+                    "name": "Example Location 2",
+                    "parent": 0,
+                    "slug": "example-location-2",
+                    "term_id": 1002
+                }
+            ],
+            "gmb_cat_location": [
+                {
+                    "description": "",
+                    "name": "Example Location 2",
+                    "parent": 0,
+                    "slug": "example-location-2",
+                    "term_id": 1002
+                }
+            ],
+            "location_type": [
+                {
+                    "description": "",
+                    "name": "Example Location 2",
+                    "parent": 0,
+                    "slug": "example-location-2",
+                    "term_id": 1002
+                }
+            ],
+            "portal": [
+                {
+                    "description": "",
+                    "name": "Example Location 2",
+                    "parent": 0,
+                    "slug": "example-location-2",
+                    "term_id": 1002
+                }
+            ],
+            "region": [
+                {
+                    "description": "",
+                    "name": "Example Location 2",
+                    "parent": 0,
+                    "slug": "example-location-2",
+                    "term_id": 1002
+                }
+            ]
+        },
+        "attachment": null,
+        "meta": {
+            "_edit_last": [
+                "example _edit_last 2"
+            ],
+            "_edit_lock": [
+                "example _edit_lock 2"
+            ],
+            "_has_wheelchair_accessible_elevator": [
+                "example _has_wheelchair_accessible_elevator 2"
+            ],
+            "_location_about": [
+                "example _location_about 2"
+            ],
+            "_location_affiliation": [
+                "example _location_affiliation 2"
+            ],
+            "_location_alert_modification": [
+                "example _location_alert_modification 2"
+            ],
+            "_location_closing": [
+                "example _location_closing 2"
+            ],
+            "_location_conditions_cpt": [
+                "example _location_conditions_cpt 2"
+            ],
+            "_location_expertise": [
+                "example _location_expertise 2"
+            ],
+            "_location_fax": [
+                "example _location_fax 2"
+            ],
+            "_location_gmb_exclude": [
+                "example _location_gmb_exclude 2"
+            ],
+            "_location_hidden": [
+                "example _location_hidden 2"
+            ],
+            "_location_hours_group": [
+                "example _location_hours_group 2"
+            ],
+            "_location_hours_group_location_hours_variable": [
+                "example _location_hours_group_location_hours_variable 2"
+            ],
+            "_location_hours_group_location_telemed_query": [
+                "example _location_hours_group_location_telemed_query 2"
+            ],
+            "_location_parent": [
+                "example _location_parent 2"
+            ],
+            "_location_phone": [
+                "example _location_phone 2"
+            ],
+            "_location_phone_numbers": [
+                "example _location_phone_numbers 2"
+            ],
+            "_location_portal": [
+                "example _location_portal 2"
+            ],
+            "_location_prescription_query": [
+                "example _location_prescription_query 2"
+            ],
+            "_location_region": [
+                "example _location_region 2"
+            ],
+            "_location_short_desc": [
+                "example _location_short_desc 2"
+            ],
+            "_location_treatments_cpt": [
+                "example _location_treatments_cpt 2"
+            ],
+            "_location_type": [
+                "example _location_type 2"
+            ],
+            "_location_youtube_link": [
+                "example _location_youtube_link 2"
+            ],
+            "_physician_locations": [
+                "example _physician_locations 2"
+            ],
+            "_seopress_analysis_data": [
+                "example _seopress_analysis_data 2"
+            ],
+            "_seopress_analysis_target_kw": [
+                "example _seopress_analysis_target_kw 2"
+            ],
+            "location_alert_modification": [
+                "example location_alert_modification 2"
+            ],
+            "location_closing": [
+                "example location_closing 2"
+            ],
+            "location_conditions_cpt": [
+                "example location_conditions_cpt 2"
+            ],
+            "location_fax": [
+                "example location_fax 2"
+            ],
+            "location_hidden": [
+                "example location_hidden 2"
+            ],
+            "location_hours_group": [
+                "example location_hours_group 2"
+            ],
+            "location_hours_group_location_hours_variable": [
+                "example location_hours_group_location_hours_variable 2"
+            ],
+            "location_hours_group_location_telemed_query": [
+                "example location_hours_group_location_telemed_query 2"
+            ],
+            "location_parent": [
+                "example location_parent 2"
+            ],
+            "location_prescription_query": [
+                "example location_prescription_query 2"
+            ],
+            "location_treatments_cpt": [
+                "example location_treatments_cpt 2"
+            ],
+            "location_type": [
+                "example location_type 2"
+            ]
+        },
+        "acf": {
+            "defaulted": {
+                "keys": {
+                    "field_location_address_override_parent": "example field_location_address_override_parent 2",
+                    "field_location_address_override_parent_facility": "example field_location_address_override_parent_facility 2",
+                    "field_location_address_override_parent_map": "example field_location_address_override_parent_map 2",
+                    "field_location_address_override_parent_street": "example field_location_address_override_parent_street 2",
+                    "field_location_address_override_parent_unit": "example field_location_address_override_parent_unit 2",
+                    "field_location_alert_suppress": 2,
+                    "field_location_medical_specialties": false,
+                    "field_location_medical_terms": false,
+                    "field_location_parking_override_parent": "example field_location_parking_override_parent 2",
+                    "field_location_parking_override_parent_directions": "example field_location_parking_override_parent_directions 2",
+                    "field_location_parking_override_parent_parking": "example field_location_parking_override_parent_parking 2",
+                    "field_location_prescription_type": "example field_location_prescription_type 2"
+                },
+                "names": {
+                    "location_address_override_parent": "example location_address_override_parent 2",
+                    "location_address_override_parent_facility": "example location_address_override_parent_facility 2",
+                    "location_address_override_parent_map": "example location_address_override_parent_map 2",
+                    "location_address_override_parent_street": "example location_address_override_parent_street 2",
+                    "location_address_override_parent_unit": "example location_address_override_parent_unit 2",
+                    "location_alert_suppress": 2,
+                    "location_medical_specialties": false,
+                    "location_medical_terms": false,
+                    "location_parking_override_parent": "example location_parking_override_parent 2",
+                    "location_parking_override_parent_directions": "example location_parking_override_parent_directions 2",
+                    "location_parking_override_parent_parking": "example location_parking_override_parent_parking 2",
+                    "location_prescription_type": "example location_prescription_type 2"
+                }
+            },
+            "keys": {
+                "field_location_about": "example field_location_about 2",
+                "field_location_ac_appointments_primary": null,
+                "field_location_ac_appointments_query": "example field_location_ac_appointments_query 2",
+                "field_location_ac_appointments_specialty": null,
+                "field_location_ac_query": "example field_location_ac_query 2",
+                "field_location_address_1": "example field_location_address_1 2",
+                "field_location_affiliation": "example field_location_affiliation 2",
+                "field_location_appointment": "example field_location_appointment 2",
+                "field_location_appointment_bring": "example field_location_appointment_bring 2",
+                "field_location_appointment_expect": "example field_location_appointment_expect 2",
+                "field_location_appointment_phone_query": "example field_location_appointment_phone_query 2",
+                "field_location_appointments_query": "example field_location_appointments_query 2",
+                "field_location_brandorg": {
+                    "field_schema_brandorg": null
+                },
+                "field_location_brandorg_query": {
+                    "field_schema_brandorg_query": "example field_schema_brandorg_query 2"
+                },
+                "field_location_building_query": "example field_location_building_query 2",
+                "field_location_city": "example field_location_city 2",
+                "field_location_clinic_phone_query": "example field_location_clinic_phone_query 2",
+                "field_location_current_prescription_clinic": null,
+                "field_location_current_prescription_pharm": null,
+                "field_location_direction": "example field_location_direction 2",
+                "field_location_epic_dep_ids": false,
+                "field_location_fax": "example field_location_fax 2",
+                "field_location_featured_image": "example field_location_featured_image 2",
+                "field_location_image_override_parent": "example field_location_image_override_parent 2",
+                "field_location_image_override_parent_featured": "example field_location_image_override_parent_featured 2",
+                "field_location_image_override_parent_wayfinding": "example field_location_image_override_parent_wayfinding 2",
+                "field_location_new_appointments_phone": null,
+                "field_location_parent": "example field_location_parent 2",
+                "field_location_parent_id": null,
+                "field_location_parking": "example field_location_parking 2",
+                "field_location_phone": "example field_location_phone 2",
+                "field_location_phone_numbers": false,
+                "field_location_prepend_the": "example field_location_prepend_the 2",
+                "field_location_prescription": "example field_location_prescription 2",
+                "field_location_return_appointments_phone": null,
+                "field_location_service_line": [
+                    2
+                ],
+                "field_location_short_desc": "example field_location_short_desc 2",
+                "field_location_suite": "example field_location_suite 2",
+                "field_location_youtube_link": "example field_location_youtube_link 2",
+                "field_location_zip": "example field_location_zip 2"
+            },
+            "name_collisions": [],
+            "names": {
+                "_thumbnail_id": "example _thumbnail_id 2",
+                "location_about": "example location_about 2",
+                "location_ac_appointments_primary": null,
+                "location_ac_appointments_query": "example location_ac_appointments_query 2",
+                "location_ac_appointments_specialty": null,
+                "location_ac_query": "example location_ac_query 2",
+                "location_address_1": "example location_address_1 2",
+                "location_affiliation": "example location_affiliation 2",
+                "location_appointment": "example location_appointment 2",
+                "location_appointment_bring": "example location_appointment_bring 2",
+                "location_appointment_expect": "example location_appointment_expect 2",
+                "location_appointment_phone_query": "example location_appointment_phone_query 2",
+                "location_appointments_query": "example location_appointments_query 2",
+                "location_brandorg": {
+                    "schema_brandorg": null
+                },
+                "location_brandorg_query": {
+                    "schema_brandorg_query": "example schema_brandorg_query 2"
+                },
+                "location_building_query": "example location_building_query 2",
+                "location_city": "example location_city 2",
+                "location_clinic_phone_query": "example location_clinic_phone_query 2",
+                "location_current_prescription_clinic": null,
+                "location_current_prescription_pharm": null,
+                "location_direction": "example location_direction 2",
+                "location_epic_dep_ids": false,
+                "location_fax": "example location_fax 2",
+                "location_image_override_parent": "example location_image_override_parent 2",
+                "location_image_override_parent_featured": "example location_image_override_parent_featured 2",
+                "location_image_override_parent_wayfinding": "example location_image_override_parent_wayfinding 2",
+                "location_new_appointments_phone": null,
+                "location_parent": "example location_parent 2",
+                "location_parent_id": null,
+                "location_parking": "example location_parking 2",
+                "location_phone": "example location_phone 2",
+                "location_phone_numbers": false,
+                "location_prepend_the": "example location_prepend_the 2",
+                "location_prescription": "example location_prescription 2",
+                "location_return_appointments_phone": null,
+                "location_service_line": [
+                    2
+                ],
+                "location_short_desc": "example location_short_desc 2",
+                "location_suite": "example location_suite 2",
+                "location_youtube_link": "example location_youtube_link 2",
+                "location_zip": "example location_zip 2"
+            }
+        },
+        "identifiers": {
+            "epic_dep_ids": [
+                "example epic_dep_ids 2"
+            ]
+        }
+    }
+]

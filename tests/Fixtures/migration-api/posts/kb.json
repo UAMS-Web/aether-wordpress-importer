@@ -1,0 +1,228 @@
+[
+    {
+        "id": 1001,
+        "type": "kb",
+        "slug": "example-kb-1",
+        "status": "publish",
+        "title": "Example Kb 1",
+        "author": {
+            "display_name": "Example Kb 1",
+            "id": 1001,
+            "login": "example-author-1"
+        },
+        "date_created": "2026-01-01 12:00:00",
+        "date_created_gmt": "2026-01-01 12:00:00",
+        "date_modified": "2026-01-01 12:00:00",
+        "date_modified_gmt": "2026-01-01 12:00:00",
+        "content": "<p>Example Kb content 1.</p>",
+        "excerpt": "",
+        "parent": 0,
+        "menu_order": 0,
+        "guid": "https://example.test/example-kb-1/",
+        "link": "https://example.test/example-kb-1/",
+        "is_sticky": false,
+        "ping_status": "closed",
+        "comment_status": "closed",
+        "post_password": "",
+        "terms": {
+            "kbtopic": [
+                {
+                    "description": "",
+                    "name": "Example Kb 1",
+                    "parent": 0,
+                    "slug": "example-kb-1",
+                    "term_id": 1001
+                }
+            ]
+        },
+        "attachment": null,
+        "meta": {
+            "_edit_last": [
+                "example _edit_last 1"
+            ],
+            "_edit_lock": [
+                "example _edit_lock 1"
+            ],
+            "_mkb_article_attachments": [
+                "example _mkb_article_attachments 1"
+            ],
+            "_mkb_related_articles": [
+                "example _mkb_related_articles 1"
+            ],
+            "_mkb_views": [
+                "example _mkb_views 1"
+            ],
+            "_mkb_views_meta": [
+                "example _mkb_views_meta 1"
+            ],
+            "_seopress_analysis_data": [
+                "example _seopress_analysis_data 1"
+            ],
+            "_seopress_analysis_target_kw": [
+                "example _seopress_analysis_target_kw 1"
+            ],
+            "_seopress_redirections_logged_status": [
+                "example _seopress_redirections_logged_status 1"
+            ],
+            "_seopress_redirections_type": [
+                "example _seopress_redirections_type 1"
+            ],
+            "_seopress_redirections_value": [
+                "example _seopress_redirections_value 1"
+            ],
+            "_seopress_robots_breadcrumbs": [
+                "example _seopress_robots_breadcrumbs 1"
+            ],
+            "_seopress_robots_canonical": [
+                "example _seopress_robots_canonical 1"
+            ],
+            "_seopress_social_fb_desc": [
+                "example _seopress_social_fb_desc 1"
+            ],
+            "_seopress_social_fb_img": [
+                "example _seopress_social_fb_img 1"
+            ],
+            "_seopress_social_fb_title": [
+                "example _seopress_social_fb_title 1"
+            ],
+            "_seopress_social_twitter_desc": [
+                "example _seopress_social_twitter_desc 1"
+            ],
+            "_seopress_social_twitter_img": [
+                "example _seopress_social_twitter_img 1"
+            ],
+            "_seopress_social_twitter_title": [
+                "example _seopress_social_twitter_title 1"
+            ],
+            "_seopress_titles_desc": [
+                "example _seopress_titles_desc 1"
+            ],
+            "_seopress_titles_title": [
+                "example _seopress_titles_title 1"
+            ]
+        },
+        "acf": {
+            "defaulted": {
+                "keys": [],
+                "names": []
+            },
+            "keys": [],
+            "name_collisions": [],
+            "names": []
+        },
+        "identifiers": null
+    },
+    {
+        "id": 1002,
+        "type": "kb",
+        "slug": "example-kb-2",
+        "status": "publish",
+        "title": "Example Kb 2",
+        "author": {
+            "display_name": "Example Kb 2",
+            "id": 1002,
+            "login": "example-author-2"
+        },
+        "date_created": "2026-01-02 12:00:00",
+        "date_created_gmt": "2026-01-02 12:00:00",
+        "date_modified": "2026-01-02 12:00:00",
+        "date_modified_gmt": "2026-01-02 12:00:00",
+        "content": "<p>Example Kb content 2.</p>",
+        "excerpt": "",
+        "parent": 0,
+        "menu_order": 0,
+        "guid": "https://example.test/example-kb-2/",
+        "link": "https://example.test/example-kb-2/",
+        "is_sticky": false,
+        "ping_status": "closed",
+        "comment_status": "closed",
+        "post_password": "",
+        "terms": {
+            "kbtopic": [
+                {
+                    "description": "",
+                    "name": "Example Kb 2",
+                    "parent": 0,
+                    "slug": "example-kb-2",
+                    "term_id": 1002
+                }
+            ]
+        },
+        "attachment": null,
+        "meta": {
+            "_edit_last": [
+                "example _edit_last 2"
+            ],
+            "_edit_lock": [
+                "example _edit_lock 2"
+            ],
+            "_mkb_article_attachments": [
+                "example _mkb_article_attachments 2"
+            ],
+            "_mkb_related_articles": [
+                "example _mkb_related_articles 2"
+            ],
+            "_mkb_views": [
+                "example _mkb_views 2"
+            ],
+            "_mkb_views_meta": [
+                "example _mkb_views_meta 2"
+            ],
+            "_seopress_analysis_data": [
+                "example _seopress_analysis_data 2"
+            ],
+            "_seopress_analysis_target_kw": [
+                "example _seopress_analysis_target_kw 2"
+            ],
+            "_seopress_redirections_logged_status": [
+                "example _seopress_redirections_logged_status 2"
+            ],
+            "_seopress_redirections_type": [
+                "example _seopress_redirections_type 2"
+            ],
+            "_seopress_redirections_value": [
+                "example _seopress_redirections_value 2"
+            ],
+            "_seopress_robots_breadcrumbs": [
+                "example _seopress_robots_breadcrumbs 2"
+            ],
+            "_seopress_robots_canonical": [
+                "example _seopress_robots_canonical 2"
+            ],
+            "_seopress_social_fb_desc": [
+                "example _seopress_social_fb_desc 2"
+            ],
+            "_seopress_social_fb_img": [
+                "example _seopress_social_fb_img 2"
+            ],
+            "_seopress_social_fb_title": [
+                "example _seopress_social_fb_title 2"
+            ],
+            "_seopress_social_twitter_desc": [
+                "example _seopress_social_twitter_desc 2"
+            ],
+            "_seopress_social_twitter_img": [
+                "example _seopress_social_twitter_img 2"
+            ],
+            "_seopress_social_twitter_title": [
+                "example _seopress_social_twitter_title 2"
+            ],
+            "_seopress_titles_desc": [
+                "example _seopress_titles_desc 2"
+            ],
+            "_seopress_titles_title": [
+                "example _seopress_titles_title 2"
+            ]
+        },
+        "acf": {
+            "defaulted": {
+                "keys": [],
+                "names": []
+            },
+            "keys": [],
+            "name_collisions": [],
+            "names": []
+        },
+        "identifiers": null
+    }
+]

@@ -12,6 +12,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\WxrMa
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
+use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
 
 /**
  * The WXR cleaner runs on migration API content for the sites whose exports it cleans (wordpress-importer-archive#1303).
@@ -140,7 +141,7 @@ function cleanupFakeApi(string $baseBlogUrl, array $posts): void
  */
 function cleanupPost(string $title, string $content, string $excerpt): array
 {
-    return [
+    return MigrationApiFixtures::post('post', [
         'id' => 501,
         'type' => 'post',
         'slug' => 'a-post',
@@ -163,7 +164,7 @@ function cleanupPost(string $title, string $content, string $excerpt): array
         'post_password' => '',
         'terms' => [],
         'meta' => [],
-    ];
+    ]);
 }
 
 /**

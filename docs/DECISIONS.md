@@ -1611,3 +1611,15 @@ Every `0.x` tag is published as a full GitHub release (`gh release create ... --
 **Rejected: re-flagging the published releases.** Out of scope for #634, and it would edit published artifacts to match a rule the decision above retires.
 
 The README's *Releasing* section and `AGENTS.md` carry the same statement. The synced `cutting-releases` rule and `writing-release-notes` skill are edited in `UAMS-Web/uams-claude-skills`, not here; `uams-statamic` flags all 11 of its releases as pre-releases, so the shared text has to leave the flag to each repository rather than state either answer for all of them.
+
+## 2026-12-08 The test suite moves off WXR fixture files, and leaked options values are checked against hashes in a secret (#70)
+
+**Decided 2026-12-08, on #70.** Two questions on replacing the test suite's WXR fixtures with synthetic migration API fixtures.
+
+**The suite moves off WXR fixture files, not off WXR.** The `--source=api` path turns API responses into WXR with `WxrMaterializer` and then runs the same parsers, so WXR is still the parsers' input format. The files under `tests/Fixtures/wxr/` and the tests of the API path (client, materializer, sourcing) move to committed API fixtures; the 111 test files that build WXR inline stay, because they test that format.
+
+**Rejected: rewriting every inline-WXR test to go through an API fixture.** It would touch 111 files and make every parser test depend on the materializer, to remove a format the code still uses.
+
+**No committed options value may match the private capture, and CI checks it against hashes held in a GitHub Actions secret.** The capture is never committed, and CI cannot read it. Where the secret is unavailable (Dependabot and fork pull requests), the value half reports that it did not run and never reports a pass, and that must not block a merge; the name half, which rejects an option name the code does not read, needs no secret and runs everywhere. The check is not made a required status check until a run that holds the secret exists on a schedule or on each push to `main`.
+
+**Rejected: running the value half only locally**, because CI would never fail on a leaked value. **Rejected: committing the hashes**, because a short or guessable value can be recovered from its hash in a public repository.

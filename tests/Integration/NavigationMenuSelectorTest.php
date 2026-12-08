@@ -16,6 +16,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\Navigation
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\OutboundUrlGuard;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\LfBufferedOutput;
+use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
 
 /**
  * `NavigationMenuSelector` on a file-sourced run: it lists the export's navigation menus, asks
@@ -454,7 +455,8 @@ it('follows a public redirect from the UAMS login page and treats a final 200 as
  */
 function navigationMenuSelectorFromApi(array $payload): NavigationMenuSelector
 {
-    Http::fake(['*/options*' => Http::response($payload + ['acf' => [], 'denylist' => [], 'denied' => ['total' => 0]], 200)]);
+    // The payload's members over the endpoint's own envelope from the fixture
+    Http::fake(['*/options*' => Http::response(\array_replace(MigrationApiFixtures::options('no-knowledge-base'), $payload), 200)]);
 
     $selector = new NavigationMenuSelector;
     $selector->setMigrationApiSource(new Client('https://example.test', 'shhh'), 50);

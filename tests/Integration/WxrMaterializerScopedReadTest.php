@@ -14,6 +14,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWa
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHelper;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
+use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
 
 /**
  * `--content-type` narrows the migration API read, not only the import (wordpress-importer-archive#1089).
@@ -78,14 +79,14 @@ function scopedPost(
     string $type,
     array $meta = []
 ): array {
-    return [
+    return MigrationApiFixtures::post($type, [
         'id' => $id,
         'type' => $type,
         'slug' => $type.'-'.$id,
         'status' => 'publish',
         'title' => \ucfirst($type).' '.$id,
         'meta' => $meta,
-    ];
+    ]);
 }
 
 /**

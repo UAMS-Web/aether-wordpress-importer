@@ -1,0 +1,474 @@
+[
+    {
+        "id": 1001,
+        "taxonomy": "clinical_title",
+        "name": "Example Clinical Title 1",
+        "slug": "example-clinical-title-1",
+        "description": "",
+        "parent": 0,
+        "parent_slug": "",
+        "term_taxonomy_id": 1001,
+        "count": 0,
+        "link": "https://example.test/example-clinical-title-1/",
+        "meta": {
+            "clinical_specialization_cms_code": [
+                "example clinical_specialization_cms_code 1"
+            ],
+            "clinical_specialization_cms_code_inherit_query": [
+                "example clinical_specialization_cms_code_inherit_query 1"
+            ],
+            "clinical_specialization_cms_code_type": [
+                "example clinical_specialization_cms_code_type 1"
+            ],
+            "clinical_specialization_code": [
+                "example clinical_specialization_code 1"
+            ],
+            "clinical_specialization_code_query": [
+                "example clinical_specialization_code_query 1"
+            ],
+            "clinical_specialization_definition": [
+                "example clinical_specialization_definition 1"
+            ],
+            "clinical_specialization_definition_source": [
+                "example clinical_specialization_definition_source 1"
+            ],
+            "clinical_specialization_extension_query": [
+                "example clinical_specialization_extension_query 1"
+            ],
+            "clinical_specialization_isco08_code": [
+                "example clinical_specialization_isco08_code 1"
+            ],
+            "clinical_specialization_isco08_code_inherit_query": [
+                "example clinical_specialization_isco08_code_inherit_query 1"
+            ],
+            "clinical_specialization_medicalspecialty_member_inherit_query": [
+                "example clinical_specialization_medicalspecialty_member_inherit_query 1"
+            ],
+            "clinical_specialization_name_display": [
+                "example clinical_specialization_name_display 1"
+            ],
+            "clinical_specialization_onetsoc_code": [
+                "example clinical_specialization_onetsoc_code 1"
+            ],
+            "clinical_specialization_onetsoc_code_inherit_query": [
+                "example clinical_specialization_onetsoc_code_inherit_query 1"
+            ],
+            "clinical_specialization_onetsoc_code_name": [
+                "example clinical_specialization_onetsoc_code_name 1"
+            ],
+            "clinical_specialization_sameas_field_inherit_query": [
+                "example clinical_specialization_sameas_field_inherit_query 1"
+            ],
+            "clinical_specialization_sameas_field_schema_sameas": [
+                "example clinical_specialization_sameas_field_schema_sameas 1"
+            ],
+            "clinical_specialization_sameas_field_schema_sameas_0_schema_sameas_url": [
+                "https://example.test/example-clinical-title-1/"
+            ],
+            "clinical_specialization_sameas_occupation_inherit_query": [
+                "example clinical_specialization_sameas_occupation_inherit_query 1"
+            ],
+            "clinical_specialization_sameas_occupation_schema_sameas": [
+                "example clinical_specialization_sameas_occupation_schema_sameas 1"
+            ],
+            "clinical_specialization_sameas_occupation_schema_sameas_0_schema_sameas_url": [
+                "https://example.test/example-clinical-title-1/"
+            ],
+            "clinical_specialization_title": [
+                "example clinical_specialization_title 1"
+            ],
+            "clinical_specialization_valid": [
+                "example clinical_specialization_valid 1"
+            ],
+            "clinical_specialty_name": [
+                "example clinical_specialty_name 1"
+            ],
+            "schema_medicalspecialty_single": [
+                "example schema_medicalspecialty_single 1"
+            ]
+        },
+        "acf": {
+            "defaulted": {
+                "keys": {
+                    "field_clinical_specialization_cms_code_query": "example field_clinical_specialization_cms_code_query 1",
+                    "field_clinical_specialization_definition_query": "example field_clinical_specialization_definition_query 1",
+                    "field_clinical_specialization_definition_source_query": "example field_clinical_specialization_definition_source_query 1",
+                    "field_clinical_specialization_extension_accrediting_authority_query": 1,
+                    "field_clinical_specialization_extension_examination_query": 1,
+                    "field_clinical_specialization_extension_national_query": 1,
+                    "field_clinical_specialization_extension_org_query": 1,
+                    "field_clinical_specialization_extension_training_accreditation_query": 1,
+                    "field_clinical_specialization_extension_training_distinct_query": 1,
+                    "field_clinical_specialization_extension_unique_query": 1,
+                    "field_clinical_specialization_isco08_code_query": "example field_clinical_specialization_isco08_code_query 1",
+                    "field_clinical_specialization_name_patient_query": "example field_clinical_specialization_name_patient_query 1",
+                    "field_clinical_specialization_onetsoc_code_query": "example field_clinical_specialization_onetsoc_code_query 1"
+                },
+                "names": {
+                    "clinical_specialization_cms_code_query": "example clinical_specialization_cms_code_query 1",
+                    "clinical_specialization_definition_query": "example clinical_specialization_definition_query 1",
+                    "clinical_specialization_definition_source_query": "example clinical_specialization_definition_source_query 1",
+                    "clinical_specialization_extension_accrediting_authority_query": 1,
+                    "clinical_specialization_extension_examination_query": 1,
+                    "clinical_specialization_extension_national_query": 1,
+                    "clinical_specialization_extension_org_query": 1,
+                    "clinical_specialization_extension_training_accreditation_query": 1,
+                    "clinical_specialization_extension_training_distinct_query": 1,
+                    "clinical_specialization_extension_unique_query": 1,
+                    "clinical_specialization_isco08_code_query": "example clinical_specialization_isco08_code_query 1",
+                    "clinical_specialization_name_patient_query": "example clinical_specialization_name_patient_query 1",
+                    "clinical_specialization_onetsoc_code_query": "example clinical_specialization_onetsoc_code_query 1"
+                }
+            },
+            "keys": {
+                "field_clinical_specialization_cms_code": "example field_clinical_specialization_cms_code 1",
+                "field_clinical_specialization_cms_code_inherit_query": "example field_clinical_specialization_cms_code_inherit_query 1",
+                "field_clinical_specialization_cms_code_type": "example field_clinical_specialization_cms_code_type 1",
+                "field_clinical_specialization_code": "example field_clinical_specialization_code 1",
+                "field_clinical_specialization_code_query": "example field_clinical_specialization_code_query 1",
+                "field_clinical_specialization_definition": "example field_clinical_specialization_definition 1",
+                "field_clinical_specialization_definition_source": "example field_clinical_specialization_definition_source 1",
+                "field_clinical_specialization_extension_authority": null,
+                "field_clinical_specialization_extension_certificate": null,
+                "field_clinical_specialization_extension_provider_type": null,
+                "field_clinical_specialization_extension_query": "example field_clinical_specialization_extension_query 1",
+                "field_clinical_specialization_extension_training_accreditation_org": "example field_clinical_specialization_extension_training_accreditation_org 1",
+                "field_clinical_specialization_extension_training_accreditation_org_url": "https://example.test/example-clinical-title-1/",
+                "field_clinical_specialization_extension_training_level": null,
+                "field_clinical_specialization_extension_training_specialty": "example field_clinical_specialization_extension_training_specialty 1",
+                "field_clinical_specialization_extension_training_subspecialty": "example field_clinical_specialization_extension_training_subspecialty 1",
+                "field_clinical_specialization_extension_training_type": null,
+                "field_clinical_specialization_extension_training_url": "https://example.test/example-clinical-title-1/",
+                "field_clinical_specialization_isco08_code": "example field_clinical_specialization_isco08_code 1",
+                "field_clinical_specialization_isco08_code_inherit_query": "example field_clinical_specialization_isco08_code_inherit_query 1",
+                "field_clinical_specialization_medicalspecialty_member": {
+                    "field_schema_medicalspecialty_single": "example field_schema_medicalspecialty_single 1"
+                },
+                "field_clinical_specialization_medicalspecialty_member_inherit_query": "example field_clinical_specialization_medicalspecialty_member_inherit_query 1",
+                "field_clinical_specialization_name": "example field_clinical_specialization_name 1",
+                "field_clinical_specialization_name_display": "example field_clinical_specialization_name_display 1",
+                "field_clinical_specialization_name_patient": "example field_clinical_specialization_name_patient 1",
+                "field_clinical_specialization_name_patient_alt": {
+                    "field_schema_alternatename": false
+                },
+                "field_clinical_specialization_onetsoc_code": "example field_clinical_specialization_onetsoc_code 1",
+                "field_clinical_specialization_onetsoc_code_inherit_query": "example field_clinical_specialization_onetsoc_code_inherit_query 1",
+                "field_clinical_specialization_onetsoc_code_name": "example field_clinical_specialization_onetsoc_code_name 1",
+                "field_clinical_specialization_sameas_field": {
+                    "field_schema_sameas": [
+                        {
+                            "field_schema_sameas_url": "https://example.test/example-clinical-title-1/"
+                        }
+                    ]
+                },
+                "field_clinical_specialization_sameas_field_inherit_query": "example field_clinical_specialization_sameas_field_inherit_query 1",
+                "field_clinical_specialization_sameas_occupation": {
+                    "field_schema_sameas": [
+                        {
+                            "field_schema_sameas_url": "https://example.test/example-clinical-title-1/"
+                        }
+                    ]
+                },
+                "field_clinical_specialization_sameas_occupation_inherit_query": "example field_clinical_specialization_sameas_occupation_inherit_query 1",
+                "field_clinical_specialization_title": "example field_clinical_specialization_title 1",
+                "field_clinical_specialization_title_alt": {
+                    "field_schema_alternatename": false
+                },
+                "field_clinical_specialization_valid": "example field_clinical_specialization_valid 1"
+            },
+            "name_collisions": [],
+            "names": {
+                "clinical_specialization_cms_code": "example clinical_specialization_cms_code 1",
+                "clinical_specialization_cms_code_inherit_query": "example clinical_specialization_cms_code_inherit_query 1",
+                "clinical_specialization_cms_code_type": "example clinical_specialization_cms_code_type 1",
+                "clinical_specialization_code": "example clinical_specialization_code 1",
+                "clinical_specialization_code_query": "example clinical_specialization_code_query 1",
+                "clinical_specialization_definition": "example clinical_specialization_definition 1",
+                "clinical_specialization_definition_source": "example clinical_specialization_definition_source 1",
+                "clinical_specialization_extension_authority": null,
+                "clinical_specialization_extension_certificate": null,
+                "clinical_specialization_extension_provider_type": null,
+                "clinical_specialization_extension_query": "example clinical_specialization_extension_query 1",
+                "clinical_specialization_extension_training_accreditation_org": "example clinical_specialization_extension_training_accreditation_org 1",
+                "clinical_specialization_extension_training_accreditation_org_url": "https://example.test/example-clinical-title-1/",
+                "clinical_specialization_extension_training_level": null,
+                "clinical_specialization_extension_training_specialty": "example clinical_specialization_extension_training_specialty 1",
+                "clinical_specialization_extension_training_subspecialty": "example clinical_specialization_extension_training_subspecialty 1",
+                "clinical_specialization_extension_training_type": null,
+                "clinical_specialization_extension_training_url": "https://example.test/example-clinical-title-1/",
+                "clinical_specialization_isco08_code": "example clinical_specialization_isco08_code 1",
+                "clinical_specialization_isco08_code_inherit_query": "example clinical_specialization_isco08_code_inherit_query 1",
+                "clinical_specialization_medicalspecialty_member": {
+                    "schema_medicalspecialty_single": "example schema_medicalspecialty_single 1"
+                },
+                "clinical_specialization_medicalspecialty_member_inherit_query": "example clinical_specialization_medicalspecialty_member_inherit_query 1",
+                "clinical_specialization_name_display": "example clinical_specialization_name_display 1",
+                "clinical_specialization_name_patient": "example clinical_specialization_name_patient 1",
+                "clinical_specialization_name_patient_alt": {
+                    "clinical_specialization_name_patient_alt_schema_alternatename": false
+                },
+                "clinical_specialization_onetsoc_code": "example clinical_specialization_onetsoc_code 1",
+                "clinical_specialization_onetsoc_code_inherit_query": "example clinical_specialization_onetsoc_code_inherit_query 1",
+                "clinical_specialization_onetsoc_code_name": "example clinical_specialization_onetsoc_code_name 1",
+                "clinical_specialization_sameas_field": {
+                    "clinical_specialization_sameas_field_schema_sameas": [
+                        {
+                            "schema_sameas_url": "https://example.test/example-clinical-title-1/"
+                        }
+                    ]
+                },
+                "clinical_specialization_sameas_field_inherit_query": "example clinical_specialization_sameas_field_inherit_query 1",
+                "clinical_specialization_sameas_occupation": {
+                    "clinical_specialization_sameas_occupation_schema_sameas": [
+                        {
+                            "schema_sameas_url": "https://example.test/example-clinical-title-1/"
+                        }
+                    ]
+                },
+                "clinical_specialization_sameas_occupation_inherit_query": "example clinical_specialization_sameas_occupation_inherit_query 1",
+                "clinical_specialization_title": "example clinical_specialization_title 1",
+                "clinical_specialization_title_alt": {
+                    "schema_alternatename": false
+                },
+                "clinical_specialization_valid": "example clinical_specialization_valid 1",
+                "clinical_specialty_name": "example clinical_specialty_name 1"
+            }
+        }
+    },
+    {
+        "id": 1002,
+        "taxonomy": "clinical_title",
+        "name": "Example Clinical Title 2",
+        "slug": "example-clinical-title-2",
+        "description": "",
+        "parent": 0,
+        "parent_slug": "",
+        "term_taxonomy_id": 1002,
+        "count": 0,
+        "link": "https://example.test/example-clinical-title-2/",
+        "meta": {
+            "clinical_specialization_cms_code": [
+                "example clinical_specialization_cms_code 2"
+            ],
+            "clinical_specialization_cms_code_inherit_query": [
+                "example clinical_specialization_cms_code_inherit_query 2"
+            ],
+            "clinical_specialization_cms_code_type": [
+                "example clinical_specialization_cms_code_type 2"
+            ],
+            "clinical_specialization_code": [
+                "example clinical_specialization_code 2"
+            ],
+            "clinical_specialization_code_query": [
+                "example clinical_specialization_code_query 2"
+            ],
+            "clinical_specialization_definition": [
+                "example clinical_specialization_definition 2"
+            ],
+            "clinical_specialization_definition_source": [
+                "example clinical_specialization_definition_source 2"
+            ],
+            "clinical_specialization_extension_query": [
+                "example clinical_specialization_extension_query 2"
+            ],
+            "clinical_specialization_isco08_code": [
+                "example clinical_specialization_isco08_code 2"
+            ],
+            "clinical_specialization_isco08_code_inherit_query": [
+                "example clinical_specialization_isco08_code_inherit_query 2"
+            ],
+            "clinical_specialization_medicalspecialty_member_inherit_query": [
+                "example clinical_specialization_medicalspecialty_member_inherit_query 2"
+            ],
+            "clinical_specialization_name_display": [
+                "example clinical_specialization_name_display 2"
+            ],
+            "clinical_specialization_onetsoc_code": [
+                "example clinical_specialization_onetsoc_code 2"
+            ],
+            "clinical_specialization_onetsoc_code_inherit_query": [
+                "example clinical_specialization_onetsoc_code_inherit_query 2"
+            ],
+            "clinical_specialization_onetsoc_code_name": [
+                "example clinical_specialization_onetsoc_code_name 2"
+            ],
+            "clinical_specialization_sameas_field_inherit_query": [
+                "example clinical_specialization_sameas_field_inherit_query 2"
+            ],
+            "clinical_specialization_sameas_field_schema_sameas": [
+                "example clinical_specialization_sameas_field_schema_sameas 2"
+            ],
+            "clinical_specialization_sameas_field_schema_sameas_0_schema_sameas_url": [
+                "https://example.test/example-clinical-title-2/"
+            ],
+            "clinical_specialization_sameas_occupation_inherit_query": [
+                "example clinical_specialization_sameas_occupation_inherit_query 2"
+            ],
+            "clinical_specialization_sameas_occupation_schema_sameas": [
+                "example clinical_specialization_sameas_occupation_schema_sameas 2"
+            ],
+            "clinical_specialization_sameas_occupation_schema_sameas_0_schema_sameas_url": [
+                "https://example.test/example-clinical-title-2/"
+            ],
+            "clinical_specialization_title": [
+                "example clinical_specialization_title 2"
+            ],
+            "clinical_specialization_valid": [
+                "example clinical_specialization_valid 2"
+            ],
+            "clinical_specialty_name": [
+                "example clinical_specialty_name 2"
+            ],
+            "schema_medicalspecialty_single": [
+                "example schema_medicalspecialty_single 2"
+            ]
+        },
+        "acf": {
+            "defaulted": {
+                "keys": {
+                    "field_clinical_specialization_cms_code_query": "example field_clinical_specialization_cms_code_query 2",
+                    "field_clinical_specialization_definition_query": "example field_clinical_specialization_definition_query 2",
+                    "field_clinical_specialization_definition_source_query": "example field_clinical_specialization_definition_source_query 2",
+                    "field_clinical_specialization_extension_accrediting_authority_query": 2,
+                    "field_clinical_specialization_extension_examination_query": 2,
+                    "field_clinical_specialization_extension_national_query": 2,
+                    "field_clinical_specialization_extension_org_query": 2,
+                    "field_clinical_specialization_extension_training_accreditation_query": 2,
+                    "field_clinical_specialization_extension_training_distinct_query": 2,
+                    "field_clinical_specialization_extension_unique_query": 2,
+                    "field_clinical_specialization_isco08_code_query": "example field_clinical_specialization_isco08_code_query 2",
+                    "field_clinical_specialization_name_patient_query": "example field_clinical_specialization_name_patient_query 2",
+                    "field_clinical_specialization_onetsoc_code_query": "example field_clinical_specialization_onetsoc_code_query 2"
+                },
+                "names": {
+                    "clinical_specialization_cms_code_query": "example clinical_specialization_cms_code_query 2",
+                    "clinical_specialization_definition_query": "example clinical_specialization_definition_query 2",
+                    "clinical_specialization_definition_source_query": "example clinical_specialization_definition_source_query 2",
+                    "clinical_specialization_extension_accrediting_authority_query": 2,
+                    "clinical_specialization_extension_examination_query": 2,
+                    "clinical_specialization_extension_national_query": 2,
+                    "clinical_specialization_extension_org_query": 2,
+                    "clinical_specialization_extension_training_accreditation_query": 2,
+                    "clinical_specialization_extension_training_distinct_query": 2,
+                    "clinical_specialization_extension_unique_query": 2,
+                    "clinical_specialization_isco08_code_query": "example clinical_specialization_isco08_code_query 2",
+                    "clinical_specialization_name_patient_query": "example clinical_specialization_name_patient_query 2",
+                    "clinical_specialization_onetsoc_code_query": "example clinical_specialization_onetsoc_code_query 2"
+                }
+            },
+            "keys": {
+                "field_clinical_specialization_cms_code": "example field_clinical_specialization_cms_code 2",
+                "field_clinical_specialization_cms_code_inherit_query": "example field_clinical_specialization_cms_code_inherit_query 2",
+                "field_clinical_specialization_cms_code_type": "example field_clinical_specialization_cms_code_type 2",
+                "field_clinical_specialization_code": "example field_clinical_specialization_code 2",
+                "field_clinical_specialization_code_query": "example field_clinical_specialization_code_query 2",
+                "field_clinical_specialization_definition": "example field_clinical_specialization_definition 2",
+                "field_clinical_specialization_definition_source": "example field_clinical_specialization_definition_source 2",
+                "field_clinical_specialization_extension_authority": null,
+                "field_clinical_specialization_extension_certificate": null,
+                "field_clinical_specialization_extension_provider_type": null,
+                "field_clinical_specialization_extension_query": "example field_clinical_specialization_extension_query 2",
+                "field_clinical_specialization_extension_training_accreditation_org": "example field_clinical_specialization_extension_training_accreditation_org 2",
+                "field_clinical_specialization_extension_training_accreditation_org_url": "https://example.test/example-clinical-title-2/",
+                "field_clinical_specialization_extension_training_level": null,
+                "field_clinical_specialization_extension_training_specialty": "example field_clinical_specialization_extension_training_specialty 2",
+                "field_clinical_specialization_extension_training_subspecialty": "example field_clinical_specialization_extension_training_subspecialty 2",
+                "field_clinical_specialization_extension_training_type": null,
+                "field_clinical_specialization_extension_training_url": "https://example.test/example-clinical-title-2/",
+                "field_clinical_specialization_isco08_code": "example field_clinical_specialization_isco08_code 2",
+                "field_clinical_specialization_isco08_code_inherit_query": "example field_clinical_specialization_isco08_code_inherit_query 2",
+                "field_clinical_specialization_medicalspecialty_member": {
+                    "field_schema_medicalspecialty_single": "example field_schema_medicalspecialty_single 2"
+                },
+                "field_clinical_specialization_medicalspecialty_member_inherit_query": "example field_clinical_specialization_medicalspecialty_member_inherit_query 2",
+                "field_clinical_specialization_name": "example field_clinical_specialization_name 2",
+                "field_clinical_specialization_name_display": "example field_clinical_specialization_name_display 2",
+                "field_clinical_specialization_name_patient": "example field_clinical_specialization_name_patient 2",
+                "field_clinical_specialization_name_patient_alt": {
+                    "field_schema_alternatename": false
+                },
+                "field_clinical_specialization_onetsoc_code": "example field_clinical_specialization_onetsoc_code 2",
+                "field_clinical_specialization_onetsoc_code_inherit_query": "example field_clinical_specialization_onetsoc_code_inherit_query 2",
+                "field_clinical_specialization_onetsoc_code_name": "example field_clinical_specialization_onetsoc_code_name 2",
+                "field_clinical_specialization_sameas_field": {
+                    "field_schema_sameas": [
+                        {
+                            "field_schema_sameas_url": "https://example.test/example-clinical-title-2/"
+                        }
+                    ]
+                },
+                "field_clinical_specialization_sameas_field_inherit_query": "example field_clinical_specialization_sameas_field_inherit_query 2",
+                "field_clinical_specialization_sameas_occupation": {
+                    "field_schema_sameas": [
+                        {
+                            "field_schema_sameas_url": "https://example.test/example-clinical-title-2/"
+                        }
+                    ]
+                },
+                "field_clinical_specialization_sameas_occupation_inherit_query": "example field_clinical_specialization_sameas_occupation_inherit_query 2",
+                "field_clinical_specialization_title": "example field_clinical_specialization_title 2",
+                "field_clinical_specialization_title_alt": {
+                    "field_schema_alternatename": false
+                },
+                "field_clinical_specialization_valid": "example field_clinical_specialization_valid 2"
+            },
+            "name_collisions": [],
+            "names": {
+                "clinical_specialization_cms_code": "example clinical_specialization_cms_code 2",
+                "clinical_specialization_cms_code_inherit_query": "example clinical_specialization_cms_code_inherit_query 2",
+                "clinical_specialization_cms_code_type": "example clinical_specialization_cms_code_type 2",
+                "clinical_specialization_code": "example clinical_specialization_code 2",
+                "clinical_specialization_code_query": "example clinical_specialization_code_query 2",
+                "clinical_specialization_definition": "example clinical_specialization_definition 2",
+                "clinical_specialization_definition_source": "example clinical_specialization_definition_source 2",
+                "clinical_specialization_extension_authority": null,
+                "clinical_specialization_extension_certificate": null,
+                "clinical_specialization_extension_provider_type": null,
+                "clinical_specialization_extension_query": "example clinical_specialization_extension_query 2",
+                "clinical_specialization_extension_training_accreditation_org": "example clinical_specialization_extension_training_accreditation_org 2",
+                "clinical_specialization_extension_training_accreditation_org_url": "https://example.test/example-clinical-title-2/",
+                "clinical_specialization_extension_training_level": null,
+                "clinical_specialization_extension_training_specialty": "example clinical_specialization_extension_training_specialty 2",
+                "clinical_specialization_extension_training_subspecialty": "example clinical_specialization_extension_training_subspecialty 2",
+                "clinical_specialization_extension_training_type": null,
+                "clinical_specialization_extension_training_url": "https://example.test/example-clinical-title-2/",
+                "clinical_specialization_isco08_code": "example clinical_specialization_isco08_code 2",
+                "clinical_specialization_isco08_code_inherit_query": "example clinical_specialization_isco08_code_inherit_query 2",
+                "clinical_specialization_medicalspecialty_member": {
+                    "schema_medicalspecialty_single": "example schema_medicalspecialty_single 2"
+                },
+                "clinical_specialization_medicalspecialty_member_inherit_query": "example clinical_specialization_medicalspecialty_member_inherit_query 2",
+                "clinical_specialization_name_display": "example clinical_specialization_name_display 2",
+                "clinical_specialization_name_patient": "example clinical_specialization_name_patient 2",
+                "clinical_specialization_name_patient_alt": {
+                    "clinical_specialization_name_patient_alt_schema_alternatename": false
+                },
+                "clinical_specialization_onetsoc_code": "example clinical_specialization_onetsoc_code 2",
+                "clinical_specialization_onetsoc_code_inherit_query": "example clinical_specialization_onetsoc_code_inherit_query 2",
+                "clinical_specialization_onetsoc_code_name": "example clinical_specialization_onetsoc_code_name 2",
+                "clinical_specialization_sameas_field": {
+                    "clinical_specialization_sameas_field_schema_sameas": [
+                        {
+                            "schema_sameas_url": "https://example.test/example-clinical-title-2/"
+                        }
+                    ]
+                },
+                "clinical_specialization_sameas_field_inherit_query": "example clinical_specialization_sameas_field_inherit_query 2",
+                "clinical_specialization_sameas_occupation": {
+                    "clinical_specialization_sameas_occupation_schema_sameas": [
+                        {
+                            "schema_sameas_url": "https://example.test/example-clinical-title-2/"
+                        }
+                    ]
+                },
+                "clinical_specialization_sameas_occupation_inherit_query": "example clinical_specialization_sameas_occupation_inherit_query 2",
+                "clinical_specialization_title": "example clinical_specialization_title 2",
+                "clinical_specialization_title_alt": {
+                    "schema_alternatename": false
+                },
+                "clinical_specialization_valid": "example clinical_specialization_valid 2",
+                "clinical_specialty_name": "example clinical_specialty_name 2"
+            }
+        }
+    }
+]

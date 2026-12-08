@@ -1,0 +1,46 @@
+[
+    {
+        "id": 1001,
+        "taxonomy": "residency_year",
+        "name": "Example Residency Year 1",
+        "slug": "example-residency-year-1",
+        "description": "",
+        "parent": 0,
+        "parent_slug": "",
+        "term_taxonomy_id": 1001,
+        "count": 0,
+        "link": "https://example.test/example-residency-year-1/",
+        "meta": [],
+        "acf": {
+            "defaulted": {
+                "keys": [],
+                "names": []
+            },
+            "keys": [],
+            "name_collisions": [],
+            "names": []
+        }
+    },
+    {
+        "id": 1002,
+        "taxonomy": "residency_year",
+        "name": "Example Residency Year 2",
+        "slug": "example-residency-year-2",
+        "description": "",
+        "parent": 0,
+        "parent_slug": "",
+        "term_taxonomy_id": 1002,
+        "count": 0,
+        "link": "https://example.test/example-residency-year-2/",
+        "meta": [],
+        "acf": {
+            "defaulted": {
+                "keys": [],
+                "names": []
+            },
+            "keys": [],
+            "name_collisions": [],
+            "names": []
+        }
+    }
+]

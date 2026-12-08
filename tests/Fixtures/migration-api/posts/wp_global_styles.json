@@ -1,0 +1,80 @@
+[
+    {
+        "id": 1001,
+        "type": "wp_global_styles",
+        "slug": "example-wp-global-styles-1",
+        "status": "publish",
+        "title": "Example Wp Global Styles 1",
+        "author": {
+            "display_name": "Example Wp Global Styles 1",
+            "id": 1001,
+            "login": "example-author-1"
+        },
+        "date_created": "2026-01-01 12:00:00",
+        "date_created_gmt": "2026-01-01 12:00:00",
+        "date_modified": "2026-01-01 12:00:00",
+        "date_modified_gmt": "2026-01-01 12:00:00",
+        "content": "<p>Example Wp Global Styles content 1.</p>",
+        "excerpt": "",
+        "parent": 0,
+        "menu_order": 0,
+        "guid": "https://example.test/example-wp-global-styles-1/",
+        "link": "https://example.test/example-wp-global-styles-1/",
+        "is_sticky": false,
+        "ping_status": "closed",
+        "comment_status": "closed",
+        "post_password": "",
+        "terms": [],
+        "attachment": null,
+        "meta": [],
+        "acf": {
+            "defaulted": {
+                "keys": [],
+                "names": []
+            },
+            "keys": [],
+            "name_collisions": [],
+            "names": []
+        },
+        "identifiers": null
+    },
+    {
+        "id": 1002,
+        "type": "wp_global_styles",
+        "slug": "example-wp-global-styles-2",
+        "status": "publish",
+        "title": "Example Wp Global Styles 2",
+        "author": {
+            "display_name": "Example Wp Global Styles 2",
+            "id": 1002,
+            "login": "example-author-2"
+        },
+        "date_created": "2026-01-02 12:00:00",
+        "date_created_gmt": "2026-01-02 12:00:00",
+        "date_modified": "2026-01-02 12:00:00",
+        "date_modified_gmt": "2026-01-02 12:00:00",
+        "content": "<p>Example Wp Global Styles content 2.</p>",
+        "excerpt": "",
+        "parent": 0,
+        "menu_order": 0,
+        "guid": "https://example.test/example-wp-global-styles-2/",
+        "link": "https://example.test/example-wp-global-styles-2/",
+        "is_sticky": false,
+        "ping_status": "closed",
+        "comment_status": "closed",
+        "post_password": "",
+        "terms": [],
+        "attachment": null,
+        "meta": [],
+        "acf": {
+            "defaulted": {
+                "keys": [],
+                "names": []
+            },
+            "keys": [],
+            "name_collisions": [],
+            "names": []
+        },
+        "identifiers": null
+    }
+]

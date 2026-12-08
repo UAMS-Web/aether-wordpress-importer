@@ -1,0 +1,46 @@
+[
+    {
+        "id": 1001,
+        "taxonomy": "location_type",
+        "name": "Example Location Type 1",
+        "slug": "example-location-type-1",
+        "description": "",
+        "parent": 0,
+        "parent_slug": "",
+        "term_taxonomy_id": 1001,
+        "count": 0,
+        "link": "https://example.test/example-location-type-1/",
+        "meta": [],
+        "acf": {
+            "defaulted": {
+                "keys": [],
+                "names": []
+            },
+            "keys": [],
+            "name_collisions": [],
+            "names": []
+        }
+    },
+    {
+        "id": 1002,
+        "taxonomy": "location_type",
+        "name": "Example Location Type 2",
+        "slug": "example-location-type-2",
+        "description": "",
+        "parent": 0,
+        "parent_slug": "",
+        "term_taxonomy_id": 1002,
+        "count": 0,
+        "link": "https://example.test/example-location-type-2/",
+        "meta": [],
+        "acf": {
+            "defaulted": {
+                "keys": [],
+                "names": []
+            },
+            "keys": [],
+            "name_collisions": [],
+            "names": []
+        }
+    }
+]

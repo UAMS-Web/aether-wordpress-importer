@@ -10,6 +10,7 @@ use Illuminate\Support\Sleep;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\Client;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\MigrationApiException;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
+use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
 
 /**
  * The migration API client (issue wordpress-importer-archive#657).
@@ -43,6 +44,19 @@ beforeEach(function (): void {
 function migrationApiClient(int $perPage = 100): Client
 {
     return new Client('https://example.test', 'shhh', $perPage);
+}
+
+/**
+ * A `posts/post` record from the API fixture, with the given id.
+ *
+ * The walks below read ids and counts only; every other member is the fixture's,
+ * so each page carries records in the shape the API serves.
+ *
+ * @return array<string, mixed>
+ */
+function clientRecord(int $id): array
+{
+    return MigrationApiFixtures::post('post', ['id' => $id]);
 }
 
 /**
@@ -137,8 +151,8 @@ it('pages until every record the API reported has been read', function (): void 
     // `push()` takes a body, status and headers — pushing a Response object would make
     // the sequence treat that object as the body.
     Http::fake(['*' => Http::sequence()
-        ->push([['id' => 1], ['id' => 2]], 200, ['X-WP-Total' => '3'])
-        ->push([['id' => 3]], 200, ['X-WP-Total' => '3']),
+        ->push([clientRecord(1), clientRecord(2)], 200, ['X-WP-Total' => '3'])
+        ->push([clientRecord(3)], 200, ['X-WP-Total' => '3']),
     ]);
 
     $records = migrationApiClient(2)->paginate('posts/page');
@@ -153,7 +167,7 @@ it('refuses to treat a short read as complete', function (): void {
     // The API says three records exist and serves two, then an empty page. Returning the
     // two would be the 103-of-1826 truncation all over again.
     Http::fake(['*' => Http::sequence()
-        ->push([['id' => 1], ['id' => 2]], 200, ['X-WP-Total' => '3'])
+        ->push([clientRecord(1), clientRecord(2)], 200, ['X-WP-Total' => '3'])
         ->push([], 200, ['X-WP-Total' => '3']),
     ]);
 
@@ -276,8 +290,8 @@ it('refuses a page size the API would refuse, naming the configuration key', fun
 
 it('keeps control of its own paging when a caller passes page parameters', function (): void {
     Http::fake(['*' => Http::sequence()
-        ->push([['id' => 1]], 200, ['X-WP-Total' => '2'])
-        ->push([['id' => 2]], 200, ['X-WP-Total' => '2']),
+        ->push([clientRecord(1)], 200, ['X-WP-Total' => '2'])
+        ->push([clientRecord(2)], 200, ['X-WP-Total' => '2']),
     ]);
 
     // A caller filtering by post type has no business pinning the walk to page 1.
@@ -382,7 +396,7 @@ it('pages to completion when the API reports no total at all', function (): void
     // short-read guard, so the one input the guard could not see was the one that needed
     // it. 250 records at 100 a page, no `X-WP-Total` anywhere.
     $page = fn (int $from, int $count): array => \array_map(
-        fn (int $i): array => ['id' => $i],
+        fn (int $i): array => clientRecord($i),
         \range($from, $from + $count - 1)
     );
 
@@ -400,8 +414,8 @@ it('pages to completion when the API reports no total at all', function (): void
 
 it('pages to completion when the total is present but not a number', function (): void {
     Http::fake(['*' => Http::sequence()
-        ->push([['id' => 1], ['id' => 2]], 200, ['X-WP-Total' => 'unknown'])
-        ->push([['id' => 3]], 200, ['X-WP-Total' => 'unknown']),
+        ->push([clientRecord(1), clientRecord(2)], 200, ['X-WP-Total' => 'unknown'])
+        ->push([clientRecord(3)], 200, ['X-WP-Total' => 'unknown']),
     ]);
 
     expect(migrationApiClient(2)->paginate('posts/post'))->toHaveCount(3);
@@ -411,8 +425,8 @@ it('terminates on an exact multiple of the page size with no total', function ()
     // The boundary where "full page" and "last page" coincide: the walk cannot know it is
     // done until it asks once more and gets nothing.
     Http::fake(['*' => Http::sequence()
-        ->push([['id' => 1], ['id' => 2]], 200)
-        ->push([['id' => 3], ['id' => 4]], 200)
+        ->push([clientRecord(1), clientRecord(2)], 200)
+        ->push([clientRecord(3), clientRecord(4)], 200)
         ->push([], 200),
     ]);
 
@@ -431,8 +445,8 @@ it('stops at the page count the API reported', function (): void {
     // pages, so a walk past the bound fails at once on the empty sequence rather than running
     // on toward the page ceiling.
     Http::fake(['*' => Http::sequence()
-        ->push([['id' => 1], ['id' => 2]], 200, ['X-WP-TotalPages' => '2'])
-        ->push([['id' => 3], ['id' => 4]], 200, ['X-WP-TotalPages' => '2']),
+        ->push([clientRecord(1), clientRecord(2)], 200, ['X-WP-TotalPages' => '2'])
+        ->push([clientRecord(3), clientRecord(4)], 200, ['X-WP-TotalPages' => '2']),
     ]);
 
     // Two full pages of two, bounded by the reported page count rather than by a short read.
@@ -444,7 +458,7 @@ it('stops at the page count the API reported', function (): void {
 it('still raises when a known total is not served', function (): void {
     // The guard that already existed must survive the rewrite.
     Http::fake(['*' => Http::sequence()
-        ->push([['id' => 1], ['id' => 2]], 200, ['X-WP-Total' => '5'])
+        ->push([clientRecord(1), clientRecord(2)], 200, ['X-WP-Total' => '5'])
         ->push([], 200, ['X-WP-Total' => '5']),
     ]);
 
@@ -740,9 +754,9 @@ it('emits a line for every page of a multi-page walk', function (): void {
     // fixture would let a per-walk line pass as if it were a per-page one.
     Http::fake([
         '*' => Http::sequence()
-            ->push([['id' => 1], ['id' => 2]], 200)
-            ->push([['id' => 3], ['id' => 4]], 200)
-            ->push([['id' => 5]], 200),
+            ->push([clientRecord(1), clientRecord(2)], 200)
+            ->push([clientRecord(3), clientRecord(4)], 200)
+            ->push([clientRecord(5)], 200),
     ]);
 
     $lines = [];
@@ -757,7 +771,7 @@ it('emits a line for every page of a multi-page walk', function (): void {
 });
 
 it('emits a line for a single-page walk, so the smallest site is not silent', function (): void {
-    Http::fake(['*' => Http::response([['id' => 1]], 200)]);
+    Http::fake(['*' => Http::response([clientRecord(1)], 200)]);
 
     $lines = [];
     reportingClient($lines, 2)->paginate('posts/post');
@@ -766,7 +780,7 @@ it('emits a line for a single-page walk, so the smallest site is not silent', fu
 });
 
 it('names the route being walked, which is the post type', function (): void {
-    Http::fake(['*' => Http::response([['id' => 1]], 200)]);
+    Http::fake(['*' => Http::response([clientRecord(1)], 200)]);
 
     $lines = [];
     reportingClient($lines, 2)->paginate('posts/attachment');
@@ -779,8 +793,8 @@ it('quotes no total, so progress does not depend on a header the endpoint may om
     // running count rather than a fraction, so both still work.
     Http::fake([
         '*' => Http::sequence()
-            ->push([['id' => 1], ['id' => 2]], 200)
-            ->push([['id' => 3]], 200),
+            ->push([clientRecord(1), clientRecord(2)], 200)
+            ->push([clientRecord(3)], 200),
     ]);
 
     $lines = [];
@@ -793,7 +807,7 @@ it('quotes no total, so progress does not depend on a header the endpoint may om
 it('carries the progress reporter across withBaseUrl and withRetryReporter', function (): void {
     // The materializer re-points the client at each site's own REST root, so a reporter
     // that did not survive that hop would go silent for exactly the walks that matter.
-    Http::fake(['*' => Http::response([['id' => 1]], 200)]);
+    Http::fake(['*' => Http::response([clientRecord(1)], 200)]);
 
     $lines = [];
     migrationApiClient(2)
@@ -942,7 +956,7 @@ it('stops after 10,000 full pages with no total, naming the route', function ():
             throw new RuntimeException('A request was made past the 10,000-page ceiling.');
         }
 
-        return Http::response([['id' => 1]], 200);
+        return Http::response([clientRecord(1)], 200);
     });
 
     expect(migrationApiMessage(fn () => migrationApiClient(1)->paginate('posts/post')))->toBe(

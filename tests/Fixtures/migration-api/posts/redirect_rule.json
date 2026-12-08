@@ -1,0 +1,112 @@
+[
+    {
+        "id": 1001,
+        "type": "redirect_rule",
+        "slug": "example-redirect-rule-1",
+        "status": "publish",
+        "title": "Example Redirect Rule 1",
+        "author": {
+            "display_name": "Example Redirect Rule 1",
+            "id": 1001,
+            "login": "example-author-1"
+        },
+        "date_created": "2026-01-01 12:00:00",
+        "date_created_gmt": "2026-01-01 12:00:00",
+        "date_modified": "2026-01-01 12:00:00",
+        "date_modified_gmt": "2026-01-01 12:00:00",
+        "content": "<p>Example Redirect Rule content 1.</p>",
+        "excerpt": "",
+        "parent": 0,
+        "menu_order": 0,
+        "guid": "https://example.test/example-redirect-rule-1/",
+        "link": "https://example.test/example-redirect-rule-1/",
+        "is_sticky": false,
+        "ping_status": "closed",
+        "comment_status": "closed",
+        "post_password": "",
+        "terms": [],
+        "attachment": null,
+        "meta": {
+            "_edit_last": [
+                "example _edit_last 1"
+            ],
+            "_edit_lock": [
+                "example _edit_lock 1"
+            ],
+            "_redirect_rule_from": [
+                "example _redirect_rule_from 1"
+            ],
+            "_redirect_rule_status_code": [
+                "example _redirect_rule_status_code 1"
+            ],
+            "_redirect_rule_to": [
+                "example _redirect_rule_to 1"
+            ]
+        },
+        "acf": {
+            "defaulted": {
+                "keys": [],
+                "names": []
+            },
+            "keys": [],
+            "name_collisions": [],
+            "names": []
+        },
+        "identifiers": null
+    },
+    {
+        "id": 1002,
+        "type": "redirect_rule",
+        "slug": "example-redirect-rule-2",
+        "status": "publish",
+        "title": "Example Redirect Rule 2",
+        "author": {
+            "display_name": "Example Redirect Rule 2",
+            "id": 1002,
+            "login": "example-author-2"
+        },
+        "date_created": "2026-01-02 12:00:00",
+        "date_created_gmt": "2026-01-02 12:00:00",
+        "date_modified": "2026-01-02 12:00:00",
+        "date_modified_gmt": "2026-01-02 12:00:00",
+        "content": "<p>Example Redirect Rule content 2.</p>",
+        "excerpt": "",
+        "parent": 0,
+        "menu_order": 0,
+        "guid": "https://example.test/example-redirect-rule-2/",
+        "link": "https://example.test/example-redirect-rule-2/",
+        "is_sticky": false,
+        "ping_status": "closed",
+        "comment_status": "closed",
+        "post_password": "",
+        "terms": [],
+        "attachment": null,
+        "meta": {
+            "_edit_last": [
+                "example _edit_last 2"
+            ],
+            "_edit_lock": [
+                "example _edit_lock 2"
+            ],
+            "_redirect_rule_from": [
+                "example _redirect_rule_from 2"
+            ],
+            "_redirect_rule_status_code": [
+                "example _redirect_rule_status_code 2"
+            ],
+            "_redirect_rule_to": [
+                "example _redirect_rule_to 2"
+            ]
+        },
+        "acf": {
+            "defaulted": {
+                "keys": [],
+                "names": []
+            },
+            "keys": [],
+            "name_collisions": [],
+            "names": []
+        },
+        "identifiers": null
+    }
+]

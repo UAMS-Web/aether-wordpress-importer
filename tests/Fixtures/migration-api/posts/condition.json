@@ -1,0 +1,502 @@
+[
+    {
+        "id": 1001,
+        "type": "condition",
+        "slug": "example-condition-1",
+        "status": "publish",
+        "title": "Example Condition 1",
+        "author": {
+            "display_name": "Example Condition 1",
+            "id": 1001,
+            "login": "example-author-1"
+        },
+        "date_created": "2026-01-01 12:00:00",
+        "date_created_gmt": "2026-01-01 12:00:00",
+        "date_modified": "2026-01-01 12:00:00",
+        "date_modified_gmt": "2026-01-01 12:00:00",
+        "content": "<p>Example Condition content 1.</p>",
+        "excerpt": "",
+        "parent": 0,
+        "menu_order": 0,
+        "guid": "https://example.test/example-condition-1/",
+        "link": "https://example.test/example-condition-1/",
+        "is_sticky": false,
+        "ping_status": "closed",
+        "comment_status": "closed",
+        "post_password": "",
+        "terms": [],
+        "attachment": null,
+        "meta": {
+            "_condition_alternate": [
+                "example _condition_alternate 1"
+            ],
+            "_condition_clinical_trials": [
+                "example _condition_clinical_trials 1"
+            ],
+            "_condition_content": [
+                "example _condition_content 1"
+            ],
+            "_condition_embed_codes": [
+                "example _condition_embed_codes 1"
+            ],
+            "_condition_expertise": [
+                "example _condition_expertise 1"
+            ],
+            "_condition_locations": [
+                "example _condition_locations 1"
+            ],
+            "_condition_physicians": [
+                "example _condition_physicians 1"
+            ],
+            "_condition_podcast_name": [
+                "example _condition_podcast_name 1"
+            ],
+            "_condition_short_desc": [
+                "example _condition_short_desc 1"
+            ],
+            "_condition_treatments": [
+                "example _condition_treatments 1"
+            ],
+            "_condition_youtube_link": [
+                "example _condition_youtube_link 1"
+            ],
+            "_edit_last": [
+                "example _edit_last 1"
+            ],
+            "_edit_lock": [
+                "example _edit_lock 1"
+            ],
+            "_medline_code_type": [
+                "example _medline_code_type 1"
+            ],
+            "_seopress_analysis_data": [
+                "example _seopress_analysis_data 1"
+            ],
+            "_seopress_analysis_target_kw": [
+                "example _seopress_analysis_target_kw 1"
+            ],
+            "_seopress_redirections_type": [
+                "example _seopress_redirections_type 1"
+            ],
+            "_seopress_redirections_value": [
+                "example _seopress_redirections_value 1"
+            ],
+            "_seopress_robots_breadcrumbs": [
+                "example _seopress_robots_breadcrumbs 1"
+            ],
+            "_seopress_robots_canonical": [
+                "example _seopress_robots_canonical 1"
+            ],
+            "_seopress_social_fb_desc": [
+                "example _seopress_social_fb_desc 1"
+            ],
+            "_seopress_social_fb_img": [
+                "example _seopress_social_fb_img 1"
+            ],
+            "_seopress_social_fb_title": [
+                "example _seopress_social_fb_title 1"
+            ],
+            "_seopress_social_twitter_desc": [
+                "example _seopress_social_twitter_desc 1"
+            ],
+            "_seopress_social_twitter_img": [
+                "example _seopress_social_twitter_img 1"
+            ],
+            "_seopress_social_twitter_title": [
+                "example _seopress_social_twitter_title 1"
+            ],
+            "_seopress_titles_desc": [
+                "example _seopress_titles_desc 1"
+            ],
+            "_seopress_titles_title": [
+                "example _seopress_titles_title 1"
+            ],
+            "condition_alternate": [
+                "example condition_alternate 1"
+            ],
+            "condition_clinical_trials": [
+                "example condition_clinical_trials 1"
+            ],
+            "condition_content": [
+                "example condition_content 1"
+            ],
+            "condition_embed_codes": [
+                "example condition_embed_codes 1"
+            ],
+            "condition_expertise": [
+                "example condition_expertise 1"
+            ],
+            "condition_locations": [
+                "example condition_locations 1"
+            ],
+            "condition_physicians": [
+                "example condition_physicians 1"
+            ],
+            "condition_podcast_name": [
+                "example condition_podcast_name 1"
+            ],
+            "condition_short_desc": [
+                "example condition_short_desc 1"
+            ],
+            "condition_treatments": [
+                "example condition_treatments 1"
+            ],
+            "condition_youtube_link": [
+                "example condition_youtube_link 1"
+            ],
+            "medline_code_type": [
+                "example medline_code_type 1"
+            ]
+        },
+        "acf": {
+            "defaulted": {
+                "keys": [],
+                "names": []
+            },
+            "keys": {
+                "field_condition_alternate": false,
+                "field_condition_clinical_resources": null,
+                "field_condition_clinical_trials": "example field_condition_clinical_trials 1",
+                "field_condition_content": "example field_condition_content 1",
+                "field_condition_cta": false,
+                "field_condition_embed_codes": "example field_condition_embed_codes 1",
+                "field_condition_expertise": [
+                    "example field_condition_expertise 1"
+                ],
+                "field_condition_locations": [
+                    "example field_condition_locations 1"
+                ],
+                "field_condition_physicians": [
+                    "example field_condition_physicians 1"
+                ],
+                "field_condition_podcast_name": "example field_condition_podcast_name 1",
+                "field_condition_schema_additionalType": {
+                    "field_schema_additionalType": false
+                },
+                "field_condition_schema_code": {
+                    "field_schema_medicalcode": false
+                },
+                "field_condition_schema_infectiousagent": {
+                    "field_schema_infectiousagent": "example field_schema_infectiousagent 1"
+                },
+                "field_condition_schema_infectiousagentclass": {
+                    "field_schema_infectiousagentclass": "example field_schema_infectiousagentclass 1"
+                },
+                "field_condition_schema_possibletreatment": null,
+                "field_condition_schema_primaryprevention": null,
+                "field_condition_schema_sameas": {
+                    "field_schema_sameas": false
+                },
+                "field_condition_schema_secondaryprevention": null,
+                "field_condition_schema_subtype": {
+                    "field_schema_medicalcondition_subtype": "example field_schema_medicalcondition_subtype 1"
+                },
+                "field_condition_schema_typicaltest": null,
+                "field_condition_searchable": "example field_condition_searchable 1",
+                "field_condition_short_desc": "example field_condition_short_desc 1",
+                "field_condition_treatments": "example field_condition_treatments 1",
+                "field_condition_youtube_link": "example field_condition_youtube_link 1",
+                "field_medline_code_id": "example field_medline_code_id 1",
+                "field_medline_code_type": "example field_medline_code_type 1"
+            },
+            "name_collisions": [],
+            "names": {
+                "condition_alternate": false,
+                "condition_clinical_resources": null,
+                "condition_clinical_trials": "example condition_clinical_trials 1",
+                "condition_content": "example condition_content 1",
+                "condition_cta": false,
+                "condition_embed_codes": "example condition_embed_codes 1",
+                "condition_expertise": [
+                    "example condition_expertise 1"
+                ],
+                "condition_locations": [
+                    "example condition_locations 1"
+                ],
+                "condition_physicians": [
+                    "example condition_physicians 1"
+                ],
+                "condition_podcast_name": "example condition_podcast_name 1",
+                "condition_schema_additionalType": {
+                    "schema_additionalType": false
+                },
+                "condition_schema_code": {
+                    "schema_medicalcode": false
+                },
+                "condition_schema_infectiousagent": {
+                    "schema_infectiousagent": "example schema_infectiousagent 1"
+                },
+                "condition_schema_infectiousagentclass": {
+                    "condition_schema_infectiousagentclass_schema_infectiousagentclass": "example condition_schema_infectiousagentclass_schema_infectiousagentclass 1"
+                },
+                "condition_schema_possibletreatment": null,
+                "condition_schema_primaryprevention": null,
+                "condition_schema_sameas": {
+                    "schema_sameas": false
+                },
+                "condition_schema_secondaryprevention": null,
+                "condition_schema_subtype": {
+                    "schema_medicalcondition_subtype": "example schema_medicalcondition_subtype 1"
+                },
+                "condition_schema_typicaltest": null,
+                "condition_searchable": "example condition_searchable 1",
+                "condition_short_desc": "example condition_short_desc 1",
+                "condition_treatments": "example condition_treatments 1",
+                "condition_youtube_link": "example condition_youtube_link 1",
+                "medline_code_id": "example medline_code_id 1",
+                "medline_code_type": "example medline_code_type 1"
+            }
+        },
+        "identifiers": null
+    },
+    {
+        "id": 1002,
+        "type": "condition",
+        "slug": "example-condition-2",
+        "status": "publish",
+        "title": "Example Condition 2",
+        "author": {
+            "display_name": "Example Condition 2",
+            "id": 1002,
+            "login": "example-author-2"
+        },
+        "date_created": "2026-01-02 12:00:00",
+        "date_created_gmt": "2026-01-02 12:00:00",
+        "date_modified": "2026-01-02 12:00:00",
+        "date_modified_gmt": "2026-01-02 12:00:00",
+        "content": "<p>Example Condition content 2.</p>",
+        "excerpt": "",
+        "parent": 0,
+        "menu_order": 0,
+        "guid": "https://example.test/example-condition-2/",
+        "link": "https://example.test/example-condition-2/",
+        "is_sticky": false,
+        "ping_status": "closed",
+        "comment_status": "closed",
+        "post_password": "",
+        "terms": [],
+        "attachment": null,
+        "meta": {
+            "_condition_alternate": [
+                "example _condition_alternate 2"
+            ],
+            "_condition_clinical_trials": [
+                "example _condition_clinical_trials 2"
+            ],
+            "_condition_content": [
+                "example _condition_content 2"
+            ],
+            "_condition_embed_codes": [
+                "example _condition_embed_codes 2"
+            ],
+            "_condition_expertise": [
+                "example _condition_expertise 2"
+            ],
+            "_condition_locations": [
+                "example _condition_locations 2"
+            ],
+            "_condition_physicians": [
+                "example _condition_physicians 2"
+            ],
+            "_condition_podcast_name": [
+                "example _condition_podcast_name 2"
+            ],
+            "_condition_short_desc": [
+                "example _condition_short_desc 2"
+            ],
+            "_condition_treatments": [
+                "example _condition_treatments 2"
+            ],
+            "_condition_youtube_link": [
+                "example _condition_youtube_link 2"
+            ],
+            "_edit_last": [
+                "example _edit_last 2"
+            ],
+            "_edit_lock": [
+                "example _edit_lock 2"
+            ],
+            "_medline_code_type": [
+                "example _medline_code_type 2"
+            ],
+            "_seopress_analysis_data": [
+                "example _seopress_analysis_data 2"
+            ],
+            "_seopress_analysis_target_kw": [
+                "example _seopress_analysis_target_kw 2"
+            ],
+            "_seopress_redirections_type": [
+                "example _seopress_redirections_type 2"
+            ],
+            "_seopress_redirections_value": [
+                "example _seopress_redirections_value 2"
+            ],
+            "_seopress_robots_breadcrumbs": [
+                "example _seopress_robots_breadcrumbs 2"
+            ],
+            "_seopress_robots_canonical": [
+                "example _seopress_robots_canonical 2"
+            ],
+            "_seopress_social_fb_desc": [
+                "example _seopress_social_fb_desc 2"
+            ],
+            "_seopress_social_fb_img": [
+                "example _seopress_social_fb_img 2"
+            ],
+            "_seopress_social_fb_title": [
+                "example _seopress_social_fb_title 2"
+            ],
+            "_seopress_social_twitter_desc": [
+                "example _seopress_social_twitter_desc 2"
+            ],
+            "_seopress_social_twitter_img": [
+                "example _seopress_social_twitter_img 2"
+            ],
+            "_seopress_social_twitter_title": [
+                "example _seopress_social_twitter_title 2"
+            ],
+            "_seopress_titles_desc": [
+                "example _seopress_titles_desc 2"
+            ],
+            "_seopress_titles_title": [
+                "example _seopress_titles_title 2"
+            ],
+            "condition_alternate": [
+                "example condition_alternate 2"
+            ],
+            "condition_clinical_trials": [
+                "example condition_clinical_trials 2"
+            ],
+            "condition_content": [
+                "example condition_content 2"
+            ],
+            "condition_embed_codes": [
+                "example condition_embed_codes 2"
+            ],
+            "condition_expertise": [
+                "example condition_expertise 2"
+            ],
+            "condition_locations": [
+                "example condition_locations 2"
+            ],
+            "condition_physicians": [
+                "example condition_physicians 2"
+            ],
+            "condition_podcast_name": [
+                "example condition_podcast_name 2"
+            ],
+            "condition_short_desc": [
+                "example condition_short_desc 2"
+            ],
+            "condition_treatments": [
+                "example condition_treatments 2"
+            ],
+            "condition_youtube_link": [
+                "example condition_youtube_link 2"
+            ],
+            "medline_code_type": [
+                "example medline_code_type 2"
+            ]
+        },
+        "acf": {
+            "defaulted": {
+                "keys": [],
+                "names": []
+            },
+            "keys": {
+                "field_condition_alternate": false,
+                "field_condition_clinical_resources": null,
+                "field_condition_clinical_trials": "example field_condition_clinical_trials 2",
+                "field_condition_content": "example field_condition_content 2",
+                "field_condition_cta": false,
+                "field_condition_embed_codes": "example field_condition_embed_codes 2",
+                "field_condition_expertise": [
+                    "example field_condition_expertise 2"
+                ],
+                "field_condition_locations": [
+                    "example field_condition_locations 2"
+                ],
+                "field_condition_physicians": [
+                    "example field_condition_physicians 2"
+                ],
+                "field_condition_podcast_name": "example field_condition_podcast_name 2",
+                "field_condition_schema_additionalType": {
+                    "field_schema_additionalType": false
+                },
+                "field_condition_schema_code": {
+                    "field_schema_medicalcode": false
+                },
+                "field_condition_schema_infectiousagent": {
+                    "field_schema_infectiousagent": "example field_schema_infectiousagent 2"
+                },
+                "field_condition_schema_infectiousagentclass": {
+                    "field_schema_infectiousagentclass": "example field_schema_infectiousagentclass 2"
+                },
+                "field_condition_schema_possibletreatment": null,
+                "field_condition_schema_primaryprevention": null,
+                "field_condition_schema_sameas": {
+                    "field_schema_sameas": false
+                },
+                "field_condition_schema_secondaryprevention": null,
+                "field_condition_schema_subtype": {
+                    "field_schema_medicalcondition_subtype": "example field_schema_medicalcondition_subtype 2"
+                },
+                "field_condition_schema_typicaltest": null,
+                "field_condition_searchable": "example field_condition_searchable 2",
+                "field_condition_short_desc": "example field_condition_short_desc 2",
+                "field_condition_treatments": "example field_condition_treatments 2",
+                "field_condition_youtube_link": "example field_condition_youtube_link 2",
+                "field_medline_code_id": "example field_medline_code_id 2",
+                "field_medline_code_type": "example field_medline_code_type 2"
+            },
+            "name_collisions": [],
+            "names": {
+                "condition_alternate": false,
+                "condition_clinical_resources": null,
+                "condition_clinical_trials": "example condition_clinical_trials 2",
+                "condition_content": "example condition_content 2",
+                "condition_cta": false,
+                "condition_embed_codes": "example condition_embed_codes 2",
+                "condition_expertise": [
+                    "example condition_expertise 2"
+                ],
+                "condition_locations": [
+                    "example condition_locations 2"
+                ],
+                "condition_physicians": [
+                    "example condition_physicians 2"
+                ],
+                "condition_podcast_name": "example condition_podcast_name 2",
+                "condition_schema_additionalType": {
+                    "schema_additionalType": false
+                },
+                "condition_schema_code": {
+                    "schema_medicalcode": false
+                },
+                "condition_schema_infectiousagent": {
+                    "schema_infectiousagent": "example schema_infectiousagent 2"
+                },
+                "condition_schema_infectiousagentclass": {
+                    "condition_schema_infectiousagentclass_schema_infectiousagentclass": "example condition_schema_infectiousagentclass_schema_infectiousagentclass 2"
+                },
+                "condition_schema_possibletreatment": null,
+                "condition_schema_primaryprevention": null,
+                "condition_schema_sameas": {
+                    "schema_sameas": false
+                },
+                "condition_schema_secondaryprevention": null,
+                "condition_schema_subtype": {
+                    "schema_medicalcondition_subtype": "example schema_medicalcondition_subtype 2"
+                },
+                "condition_schema_typicaltest": null,
+                "condition_searchable": "example condition_searchable 2",
+                "condition_short_desc": "example condition_short_desc 2",
+                "condition_treatments": "example condition_treatments 2",
+                "condition_youtube_link": "example condition_youtube_link 2",
+                "medline_code_id": "example medline_code_id 2",
+                "medline_code_type": "example medline_code_type 2"
+            }
+        },
+        "identifiers": null
+    }
+]

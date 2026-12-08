@@ -13,6 +13,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\Loaders\Fo
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\Loaders\FormidableXmlFileLoader;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\Loaders\GravityFormsLoader;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
+use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
 
 /**
  * The Formidable Forms sourcing seam (wordpress-importer-archive#811).
@@ -78,7 +79,7 @@ function conditionalFieldOptions(): array
  */
 function formidableApiAction(array $overrides = []): array
 {
-    return \array_merge(
+    return MigrationApiFixtures::formAction('formidable', \array_merge(
         [
             'id' => 900,
             'type' => 'on_submit',
@@ -91,7 +92,7 @@ function formidableApiAction(array $overrides = []): array
             'denied' => ['total' => 0, 'by_name' => 0, 'by_shape' => 0],
         ],
         $overrides
-    );
+    ));
 }
 
 /**
@@ -102,7 +103,7 @@ function formidableApiAction(array $overrides = []): array
  */
 function formidableApiForm(): array
 {
-    return [
+    return MigrationApiFixtures::form('formidable', [
         'id' => 7,
         'form_key' => 'contact',
         'name' => 'Contact',
@@ -144,7 +145,7 @@ function formidableApiForm(): array
                 'field_options' => conditionalFieldOptions(),
             ],
         ],
-    ];
+    ]);
 }
 
 /**

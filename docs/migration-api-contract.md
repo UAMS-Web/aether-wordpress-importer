@@ -193,12 +193,16 @@ Three differences from an unscoped run are known and accepted. `AssetImporterPro
 
 ### Posts
 
-Core fields (`id`, `type`, `slug`, `status`, `title`, `content`, `excerpt`, `parent`, `menu_order`, `guid`, `link`, the four date fields, `ping_status`, `comment_status`, `post_password`, `is_sticky`), plus:
+Core fields (`id`, `type`, `slug`, `status`, `title`, `content`, `excerpt`, `parent`, `menu_order`, `guid`, `link`, the four date fields `date_created`, `date_created_gmt`, `date_modified` and `date_modified_gmt`, `ping_status`, `comment_status`, `post_password`, `is_sticky`), plus:
 
-- **`terms`** — grouped **by taxonomy**: `{"category": [{term_id, slug, name, parent, description}], …}`.
-- **`meta`** — the flat postmeta shape, each key mapping to a **list** of values, because `get_post_meta()` without a key returns every row.
-- **`acf`** — the structured ACF view.
-- **`attachment`** — on attachments: `url`, `mime_type`, `file`, `alt`, `metadata`.
+- **`author`**: a reference, `{id, login, display_name}`, not the full record `/authors` serves.
+- **`terms`**: grouped **by taxonomy**: `{"category": [{term_id, slug, name, parent, description}], …}`. A post with no terms serves `[]`, not `{}`, because PHP encodes an empty map as an empty list.
+- **`meta`**: the flat postmeta shape, each key mapping to a **list** of values, because `get_post_meta()` without a key returns every row. Empty, it is `[]` too.
+- **`acf`**: the structured ACF view, `{keys, names, defaulted, name_collisions}`: values by field key and by field name, the fields that fell back to a default (`defaulted.keys`, `defaulted.names`), and the names more than one field shares.
+- **`attachment`**: on attachments, `url`, `mime_type`, `file`, `alt`, `metadata`; `null` on every other type.
+- **`identifiers`**: `null`, except on the types that carry external identifiers, where it is a map: Workday ids on `provider` and `uamspeople`, Epic department ids on `location`.
+
+Every record of every type carries all 25 members. That is measured on the 2026-11-21 and 2026-11-22 capture of every live site, not read from source, and the committed fixtures under [`tests/Fixtures/migration-api/`](../tests/Fixtures/migration-api) pin it ([`MigrationApiFixtureShapeTest`](../tests/Unit/MigrationApiFixtureShapeTest.php), #70).
 
 **`meta` is the WXR-equivalent shape and `acf` is the structured one.** Existing importers read `meta` in the flattened form they already parse. For `location` and `provider`, `meta` is **stale** — Find-a-Doc routes ACF writes to custom tables and bypasses core postmeta, so those rows are frozen at whatever they held when that filter was first enabled. Read `acf` for those two post types.
 
@@ -250,6 +254,8 @@ Each field record carries `id`, `field_key`, `name`, `description`, `type`, `def
 
 **`/forms/ninja` supplies the one thing a `.nff` cannot: an `id`.** `.nff` files are JSON despite the extension, carry one form per file, and have no id at any level — while post content references forms by numeric id (`[ninja_form id=3]`). That mismatch is why Ninja Forms alone drives a per-form-ID operator prompt (#10), and serving `id` is what retires it.
 
+The committed fixtures in [`tests/Fixtures/migration-api/forms/`](../tests/Fixtures/migration-api/forms) carry these shapes with invented values (#70): one form per plugin, holding one field of each type the importer maps, a Gravity user-registration feed, and the `plugin_not_active` error object. The field types come from each plugin's `FieldtypeMapping`, through [`forms-policy.json`](../tests/Fixtures/migration-api/forms-policy.json), not from the capture; the capture supplies only each type's member names and JSON types. [`MigrationApiFormsFixtureTest`](../tests/Unit/MigrationApiFormsFixtureTest.php) holds the policy to the mappings and the fixtures to the members above. Measured on the 2026-11 capture: every Gravity and Formidable type the importer maps occurs there; four Ninja Forms types (`checkbox`, `date`, `listcheckbox`, `zip`) do not, so the Ninja fixture holds 15 of the 19.
+
 ### Comments — not served, and not consumed
 
 There is no `/comments` route and no comment payload; `PostPayload` carries `comment_status` (the open/closed flag) and nothing else.
@@ -262,7 +268,9 @@ There is no `/comments` route and no comment payload; `PostPayload` carries `com
 
 ### Options
 
-`{options, acf, denylist, denied}`. `options` is the whole table minus a reviewed denylist; `denied` reports **how many** rows were withheld, `by_name` and `by_shape` — never which.
+`{options, acf, denylist, denied, plugins}`. `options` is the whole table minus a reviewed denylist; `denied` reports **how many** rows were withheld, as `total`, `by_name` and `by_shape`, never which. `denylist` says what the denylist was reviewed against: `reviewed_against` and `current` (counts), `stale`, and the plugin slugs `added` and `removed` since. `plugins` lists each active plugin as `{path, scope, header}`, where `scope` is `site` or `network` and `header` is `{Name, Version, TextDomain}`, or `null` for a plugin that is active but not installed; the MinervaKB loader reads the text domain from it. `acf` is the options-page ACF view, served as `[]` where a site has none.
+
+The committed fixtures in [`tests/Fixtures/migration-api/options/`](../tests/Fixtures/migration-api/options) hold only the options the importer reads, with invented values, and two checks keep them that way (#70): [`MigrationApiOptionsFixtureTest`](../tests/Unit/MigrationApiOptionsFixtureTest.php) for the names, and the `Option fixture values` workflow for the values. The shape above is read from `includes/Content/OptionsPayload.php` on `UAMS-Web/aether-wordpress-migration-api` at `81dbbd1` (the file last changed in `f036894`) and from the 2026-11 capture.
 
 Two properties matter for consumers:
 

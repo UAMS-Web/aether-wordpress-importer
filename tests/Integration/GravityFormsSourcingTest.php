@@ -11,6 +11,7 @@ use Symfony\Component\Console\Output\BufferedOutput;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\Client;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\Loaders\GravityFormsLoader;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
+use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
 
 /**
  * The form-plugin sourcing seam (wordpress-importer-archive#809).
@@ -31,7 +32,7 @@ uses(StatamicTestCase::class);
  */
 function gravitySampleForm(): array
 {
-    return [
+    return MigrationApiFixtures::form('gravity', [
         'id' => '12',
         'title' => 'Request an Appointment',
         'description' => 'Tell us how to reach you.',
@@ -58,7 +59,7 @@ function gravitySampleForm(): array
                 'subject' => 'New appointment request',
             ],
         ],
-    ];
+    ]);
 }
 
 /**
