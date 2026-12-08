@@ -94,7 +94,7 @@ function migrationApiUnreadOptionNames(array $payload): array
  */
 function migrationApiOptionsConstant(string $class, string $constant): array
 {
-    $value = (new ReflectionClassConstant($class, $constant))->getValue();
+    $value = new ReflectionClassConstant($class, $constant)->getValue();
     if (! is_array($value)) {
         throw new UnexpectedValueException("{$class}::{$constant} is not an array.");
     }
@@ -120,9 +120,13 @@ function migrationApiOptionsStrings(array $values): array
  */
 function migrationApiOptionsFixtures(): array
 {
-    $files = glob(__DIR__.'/../Fixtures/migration-api/options/*.json');
+    $directory = __DIR__.'/../Fixtures/migration-api/options';
+    $files = glob($directory.'/*.json');
+
+    // No fixtures is a failing case, not an empty dataset: Pest refuses to run a
+    // test whose dataset is empty, which would read as nothing to check
     if ($files === false || $files === []) {
-        throw new RuntimeException('No options fixtures found.');
+        return ['no options fixture found' => [$directory.'/(none).json']];
     }
 
     $dataset = [];
