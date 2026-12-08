@@ -41,7 +41,6 @@ function galleryContractSet(?array $description, int $imageCount): array
 {
     $parser = new GalleryParser;
     $method = (new ReflectionClass($parser))->getMethod('buildReplicatorSet');
-    $method->setAccessible(true);
 
     $fields = [
         'heading' => 'A Gallery',

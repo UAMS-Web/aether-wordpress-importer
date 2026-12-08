@@ -539,7 +539,6 @@ it('resolves the same view title from the API and from the export file (wordpres
     // File path: the same action, as the XML loader reads it from an export.
     $loader = new FormidableXmlFileLoader('FormidableForms');
     $convert = new ReflectionMethod($loader, 'convertXmlToArray');
-    $convert->setAccessible(true);
     $xmlForms = $convert->invoke($loader, new SimpleXMLElement(
         '<?xml version="1.0" encoding="UTF-8"?><formidable>'
         .'<form><id>7</id><name>Contact</name><field><id>70</id><type>text</type></field></form>'

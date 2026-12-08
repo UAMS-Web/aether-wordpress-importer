@@ -34,7 +34,6 @@ uses(StatamicTestCase::class);
 function galleryNormalizeCrop(string $cropValue): int|float
 {
     $method = new ReflectionMethod(GalleryParser::class, 'normalizeCropValue');
-    $method->setAccessible(true);
 
     $result = $method->invoke(new GalleryParser, $cropValue, 'site');
 

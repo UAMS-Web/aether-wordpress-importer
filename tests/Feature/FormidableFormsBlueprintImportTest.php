@@ -1172,14 +1172,12 @@ function formidableInvokeCreateBlueprintField(
     // before wordpress-importer-archive#1158 this helper passed forms into the fields position, which happened to
     // satisfy the `button_label` lookup and silently starved the child-form one.
     $sourceFormsProperty = $reflection->getProperty('sourceForms');
-    $sourceFormsProperty->setAccessible(true);
     $sourceFormsProperty->setValue(
         $blueprintCreator,
         $sourceForms === [] ? null : $sourceForms
     );
 
     $method = $reflection->getMethod('createBlueprintField');
-    $method->setAccessible(true);
 
     $result = $method->invoke(
         $blueprintCreator,
@@ -1205,7 +1203,6 @@ function formidableInvokeGenerateFieldHandle(
 ): string {
     $reflection = new ReflectionClass($blueprintCreator);
     $method = $reflection->getMethod('generateFieldHandle');
-    $method->setAccessible(true);
 
     $result = $method->invoke(
         $blueprintCreator,

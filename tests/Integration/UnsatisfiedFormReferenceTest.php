@@ -39,7 +39,6 @@ uses(StatamicTestCase::class);
 function seedReferencedFormPages(FormPluginCoordinator $coordinator, array $referenced): void
 {
     $property = new ReflectionProperty($coordinator, 'referencedFormPages');
-    $property->setAccessible(true);
     $property->setValue($coordinator, ['Gravity Forms' => $referenced]);
 }
 

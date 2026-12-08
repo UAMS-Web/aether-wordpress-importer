@@ -27,7 +27,6 @@ function nfConfig(string $method, mixed ...$args): mixed
 {
     $manager = new FormConfigurationManager;
     $reflected = (new ReflectionClass($manager))->getMethod($method);
-    $reflected->setAccessible(true);
 
     return $reflected->invoke($manager, ...$args);
 }
@@ -194,7 +193,6 @@ it('resolves merge tags to the same handles the blueprint creator generates', fu
 
     $creator = new FormBlueprintCreator;
     $generate = (new ReflectionClass($creator))->getMethod('generateFieldHandle');
-    $generate->setAccessible(true);
     $blueprintHandle = $generate->invoke($creator, $field);
 
     $mergeTagHandle = nfConfig('ninjaFieldHandle', 'email_1623450939394');
@@ -207,7 +205,6 @@ it('generates a stable handle, not a random one', function (): void {
     // `field_<type>_<random>` — a different blueprint on every import.
     $creator = new FormBlueprintCreator;
     $generate = (new ReflectionClass($creator))->getMethod('generateFieldHandle');
-    $generate->setAccessible(true);
     $field = ['key' => 'email_1623450939394', 'type' => 'email', 'label' => 'Email'];
 
     expect($generate->invoke($creator, $field))->toBe($generate->invoke($creator, $field));

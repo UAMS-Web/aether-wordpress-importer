@@ -121,7 +121,6 @@ function invokeFindPostDataByUrl(
         ->newInstanceWithoutConstructor();
 
     $method = new ReflectionMethod(LinkProcessor::class, 'findPostDataByUrl');
-    $method->setAccessible(true);
 
     /** @var array{post_id: string, post_name: string, post_type: string}|null $result */
     $result = $method->invoke($processor, $wordPressUrl, $xmlPath, $finalUrl);
@@ -137,7 +136,6 @@ function invokeFindPostDataByUrl(
 function setUrlToPostIdMap(array $map): void
 {
     $property = new ReflectionProperty(LinkProcessor::class, 'urlToPostIdMap');
-    $property->setAccessible(true);
     $property->setValue(null, $map);
 }
 

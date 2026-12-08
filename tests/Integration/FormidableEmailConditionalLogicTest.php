@@ -78,7 +78,6 @@ function formidableAuthoritativeEmailConfigurations(array $formData): array
 {
     $manager = new FormConfigurationManager;
     $method = (new ReflectionClass($manager))->getMethod('mapNotificationsToEmailConfigurations');
-    $method->setAccessible(true);
 
     $result = $method->invoke($manager, $formData, 'supply_chain', null);
 

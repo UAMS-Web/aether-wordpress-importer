@@ -38,7 +38,6 @@ function translateFieldtypeValue(mixed $value, array $config, string $statamicAt
         FieldtypeMapping::class,
         'applyValueTranslation'
     );
-    $method->setAccessible(true);
 
     return $method->invoke(
         null,

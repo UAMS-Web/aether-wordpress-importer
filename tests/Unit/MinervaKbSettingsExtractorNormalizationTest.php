@@ -136,7 +136,6 @@ it('leaves a genuine boolean untouched', function (): void {
 function normalizeMinervaKb(array $settings): array
 {
     $method = new ReflectionMethod(Extractor::class, 'normalize');
-    $method->setAccessible(true);
 
     /** @var array<int|string, mixed> $result */
     $result = $method->invoke(new Extractor, $settings);

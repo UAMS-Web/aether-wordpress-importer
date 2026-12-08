@@ -42,7 +42,6 @@ afterEach(function (): void {
 function invokeGalleryProcessImages(array $imageIds, AssetImporter $assetImporter): array
 {
     $method = new ReflectionMethod(GalleryParser::class, 'processImages');
-    $method->setAccessible(true);
 
     $rawResult = $method->invoke(
         new GalleryParser,

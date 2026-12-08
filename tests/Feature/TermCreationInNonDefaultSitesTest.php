@@ -167,7 +167,6 @@ function termCreationExtractSingleExpectation(ExpectationInterface $composite): 
 {
     $reflection = new ReflectionClass(CompositeExpectation::class);
     $property = $reflection->getProperty('_expectations');
-    $property->setAccessible(true);
     $rawExpectations = $property->getValue($composite);
 
     expect($rawExpectations)->toBeArray();
@@ -248,13 +247,11 @@ function termCreationResetBaseEntryCreatorCaches(
 
     foreach (['processedTermsCache', 'siteNamesCache'] as $staticProperty) {
         $property = $reflection->getProperty($staticProperty);
-        $property->setAccessible(true);
         $property->setValue(null, []);
     }
 
     if ($overwriteBehavior !== null && $creator !== null) {
         $overwriteProperty = $reflection->getProperty('taxonomyOverwriteBehavior');
-        $overwriteProperty->setAccessible(true);
         $overwriteProperty->setValue($creator, $overwriteBehavior);
     }
 }
