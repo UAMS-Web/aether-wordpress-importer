@@ -1,5 +1,3 @@
-Written against v0.35.0.
-
 By the end of this page you will have imported one content type from a WordPress export file into a Statamic site, and seen the entries in the Control Panel.
 
 It assumes the package is installed (see [Installation (README)](https://github.com/UAMS-Web/aether-wordpress-importer#installation)) in a Statamic application with at least one site configured, and that you have a WordPress WXR export: in WordPress, **Tools, Export**, then **Download Export File**.

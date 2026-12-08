@@ -1,5 +1,3 @@
-Written against v0.35.0.
-
 You want a WordPress menu in Statamic navigation. Menu items (`nav_menu_item`) have their own flow, because a menu links to content that has to be imported first.
 
 ## Steps

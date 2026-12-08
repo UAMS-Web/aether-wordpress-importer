@@ -1,5 +1,3 @@
-Written against v0.35.0.
-
 What the importer reads from WordPress, where each kind of content lands in Statamic, and what a run does in order.
 
 ## Content types
