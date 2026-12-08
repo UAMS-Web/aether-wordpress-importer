@@ -1,0 +1,150 @@
+[
+    {
+        "id": 1001,
+        "type": "nav_menu_item",
+        "slug": "example-nav-menu-item-1",
+        "status": "publish",
+        "title": "Example Nav Menu Item 1",
+        "author": {
+            "display_name": "Example Nav Menu Item 1",
+            "id": 1001,
+            "login": "example-author-1"
+        },
+        "date_created": "2026-01-01 12:00:00",
+        "date_created_gmt": "2026-01-01 12:00:00",
+        "date_modified": "2026-01-01 12:00:00",
+        "date_modified_gmt": "2026-01-01 12:00:00",
+        "content": "<p>Example Nav Menu Item content 1.</p>",
+        "excerpt": "",
+        "parent": 0,
+        "menu_order": 0,
+        "guid": "https://example.test/example-nav-menu-item-1/",
+        "link": "https://example.test/example-nav-menu-item-1/",
+        "is_sticky": false,
+        "ping_status": "closed",
+        "comment_status": "closed",
+        "post_password": "",
+        "terms": {
+            "nav_menu": [
+                {
+                    "description": "",
+                    "name": "Example Nav Menu Item 1",
+                    "parent": 0,
+                    "slug": "example-nav-menu-item-1",
+                    "term_id": 1001
+                }
+            ]
+        },
+        "attachment": null,
+        "meta": {
+            "_menu_item_classes": [
+                "example _menu_item_classes 1"
+            ],
+            "_menu_item_menu_item_parent": [
+                "example _menu_item_menu_item_parent 1"
+            ],
+            "_menu_item_object": [
+                "example _menu_item_object 1"
+            ],
+            "_menu_item_object_id": [
+                "example _menu_item_object_id 1"
+            ],
+            "_menu_item_target": [
+                "example _menu_item_target 1"
+            ],
+            "_menu_item_type": [
+                "example _menu_item_type 1"
+            ],
+            "_menu_item_url": [
+                "https://example.test/example-nav-menu-item-1/"
+            ],
+            "_menu_item_xfn": [
+                "example _menu_item_xfn 1"
+            ]
+        },
+        "acf": {
+            "defaulted": {
+                "keys": [],
+                "names": []
+            },
+            "keys": [],
+            "name_collisions": [],
+            "names": []
+        },
+        "identifiers": null
+    },
+    {
+        "id": 1002,
+        "type": "nav_menu_item",
+        "slug": "example-nav-menu-item-2",
+        "status": "publish",
+        "title": "Example Nav Menu Item 2",
+        "author": {
+            "display_name": "Example Nav Menu Item 2",
+            "id": 1002,
+            "login": "example-author-2"
+        },
+        "date_created": "2026-01-02 12:00:00",
+        "date_created_gmt": "2026-01-02 12:00:00",
+        "date_modified": "2026-01-02 12:00:00",
+        "date_modified_gmt": "2026-01-02 12:00:00",
+        "content": "<p>Example Nav Menu Item content 2.</p>",
+        "excerpt": "",
+        "parent": 0,
+        "menu_order": 0,
+        "guid": "https://example.test/example-nav-menu-item-2/",
+        "link": "https://example.test/example-nav-menu-item-2/",
+        "is_sticky": false,
+        "ping_status": "closed",
+        "comment_status": "closed",
+        "post_password": "",
+        "terms": {
+            "nav_menu": [
+                {
+                    "description": "",
+                    "name": "Example Nav Menu Item 2",
+                    "parent": 0,
+                    "slug": "example-nav-menu-item-2",
+                    "term_id": 1002
+                }
+            ]
+        },
+        "attachment": null,
+        "meta": {
+            "_menu_item_classes": [
+                "example _menu_item_classes 2"
+            ],
+            "_menu_item_menu_item_parent": [
+                "example _menu_item_menu_item_parent 2"
+            ],
+            "_menu_item_object": [
+                "example _menu_item_object 2"
+            ],
+            "_menu_item_object_id": [
+                "example _menu_item_object_id 2"
+            ],
+            "_menu_item_target": [
+                "example _menu_item_target 2"
+            ],
+            "_menu_item_type": [
+                "example _menu_item_type 2"
+            ],
+            "_menu_item_url": [
+                "https://example.test/example-nav-menu-item-2/"
+            ],
+            "_menu_item_xfn": [
+                "example _menu_item_xfn 2"
+            ]
+        },
+        "acf": {
+            "defaulted": {
+                "keys": [],
+                "names": []
+            },
+            "keys": [],
+            "name_collisions": [],
+            "names": []
+        },
+        "identifiers": null
+    }
+]

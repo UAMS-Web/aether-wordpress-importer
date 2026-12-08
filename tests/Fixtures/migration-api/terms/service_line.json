@@ -1,0 +1,68 @@
+[
+    {
+        "id": 1001,
+        "taxonomy": "service_line",
+        "name": "Example Service Line 1",
+        "slug": "example-service-line-1",
+        "description": "",
+        "parent": 0,
+        "parent_slug": "",
+        "term_taxonomy_id": 1001,
+        "count": 0,
+        "link": "https://example.test/example-service-line-1/",
+        "meta": {
+            "_service_line_editor_group": [
+                "example _service_line_editor_group 1"
+            ],
+            "service_line_editor_group": [
+                "example service_line_editor_group 1"
+            ]
+        },
+        "acf": {
+            "defaulted": {
+                "keys": [],
+                "names": []
+            },
+            "keys": {
+                "field_uamswp_service_line_editor_group": 1
+            },
+            "name_collisions": [],
+            "names": {
+                "service_line_editor_group": 1
+            }
+        }
+    },
+    {
+        "id": 1002,
+        "taxonomy": "service_line",
+        "name": "Example Service Line 2",
+        "slug": "example-service-line-2",
+        "description": "",
+        "parent": 0,
+        "parent_slug": "",
+        "term_taxonomy_id": 1002,
+        "count": 0,
+        "link": "https://example.test/example-service-line-2/",
+        "meta": {
+            "_service_line_editor_group": [
+                "example _service_line_editor_group 2"
+            ],
+            "service_line_editor_group": [
+                "example service_line_editor_group 2"
+            ]
+        },
+        "acf": {
+            "defaulted": {
+                "keys": [],
+                "names": []
+            },
+            "keys": {
+                "field_uamswp_service_line_editor_group": 2
+            },
+            "name_collisions": [],
+            "names": {
+                "service_line_editor_group": 2
+            }
+        }
+    }
+]

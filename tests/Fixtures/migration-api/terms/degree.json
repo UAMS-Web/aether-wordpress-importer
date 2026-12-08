@@ -1,0 +1,226 @@
+[
+    {
+        "id": 1001,
+        "taxonomy": "degree",
+        "name": "Example Degree 1",
+        "slug": "example-degree-1",
+        "description": "",
+        "parent": 0,
+        "parent_slug": "",
+        "term_taxonomy_id": 1001,
+        "count": 0,
+        "link": "https://example.test/example-degree-1/",
+        "meta": {
+            "_seopress_redirections_type": [
+                "example _seopress_redirections_type 1"
+            ],
+            "_seopress_redirections_value": [
+                "example _seopress_redirections_value 1"
+            ],
+            "_seopress_robots_breadcrumbs": [
+                "example _seopress_robots_breadcrumbs 1"
+            ],
+            "_seopress_robots_canonical": [
+                "example _seopress_robots_canonical 1"
+            ],
+            "_seopress_social_fb_desc": [
+                "example _seopress_social_fb_desc 1"
+            ],
+            "_seopress_social_fb_img": [
+                "example _seopress_social_fb_img 1"
+            ],
+            "_seopress_social_fb_title": [
+                "example _seopress_social_fb_title 1"
+            ],
+            "_seopress_social_twitter_desc": [
+                "example _seopress_social_twitter_desc 1"
+            ],
+            "_seopress_social_twitter_img": [
+                "example _seopress_social_twitter_img 1"
+            ],
+            "_seopress_social_twitter_title": [
+                "example _seopress_social_twitter_title 1"
+            ],
+            "_seopress_titles_desc": [
+                "example _seopress_titles_desc 1"
+            ],
+            "_seopress_titles_title": [
+                "example _seopress_titles_title 1"
+            ],
+            "description": [
+                ""
+            ],
+            "display_description": [
+                "example display_description 1"
+            ],
+            "display_title": [
+                "example display_title 1"
+            ],
+            "doctitle": [
+                "example doctitle 1"
+            ],
+            "headline": [
+                "example headline 1"
+            ],
+            "intro_text": [
+                "example intro_text 1"
+            ],
+            "keywords": [
+                "example keywords 1"
+            ],
+            "layout": [
+                "example layout 1"
+            ],
+            "noarchive": [
+                "example noarchive 1"
+            ],
+            "nofollow": [
+                "example nofollow 1"
+            ],
+            "noindex": [
+                "example noindex 1"
+            ]
+        },
+        "acf": {
+            "defaulted": {
+                "keys": {
+                    "field_degree_ctdl": false
+                },
+                "names": {
+                    "degree_ctdl": false
+                }
+            },
+            "keys": {
+                "field_degree_alternatename": {
+                    "field_schema_alternatename": false
+                },
+                "field_degree_name": "example field_degree_name 1",
+                "field_degree_sameas": {
+                    "field_schema_sameas": false
+                }
+            },
+            "name_collisions": [],
+            "names": {
+                "degree_alternatename": {
+                    "schema_alternatename": false
+                },
+                "degree_name": "example degree_name 1",
+                "degree_sameas": {
+                    "schema_sameas": false
+                }
+            }
+        }
+    },
+    {
+        "id": 1002,
+        "taxonomy": "degree",
+        "name": "Example Degree 2",
+        "slug": "example-degree-2",
+        "description": "",
+        "parent": 0,
+        "parent_slug": "",
+        "term_taxonomy_id": 1002,
+        "count": 0,
+        "link": "https://example.test/example-degree-2/",
+        "meta": {
+            "_seopress_redirections_type": [
+                "example _seopress_redirections_type 2"
+            ],
+            "_seopress_redirections_value": [
+                "example _seopress_redirections_value 2"
+            ],
+            "_seopress_robots_breadcrumbs": [
+                "example _seopress_robots_breadcrumbs 2"
+            ],
+            "_seopress_robots_canonical": [
+                "example _seopress_robots_canonical 2"
+            ],
+            "_seopress_social_fb_desc": [
+                "example _seopress_social_fb_desc 2"
+            ],
+            "_seopress_social_fb_img": [
+                "example _seopress_social_fb_img 2"
+            ],
+            "_seopress_social_fb_title": [
+                "example _seopress_social_fb_title 2"
+            ],
+            "_seopress_social_twitter_desc": [
+                "example _seopress_social_twitter_desc 2"
+            ],
+            "_seopress_social_twitter_img": [
+                "example _seopress_social_twitter_img 2"
+            ],
+            "_seopress_social_twitter_title": [
+                "example _seopress_social_twitter_title 2"
+            ],
+            "_seopress_titles_desc": [
+                "example _seopress_titles_desc 2"
+            ],
+            "_seopress_titles_title": [
+                "example _seopress_titles_title 2"
+            ],
+            "description": [
+                ""
+            ],
+            "display_description": [
+                "example display_description 2"
+            ],
+            "display_title": [
+                "example display_title 2"
+            ],
+            "doctitle": [
+                "example doctitle 2"
+            ],
+            "headline": [
+                "example headline 2"
+            ],
+            "intro_text": [
+                "example intro_text 2"
+            ],
+            "keywords": [
+                "example keywords 2"
+            ],
+            "layout": [
+                "example layout 2"
+            ],
+            "noarchive": [
+                "example noarchive 2"
+            ],
+            "nofollow": [
+                "example nofollow 2"
+            ],
+            "noindex": [
+                "example noindex 2"
+            ]
+        },
+        "acf": {
+            "defaulted": {
+                "keys": {
+                    "field_degree_ctdl": false
+                },
+                "names": {
+                    "degree_ctdl": false
+                }
+            },
+            "keys": {
+                "field_degree_alternatename": {
+                    "field_schema_alternatename": false
+                },
+                "field_degree_name": "example field_degree_name 2",
+                "field_degree_sameas": {
+                    "field_schema_sameas": false
+                }
+            },
+            "name_collisions": [],
+            "names": {
+                "degree_alternatename": {
+                    "schema_alternatename": false
+                },
+                "degree_name": "example degree_name 2",
+                "degree_sameas": {
+                    "schema_sameas": false
+                }
+            }
+        }
+    }
+]

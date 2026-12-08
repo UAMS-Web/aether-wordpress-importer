@@ -1,0 +1,336 @@
+[
+    {
+        "id": 1001,
+        "type": "logo-list-item",
+        "slug": "example-logo-list-item-1",
+        "status": "publish",
+        "title": "Example Logo List Item 1",
+        "author": {
+            "display_name": "Example Logo List Item 1",
+            "id": 1001,
+            "login": "example-author-1"
+        },
+        "date_created": "2026-01-01 12:00:00",
+        "date_created_gmt": "2026-01-01 12:00:00",
+        "date_modified": "2026-01-01 12:00:00",
+        "date_modified_gmt": "2026-01-01 12:00:00",
+        "content": "<p>Example Logo List Item content 1.</p>",
+        "excerpt": "",
+        "parent": 0,
+        "menu_order": 0,
+        "guid": "https://example.test/example-logo-list-item-1/",
+        "link": "https://example.test/example-logo-list-item-1/",
+        "is_sticky": false,
+        "ping_status": "closed",
+        "comment_status": "closed",
+        "post_password": "",
+        "terms": {
+            "logo-list-category": [
+                {
+                    "description": "",
+                    "name": "Example Logo List Item 1",
+                    "parent": 0,
+                    "slug": "example-logo-list-item-1",
+                    "term_id": 1001
+                }
+            ]
+        },
+        "attachment": null,
+        "meta": {
+            "_edit_last": [
+                "example _edit_last 1"
+            ],
+            "_edit_lock": [
+                "example _edit_lock 1"
+            ],
+            "_logo_category": [
+                "example _logo_category 1"
+            ],
+            "_logo_image": [
+                "example _logo_image 1"
+            ],
+            "_logo_label": [
+                "example _logo_label 1"
+            ],
+            "_logo_link": [
+                "example _logo_link 1"
+            ],
+            "_logo_longdescr": [
+                "example _logo_longdescr 1"
+            ],
+            "_logo_shortdescr": [
+                "example _logo_shortdescr 1"
+            ],
+            "_logo_title": [
+                "example _logo_title 1"
+            ],
+            "_seopress_analysis_target_kw": [
+                "example _seopress_analysis_target_kw 1"
+            ],
+            "_seopress_redirections_logged_status": [
+                "example _seopress_redirections_logged_status 1"
+            ],
+            "_seopress_redirections_type": [
+                "example _seopress_redirections_type 1"
+            ],
+            "_seopress_social_fb_desc": [
+                "example _seopress_social_fb_desc 1"
+            ],
+            "_seopress_social_fb_img": [
+                "example _seopress_social_fb_img 1"
+            ],
+            "_seopress_social_fb_img_attachment_id": [
+                "example _seopress_social_fb_img_attachment_id 1"
+            ],
+            "_seopress_social_fb_img_height": [
+                "example _seopress_social_fb_img_height 1"
+            ],
+            "_seopress_social_fb_img_width": [
+                "example _seopress_social_fb_img_width 1"
+            ],
+            "_seopress_social_fb_title": [
+                "example _seopress_social_fb_title 1"
+            ],
+            "_seopress_social_twitter_desc": [
+                "example _seopress_social_twitter_desc 1"
+            ],
+            "_seopress_social_twitter_img": [
+                "example _seopress_social_twitter_img 1"
+            ],
+            "_seopress_social_twitter_img_attachment_id": [
+                "example _seopress_social_twitter_img_attachment_id 1"
+            ],
+            "_seopress_social_twitter_img_height": [
+                "example _seopress_social_twitter_img_height 1"
+            ],
+            "_seopress_social_twitter_img_width": [
+                "example _seopress_social_twitter_img_width 1"
+            ],
+            "_seopress_social_twitter_title": [
+                "example _seopress_social_twitter_title 1"
+            ],
+            "logo_category": [
+                "example logo_category 1"
+            ],
+            "logo_image": [
+                "example logo_image 1"
+            ],
+            "logo_label": [
+                "example logo_label 1"
+            ],
+            "logo_link": [
+                "example logo_link 1"
+            ],
+            "logo_longdescr": [
+                "example logo_longdescr 1"
+            ],
+            "logo_shortdescr": [
+                "example logo_shortdescr 1"
+            ],
+            "logo_title": [
+                "example logo_title 1"
+            ]
+        },
+        "acf": {
+            "defaulted": {
+                "keys": [],
+                "names": []
+            },
+            "keys": {
+                "field_logo_category": [
+                    1
+                ],
+                "field_logo_image": "example field_logo_image 1",
+                "field_logo_label": false,
+                "field_logo_link": "example field_logo_link 1",
+                "field_logo_link_target": "example field_logo_link_target 1",
+                "field_logo_link_text": "example field_logo_link_text 1",
+                "field_logo_longdescr": "example field_logo_longdescr 1",
+                "field_logo_shortdescr": "example field_logo_shortdescr 1",
+                "field_logo_title": "example field_logo_title 1"
+            },
+            "name_collisions": [],
+            "names": {
+                "logo_category": [
+                    1
+                ],
+                "logo_image": "example logo_image 1",
+                "logo_label": false,
+                "logo_link": "example logo_link 1",
+                "logo_link_target": "example logo_link_target 1",
+                "logo_link_text": "example logo_link_text 1",
+                "logo_longdescr": "example logo_longdescr 1",
+                "logo_shortdescr": "example logo_shortdescr 1",
+                "logo_title": "example logo_title 1"
+            }
+        },
+        "identifiers": null
+    },
+    {
+        "id": 1002,
+        "type": "logo-list-item",
+        "slug": "example-logo-list-item-2",
+        "status": "publish",
+        "title": "Example Logo List Item 2",
+        "author": {
+            "display_name": "Example Logo List Item 2",
+            "id": 1002,
+            "login": "example-author-2"
+        },
+        "date_created": "2026-01-02 12:00:00",
+        "date_created_gmt": "2026-01-02 12:00:00",
+        "date_modified": "2026-01-02 12:00:00",
+        "date_modified_gmt": "2026-01-02 12:00:00",
+        "content": "<p>Example Logo List Item content 2.</p>",
+        "excerpt": "",
+        "parent": 0,
+        "menu_order": 0,
+        "guid": "https://example.test/example-logo-list-item-2/",
+        "link": "https://example.test/example-logo-list-item-2/",
+        "is_sticky": false,
+        "ping_status": "closed",
+        "comment_status": "closed",
+        "post_password": "",
+        "terms": {
+            "logo-list-category": [
+                {
+                    "description": "",
+                    "name": "Example Logo List Item 2",
+                    "parent": 0,
+                    "slug": "example-logo-list-item-2",
+                    "term_id": 1002
+                }
+            ]
+        },
+        "attachment": null,
+        "meta": {
+            "_edit_last": [
+                "example _edit_last 2"
+            ],
+            "_edit_lock": [
+                "example _edit_lock 2"
+            ],
+            "_logo_category": [
+                "example _logo_category 2"
+            ],
+            "_logo_image": [
+                "example _logo_image 2"
+            ],
+            "_logo_label": [
+                "example _logo_label 2"
+            ],
+            "_logo_link": [
+                "example _logo_link 2"
+            ],
+            "_logo_longdescr": [
+                "example _logo_longdescr 2"
+            ],
+            "_logo_shortdescr": [
+                "example _logo_shortdescr 2"
+            ],
+            "_logo_title": [
+                "example _logo_title 2"
+            ],
+            "_seopress_analysis_target_kw": [
+                "example _seopress_analysis_target_kw 2"
+            ],
+            "_seopress_redirections_logged_status": [
+                "example _seopress_redirections_logged_status 2"
+            ],
+            "_seopress_redirections_type": [
+                "example _seopress_redirections_type 2"
+            ],
+            "_seopress_social_fb_desc": [
+                "example _seopress_social_fb_desc 2"
+            ],
+            "_seopress_social_fb_img": [
+                "example _seopress_social_fb_img 2"
+            ],
+            "_seopress_social_fb_img_attachment_id": [
+                "example _seopress_social_fb_img_attachment_id 2"
+            ],
+            "_seopress_social_fb_img_height": [
+                "example _seopress_social_fb_img_height 2"
+            ],
+            "_seopress_social_fb_img_width": [
+                "example _seopress_social_fb_img_width 2"
+            ],
+            "_seopress_social_fb_title": [
+                "example _seopress_social_fb_title 2"
+            ],
+            "_seopress_social_twitter_desc": [
+                "example _seopress_social_twitter_desc 2"
+            ],
+            "_seopress_social_twitter_img": [
+                "example _seopress_social_twitter_img 2"
+            ],
+            "_seopress_social_twitter_img_attachment_id": [
+                "example _seopress_social_twitter_img_attachment_id 2"
+            ],
+            "_seopress_social_twitter_img_height": [
+                "example _seopress_social_twitter_img_height 2"
+            ],
+            "_seopress_social_twitter_img_width": [
+                "example _seopress_social_twitter_img_width 2"
+            ],
+            "_seopress_social_twitter_title": [
+                "example _seopress_social_twitter_title 2"
+            ],
+            "logo_category": [
+                "example logo_category 2"
+            ],
+            "logo_image": [
+                "example logo_image 2"
+            ],
+            "logo_label": [
+                "example logo_label 2"
+            ],
+            "logo_link": [
+                "example logo_link 2"
+            ],
+            "logo_longdescr": [
+                "example logo_longdescr 2"
+            ],
+            "logo_shortdescr": [
+                "example logo_shortdescr 2"
+            ],
+            "logo_title": [
+                "example logo_title 2"
+            ]
+        },
+        "acf": {
+            "defaulted": {
+                "keys": [],
+                "names": []
+            },
+            "keys": {
+                "field_logo_category": [
+                    2
+                ],
+                "field_logo_image": "example field_logo_image 2",
+                "field_logo_label": false,
+                "field_logo_link": "example field_logo_link 2",
+                "field_logo_link_target": "example field_logo_link_target 2",
+                "field_logo_link_text": "example field_logo_link_text 2",
+                "field_logo_longdescr": "example field_logo_longdescr 2",
+                "field_logo_shortdescr": "example field_logo_shortdescr 2",
+                "field_logo_title": "example field_logo_title 2"
+            },
+            "name_collisions": [],
+            "names": {
+                "logo_category": [
+                    2
+                ],
+                "logo_image": "example logo_image 2",
+                "logo_label": false,
+                "logo_link": "example logo_link 2",
+                "logo_link_target": "example logo_link_target 2",
+                "logo_link_text": "example logo_link_text 2",
+                "logo_longdescr": "example logo_longdescr 2",
+                "logo_shortdescr": "example logo_shortdescr 2",
+                "logo_title": "example logo_title 2"
+            }
+        },
+        "identifiers": null
+    }
+]

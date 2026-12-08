@@ -1,0 +1,46 @@
+[
+    {
+        "id": 1001,
+        "taxonomy": "nav_menu",
+        "name": "Example Nav Menu 1",
+        "slug": "example-nav-menu-1",
+        "description": "",
+        "parent": 0,
+        "parent_slug": "",
+        "term_taxonomy_id": 1001,
+        "count": 0,
+        "link": "https://example.test/example-nav-menu-1/",
+        "meta": [],
+        "acf": {
+            "defaulted": {
+                "keys": [],
+                "names": []
+            },
+            "keys": [],
+            "name_collisions": [],
+            "names": []
+        }
+    },
+    {
+        "id": 1002,
+        "taxonomy": "nav_menu",
+        "name": "Example Nav Menu 2",
+        "slug": "example-nav-menu-2",
+        "description": "",
+        "parent": 0,
+        "parent_slug": "",
+        "term_taxonomy_id": 1002,
+        "count": 0,
+        "link": "https://example.test/example-nav-menu-2/",
+        "meta": [],
+        "acf": {
+            "defaulted": {
+                "keys": [],
+                "names": []
+            },
+            "keys": [],
+            "name_collisions": [],
+            "names": []
+        }
+    }
+]

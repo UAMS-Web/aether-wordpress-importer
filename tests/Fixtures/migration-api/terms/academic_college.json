@@ -1,0 +1,54 @@
+[
+    {
+        "id": 1001,
+        "taxonomy": "academic_college",
+        "name": "Example Academic College 1",
+        "slug": "example-academic-college-1",
+        "description": "",
+        "parent": 0,
+        "parent_slug": "",
+        "term_taxonomy_id": 1001,
+        "count": 0,
+        "link": "https://example.test/example-academic-college-1/",
+        "meta": [],
+        "acf": {
+            "defaulted": {
+                "keys": [],
+                "names": []
+            },
+            "keys": {
+                "field_college_url": null
+            },
+            "name_collisions": [],
+            "names": {
+                "college_url": null
+            }
+        }
+    },
+    {
+        "id": 1002,
+        "taxonomy": "academic_college",
+        "name": "Example Academic College 2",
+        "slug": "example-academic-college-2",
+        "description": "",
+        "parent": 0,
+        "parent_slug": "",
+        "term_taxonomy_id": 1002,
+        "count": 0,
+        "link": "https://example.test/example-academic-college-2/",
+        "meta": [],
+        "acf": {
+            "defaulted": {
+                "keys": [],
+                "names": []
+            },
+            "keys": {
+                "field_college_url": null
+            },
+            "name_collisions": [],
+            "names": {
+                "college_url": null
+            }
+        }
+    }
+]

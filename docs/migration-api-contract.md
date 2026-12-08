@@ -193,12 +193,16 @@ Three differences from an unscoped run are known and accepted. `AssetImporterPro
 
 ### Posts
 
-Core fields (`id`, `type`, `slug`, `status`, `title`, `content`, `excerpt`, `parent`, `menu_order`, `guid`, `link`, the four date fields, `ping_status`, `comment_status`, `post_password`, `is_sticky`), plus:
+Core fields (`id`, `type`, `slug`, `status`, `title`, `content`, `excerpt`, `parent`, `menu_order`, `guid`, `link`, the four date fields `date_created`, `date_created_gmt`, `date_modified` and `date_modified_gmt`, `ping_status`, `comment_status`, `post_password`, `is_sticky`), plus:
 
-- **`terms`** — grouped **by taxonomy**: `{"category": [{term_id, slug, name, parent, description}], …}`.
-- **`meta`** — the flat postmeta shape, each key mapping to a **list** of values, because `get_post_meta()` without a key returns every row.
-- **`acf`** — the structured ACF view.
-- **`attachment`** — on attachments: `url`, `mime_type`, `file`, `alt`, `metadata`.
+- **`author`**: a reference, `{id, login, display_name}`, not the full record `/authors` serves.
+- **`terms`**: grouped **by taxonomy**: `{"category": [{term_id, slug, name, parent, description}], …}`. A post with no terms serves `[]`, not `{}`, because PHP encodes an empty map as an empty list.
+- **`meta`**: the flat postmeta shape, each key mapping to a **list** of values, because `get_post_meta()` without a key returns every row. Empty, it is `[]` too.
+- **`acf`**: the structured ACF view, `{keys, names, defaulted, name_collisions}`: values by field key and by field name, the fields that fell back to a default (`defaulted.keys`, `defaulted.names`), and the names more than one field shares.
+- **`attachment`**: on attachments, `url`, `mime_type`, `file`, `alt`, `metadata`; `null` on every other type.
+- **`identifiers`**: `null`, except on the types that carry external identifiers, where it is a map: Workday ids on `provider` and `uamspeople`, Epic department ids on `location`.
+
+Every record of every type carries all 25 members. That is measured on the 2026-11-21 and 2026-11-22 capture of every live site, not read from source, and the committed fixtures under [`tests/Fixtures/migration-api/`](../tests/Fixtures/migration-api) pin it ([`MigrationApiFixtureShapeTest`](../tests/Unit/MigrationApiFixtureShapeTest.php), #70).
 
 **`meta` is the WXR-equivalent shape and `acf` is the structured one.** Existing importers read `meta` in the flattened form they already parse. For `location` and `provider`, `meta` is **stale** — Find-a-Doc routes ACF writes to custom tables and bypasses core postmeta, so those rows are frozen at whatever they held when that filter was first enabled. Read `acf` for those two post types.
 

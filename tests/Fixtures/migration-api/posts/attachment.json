@@ -1,0 +1,230 @@
+[
+    {
+        "id": 1001,
+        "type": "attachment",
+        "slug": "example-attachment-1",
+        "status": "publish",
+        "title": "Example Attachment 1",
+        "author": {
+            "display_name": "Example Attachment 1",
+            "id": 1001,
+            "login": "example-author-1"
+        },
+        "date_created": "2026-01-01 12:00:00",
+        "date_created_gmt": "2026-01-01 12:00:00",
+        "date_modified": "2026-01-01 12:00:00",
+        "date_modified_gmt": "2026-01-01 12:00:00",
+        "content": "<p>Example Attachment content 1.</p>",
+        "excerpt": "",
+        "parent": 0,
+        "menu_order": 0,
+        "guid": "https://example.test/example-attachment-1/",
+        "link": "https://example.test/example-attachment-1/",
+        "is_sticky": false,
+        "ping_status": "closed",
+        "comment_status": "closed",
+        "post_password": "",
+        "terms": [],
+        "attachment": {
+            "alt": "example alt 1",
+            "file": "2026/01/example-attachment-1.jpg",
+            "metadata": {
+                "file": "2026/01/example-attachment-1.jpg",
+                "height": 1,
+                "image_meta": {
+                    "aperture": "example aperture 1",
+                    "camera": "example camera 1",
+                    "caption": "example caption 1",
+                    "copyright": "example copyright 1",
+                    "created_timestamp": "example created_timestamp 1",
+                    "credit": "example credit 1",
+                    "focal_length": "example focal_length 1",
+                    "iso": "example iso 1",
+                    "keywords": [
+                        "example keywords 1"
+                    ],
+                    "orientation": "example orientation 1",
+                    "shutter_speed": "example shutter_speed 1",
+                    "title": "Example Attachment 1"
+                },
+                "sizes": {
+                    "aspect-16-9-small": {
+                        "file": "2026/01/example-attachment-1.jpg",
+                        "filesize": 1,
+                        "height": 1,
+                        "mime-type": "image/jpeg",
+                        "width": 1
+                    },
+                    "hero-tablet": {
+                        "file": "2026/01/example-attachment-1.jpg",
+                        "filesize": 1,
+                        "height": 1,
+                        "mime-type": "image/jpeg",
+                        "width": 1
+                    },
+                    "large": {
+                        "file": "2026/01/example-attachment-1.jpg",
+                        "filesize": 1,
+                        "height": 1,
+                        "mime-type": "image/jpeg",
+                        "width": 1
+                    },
+                    "medium": {
+                        "file": "2026/01/example-attachment-1.jpg",
+                        "height": 1,
+                        "mime-type": "image/jpeg",
+                        "width": 1
+                    },
+                    "medium_large": {
+                        "file": "2026/01/example-attachment-1.jpg",
+                        "filesize": 1,
+                        "height": 1,
+                        "mime-type": "image/jpeg",
+                        "width": 1
+                    },
+                    "thumbnail": {
+                        "file": "2026/01/example-attachment-1.jpg",
+                        "height": 1,
+                        "mime-type": "image/jpeg",
+                        "width": 1
+                    }
+                },
+                "width": 1
+            },
+            "mime_type": "image/jpeg",
+            "url": "https://example.test/example-attachment-1/"
+        },
+        "meta": {
+            "_wp_attached_file": [
+                "example _wp_attached_file 1"
+            ],
+            "_wp_attachment_metadata": [
+                "example _wp_attachment_metadata 1"
+            ]
+        },
+        "acf": {
+            "defaulted": {
+                "keys": [],
+                "names": []
+            },
+            "keys": [],
+            "name_collisions": [],
+            "names": []
+        },
+        "identifiers": null
+    },
+    {
+        "id": 1002,
+        "type": "attachment",
+        "slug": "example-attachment-2",
+        "status": "publish",
+        "title": "Example Attachment 2",
+        "author": {
+            "display_name": "Example Attachment 2",
+            "id": 1002,
+            "login": "example-author-2"
+        },
+        "date_created": "2026-01-02 12:00:00",
+        "date_created_gmt": "2026-01-02 12:00:00",
+        "date_modified": "2026-01-02 12:00:00",
+        "date_modified_gmt": "2026-01-02 12:00:00",
+        "content": "<p>Example Attachment content 2.</p>",
+        "excerpt": "",
+        "parent": 0,
+        "menu_order": 0,
+        "guid": "https://example.test/example-attachment-2/",
+        "link": "https://example.test/example-attachment-2/",
+        "is_sticky": false,
+        "ping_status": "closed",
+        "comment_status": "closed",
+        "post_password": "",
+        "terms": [],
+        "attachment": {
+            "alt": "example alt 2",
+            "file": "2026/01/example-attachment-2.jpg",
+            "metadata": {
+                "file": "2026/01/example-attachment-2.jpg",
+                "height": 2,
+                "image_meta": {
+                    "aperture": "example aperture 2",
+                    "camera": "example camera 2",
+                    "caption": "example caption 2",
+                    "copyright": "example copyright 2",
+                    "created_timestamp": "example created_timestamp 2",
+                    "credit": "example credit 2",
+                    "focal_length": "example focal_length 2",
+                    "iso": "example iso 2",
+                    "keywords": [
+                        "example keywords 2"
+                    ],
+                    "orientation": "example orientation 2",
+                    "shutter_speed": "example shutter_speed 2",
+                    "title": "Example Attachment 2"
+                },
+                "sizes": {
+                    "aspect-16-9-small": {
+                        "file": "2026/01/example-attachment-2.jpg",
+                        "filesize": 2,
+                        "height": 2,
+                        "mime-type": "image/jpeg",
+                        "width": 2
+                    },
+                    "hero-tablet": {
+                        "file": "2026/01/example-attachment-2.jpg",
+                        "filesize": 2,
+                        "height": 2,
+                        "mime-type": "image/jpeg",
+                        "width": 2
+                    },
+                    "large": {
+                        "file": "2026/01/example-attachment-2.jpg",
+                        "filesize": 2,
+                        "height": 2,
+                        "mime-type": "image/jpeg",
+                        "width": 2
+                    },
+                    "medium": {
+                        "file": "2026/01/example-attachment-2.jpg",
+                        "height": 2,
+                        "mime-type": "image/jpeg",
+                        "width": 2
+                    },
+                    "medium_large": {
+                        "file": "2026/01/example-attachment-2.jpg",
+                        "filesize": 2,
+                        "height": 2,
+                        "mime-type": "image/jpeg",
+                        "width": 2
+                    },
+                    "thumbnail": {
+                        "file": "2026/01/example-attachment-2.jpg",
+                        "height": 2,
+                        "mime-type": "image/jpeg",
+                        "width": 2
+                    }
+                },
+                "width": 2
+            },
+            "mime_type": "image/jpeg",
+            "url": "https://example.test/example-attachment-2/"
+        },
+        "meta": {
+            "_wp_attached_file": [
+                "example _wp_attached_file 2"
+            ],
+            "_wp_attachment_metadata": [
+                "example _wp_attachment_metadata 2"
+            ]
+        },
+        "acf": {
+            "defaulted": {
+                "keys": [],
+                "names": []
+            },
+            "keys": [],
+            "name_collisions": [],
+            "names": []
+        },
+        "identifiers": null
+    }
+]

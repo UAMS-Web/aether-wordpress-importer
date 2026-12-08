@@ -1,0 +1,80 @@
+[
+    {
+        "id": 1001,
+        "taxonomy": "affiliation",
+        "name": "Example Affiliation 1",
+        "slug": "example-affiliation-1",
+        "description": "",
+        "parent": 0,
+        "parent_slug": "",
+        "term_taxonomy_id": 1001,
+        "count": 0,
+        "link": "https://example.test/example-affiliation-1/",
+        "meta": {
+            "_affiliation_id": [
+                "example _affiliation_id 1"
+            ],
+            "_affiliation_name": [
+                "example _affiliation_name 1"
+            ],
+            "affiliation_id": [
+                "example affiliation_id 1"
+            ],
+            "affiliation_name": [
+                "example affiliation_name 1"
+            ]
+        },
+        "acf": {
+            "defaulted": {
+                "keys": [],
+                "names": []
+            },
+            "keys": {
+                "field_affiliation_location": null
+            },
+            "name_collisions": [],
+            "names": {
+                "affiliation_location": null
+            }
+        }
+    },
+    {
+        "id": 1002,
+        "taxonomy": "affiliation",
+        "name": "Example Affiliation 2",
+        "slug": "example-affiliation-2",
+        "description": "",
+        "parent": 0,
+        "parent_slug": "",
+        "term_taxonomy_id": 1002,
+        "count": 0,
+        "link": "https://example.test/example-affiliation-2/",
+        "meta": {
+            "_affiliation_id": [
+                "example _affiliation_id 2"
+            ],
+            "_affiliation_name": [
+                "example _affiliation_name 2"
+            ],
+            "affiliation_id": [
+                "example affiliation_id 2"
+            ],
+            "affiliation_name": [
+                "example affiliation_name 2"
+            ]
+        },
+        "acf": {
+            "defaulted": {
+                "keys": [],
+                "names": []
+            },
+            "keys": {
+                "field_affiliation_location": null
+            },
+            "name_collisions": [],
+            "names": {
+                "affiliation_location": null
+            }
+        }
+    }
+]

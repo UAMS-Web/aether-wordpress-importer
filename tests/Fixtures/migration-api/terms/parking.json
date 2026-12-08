@@ -1,0 +1,436 @@
+[
+    {
+        "id": 1001,
+        "taxonomy": "parking",
+        "name": "Example Parking 1",
+        "slug": "example-parking-1",
+        "description": "",
+        "parent": 0,
+        "parent_slug": "",
+        "term_taxonomy_id": 1001,
+        "count": 0,
+        "link": "https://example.test/example-parking-1/",
+        "meta": {
+            "_parking_alternatename": [
+                "example _parking_alternatename 1"
+            ],
+            "_parking_city": [
+                "example _parking_city 1"
+            ],
+            "_parking_globallocationnumber": [
+                "example _parking_globallocationnumber 1"
+            ],
+            "_parking_google_cid_query": [
+                "example _parking_google_cid_query 1"
+            ],
+            "_parking_instructions": [
+                "example _parking_instructions 1"
+            ],
+            "_parking_map": [
+                "example _parking_map 1"
+            ],
+            "_parking_name": [
+                "example _parking_name 1"
+            ],
+            "_parking_photo": [
+                "example _parking_photo 1"
+            ],
+            "_parking_place_subtype": [
+                "example _parking_place_subtype 1"
+            ],
+            "_parking_region": [
+                "example _parking_region 1"
+            ],
+            "_parking_sameas": [
+                "example _parking_sameas 1"
+            ],
+            "_parking_state": [
+                "example _parking_state 1"
+            ],
+            "_parking_streetaddress": [
+                "example _parking_streetaddress 1"
+            ],
+            "_parking_zip": [
+                "example _parking_zip 1"
+            ],
+            "_schema_alternatename": [
+                "example _schema_alternatename 1"
+            ],
+            "_schema_alternatename_0_schema_alternatename_text": [
+                "example _schema_alternatename_0_schema_alternatename_text 1"
+            ],
+            "_schema_globallocationnumber": [
+                "example _schema_globallocationnumber 1"
+            ],
+            "_schema_sameas": [
+                "example _schema_sameas 1"
+            ],
+            "parking_alternatename": [
+                "example parking_alternatename 1"
+            ],
+            "parking_city": [
+                "example parking_city 1"
+            ],
+            "parking_globallocationnumber": [
+                "example parking_globallocationnumber 1"
+            ],
+            "parking_google_cid_query": [
+                "example parking_google_cid_query 1"
+            ],
+            "parking_instructions": [
+                "example parking_instructions 1"
+            ],
+            "parking_map": [
+                "example parking_map 1"
+            ],
+            "parking_name": [
+                "example parking_name 1"
+            ],
+            "parking_photo": [
+                "example parking_photo 1"
+            ],
+            "parking_place_subtype": [
+                "example parking_place_subtype 1"
+            ],
+            "parking_region": [
+                "example parking_region 1"
+            ],
+            "parking_sameas": [
+                "example parking_sameas 1"
+            ],
+            "parking_state": [
+                "example parking_state 1"
+            ],
+            "parking_streetaddress": [
+                "example parking_streetaddress 1"
+            ],
+            "parking_zip": [
+                "example parking_zip 1"
+            ],
+            "schema_alternatename": [
+                "example schema_alternatename 1"
+            ],
+            "schema_alternatename_0_schema_alternatename_text": [
+                "example schema_alternatename_0_schema_alternatename_text 1"
+            ],
+            "schema_globallocationnumber": [
+                "example schema_globallocationnumber 1"
+            ],
+            "schema_sameas": [
+                "example schema_sameas 1"
+            ]
+        },
+        "acf": {
+            "defaulted": {
+                "keys": [],
+                "names": []
+            },
+            "keys": {
+                "field_parking_additionaltype": {
+                    "field_schema_additionalType": false
+                },
+                "field_parking_alternatename": {
+                    "field_schema_alternatename": [
+                        {
+                            "field_schema_alternatename_text": "example field_schema_alternatename_text 1"
+                        }
+                    ]
+                },
+                "field_parking_city": "example field_parking_city 1",
+                "field_parking_globallocationnumber": {
+                    "field_schema_globallocationnumber": "example field_schema_globallocationnumber 1"
+                },
+                "field_parking_google_cid": {
+                    "field_schema_google_cid": "example field_schema_google_cid 1"
+                },
+                "field_parking_google_cid_query": "example field_parking_google_cid_query 1",
+                "field_parking_instructions": "example field_parking_instructions 1",
+                "field_parking_map": {
+                    "address": "example address 1",
+                    "country": "example country 1",
+                    "country_short": "example country_short 1",
+                    "lat": 1,
+                    "lng": 1,
+                    "place_id": "example place_id 1",
+                    "post_code": "example post_code 1",
+                    "state": "example state 1",
+                    "street_name": "example street_name 1",
+                    "street_name_short": "example street_name_short 1",
+                    "zoom": 1
+                },
+                "field_parking_name": "example field_parking_name 1",
+                "field_parking_photo": "example field_parking_photo 1",
+                "field_parking_place_subtype": "example field_parking_place_subtype 1",
+                "field_parking_region": 1,
+                "field_parking_sameas": {
+                    "field_schema_sameas": false
+                },
+                "field_parking_state": "example field_parking_state 1",
+                "field_parking_streetaddress": "example field_parking_streetaddress 1",
+                "field_parking_zip": "example field_parking_zip 1"
+            },
+            "name_collisions": [],
+            "names": {
+                "parking_additionaltype": {
+                    "schema_additionalType": false
+                },
+                "parking_alternatename": {
+                    "schema_alternatename": [
+                        {
+                            "schema_alternatename_text": "example schema_alternatename_text 1"
+                        }
+                    ]
+                },
+                "parking_city": "example parking_city 1",
+                "parking_globallocationnumber": {
+                    "schema_globallocationnumber": "example schema_globallocationnumber 1"
+                },
+                "parking_google_cid": {
+                    "schema_google_cid": "example schema_google_cid 1"
+                },
+                "parking_google_cid_query": "example parking_google_cid_query 1",
+                "parking_instructions": "example parking_instructions 1",
+                "parking_map": {
+                    "address": "example address 1",
+                    "country": "example country 1",
+                    "country_short": "example country_short 1",
+                    "lat": 1,
+                    "lng": 1,
+                    "place_id": "example place_id 1",
+                    "post_code": "example post_code 1",
+                    "state": "example state 1",
+                    "street_name": "example street_name 1",
+                    "street_name_short": "example street_name_short 1",
+                    "zoom": 1
+                },
+                "parking_name": "example parking_name 1",
+                "parking_photo": "example parking_photo 1",
+                "parking_place_subtype": "example parking_place_subtype 1",
+                "parking_region": 1,
+                "parking_sameas": {
+                    "schema_sameas": false
+                },
+                "parking_state": "example parking_state 1",
+                "parking_streetaddress": "example parking_streetaddress 1",
+                "parking_zip": "example parking_zip 1"
+            }
+        }
+    },
+    {
+        "id": 1002,
+        "taxonomy": "parking",
+        "name": "Example Parking 2",
+        "slug": "example-parking-2",
+        "description": "",
+        "parent": 0,
+        "parent_slug": "",
+        "term_taxonomy_id": 1002,
+        "count": 0,
+        "link": "https://example.test/example-parking-2/",
+        "meta": {
+            "_parking_alternatename": [
+                "example _parking_alternatename 2"
+            ],
+            "_parking_city": [
+                "example _parking_city 2"
+            ],
+            "_parking_globallocationnumber": [
+                "example _parking_globallocationnumber 2"
+            ],
+            "_parking_google_cid_query": [
+                "example _parking_google_cid_query 2"
+            ],
+            "_parking_instructions": [
+                "example _parking_instructions 2"
+            ],
+            "_parking_map": [
+                "example _parking_map 2"
+            ],
+            "_parking_name": [
+                "example _parking_name 2"
+            ],
+            "_parking_photo": [
+                "example _parking_photo 2"
+            ],
+            "_parking_place_subtype": [
+                "example _parking_place_subtype 2"
+            ],
+            "_parking_region": [
+                "example _parking_region 2"
+            ],
+            "_parking_sameas": [
+                "example _parking_sameas 2"
+            ],
+            "_parking_state": [
+                "example _parking_state 2"
+            ],
+            "_parking_streetaddress": [
+                "example _parking_streetaddress 2"
+            ],
+            "_parking_zip": [
+                "example _parking_zip 2"
+            ],
+            "_schema_alternatename": [
+                "example _schema_alternatename 2"
+            ],
+            "_schema_alternatename_0_schema_alternatename_text": [
+                "example _schema_alternatename_0_schema_alternatename_text 2"
+            ],
+            "_schema_globallocationnumber": [
+                "example _schema_globallocationnumber 2"
+            ],
+            "_schema_sameas": [
+                "example _schema_sameas 2"
+            ],
+            "parking_alternatename": [
+                "example parking_alternatename 2"
+            ],
+            "parking_city": [
+                "example parking_city 2"
+            ],
+            "parking_globallocationnumber": [
+                "example parking_globallocationnumber 2"
+            ],
+            "parking_google_cid_query": [
+                "example parking_google_cid_query 2"
+            ],
+            "parking_instructions": [
+                "example parking_instructions 2"
+            ],
+            "parking_map": [
+                "example parking_map 2"
+            ],
+            "parking_name": [
+                "example parking_name 2"
+            ],
+            "parking_photo": [
+                "example parking_photo 2"
+            ],
+            "parking_place_subtype": [
+                "example parking_place_subtype 2"
+            ],
+            "parking_region": [
+                "example parking_region 2"
+            ],
+            "parking_sameas": [
+                "example parking_sameas 2"
+            ],
+            "parking_state": [
+                "example parking_state 2"
+            ],
+            "parking_streetaddress": [
+                "example parking_streetaddress 2"
+            ],
+            "parking_zip": [
+                "example parking_zip 2"
+            ],
+            "schema_alternatename": [
+                "example schema_alternatename 2"
+            ],
+            "schema_alternatename_0_schema_alternatename_text": [
+                "example schema_alternatename_0_schema_alternatename_text 2"
+            ],
+            "schema_globallocationnumber": [
+                "example schema_globallocationnumber 2"
+            ],
+            "schema_sameas": [
+                "example schema_sameas 2"
+            ]
+        },
+        "acf": {
+            "defaulted": {
+                "keys": [],
+                "names": []
+            },
+            "keys": {
+                "field_parking_additionaltype": {
+                    "field_schema_additionalType": false
+                },
+                "field_parking_alternatename": {
+                    "field_schema_alternatename": [
+                        {
+                            "field_schema_alternatename_text": "example field_schema_alternatename_text 2"
+                        }
+                    ]
+                },
+                "field_parking_city": "example field_parking_city 2",
+                "field_parking_globallocationnumber": {
+                    "field_schema_globallocationnumber": "example field_schema_globallocationnumber 2"
+                },
+                "field_parking_google_cid": {
+                    "field_schema_google_cid": "example field_schema_google_cid 2"
+                },
+                "field_parking_google_cid_query": "example field_parking_google_cid_query 2",
+                "field_parking_instructions": "example field_parking_instructions 2",
+                "field_parking_map": {
+                    "address": "example address 2",
+                    "country": "example country 2",
+                    "country_short": "example country_short 2",
+                    "lat": 2,
+                    "lng": 2,
+                    "place_id": "example place_id 2",
+                    "post_code": "example post_code 2",
+                    "state": "example state 2",
+                    "street_name": "example street_name 2",
+                    "street_name_short": "example street_name_short 2",
+                    "zoom": 2
+                },
+                "field_parking_name": "example field_parking_name 2",
+                "field_parking_photo": "example field_parking_photo 2",
+                "field_parking_place_subtype": "example field_parking_place_subtype 2",
+                "field_parking_region": 2,
+                "field_parking_sameas": {
+                    "field_schema_sameas": false
+                },
+                "field_parking_state": "example field_parking_state 2",
+                "field_parking_streetaddress": "example field_parking_streetaddress 2",
+                "field_parking_zip": "example field_parking_zip 2"
+            },
+            "name_collisions": [],
+            "names": {
+                "parking_additionaltype": {
+                    "schema_additionalType": false
+                },
+                "parking_alternatename": {
+                    "schema_alternatename": [
+                        {
+                            "schema_alternatename_text": "example schema_alternatename_text 2"
+                        }
+                    ]
+                },
+                "parking_city": "example parking_city 2",
+                "parking_globallocationnumber": {
+                    "schema_globallocationnumber": "example schema_globallocationnumber 2"
+                },
+                "parking_google_cid": {
+                    "schema_google_cid": "example schema_google_cid 2"
+                },
+                "parking_google_cid_query": "example parking_google_cid_query 2",
+                "parking_instructions": "example parking_instructions 2",
+                "parking_map": {
+                    "address": "example address 2",
+                    "country": "example country 2",
+                    "country_short": "example country_short 2",
+                    "lat": 2,
+                    "lng": 2,
+                    "place_id": "example place_id 2",
+                    "post_code": "example post_code 2",
+                    "state": "example state 2",
+                    "street_name": "example street_name 2",
+                    "street_name_short": "example street_name_short 2",
+                    "zoom": 2
+                },
+                "parking_name": "example parking_name 2",
+                "parking_photo": "example parking_photo 2",
+                "parking_place_subtype": "example parking_place_subtype 2",
+                "parking_region": 2,
+                "parking_sameas": {
+                    "schema_sameas": false
+                },
+                "parking_state": "example parking_state 2",
+                "parking_streetaddress": "example parking_streetaddress 2",
+                "parking_zip": "example parking_zip 2"
+            }
+        }
+    }
+]

@@ -1,0 +1,100 @@
+[
+    {
+        "id": 1001,
+        "type": "tablepress_table",
+        "slug": "example-tablepress-table-1",
+        "status": "publish",
+        "title": "Example Tablepress Table 1",
+        "author": {
+            "display_name": "Example Tablepress Table 1",
+            "id": 1001,
+            "login": "example-author-1"
+        },
+        "date_created": "2026-01-01 12:00:00",
+        "date_created_gmt": "2026-01-01 12:00:00",
+        "date_modified": "2026-01-01 12:00:00",
+        "date_modified_gmt": "2026-01-01 12:00:00",
+        "content": "<p>Example Tablepress Table content 1.</p>",
+        "excerpt": "",
+        "parent": 0,
+        "menu_order": 0,
+        "guid": "https://example.test/example-tablepress-table-1/",
+        "link": "https://example.test/example-tablepress-table-1/",
+        "is_sticky": false,
+        "ping_status": "closed",
+        "comment_status": "closed",
+        "post_password": "",
+        "terms": [],
+        "attachment": null,
+        "meta": {
+            "_tablepress_export_table_id": [
+                "example _tablepress_export_table_id 1"
+            ],
+            "_tablepress_table_options": [
+                "example _tablepress_table_options 1"
+            ],
+            "_tablepress_table_visibility": [
+                "example _tablepress_table_visibility 1"
+            ]
+        },
+        "acf": {
+            "defaulted": {
+                "keys": [],
+                "names": []
+            },
+            "keys": [],
+            "name_collisions": [],
+            "names": []
+        },
+        "identifiers": null
+    },
+    {
+        "id": 1002,
+        "type": "tablepress_table",
+        "slug": "example-tablepress-table-2",
+        "status": "publish",
+        "title": "Example Tablepress Table 2",
+        "author": {
+            "display_name": "Example Tablepress Table 2",
+            "id": 1002,
+            "login": "example-author-2"
+        },
+        "date_created": "2026-01-02 12:00:00",
+        "date_created_gmt": "2026-01-02 12:00:00",
+        "date_modified": "2026-01-02 12:00:00",
+        "date_modified_gmt": "2026-01-02 12:00:00",
+        "content": "<p>Example Tablepress Table content 2.</p>",
+        "excerpt": "",
+        "parent": 0,
+        "menu_order": 0,
+        "guid": "https://example.test/example-tablepress-table-2/",
+        "link": "https://example.test/example-tablepress-table-2/",
+        "is_sticky": false,
+        "ping_status": "closed",
+        "comment_status": "closed",
+        "post_password": "",
+        "terms": [],
+        "attachment": null,
+        "meta": {
+            "_tablepress_export_table_id": [
+                "example _tablepress_export_table_id 2"
+            ],
+            "_tablepress_table_options": [
+                "example _tablepress_table_options 2"
+            ],
+            "_tablepress_table_visibility": [
+                "example _tablepress_table_visibility 2"
+            ]
+        },
+        "acf": {
+            "defaulted": {
+                "keys": [],
+                "names": []
+            },
+            "keys": [],
+            "name_collisions": [],
+            "names": []
+        },
+        "identifiers": null
+    }
+]

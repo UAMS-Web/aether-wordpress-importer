@@ -1,0 +1,86 @@
+[
+    {
+        "id": 1001,
+        "taxonomy": "association",
+        "name": "Example Association 1",
+        "slug": "example-association-1",
+        "description": "",
+        "parent": 0,
+        "parent_slug": "",
+        "term_taxonomy_id": 1001,
+        "count": 0,
+        "link": "https://example.test/example-association-1/",
+        "meta": [],
+        "acf": {
+            "defaulted": {
+                "keys": [],
+                "names": []
+            },
+            "keys": {
+                "field_association_alternatename": {
+                    "field_schema_alternatename": false
+                },
+                "field_association_sameas": {
+                    "field_schema_sameas": false
+                },
+                "field_association_url": {
+                    "field_schema_url": "https://example.test/example-association-1/"
+                }
+            },
+            "name_collisions": [],
+            "names": {
+                "association_alternatename": {
+                    "schema_alternatename": false
+                },
+                "association_sameas": {
+                    "schema_sameas": false
+                },
+                "association_url": {
+                    "schema_url": "https://example.test/example-association-1/"
+                }
+            }
+        }
+    },
+    {
+        "id": 1002,
+        "taxonomy": "association",
+        "name": "Example Association 2",
+        "slug": "example-association-2",
+        "description": "",
+        "parent": 0,
+        "parent_slug": "",
+        "term_taxonomy_id": 1002,
+        "count": 0,
+        "link": "https://example.test/example-association-2/",
+        "meta": [],
+        "acf": {
+            "defaulted": {
+                "keys": [],
+                "names": []
+            },
+            "keys": {
+                "field_association_alternatename": {
+                    "field_schema_alternatename": false
+                },
+                "field_association_sameas": {
+                    "field_schema_sameas": false
+                },
+                "field_association_url": {
+                    "field_schema_url": "https://example.test/example-association-2/"
+                }
+            },
+            "name_collisions": [],
+            "names": {
+                "association_alternatename": {
+                    "schema_alternatename": false
+                },
+                "association_sameas": {
+                    "schema_sameas": false
+                },
+                "association_url": {
+                    "schema_url": "https://example.test/example-association-2/"
+                }
+            }
+        }
+    }
+]
