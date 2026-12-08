@@ -20,6 +20,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\Loaders\Ni
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\NinjaForms\Selector as NinjaFormsSelector;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\NinjaForms\Validator as NinjaFormsValidator;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
+use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
 
 /**
  * Ninja Forms sourced from the migration API (wordpress-importer-archive#810).
@@ -44,7 +45,7 @@ uses(StatamicTestCase::class);
  */
 function ninjaSampleForm(int $id, string $title): array
 {
-    return [
+    return MigrationApiFixtures::form('ninja', [
         'id' => $id,
         'title' => $title,
         'settings' => [
@@ -76,7 +77,7 @@ function ninjaSampleForm(int $id, string $title): array
                 'to' => '{wp:admin_email}',
             ],
         ],
-    ];
+    ]);
 }
 
 /**

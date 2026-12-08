@@ -1,0 +1,188 @@
+[
+    {
+        "id": 1001,
+        "taxonomy": "language",
+        "name": "Example Language 1",
+        "slug": "example-language-1",
+        "description": "",
+        "parent": 0,
+        "parent_slug": "",
+        "term_taxonomy_id": 1001,
+        "count": 0,
+        "link": "https://example.test/example-language-1/",
+        "meta": {
+            "description": [
+                ""
+            ],
+            "display_description": [
+                "example display_description 1"
+            ],
+            "display_title": [
+                "example display_title 1"
+            ],
+            "doctitle": [
+                "example doctitle 1"
+            ],
+            "headline": [
+                "example headline 1"
+            ],
+            "intro_text": [
+                "example intro_text 1"
+            ],
+            "keywords": [
+                "example keywords 1"
+            ],
+            "language_bcp47": [
+                "example language_bcp47 1"
+            ],
+            "language_name_native": [
+                "example language_name_native 1"
+            ],
+            "language_name_native_query": [
+                "example language_name_native_query 1"
+            ],
+            "layout": [
+                "example layout 1"
+            ],
+            "noarchive": [
+                "example noarchive 1"
+            ],
+            "nofollow": [
+                "example nofollow 1"
+            ],
+            "noindex": [
+                "example noindex 1"
+            ],
+            "schema_sameas": [
+                "example schema_sameas 1"
+            ],
+            "schema_sameas_0_schema_sameas_url": [
+                "https://example.test/example-language-1/"
+            ]
+        },
+        "acf": {
+            "defaulted": {
+                "keys": [],
+                "names": []
+            },
+            "keys": {
+                "field_language_bcp47": "example field_language_bcp47 1",
+                "field_language_name_native": "example field_language_name_native 1",
+                "field_language_name_native_query": "example field_language_name_native_query 1",
+                "field_language_schema_sameas": {
+                    "field_schema_sameas": [
+                        {
+                            "field_schema_sameas_url": "https://example.test/example-language-1/"
+                        }
+                    ]
+                }
+            },
+            "name_collisions": [],
+            "names": {
+                "language_bcp47": "example language_bcp47 1",
+                "language_name_native": "example language_name_native 1",
+                "language_name_native_query": "example language_name_native_query 1",
+                "language_schema_sameas": {
+                    "schema_sameas": [
+                        {
+                            "schema_sameas_url": "https://example.test/example-language-1/"
+                        }
+                    ]
+                }
+            }
+        }
+    },
+    {
+        "id": 1002,
+        "taxonomy": "language",
+        "name": "Example Language 2",
+        "slug": "example-language-2",
+        "description": "",
+        "parent": 0,
+        "parent_slug": "",
+        "term_taxonomy_id": 1002,
+        "count": 0,
+        "link": "https://example.test/example-language-2/",
+        "meta": {
+            "description": [
+                ""
+            ],
+            "display_description": [
+                "example display_description 2"
+            ],
+            "display_title": [
+                "example display_title 2"
+            ],
+            "doctitle": [
+                "example doctitle 2"
+            ],
+            "headline": [
+                "example headline 2"
+            ],
+            "intro_text": [
+                "example intro_text 2"
+            ],
+            "keywords": [
+                "example keywords 2"
+            ],
+            "language_bcp47": [
+                "example language_bcp47 2"
+            ],
+            "language_name_native": [
+                "example language_name_native 2"
+            ],
+            "language_name_native_query": [
+                "example language_name_native_query 2"
+            ],
+            "layout": [
+                "example layout 2"
+            ],
+            "noarchive": [
+                "example noarchive 2"
+            ],
+            "nofollow": [
+                "example nofollow 2"
+            ],
+            "noindex": [
+                "example noindex 2"
+            ],
+            "schema_sameas": [
+                "example schema_sameas 2"
+            ],
+            "schema_sameas_0_schema_sameas_url": [
+                "https://example.test/example-language-2/"
+            ]
+        },
+        "acf": {
+            "defaulted": {
+                "keys": [],
+                "names": []
+            },
+            "keys": {
+                "field_language_bcp47": "example field_language_bcp47 2",
+                "field_language_name_native": "example field_language_name_native 2",
+                "field_language_name_native_query": "example field_language_name_native_query 2",
+                "field_language_schema_sameas": {
+                    "field_schema_sameas": [
+                        {
+                            "field_schema_sameas_url": "https://example.test/example-language-2/"
+                        }
+                    ]
+                }
+            },
+            "name_collisions": [],
+            "names": {
+                "language_bcp47": "example language_bcp47 2",
+                "language_name_native": "example language_name_native 2",
+                "language_name_native_query": "example language_name_native_query 2",
+                "language_schema_sameas": {
+                    "schema_sameas": [
+                        {
+                            "schema_sameas_url": "https://example.test/example-language-2/"
+                        }
+                    ]
+                }
+            }
+        }
+    }
+]

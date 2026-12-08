@@ -1,0 +1,46 @@
+[
+    {
+        "id": 1001,
+        "taxonomy": "educationtype",
+        "name": "Example Educationtype 1",
+        "slug": "example-educationtype-1",
+        "description": "",
+        "parent": 0,
+        "parent_slug": "",
+        "term_taxonomy_id": 1001,
+        "count": 0,
+        "link": "https://example.test/example-educationtype-1/",
+        "meta": [],
+        "acf": {
+            "defaulted": {
+                "keys": [],
+                "names": []
+            },
+            "keys": [],
+            "name_collisions": [],
+            "names": []
+        }
+    },
+    {
+        "id": 1002,
+        "taxonomy": "educationtype",
+        "name": "Example Educationtype 2",
+        "slug": "example-educationtype-2",
+        "description": "",
+        "parent": 0,
+        "parent_slug": "",
+        "term_taxonomy_id": 1002,
+        "count": 0,
+        "link": "https://example.test/example-educationtype-2/",
+        "meta": [],
+        "acf": {
+            "defaulted": {
+                "keys": [],
+                "names": []
+            },
+            "keys": [],
+            "name_collisions": [],
+            "names": []
+        }
+    }
+]

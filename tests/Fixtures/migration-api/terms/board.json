@@ -1,0 +1,176 @@
+[
+    {
+        "id": 1001,
+        "taxonomy": "board",
+        "name": "Example Board 1",
+        "slug": "example-board-1",
+        "description": "",
+        "parent": 0,
+        "parent_slug": "",
+        "term_taxonomy_id": 1001,
+        "count": 0,
+        "link": "https://example.test/example-board-1/",
+        "meta": {
+            "_certificate_certifying_body": [
+                "example _certificate_certifying_body 1"
+            ],
+            "_certificate_name": [
+                "example _certificate_name 1"
+            ],
+            "_certificate_type": [
+                "example _certificate_type 1"
+            ],
+            "certificate_certifying_body": [
+                "example certificate_certifying_body 1"
+            ],
+            "certificate_name": [
+                "example certificate_name 1"
+            ],
+            "certificate_type": [
+                "example certificate_type 1"
+            ]
+        },
+        "acf": {
+            "defaulted": {
+                "keys": {
+                    "field_certificate_url_query": 1
+                },
+                "names": {
+                    "certificate_url_query": 1
+                }
+            },
+            "keys": {
+                "field_certificate_alternatename": {
+                    "field_schema_alternatename": false
+                },
+                "field_certificate_certifying_body": 1,
+                "field_certificate_name": "example field_certificate_name 1",
+                "field_certificate_primary_specialty_certificate": [
+                    1
+                ],
+                "field_certificate_primary_specialty_certifying_body": [
+                    1
+                ],
+                "field_certificate_primary_specialty_options": null,
+                "field_certificate_primary_specialty_query": "example field_certificate_primary_specialty_query 1",
+                "field_certificate_sameas": {
+                    "field_schema_sameas": false
+                },
+                "field_certificate_type": "example field_certificate_type 1",
+                "field_certificate_url": {
+                    "field_schema_url": "https://example.test/example-board-1/"
+                }
+            },
+            "name_collisions": [],
+            "names": {
+                "certificate_alternatename": {
+                    "schema_alternatename": false
+                },
+                "certificate_certifying_body": 1,
+                "certificate_name": "example certificate_name 1",
+                "certificate_primary_specialty_certificate": [
+                    1
+                ],
+                "certificate_primary_specialty_certifying_body": [
+                    1
+                ],
+                "certificate_primary_specialty_options": null,
+                "certificate_primary_specialty_query": "example certificate_primary_specialty_query 1",
+                "certificate_sameas": {
+                    "schema_sameas": false
+                },
+                "certificate_type": "example certificate_type 1",
+                "certificate_url": {
+                    "schema_url": "https://example.test/example-board-1/"
+                }
+            }
+        }
+    },
+    {
+        "id": 1002,
+        "taxonomy": "board",
+        "name": "Example Board 2",
+        "slug": "example-board-2",
+        "description": "",
+        "parent": 0,
+        "parent_slug": "",
+        "term_taxonomy_id": 1002,
+        "count": 0,
+        "link": "https://example.test/example-board-2/",
+        "meta": {
+            "_certificate_certifying_body": [
+                "example _certificate_certifying_body 2"
+            ],
+            "_certificate_name": [
+                "example _certificate_name 2"
+            ],
+            "_certificate_type": [
+                "example _certificate_type 2"
+            ],
+            "certificate_certifying_body": [
+                "example certificate_certifying_body 2"
+            ],
+            "certificate_name": [
+                "example certificate_name 2"
+            ],
+            "certificate_type": [
+                "example certificate_type 2"
+            ]
+        },
+        "acf": {
+            "defaulted": {
+                "keys": {
+                    "field_certificate_url_query": 2
+                },
+                "names": {
+                    "certificate_url_query": 2
+                }
+            },
+            "keys": {
+                "field_certificate_alternatename": {
+                    "field_schema_alternatename": false
+                },
+                "field_certificate_certifying_body": 2,
+                "field_certificate_name": "example field_certificate_name 2",
+                "field_certificate_primary_specialty_certificate": [
+                    2
+                ],
+                "field_certificate_primary_specialty_certifying_body": [
+                    2
+                ],
+                "field_certificate_primary_specialty_options": null,
+                "field_certificate_primary_specialty_query": "example field_certificate_primary_specialty_query 2",
+                "field_certificate_sameas": {
+                    "field_schema_sameas": false
+                },
+                "field_certificate_type": "example field_certificate_type 2",
+                "field_certificate_url": {
+                    "field_schema_url": "https://example.test/example-board-2/"
+                }
+            },
+            "name_collisions": [],
+            "names": {
+                "certificate_alternatename": {
+                    "schema_alternatename": false
+                },
+                "certificate_certifying_body": 2,
+                "certificate_name": "example certificate_name 2",
+                "certificate_primary_specialty_certificate": [
+                    2
+                ],
+                "certificate_primary_specialty_certifying_body": [
+                    2
+                ],
+                "certificate_primary_specialty_options": null,
+                "certificate_primary_specialty_query": "example certificate_primary_specialty_query 2",
+                "certificate_sameas": {
+                    "schema_sameas": false
+                },
+                "certificate_type": "example certificate_type 2",
+                "certificate_url": {
+                    "schema_url": "https://example.test/example-board-2/"
+                }
+            }
+        }
+    }
+]

@@ -1,0 +1,46 @@
+[
+    {
+        "id": 1001,
+        "taxonomy": "gmb_cat_provider",
+        "name": "Example Gmb Cat Provider 1",
+        "slug": "example-gmb-cat-provider-1",
+        "description": "",
+        "parent": 0,
+        "parent_slug": "",
+        "term_taxonomy_id": 1001,
+        "count": 0,
+        "link": "https://example.test/example-gmb-cat-provider-1/",
+        "meta": [],
+        "acf": {
+            "defaulted": {
+                "keys": [],
+                "names": []
+            },
+            "keys": [],
+            "name_collisions": [],
+            "names": []
+        }
+    },
+    {
+        "id": 1002,
+        "taxonomy": "gmb_cat_provider",
+        "name": "Example Gmb Cat Provider 2",
+        "slug": "example-gmb-cat-provider-2",
+        "description": "",
+        "parent": 0,
+        "parent_slug": "",
+        "term_taxonomy_id": 1002,
+        "count": 0,
+        "link": "https://example.test/example-gmb-cat-provider-2/",
+        "meta": [],
+        "acf": {
+            "defaulted": {
+                "keys": [],
+                "names": []
+            },
+            "keys": [],
+            "name_collisions": [],
+            "names": []
+        }
+    }
+]

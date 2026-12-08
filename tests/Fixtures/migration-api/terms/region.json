@@ -1,0 +1,114 @@
+[
+    {
+        "id": 1001,
+        "taxonomy": "region",
+        "name": "Example Region 1",
+        "slug": "example-region-1",
+        "description": "",
+        "parent": 0,
+        "parent_slug": "",
+        "term_taxonomy_id": 1001,
+        "count": 0,
+        "link": "https://example.test/example-region-1/",
+        "meta": {
+            "description": [
+                ""
+            ],
+            "display_description": [
+                "example display_description 1"
+            ],
+            "display_title": [
+                "example display_title 1"
+            ],
+            "doctitle": [
+                "example doctitle 1"
+            ],
+            "headline": [
+                "example headline 1"
+            ],
+            "intro_text": [
+                "example intro_text 1"
+            ],
+            "keywords": [
+                "example keywords 1"
+            ],
+            "layout": [
+                "example layout 1"
+            ],
+            "noarchive": [
+                "example noarchive 1"
+            ],
+            "nofollow": [
+                "example nofollow 1"
+            ],
+            "noindex": [
+                "example noindex 1"
+            ]
+        },
+        "acf": {
+            "defaulted": {
+                "keys": [],
+                "names": []
+            },
+            "keys": [],
+            "name_collisions": [],
+            "names": []
+        }
+    },
+    {
+        "id": 1002,
+        "taxonomy": "region",
+        "name": "Example Region 2",
+        "slug": "example-region-2",
+        "description": "",
+        "parent": 0,
+        "parent_slug": "",
+        "term_taxonomy_id": 1002,
+        "count": 0,
+        "link": "https://example.test/example-region-2/",
+        "meta": {
+            "description": [
+                ""
+            ],
+            "display_description": [
+                "example display_description 2"
+            ],
+            "display_title": [
+                "example display_title 2"
+            ],
+            "doctitle": [
+                "example doctitle 2"
+            ],
+            "headline": [
+                "example headline 2"
+            ],
+            "intro_text": [
+                "example intro_text 2"
+            ],
+            "keywords": [
+                "example keywords 2"
+            ],
+            "layout": [
+                "example layout 2"
+            ],
+            "noarchive": [
+                "example noarchive 2"
+            ],
+            "nofollow": [
+                "example nofollow 2"
+            ],
+            "noindex": [
+                "example noindex 2"
+            ]
+        },
+        "acf": {
+            "defaulted": {
+                "keys": [],
+                "names": []
+            },
+            "keys": [],
+            "name_collisions": [],
+            "names": []
+        }
+    }
+]

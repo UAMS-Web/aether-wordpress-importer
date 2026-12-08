@@ -1,0 +1,180 @@
+[
+    {
+        "id": 1001,
+        "taxonomy": "patient_type",
+        "name": "Example Patient Type 1",
+        "slug": "example-patient-type-1",
+        "description": "",
+        "parent": 0,
+        "parent_slug": "",
+        "term_taxonomy_id": 1001,
+        "count": 0,
+        "link": "https://example.test/example-patient-type-1/",
+        "meta": {
+            "_seopress_redirections_type": [
+                "example _seopress_redirections_type 1"
+            ],
+            "_seopress_redirections_value": [
+                "example _seopress_redirections_value 1"
+            ],
+            "_seopress_robots_canonical": [
+                "example _seopress_robots_canonical 1"
+            ],
+            "_seopress_social_fb_desc": [
+                "example _seopress_social_fb_desc 1"
+            ],
+            "_seopress_social_fb_img": [
+                "example _seopress_social_fb_img 1"
+            ],
+            "_seopress_social_fb_title": [
+                "example _seopress_social_fb_title 1"
+            ],
+            "_seopress_social_twitter_desc": [
+                "example _seopress_social_twitter_desc 1"
+            ],
+            "_seopress_social_twitter_img": [
+                "example _seopress_social_twitter_img 1"
+            ],
+            "_seopress_social_twitter_title": [
+                "example _seopress_social_twitter_title 1"
+            ],
+            "_seopress_titles_desc": [
+                "example _seopress_titles_desc 1"
+            ],
+            "_seopress_titles_title": [
+                "example _seopress_titles_title 1"
+            ],
+            "description": [
+                ""
+            ],
+            "display_description": [
+                "example display_description 1"
+            ],
+            "display_title": [
+                "example display_title 1"
+            ],
+            "doctitle": [
+                "example doctitle 1"
+            ],
+            "headline": [
+                "example headline 1"
+            ],
+            "intro_text": [
+                "example intro_text 1"
+            ],
+            "keywords": [
+                "example keywords 1"
+            ],
+            "layout": [
+                "example layout 1"
+            ],
+            "noarchive": [
+                "example noarchive 1"
+            ],
+            "nofollow": [
+                "example nofollow 1"
+            ],
+            "noindex": [
+                "example noindex 1"
+            ]
+        },
+        "acf": {
+            "defaulted": {
+                "keys": [],
+                "names": []
+            },
+            "keys": [],
+            "name_collisions": [],
+            "names": []
+        }
+    },
+    {
+        "id": 1002,
+        "taxonomy": "patient_type",
+        "name": "Example Patient Type 2",
+        "slug": "example-patient-type-2",
+        "description": "",
+        "parent": 0,
+        "parent_slug": "",
+        "term_taxonomy_id": 1002,
+        "count": 0,
+        "link": "https://example.test/example-patient-type-2/",
+        "meta": {
+            "_seopress_redirections_type": [
+                "example _seopress_redirections_type 2"
+            ],
+            "_seopress_redirections_value": [
+                "example _seopress_redirections_value 2"
+            ],
+            "_seopress_robots_canonical": [
+                "example _seopress_robots_canonical 2"
+            ],
+            "_seopress_social_fb_desc": [
+                "example _seopress_social_fb_desc 2"
+            ],
+            "_seopress_social_fb_img": [
+                "example _seopress_social_fb_img 2"
+            ],
+            "_seopress_social_fb_title": [
+                "example _seopress_social_fb_title 2"
+            ],
+            "_seopress_social_twitter_desc": [
+                "example _seopress_social_twitter_desc 2"
+            ],
+            "_seopress_social_twitter_img": [
+                "example _seopress_social_twitter_img 2"
+            ],
+            "_seopress_social_twitter_title": [
+                "example _seopress_social_twitter_title 2"
+            ],
+            "_seopress_titles_desc": [
+                "example _seopress_titles_desc 2"
+            ],
+            "_seopress_titles_title": [
+                "example _seopress_titles_title 2"
+            ],
+            "description": [
+                ""
+            ],
+            "display_description": [
+                "example display_description 2"
+            ],
+            "display_title": [
+                "example display_title 2"
+            ],
+            "doctitle": [
+                "example doctitle 2"
+            ],
+            "headline": [
+                "example headline 2"
+            ],
+            "intro_text": [
+                "example intro_text 2"
+            ],
+            "keywords": [
+                "example keywords 2"
+            ],
+            "layout": [
+                "example layout 2"
+            ],
+            "noarchive": [
+                "example noarchive 2"
+            ],
+            "nofollow": [
+                "example nofollow 2"
+            ],
+            "noindex": [
+                "example noindex 2"
+            ]
+        },
+        "acf": {
+            "defaulted": {
+                "keys": [],
+                "names": []
+            },
+            "keys": [],
+            "name_collisions": [],
+            "names": []
+        }
+    }
+]

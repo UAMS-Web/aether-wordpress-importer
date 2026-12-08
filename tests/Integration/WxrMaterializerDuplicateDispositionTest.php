@@ -11,6 +11,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\Migra
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\WxrMaterializer;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
+use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
 
 /**
  * News posts captured through the migration API get the duplicate disposition their export gets (#89).
@@ -70,7 +71,7 @@ function dispositionPosts(): array
  */
 function dispositionApiPost(int $id, string $slug, string $date, string $host): array
 {
-    return [
+    return MigrationApiFixtures::post('post', [
         'id' => $id,
         'type' => 'post',
         'slug' => $slug,
@@ -93,7 +94,7 @@ function dispositionApiPost(int $id, string $slug, string $date, string $host): 
         'post_password' => '',
         'terms' => [],
         'meta' => [],
-    ];
+    ]);
 }
 
 /**

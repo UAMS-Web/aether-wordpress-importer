@@ -1,0 +1,548 @@
+[
+    {
+        "id": 1001,
+        "taxonomy": "brand_organization",
+        "name": "Example Brand Organization 1",
+        "slug": "example-brand-organization-1",
+        "description": "",
+        "parent": 0,
+        "parent_slug": "",
+        "term_taxonomy_id": 1001,
+        "count": 0,
+        "link": "https://example.test/example-brand-organization-1/",
+        "meta": {
+            "_brandorg_additionaltype": [
+                "example _brandorg_additionaltype 1"
+            ],
+            "_brandorg_alternatename": [
+                "example _brandorg_alternatename 1"
+            ],
+            "_brandorg_contactpoint_email": [
+                "example-brand-organization-1@example.test"
+            ],
+            "_brandorg_contactpoint_faxnumber": [
+                "example _brandorg_contactpoint_faxnumber 1"
+            ],
+            "_brandorg_contactpoint_postaladdress": [
+                "example _brandorg_contactpoint_postaladdress 1"
+            ],
+            "_brandorg_contactpoint_telephone": [
+                "example _brandorg_contactpoint_telephone 1"
+            ],
+            "_brandorg_description": [
+                "example _brandorg_description 1"
+            ],
+            "_brandorg_disambiguatingdescription": [
+                "example _brandorg_disambiguatingdescription 1"
+            ],
+            "_brandorg_image": [
+                "example _brandorg_image 1"
+            ],
+            "_brandorg_legalname": [
+                "example _brandorg_legalname 1"
+            ],
+            "_brandorg_logo": [
+                "example _brandorg_logo 1"
+            ],
+            "_brandorg_mainentityofpage": [
+                "example _brandorg_mainentityofpage 1"
+            ],
+            "_brandorg_name": [
+                "example _brandorg_name 1"
+            ],
+            "_brandorg_organization_subtype": [
+                "example _brandorg_organization_subtype 1"
+            ],
+            "_brandorg_sameas": [
+                "example _brandorg_sameas 1"
+            ],
+            "_brandorg_slogan": [
+                "example _brandorg_slogan 1"
+            ],
+            "_brandorg_url": [
+                "https://example.test/example-brand-organization-1/"
+            ],
+            "_schema_additionalType": [
+                "example _schema_additionalType 1"
+            ],
+            "_schema_alternatename": [
+                "example _schema_alternatename 1"
+            ],
+            "_schema_sameas": [
+                "example _schema_sameas 1"
+            ],
+            "brandorg_additionaltype": [
+                "example brandorg_additionaltype 1"
+            ],
+            "brandorg_alternatename": [
+                "example brandorg_alternatename 1"
+            ],
+            "brandorg_contactpoint_email": [
+                "example-brand-organization-1@example.test"
+            ],
+            "brandorg_contactpoint_faxnumber": [
+                "example brandorg_contactpoint_faxnumber 1"
+            ],
+            "brandorg_contactpoint_postaladdress": [
+                "example brandorg_contactpoint_postaladdress 1"
+            ],
+            "brandorg_contactpoint_telephone": [
+                "example brandorg_contactpoint_telephone 1"
+            ],
+            "brandorg_description": [
+                "example brandorg_description 1"
+            ],
+            "brandorg_disambiguatingdescription": [
+                "example brandorg_disambiguatingdescription 1"
+            ],
+            "brandorg_image": [
+                "example brandorg_image 1"
+            ],
+            "brandorg_legalname": [
+                "example brandorg_legalname 1"
+            ],
+            "brandorg_logo": [
+                "example brandorg_logo 1"
+            ],
+            "brandorg_mainentityofpage": [
+                "example brandorg_mainentityofpage 1"
+            ],
+            "brandorg_name": [
+                "example brandorg_name 1"
+            ],
+            "brandorg_organization_subtype": [
+                "example brandorg_organization_subtype 1"
+            ],
+            "brandorg_sameas": [
+                "example brandorg_sameas 1"
+            ],
+            "brandorg_slogan": [
+                "example brandorg_slogan 1"
+            ],
+            "brandorg_url": [
+                "https://example.test/example-brand-organization-1/"
+            ],
+            "schema_additionalType": [
+                "example schema_additionalType 1"
+            ],
+            "schema_alternatename": [
+                "example schema_alternatename 1"
+            ],
+            "schema_sameas": [
+                "example schema_sameas 1"
+            ]
+        },
+        "acf": {
+            "defaulted": {
+                "keys": {
+                    "field_brandorg_educationalorganization_subtype": false
+                },
+                "names": {
+                    "brandorg_educationalorganization_subtype": false
+                }
+            },
+            "keys": {
+                "field_brandorg_actionablefeedbackpolicy": "example field_brandorg_actionablefeedbackpolicy 1",
+                "field_brandorg_additionaltype": {
+                    "field_schema_additionalType": [
+                        {
+                            "field_schema_additionalType_uri": "example field_schema_additionalType_uri 1"
+                        }
+                    ]
+                },
+                "field_brandorg_alternatename": {
+                    "field_schema_alternatename": [
+                        {
+                            "field_schema_alternatename_text": "example field_schema_alternatename_text 1"
+                        }
+                    ]
+                },
+                "field_brandorg_contactpoint_email": false,
+                "field_brandorg_contactpoint_faxnumber": false,
+                "field_brandorg_contactpoint_postaladdress": false,
+                "field_brandorg_contactpoint_telephone": false,
+                "field_brandorg_correctionspolicy": "example field_brandorg_correctionspolicy 1",
+                "field_brandorg_description": "example field_brandorg_description 1",
+                "field_brandorg_disambiguatingdescription": "example field_brandorg_disambiguatingdescription 1",
+                "field_brandorg_diversitypolicy": "example field_brandorg_diversitypolicy 1",
+                "field_brandorg_diversitystaffingreport": "example field_brandorg_diversitystaffingreport 1",
+                "field_brandorg_duns": "example field_brandorg_duns 1",
+                "field_brandorg_ethicspolicy": "example field_brandorg_ethicspolicy 1",
+                "field_brandorg_globallocationnumber": {
+                    "field_schema_globallocationnumber": "example field_schema_globallocationnumber 1"
+                },
+                "field_brandorg_google_cid": {
+                    "field_schema_google_cid": "example field_schema_google_cid 1"
+                },
+                "field_brandorg_google_cid_query": "example field_brandorg_google_cid_query 1",
+                "field_brandorg_healthplannetworkid": "example field_brandorg_healthplannetworkid 1",
+                "field_brandorg_identifier": false,
+                "field_brandorg_image": "example field_brandorg_image 1",
+                "field_brandorg_isacceptingnewpatients": "example field_brandorg_isacceptingnewpatients 1",
+                "field_brandorg_isicv4": "example field_brandorg_isicv4 1",
+                "field_brandorg_iso6523code": "example field_brandorg_iso6523code 1",
+                "field_brandorg_legalname": "example field_brandorg_legalname 1",
+                "field_brandorg_leicode": "example field_brandorg_leicode 1",
+                "field_brandorg_logo": "example field_brandorg_logo 1",
+                "field_brandorg_mainentityofpage": "example field_brandorg_mainentityofpage 1",
+                "field_brandorg_medicalspecialty": {
+                    "field_schema_medicalspecialty_multiple": [
+                        "example field_schema_medicalspecialty_multiple 1"
+                    ]
+                },
+                "field_brandorg_naics": "example field_brandorg_naics 1",
+                "field_brandorg_name": "example field_brandorg_name 1",
+                "field_brandorg_organization_subtype": "example field_brandorg_organization_subtype 1",
+                "field_brandorg_ownershipfundinginfo": "example field_brandorg_ownershipfundinginfo 1",
+                "field_brandorg_publishingprinciples": "example field_brandorg_publishingprinciples 1",
+                "field_brandorg_sameas": {
+                    "field_schema_sameas": false
+                },
+                "field_brandorg_slogan": "example field_brandorg_slogan 1",
+                "field_brandorg_taxid": "example field_brandorg_taxid 1",
+                "field_brandorg_tickersymbol": "example field_brandorg_tickersymbol 1",
+                "field_brandorg_unnamedsourcespolicy": "example field_brandorg_unnamedsourcespolicy 1",
+                "field_brandorg_url": "https://example.test/example-brand-organization-1/",
+                "field_brandorg_vatid": "example field_brandorg_vatid 1"
+            },
+            "name_collisions": [],
+            "names": {
+                "brandorg_actionablefeedbackpolicy": "example brandorg_actionablefeedbackpolicy 1",
+                "brandorg_additionaltype": {
+                    "schema_additionalType": [
+                        {
+                            "schema_additionalType_uri": "example schema_additionalType_uri 1"
+                        }
+                    ]
+                },
+                "brandorg_alternatename": {
+                    "schema_alternatename": [
+                        {
+                            "schema_alternatename_text": "example schema_alternatename_text 1"
+                        }
+                    ]
+                },
+                "brandorg_contactpoint_email": false,
+                "brandorg_contactpoint_faxnumber": false,
+                "brandorg_contactpoint_postaladdress": false,
+                "brandorg_contactpoint_telephone": false,
+                "brandorg_correctionspolicy": "example brandorg_correctionspolicy 1",
+                "brandorg_description": "example brandorg_description 1",
+                "brandorg_disambiguatingdescription": "example brandorg_disambiguatingdescription 1",
+                "brandorg_diversitypolicy": "example brandorg_diversitypolicy 1",
+                "brandorg_diversitystaffingreport": "example brandorg_diversitystaffingreport 1",
+                "brandorg_duns": "example brandorg_duns 1",
+                "brandorg_ethicspolicy": "example brandorg_ethicspolicy 1",
+                "brandorg_globallocationnumber": {
+                    "schema_globallocationnumber": "example schema_globallocationnumber 1"
+                },
+                "brandorg_google_cid": {
+                    "schema_google_cid": "example schema_google_cid 1"
+                },
+                "brandorg_google_cid_query": "example brandorg_google_cid_query 1",
+                "brandorg_healthplannetworkid": "example brandorg_healthplannetworkid 1",
+                "brandorg_identifier": false,
+                "brandorg_image": "example brandorg_image 1",
+                "brandorg_isacceptingnewpatients": "example brandorg_isacceptingnewpatients 1",
+                "brandorg_isicv4": "example brandorg_isicv4 1",
+                "brandorg_iso6523code": "example brandorg_iso6523code 1",
+                "brandorg_legalname": "example brandorg_legalname 1",
+                "brandorg_leicode": "example brandorg_leicode 1",
+                "brandorg_logo": "example brandorg_logo 1",
+                "brandorg_mainentityofpage": "example brandorg_mainentityofpage 1",
+                "brandorg_medicalspecialty": {
+                    "schema_medicalspecialty_multiple": [
+                        "example schema_medicalspecialty_multiple 1"
+                    ]
+                },
+                "brandorg_naics": "example brandorg_naics 1",
+                "brandorg_name": "example brandorg_name 1",
+                "brandorg_organization_subtype": "example brandorg_organization_subtype 1",
+                "brandorg_ownershipfundinginfo": "example brandorg_ownershipfundinginfo 1",
+                "brandorg_publishingprinciples": "example brandorg_publishingprinciples 1",
+                "brandorg_sameas": {
+                    "schema_sameas": false
+                },
+                "brandorg_slogan": "example brandorg_slogan 1",
+                "brandorg_taxid": "example brandorg_taxid 1",
+                "brandorg_tickersymbol": "example brandorg_tickersymbol 1",
+                "brandorg_unnamedsourcespolicy": "example brandorg_unnamedsourcespolicy 1",
+                "brandorg_url": "https://example.test/example-brand-organization-1/",
+                "brandorg_vatid": "example brandorg_vatid 1"
+            }
+        }
+    },
+    {
+        "id": 1002,
+        "taxonomy": "brand_organization",
+        "name": "Example Brand Organization 2",
+        "slug": "example-brand-organization-2",
+        "description": "",
+        "parent": 0,
+        "parent_slug": "",
+        "term_taxonomy_id": 1002,
+        "count": 0,
+        "link": "https://example.test/example-brand-organization-2/",
+        "meta": {
+            "_brandorg_additionaltype": [
+                "example _brandorg_additionaltype 2"
+            ],
+            "_brandorg_alternatename": [
+                "example _brandorg_alternatename 2"
+            ],
+            "_brandorg_contactpoint_email": [
+                "example-brand-organization-2@example.test"
+            ],
+            "_brandorg_contactpoint_faxnumber": [
+                "example _brandorg_contactpoint_faxnumber 2"
+            ],
+            "_brandorg_contactpoint_postaladdress": [
+                "example _brandorg_contactpoint_postaladdress 2"
+            ],
+            "_brandorg_contactpoint_telephone": [
+                "example _brandorg_contactpoint_telephone 2"
+            ],
+            "_brandorg_description": [
+                "example _brandorg_description 2"
+            ],
+            "_brandorg_disambiguatingdescription": [
+                "example _brandorg_disambiguatingdescription 2"
+            ],
+            "_brandorg_image": [
+                "example _brandorg_image 2"
+            ],
+            "_brandorg_legalname": [
+                "example _brandorg_legalname 2"
+            ],
+            "_brandorg_logo": [
+                "example _brandorg_logo 2"
+            ],
+            "_brandorg_mainentityofpage": [
+                "example _brandorg_mainentityofpage 2"
+            ],
+            "_brandorg_name": [
+                "example _brandorg_name 2"
+            ],
+            "_brandorg_organization_subtype": [
+                "example _brandorg_organization_subtype 2"
+            ],
+            "_brandorg_sameas": [
+                "example _brandorg_sameas 2"
+            ],
+            "_brandorg_slogan": [
+                "example _brandorg_slogan 2"
+            ],
+            "_brandorg_url": [
+                "https://example.test/example-brand-organization-2/"
+            ],
+            "_schema_additionalType": [
+                "example _schema_additionalType 2"
+            ],
+            "_schema_alternatename": [
+                "example _schema_alternatename 2"
+            ],
+            "_schema_sameas": [
+                "example _schema_sameas 2"
+            ],
+            "brandorg_additionaltype": [
+                "example brandorg_additionaltype 2"
+            ],
+            "brandorg_alternatename": [
+                "example brandorg_alternatename 2"
+            ],
+            "brandorg_contactpoint_email": [
+                "example-brand-organization-2@example.test"
+            ],
+            "brandorg_contactpoint_faxnumber": [
+                "example brandorg_contactpoint_faxnumber 2"
+            ],
+            "brandorg_contactpoint_postaladdress": [
+                "example brandorg_contactpoint_postaladdress 2"
+            ],
+            "brandorg_contactpoint_telephone": [
+                "example brandorg_contactpoint_telephone 2"
+            ],
+            "brandorg_description": [
+                "example brandorg_description 2"
+            ],
+            "brandorg_disambiguatingdescription": [
+                "example brandorg_disambiguatingdescription 2"
+            ],
+            "brandorg_image": [
+                "example brandorg_image 2"
+            ],
+            "brandorg_legalname": [
+                "example brandorg_legalname 2"
+            ],
+            "brandorg_logo": [
+                "example brandorg_logo 2"
+            ],
+            "brandorg_mainentityofpage": [
+                "example brandorg_mainentityofpage 2"
+            ],
+            "brandorg_name": [
+                "example brandorg_name 2"
+            ],
+            "brandorg_organization_subtype": [
+                "example brandorg_organization_subtype 2"
+            ],
+            "brandorg_sameas": [
+                "example brandorg_sameas 2"
+            ],
+            "brandorg_slogan": [
+                "example brandorg_slogan 2"
+            ],
+            "brandorg_url": [
+                "https://example.test/example-brand-organization-2/"
+            ],
+            "schema_additionalType": [
+                "example schema_additionalType 2"
+            ],
+            "schema_alternatename": [
+                "example schema_alternatename 2"
+            ],
+            "schema_sameas": [
+                "example schema_sameas 2"
+            ]
+        },
+        "acf": {
+            "defaulted": {
+                "keys": {
+                    "field_brandorg_educationalorganization_subtype": false
+                },
+                "names": {
+                    "brandorg_educationalorganization_subtype": false
+                }
+            },
+            "keys": {
+                "field_brandorg_actionablefeedbackpolicy": "example field_brandorg_actionablefeedbackpolicy 2",
+                "field_brandorg_additionaltype": {
+                    "field_schema_additionalType": [
+                        {
+                            "field_schema_additionalType_uri": "example field_schema_additionalType_uri 2"
+                        }
+                    ]
+                },
+                "field_brandorg_alternatename": {
+                    "field_schema_alternatename": [
+                        {
+                            "field_schema_alternatename_text": "example field_schema_alternatename_text 2"
+                        }
+                    ]
+                },
+                "field_brandorg_contactpoint_email": false,
+                "field_brandorg_contactpoint_faxnumber": false,
+                "field_brandorg_contactpoint_postaladdress": false,
+                "field_brandorg_contactpoint_telephone": false,
+                "field_brandorg_correctionspolicy": "example field_brandorg_correctionspolicy 2",
+                "field_brandorg_description": "example field_brandorg_description 2",
+                "field_brandorg_disambiguatingdescription": "example field_brandorg_disambiguatingdescription 2",
+                "field_brandorg_diversitypolicy": "example field_brandorg_diversitypolicy 2",
+                "field_brandorg_diversitystaffingreport": "example field_brandorg_diversitystaffingreport 2",
+                "field_brandorg_duns": "example field_brandorg_duns 2",
+                "field_brandorg_ethicspolicy": "example field_brandorg_ethicspolicy 2",
+                "field_brandorg_globallocationnumber": {
+                    "field_schema_globallocationnumber": "example field_schema_globallocationnumber 2"
+                },
+                "field_brandorg_google_cid": {
+                    "field_schema_google_cid": "example field_schema_google_cid 2"
+                },
+                "field_brandorg_google_cid_query": "example field_brandorg_google_cid_query 2",
+                "field_brandorg_healthplannetworkid": "example field_brandorg_healthplannetworkid 2",
+                "field_brandorg_identifier": false,
+                "field_brandorg_image": "example field_brandorg_image 2",
+                "field_brandorg_isacceptingnewpatients": "example field_brandorg_isacceptingnewpatients 2",
+                "field_brandorg_isicv4": "example field_brandorg_isicv4 2",
+                "field_brandorg_iso6523code": "example field_brandorg_iso6523code 2",
+                "field_brandorg_legalname": "example field_brandorg_legalname 2",
+                "field_brandorg_leicode": "example field_brandorg_leicode 2",
+                "field_brandorg_logo": "example field_brandorg_logo 2",
+                "field_brandorg_mainentityofpage": "example field_brandorg_mainentityofpage 2",
+                "field_brandorg_medicalspecialty": {
+                    "field_schema_medicalspecialty_multiple": [
+                        "example field_schema_medicalspecialty_multiple 2"
+                    ]
+                },
+                "field_brandorg_naics": "example field_brandorg_naics 2",
+                "field_brandorg_name": "example field_brandorg_name 2",
+                "field_brandorg_organization_subtype": "example field_brandorg_organization_subtype 2",
+                "field_brandorg_ownershipfundinginfo": "example field_brandorg_ownershipfundinginfo 2",
+                "field_brandorg_publishingprinciples": "example field_brandorg_publishingprinciples 2",
+                "field_brandorg_sameas": {
+                    "field_schema_sameas": false
+                },
+                "field_brandorg_slogan": "example field_brandorg_slogan 2",
+                "field_brandorg_taxid": "example field_brandorg_taxid 2",
+                "field_brandorg_tickersymbol": "example field_brandorg_tickersymbol 2",
+                "field_brandorg_unnamedsourcespolicy": "example field_brandorg_unnamedsourcespolicy 2",
+                "field_brandorg_url": "https://example.test/example-brand-organization-2/",
+                "field_brandorg_vatid": "example field_brandorg_vatid 2"
+            },
+            "name_collisions": [],
+            "names": {
+                "brandorg_actionablefeedbackpolicy": "example brandorg_actionablefeedbackpolicy 2",
+                "brandorg_additionaltype": {
+                    "schema_additionalType": [
+                        {
+                            "schema_additionalType_uri": "example schema_additionalType_uri 2"
+                        }
+                    ]
+                },
+                "brandorg_alternatename": {
+                    "schema_alternatename": [
+                        {
+                            "schema_alternatename_text": "example schema_alternatename_text 2"
+                        }
+                    ]
+                },
+                "brandorg_contactpoint_email": false,
+                "brandorg_contactpoint_faxnumber": false,
+                "brandorg_contactpoint_postaladdress": false,
+                "brandorg_contactpoint_telephone": false,
+                "brandorg_correctionspolicy": "example brandorg_correctionspolicy 2",
+                "brandorg_description": "example brandorg_description 2",
+                "brandorg_disambiguatingdescription": "example brandorg_disambiguatingdescription 2",
+                "brandorg_diversitypolicy": "example brandorg_diversitypolicy 2",
+                "brandorg_diversitystaffingreport": "example brandorg_diversitystaffingreport 2",
+                "brandorg_duns": "example brandorg_duns 2",
+                "brandorg_ethicspolicy": "example brandorg_ethicspolicy 2",
+                "brandorg_globallocationnumber": {
+                    "schema_globallocationnumber": "example schema_globallocationnumber 2"
+                },
+                "brandorg_google_cid": {
+                    "schema_google_cid": "example schema_google_cid 2"
+                },
+                "brandorg_google_cid_query": "example brandorg_google_cid_query 2",
+                "brandorg_healthplannetworkid": "example brandorg_healthplannetworkid 2",
+                "brandorg_identifier": false,
+                "brandorg_image": "example brandorg_image 2",
+                "brandorg_isacceptingnewpatients": "example brandorg_isacceptingnewpatients 2",
+                "brandorg_isicv4": "example brandorg_isicv4 2",
+                "brandorg_iso6523code": "example brandorg_iso6523code 2",
+                "brandorg_legalname": "example brandorg_legalname 2",
+                "brandorg_leicode": "example brandorg_leicode 2",
+                "brandorg_logo": "example brandorg_logo 2",
+                "brandorg_mainentityofpage": "example brandorg_mainentityofpage 2",
+                "brandorg_medicalspecialty": {
+                    "schema_medicalspecialty_multiple": [
+                        "example schema_medicalspecialty_multiple 2"
+                    ]
+                },
+                "brandorg_naics": "example brandorg_naics 2",
+                "brandorg_name": "example brandorg_name 2",
+                "brandorg_organization_subtype": "example brandorg_organization_subtype 2",
+                "brandorg_ownershipfundinginfo": "example brandorg_ownershipfundinginfo 2",
+                "brandorg_publishingprinciples": "example brandorg_publishingprinciples 2",
+                "brandorg_sameas": {
+                    "schema_sameas": false
+                },
+                "brandorg_slogan": "example brandorg_slogan 2",
+                "brandorg_taxid": "example brandorg_taxid 2",
+                "brandorg_tickersymbol": "example brandorg_tickersymbol 2",
+                "brandorg_unnamedsourcespolicy": "example brandorg_unnamedsourcespolicy 2",
+                "brandorg_url": "https://example.test/example-brand-organization-2/",
+                "brandorg_vatid": "example brandorg_vatid 2"
+            }
+        }
+    }
+]

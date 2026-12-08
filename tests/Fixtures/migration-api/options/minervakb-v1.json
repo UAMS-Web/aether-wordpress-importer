@@ -1,0 +1,45 @@
+{
+    "options": {
+        "active_plugins": [
+            "example-plugin/example-plugin.php",
+            "example-minervakb/minervakb.php"
+        ],
+        "stylesheet": "uams-2016",
+        "theme_mods_uams-2016": {
+            "nav_menu_locations": {
+                "white-bar": 1001
+            },
+            "custom_css_post_id": -1
+        },
+        "minerva-kb-options": "{\"add_topic_search\":\"true\",\"article_attach_label\":\"Example attachments\",\"breadcrumbs_home_label\":\"Example Knowledge Base\",\"cpt_label_name\":\"Example Articles\",\"cpt_topic_label_name\":\"Example Topics\",\"home_sections\":\"search,topics\",\"home_sections_switch\":\"true\",\"home_topics_limit\":\"6\",\"home_topics_show_description\":\"true\",\"last_modified_date_text\":\"Example last modified\",\"related_articles_label\":\"Example related articles\",\"restrict_article_message\":\"<p>Example restricted article message.</p>\",\"restrict_article_role\":\"[\\\\\\\"guest\\\\\\\"]\",\"restrict_on\":\"false\",\"search_placeholder\":\"Example search placeholder\",\"search_title\":\"Example search title\",\"show_all_label\":\"Example show all\",\"show_article_author\":\"false\",\"show_reading_estimate\":\"true\",\"show_related_articles\":\"true\",\"show_search_page_excerpt\":\"true\",\"show_search_page_last_edit\":\"false\",\"show_topic_description\":\"true\",\"toc_dynamic_enable\":\"true\",\"toc_headings_exclude\":\"\",\"toc_label\":\"Example contents\",\"topic_articles_per_page\":\"10\"}"
+    },
+    "acf": [],
+    "denylist": {
+        "reviewed_against": 2,
+        "current": 2,
+        "stale": false,
+        "added": [],
+        "removed": []
+    },
+    "denied": {
+        "total": 0,
+        "by_name": 0,
+        "by_shape": 0
+    },
+    "plugins": [
+        {
+            "path": "example-plugin/example-plugin.php",
+            "scope": "site",
+            "header": null
+        },
+        {
+            "path": "example-minervakb/minervakb.php",
+            "scope": "network",
+            "header": {
+                "Name": "Example MinervaKB",
+                "Version": "1.0.0",
+                "TextDomain": "minerva-kb"
+            }
+        }
+    ]
+}

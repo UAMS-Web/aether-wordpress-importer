@@ -1,0 +1,7 @@
+{
+    "code": "uamswp_migration_api_forms_plugin_not_active",
+    "message": "Example message: the form plugin is not active on this site.",
+    "data": {
+        "status": 404
+    }
+}

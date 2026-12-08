@@ -1,0 +1,352 @@
+[
+    {
+        "id": 1001,
+        "type": "uamspeople",
+        "slug": "example-uamspeople-1",
+        "status": "publish",
+        "title": "Example Uamspeople 1",
+        "author": {
+            "display_name": "Example Uamspeople 1",
+            "id": 1001,
+            "login": "example-author-1"
+        },
+        "date_created": "2026-01-01 12:00:00",
+        "date_created_gmt": "2026-01-01 12:00:00",
+        "date_modified": "2026-01-01 12:00:00",
+        "date_modified_gmt": "2026-01-01 12:00:00",
+        "content": "<p>Example Uamspeople content 1.</p>",
+        "excerpt": "",
+        "parent": 0,
+        "menu_order": 0,
+        "guid": "https://example.test/example-uamspeople-1/",
+        "link": "https://example.test/example-uamspeople-1/",
+        "is_sticky": false,
+        "ping_status": "closed",
+        "comment_status": "closed",
+        "post_password": "",
+        "terms": {
+            "uamspeople-categories": [
+                {
+                    "description": "",
+                    "name": "Example Uamspeople 1",
+                    "parent": 0,
+                    "slug": "example-uamspeople-1",
+                    "term_id": 1001
+                }
+            ]
+        },
+        "attachment": null,
+        "meta": {
+            "_edit_last": [
+                "example _edit_last 1"
+            ],
+            "_edit_lock": [
+                "example _edit_lock 1"
+            ],
+            "_ps_lastname": [
+                "example _ps_lastname 1"
+            ],
+            "_psdeptweb": [
+                "example _psdeptweb 1"
+            ],
+            "_psdeptwebanchor": [
+                "example _psdeptwebanchor 1"
+            ],
+            "_psemail": [
+                "example _psemail 1"
+            ],
+            "_psfax": [
+                "example _psfax 1"
+            ],
+            "_psfreehtml": [
+                "example _psfreehtml 1"
+            ],
+            "_pslocation": [
+                "example _pslocation 1"
+            ],
+            "_pspersonal": [
+                "example _pspersonal 1"
+            ],
+            "_pspersonalanchor": [
+                "example _pspersonalanchor 1"
+            ],
+            "_psposition": [
+                "example _psposition 1"
+            ],
+            "_pssortpriority": [
+                "example _pssortpriority 1"
+            ],
+            "_pssorttext": [
+                "example _pssorttext 1"
+            ],
+            "_pstel": [
+                "example _pstel 1"
+            ],
+            "_pstriweb": [
+                "example _pstriweb 1"
+            ],
+            "_pstriwebanchor": [
+                "example _pstriwebanchor 1"
+            ],
+            "_pstwitter": [
+                "example _pstwitter 1"
+            ],
+            "_psuser": [
+                "example _psuser 1"
+            ],
+            "_psyoutube": [
+                "example _psyoutube 1"
+            ],
+            "_seopress_analysis_data": [
+                "example _seopress_analysis_data 1"
+            ],
+            "_seopress_analysis_target_kw": [
+                "example _seopress_analysis_target_kw 1"
+            ],
+            "_seopress_redirections_logged_status": [
+                "example _seopress_redirections_logged_status 1"
+            ],
+            "_seopress_redirections_type": [
+                "example _seopress_redirections_type 1"
+            ],
+            "_seopress_redirections_value": [
+                "example _seopress_redirections_value 1"
+            ],
+            "_seopress_robots_breadcrumbs": [
+                "example _seopress_robots_breadcrumbs 1"
+            ],
+            "_seopress_robots_canonical": [
+                "example _seopress_robots_canonical 1"
+            ],
+            "_seopress_social_fb_desc": [
+                "example _seopress_social_fb_desc 1"
+            ],
+            "_seopress_social_fb_img": [
+                "example _seopress_social_fb_img 1"
+            ],
+            "_seopress_social_fb_img_attachment_id": [
+                "example _seopress_social_fb_img_attachment_id 1"
+            ],
+            "_seopress_social_fb_img_height": [
+                "example _seopress_social_fb_img_height 1"
+            ],
+            "_seopress_social_fb_img_width": [
+                "example _seopress_social_fb_img_width 1"
+            ],
+            "_seopress_social_fb_title": [
+                "example _seopress_social_fb_title 1"
+            ],
+            "_seopress_social_twitter_desc": [
+                "example _seopress_social_twitter_desc 1"
+            ],
+            "_seopress_social_twitter_img": [
+                "example _seopress_social_twitter_img 1"
+            ],
+            "_seopress_social_twitter_title": [
+                "example _seopress_social_twitter_title 1"
+            ],
+            "_seopress_titles_desc": [
+                "example _seopress_titles_desc 1"
+            ],
+            "_seopress_titles_title": [
+                "example _seopress_titles_title 1"
+            ],
+            "_thumbnail_id": [
+                "example _thumbnail_id 1"
+            ],
+            "_uamspeople_page_template": [
+                "example _uamspeople_page_template 1"
+            ]
+        },
+        "acf": {
+            "defaulted": {
+                "keys": [],
+                "names": []
+            },
+            "keys": [],
+            "name_collisions": [],
+            "names": []
+        },
+        "identifiers": {
+            "workday_contingent_worker_id": "example workday_contingent_worker_id 1",
+            "workday_employee_id": "example workday_employee_id 1",
+            "workday_student_id": "example workday_student_id 1",
+            "workday_universal_id": "example workday_universal_id 1"
+        }
+    },
+    {
+        "id": 1002,
+        "type": "uamspeople",
+        "slug": "example-uamspeople-2",
+        "status": "publish",
+        "title": "Example Uamspeople 2",
+        "author": {
+            "display_name": "Example Uamspeople 2",
+            "id": 1002,
+            "login": "example-author-2"
+        },
+        "date_created": "2026-01-02 12:00:00",
+        "date_created_gmt": "2026-01-02 12:00:00",
+        "date_modified": "2026-01-02 12:00:00",
+        "date_modified_gmt": "2026-01-02 12:00:00",
+        "content": "<p>Example Uamspeople content 2.</p>",
+        "excerpt": "",
+        "parent": 0,
+        "menu_order": 0,
+        "guid": "https://example.test/example-uamspeople-2/",
+        "link": "https://example.test/example-uamspeople-2/",
+        "is_sticky": false,
+        "ping_status": "closed",
+        "comment_status": "closed",
+        "post_password": "",
+        "terms": {
+            "uamspeople-categories": [
+                {
+                    "description": "",
+                    "name": "Example Uamspeople 2",
+                    "parent": 0,
+                    "slug": "example-uamspeople-2",
+                    "term_id": 1002
+                }
+            ]
+        },
+        "attachment": null,
+        "meta": {
+            "_edit_last": [
+                "example _edit_last 2"
+            ],
+            "_edit_lock": [
+                "example _edit_lock 2"
+            ],
+            "_ps_lastname": [
+                "example _ps_lastname 2"
+            ],
+            "_psdeptweb": [
+                "example _psdeptweb 2"
+            ],
+            "_psdeptwebanchor": [
+                "example _psdeptwebanchor 2"
+            ],
+            "_psemail": [
+                "example _psemail 2"
+            ],
+            "_psfax": [
+                "example _psfax 2"
+            ],
+            "_psfreehtml": [
+                "example _psfreehtml 2"
+            ],
+            "_pslocation": [
+                "example _pslocation 2"
+            ],
+            "_pspersonal": [
+                "example _pspersonal 2"
+            ],
+            "_pspersonalanchor": [
+                "example _pspersonalanchor 2"
+            ],
+            "_psposition": [
+                "example _psposition 2"
+            ],
+            "_pssortpriority": [
+                "example _pssortpriority 2"
+            ],
+            "_pssorttext": [
+                "example _pssorttext 2"
+            ],
+            "_pstel": [
+                "example _pstel 2"
+            ],
+            "_pstriweb": [
+                "example _pstriweb 2"
+            ],
+            "_pstriwebanchor": [
+                "example _pstriwebanchor 2"
+            ],
+            "_pstwitter": [
+                "example _pstwitter 2"
+            ],
+            "_psuser": [
+                "example _psuser 2"
+            ],
+            "_psyoutube": [
+                "example _psyoutube 2"
+            ],
+            "_seopress_analysis_data": [
+                "example _seopress_analysis_data 2"
+            ],
+            "_seopress_analysis_target_kw": [
+                "example _seopress_analysis_target_kw 2"
+            ],
+            "_seopress_redirections_logged_status": [
+                "example _seopress_redirections_logged_status 2"
+            ],
+            "_seopress_redirections_type": [
+                "example _seopress_redirections_type 2"
+            ],
+            "_seopress_redirections_value": [
+                "example _seopress_redirections_value 2"
+            ],
+            "_seopress_robots_breadcrumbs": [
+                "example _seopress_robots_breadcrumbs 2"
+            ],
+            "_seopress_robots_canonical": [
+                "example _seopress_robots_canonical 2"
+            ],
+            "_seopress_social_fb_desc": [
+                "example _seopress_social_fb_desc 2"
+            ],
+            "_seopress_social_fb_img": [
+                "example _seopress_social_fb_img 2"
+            ],
+            "_seopress_social_fb_img_attachment_id": [
+                "example _seopress_social_fb_img_attachment_id 2"
+            ],
+            "_seopress_social_fb_img_height": [
+                "example _seopress_social_fb_img_height 2"
+            ],
+            "_seopress_social_fb_img_width": [
+                "example _seopress_social_fb_img_width 2"
+            ],
+            "_seopress_social_fb_title": [
+                "example _seopress_social_fb_title 2"
+            ],
+            "_seopress_social_twitter_desc": [
+                "example _seopress_social_twitter_desc 2"
+            ],
+            "_seopress_social_twitter_img": [
+                "example _seopress_social_twitter_img 2"
+            ],
+            "_seopress_social_twitter_title": [
+                "example _seopress_social_twitter_title 2"
+            ],
+            "_seopress_titles_desc": [
+                "example _seopress_titles_desc 2"
+            ],
+            "_seopress_titles_title": [
+                "example _seopress_titles_title 2"
+            ],
+            "_thumbnail_id": [
+                "example _thumbnail_id 2"
+            ],
+            "_uamspeople_page_template": [
+                "example _uamspeople_page_template 2"
+            ]
+        },
+        "acf": {
+            "defaulted": {
+                "keys": [],
+                "names": []
+            },
+            "keys": [],
+            "name_collisions": [],
+            "names": []
+        },
+        "identifiers": {
+            "workday_contingent_worker_id": "example workday_contingent_worker_id 2",
+            "workday_employee_id": "example workday_employee_id 2",
+            "workday_student_id": "example workday_student_id 2",
+            "workday_universal_id": "example workday_universal_id 2"
+        }
+    }
+]

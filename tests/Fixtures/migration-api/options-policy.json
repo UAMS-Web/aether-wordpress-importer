@@ -1,0 +1,14 @@
+{
+    "readOptions": ["active_plugins", "minerva-kb-options", "stylesheet", "uamswp-minerva-kb-options"],
+    "themeModsFor": ["uams-2016", "uams-2020"],
+    "vocabulary": {
+        "uams-2016": "A theme slug the importer maps to a navigation location (NavigationMenuSelector::PRIMARY_NAVIGATION_LOCATIONS)",
+        "uams-2020": "A theme slug the importer maps to a navigation location (NavigationMenuSelector::PRIMARY_NAVIGATION_LOCATIONS)",
+        "search,topics": "MinervaKB home section names; the extractor looks for `search` among them",
+        "[\"guest\"]": "A WordPress role list naming the guest role, which RestrictionHelper::isGuestOnlyRole() decodes",
+        "[\\\"guest\\\"]": "The same role list as the original MinervaKB plugin stores it, quotes escaped",
+        "example-minervakb/minervakb.php": "The original MinervaKB plugin's entry file (Loader::ENTRY_FILE_ROWS) under an invented directory",
+        "example-minervakb/uamswp-minervakb.php": "The UAMSWP MinervaKB plugin's entry file (Loader::ENTRY_FILE_ROWS) under an invented directory",
+        "example-plugin/example-plugin.php": "An invented plugin path"
+    }
+}

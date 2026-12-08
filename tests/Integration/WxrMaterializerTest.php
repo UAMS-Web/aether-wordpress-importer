@@ -11,6 +11,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\WxrMa
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHelper;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
+use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
 
 /**
  * The migration API's WXR materializer (issue wordpress-importer-archive#587).
@@ -161,7 +162,7 @@ function makeMaterializer(string $directory, int $itemsPerPart = 2000): WxrMater
  */
 function samplePost(int $id = 101, string $title = 'A Post'): array
 {
-    return [
+    return MigrationApiFixtures::post('post', [
         'id' => $id,
         'type' => 'post',
         'slug' => 'a-post',
@@ -191,7 +192,7 @@ function samplePost(int $id = 101, string $title = 'A Post'): array
             '_thumbnail_id' => ['4242'],
             'home_slides_5_home_slide_title' => ['Slide five'],
         ],
-    ];
+    ]);
 }
 
 it('writes a part whose items the real parser reads back', function (): void {

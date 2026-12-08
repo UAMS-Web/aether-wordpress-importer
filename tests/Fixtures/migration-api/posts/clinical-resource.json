@@ -1,0 +1,450 @@
+[
+    {
+        "id": 1001,
+        "type": "clinical-resource",
+        "slug": "example-clinical-resource-1",
+        "status": "publish",
+        "title": "Example Clinical Resource 1",
+        "author": {
+            "display_name": "Example Clinical Resource 1",
+            "id": 1001,
+            "login": "example-author-1"
+        },
+        "date_created": "2026-01-01 12:00:00",
+        "date_created_gmt": "2026-01-01 12:00:00",
+        "date_modified": "2026-01-01 12:00:00",
+        "date_modified_gmt": "2026-01-01 12:00:00",
+        "content": "<p>Example Clinical Resource content 1.</p>",
+        "excerpt": "",
+        "parent": 0,
+        "menu_order": 0,
+        "guid": "https://example.test/example-clinical-resource-1/",
+        "link": "https://example.test/example-clinical-resource-1/",
+        "is_sticky": false,
+        "ping_status": "closed",
+        "comment_status": "closed",
+        "post_password": "",
+        "terms": [],
+        "attachment": null,
+        "meta": {
+            "__thumbnail_id": [
+                "example __thumbnail_id 1"
+            ],
+            "_clinical_resource_aoe": [
+                "example _clinical_resource_aoe 1"
+            ],
+            "_clinical_resource_asp_filter": [
+                "example _clinical_resource_asp_filter 1"
+            ],
+            "_clinical_resource_conditions": [
+                "example _clinical_resource_conditions 1"
+            ],
+            "_clinical_resource_excerpt": [
+                "example _clinical_resource_excerpt 1"
+            ],
+            "_clinical_resource_image_square": [
+                "example _clinical_resource_image_square 1"
+            ],
+            "_clinical_resource_locations": [
+                "example _clinical_resource_locations 1"
+            ],
+            "_clinical_resource_providers": [
+                "example _clinical_resource_providers 1"
+            ],
+            "_clinical_resource_related": [
+                "example _clinical_resource_related 1"
+            ],
+            "_clinical_resource_syndicated": [
+                "example _clinical_resource_syndicated 1"
+            ],
+            "_clinical_resource_treatments": [
+                "example _clinical_resource_treatments 1"
+            ],
+            "_clinical_resource_type": [
+                "example _clinical_resource_type 1"
+            ],
+            "_edit_last": [
+                "example _edit_last 1"
+            ],
+            "_edit_lock": [
+                "example _edit_lock 1"
+            ],
+            "_seopress_analysis_data": [
+                "example _seopress_analysis_data 1"
+            ],
+            "_seopress_analysis_target_kw": [
+                "example _seopress_analysis_target_kw 1"
+            ],
+            "_seopress_redirections_type": [
+                "example _seopress_redirections_type 1"
+            ],
+            "_seopress_redirections_value": [
+                "example _seopress_redirections_value 1"
+            ],
+            "_seopress_robots_breadcrumbs": [
+                "example _seopress_robots_breadcrumbs 1"
+            ],
+            "_seopress_robots_canonical": [
+                "example _seopress_robots_canonical 1"
+            ],
+            "_seopress_social_fb_desc": [
+                "example _seopress_social_fb_desc 1"
+            ],
+            "_seopress_social_fb_img": [
+                "example _seopress_social_fb_img 1"
+            ],
+            "_seopress_social_fb_title": [
+                "example _seopress_social_fb_title 1"
+            ],
+            "_seopress_social_twitter_desc": [
+                "example _seopress_social_twitter_desc 1"
+            ],
+            "_seopress_social_twitter_img": [
+                "example _seopress_social_twitter_img 1"
+            ],
+            "_seopress_social_twitter_title": [
+                "example _seopress_social_twitter_title 1"
+            ],
+            "_seopress_titles_desc": [
+                "example _seopress_titles_desc 1"
+            ],
+            "_seopress_titles_title": [
+                "example _seopress_titles_title 1"
+            ],
+            "_thumbnail_id": [
+                "example _thumbnail_id 1"
+            ],
+            "clinical_resource_aoe": [
+                "example clinical_resource_aoe 1"
+            ],
+            "clinical_resource_asp_filter": [
+                "example clinical_resource_asp_filter 1"
+            ],
+            "clinical_resource_conditions": [
+                "example clinical_resource_conditions 1"
+            ],
+            "clinical_resource_excerpt": [
+                "example clinical_resource_excerpt 1"
+            ],
+            "clinical_resource_image_square": [
+                "example clinical_resource_image_square 1"
+            ],
+            "clinical_resource_locations": [
+                "example clinical_resource_locations 1"
+            ],
+            "clinical_resource_providers": [
+                "example clinical_resource_providers 1"
+            ],
+            "clinical_resource_related": [
+                "example clinical_resource_related 1"
+            ],
+            "clinical_resource_syndicated": [
+                "example clinical_resource_syndicated 1"
+            ],
+            "clinical_resource_treatments": [
+                "example clinical_resource_treatments 1"
+            ],
+            "clinical_resource_type": [
+                "example clinical_resource_type 1"
+            ]
+        },
+        "acf": {
+            "defaulted": {
+                "keys": [],
+                "names": []
+            },
+            "keys": {
+                "field_clinical_resource_aoe": [
+                    "example field_clinical_resource_aoe 1"
+                ],
+                "field_clinical_resource_asp_filter": "example field_clinical_resource_asp_filter 1",
+                "field_clinical_resource_conditions": "example field_clinical_resource_conditions 1",
+                "field_clinical_resource_document": false,
+                "field_clinical_resource_document_descr": "example field_clinical_resource_document_descr 1",
+                "field_clinical_resource_excerpt": "example field_clinical_resource_excerpt 1",
+                "field_clinical_resource_featured_image": "example field_clinical_resource_featured_image 1",
+                "field_clinical_resource_image_square": "example field_clinical_resource_image_square 1",
+                "field_clinical_resource_infographic": null,
+                "field_clinical_resource_infographic_descr": "example field_clinical_resource_infographic_descr 1",
+                "field_clinical_resource_infographic_transcript": "example field_clinical_resource_infographic_transcript 1",
+                "field_clinical_resource_locations": "example field_clinical_resource_locations 1",
+                "field_clinical_resource_nci_embed": "example field_clinical_resource_nci_embed 1",
+                "field_clinical_resource_providers": "example field_clinical_resource_providers 1",
+                "field_clinical_resource_related": "example field_clinical_resource_related 1",
+                "field_clinical_resource_spotlight_image_wide": null,
+                "field_clinical_resource_spotlight_phone": "example field_clinical_resource_spotlight_phone 1",
+                "field_clinical_resource_spotlight_provider": null,
+                "field_clinical_resource_spotlight_qa": false,
+                "field_clinical_resource_syndicated": "example field_clinical_resource_syndicated 1",
+                "field_clinical_resource_syndication_url": "https://example.test/example-clinical-resource-1/",
+                "field_clinical_resource_text": "example field_clinical_resource_text 1",
+                "field_clinical_resource_text_nci_query": "example field_clinical_resource_text_nci_query 1",
+                "field_clinical_resource_title_short": "example field_clinical_resource_title_short 1",
+                "field_clinical_resource_treatments": "example field_clinical_resource_treatments 1",
+                "field_clinical_resource_type": "example field_clinical_resource_type 1",
+                "field_clinical_resource_video": "example field_clinical_resource_video 1",
+                "field_clinical_resource_video_descr": "example field_clinical_resource_video_descr 1",
+                "field_clinical_resource_video_transcript": "example field_clinical_resource_video_transcript 1"
+            },
+            "name_collisions": [],
+            "names": {
+                "_thumbnail_id": "example _thumbnail_id 1",
+                "clinical_resource_aoe": [
+                    "example clinical_resource_aoe 1"
+                ],
+                "clinical_resource_asp_filter": "example clinical_resource_asp_filter 1",
+                "clinical_resource_conditions": "example clinical_resource_conditions 1",
+                "clinical_resource_document": false,
+                "clinical_resource_document_descr": "example clinical_resource_document_descr 1",
+                "clinical_resource_excerpt": "example clinical_resource_excerpt 1",
+                "clinical_resource_image_square": "example clinical_resource_image_square 1",
+                "clinical_resource_infographic": null,
+                "clinical_resource_infographic_descr": "example clinical_resource_infographic_descr 1",
+                "clinical_resource_infographic_transcript": "example clinical_resource_infographic_transcript 1",
+                "clinical_resource_locations": "example clinical_resource_locations 1",
+                "clinical_resource_nci_embed": "example clinical_resource_nci_embed 1",
+                "clinical_resource_providers": "example clinical_resource_providers 1",
+                "clinical_resource_related": "example clinical_resource_related 1",
+                "clinical_resource_spotlight_image_wide": null,
+                "clinical_resource_spotlight_phone": "example clinical_resource_spotlight_phone 1",
+                "clinical_resource_spotlight_provider": null,
+                "clinical_resource_spotlight_qa": false,
+                "clinical_resource_syndicated": "example clinical_resource_syndicated 1",
+                "clinical_resource_syndication_url": "https://example.test/example-clinical-resource-1/",
+                "clinical_resource_text": "example clinical_resource_text 1",
+                "clinical_resource_text_nci_query": "example clinical_resource_text_nci_query 1",
+                "clinical_resource_title_short": "example clinical_resource_title_short 1",
+                "clinical_resource_treatments": "example clinical_resource_treatments 1",
+                "clinical_resource_type": "example clinical_resource_type 1",
+                "clinical_resource_video": "example clinical_resource_video 1",
+                "clinical_resource_video_descr": "example clinical_resource_video_descr 1",
+                "clinical_resource_video_transcript": "example clinical_resource_video_transcript 1"
+            }
+        },
+        "identifiers": null
+    },
+    {
+        "id": 1002,
+        "type": "clinical-resource",
+        "slug": "example-clinical-resource-2",
+        "status": "publish",
+        "title": "Example Clinical Resource 2",
+        "author": {
+            "display_name": "Example Clinical Resource 2",
+            "id": 1002,
+            "login": "example-author-2"
+        },
+        "date_created": "2026-01-02 12:00:00",
+        "date_created_gmt": "2026-01-02 12:00:00",
+        "date_modified": "2026-01-02 12:00:00",
+        "date_modified_gmt": "2026-01-02 12:00:00",
+        "content": "<p>Example Clinical Resource content 2.</p>",
+        "excerpt": "",
+        "parent": 0,
+        "menu_order": 0,
+        "guid": "https://example.test/example-clinical-resource-2/",
+        "link": "https://example.test/example-clinical-resource-2/",
+        "is_sticky": false,
+        "ping_status": "closed",
+        "comment_status": "closed",
+        "post_password": "",
+        "terms": [],
+        "attachment": null,
+        "meta": {
+            "__thumbnail_id": [
+                "example __thumbnail_id 2"
+            ],
+            "_clinical_resource_aoe": [
+                "example _clinical_resource_aoe 2"
+            ],
+            "_clinical_resource_asp_filter": [
+                "example _clinical_resource_asp_filter 2"
+            ],
+            "_clinical_resource_conditions": [
+                "example _clinical_resource_conditions 2"
+            ],
+            "_clinical_resource_excerpt": [
+                "example _clinical_resource_excerpt 2"
+            ],
+            "_clinical_resource_image_square": [
+                "example _clinical_resource_image_square 2"
+            ],
+            "_clinical_resource_locations": [
+                "example _clinical_resource_locations 2"
+            ],
+            "_clinical_resource_providers": [
+                "example _clinical_resource_providers 2"
+            ],
+            "_clinical_resource_related": [
+                "example _clinical_resource_related 2"
+            ],
+            "_clinical_resource_syndicated": [
+                "example _clinical_resource_syndicated 2"
+            ],
+            "_clinical_resource_treatments": [
+                "example _clinical_resource_treatments 2"
+            ],
+            "_clinical_resource_type": [
+                "example _clinical_resource_type 2"
+            ],
+            "_edit_last": [
+                "example _edit_last 2"
+            ],
+            "_edit_lock": [
+                "example _edit_lock 2"
+            ],
+            "_seopress_analysis_data": [
+                "example _seopress_analysis_data 2"
+            ],
+            "_seopress_analysis_target_kw": [
+                "example _seopress_analysis_target_kw 2"
+            ],
+            "_seopress_redirections_type": [
+                "example _seopress_redirections_type 2"
+            ],
+            "_seopress_redirections_value": [
+                "example _seopress_redirections_value 2"
+            ],
+            "_seopress_robots_breadcrumbs": [
+                "example _seopress_robots_breadcrumbs 2"
+            ],
+            "_seopress_robots_canonical": [
+                "example _seopress_robots_canonical 2"
+            ],
+            "_seopress_social_fb_desc": [
+                "example _seopress_social_fb_desc 2"
+            ],
+            "_seopress_social_fb_img": [
+                "example _seopress_social_fb_img 2"
+            ],
+            "_seopress_social_fb_title": [
+                "example _seopress_social_fb_title 2"
+            ],
+            "_seopress_social_twitter_desc": [
+                "example _seopress_social_twitter_desc 2"
+            ],
+            "_seopress_social_twitter_img": [
+                "example _seopress_social_twitter_img 2"
+            ],
+            "_seopress_social_twitter_title": [
+                "example _seopress_social_twitter_title 2"
+            ],
+            "_seopress_titles_desc": [
+                "example _seopress_titles_desc 2"
+            ],
+            "_seopress_titles_title": [
+                "example _seopress_titles_title 2"
+            ],
+            "_thumbnail_id": [
+                "example _thumbnail_id 2"
+            ],
+            "clinical_resource_aoe": [
+                "example clinical_resource_aoe 2"
+            ],
+            "clinical_resource_asp_filter": [
+                "example clinical_resource_asp_filter 2"
+            ],
+            "clinical_resource_conditions": [
+                "example clinical_resource_conditions 2"
+            ],
+            "clinical_resource_excerpt": [
+                "example clinical_resource_excerpt 2"
+            ],
+            "clinical_resource_image_square": [
+                "example clinical_resource_image_square 2"
+            ],
+            "clinical_resource_locations": [
+                "example clinical_resource_locations 2"
+            ],
+            "clinical_resource_providers": [
+                "example clinical_resource_providers 2"
+            ],
+            "clinical_resource_related": [
+                "example clinical_resource_related 2"
+            ],
+            "clinical_resource_syndicated": [
+                "example clinical_resource_syndicated 2"
+            ],
+            "clinical_resource_treatments": [
+                "example clinical_resource_treatments 2"
+            ],
+            "clinical_resource_type": [
+                "example clinical_resource_type 2"
+            ]
+        },
+        "acf": {
+            "defaulted": {
+                "keys": [],
+                "names": []
+            },
+            "keys": {
+                "field_clinical_resource_aoe": [
+                    "example field_clinical_resource_aoe 2"
+                ],
+                "field_clinical_resource_asp_filter": "example field_clinical_resource_asp_filter 2",
+                "field_clinical_resource_conditions": "example field_clinical_resource_conditions 2",
+                "field_clinical_resource_document": false,
+                "field_clinical_resource_document_descr": "example field_clinical_resource_document_descr 2",
+                "field_clinical_resource_excerpt": "example field_clinical_resource_excerpt 2",
+                "field_clinical_resource_featured_image": "example field_clinical_resource_featured_image 2",
+                "field_clinical_resource_image_square": "example field_clinical_resource_image_square 2",
+                "field_clinical_resource_infographic": null,
+                "field_clinical_resource_infographic_descr": "example field_clinical_resource_infographic_descr 2",
+                "field_clinical_resource_infographic_transcript": "example field_clinical_resource_infographic_transcript 2",
+                "field_clinical_resource_locations": "example field_clinical_resource_locations 2",
+                "field_clinical_resource_nci_embed": "example field_clinical_resource_nci_embed 2",
+                "field_clinical_resource_providers": "example field_clinical_resource_providers 2",
+                "field_clinical_resource_related": "example field_clinical_resource_related 2",
+                "field_clinical_resource_spotlight_image_wide": null,
+                "field_clinical_resource_spotlight_phone": "example field_clinical_resource_spotlight_phone 2",
+                "field_clinical_resource_spotlight_provider": null,
+                "field_clinical_resource_spotlight_qa": false,
+                "field_clinical_resource_syndicated": "example field_clinical_resource_syndicated 2",
+                "field_clinical_resource_syndication_url": "https://example.test/example-clinical-resource-2/",
+                "field_clinical_resource_text": "example field_clinical_resource_text 2",
+                "field_clinical_resource_text_nci_query": "example field_clinical_resource_text_nci_query 2",
+                "field_clinical_resource_title_short": "example field_clinical_resource_title_short 2",
+                "field_clinical_resource_treatments": "example field_clinical_resource_treatments 2",
+                "field_clinical_resource_type": "example field_clinical_resource_type 2",
+                "field_clinical_resource_video": "example field_clinical_resource_video 2",
+                "field_clinical_resource_video_descr": "example field_clinical_resource_video_descr 2",
+                "field_clinical_resource_video_transcript": "example field_clinical_resource_video_transcript 2"
+            },
+            "name_collisions": [],
+            "names": {
+                "_thumbnail_id": "example _thumbnail_id 2",
+                "clinical_resource_aoe": [
+                    "example clinical_resource_aoe 2"
+                ],
+                "clinical_resource_asp_filter": "example clinical_resource_asp_filter 2",
+                "clinical_resource_conditions": "example clinical_resource_conditions 2",
+                "clinical_resource_document": false,
+                "clinical_resource_document_descr": "example clinical_resource_document_descr 2",
+                "clinical_resource_excerpt": "example clinical_resource_excerpt 2",
+                "clinical_resource_image_square": "example clinical_resource_image_square 2",
+                "clinical_resource_infographic": null,
+                "clinical_resource_infographic_descr": "example clinical_resource_infographic_descr 2",
+                "clinical_resource_infographic_transcript": "example clinical_resource_infographic_transcript 2",
+                "clinical_resource_locations": "example clinical_resource_locations 2",
+                "clinical_resource_nci_embed": "example clinical_resource_nci_embed 2",
+                "clinical_resource_providers": "example clinical_resource_providers 2",
+                "clinical_resource_related": "example clinical_resource_related 2",
+                "clinical_resource_spotlight_image_wide": null,
+                "clinical_resource_spotlight_phone": "example clinical_resource_spotlight_phone 2",
+                "clinical_resource_spotlight_provider": null,
+                "clinical_resource_spotlight_qa": false,
+                "clinical_resource_syndicated": "example clinical_resource_syndicated 2",
+                "clinical_resource_syndication_url": "https://example.test/example-clinical-resource-2/",
+                "clinical_resource_text": "example clinical_resource_text 2",
+                "clinical_resource_text_nci_query": "example clinical_resource_text_nci_query 2",
+                "clinical_resource_title_short": "example clinical_resource_title_short 2",
+                "clinical_resource_treatments": "example clinical_resource_treatments 2",
+                "clinical_resource_type": "example clinical_resource_type 2",
+                "clinical_resource_video": "example clinical_resource_video 2",
+                "clinical_resource_video_descr": "example clinical_resource_video_descr 2",
+                "clinical_resource_video_transcript": "example clinical_resource_video_transcript 2"
+            }
+        },
+        "identifiers": null
+    }
+]

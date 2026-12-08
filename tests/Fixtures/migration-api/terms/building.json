@@ -1,0 +1,476 @@
+[
+    {
+        "id": 1001,
+        "taxonomy": "building",
+        "name": "Example Building 1",
+        "slug": "example-building-1",
+        "description": "",
+        "parent": 0,
+        "parent_slug": "",
+        "term_taxonomy_id": 1001,
+        "count": 0,
+        "link": "https://example.test/example-building-1/",
+        "meta": {
+            "_facility_alternatename": [
+                "example _facility_alternatename 1"
+            ],
+            "_facility_brandorg_query": [
+                "example _facility_brandorg_query 1"
+            ],
+            "_facility_city": [
+                "example _facility_city 1"
+            ],
+            "_facility_globallocationnumber": [
+                "example _facility_globallocationnumber 1"
+            ],
+            "_facility_google_cid_query": [
+                "example _facility_google_cid_query 1"
+            ],
+            "_facility_map": [
+                "example _facility_map 1"
+            ],
+            "_facility_name": [
+                "example _facility_name 1"
+            ],
+            "_facility_parking": [
+                "example _facility_parking 1"
+            ],
+            "_facility_photo": [
+                "example _facility_photo 1"
+            ],
+            "_facility_place_subtype": [
+                "example _facility_place_subtype 1"
+            ],
+            "_facility_region": [
+                "example _facility_region 1"
+            ],
+            "_facility_sameas": [
+                "example _facility_sameas 1"
+            ],
+            "_facility_state": [
+                "example _facility_state 1"
+            ],
+            "_facility_streetaddress": [
+                "example _facility_streetaddress 1"
+            ],
+            "_facility_zip": [
+                "example _facility_zip 1"
+            ],
+            "_schema_alternatename": [
+                "example _schema_alternatename 1"
+            ],
+            "_schema_brandorg_query": [
+                "example _schema_brandorg_query 1"
+            ],
+            "_schema_globallocationnumber": [
+                "example _schema_globallocationnumber 1"
+            ],
+            "_schema_sameas": [
+                "example _schema_sameas 1"
+            ],
+            "facility_alternatename": [
+                "example facility_alternatename 1"
+            ],
+            "facility_brandorg_query": [
+                "example facility_brandorg_query 1"
+            ],
+            "facility_city": [
+                "example facility_city 1"
+            ],
+            "facility_globallocationnumber": [
+                "example facility_globallocationnumber 1"
+            ],
+            "facility_google_cid_query": [
+                "example facility_google_cid_query 1"
+            ],
+            "facility_map": [
+                "example facility_map 1"
+            ],
+            "facility_name": [
+                "example facility_name 1"
+            ],
+            "facility_parking": [
+                "example facility_parking 1"
+            ],
+            "facility_photo": [
+                "example facility_photo 1"
+            ],
+            "facility_place_subtype": [
+                "example facility_place_subtype 1"
+            ],
+            "facility_region": [
+                "example facility_region 1"
+            ],
+            "facility_sameas": [
+                "example facility_sameas 1"
+            ],
+            "facility_state": [
+                "example facility_state 1"
+            ],
+            "facility_streetaddress": [
+                "example facility_streetaddress 1"
+            ],
+            "facility_zip": [
+                "example facility_zip 1"
+            ],
+            "headline": [
+                "example headline 1"
+            ],
+            "intro_text": [
+                "example intro_text 1"
+            ],
+            "schema_alternatename": [
+                "example schema_alternatename 1"
+            ],
+            "schema_brandorg_query": [
+                "example schema_brandorg_query 1"
+            ],
+            "schema_globallocationnumber": [
+                "example schema_globallocationnumber 1"
+            ],
+            "schema_sameas": [
+                "example schema_sameas 1"
+            ]
+        },
+        "acf": {
+            "defaulted": {
+                "keys": [],
+                "names": []
+            },
+            "keys": {
+                "field_facility_additionaltype": {
+                    "field_schema_additionalType": false
+                },
+                "field_facility_alternatename": {
+                    "field_schema_alternatename": false
+                },
+                "field_facility_brandorg": {
+                    "field_schema_brandorg": null
+                },
+                "field_facility_brandorg_query": {
+                    "field_schema_brandorg_query": "example field_schema_brandorg_query 1"
+                },
+                "field_facility_city": "example field_facility_city 1",
+                "field_facility_globallocationnumber": {
+                    "field_schema_globallocationnumber": "example field_schema_globallocationnumber 1"
+                },
+                "field_facility_google_cid": {
+                    "field_schema_google_cid": "example field_schema_google_cid 1"
+                },
+                "field_facility_google_cid_query": "example field_facility_google_cid_query 1",
+                "field_facility_map": {
+                    "address": "example address 1",
+                    "country": "example country 1",
+                    "country_short": "example country_short 1",
+                    "lat": 1,
+                    "lng": 1,
+                    "place_id": "example place_id 1",
+                    "post_code": "example post_code 1",
+                    "state": "example state 1",
+                    "street_name": "example street_name 1",
+                    "street_name_short": "example street_name_short 1",
+                    "zoom": 1
+                },
+                "field_facility_name": "example field_facility_name 1",
+                "field_facility_parking": 1,
+                "field_facility_photo": "example field_facility_photo 1",
+                "field_facility_place_subtype": "example field_facility_place_subtype 1",
+                "field_facility_place_subtype_building": "example field_facility_place_subtype_building 1",
+                "field_facility_place_subtype_complex": "example field_facility_place_subtype_complex 1",
+                "field_facility_region": 1,
+                "field_facility_sameas": {
+                    "field_schema_sameas": false
+                },
+                "field_facility_state": "example field_facility_state 1",
+                "field_facility_streetaddress": "example field_facility_streetaddress 1",
+                "field_facility_zip": "example field_facility_zip 1"
+            },
+            "name_collisions": [],
+            "names": {
+                "facility_additionaltype": {
+                    "schema_additionalType": false
+                },
+                "facility_alternatename": {
+                    "schema_alternatename": false
+                },
+                "facility_brandorg": {
+                    "schema_brandorg": null
+                },
+                "facility_brandorg_query": {
+                    "schema_brandorg_query": "example schema_brandorg_query 1"
+                },
+                "facility_city": "example facility_city 1",
+                "facility_globallocationnumber": {
+                    "schema_globallocationnumber": "example schema_globallocationnumber 1"
+                },
+                "facility_google_cid": {
+                    "schema_google_cid": "example schema_google_cid 1"
+                },
+                "facility_google_cid_query": "example facility_google_cid_query 1",
+                "facility_map": {
+                    "address": "example address 1",
+                    "country": "example country 1",
+                    "country_short": "example country_short 1",
+                    "lat": 1,
+                    "lng": 1,
+                    "place_id": "example place_id 1",
+                    "post_code": "example post_code 1",
+                    "state": "example state 1",
+                    "street_name": "example street_name 1",
+                    "street_name_short": "example street_name_short 1",
+                    "zoom": 1
+                },
+                "facility_name": "example facility_name 1",
+                "facility_parking": 1,
+                "facility_photo": "example facility_photo 1",
+                "facility_place_subtype": "example facility_place_subtype 1",
+                "facility_place_subtype_building": "example facility_place_subtype_building 1",
+                "facility_place_subtype_complex": "example facility_place_subtype_complex 1",
+                "facility_region": 1,
+                "facility_sameas": {
+                    "schema_sameas": false
+                },
+                "facility_state": "example facility_state 1",
+                "facility_streetaddress": "example facility_streetaddress 1",
+                "facility_zip": "example facility_zip 1"
+            }
+        }
+    },
+    {
+        "id": 1002,
+        "taxonomy": "building",
+        "name": "Example Building 2",
+        "slug": "example-building-2",
+        "description": "",
+        "parent": 0,
+        "parent_slug": "",
+        "term_taxonomy_id": 1002,
+        "count": 0,
+        "link": "https://example.test/example-building-2/",
+        "meta": {
+            "_facility_alternatename": [
+                "example _facility_alternatename 2"
+            ],
+            "_facility_brandorg_query": [
+                "example _facility_brandorg_query 2"
+            ],
+            "_facility_city": [
+                "example _facility_city 2"
+            ],
+            "_facility_globallocationnumber": [
+                "example _facility_globallocationnumber 2"
+            ],
+            "_facility_google_cid_query": [
+                "example _facility_google_cid_query 2"
+            ],
+            "_facility_map": [
+                "example _facility_map 2"
+            ],
+            "_facility_name": [
+                "example _facility_name 2"
+            ],
+            "_facility_parking": [
+                "example _facility_parking 2"
+            ],
+            "_facility_photo": [
+                "example _facility_photo 2"
+            ],
+            "_facility_place_subtype": [
+                "example _facility_place_subtype 2"
+            ],
+            "_facility_region": [
+                "example _facility_region 2"
+            ],
+            "_facility_sameas": [
+                "example _facility_sameas 2"
+            ],
+            "_facility_state": [
+                "example _facility_state 2"
+            ],
+            "_facility_streetaddress": [
+                "example _facility_streetaddress 2"
+            ],
+            "_facility_zip": [
+                "example _facility_zip 2"
+            ],
+            "_schema_alternatename": [
+                "example _schema_alternatename 2"
+            ],
+            "_schema_brandorg_query": [
+                "example _schema_brandorg_query 2"
+            ],
+            "_schema_globallocationnumber": [
+                "example _schema_globallocationnumber 2"
+            ],
+            "_schema_sameas": [
+                "example _schema_sameas 2"
+            ],
+            "facility_alternatename": [
+                "example facility_alternatename 2"
+            ],
+            "facility_brandorg_query": [
+                "example facility_brandorg_query 2"
+            ],
+            "facility_city": [
+                "example facility_city 2"
+            ],
+            "facility_globallocationnumber": [
+                "example facility_globallocationnumber 2"
+            ],
+            "facility_google_cid_query": [
+                "example facility_google_cid_query 2"
+            ],
+            "facility_map": [
+                "example facility_map 2"
+            ],
+            "facility_name": [
+                "example facility_name 2"
+            ],
+            "facility_parking": [
+                "example facility_parking 2"
+            ],
+            "facility_photo": [
+                "example facility_photo 2"
+            ],
+            "facility_place_subtype": [
+                "example facility_place_subtype 2"
+            ],
+            "facility_region": [
+                "example facility_region 2"
+            ],
+            "facility_sameas": [
+                "example facility_sameas 2"
+            ],
+            "facility_state": [
+                "example facility_state 2"
+            ],
+            "facility_streetaddress": [
+                "example facility_streetaddress 2"
+            ],
+            "facility_zip": [
+                "example facility_zip 2"
+            ],
+            "headline": [
+                "example headline 2"
+            ],
+            "intro_text": [
+                "example intro_text 2"
+            ],
+            "schema_alternatename": [
+                "example schema_alternatename 2"
+            ],
+            "schema_brandorg_query": [
+                "example schema_brandorg_query 2"
+            ],
+            "schema_globallocationnumber": [
+                "example schema_globallocationnumber 2"
+            ],
+            "schema_sameas": [
+                "example schema_sameas 2"
+            ]
+        },
+        "acf": {
+            "defaulted": {
+                "keys": [],
+                "names": []
+            },
+            "keys": {
+                "field_facility_additionaltype": {
+                    "field_schema_additionalType": false
+                },
+                "field_facility_alternatename": {
+                    "field_schema_alternatename": false
+                },
+                "field_facility_brandorg": {
+                    "field_schema_brandorg": null
+                },
+                "field_facility_brandorg_query": {
+                    "field_schema_brandorg_query": "example field_schema_brandorg_query 2"
+                },
+                "field_facility_city": "example field_facility_city 2",
+                "field_facility_globallocationnumber": {
+                    "field_schema_globallocationnumber": "example field_schema_globallocationnumber 2"
+                },
+                "field_facility_google_cid": {
+                    "field_schema_google_cid": "example field_schema_google_cid 2"
+                },
+                "field_facility_google_cid_query": "example field_facility_google_cid_query 2",
+                "field_facility_map": {
+                    "address": "example address 2",
+                    "country": "example country 2",
+                    "country_short": "example country_short 2",
+                    "lat": 2,
+                    "lng": 2,
+                    "place_id": "example place_id 2",
+                    "post_code": "example post_code 2",
+                    "state": "example state 2",
+                    "street_name": "example street_name 2",
+                    "street_name_short": "example street_name_short 2",
+                    "zoom": 2
+                },
+                "field_facility_name": "example field_facility_name 2",
+                "field_facility_parking": 2,
+                "field_facility_photo": "example field_facility_photo 2",
+                "field_facility_place_subtype": "example field_facility_place_subtype 2",
+                "field_facility_place_subtype_building": "example field_facility_place_subtype_building 2",
+                "field_facility_place_subtype_complex": "example field_facility_place_subtype_complex 2",
+                "field_facility_region": 2,
+                "field_facility_sameas": {
+                    "field_schema_sameas": false
+                },
+                "field_facility_state": "example field_facility_state 2",
+                "field_facility_streetaddress": "example field_facility_streetaddress 2",
+                "field_facility_zip": "example field_facility_zip 2"
+            },
+            "name_collisions": [],
+            "names": {
+                "facility_additionaltype": {
+                    "schema_additionalType": false
+                },
+                "facility_alternatename": {
+                    "schema_alternatename": false
+                },
+                "facility_brandorg": {
+                    "schema_brandorg": null
+                },
+                "facility_brandorg_query": {
+                    "schema_brandorg_query": "example schema_brandorg_query 2"
+                },
+                "facility_city": "example facility_city 2",
+                "facility_globallocationnumber": {
+                    "schema_globallocationnumber": "example schema_globallocationnumber 2"
+                },
+                "facility_google_cid": {
+                    "schema_google_cid": "example schema_google_cid 2"
+                },
+                "facility_google_cid_query": "example facility_google_cid_query 2",
+                "facility_map": {
+                    "address": "example address 2",
+                    "country": "example country 2",
+                    "country_short": "example country_short 2",
+                    "lat": 2,
+                    "lng": 2,
+                    "place_id": "example place_id 2",
+                    "post_code": "example post_code 2",
+                    "state": "example state 2",
+                    "street_name": "example street_name 2",
+                    "street_name_short": "example street_name_short 2",
+                    "zoom": 2
+                },
+                "facility_name": "example facility_name 2",
+                "facility_parking": 2,
+                "facility_photo": "example facility_photo 2",
+                "facility_place_subtype": "example facility_place_subtype 2",
+                "facility_place_subtype_building": "example facility_place_subtype_building 2",
+                "facility_place_subtype_complex": "example facility_place_subtype_complex 2",
+                "facility_region": 2,
+                "facility_sameas": {
+                    "schema_sameas": false
+                },
+                "facility_state": "example facility_state 2",
+                "facility_streetaddress": "example facility_streetaddress 2",
+                "facility_zip": "example facility_zip 2"
+            }
+        }
+    }
+]

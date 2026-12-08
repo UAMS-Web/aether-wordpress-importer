@@ -1,0 +1,654 @@
+[
+    {
+        "id": 1001,
+        "type": "provider",
+        "slug": "example-provider-1",
+        "status": "publish",
+        "title": "Example Provider 1",
+        "author": {
+            "display_name": "Example Provider 1",
+            "id": 1001,
+            "login": "example-author-1"
+        },
+        "date_created": "2026-01-01 12:00:00",
+        "date_created_gmt": "2026-01-01 12:00:00",
+        "date_modified": "2026-01-01 12:00:00",
+        "date_modified_gmt": "2026-01-01 12:00:00",
+        "content": "<p>Example Provider content 1.</p>",
+        "excerpt": "",
+        "parent": 0,
+        "menu_order": 0,
+        "guid": "https://example.test/example-provider-1/",
+        "link": "https://example.test/example-provider-1/",
+        "is_sticky": false,
+        "ping_status": "closed",
+        "comment_status": "closed",
+        "post_password": "",
+        "terms": {
+            "clinical_title": [
+                {
+                    "description": "",
+                    "name": "Example Provider 1",
+                    "parent": 0,
+                    "slug": "example-provider-1",
+                    "term_id": 1001
+                }
+            ],
+            "gmb_cat_provider": [
+                {
+                    "description": "",
+                    "name": "Example Provider 1",
+                    "parent": 0,
+                    "slug": "example-provider-1",
+                    "term_id": 1001
+                }
+            ],
+            "portal": [
+                {
+                    "description": "",
+                    "name": "Example Provider 1",
+                    "parent": 0,
+                    "slug": "example-provider-1",
+                    "term_id": 1001
+                }
+            ]
+        },
+        "attachment": null,
+        "meta": {
+            "__thumbnail_id": [
+                "example __thumbnail_id 1"
+            ],
+            "_edit_last": [
+                "example _edit_last 1"
+            ],
+            "_edit_lock": [
+                "example _edit_lock 1"
+            ],
+            "_physician_asp_filter": [
+                "example _physician_asp_filter 1"
+            ],
+            "_physician_author_number": [
+                "example _physician_author_number 1"
+            ],
+            "_physician_awards": [
+                "example _physician_awards 1"
+            ],
+            "_physician_boards": [
+                "example _physician_boards 1"
+            ],
+            "_physician_clinical_bio": [
+                "example _physician_clinical_bio 1"
+            ],
+            "_physician_degree": [
+                "example _physician_degree 1"
+            ],
+            "_physician_education": [
+                "example _physician_education 1"
+            ],
+            "_physician_first_name": [
+                "example _physician_first_name 1"
+            ],
+            "_physician_gender": [
+                "example _physician_gender 1"
+            ],
+            "_physician_languages": [
+                "example _physician_languages 1"
+            ],
+            "_physician_last_name": [
+                "example _physician_last_name 1"
+            ],
+            "_physician_locations": [
+                "example _physician_locations 1"
+            ],
+            "_physician_middle_name": [
+                "example _physician_middle_name 1"
+            ],
+            "_physician_npi": [
+                "example _physician_npi 1"
+            ],
+            "_physician_patient_types": [
+                "example _physician_patient_types 1"
+            ],
+            "_physician_pedigree": [
+                "example _physician_pedigree 1"
+            ],
+            "_physician_pid": [
+                "example _physician_pid 1"
+            ],
+            "_physician_pubmed_author_id": [
+                "example _physician_pubmed_author_id 1"
+            ],
+            "_physician_research_bio": [
+                "example _physician_research_bio 1"
+            ],
+            "_physician_research_interests": [
+                "example _physician_research_interests 1"
+            ],
+            "_physician_select_publications": [
+                "example _physician_select_publications 1"
+            ],
+            "_physician_short_clinical_bio": [
+                "example _physician_short_clinical_bio 1"
+            ],
+            "_seopress_analysis_data": [
+                "example _seopress_analysis_data 1"
+            ],
+            "_seopress_analysis_target_kw": [
+                "example _seopress_analysis_target_kw 1"
+            ],
+            "_seopress_robots_canonical": [
+                "example _seopress_robots_canonical 1"
+            ],
+            "_seopress_social_fb_desc": [
+                "example _seopress_social_fb_desc 1"
+            ],
+            "_seopress_social_fb_img": [
+                "example _seopress_social_fb_img 1"
+            ],
+            "_seopress_social_fb_title": [
+                "example _seopress_social_fb_title 1"
+            ],
+            "_seopress_social_twitter_desc": [
+                "example _seopress_social_twitter_desc 1"
+            ],
+            "_seopress_social_twitter_img": [
+                "example _seopress_social_twitter_img 1"
+            ],
+            "_seopress_social_twitter_title": [
+                "example _seopress_social_twitter_title 1"
+            ],
+            "_seopress_titles_desc": [
+                "example _seopress_titles_desc 1"
+            ],
+            "_seopress_titles_title": [
+                "example _seopress_titles_title 1"
+            ],
+            "_thumbnail_id": [
+                "example _thumbnail_id 1"
+            ],
+            "_uamswp_editor_groups_derived": [
+                "example _uamswp_editor_groups_derived 1"
+            ],
+            "physician_asp_filter": [
+                "example physician_asp_filter 1"
+            ],
+            "physician_research_bio": [
+                "example physician_research_bio 1"
+            ]
+        },
+        "acf": {
+            "defaulted": {
+                "keys": {
+                    "field_medical_specialties": false,
+                    "field_medical_terms": false,
+                    "field_physician_appointment_link": "example field_physician_appointment_link 1",
+                    "field_physician_searchable": 1
+                },
+                "names": {
+                    "physician_appointment_link": "example physician_appointment_link 1",
+                    "physician_medical_specialties": false,
+                    "physician_medical_terms": false,
+                    "physician_searchable": 1
+                }
+            },
+            "keys": {
+                "field_physician_academic_admin_title": false,
+                "field_physician_academic_appointment": false,
+                "field_physician_academic_bio": "example field_physician_academic_bio 1",
+                "field_physician_academic_title": "example field_physician_academic_title 1",
+                "field_physician_accepting_patients": "example field_physician_accepting_patients 1",
+                "field_physician_asp_filter": "example field_physician_asp_filter 1",
+                "field_physician_brandorg": {
+                    "field_schema_brandorg_multiple": [
+                        "example field_schema_brandorg_multiple 1"
+                    ]
+                },
+                "field_physician_clinical_bio": "example field_physician_clinical_bio 1",
+                "field_physician_clinical_focus": "example field_physician_clinical_focus 1",
+                "field_physician_degree": [
+                    1
+                ],
+                "field_physician_eligible_appointments": "example field_physician_eligible_appointments 1",
+                "field_physician_featured_image": "example field_physician_featured_image 1",
+                "field_physician_first_name": "example field_physician_first_name 1",
+                "field_physician_full_name": "example field_physician_full_name 1",
+                "field_physician_gender": "example field_physician_gender 1",
+                "field_physician_image_wide": "example field_physician_image_wide 1",
+                "field_physician_languages": [
+                    1
+                ],
+                "field_physician_last_name": "example field_physician_last_name 1",
+                "field_physician_medium_name": "example field_physician_medium_name 1",
+                "field_physician_middle_name": "example field_physician_middle_name 1",
+                "field_physician_npi": "example field_physician_npi 1",
+                "field_physician_patient_types": [
+                    1
+                ],
+                "field_physician_pedigree": "example field_physician_pedigree 1",
+                "field_physician_pid": "example field_physician_pid 1",
+                "field_physician_podcast_name": "example field_physician_podcast_name 1",
+                "field_physician_primary_care": "example field_physician_primary_care 1",
+                "field_physician_profiles_link": "example field_physician_profiles_link 1",
+                "field_physician_referral_required": "example field_physician_referral_required 1",
+                "field_physician_research_bio": "example field_physician_research_bio 1",
+                "field_physician_research_interests": "example field_physician_research_interests 1",
+                "field_physician_resident_profile_group": {
+                    "field_physician_resident_academic": null,
+                    "field_physician_resident_academic_chief": 1,
+                    "field_physician_resident_academic_department": null,
+                    "field_physician_resident_academic_year": null,
+                    "field_physician_resident_hometown": null,
+                    "field_physician_resident_hometown_city": "example field_physician_resident_hometown_city 1",
+                    "field_physician_resident_hometown_country": "example field_physician_resident_hometown_country 1",
+                    "field_physician_resident_hometown_international": 1,
+                    "field_physician_resident_hometown_state": "example field_physician_resident_hometown_state 1",
+                    "field_physician_resident_school": null
+                },
+                "field_physician_second_opinion": "example field_physician_second_opinion 1",
+                "field_physician_service_line": 1,
+                "field_physician_short_clinical_bio": "example field_physician_short_clinical_bio 1",
+                "field_physician_workday_contingent_worker_id": "example field_physician_workday_contingent_worker_id 1",
+                "field_physician_workday_employee_id": "example field_physician_workday_employee_id 1",
+                "field_physician_workday_student_id": "example field_physician_workday_student_id 1",
+                "field_physician_workday_universal_id": "example field_physician_workday_universal_id 1",
+                "field_physician_youtube_link": "example field_physician_youtube_link 1",
+                "field_pubmed_author_id": "example field_pubmed_author_id 1"
+            },
+            "name_collisions": [],
+            "names": {
+                "_thumbnail_id": "example _thumbnail_id 1",
+                "physician_academic_admin_title": false,
+                "physician_academic_appointment": false,
+                "physician_academic_bio": "example physician_academic_bio 1",
+                "physician_academic_title": "example physician_academic_title 1",
+                "physician_accepting_patients": "example physician_accepting_patients 1",
+                "physician_asp_filter": "example physician_asp_filter 1",
+                "physician_brandorg": {
+                    "schema_brandorg_multiple": [
+                        "example schema_brandorg_multiple 1"
+                    ]
+                },
+                "physician_clinical_bio": "example physician_clinical_bio 1",
+                "physician_clinical_focus": "example physician_clinical_focus 1",
+                "physician_degree": [
+                    1
+                ],
+                "physician_eligible_appointments": "example physician_eligible_appointments 1",
+                "physician_first_name": "example physician_first_name 1",
+                "physician_full_name": "example physician_full_name 1",
+                "physician_gender": "example physician_gender 1",
+                "physician_image_wide": "example physician_image_wide 1",
+                "physician_languages": [
+                    1
+                ],
+                "physician_last_name": "example physician_last_name 1",
+                "physician_medium_name": "example physician_medium_name 1",
+                "physician_middle_name": "example physician_middle_name 1",
+                "physician_npi": "example physician_npi 1",
+                "physician_patient_types": [
+                    1
+                ],
+                "physician_pedigree": "example physician_pedigree 1",
+                "physician_pid": "example physician_pid 1",
+                "physician_podcast_name": "example physician_podcast_name 1",
+                "physician_primary_care": "example physician_primary_care 1",
+                "physician_pubmed_author_id": "example physician_pubmed_author_id 1",
+                "physician_referral_required": "example physician_referral_required 1",
+                "physician_research_bio": "example physician_research_bio 1",
+                "physician_research_interests": "example physician_research_interests 1",
+                "physician_research_profiles_link": "example physician_research_profiles_link 1",
+                "physician_resident_profile_group": {
+                    "": null,
+                    "physician_resident_academic_chief": 1,
+                    "physician_resident_academic_department": null,
+                    "physician_resident_academic_year": null,
+                    "physician_resident_hometown_city": "example physician_resident_hometown_city 1",
+                    "physician_resident_hometown_country": "example physician_resident_hometown_country 1",
+                    "physician_resident_hometown_international": 1,
+                    "physician_resident_hometown_state": "example physician_resident_hometown_state 1",
+                    "physician_resident_school": null
+                },
+                "physician_second_opinion": "example physician_second_opinion 1",
+                "physician_service_line": 1,
+                "physician_short_clinical_bio": "example physician_short_clinical_bio 1",
+                "physician_workday_contingent_worker_id": "example physician_workday_contingent_worker_id 1",
+                "physician_workday_employee_id": "example physician_workday_employee_id 1",
+                "physician_workday_student_id": "example physician_workday_student_id 1",
+                "physician_workday_universal_id": "example physician_workday_universal_id 1",
+                "physician_youtube_link": "example physician_youtube_link 1"
+            }
+        },
+        "identifiers": {
+            "workday_contingent_worker_id": "example workday_contingent_worker_id 1",
+            "workday_employee_id": "example workday_employee_id 1",
+            "workday_student_id": "example workday_student_id 1",
+            "workday_universal_id": "example workday_universal_id 1"
+        }
+    },
+    {
+        "id": 1002,
+        "type": "provider",
+        "slug": "example-provider-2",
+        "status": "publish",
+        "title": "Example Provider 2",
+        "author": {
+            "display_name": "Example Provider 2",
+            "id": 1002,
+            "login": "example-author-2"
+        },
+        "date_created": "2026-01-02 12:00:00",
+        "date_created_gmt": "2026-01-02 12:00:00",
+        "date_modified": "2026-01-02 12:00:00",
+        "date_modified_gmt": "2026-01-02 12:00:00",
+        "content": "<p>Example Provider content 2.</p>",
+        "excerpt": "",
+        "parent": 0,
+        "menu_order": 0,
+        "guid": "https://example.test/example-provider-2/",
+        "link": "https://example.test/example-provider-2/",
+        "is_sticky": false,
+        "ping_status": "closed",
+        "comment_status": "closed",
+        "post_password": "",
+        "terms": {
+            "clinical_title": [
+                {
+                    "description": "",
+                    "name": "Example Provider 2",
+                    "parent": 0,
+                    "slug": "example-provider-2",
+                    "term_id": 1002
+                }
+            ],
+            "gmb_cat_provider": [
+                {
+                    "description": "",
+                    "name": "Example Provider 2",
+                    "parent": 0,
+                    "slug": "example-provider-2",
+                    "term_id": 1002
+                }
+            ],
+            "portal": [
+                {
+                    "description": "",
+                    "name": "Example Provider 2",
+                    "parent": 0,
+                    "slug": "example-provider-2",
+                    "term_id": 1002
+                }
+            ]
+        },
+        "attachment": null,
+        "meta": {
+            "__thumbnail_id": [
+                "example __thumbnail_id 2"
+            ],
+            "_edit_last": [
+                "example _edit_last 2"
+            ],
+            "_edit_lock": [
+                "example _edit_lock 2"
+            ],
+            "_physician_asp_filter": [
+                "example _physician_asp_filter 2"
+            ],
+            "_physician_author_number": [
+                "example _physician_author_number 2"
+            ],
+            "_physician_awards": [
+                "example _physician_awards 2"
+            ],
+            "_physician_boards": [
+                "example _physician_boards 2"
+            ],
+            "_physician_clinical_bio": [
+                "example _physician_clinical_bio 2"
+            ],
+            "_physician_degree": [
+                "example _physician_degree 2"
+            ],
+            "_physician_education": [
+                "example _physician_education 2"
+            ],
+            "_physician_first_name": [
+                "example _physician_first_name 2"
+            ],
+            "_physician_gender": [
+                "example _physician_gender 2"
+            ],
+            "_physician_languages": [
+                "example _physician_languages 2"
+            ],
+            "_physician_last_name": [
+                "example _physician_last_name 2"
+            ],
+            "_physician_locations": [
+                "example _physician_locations 2"
+            ],
+            "_physician_middle_name": [
+                "example _physician_middle_name 2"
+            ],
+            "_physician_npi": [
+                "example _physician_npi 2"
+            ],
+            "_physician_patient_types": [
+                "example _physician_patient_types 2"
+            ],
+            "_physician_pedigree": [
+                "example _physician_pedigree 2"
+            ],
+            "_physician_pid": [
+                "example _physician_pid 2"
+            ],
+            "_physician_pubmed_author_id": [
+                "example _physician_pubmed_author_id 2"
+            ],
+            "_physician_research_bio": [
+                "example _physician_research_bio 2"
+            ],
+            "_physician_research_interests": [
+                "example _physician_research_interests 2"
+            ],
+            "_physician_select_publications": [
+                "example _physician_select_publications 2"
+            ],
+            "_physician_short_clinical_bio": [
+                "example _physician_short_clinical_bio 2"
+            ],
+            "_seopress_analysis_data": [
+                "example _seopress_analysis_data 2"
+            ],
+            "_seopress_analysis_target_kw": [
+                "example _seopress_analysis_target_kw 2"
+            ],
+            "_seopress_robots_canonical": [
+                "example _seopress_robots_canonical 2"
+            ],
+            "_seopress_social_fb_desc": [
+                "example _seopress_social_fb_desc 2"
+            ],
+            "_seopress_social_fb_img": [
+                "example _seopress_social_fb_img 2"
+            ],
+            "_seopress_social_fb_title": [
+                "example _seopress_social_fb_title 2"
+            ],
+            "_seopress_social_twitter_desc": [
+                "example _seopress_social_twitter_desc 2"
+            ],
+            "_seopress_social_twitter_img": [
+                "example _seopress_social_twitter_img 2"
+            ],
+            "_seopress_social_twitter_title": [
+                "example _seopress_social_twitter_title 2"
+            ],
+            "_seopress_titles_desc": [
+                "example _seopress_titles_desc 2"
+            ],
+            "_seopress_titles_title": [
+                "example _seopress_titles_title 2"
+            ],
+            "_thumbnail_id": [
+                "example _thumbnail_id 2"
+            ],
+            "_uamswp_editor_groups_derived": [
+                "example _uamswp_editor_groups_derived 2"
+            ],
+            "physician_asp_filter": [
+                "example physician_asp_filter 2"
+            ],
+            "physician_research_bio": [
+                "example physician_research_bio 2"
+            ]
+        },
+        "acf": {
+            "defaulted": {
+                "keys": {
+                    "field_medical_specialties": false,
+                    "field_medical_terms": false,
+                    "field_physician_appointment_link": "example field_physician_appointment_link 2",
+                    "field_physician_searchable": 2
+                },
+                "names": {
+                    "physician_appointment_link": "example physician_appointment_link 2",
+                    "physician_medical_specialties": false,
+                    "physician_medical_terms": false,
+                    "physician_searchable": 2
+                }
+            },
+            "keys": {
+                "field_physician_academic_admin_title": false,
+                "field_physician_academic_appointment": false,
+                "field_physician_academic_bio": "example field_physician_academic_bio 2",
+                "field_physician_academic_title": "example field_physician_academic_title 2",
+                "field_physician_accepting_patients": "example field_physician_accepting_patients 2",
+                "field_physician_asp_filter": "example field_physician_asp_filter 2",
+                "field_physician_brandorg": {
+                    "field_schema_brandorg_multiple": [
+                        "example field_schema_brandorg_multiple 2"
+                    ]
+                },
+                "field_physician_clinical_bio": "example field_physician_clinical_bio 2",
+                "field_physician_clinical_focus": "example field_physician_clinical_focus 2",
+                "field_physician_degree": [
+                    2
+                ],
+                "field_physician_eligible_appointments": "example field_physician_eligible_appointments 2",
+                "field_physician_featured_image": "example field_physician_featured_image 2",
+                "field_physician_first_name": "example field_physician_first_name 2",
+                "field_physician_full_name": "example field_physician_full_name 2",
+                "field_physician_gender": "example field_physician_gender 2",
+                "field_physician_image_wide": "example field_physician_image_wide 2",
+                "field_physician_languages": [
+                    2
+                ],
+                "field_physician_last_name": "example field_physician_last_name 2",
+                "field_physician_medium_name": "example field_physician_medium_name 2",
+                "field_physician_middle_name": "example field_physician_middle_name 2",
+                "field_physician_npi": "example field_physician_npi 2",
+                "field_physician_patient_types": [
+                    2
+                ],
+                "field_physician_pedigree": "example field_physician_pedigree 2",
+                "field_physician_pid": "example field_physician_pid 2",
+                "field_physician_podcast_name": "example field_physician_podcast_name 2",
+                "field_physician_primary_care": "example field_physician_primary_care 2",
+                "field_physician_profiles_link": "example field_physician_profiles_link 2",
+                "field_physician_referral_required": "example field_physician_referral_required 2",
+                "field_physician_research_bio": "example field_physician_research_bio 2",
+                "field_physician_research_interests": "example field_physician_research_interests 2",
+                "field_physician_resident_profile_group": {
+                    "field_physician_resident_academic": null,
+                    "field_physician_resident_academic_chief": 2,
+                    "field_physician_resident_academic_department": null,
+                    "field_physician_resident_academic_year": null,
+                    "field_physician_resident_hometown": null,
+                    "field_physician_resident_hometown_city": "example field_physician_resident_hometown_city 2",
+                    "field_physician_resident_hometown_country": "example field_physician_resident_hometown_country 2",
+                    "field_physician_resident_hometown_international": 2,
+                    "field_physician_resident_hometown_state": "example field_physician_resident_hometown_state 2",
+                    "field_physician_resident_school": null
+                },
+                "field_physician_second_opinion": "example field_physician_second_opinion 2",
+                "field_physician_service_line": 2,
+                "field_physician_short_clinical_bio": "example field_physician_short_clinical_bio 2",
+                "field_physician_workday_contingent_worker_id": "example field_physician_workday_contingent_worker_id 2",
+                "field_physician_workday_employee_id": "example field_physician_workday_employee_id 2",
+                "field_physician_workday_student_id": "example field_physician_workday_student_id 2",
+                "field_physician_workday_universal_id": "example field_physician_workday_universal_id 2",
+                "field_physician_youtube_link": "example field_physician_youtube_link 2",
+                "field_pubmed_author_id": "example field_pubmed_author_id 2"
+            },
+            "name_collisions": [],
+            "names": {
+                "_thumbnail_id": "example _thumbnail_id 2",
+                "physician_academic_admin_title": false,
+                "physician_academic_appointment": false,
+                "physician_academic_bio": "example physician_academic_bio 2",
+                "physician_academic_title": "example physician_academic_title 2",
+                "physician_accepting_patients": "example physician_accepting_patients 2",
+                "physician_asp_filter": "example physician_asp_filter 2",
+                "physician_brandorg": {
+                    "schema_brandorg_multiple": [
+                        "example schema_brandorg_multiple 2"
+                    ]
+                },
+                "physician_clinical_bio": "example physician_clinical_bio 2",
+                "physician_clinical_focus": "example physician_clinical_focus 2",
+                "physician_degree": [
+                    2
+                ],
+                "physician_eligible_appointments": "example physician_eligible_appointments 2",
+                "physician_first_name": "example physician_first_name 2",
+                "physician_full_name": "example physician_full_name 2",
+                "physician_gender": "example physician_gender 2",
+                "physician_image_wide": "example physician_image_wide 2",
+                "physician_languages": [
+                    2
+                ],
+                "physician_last_name": "example physician_last_name 2",
+                "physician_medium_name": "example physician_medium_name 2",
+                "physician_middle_name": "example physician_middle_name 2",
+                "physician_npi": "example physician_npi 2",
+                "physician_patient_types": [
+                    2
+                ],
+                "physician_pedigree": "example physician_pedigree 2",
+                "physician_pid": "example physician_pid 2",
+                "physician_podcast_name": "example physician_podcast_name 2",
+                "physician_primary_care": "example physician_primary_care 2",
+                "physician_pubmed_author_id": "example physician_pubmed_author_id 2",
+                "physician_referral_required": "example physician_referral_required 2",
+                "physician_research_bio": "example physician_research_bio 2",
+                "physician_research_interests": "example physician_research_interests 2",
+                "physician_research_profiles_link": "example physician_research_profiles_link 2",
+                "physician_resident_profile_group": {
+                    "": null,
+                    "physician_resident_academic_chief": 2,
+                    "physician_resident_academic_department": null,
+                    "physician_resident_academic_year": null,
+                    "physician_resident_hometown_city": "example physician_resident_hometown_city 2",
+                    "physician_resident_hometown_country": "example physician_resident_hometown_country 2",
+                    "physician_resident_hometown_international": 2,
+                    "physician_resident_hometown_state": "example physician_resident_hometown_state 2",
+                    "physician_resident_school": null
+                },
+                "physician_second_opinion": "example physician_second_opinion 2",
+                "physician_service_line": 2,
+                "physician_short_clinical_bio": "example physician_short_clinical_bio 2",
+                "physician_workday_contingent_worker_id": "example physician_workday_contingent_worker_id 2",
+                "physician_workday_employee_id": "example physician_workday_employee_id 2",
+                "physician_workday_student_id": "example physician_workday_student_id 2",
+                "physician_workday_universal_id": "example physician_workday_universal_id 2",
+                "physician_youtube_link": "example physician_youtube_link 2"
+            }
+        },
+        "identifiers": {
+            "workday_contingent_worker_id": "example workday_contingent_worker_id 2",
+            "workday_employee_id": "example workday_employee_id 2",
+            "workday_student_id": "example workday_student_id 2",
+            "workday_universal_id": "example workday_universal_id 2"
+        }
+    }
+]

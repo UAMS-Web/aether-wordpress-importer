@@ -1,0 +1,46 @@
+[
+    {
+        "id": 1001,
+        "taxonomy": "gmb_cat_location",
+        "name": "Example Gmb Cat Location 1",
+        "slug": "example-gmb-cat-location-1",
+        "description": "",
+        "parent": 0,
+        "parent_slug": "",
+        "term_taxonomy_id": 1001,
+        "count": 0,
+        "link": "https://example.test/example-gmb-cat-location-1/",
+        "meta": [],
+        "acf": {
+            "defaulted": {
+                "keys": [],
+                "names": []
+            },
+            "keys": [],
+            "name_collisions": [],
+            "names": []
+        }
+    },
+    {
+        "id": 1002,
+        "taxonomy": "gmb_cat_location",
+        "name": "Example Gmb Cat Location 2",
+        "slug": "example-gmb-cat-location-2",
+        "description": "",
+        "parent": 0,
+        "parent_slug": "",
+        "term_taxonomy_id": 1002,
+        "count": 0,
+        "link": "https://example.test/example-gmb-cat-location-2/",
+        "meta": [],
+        "acf": {
+            "defaulted": {
+                "keys": [],
+                "names": []
+            },
+            "keys": [],
+            "name_collisions": [],
+            "names": []
+        }
+    }
+]

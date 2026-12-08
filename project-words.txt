@@ -130,6 +130,8 @@ Laravel’s
 lede
 Lede
 likert
+# Ninja Forms field type, a name the migration API serves (#70), not a spelling
+listcheckbox
 livewhale
 Livewire
 lockfiles
