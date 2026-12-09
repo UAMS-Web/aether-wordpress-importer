@@ -154,7 +154,7 @@ final class DepartmentHubPageDesignator
 
         if ($designationChanged) {
             // Read the page the site named before, then move it off the hub blueprint
-            $earlierPage = $this->earlierHubPage($localized, $site, $pageId);
+            $earlierPage = $this->earlierHubPage($localized, $site);
 
             if ($earlierPage instanceof Entry) {
                 $earlierPageId = $earlierPage->id();
@@ -253,13 +253,11 @@ final class DepartmentHubPageDesignator
      *
      * @param  StatamicVariables  $localized  The site's localized global
      * @param  string  $site  The Statamic site handle
-     * @param  string  $pageId  The entry id being designated now
      * @return Entry|null The earlier page, or null when there is none to move
      */
     private function earlierHubPage(
         StatamicVariables $localized,
-        string $site,
-        string $pageId
+        string $site
     ): ?Entry {
         $current = $localized->get(self::FIELD_HANDLE);
 
@@ -267,11 +265,9 @@ final class DepartmentHubPageDesignator
             $current = \reset($current);
         }
 
-        if (! \is_string($current) || $current === '' || $current === $pageId) {
-            return null;
-        }
-
-        $earlier = EntryFacade::find($current);
+        // The caller runs only when the designation changes, so the value never names the page
+        // being designated now; an empty or non-string value finds no entry
+        $earlier = \is_string($current) ? EntryFacade::find($current) : null;
 
         if (
             ! $earlier instanceof Entry

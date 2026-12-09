@@ -387,10 +387,15 @@ it('moves the page designated before back to the blueprint the page importer wou
     $oldEntry->save();
     new DepartmentHubPageDesignator()->designate('default', '8000');
     $id = hubPage('9101');
+    $saved = [];
+    Event::listen(EntrySaved::class, function (EntrySaved $event) use (&$saved): void {
+        $saved[] = hubConcreteEntry($event->entry)->id();
+    });
 
     $result = new DepartmentHubPageDesignator()->designate('default', '9101');
 
     expect($result->earlierPageId)->toBe($old)
+        ->and($saved)->toContain($old)
         ->and($result->earlierPageBlueprint)->toBe($expected)
         ->and(hubPageBlueprintOf($old))->toBe($expected)
         // The file records it too, as it does for the move onto the hub
@@ -402,6 +407,18 @@ it('moves the page designated before back to the blueprint the page importer wou
     'a page with body content' => [['content' => [['type' => 'paragraph']]], 'basic_page'],
     'a page with an empty page builder' => [['page_builder' => []], 'basic_page'],
 ]);
+
+it('moves no page when the site named before names no entry', function (): void {
+    $settings = hubSettings();
+    $settings->set(DepartmentHubPageDesignator::FIELD_HANDLE, 'news-gone-abc123default');
+    $settings->save();
+    $id = hubPage('9101');
+
+    $result = new DepartmentHubPageDesignator()->designate('default', '9101');
+
+    expect($result->earlierPageId)->toBeNull()
+        ->and(hubSettings()->get(DepartmentHubPageDesignator::FIELD_HANDLE))->toBe($id);
+});
 
 it('moves back a page designated before as a single-element array', function (): void {
     hubPageBlueprint('basic_page');

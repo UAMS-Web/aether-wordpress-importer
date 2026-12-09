@@ -1623,7 +1623,9 @@ class ImportWordPress extends Command
                     );
 
                     // The next pass replaces the page data, so keep the page pass's entries
-                    // for the news page designation (#683)
+                    // for the news page designation (#683). Only a full import reaches this, and
+                    // only the host-app suite runs one; DepartmentHubPageCommandTest tests the map.
+                    // @pest-mutate-ignore: IfNegated, IdenticalToNotIdentical, RemoveMethodCall
                     if ($contentType === 'page') {
                         $this->rememberImportedPageEntries($this->entryCreator->getPageData());
                     }

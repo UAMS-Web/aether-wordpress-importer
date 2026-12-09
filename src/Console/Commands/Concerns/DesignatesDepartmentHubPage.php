@@ -35,7 +35,7 @@ trait DesignatesDepartmentHubPage
     /**
      * The id of the entry the run's page pass wrote for each WordPress page id.
      *
-     * @var array<string, string>
+     * @var array<int|string, string>
      */
     private array $importedPageEntryIds = [];
 
@@ -68,7 +68,7 @@ trait DesignatesDepartmentHubPage
             $entryId = \is_array($page) ? ($page['entry'] ?? null) : null;
 
             if (\is_string($entryId) && $entryId !== '') {
-                $this->importedPageEntryIds[(string) $wordPressId] = $entryId;
+                $this->importedPageEntryIds[$wordPressId] = $entryId;
             }
         }
     }

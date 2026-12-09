@@ -263,11 +263,15 @@ it('designates the entry the page pass of the run wrote, not an earlier copy car
         9101 => ['entry' => 'news_copy-1-0b5f3c1e', 'parent' => '0', 'menu_order' => 0, 'title' => 'News'],
         9200 => ['entry' => '', 'parent' => '0'],
         9300 => 'not page data',
+        9400 => ['entry' => 5],
     ]);
+    $recorded = new ReflectionProperty(ImportWordPress::class, 'importedPageEntryIds')->getValue($command);
 
     expect(hubPageDesignate($command, $buffer))
         ->toContain("Designated WordPress page '9101' as site 'default''s news page (department_hub_page).")
-        ->and(hubPageDesignation())->toBe('news_copy-1-0b5f3c1e');
+        ->and(hubPageDesignation())->toBe('news_copy-1-0b5f3c1e')
+        // Only a non-empty string entry id is kept
+        ->and($recorded)->toBe([9101 => 'news_copy-1-0b5f3c1e']);
 });
 
 it('reports the page designated before once it moves off the hub blueprint', function (): void {
