@@ -104,7 +104,13 @@ it('writes the CID switch off when WordPress has it off', function (mixed $store
     $values = ParkingFacilityMapper::map(parkingMapperTerm(['parking_name' => 'Deck', 'parking_google_cid_query' => $stored]))['values'];
 
     expect($values['google_business_profile_cid_query'])->toBeFalse();
-})->with(['string zero' => '0', 'false' => false, 'empty' => '']);
+})->with(['string zero' => '0', 'false' => false, 'integer zero' => 0]);
+
+it('leaves out a CID switch the term never saved, so a curated one is kept', function (mixed $stored): void {
+    $values = ParkingFacilityMapper::map(parkingMapperTerm(['parking_name' => 'Deck', 'parking_google_cid_query' => $stored]))['values'];
+
+    expect($values)->not->toHaveKey('google_business_profile_cid_query');
+})->with(['null' => null, 'empty' => '']);
 
 it('keeps the coordinates a numeric string carries exactly', function (): void {
     $values = ParkingFacilityMapper::map(parkingMapperTerm([

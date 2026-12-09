@@ -17,10 +17,9 @@ final class ParkingFacilityResult
      * @param  int  $updated  The existing entries written
      * @param  int  $unchanged  The entries that already held every value
      * @param  int  $sentinels  The building-adjacent sentinel terms skipped
-     * @param  array<int, string>  $entryIds  The Statamic entry id of each imported term, keyed by WordPress term id
      * @param  list<array{slug: string, region: string}>  $unmatchedRegions  Terms whose region has no `regions` term of the same title
-     * @param  list<string>  $photos  The slugs of terms carrying a photo, which is not imported
-     * @param  list<array{slug: string, error: string}>  $failed  Terms that could not be written, and why
+     * @param  list<string>  $photos  The slugs of written terms carrying a photo, which is not imported
+     * @param  list<array{slug: string, term_id: int|null, error: string}>  $failed  Terms that could not be written, with their WordPress term id, and why
      */
     public function __construct(
         public readonly bool $collectionMissing = false,
@@ -28,7 +27,6 @@ final class ParkingFacilityResult
         public readonly int $updated = 0,
         public readonly int $unchanged = 0,
         public readonly int $sentinels = 0,
-        public readonly array $entryIds = [],
         public readonly array $unmatchedRegions = [],
         public readonly array $photos = [],
         public readonly array $failed = [],

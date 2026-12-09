@@ -115,6 +115,11 @@ trait ImportsParkingFacilities
     /**
      * Import the parking terms into the `facilities` collection.
      *
+     * Runs after the content-type loop. The import itself has succeeded by now, so a read or
+     * write that fails with an exception is reported and the run goes on to its summary and
+     * exit code. A PHP error (a type error, say) is a defect in this code, not a failed read,
+     * and is left to stop the run.
+     *
      * @param  string  $site  The Statamic site the run imports into
      */
     private function importParkingFacilities(string $site): void
@@ -137,8 +142,12 @@ trait ImportsParkingFacilities
                 $read['regions'],
                 $this->parkingFacilitiesSiteFor($site)
             );
-        } catch (MigrationApiException $exception) {
-            $this->warn("Parking facilities not imported - could not be read from the migration API: {$exception->getMessage()}");
+        } catch (\Exception $exception) {
+            $reason = $exception instanceof MigrationApiException
+                ? "could not be read from the migration API: {$exception->getMessage()}"
+                : "could not be written: {$exception->getMessage()}";
+
+            $this->warn("Parking facilities not imported - {$reason}");
 
             Log::warning('ImportWordPress::importParkingFacilities failed', [
                 'site' => $site,
@@ -159,8 +168,9 @@ trait ImportsParkingFacilities
     /**
      * The Statamic site the facilities are written to.
      *
-     * The facilities are a network-wide list, so they go to the run's site when the
-     * collection is enabled there, and to the collection's first site otherwise.
+     * The facilities are a network-wide list, so they always go to the collection's first
+     * site, whichever site the run imports into; matching then sees the same entries from
+     * every run. A collection with no sites, or none, leaves them in the run's site.
      *
      * @param  string  $site  The Statamic site the run imports into
      * @return string The site handle
@@ -176,10 +186,6 @@ trait ImportsParkingFacilities
         // A collection's sites() is a collection of handles; the check only narrows the type
         $handles = $collection->sites();
         $sites = \array_values(\array_filter($handles instanceof Collection ? $handles->all() : [], \is_string(...)));
-
-        if (\in_array($site, $sites, true)) {
-            return $site;
-        }
 
         return $sites[0] ?? $site;
     }
@@ -229,11 +235,13 @@ trait ImportsParkingFacilities
         }
 
         foreach ($result->failed as $failure) {
-            $this->warn("Parking facility '{$failure['slug']}' not imported - {$failure['error']}");
+            $term = $failure['term_id'] === null ? 'no term id' : "term {$failure['term_id']}";
+            $this->warn("Parking facility '{$failure['slug']}' ({$term}) not imported - {$failure['error']}");
 
             ImportWarningManager::addWarning('content', 'parking_facility_not_imported', [
                 'site' => $site,
                 'slug' => $failure['slug'],
+                'term_id' => $failure['term_id'],
                 'error' => $failure['error'],
             ]);
         }

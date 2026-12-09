@@ -137,7 +137,7 @@ function parkingCommandEntry(): Entry
 }
 
 beforeEach(function (): void {
-    config(['statamic.search.indexes' => []]);
+    config(['statamic.search.indexes' => [], 'statamic.system.multisite' => true]);
 
     Site::setSites([
         'default' => ['name' => 'Default', 'locale' => 'en_US', 'url' => '/'],
@@ -245,10 +245,10 @@ it('names each item that needs attention, on screen and in the warning summary',
         ->and($output)->toContain('Skipped the "None / Building-Adjacent Parking" term, which names no facility.')
         ->and($output)->toContain("Parking facility 'deck' names the region 'Northwest Arkansas', which matches no regions term - left out")
         ->and($output)->toContain("Parking facility 'deck' carries a photo, which is not imported - add it by hand")
-        ->and($output)->toContain("Parking facility '(no slug)' not imported - the term has no slug")
+        ->and($output)->toContain("Parking facility '(no slug)' (term 7900) not imported - the term has no slug")
         ->and(ImportWarningManager::getWarnings('content', 'parking_region_unmatched'))->toBe([['site' => 'default', 'slug' => 'deck', 'region' => 'Northwest Arkansas']])
         ->and(ImportWarningManager::getWarnings('content', 'parking_photo_not_imported'))->toBe([['site' => 'default', 'slug' => 'deck']])
-        ->and(ImportWarningManager::getWarnings('content', 'parking_facility_not_imported'))->toBe([['site' => 'default', 'slug' => '(no slug)', 'error' => 'the term has no slug']]);
+        ->and(ImportWarningManager::getWarnings('content', 'parking_facility_not_imported'))->toBe([['site' => 'default', 'slug' => '(no slug)', 'term_id' => 7900, 'error' => 'the term has no slug']]);
 });
 
 it('says nothing about the sentinel when no term is one', function (): void {
@@ -274,12 +274,12 @@ it('writes to the collection\'s own site when the run imports into a site it is 
     expect(parkingCommandEntry()->locale())->toBe('default');
 });
 
-it('writes to the run\'s site when the collection is enabled there', function (): void {
+it('writes to the collection\'s first site even when the run\'s site is one of its others', function (): void {
     $collection = CollectionFacade::findByHandle('facilities');
     $collection?->sites(['other', 'default']);
     $collection?->save();
 
     parkingCommandRun(new ParkingFacilitiesClient(['terms/parking' => [parkingCommandTerm(7800, 'deck')]]), 'default');
 
-    expect(parkingCommandEntry()->locale())->toBe('default');
+    expect(parkingCommandEntry()->locale())->toBe('other');
 });

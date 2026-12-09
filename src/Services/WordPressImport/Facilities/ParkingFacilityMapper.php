@@ -79,9 +79,11 @@ final class ParkingFacilityMapper
             $values['map'] = $map;
         }
 
-        // The query is a true/false switch, so it is written whichever way it is set
-        if (\array_key_exists('parking_google_cid_query', $names)) {
-            $values['google_business_profile_cid_query'] = self::truthy($names['parking_google_cid_query']);
+        // The query is a true/false switch: a saved one is written either way, an unsaved one not
+        $query = $names['parking_google_cid_query'] ?? null;
+
+        if ($query !== null && $query !== '') {
+            $values['google_business_profile_cid_query'] = self::truthy($query);
         }
 
         $cid = self::grouped($names['parking_google_cid'] ?? null, 'schema_google_cid');

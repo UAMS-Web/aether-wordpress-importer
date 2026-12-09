@@ -223,7 +223,6 @@ it('overwrites the curated entry with the same slug, keeping its id and blueprin
     $entry = parkingEntry('uams-medical-center-parking-1');
 
     expect([$result->created, $result->updated, $result->unchanged])->toBe([0, 1, 0]);
-    expect($result->entryIds)->toBe([7649 => $curated->id()]);
     expect($entry->id())->toBe($curated->id());
     expect(parkingBlueprint($entry))->toBe('parking_facility');
     expect($entry->get('title'))->toBe('Parking 1');
@@ -282,7 +281,6 @@ it('creates a parking_facility entry when nothing matches', function (): void {
     expect($entry->published())->toBeTrue();
     expect($entry->locale())->toBe('default');
     expect($entry->get('city'))->toBe('Little Rock');
-    expect($result->entryIds)->toBe([7800 => $entry->id()]);
 });
 
 it('matches a later term to an entry an earlier term created', function (): void {
@@ -360,7 +358,7 @@ it('refuses a slug a building holds rather than writing parking onto it', functi
 
     $result = parkingImport([parkingTerm(8000, 'shared-slug', 'Deck', ['parking_city' => 'Little Rock'])]);
 
-    expect($result->failed)->toBe([['slug' => 'shared-slug', 'error' => 'the slug is held by a building entry, not a parking one']]);
+    expect($result->failed)->toBe([['slug' => 'shared-slug', 'term_id' => 8000, 'error' => 'the slug is held by a building entry, not a parking one']]);
     expect(parkingEntry('shared-slug')->get('city'))->toBe('Conway');
 });
 
@@ -379,7 +377,7 @@ it('refuses a title two parking entries share rather than picking one', function
 
     $result = parkingImport([parkingTerm(8100, 'deck', 'Deck', ['parking_city' => 'Little Rock'])]);
 
-    expect($result->failed)->toBe([['slug' => 'deck', 'error' => '2 parking entries carry the title Deck']]);
+    expect($result->failed)->toBe([['slug' => 'deck', 'term_id' => 8100, 'error' => '2 parking entries carry the title Deck']]);
     expect(parkingEntry('deck-a')->get('city'))->toBeNull();
     expect(parkingEntry('deck-b')->get('city'))->toBeNull();
 });
@@ -387,12 +385,61 @@ it('refuses a title two parking entries share rather than picking one', function
 it('refuses a term with no slug and goes on to the next', function (): void {
     $result = parkingImport([parkingTerm(8150, '', 'Nameless'), parkingTerm(8151, 'deck', 'Deck')]);
 
-    expect($result->failed)->toBe([['slug' => '(no slug)', 'error' => 'the term has no slug']]);
+    expect($result->failed)->toBe([['slug' => '(no slug)', 'term_id' => 8150, 'error' => 'the term has no slug']]);
     expect($result->created)->toBe(1);
 });
 
-it('reports a term carrying a photo', function (): void {
-    expect(parkingImport([parkingTerm(8200, 'deck', 'Deck', ['parking_photo' => 812])])->photos)->toBe(['deck']);
+it('reports a written term carrying a photo, and not a refused one', function (): void {
+    parkingCurated('held', 'building', ['title' => 'A building']);
+
+    $result = parkingImport([
+        parkingTerm(8200, 'deck', 'Deck', ['parking_photo' => 812]),
+        parkingTerm(8201, 'held', 'Held', ['parking_photo' => 813]),
+    ]);
+
+    expect($result->photos)->toBe(['deck']);
+});
+
+it('does not let a title take the entry another term holds by slug', function (): void {
+    $terms = [
+        parkingTerm(8400, 'lot-a', 'Lot A', ['parking_city' => 'Little Rock']),
+        parkingTerm(8401, 'lot-a-2', 'Lot A', ['parking_city' => 'Conway']),
+    ];
+
+    $first = parkingImport($terms);
+    $second = parkingImport($terms);
+
+    expect([$first->created, $first->updated])->toBe([2, 0]);
+    expect([$second->updated, $second->unchanged])->toBe([0, 2]);
+    expect(parkingEntry('lot-a')->get('city'))->toBe('Little Rock');
+    expect(parkingEntry('lot-a-2')->get('city'))->toBe('Conway');
+});
+
+it('does not let a title take the entry another term holds by slug, whichever term comes first', function (): void {
+    // The entry exists before the run, and the term naming it only by title comes first
+    parkingCurated('lot-b', 'parking_facility', ['title' => 'Lot B']);
+
+    $result = parkingImport([
+        parkingTerm(8410, 'lot-b-2', 'Lot B', ['parking_city' => 'Conway']),
+        parkingTerm(8411, 'lot-b', 'Lot B', ['parking_city' => 'Little Rock']),
+    ]);
+
+    expect([$result->created, $result->updated])->toBe([1, 1]);
+    expect(parkingEntry('lot-b')->get('city'))->toBe('Little Rock');
+    expect(parkingEntry('lot-b-2')->get('city'))->toBe('Conway');
+});
+
+it('gives a curated entry to the first term whose title matches it, and a new entry to the next', function (): void {
+    parkingCurated('curated-deck', 'parking_facility', ['title' => 'Deck']);
+
+    $result = parkingImport([
+        parkingTerm(8420, 'deck-east', 'Deck', ['parking_city' => 'Little Rock']),
+        parkingTerm(8421, 'deck-west', 'Deck', ['parking_city' => 'Conway']),
+    ]);
+
+    expect([$result->created, $result->updated])->toBe([1, 1]);
+    expect(parkingEntry('curated-deck')->get('city'))->toBe('Little Rock');
+    expect(parkingEntry('deck-west')->get('city'))->toBe('Conway');
 });
 
 it('refuses to create an entry when the collection has no parking_facility blueprint', function (): void {
@@ -400,7 +447,7 @@ it('refuses to create an entry when the collection has no parking_facility bluep
 
     $result = parkingImport([parkingTerm(8250, 'deck', 'Deck')]);
 
-    expect($result->failed)->toBe([['slug' => 'deck', 'error' => 'the collection has no parking_facility blueprint']]);
+    expect($result->failed)->toBe([['slug' => 'deck', 'term_id' => 8250, 'error' => 'the collection has no parking_facility blueprint']]);
     expect(parkingEntries())->toBe([]);
 });
 

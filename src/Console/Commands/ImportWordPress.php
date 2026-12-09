@@ -929,10 +929,6 @@ class ImportWordPress extends Command
         // of the site rather than of anything being imported into it.
         $this->designateDepartmentOrganization($site);
 
-        // Import the Find-a-Doc parking facilities (#56). They are a network-wide list kept
-        // by one WordPress site, so every API-sourced run asks, whatever content types it selected
-        $this->importParkingFacilities($site);
-
         // Get base blog URL from XML parser for asset URL processing
         $baseBlogUrl = $this->xmlParser->getBaseBlogUrl();
 
@@ -1901,6 +1897,10 @@ class ImportWordPress extends Command
             $site,
             $importedContentTypes
         );
+
+        // Import the Find-a-Doc parking facilities (#56). They are a network-wide list kept
+        // by one WordPress site, so every API-sourced run asks, whatever content types it selected
+        $this->importParkingFacilities($site);
 
         // ---
         // Measure final filesize and display difference when user is done importing (when enabled)

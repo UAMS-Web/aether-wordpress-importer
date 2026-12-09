@@ -79,10 +79,10 @@ final class ParkingFacilityImporter
         $existing = $this->existingEntries($site);
         $regionSlugs = $this->regionSlugsByTitle();
         $created = $updated = $unchanged = $sentinels = 0;
-        $entryIds = [];
         $unmatchedRegions = [];
         $photos = [];
         $failed = [];
+        $facilities = [];
 
         foreach ($terms as $term) {
             // The building-adjacent sentinel says where parking is, not which facility
@@ -92,16 +92,20 @@ final class ParkingFacilityImporter
                 continue;
             }
 
-            $facility = ParkingFacilityMapper::map($term);
+            $facilities[] = ParkingFacilityMapper::map($term);
+        }
 
+        // An entry holding another term's slug is that term's, so no title can take it
+        $termSlugs = \array_fill_keys(\array_column($facilities, 'slug'), true);
+
+        // The entries a term has written this run, which no later title can take
+        $claimed = [];
+
+        foreach ($facilities as $facility) {
             if ($facility['slug'] === '') {
-                $failed[] = ['slug' => '(no slug)', 'error' => 'the term has no slug'];
+                $failed[] = ['slug' => '(no slug)', 'term_id' => $facility['id'], 'error' => 'the term has no slug'];
 
                 continue;
-            }
-
-            if ($facility['photo']) {
-                $photos[] = $facility['slug'];
             }
 
             $values = $facility['values'];
@@ -119,10 +123,10 @@ final class ParkingFacilityImporter
             }
 
             try {
-                $match = $this->match($facility, $existing);
+                $match = $this->match($facility, $existing, $termSlugs, $claimed);
 
                 if (\is_string($match)) {
-                    $failed[] = ['slug' => $facility['slug'], 'error' => $match];
+                    $failed[] = ['slug' => $facility['slug'], 'term_id' => $facility['id'], 'error' => $match];
 
                     continue;
                 }
@@ -131,7 +135,7 @@ final class ParkingFacilityImporter
                 $entry = $match ?? $this->make($collection, $facility['slug'], $site);
 
                 if ($entry === null) {
-                    $failed[] = ['slug' => $facility['slug'], 'error' => 'the collection has no '.self::BLUEPRINT.' blueprint'];
+                    $failed[] = ['slug' => $facility['slug'], 'term_id' => $facility['id'], 'error' => 'the collection has no '.self::BLUEPRINT.' blueprint'];
 
                     continue;
                 }
@@ -145,10 +149,11 @@ final class ParkingFacilityImporter
                     $unchanged++;
                 }
 
-                $id = $entry->id();
+                $claimed[] = $entry;
 
-                if ($facility['id'] !== null && \is_string($id)) {
-                    $entryIds[$facility['id']] = $id;
+                // Only a written entry can take the photo by hand
+                if ($facility['photo']) {
+                    $photos[] = $facility['slug'];
                 }
 
                 // A created entry is a match for any later term with the same slug or title
@@ -156,7 +161,7 @@ final class ParkingFacilityImporter
                     $existing[] = $entry;
                 }
             } catch (\RuntimeException|\InvalidArgumentException|\ErrorException $exception) {
-                $failed[] = ['slug' => $facility['slug'], 'error' => $exception->getMessage()];
+                $failed[] = ['slug' => $facility['slug'], 'term_id' => $facility['id'], 'error' => $exception->getMessage()];
 
                 Log::warning('ParkingFacilityImporter::import: a parking term could not be written', [
                     'slug' => $facility['slug'],
@@ -171,7 +176,6 @@ final class ParkingFacilityImporter
             updated: $updated,
             unchanged: $unchanged,
             sentinels: $sentinels,
-            entryIds: $entryIds,
             unmatchedRegions: $unmatchedRegions,
             photos: $photos,
             failed: $failed,
@@ -209,9 +213,11 @@ final class ParkingFacilityImporter
      *
      * @param  array{slug: string, title: string, termName: string, ...}  $facility  The mapped term
      * @param  list<Entry>  $existing  The facilities entries
+     * @param  array<string, true>  $termSlugs  The slugs of every term in the run
+     * @param  list<Entry>  $claimed  The entries terms have written this run
      * @return Entry|string|null The entry, null when there is none, or why the term cannot be written
      */
-    private function match(array $facility, array $existing): Entry|string|null
+    private function match(array $facility, array $existing, array $termSlugs, array $claimed): Entry|string|null
     {
         // The slug first: it survived curation where the titles were edited by hand
         foreach ($existing as $entry) {
@@ -226,7 +232,8 @@ final class ParkingFacilityImporter
                 : "the slug is held by a {$blueprint} entry, not a parking one";
         }
 
-        // Then the title, among parking entries only, and only when one entry has it
+        // Then the title, among parking entries only, and only when one entry has it. An entry
+        // another term holds by slug, or one a term wrote this run, is that term's
         $titles = \array_unique(\array_filter(
             [self::key($facility['title']), self::key($facility['termName'])],
             static fn (string $title): bool => $title !== ''
@@ -235,6 +242,16 @@ final class ParkingFacilityImporter
 
         foreach ($existing as $entry) {
             $title = $entry->get('title');
+
+            $slug = $entry->slug();
+
+            if (\is_string($slug) && isset($termSlugs[$slug])) {
+                continue;
+            }
+
+            if (\in_array($entry, $claimed, true)) {
+                continue;
+            }
 
             if (\is_string($title) && \in_array(self::key($title), $titles, true) && self::isParking(self::blueprintHandle($entry))) {
                 $found[] = $entry;

@@ -1642,6 +1642,8 @@ The README's *Releasing* section and `AGENTS.md` carry the same statement. The s
 
 **A term is matched to an entry by slug, then by title.** A slug held by an entry on a non-parking blueprint is refused rather than written over. A title that two parking entries share is refused rather than guessed at. Both are reported, naming the term. A term that matches nothing becomes a new `parking_facility` entry. A matched `parking_division` entry keeps its blueprint.
 
+A title cannot take an entry another term holds by slug, or one a term already wrote in the same run, so two WordPress terms with one name stay two entries rather than overwriting each other on every run. The entries are written to the collection's first site whichever site the run imports into, so every run matches against the same entries.
+
 **A value WordPress leaves blank is not written.** A curated value the term does not carry stays as it is, so a curated entry loses nothing the WordPress term never had.
 
 **Neither sentinel becomes an entry.** The `none-building-adjacent-parking` parking term and the `_none` building term name no facility and are skipped. "Building-Adjacent Parking" on a building means `parking_query` true and an empty `parking_facility`. Building `_none` means no building.
