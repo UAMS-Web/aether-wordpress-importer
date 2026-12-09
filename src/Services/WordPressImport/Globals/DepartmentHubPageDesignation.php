@@ -22,6 +22,9 @@ final readonly class DepartmentHubPageDesignation
         public string $site,
         public DepartmentHubPageOutcome $outcome,
         public ?string $wordPressPageId = null,
+        // PCOV records no line for a parameter default, so the mutation plugin never runs a
+        // mutant of it; changing it by hand fails tests in DepartmentHubPageCommandTest (#68)
+        // @pest-mutate-ignore: FalseToTrue
         public bool $blueprintMissing = false
     ) {}
 }

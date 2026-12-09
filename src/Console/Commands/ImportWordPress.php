@@ -606,6 +606,9 @@ class ImportWordPress extends Command
      */
     protected function runImportForParts(
         array $parts,
+        // PCOV records no line for a parameter default, so the mutation plugin never runs a
+        // mutant of it; changing it by hand fails tests in ImportWordPressRunImportTest (#68)
+        // @pest-mutate-ignore: FalseToTrue
         bool $warningsStarted = false
     ): int {
         // Hand Prompts back after each nested command, and only while this import runs

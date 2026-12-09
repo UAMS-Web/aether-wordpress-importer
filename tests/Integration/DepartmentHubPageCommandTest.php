@@ -294,3 +294,26 @@ it('designates only after a run that imported pages', function (array $types, bo
     'a type named like a page' => [['pages'], false],
     'nothing' => [[], false],
 ]);
+
+it('reports a global set not localized for the site', function (): void {
+    $global = GlobalSet::findByHandle(DepartmentOrganizationDesignator::GLOBAL_HANDLE);
+
+    if (! $global instanceof ConcreteGlobalSet) {
+        throw new RuntimeException('The multisite settings global was not created.');
+    }
+
+    Site::setSites([
+        'default' => ['name' => 'Default', 'locale' => 'en_US', 'url' => '/'],
+        'other' => ['name' => 'Other', 'locale' => 'en_US', 'url' => '/other/'],
+    ]);
+    $global->sites(['other']);
+    $global->save();
+    [$command, $buffer] = hubPageCommand(new HubPageOptionsClient(MigrationApiFixtures::options('posts-page')));
+
+    expect(hubPageDesignate($command, $buffer))
+        ->toContain("uams_multisite_settings Global not available for site 'default' - skipping department_hub_page designation")
+        // The report ends there, rather than running on into another outcome's
+        ->not->toContain('keeps its own blueprint')
+        ->and(ImportWarningManager::getWarnings('content', 'department_hub_page_not_set'))
+        ->toBe([['site' => 'default', 'wordpress_page_id' => '9101', 'reason' => 'site_unavailable']]);
+});

@@ -177,6 +177,9 @@ trait DesignatesDepartmentHubPage
 
             case DepartmentHubPageOutcome::SiteUnavailable:
                 $this->warn("uams_multisite_settings Global not available for site '$site' - skipping department_hub_page designation");
+
+                // The last case, so a continue would leave the switch at the same point
+                // @pest-mutate-ignore: BreakToContinue
                 break;
         }
 
