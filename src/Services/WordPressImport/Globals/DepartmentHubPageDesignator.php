@@ -6,6 +6,7 @@ namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Globals;
 
 use Statamic\Entries\Collection;
 use Statamic\Entries\Entry;
+use Statamic\Facades\Entry as EntryFacade;
 use Statamic\Facades\GlobalSet;
 use Statamic\Fields\Blueprint;
 use Statamic\Globals\Variables as StatamicVariables;
@@ -31,9 +32,13 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryFin
  *     that overwrites the page recreates it on the blueprint the page importer chooses, so
  *     the page is moved and saved again and reported as designated; the global is not
  *     rewritten.
- *   - **A page designated before is not moved back.** When the posts page changes, the
- *     earlier page keeps the hub blueprint until it is re-imported, which puts it back on
- *     the blueprint the page importer chooses.
+ *   - **A page designated before is moved back (#683).** When the posts page changes, the
+ *     page the site was designated before leaves the hub blueprint. Nothing records the
+ *     blueprint it had, so it goes back to the one the page importer would choose:
+ *     `landing_page` when it carries a `page_builder`, `basic_page` otherwise. The move is
+ *     always reported, because an editor may have chosen another blueprint before the page
+ *     became the hub. Only the page the global named is moved; a page an editor put on the
+ *     hub blueprint without designating it is left alone.
  *   - **A site with no posts page is left alone.** Nothing is written or cleared, so a
  *     designation an editor set by hand survives a re-import.
  */
@@ -55,15 +60,27 @@ final class DepartmentHubPageDesignator
     public const string HUB_BLUEPRINT = 'department_hub';
 
     /**
+     * The blueprint the page importer chooses for a page built from ACF blocks.
+     */
+    public const string LANDING_BLUEPRINT = 'landing_page';
+
+    /**
+     * The blueprint the page importer chooses for every other page.
+     */
+    public const string BASIC_BLUEPRINT = 'basic_page';
+
+    /**
      * Apply the designation for one site.
      *
      * @param  string  $site  The Statamic site handle
      * @param  string|null  $wordPressPageId  The WordPress posts page id, or null when the site has none
+     * @param  string|null  $importedEntryId  The id of the entry this run wrote for that page, when it wrote one
      * @return DepartmentHubPageDesignation What happened, and what to report
      */
     public function designate(
         string $site,
-        ?string $wordPressPageId
+        ?string $wordPressPageId,
+        ?string $importedEntryId = null
     ): DepartmentHubPageDesignation {
         // A site WordPress shows no posts page for has nothing to designate
         if ($wordPressPageId === null) {
@@ -73,15 +90,8 @@ final class DepartmentHubPageDesignator
             );
         }
 
-        // Find the pages entry the import created for the WordPress page, on this site. A fresh
-        // read would only drop the Stache's copy first and find the same entry.
-        // @pest-mutate-ignore: FalseToTrue
-        $page = EntryFinder::findEntryByWordPressId(
-            self::PAGES_COLLECTION,
-            $wordPressPageId,
-            false,
-            $site
-        );
+        // Find the pages entry for the WordPress page, on this site
+        $page = $this->findPage($site, $wordPressPageId, $importedEntryId);
 
         // A posts page that did not import is reported rather than skipped
         if (! $page instanceof Entry) {
@@ -139,8 +149,18 @@ final class DepartmentHubPageDesignator
 
         // Write the designation unless the site already carries it
         $designationChanged = ! $this->alreadyDesignated($localized, $pageId);
+        $earlierPageId = null;
+        $earlierPageBlueprint = null;
 
         if ($designationChanged) {
+            // Read the page the site named before, then move it off the hub blueprint
+            $earlierPage = $this->earlierHubPage($localized, $site);
+
+            if ($earlierPage instanceof Entry) {
+                $earlierPageId = $earlierPage->id();
+                $earlierPageBlueprint = $this->moveOffHubBlueprint($earlierPage);
+            }
+
             $localized->set(self::FIELD_HANDLE, $pageId);
             $localized->save();
         }
@@ -151,7 +171,50 @@ final class DepartmentHubPageDesignator
                 ? DepartmentHubPageOutcome::Designated
                 : DepartmentHubPageOutcome::AlreadyDesignated,
             $wordPressPageId,
-            $blueprintMissing
+            $blueprintMissing,
+            \is_string($earlierPageId) ? $earlierPageId : null,
+            $earlierPageBlueprint
+        );
+    }
+
+    /**
+     * Find the pages entry for the posts page, preferring the one this run wrote.
+     *
+     * More than one entry can carry the WordPress id: "Create an additional file" saves a
+     * second copy beside the first, and when the first holds the id the copy gets one that
+     * no longer carries the WordPress id at all. A lookup by WordPress id then returns the
+     * earlier copy. So the entry the run recorded for the page is used when it is a pages
+     * entry on this site, and the lookup by WordPress id only when the run recorded none.
+     *
+     * @param  string  $site  The Statamic site handle
+     * @param  string  $wordPressPageId  The WordPress posts page id
+     * @param  string|null  $importedEntryId  The id of the entry this run wrote for the page
+     * @return Entry|null The page, or null when none is found
+     */
+    private function findPage(
+        string $site,
+        string $wordPressPageId,
+        ?string $importedEntryId
+    ): ?Entry {
+        if ($importedEntryId !== null) {
+            $imported = EntryFacade::find($importedEntryId);
+
+            if (
+                $imported instanceof Entry
+                && $imported->collectionHandle() === self::PAGES_COLLECTION
+                && $imported->locale() === $site
+            ) {
+                return $imported;
+            }
+        }
+
+        // A fresh read would only drop the Stache's copy first and find the same entry
+        // @pest-mutate-ignore: FalseToTrue
+        return EntryFinder::findEntryByWordPressId(
+            self::PAGES_COLLECTION,
+            $wordPressPageId,
+            false,
+            $site
         );
     }
 
@@ -179,6 +242,87 @@ final class DepartmentHubPageDesignator
         $page->save();
 
         return true;
+    }
+
+    /**
+     * The page the site was designated before, when it is still on the hub blueprint.
+     *
+     * Reads both stored shapes, as {@see alreadyDesignated()} does. A page on another site or
+     * in another collection is not this site's hub page, and one already off the hub
+     * blueprint, as an overwriting re-import leaves it, needs nothing.
+     *
+     * @param  StatamicVariables  $localized  The site's localized global
+     * @param  string  $site  The Statamic site handle
+     * @return Entry|null The earlier page, or null when there is none to move
+     */
+    private function earlierHubPage(
+        StatamicVariables $localized,
+        string $site
+    ): ?Entry {
+        $current = $localized->get(self::FIELD_HANDLE);
+
+        if (\is_array($current) && \count($current) === 1) {
+            $current = \reset($current);
+        }
+
+        // The caller runs only when the designation changes, so the value never names the page
+        // being designated now; an empty or non-string value finds no entry
+        $earlier = \is_string($current) ? EntryFacade::find($current) : null;
+
+        if (
+            ! $earlier instanceof Entry
+            || $earlier->collectionHandle() !== self::PAGES_COLLECTION
+            || $earlier->locale() !== $site
+        ) {
+            return null;
+        }
+
+        $blueprint = $earlier->blueprint();
+
+        // An entry's blueprint is a Blueprint or a thrown BlueprintNotFoundException, so the
+        // check only narrows the type
+        // @pest-mutate-ignore: InstanceOfToTrue
+        if (! $blueprint instanceof Blueprint || $blueprint->handle() !== self::HUB_BLUEPRINT) {
+            return null;
+        }
+
+        return $earlier;
+    }
+
+    /**
+     * Put an earlier hub page back on the blueprint the page importer would choose.
+     *
+     * The move onto the hub blueprint changed only the blueprint, so the page still carries
+     * the fields it was imported with: a `page_builder` means the importer chose
+     * `landing_page`, and anything else `basic_page`.
+     *
+     * @param  Entry  $page  The earlier hub page
+     * @return string|null The blueprint the page was moved to, or null when the collection has none
+     */
+    private function moveOffHubBlueprint(Entry $page): ?string
+    {
+        $pageBuilder = $page->get('page_builder');
+        $target = \is_array($pageBuilder) && $pageBuilder !== []
+            ? self::LANDING_BLUEPRINT
+            : self::BASIC_BLUEPRINT;
+
+        $collection = $page->collection();
+
+        // A saved entry always has its collection, so the check only narrows the type
+        // @pest-mutate-ignore: InstanceOfToTrue
+        $hasCollection = $collection instanceof Collection;
+
+        // Leave the page where it is when the collection has no blueprint to move it to
+        if (! $hasCollection || ! $collection->entryBlueprint($target) instanceof Blueprint) {
+            return null;
+        }
+
+        // Both are set, as moveOntoHubBlueprint() sets them
+        $page->blueprint($target);
+        $page->set('blueprint', $target);
+        $page->save();
+
+        return $target;
     }
 
     /**

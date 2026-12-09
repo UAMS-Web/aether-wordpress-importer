@@ -161,7 +161,11 @@ afterEach(function (): void {
     ImportWarningManager::clearWarnings();
 
     // Blueprints are not Stache items, so they are removed by hand
-    foreach (['collections.pages.page', 'collections.pages.'.DepartmentHubPageDesignator::HUB_BLUEPRINT] as $handle) {
+    foreach ([
+        'collections.pages.page',
+        'collections.pages.'.DepartmentHubPageDesignator::HUB_BLUEPRINT,
+        'collections.pages.basic_page',
+    ] as $handle) {
         $blueprint = BlueprintFacade::find($handle);
 
         if ($blueprint instanceof Blueprint) {
@@ -209,6 +213,94 @@ it('reports a posts page that did not import, on screen and in the warning summa
         ->and(hubPageDesignation())->toBeNull()
         ->and(ImportWarningManager::getWarnings('content', 'department_hub_page_not_set'))
         ->toBe([['site' => 'default', 'wordpress_page_id' => '4242', 'reason' => 'dangling_reference']]);
+});
+
+/**
+ * Save a `pages` entry on the default site.
+ *
+ * @param  string  $id  The entry id
+ * @param  string  $blueprint  The blueprint it is on
+ */
+function hubPageEntry(string $id, string $blueprint): void
+{
+    $entry = EntryFacade::make();
+
+    if (! $entry instanceof ConcreteEntry) {
+        throw new RuntimeException('Entry::make() did not return a concrete entry.');
+    }
+
+    $entry->id($id);
+    $entry->collection('pages');
+    $entry->locale('default');
+    $entry->slug($id);
+    $entry->blueprint($blueprint);
+    $entry->data(['title' => 'Earlier', 'blueprint' => $blueprint]);
+    $entry->save();
+}
+
+/**
+ * Name an entry as the default site's news page, as an earlier run left it.
+ *
+ * @param  string  $id  The entry id
+ */
+function hubPageDesignateBefore(string $id): void
+{
+    $localized = GlobalSet::findByHandle(DepartmentOrganizationDesignator::GLOBAL_HANDLE)?->in('default');
+
+    if (! $localized instanceof StatamicVariables) {
+        throw new RuntimeException('The multisite settings global has no default localization.');
+    }
+
+    $localized->set(DepartmentHubPageDesignator::FIELD_HANDLE, $id);
+    $localized->save();
+}
+
+it('designates the entry the page pass of the run wrote, not an earlier copy carrying the same WordPress id', function (): void {
+    // "Create an additional file" gave the copy an id without the WordPress id (#683)
+    hubPageEntry('news_copy-1-0b5f3c1e', 'page');
+    [$command, $buffer] = hubPageCommand(new HubPageOptionsClient(MigrationApiFixtures::options('posts-page')));
+    new ReflectionMethod(ImportWordPress::class, 'rememberImportedPageEntries')->invoke($command, [
+        9101 => ['entry' => 'news_copy-1-0b5f3c1e', 'parent' => '0', 'menu_order' => 0, 'title' => 'News'],
+        9200 => ['entry' => '', 'parent' => '0'],
+        9300 => 'not page data',
+        9400 => ['entry' => 5],
+    ]);
+    $recorded = new ReflectionProperty(ImportWordPress::class, 'importedPageEntryIds')->getValue($command);
+
+    expect(hubPageDesignate($command, $buffer))
+        ->toContain("Designated WordPress page '9101' as site 'default''s news page (department_hub_page).")
+        ->and(hubPageDesignation())->toBe('news_copy-1-0b5f3c1e')
+        // Only a non-empty string entry id is kept
+        ->and($recorded)->toBe([9101 => 'news_copy-1-0b5f3c1e']);
+});
+
+it('reports the page designated before once it moves off the hub blueprint', function (): void {
+    $blueprint = BlueprintFacade::make('basic_page');
+    $blueprint->setNamespace('collections.pages');
+    $blueprint->setContents(['fields' => [['handle' => 'title', 'field' => ['type' => 'text']]]]);
+    $blueprint->save();
+    // The collection's blueprints were read in beforeEach and are held for the request
+    Blink::flush();
+    hubPageEntry('earlier-8000-abc', DepartmentHubPageDesignator::HUB_BLUEPRINT);
+    hubPageDesignateBefore('earlier-8000-abc');
+    [$command, $buffer] = hubPageCommand(new HubPageOptionsClient(MigrationApiFixtures::options('posts-page')));
+
+    expect(hubPageDesignate($command, $buffer))
+        ->toContain("Entry 'earlier-8000-abc' was site 'default''s news page before and has been moved from the 'department_hub' blueprint to 'basic_page'. Check that blueprint in the Control Panel.")
+        ->and(hubPageDesignation())->toBe('news-9101-abc123')
+        ->and(ImportWarningManager::getWarnings('content', 'department_hub_page_moved_back'))
+        ->toBe([['site' => 'default', 'entry_id' => 'earlier-8000-abc', 'blueprint' => 'basic_page']]);
+});
+
+it('reports the page designated before when there is no blueprint to move it back to', function (): void {
+    hubPageEntry('earlier-8000-abc', DepartmentHubPageDesignator::HUB_BLUEPRINT);
+    hubPageDesignateBefore('earlier-8000-abc');
+    [$command, $buffer] = hubPageCommand(new HubPageOptionsClient(MigrationApiFixtures::options('posts-page')));
+
+    expect(hubPageDesignate($command, $buffer))
+        ->toContain("Entry 'earlier-8000-abc' was site 'default''s news page before and stays on the 'department_hub' blueprint, because the pages collection has no blueprint to move it back to. Choose its blueprint in the Control Panel.")
+        ->and(ImportWarningManager::getWarnings('content', 'department_hub_page_moved_back'))
+        ->toBe([['site' => 'default', 'entry_id' => 'earlier-8000-abc', 'blueprint' => 'unchanged']]);
 });
 
 it('warns and writes nothing when the options endpoint cannot be read', function (): void {
