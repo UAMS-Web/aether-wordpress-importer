@@ -150,7 +150,7 @@ beforeEach(function (): void {
     $entry->locale('default');
     $entry->slug('news');
     $entry->blueprint('page');
-    $entry->data(['title' => 'News']);
+    $entry->data(['title' => 'News', 'blueprint' => 'page']);
     $entry->save();
 
     ImportWarningManager::clearWarnings();
@@ -176,7 +176,8 @@ it('designates the posts page the migration API names, for the site the run read
     expect(hubPageDesignate($command, $buffer))
         ->toContain("Designated WordPress page '9101' as site 'default''s news page (department_hub_page).")
         ->and(hubPageDesignation())->toBe('news-9101-abc123')
-        ->and($client->sites)->toBe([50]);
+        ->and($client->sites)->toBe([50])
+        ->and(ImportWarningManager::hasWarnings())->toBeFalse();
 });
 
 it('says so on a re-run, and writes nothing', function (): void {
@@ -203,18 +204,32 @@ it('reports a posts page that did not import, on screen and in the warning summa
     [$command, $buffer] = hubPageCommand(new HubPageOptionsClient($payload));
 
     expect(hubPageDesignate($command, $buffer))
-        ->toContain("WordPress names page '4242' as site 'default''s posts page, but it was not imported - department_hub_page not set.")
+        ->toContain("WordPress names page '4242' as site 'default''s posts page, but no pages entry was found for it - department_hub_page not set.")
         ->and(hubPageDesignation())->toBeNull()
-        ->and(ImportWarningManager::getWarnings('content', 'dangling_department_hub_page'))
-        ->toBe([['site' => 'default', 'wordpress_page_id' => '4242']]);
+        ->and(ImportWarningManager::getWarnings('content', 'department_hub_page_not_set'))
+        ->toBe([['site' => 'default', 'wordpress_page_id' => '4242', 'reason' => 'dangling_reference']]);
 });
 
 it('warns and writes nothing when the options endpoint cannot be read', function (): void {
     [$command, $buffer] = hubPageCommand(new HubPageOptionsClient(null));
 
     expect(hubPageDesignate($command, $buffer))
-        ->toContain("Could not read the posts page for site 'default' from the migration API - department_hub_page not set: The options endpoint answered 503.")
-        ->and(hubPageDesignation())->toBeNull();
+        ->toContain("department_hub_page for site 'default' not set - could not read the posts page from the migration API: The options endpoint answered 503.")
+        ->and(hubPageDesignation())->toBeNull()
+        ->and(ImportWarningManager::getWarnings('content', 'department_hub_page_not_set'))
+        ->toBe([['site' => 'default', 'reason' => 'error', 'error' => 'The options endpoint answered 503.']]);
+});
+
+it('reports any other failure and lets the run go on to its summary', function (): void {
+    // The page's stored blueprint is not in the collection, so reading it throws
+    BlueprintFacade::find('collections.pages.page')?->delete();
+    Blink::flush();
+    [$command, $buffer] = hubPageCommand(new HubPageOptionsClient(MigrationApiFixtures::options('posts-page')));
+
+    expect(hubPageDesignate($command, $buffer))
+        ->toContain("department_hub_page for site 'default' not set - failed: ")
+        ->and(hubPageDesignation())->toBeNull()
+        ->and(ImportWarningManager::getWarnings('content', 'department_hub_page_not_set'))->toHaveCount(1);
 });
 
 it('reads nothing on a file-sourced run, and says the designation is left as it is', function (): void {
@@ -234,7 +249,9 @@ it('says when the page keeps its own blueprint for want of the hub blueprint', f
 
     expect(hubPageDesignate($command, $buffer))
         ->toContain("The pages collection has no 'department_hub' blueprint, so WordPress page '9101' keeps its own blueprint.")
-        ->and(hubPageDesignation())->toBe('news-9101-abc123');
+        ->and(hubPageDesignation())->toBe('news-9101-abc123')
+        ->and(ImportWarningManager::getWarnings('content', 'department_hub_page_not_set'))
+        ->toBe([['site' => 'default', 'wordpress_page_id' => '9101', 'reason' => 'hub_blueprint_missing']]);
 });
 
 it('reports a missing global set', function (): void {
@@ -248,5 +265,24 @@ it('reports a missing global set', function (): void {
     [$command, $buffer] = hubPageCommand(new HubPageOptionsClient(MigrationApiFixtures::options('posts-page')));
 
     expect(hubPageDesignate($command, $buffer))
-        ->toContain('uams_multisite_settings Global not found - skipping department_hub_page designation');
+        ->toContain('uams_multisite_settings Global not found - skipping department_hub_page designation')
+        ->and(ImportWarningManager::getWarnings('content', 'department_hub_page_not_set'))
+        ->toBe([['site' => 'default', 'wordpress_page_id' => '9101', 'reason' => 'global_missing']]);
 });
+
+it('designates only after a run that imported pages', function (array $types, bool $designated): void {
+    $client = new HubPageOptionsClient(MigrationApiFixtures::options('posts-page'));
+    [$command, $buffer] = hubPageCommand($client);
+
+    new ReflectionMethod(ImportWordPress::class, 'designateDepartmentHubPageAfter')->invoke($command, 'default', $types);
+
+    expect(hubPageDesignation())->toBe($designated ? 'news-9101-abc123' : null)
+        ->and($client->sites)->toBe($designated ? [50] : [])
+        ->and($buffer->fetch() === '')->toBe(! $designated);
+})->with([
+    'pages' => [['page'], true],
+    'pages among others' => [['post', 'page'], true],
+    'posts only' => [['post'], false],
+    'a type named like a page' => [['pages'], false],
+    'nothing' => [[], false],
+]);

@@ -24,13 +24,4 @@ final readonly class DepartmentHubPageDesignation
         public ?string $wordPressPageId = null,
         public bool $blueprintMissing = false
     ) {}
-
-    /**
-     * Whether this designation left the site with a hub page.
-     */
-    public function isDesignated(): bool
-    {
-        return $this->outcome === DepartmentHubPageOutcome::Designated
-            || $this->outcome === DepartmentHubPageOutcome::AlreadyDesignated;
-    }
 }

@@ -27,7 +27,13 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryFin
  *     with `max_items: 1`, so `Relationship::process()` stores `$data[0]`, which is what the
  *     Control Panel writes. A single-element array is still recognized as the same designation.
  *   - **A re-run writes nothing it already wrote.** An identical designation on the hub
- *     blueprint is reported as {@see DepartmentHubPageOutcome::AlreadyDesignated}.
+ *     blueprint is reported as {@see DepartmentHubPageOutcome::AlreadyDesignated}. A re-run
+ *     that overwrites the page recreates it on the blueprint the page importer chooses, so
+ *     the page is moved and saved again and reported as designated; the global is not
+ *     rewritten.
+ *   - **A page designated before is not moved back.** When the posts page changes, the
+ *     earlier page keeps the hub blueprint until it is re-imported, which puts it back on
+ *     the blueprint the page importer chooses.
  *   - **A site with no posts page is left alone.** Nothing is written or cleared, so a
  *     designation an editor set by hand survives a re-import.
  */
@@ -166,7 +172,10 @@ final class DepartmentHubPageDesignator
             return false;
         }
 
+        // The importer also writes the blueprint into the entry's data, and Statamic writes the
+        // data over the blueprint property when it saves the file, so both are set
         $page->blueprint(self::HUB_BLUEPRINT);
+        $page->set('blueprint', self::HUB_BLUEPRINT);
         $page->save();
 
         return true;

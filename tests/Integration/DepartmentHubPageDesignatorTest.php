@@ -69,15 +69,16 @@ function hubPage(string $wordPressId, string $site = 'default'): string
     $entry->collection('pages');
     $entry->locale($site);
     $entry->slug('news');
+    // The page importer writes the blueprint into the data as well as the property
     $entry->blueprint('page');
-    $entry->data(['title' => 'News']);
+    $entry->data(['title' => 'News', 'blueprint' => 'page']);
     $entry->save();
 
     return $id;
 }
 
 /**
- * The blueprint a pages entry is on, read back fresh.
+ * The blueprint a pages entry is on, as the Stache holds it.
  *
  * @param  string  $id  The entry id
  */
@@ -96,6 +97,24 @@ function hubPageBlueprintOf(string $id): string
     }
 
     return (string) $blueprint->handle();
+}
+
+/**
+ * The blueprint a pages entry's file would record.
+ *
+ * @param  string  $id  The entry id
+ */
+function hubPageFileBlueprintOf(string $id): mixed
+{
+    $entry = EntryFacade::find($id);
+
+    if (! $entry instanceof ConcreteEntry) {
+        throw new RuntimeException("Entry '$id' was not found.");
+    }
+
+    $fileData = $entry->fileData();
+
+    return is_array($fileData) ? ($fileData['blueprint'] ?? null) : null;
 }
 
 /**
@@ -152,9 +171,10 @@ it('designates the posts page as a bare id and moves it onto the hub blueprint',
     expect($result->outcome)->toBe(DepartmentHubPageOutcome::Designated)
         ->and($result->wordPressPageId)->toBe('9101')
         ->and($result->blueprintMissing)->toBeFalse()
-        ->and($result->isDesignated())->toBeTrue()
         ->and(hubSettings()->get(DepartmentHubPageDesignator::FIELD_HANDLE))->toBe($id)
-        ->and(hubPageBlueprintOf($id))->toBe(DepartmentHubPageDesignator::HUB_BLUEPRINT);
+        ->and(hubPageBlueprintOf($id))->toBe(DepartmentHubPageDesignator::HUB_BLUEPRINT)
+        // The file records the hub blueprint too, not the one the page was imported on
+        ->and(hubPageFileBlueprintOf($id))->toBe(DepartmentHubPageDesignator::HUB_BLUEPRINT);
 });
 
 it('leaves a site with no posts page undesignated, and touches no page', function (): void {
@@ -163,7 +183,6 @@ it('leaves a site with no posts page undesignated, and touches no page', functio
     $result = new DepartmentHubPageDesignator()->designate('default', null);
 
     expect($result->outcome)->toBe(DepartmentHubPageOutcome::NoPostsPage)
-        ->and($result->isDesignated())->toBeFalse()
         ->and(hubSettings()->get(DepartmentHubPageDesignator::FIELD_HANDLE))->toBeNull()
         ->and(hubPageBlueprintOf($id))->toBe('page');
 });
@@ -215,7 +234,6 @@ it('writes nothing on a re-run', function (): void {
 
     expect($second->outcome)->toBe(DepartmentHubPageOutcome::AlreadyDesignated)
         ->and($second->outcome->isReportable())->toBeFalse()
-        ->and($second->isDesignated())->toBeTrue()
         ->and(hubSettings()->get(DepartmentHubPageDesignator::FIELD_HANDLE))->toBe($id)
         ->and(hubPageBlueprintOf($id))->toBe(DepartmentHubPageDesignator::HUB_BLUEPRINT);
 });

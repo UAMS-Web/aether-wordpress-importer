@@ -80,6 +80,27 @@ trait DesignatesDepartmentHubPage
     }
 
     /**
+     * Designate the site's news page after a run, when the run selected pages.
+     *
+     * The gate is the run's selected content types: a run of another type would report every
+     * posts page as not found. A run that selected pages and then skipped them at a gate still
+     * designates, and reports the posts page as not found when it has no entry yet.
+     *
+     * @param  string  $site  The Statamic site handle
+     * @param  list<string>  $importedContentTypes  The content types the run selected
+     */
+    private function designateDepartmentHubPageAfter(
+        string $site,
+        array $importedContentTypes
+    ): void {
+        if (! \in_array('page', $importedContentTypes, true)) {
+            return;
+        }
+
+        $this->designateDepartmentHubPage($site);
+    }
+
+    /**
      * Set the site's `department_hub_page` from its WordPress posts page.
      *
      * Runs after the content-type loop, once the run's pages are saved and findable.
@@ -96,22 +117,31 @@ trait DesignatesDepartmentHubPage
             return;
         }
 
+        // The import itself has succeeded by now, so a failure here is reported and the run
+        // goes on to its summary and exit code rather than ending on an exception. Anything is
+        // caught, as the department_organization designation does: a missing blueprint or a
+        // failed save is as much a reason to report as an unreadable options endpoint.
         try {
             $designation = new DepartmentHubPageDesignator()->designate(
                 $site,
                 $this->readPostsPageId()
             );
-        } catch (MigrationApiException $migrationApiException) {
-            // The import itself succeeded; only the designation could not be read
-            $this->warn("Could not read the posts page for site '$site' from the migration API - department_hub_page not set: {$migrationApiException->getMessage()}");
+        } catch (\Exception $exception) {
+            $reason = $exception instanceof MigrationApiException
+                ? "could not read the posts page from the migration API: {$exception->getMessage()}"
+                : "failed: {$exception->getMessage()}";
+
+            $this->warn("department_hub_page for site '$site' not set - $reason");
 
             Log::warning(
-                'ImportWordPress::designateDepartmentHubPage could not read the posts page',
+                'ImportWordPress::designateDepartmentHubPage failed',
                 [
                     'site' => $site,
-                    'error' => $migrationApiException->getMessage(),
+                    'error' => $exception->getMessage(),
                 ]
             );
+
+            $this->recordDepartmentHubPageWarning($site, null, 'error', $exception->getMessage());
 
             return;
         }
@@ -133,17 +163,7 @@ trait DesignatesDepartmentHubPage
                 break;
 
             case DepartmentHubPageOutcome::DanglingReference:
-                $this->warn("WordPress names page '$pageId' as site '$site''s posts page, but it was not imported - department_hub_page not set. Import the page and re-run to designate it.");
-
-                // Into the run's warning summary as well, where an unattended run reports it
-                ImportWarningManager::addWarning(
-                    'content',
-                    'dangling_department_hub_page',
-                    [
-                        'site' => $site,
-                        'wordpress_page_id' => $pageId,
-                    ]
-                );
+                $this->warn("WordPress names page '$pageId' as site '$site''s posts page, but no pages entry was found for it - department_hub_page not set. Import the page and re-run to designate it.");
                 break;
 
             case DepartmentHubPageOutcome::GlobalMissing:
@@ -155,9 +175,46 @@ trait DesignatesDepartmentHubPage
                 break;
         }
 
+        // Each outcome that leaves the site undesignated for a reason to act on goes into the
+        // run's warning summary too, where an unattended run reports it
+        if ($designation->outcome->isReportable()) {
+            $this->recordDepartmentHubPageWarning($site, $designation->wordPressPageId, $designation->outcome->value);
+        }
+
         // The designation stands without the blueprint, but the page renders as a plain page
         if ($designation->blueprintMissing) {
             $this->warn("The pages collection has no '".DepartmentHubPageDesignator::HUB_BLUEPRINT."' blueprint, so WordPress page '$pageId' keeps its own blueprint.");
+
+            $this->recordDepartmentHubPageWarning($site, $designation->wordPressPageId, 'hub_blueprint_missing');
         }
+    }
+
+    /**
+     * Record a department_hub_page outcome in the run's warning summary.
+     *
+     * @param  string  $site  The Statamic site handle
+     * @param  string|null  $wordPressPageId  The WordPress posts page id, when one was read
+     * @param  string  $reason  What happened, as an outcome value
+     * @param  string|null  $error  The error message, when the designation failed
+     */
+    private function recordDepartmentHubPageWarning(
+        string $site,
+        ?string $wordPressPageId,
+        string $reason,
+        ?string $error = null
+    ): void {
+        ImportWarningManager::addWarning(
+            'content',
+            'department_hub_page_not_set',
+            \array_filter(
+                [
+                    'site' => $site,
+                    'wordpress_page_id' => $wordPressPageId,
+                    'reason' => $reason,
+                    'error' => $error,
+                ],
+                static fn (?string $value): bool => $value !== null
+            )
+        );
     }
 }

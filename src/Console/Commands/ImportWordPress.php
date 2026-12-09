@@ -1874,12 +1874,11 @@ class ImportWordPress extends Command
         );
 
         // Designate the site's news page from the WordPress posts page (#68), now that the
-        // run's pages are saved and findable. Only a run that imported pages does it: the
-        // designation names a page, and a run of another type would report every posts page
-        // as not imported.
-        if (\in_array('page', $importedContentTypes, true)) {
-            $this->designateDepartmentHubPage($site);
-        }
+        // run's pages are saved and findable
+        $this->designateDepartmentHubPageAfter(
+            $site,
+            $importedContentTypes
+        );
 
         // ---
         // Measure final filesize and display difference when user is done importing (when enabled)
