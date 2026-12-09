@@ -55,7 +55,7 @@ An unattended run answers with `--unsupported-content` ([Command reference](Comm
 
 1. Validates the export path.
 2. Scans the export and shows the content types found, with counts.
-3. Asks for the target site and content type.
+3. Asks for the target site and content type, and applies the site's Departmental News Hub designation (`department_organization` in `uams_multisite_settings`) where this package records one.
 4. Uses the default destination, or asks for one.
 5. Asks for the overwrite choices that apply (entries, assets, tables, redirects).
 6. Imports the content and its assets.
@@ -63,7 +63,9 @@ An unattended run answers with `--unsupported-content` ([Command reference](Comm
 8. Builds collection trees where needed.
 9. Offers to import another content type from the same export.
 
-When you answer **no** to importing more content types, the command finalizes: it clears the Stache, runs deferred work (including navigation import where it applies), optionally measures the change in codebase file size (`WORDPRESS_IMPORT_MEASURE_FILESIZE`), clears the relevant caches, runs Bard and YAML sanitization on the collection entries, shows the warnings it collected, and completes.
+When you answer **no** to importing more content types, the command finalizes: it clears the Stache, runs deferred work (including navigation import where it applies), designates the site's news page, optionally measures the change in codebase file size (`WORDPRESS_IMPORT_MEASURE_FILESIZE`), clears the relevant caches, runs Bard and YAML sanitization on the collection entries, shows the warnings it collected, and completes.
+
+**The news page** (`department_hub_page` in `uams_multisite_settings`) is the page WordPress uses as its posts page, read from the migration API's options endpoint. The run designates it only when it imported pages, and moves that page onto the `department_hub` blueprint where the `pages` collection has one. A run that reads a WXR file cannot see the posts page, so it leaves the designation as it is and says so.
 
 The per-step scans, the streaming parser and the completion order are described in the [technical reference](https://github.com/UAMS-Web/aether-wordpress-importer/blob/main/docs/technical-reference.md).
 

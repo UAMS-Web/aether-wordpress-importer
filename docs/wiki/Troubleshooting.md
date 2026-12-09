@@ -65,6 +65,14 @@ A run with no terminal imports the first supported content type, reports the res
 
 **Fix:** pass `--content-type` with the type you want, once per type.
 
+## A site's news page is not designated
+
+The run's output says `department_hub_page` was not set, or was left as it is.
+
+**Cause:** the news page comes from the WordPress posts page, which only the migration API's options endpoint reports. A run that reads a WXR file, a run that imported no pages, a site with no posts page, and a posts page that did not import all leave it unset.
+
+**Fix:** set a posts page in WordPress (**Settings, Reading**), then import pages with `--source=api` ([Importing from the migration API](Importing-from-the-migration-API.md)). The message names the site and the reason, and a posts page that did not import, like any failure, is also in the warning summary.
+
 ## Fixed
 
 Problems fixed in a release stay here, with the release that fixed them, instead of being deleted.
