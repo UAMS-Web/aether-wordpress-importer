@@ -164,7 +164,7 @@ afterEach(function (): void {
     foreach ([
         'collections.pages.page',
         'collections.pages.'.DepartmentHubPageDesignator::HUB_BLUEPRINT,
-        'collections.pages.'.DepartmentHubPageDesignator::BASIC_BLUEPRINT,
+        'collections.pages.basic_page',
     ] as $handle) {
         $blueprint = BlueprintFacade::find($handle);
 
@@ -271,7 +271,7 @@ it('designates the entry the page pass of the run wrote, not an earlier copy car
 });
 
 it('reports the page designated before once it moves off the hub blueprint', function (): void {
-    $blueprint = BlueprintFacade::make(DepartmentHubPageDesignator::BASIC_BLUEPRINT);
+    $blueprint = BlueprintFacade::make('basic_page');
     $blueprint->setNamespace('collections.pages');
     $blueprint->setContents(['fields' => [['handle' => 'title', 'field' => ['type' => 'text']]]]);
     $blueprint->save();

@@ -197,8 +197,8 @@ afterEach(function (): void {
     foreach ([
         'collections.pages.page',
         'collections.pages.'.DepartmentHubPageDesignator::HUB_BLUEPRINT,
-        'collections.pages.'.DepartmentHubPageDesignator::LANDING_BLUEPRINT,
-        'collections.pages.'.DepartmentHubPageDesignator::BASIC_BLUEPRINT,
+        'collections.pages.landing_page',
+        'collections.pages.basic_page',
     ] as $handle) {
         $blueprint = BlueprintFacade::find($handle);
 
@@ -379,8 +379,8 @@ it('replaces a designation naming another page', function (): void {
 });
 
 it('moves the page designated before back to the blueprint the page importer would choose, and reports it', function (array $data, string $expected): void {
-    hubPageBlueprint(DepartmentHubPageDesignator::LANDING_BLUEPRINT);
-    hubPageBlueprint(DepartmentHubPageDesignator::BASIC_BLUEPRINT);
+    hubPageBlueprint('landing_page');
+    hubPageBlueprint('basic_page');
     $old = hubPage('8000');
     $oldEntry = hubConcreteEntry(EntryFacade::find($old));
     $oldEntry->merge($data);
@@ -398,13 +398,13 @@ it('moves the page designated before back to the blueprint the page importer wou
         ->and(hubPageBlueprintOf($id))->toBe(DepartmentHubPageDesignator::HUB_BLUEPRINT)
         ->and(hubSettings()->get(DepartmentHubPageDesignator::FIELD_HANDLE))->toBe($id);
 })->with([
-    'a page built from ACF blocks' => [['page_builder' => [['type' => 'hero']]], DepartmentHubPageDesignator::LANDING_BLUEPRINT],
-    'a page with body content' => [['content' => [['type' => 'paragraph']]], DepartmentHubPageDesignator::BASIC_BLUEPRINT],
-    'a page with an empty page builder' => [['page_builder' => []], DepartmentHubPageDesignator::BASIC_BLUEPRINT],
+    'a page built from ACF blocks' => [['page_builder' => [['type' => 'hero']]], 'landing_page'],
+    'a page with body content' => [['content' => [['type' => 'paragraph']]], 'basic_page'],
+    'a page with an empty page builder' => [['page_builder' => []], 'basic_page'],
 ]);
 
 it('moves back a page designated before as a single-element array', function (): void {
-    hubPageBlueprint(DepartmentHubPageDesignator::BASIC_BLUEPRINT);
+    hubPageBlueprint('basic_page');
     $old = hubPage('8000');
     new DepartmentHubPageDesignator()->designate('default', '8000');
     $settings = hubSettings();
@@ -415,7 +415,7 @@ it('moves back a page designated before as a single-element array', function ():
     $result = new DepartmentHubPageDesignator()->designate('default', '9101');
 
     expect($result->earlierPageId)->toBe($old)
-        ->and(hubPageBlueprintOf($old))->toBe(DepartmentHubPageDesignator::BASIC_BLUEPRINT);
+        ->and(hubPageBlueprintOf($old))->toBe('basic_page');
 });
 
 it('leaves the page designated before on the hub blueprint, and reports it, when the collection has no blueprint to move it to', function (): void {
@@ -431,7 +431,7 @@ it('leaves the page designated before on the hub blueprint, and reports it, when
 });
 
 it('moves no page the global did not name, even on the hub blueprint', function (): void {
-    hubPageBlueprint(DepartmentHubPageDesignator::BASIC_BLUEPRINT);
+    hubPageBlueprint('basic_page');
     $placed = hubPage('7000');
     $placedEntry = hubConcreteEntry(EntryFacade::find($placed));
     $placedEntry->blueprint(DepartmentHubPageDesignator::HUB_BLUEPRINT);
@@ -445,7 +445,7 @@ it('moves no page the global did not name, even on the hub blueprint', function 
 });
 
 it('moves no page when the site named before is on another site', function (): void {
-    hubPageBlueprint(DepartmentHubPageDesignator::BASIC_BLUEPRINT);
+    hubPageBlueprint('basic_page');
     $other = hubPage('8000', 'other');
     new DepartmentHubPageDesignator()->designate('other', '8000');
     $settings = hubSettings();
