@@ -88,6 +88,17 @@ final class BaseFormPluginSelectorTestSelector extends BaseFormPluginSelector
     {
         parent::__construct(new BaseFormPluginSelectorTestValidator('TestForms'), 'TestForms', $loader);
     }
+
+    /**
+     * The slug `origin/main`'s selector still declares abstract, so this file loads when the
+     * changed-tests job runs it against base. This branch's selector no longer calls it.
+     *
+     * @return string The plugin slug
+     */
+    protected function getPluginSlug(): string
+    {
+        return 'testforms';
+    }
 }
 
 beforeEach(function (): void {
