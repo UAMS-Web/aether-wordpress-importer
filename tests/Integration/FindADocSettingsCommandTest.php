@@ -396,7 +396,9 @@ it('warns of cleared rules only when a write removed rows the global held', func
     expect($buffer->fetch())->not->toContain('saves no Find-a-Doc ontology removal rules')
         ->and(ImportWarningManager::getWarnings('content', 'fad_removal_rules_cleared'))->toBe([]);
 })->with([
-    'a write to a global that held nothing' => [FindADocSettingsOutcome::Written, 0, 0],
-    'a write that keeps rows' => [FindADocSettingsOutcome::Written, 1, 2],
-    'a global already holding no rows' => [FindADocSettingsOutcome::Unchanged, 0, 1],
+    // Each outcome is a closure, which Pest calls when the test runs, so the file still loads
+    // against a source that has no such enum (the changed-tests-against-base job)
+    'a write to a global that held nothing' => [fn (): FindADocSettingsOutcome => FindADocSettingsOutcome::Written, 0, 0],
+    'a write that keeps rows' => [fn (): FindADocSettingsOutcome => FindADocSettingsOutcome::Written, 1, 2],
+    'a global already holding no rows' => [fn (): FindADocSettingsOutcome => FindADocSettingsOutcome::Unchanged, 0, 1],
 ]);
