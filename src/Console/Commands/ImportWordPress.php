@@ -16,6 +16,7 @@ use Statamic\Facades\Entry;
 use Statamic\Facades\GlobalSet;
 use Statamic\Facades\Stache;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\ChecksImportMemory;
+use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\DesignatesDepartmentHubPage;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\ImportWordPressMappings;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\PreparesImportSite;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\ReportsImportResults;
@@ -122,6 +123,11 @@ class ImportWordPress extends Command
      * Include the ChecksImportMemory trait for the export parsing and the memory limit check (#546).
      */
     use ChecksImportMemory;
+
+    /**
+     * Include the DesignatesDepartmentHubPage trait for the news page designated from the WordPress posts page (#68).
+     */
+    use DesignatesDepartmentHubPage;
 
     /**
      * Include the HasPromptsSupport trait to provide platform detection for Laravel
@@ -511,6 +517,7 @@ class ImportWordPress extends Command
         $this->gravityFormsLoader->clearMigrationApiSource();
         $this->ninjaFormsLoader->clearMigrationApiSource();
         $this->formidableFormsLoader->clearMigrationApiSource();
+        $this->setPostsPageSource(null);
 
         // A file-sourced export is whatever the operator exported, so no scope applies to it.
         // Cleared for the same reason as the seams above: it is process-global (wordpress-importer-archive#1179).
@@ -599,6 +606,9 @@ class ImportWordPress extends Command
      */
     protected function runImportForParts(
         array $parts,
+        // PCOV records no line for a parameter default, so the mutation plugin never runs a
+        // mutant of it; changing it by hand fails tests in ImportWordPressRunImportTest (#68)
+        // @pest-mutate-ignore: FalseToTrue
         bool $warningsStarted = false
     ): int {
         // Hand Prompts back after each nested command, and only while this import runs
@@ -1864,6 +1874,13 @@ class ImportWordPress extends Command
         $this->deferredProcessingCoordinator->processFinal(
             $site,
             $this->output
+        );
+
+        // Designate the site's news page from the WordPress posts page (#68), now that the
+        // run's pages are saved and findable
+        $this->designateDepartmentHubPageAfter(
+            $site,
+            $importedContentTypes
         );
 
         // ---

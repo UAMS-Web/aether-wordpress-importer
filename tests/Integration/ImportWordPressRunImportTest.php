@@ -756,6 +756,7 @@ it('imports pages into the pages collection, building their tree, then runs the 
             ."Selected content type: 'page'\n"
             ."Stache cache cleared before navigation import.\n"
             ."Skipping navigation menu import - no active menu in primary navigation position\n"
+            ."The posts page is read from the migration API, so this run leaves site 'default''s department_hub_page as it is.\n"
             ."Laravel cache cleared.\n"
             ."Sanitizing Bard content in entries...\n"
             ."  No Bard content required sanitization.\n"

@@ -175,6 +175,13 @@ trait SourcesImportFromApi
                 $siteId
             );
 
+            // And the posts page the site's news page is designated from (#68). It is a
+            // `wp_options` row as well, read once the run's pages are imported.
+            $this->setPostsPageSource(
+                $client,
+                $siteId
+            );
+
             $this->info('Reading the migration API...');
 
             // The destination is currently the only sign a run is alive, and with no
