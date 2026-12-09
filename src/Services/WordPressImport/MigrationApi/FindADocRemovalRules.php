@@ -150,7 +150,7 @@ final class FindADocRemovalRules
         $options = $payload['options'] ?? null;
         $count = \is_array($options) ? ($options[self::COUNT_OPTION] ?? null) : null;
 
-        if (! (\is_int($count) || \is_string($count)) || \preg_match('/^\d+$/', (string) $count) !== 1) {
+        if (! \is_int($count) && ! \is_string($count) || \preg_match('/^\d+$/', (string) $count) !== 1) {
             // A page never saved has neither, and the site keeps no rules of its own
             if ($rows === []) {
                 return null;
@@ -217,7 +217,7 @@ final class FindADocRemovalRules
 
         foreach ($values as $id) {
             // An empty value places no condition
-            if ($id === null || $id === false || $id === '' || $id === []) {
+            if (in_array($id, [null, false, '', []], true)) {
                 continue;
             }
 
