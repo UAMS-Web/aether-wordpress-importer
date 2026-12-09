@@ -121,6 +121,15 @@ php artisan statamic:import:wordpress storage/app/imports/example-site --source=
 
 With `--source=api` the `file` argument is the directory the run writes the WXR it reads into. `--site` picks a site within the network and `--modified-after` reads only recently changed posts; both are on [Command reference](Command-reference.md#options). From here the run asks the same questions as [Your first import](Your-first-import.md).
 
+### The Find-a-Doc removal rules
+
+A WXR export carries no WordPress options, so the Find-a-Doc rules that remove the medical ontology from provider and location pages (**Find-a-Doc > Remove Medical Ontology** in WordPress) reach the `uams_fad_settings` global only from an API run. Every API run reads them after its content, whatever content types it imported. A site without that options page leaves the global as it is.
+
+- **A service line becomes an organization.** Each WordPress service line is matched to the `organizations` entry whose role is `service_line` and whose title is the service line's name, with or without ` Service Line` after it. A region is matched to the `regions` term with the same title.
+- **One rule can become several rows.** A WordPress rule can name several service lines and regions; the global holds one of each per row, so the rule is written as one row per pair.
+- **A term with no match is reported, never written.** The run prints it and adds it to the warning summary, and the rows that name it are left out, because writing a row without its region would remove the ontology from that service line everywhere. Add any such rule in the Control Panel.
+- **The rules replace what the global holds.** A re-run that reads the same rules writes nothing; a re-run after the rules changed in WordPress replaces the rows, including rows added in the Control Panel.
+
 ## Rules for the credential
 
 - **Never commit it**, and never paste it into a ticket, pull request, commit message or chat. A token's **identifier** is the safe thing to quote: it names which credential without being one.

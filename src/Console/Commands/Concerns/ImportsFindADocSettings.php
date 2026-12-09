@@ -1,0 +1,209 @@
+<?php
+
+declare(strict_types=1);
+
+namespace UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns;
+
+use Illuminate\Support\Facades\Log;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Globals\Creators\FindADocSettingsGlobalCreator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Globals\FindADocSettingsOutcome;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Globals\FindADocSettingsResult;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\Client as MigrationApiClient;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\FindADocRemovalRules;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\MigrationApiException;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
+
+/**
+ * Imports the Find-a-Doc medical ontology removal rules into `uams_fad_settings` (#71).
+ *
+ * The rules live on an ACF options page, which a WXR export does not carry, so only an
+ * API-sourced run reads them. They are network-wide in the host app and kept by one WordPress
+ * site, so every API-sourced run asks for them, and a site without the options page leaves the
+ * global as it is.
+ */
+trait ImportsFindADocSettings
+{
+    /**
+     * The migration API client the rules are read through, on an API-sourced run.
+     */
+    private ?MigrationApiClient $findADocSettingsClient = null;
+
+    /**
+     * The network site id the rules are read for, or null for the API's default site.
+     */
+    private ?int $findADocSettingsSite = null;
+
+    /**
+     * Point the rules read at the migration API, or at nothing on a file-sourced run.
+     *
+     * @param  MigrationApiClient|null  $client  The client, or null when the run reads a WXR file
+     * @param  int|null  $site  The network site id
+     */
+    private function setFindADocSettingsSource(
+        ?MigrationApiClient $client,
+        ?int $site = null
+    ): void {
+        $this->findADocSettingsClient = $client;
+        $this->findADocSettingsSite = $site;
+    }
+
+    /**
+     * Whether the run can read the rules.
+     *
+     * Protected so a test can stand in for the migration API.
+     */
+    protected function hasFindADocSettingsSource(): bool
+    {
+        return $this->findADocSettingsClient instanceof MigrationApiClient;
+    }
+
+    /**
+     * Read the rules and the term names they are resolved by.
+     *
+     * Protected so a test can stand in for the migration API. The terms are read only when the
+     * site has the options page, so a site without it costs one options read.
+     *
+     * @return array{rules: list<array{service_lines: list<string>, regions: list<string>}>|null, service_lines: array<int|string, string>, regions: array<int|string, string>}
+     *
+     * @throws MigrationApiException When an endpoint cannot be read
+     */
+    protected function readFindADocSettings(): array
+    {
+        // A file-sourced run has nothing to read
+        if (! $this->findADocSettingsClient instanceof MigrationApiClient) {
+            return ['rules' => null, 'service_lines' => [], 'regions' => []];
+        }
+
+        $client = $this->findADocSettingsClient;
+        $site = $this->findADocSettingsSite;
+        $rules = FindADocRemovalRules::read($client, $site);
+
+        // The names matter only when a rule names a term
+        $named = $rules !== null && \array_filter(
+            $rules,
+            static fn (array $rule): bool => $rule['service_lines'] !== [] || $rule['regions'] !== []
+        ) !== [];
+
+        return [
+            'rules' => $rules,
+            'service_lines' => $named ? FindADocRemovalRules::termNames($client, 'service_line', $site) : [],
+            'regions' => $named ? FindADocRemovalRules::termNames($client, 'region', $site) : [],
+        ];
+    }
+
+    /**
+     * Import the rules for the site this run imported.
+     *
+     * Runs after the content-type loop. The import itself has succeeded by now, so a failure
+     * here is reported and the run goes on to its summary and exit code.
+     *
+     * @param  string  $site  The Statamic site handle
+     */
+    private function importFindADocSettings(
+        string $site
+    ): void {
+        // A WXR export carries no options table, so a file-sourced run says nothing about them
+        if (! $this->hasFindADocSettingsSource()) {
+            return;
+        }
+
+        try {
+            $read = $this->readFindADocSettings();
+            $result = new FindADocSettingsGlobalCreator()->write(
+                $read['rules'],
+                $read['service_lines'],
+                $read['regions']
+            );
+        } catch (\Exception $exception) {
+            $reason = $exception instanceof MigrationApiException
+                ? "could not be read from the migration API: {$exception->getMessage()}"
+                : "could not be written: {$exception->getMessage()}";
+
+            $this->warn("Find-a-Doc ontology removal rules for site '$site' not imported, uams_fad_settings left as it is - $reason");
+
+            Log::warning(
+                'ImportWordPress::importFindADocSettings failed',
+                [
+                    'site' => $site,
+                    'error' => $exception->getMessage(),
+                ]
+            );
+
+            ImportWarningManager::addWarning(
+                'content',
+                'fad_removal_rules_not_imported',
+                [
+                    'site' => $site,
+                    'reason' => 'error',
+                    'error' => $exception->getMessage(),
+                ]
+            );
+
+            return;
+        }
+
+        $this->reportFindADocSettings($site, $result);
+    }
+
+    /**
+     * Report what importing the rules did.
+     *
+     * @param  string  $site  The Statamic site handle
+     * @param  FindADocSettingsResult  $result  The result
+     */
+    private function reportFindADocSettings(
+        string $site,
+        FindADocSettingsResult $result
+    ): void {
+        // A site without the options page is the common case, so it says nothing
+        if ($result->outcome === FindADocSettingsOutcome::NoOptionsPage) {
+            return;
+        }
+
+        if ($result->outcome === FindADocSettingsOutcome::GlobalMissing) {
+            $this->warn('uams_fad_settings Global not found - skipping the Find-a-Doc ontology removal rules');
+
+            ImportWarningManager::addWarning(
+                'content',
+                'fad_removal_rules_not_imported',
+                [
+                    'site' => $site,
+                    'reason' => $result->outcome->value,
+                ]
+            );
+
+            return;
+        }
+
+        // Say what was written, or that the global already held it
+        $this->info($result->outcome === FindADocSettingsOutcome::Written
+            ? "Wrote {$result->rows} Find-a-Doc ontology removal rule(s) from site '$site' to uams_fad_settings."
+            : "uams_fad_settings already holds the {$result->rows} Find-a-Doc ontology removal rule(s) from site '$site'.");
+
+        // A rule naming nothing matches nothing, so leaving it out changes nothing
+        if ($result->emptyRules > 0) {
+            $this->line("Left out {$result->emptyRules} Find-a-Doc removal rule(s) naming neither a service line nor a region.");
+        }
+
+        // Each term with no counterpart narrowed a rule, so an editor checks it
+        foreach ($result->unresolved as $term) {
+            $label = $term['name'] === null ? "term '{$term['term_id']}'" : "'{$term['name']}' (term '{$term['term_id']}')";
+            $target = $term['taxonomy'] === 'region'
+                ? "no '".FindADocSettingsGlobalCreator::REGIONS_TAXONOMY."' term has that title"
+                : 'no service-line organization has that title';
+
+            $this->warn("Find-a-Doc removal rule {$term['taxonomy']} $label was left out: $target. The removal rows naming it are not imported; add them in the Control Panel if they are still wanted.");
+
+            ImportWarningManager::addWarning(
+                'content',
+                'fad_removal_rule_term_unresolved',
+                [
+                    'site' => $site,
+                    'taxonomy' => $term['taxonomy'],
+                    'term_id' => $term['term_id'],
+                    'name' => $term['name'] ?? '',
+                ]
+            );
+        }
+    }
+}
