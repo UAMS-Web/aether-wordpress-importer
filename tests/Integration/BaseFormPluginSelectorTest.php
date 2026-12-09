@@ -9,6 +9,7 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\Client;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\MigrationApiException;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\BaseFormPluginSelector;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\BaseFormPluginValidator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\Loaders\MigrationApiFormLoader;
@@ -36,27 +37,46 @@ final class BaseFormPluginSelectorTestValidator extends BaseFormPluginValidator
 }
 
 /**
- * A migration API loader whose read returns the forms it is given, and counts its reads.
+ * A migration API client serving the forms it is given, and counting its reads.
+ *
+ * The real loader reads through it, so the test does not override the loader's `load()`, whose
+ * signature this change moved.
  */
-final class BaseFormPluginSelectorTestApiLoader extends MigrationApiFormLoader
+final class BaseFormPluginSelectorTestClient extends Client
 {
     public int $reads = 0;
 
     /**
-     * @param  array<int|string, mixed>|null  $forms  What load() returns
+     * @param  array<int, mixed>|null  $forms  What a read serves, or null to fail it
      */
     public function __construct(private readonly ?array $forms)
     {
-        parent::__construct('TestForms', 'test');
+        parent::__construct('https://example.test', 'shhh');
     }
 
-    /** @return array<int|string, mixed>|null */
-    public function load(Command $command): ?array
+    /**
+     * {@inheritDoc}
+     */
+    public function paginate(string $path, ?int $site = null, array $query = []): array
     {
         $this->reads++;
 
-        return $this->forms;
+        return $this->forms ?? throw new MigrationApiException('The forms endpoint answered 503.');
     }
+}
+
+/**
+ * The plugin's migration API loader, reading through the given client, or with no source.
+ */
+function baseFormPluginSelectorLoader(?BaseFormPluginSelectorTestClient $client): MigrationApiFormLoader
+{
+    $loader = new MigrationApiFormLoader('TestForms', 'test');
+
+    if ($client instanceof BaseFormPluginSelectorTestClient) {
+        $loader->setMigrationApiSource($client);
+    }
+
+    return $loader;
 }
 
 /**
@@ -140,18 +160,13 @@ function baseFormPluginSelectorRun(Closure $body, ?string $answers = null): arra
 }
 
 it('reads from the migration API only when its loader has an API source', function (): void {
-    $api = new BaseFormPluginSelectorTestApiLoader(baseFormPluginSelectorForms());
-
-    expect((new BaseFormPluginSelectorTestSelector($api))->hasMigrationApiSource())->toBeFalse();
-
-    $api->setMigrationApiSource(new Client('https://example.test', 'shhh'));
-
-    expect((new BaseFormPluginSelectorTestSelector($api))->hasMigrationApiSource())->toBeTrue();
+    expect((new BaseFormPluginSelectorTestSelector(baseFormPluginSelectorLoader(null)))->hasMigrationApiSource())->toBeFalse()
+        ->and((new BaseFormPluginSelectorTestSelector(baseFormPluginSelectorLoader(new BaseFormPluginSelectorTestClient([]))))->hasMigrationApiSource())->toBeTrue();
 });
 
 it('reads the definitions from the migration API without asking anything', function (): void {
-    $api = new BaseFormPluginSelectorTestApiLoader(baseFormPluginSelectorForms());
-    $api->setMigrationApiSource(new Client('https://example.test', 'shhh'));
+    $client = new BaseFormPluginSelectorTestClient(baseFormPluginSelectorForms());
+    $api = baseFormPluginSelectorLoader($client);
 
     [$forms, $out] = baseFormPluginSelectorRun(
         fn (InputInterface $input, OutputInterface $output, Command $command): ?array => (new BaseFormPluginSelectorTestSelector($api))->select($input, $output, $command),
@@ -159,8 +174,9 @@ it('reads the definitions from the migration API without asking anything', funct
     );
 
     expect($forms)->toBe(baseFormPluginSelectorForms())
-        ->and($api->reads)->toBe(1)
-        ->and($out)->toBe('')
+        ->and($client->reads)->toBe(1)
+        // The loader says how many it read; nothing is asked
+        ->and(trim($out))->toBe('Read 2 TestForms form definition(s) from the migration API.')
         ->and(ImportWarningManager::getAllWarnings())->toBe([]);
 });
 
@@ -170,21 +186,24 @@ it('returns nothing when the migration API read fails, or serves no usable forms
         $logged[] = [$message, $context];
     });
 
-    $api = new BaseFormPluginSelectorTestApiLoader($served);
-    $api->setMigrationApiSource(new Client('https://example.test', 'shhh'));
+    $client = new BaseFormPluginSelectorTestClient($served === null ? null : array_values($served));
+    $api = baseFormPluginSelectorLoader($client);
 
     [$forms, $out] = baseFormPluginSelectorRun(
         fn (InputInterface $input, OutputInterface $output, Command $command): ?array => (new BaseFormPluginSelectorTestSelector($api))->select($input, $output, $command)
     );
 
     expect($forms)->toBeNull()
-        ->and($api->reads)->toBe(1);
+        ->and($client->reads)->toBe(1);
 
-    // A failed read was already reported by the loader; only an unusable one is reported here
+    // A failed read is reported by the loader alone; the selector adds nothing to it
     if ($said === '') {
-        expect($out)->toBe('')
+        expect(trim($out))->toBe('Could not read TestForms definitions from the migration API: The forms endpoint answered 503.')
             ->and(ImportWarningManager::getAllWarnings())->toBe([])
-            ->and($logged)->toBe([]);
+            ->and($logged)->toBe([[
+                'MigrationApiFormLoader::loadFromApi: TestForms read failed',
+                ['endpoint' => 'forms/test', 'site' => null, 'message' => 'The forms endpoint answered 503.'],
+            ]]);
     } else {
         expect($out)->toContain($said)
             ->and(ImportWarningManager::getWarnings('forms', 'definitions_unusable'))->toBe([['plugin' => 'TestForms', 'definitions' => 1]]);
@@ -200,7 +219,7 @@ it('returns nothing when the migration API read fails, or serves no usable forms
 ]);
 
 it('imports no forms on a run with no API source, and says so on screen and in the summary', function (?string $answers): void {
-    $api = new BaseFormPluginSelectorTestApiLoader(baseFormPluginSelectorForms());
+    $api = baseFormPluginSelectorLoader(null);
 
     [$forms, $out] = baseFormPluginSelectorRun(
         fn (InputInterface $input, OutputInterface $output, Command $command): ?array => (new BaseFormPluginSelectorTestSelector($api))->select($input, $output, $command),
@@ -209,7 +228,6 @@ it('imports no forms on a run with no API source, and says so on screen and in t
 
     // Nothing is read and nothing is asked: the definitions exist only behind the API
     expect($forms)->toBeNull()
-        ->and($api->reads)->toBe(0)
         ->and($out)->toContain('TestForms form definitions are read from the migration API, so this run imports none.')
         ->and($out)->toContain('Run the import with --source=api to import them.')
         ->and(ImportWarningManager::getWarnings('forms', 'definitions_not_sourced'))->toBe([['plugin' => 'TestForms']]);
