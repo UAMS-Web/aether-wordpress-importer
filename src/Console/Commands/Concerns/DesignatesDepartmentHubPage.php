@@ -68,7 +68,7 @@ trait DesignatesDepartmentHubPage
     protected function readPostsPageId(): ?string
     {
         // Only called once a source is known, so this only narrows the type for phpstan
-        // @pest-mutate-ignore: RemoveEarlyReturn
+        // @pest-mutate-ignore: RemoveEarlyReturn, InstanceOfToTrue
         if (! $this->postsPageClient instanceof MigrationApiClient) {
             return null;
         }
@@ -93,6 +93,9 @@ trait DesignatesDepartmentHubPage
         string $site,
         array $importedContentTypes
     ): void {
+        // The types are strings, so in_array()'s strict flag, which phpstan-strict-rules
+        // requires, changes no result
+        // @pest-mutate-ignore: TrueToFalse
         if (! \in_array('page', $importedContentTypes, true)) {
             return;
         }
@@ -146,6 +149,8 @@ trait DesignatesDepartmentHubPage
             return;
         }
 
+        // Only the outcome with no posts page has no id, and its message names none
+        // @pest-mutate-ignore: EmptyStringToNotEmpty
         $pageId = $designation->wordPressPageId ?? '';
 
         // Report the outcome

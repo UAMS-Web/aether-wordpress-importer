@@ -13,6 +13,7 @@ declare(strict_types=1);
  */
 
 use Illuminate\Console\OutputStyle;
+use Illuminate\Support\Facades\Log;
 use Statamic\Entries\Entry as ConcreteEntry;
 use Statamic\Facades\Blink;
 use Statamic\Facades\Blueprint as BlueprintFacade;
@@ -211,6 +212,7 @@ it('reports a posts page that did not import, on screen and in the warning summa
 });
 
 it('warns and writes nothing when the options endpoint cannot be read', function (): void {
+    $log = Log::spy();
     [$command, $buffer] = hubPageCommand(new HubPageOptionsClient(null));
 
     expect(hubPageDesignate($command, $buffer))
@@ -218,6 +220,12 @@ it('warns and writes nothing when the options endpoint cannot be read', function
         ->and(hubPageDesignation())->toBeNull()
         ->and(ImportWarningManager::getWarnings('content', 'department_hub_page_not_set'))
         ->toBe([['site' => 'default', 'reason' => 'error', 'error' => 'The options endpoint answered 503.']]);
+
+    // Logged with the site and the error, for whoever reads the log rather than the console
+    $log->shouldHaveReceived('warning')->once()->with(
+        'ImportWordPress::designateDepartmentHubPage failed',
+        ['site' => 'default', 'error' => 'The options endpoint answered 503.']
+    );
 });
 
 it('reports any other failure and lets the run go on to its summary', function (): void {
