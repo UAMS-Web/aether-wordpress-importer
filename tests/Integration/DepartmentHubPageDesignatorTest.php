@@ -78,6 +78,20 @@ function hubPage(string $wordPressId, string $site = 'default'): string
 }
 
 /**
+ * Narrow what the entry facade returned to the concrete entry the tests build.
+ *
+ * @param  mixed  $entry  What the facade returned
+ */
+function hubConcreteEntry(mixed $entry): ConcreteEntry
+{
+    if (! $entry instanceof ConcreteEntry) {
+        throw new RuntimeException('Expected a concrete entry.');
+    }
+
+    return $entry;
+}
+
+/**
  * Save a `pages` entry with a given id, as "Create an additional file" writes a second copy.
  *
  * @param  string  $id  The entry id, which need not carry a WordPress id
@@ -289,8 +303,14 @@ it('falls back to the WordPress id lookup when the entry the run recorded is not
 
 it('falls back to the WordPress id lookup when the entry the run recorded is in another collection', function (): void {
     $earlier = hubPage('9101');
-    CollectionFacade::make('posts')->sites(['default'])->save();
-    $post = EntryFacade::make()->id('post-9101-xyz')->collection('posts')->locale('default')->slug('post');
+    $posts = CollectionFacade::make('posts');
+    $posts->sites(['default']);
+    $posts->save();
+    $post = hubConcreteEntry(EntryFacade::make());
+    $post->id('post-9101-xyz');
+    $post->collection('posts');
+    $post->locale('default');
+    $post->slug('post');
     $post->save();
 
     new DepartmentHubPageDesignator()->designate('default', '9101', 'post-9101-xyz');
@@ -362,8 +382,9 @@ it('moves the page designated before back to the blueprint the page importer wou
     hubPageBlueprint(DepartmentHubPageDesignator::LANDING_BLUEPRINT);
     hubPageBlueprint(DepartmentHubPageDesignator::BASIC_BLUEPRINT);
     $old = hubPage('8000');
-    $oldEntry = EntryFacade::find($old);
-    $oldEntry?->merge($data)->save();
+    $oldEntry = hubConcreteEntry(EntryFacade::find($old));
+    $oldEntry->merge($data);
+    $oldEntry->save();
     new DepartmentHubPageDesignator()->designate('default', '8000');
     $id = hubPage('9101');
 
@@ -412,8 +433,9 @@ it('leaves the page designated before on the hub blueprint, and reports it, when
 it('moves no page the global did not name, even on the hub blueprint', function (): void {
     hubPageBlueprint(DepartmentHubPageDesignator::BASIC_BLUEPRINT);
     $placed = hubPage('7000');
-    $placedEntry = EntryFacade::find($placed);
-    $placedEntry?->blueprint(DepartmentHubPageDesignator::HUB_BLUEPRINT)->save();
+    $placedEntry = hubConcreteEntry(EntryFacade::find($placed));
+    $placedEntry->blueprint(DepartmentHubPageDesignator::HUB_BLUEPRINT);
+    $placedEntry->save();
     hubPage('9101');
 
     $result = new DepartmentHubPageDesignator()->designate('default', '9101');
