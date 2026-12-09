@@ -29,6 +29,10 @@ name: CI
 #   pass ran 2h52m without finishing under the chain's 180-minute limit, so it stays a local run.
 #   A manual `workflow_dispatch` run would start the full pass and hit the same limit.
 #   `mutate-ignore` runs only while `mutate` is on.
+# - Since `v0.28.0` the chain runs `changed-tests` by default, on Linux, over `tests/Unit` unless
+#   the caller names other directories (#685). `changed-tests-paths` names `tests/Unit` and
+#   `tests/Integration`, the suites that run without the host app, as the plain `changed-tests` job
+#   below does on Linux and Windows.
 #
 # PLAIN JOBS. `mutate-ignore-breadth`, `spell`, `node-test` and `python-test` stay here as jobs of
 # their own, each a matrix over `ubuntu-latest` and `windows-latest`.
@@ -97,13 +101,15 @@ jobs:
   # The shared chain. Keep the reference a release tag.
   checks:
     if: vars.RUN_REMOTE_CI != 'false'
-    uses: UAMS-Web/uams-ci-workflows/.github/workflows/ci.yml@v0.23.2
+    uses: UAMS-Web/uams-ci-workflows/.github/workflows/ci.yml@v0.28.0
     with:
       # Keeps the Windows and macOS legs of `pest` and `mutate-ignore`; see the header (#605).
       linux-only: false
       all-platform-jobs: 'composer-validate pint rector phpstan'
       mutate: true
       mutate-timeout-minutes: 240
+      # The chain's report of changed tests against base reads the suites this package's CI runs (#685).
+      changed-tests-paths: 'tests/Unit tests/Integration'
 
   mutate-ignore-breadth:
     name: Mutation annotation breadth (${{ matrix.os }})
