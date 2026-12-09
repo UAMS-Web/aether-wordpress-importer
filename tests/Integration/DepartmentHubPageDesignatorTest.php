@@ -78,6 +78,32 @@ function hubPage(string $wordPressId, string $site = 'default'): string
 }
 
 /**
+ * Save a `pages` entry with a given id, as "Create an additional file" writes a second copy.
+ *
+ * @param  string  $id  The entry id, which need not carry a WordPress id
+ * @param  string  $site  The site the entry is on
+ * @return string The entry id
+ */
+function hubPageCopy(string $id, string $site = 'default'): string
+{
+    $entry = EntryFacade::make();
+
+    if (! $entry instanceof ConcreteEntry) {
+        throw new RuntimeException('Entry::make() did not return a concrete entry.');
+    }
+
+    $entry->id($id);
+    $entry->collection('pages');
+    $entry->locale($site);
+    $entry->slug('news_copy-1');
+    $entry->blueprint('page');
+    $entry->data(['title' => 'News', 'blueprint' => 'page']);
+    $entry->save();
+
+    return $id;
+}
+
+/**
  * The blueprint a pages entry is on, as the Stache holds it.
  *
  * @param  string  $id  The entry id
@@ -154,7 +180,12 @@ beforeEach(function (): void {
 
 afterEach(function (): void {
     // Blueprints are not Stache items, so they are removed by hand
-    foreach (['collections.pages.page', 'collections.pages.'.DepartmentHubPageDesignator::HUB_BLUEPRINT] as $handle) {
+    foreach ([
+        'collections.pages.page',
+        'collections.pages.'.DepartmentHubPageDesignator::HUB_BLUEPRINT,
+        'collections.pages.'.DepartmentHubPageDesignator::LANDING_BLUEPRINT,
+        'collections.pages.'.DepartmentHubPageDesignator::BASIC_BLUEPRINT,
+    ] as $handle) {
         $blueprint = BlueprintFacade::find($handle);
 
         if ($blueprint instanceof Blueprint) {
@@ -225,6 +256,48 @@ it('finds the posts page only on the site being designated', function (): void {
         ->and(hubSettings('other')->get(DepartmentHubPageDesignator::FIELD_HANDLE))->toBeNull();
 });
 
+it('designates the entry this run wrote when an earlier copy carries the same WordPress id', function (): void {
+    // "Create an additional file" leaves the earlier copy in place and gives the new one an
+    // id that no longer carries the WordPress id, so a lookup by WordPress id finds the
+    // earlier copy (#683)
+    $earlier = hubPage('9101');
+    $written = hubPageCopy('news_copy-1-0b5f3c1e');
+
+    $result = new DepartmentHubPageDesignator()->designate('default', '9101', $written);
+
+    expect($result->outcome)->toBe(DepartmentHubPageOutcome::Designated)
+        ->and(hubSettings()->get(DepartmentHubPageDesignator::FIELD_HANDLE))->toBe($written)
+        ->and(hubPageBlueprintOf($written))->toBe(DepartmentHubPageDesignator::HUB_BLUEPRINT)
+        ->and(hubPageBlueprintOf($earlier))->toBe('page');
+});
+
+it('falls back to the WordPress id lookup when the entry the run recorded is not a page on the site', function (?string $recorded, string $site): void {
+    $earlier = hubPage('9101');
+
+    if ($recorded !== null) {
+        hubPageCopy($recorded, $site);
+    }
+
+    $result = new DepartmentHubPageDesignator()->designate('default', '9101', $recorded ?? 'news-missing');
+
+    expect($result->outcome)->toBe(DepartmentHubPageOutcome::Designated)
+        ->and(hubSettings()->get(DepartmentHubPageDesignator::FIELD_HANDLE))->toBe($earlier);
+})->with([
+    'an id no entry has' => [null, 'default'],
+    'an entry on another site' => ['news_copy-1-other', 'other'],
+]);
+
+it('falls back to the WordPress id lookup when the entry the run recorded is in another collection', function (): void {
+    $earlier = hubPage('9101');
+    CollectionFacade::make('posts')->sites(['default'])->save();
+    $post = EntryFacade::make()->id('post-9101-xyz')->collection('posts')->locale('default')->slug('post');
+    $post->save();
+
+    new DepartmentHubPageDesignator()->designate('default', '9101', 'post-9101-xyz');
+
+    expect(hubSettings()->get(DepartmentHubPageDesignator::FIELD_HANDLE))->toBe($earlier);
+});
+
 it('writes nothing on a re-run', function (): void {
     $id = hubPage('9101');
     $designator = new DepartmentHubPageDesignator;
@@ -278,7 +351,90 @@ it('replaces a designation naming another page', function (): void {
     $result = new DepartmentHubPageDesignator()->designate('default', '9101');
 
     expect($result->outcome)->toBe(DepartmentHubPageOutcome::Designated)
+        ->and(hubSettings()->get(DepartmentHubPageDesignator::FIELD_HANDLE))->toBe($id)
+        // The earlier page was never on the hub blueprint, as an overwriting re-import leaves
+        // it, so nothing is moved or reported
+        ->and($result->earlierPageId)->toBeNull()
+        ->and(hubPageBlueprintOf($old))->toBe('page');
+});
+
+it('moves the page designated before back to the blueprint the page importer would choose, and reports it', function (array $data, string $expected): void {
+    hubPageBlueprint(DepartmentHubPageDesignator::LANDING_BLUEPRINT);
+    hubPageBlueprint(DepartmentHubPageDesignator::BASIC_BLUEPRINT);
+    $old = hubPage('8000');
+    $oldEntry = EntryFacade::find($old);
+    $oldEntry?->merge($data)->save();
+    new DepartmentHubPageDesignator()->designate('default', '8000');
+    $id = hubPage('9101');
+
+    $result = new DepartmentHubPageDesignator()->designate('default', '9101');
+
+    expect($result->earlierPageId)->toBe($old)
+        ->and($result->earlierPageBlueprint)->toBe($expected)
+        ->and(hubPageBlueprintOf($old))->toBe($expected)
+        // The file records it too, as it does for the move onto the hub
+        ->and(hubPageFileBlueprintOf($old))->toBe($expected)
+        ->and(hubPageBlueprintOf($id))->toBe(DepartmentHubPageDesignator::HUB_BLUEPRINT)
         ->and(hubSettings()->get(DepartmentHubPageDesignator::FIELD_HANDLE))->toBe($id);
+})->with([
+    'a page built from ACF blocks' => [['page_builder' => [['type' => 'hero']]], DepartmentHubPageDesignator::LANDING_BLUEPRINT],
+    'a page with body content' => [['content' => [['type' => 'paragraph']]], DepartmentHubPageDesignator::BASIC_BLUEPRINT],
+    'a page with an empty page builder' => [['page_builder' => []], DepartmentHubPageDesignator::BASIC_BLUEPRINT],
+]);
+
+it('moves back a page designated before as a single-element array', function (): void {
+    hubPageBlueprint(DepartmentHubPageDesignator::BASIC_BLUEPRINT);
+    $old = hubPage('8000');
+    new DepartmentHubPageDesignator()->designate('default', '8000');
+    $settings = hubSettings();
+    $settings->set(DepartmentHubPageDesignator::FIELD_HANDLE, [$old]);
+    $settings->save();
+    hubPage('9101');
+
+    $result = new DepartmentHubPageDesignator()->designate('default', '9101');
+
+    expect($result->earlierPageId)->toBe($old)
+        ->and(hubPageBlueprintOf($old))->toBe(DepartmentHubPageDesignator::BASIC_BLUEPRINT);
+});
+
+it('leaves the page designated before on the hub blueprint, and reports it, when the collection has no blueprint to move it to', function (): void {
+    $old = hubPage('8000');
+    new DepartmentHubPageDesignator()->designate('default', '8000');
+    hubPage('9101');
+
+    $result = new DepartmentHubPageDesignator()->designate('default', '9101');
+
+    expect($result->earlierPageId)->toBe($old)
+        ->and($result->earlierPageBlueprint)->toBeNull()
+        ->and(hubPageBlueprintOf($old))->toBe(DepartmentHubPageDesignator::HUB_BLUEPRINT);
+});
+
+it('moves no page the global did not name, even on the hub blueprint', function (): void {
+    hubPageBlueprint(DepartmentHubPageDesignator::BASIC_BLUEPRINT);
+    $placed = hubPage('7000');
+    $placedEntry = EntryFacade::find($placed);
+    $placedEntry?->blueprint(DepartmentHubPageDesignator::HUB_BLUEPRINT)->save();
+    hubPage('9101');
+
+    $result = new DepartmentHubPageDesignator()->designate('default', '9101');
+
+    expect($result->earlierPageId)->toBeNull()
+        ->and(hubPageBlueprintOf($placed))->toBe(DepartmentHubPageDesignator::HUB_BLUEPRINT);
+});
+
+it('moves no page when the site named before is on another site', function (): void {
+    hubPageBlueprint(DepartmentHubPageDesignator::BASIC_BLUEPRINT);
+    $other = hubPage('8000', 'other');
+    new DepartmentHubPageDesignator()->designate('other', '8000');
+    $settings = hubSettings();
+    $settings->set(DepartmentHubPageDesignator::FIELD_HANDLE, $other);
+    $settings->save();
+    hubPage('9101');
+
+    $result = new DepartmentHubPageDesignator()->designate('default', '9101');
+
+    expect($result->earlierPageId)->toBeNull()
+        ->and(hubPageBlueprintOf($other))->toBe(DepartmentHubPageDesignator::HUB_BLUEPRINT);
 });
 
 it('counts moving the page onto the hub blueprint as a change when the designation already stands', function (): void {

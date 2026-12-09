@@ -1621,6 +1621,12 @@ class ImportWordPress extends Command
                         $baseBlogUrl,
                         $minervaKbSettings
                     );
+
+                    // The next pass replaces the page data, so keep the page pass's entries
+                    // for the news page designation (#683)
+                    if ($contentType === 'page') {
+                        $this->rememberImportedPageEntries($this->entryCreator->getPageData());
+                    }
                 }
 
                 // ---

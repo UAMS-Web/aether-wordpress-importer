@@ -33,6 +33,13 @@ trait DesignatesDepartmentHubPage
     private ?int $postsPageSite = null;
 
     /**
+     * The id of the entry the run's page pass wrote for each WordPress page id.
+     *
+     * @var array<string, string>
+     */
+    private array $importedPageEntryIds = [];
+
+    /**
      * Point the posts page read at the migration API, or at nothing on a file-sourced run.
      *
      * @param  MigrationApiClient|null  $client  The client, or null when the run reads a WXR file
@@ -44,6 +51,26 @@ trait DesignatesDepartmentHubPage
     ): void {
         $this->postsPageClient = $client;
         $this->postsPageSite = $site;
+    }
+
+    /**
+     * Remember the entries the run's page pass wrote, keyed by WordPress page id.
+     *
+     * Read from the creator's page data right after the page pass, because the next content
+     * type's pass replaces that data. The designation then names the entry this run wrote
+     * rather than whichever entry carrying the WordPress id a lookup returns first.
+     *
+     * @param  array<int|string, mixed>  $pageData  The page pass's data, keyed by WordPress post id
+     */
+    private function rememberImportedPageEntries(array $pageData): void
+    {
+        foreach ($pageData as $wordPressId => $page) {
+            $entryId = \is_array($page) ? ($page['entry'] ?? null) : null;
+
+            if (\is_string($entryId) && $entryId !== '') {
+                $this->importedPageEntryIds[(string) $wordPressId] = $entryId;
+            }
+        }
     }
 
     /**
@@ -125,9 +152,11 @@ trait DesignatesDepartmentHubPage
         // caught, as the department_organization designation does: a missing blueprint or a
         // failed save is as much a reason to report as an unreadable options endpoint.
         try {
+            $postsPageId = $this->readPostsPageId();
             $designation = new DepartmentHubPageDesignator()->designate(
                 $site,
-                $this->readPostsPageId()
+                $postsPageId,
+                $postsPageId === null ? null : ($this->importedPageEntryIds[$postsPageId] ?? null)
             );
         } catch (\Exception $exception) {
             $reason = $exception instanceof MigrationApiException
@@ -195,6 +224,41 @@ trait DesignatesDepartmentHubPage
 
             $this->recordDepartmentHubPageWarning($site, $designation->wordPressPageId, 'hub_blueprint_missing');
         }
+
+        // The page the site named before left the hub blueprint, or could not; either way an
+        // editor confirms its blueprint, since nothing recorded the one it had (#683)
+        if ($designation->earlierPageId !== null) {
+            $this->reportEarlierHubPage($site, $designation->earlierPageId, $designation->earlierPageBlueprint);
+        }
+    }
+
+    /**
+     * Report the page the site was designated before, now that the news page has changed.
+     *
+     * @param  string  $site  The Statamic site handle
+     * @param  string  $entryId  The earlier page's entry id
+     * @param  string|null  $blueprint  The blueprint it was moved back to, or null when it stayed
+     */
+    private function reportEarlierHubPage(
+        string $site,
+        string $entryId,
+        ?string $blueprint
+    ): void {
+        if ($blueprint === null) {
+            $this->warn("Entry '$entryId' was site '$site''s news page before and stays on the '".DepartmentHubPageDesignator::HUB_BLUEPRINT."' blueprint, because the pages collection has no blueprint to move it back to. Choose its blueprint in the Control Panel.");
+        } else {
+            $this->warn("Entry '$entryId' was site '$site''s news page before and has been moved from the '".DepartmentHubPageDesignator::HUB_BLUEPRINT."' blueprint to '$blueprint'. Check that blueprint in the Control Panel.");
+        }
+
+        ImportWarningManager::addWarning(
+            'content',
+            'department_hub_page_moved_back',
+            [
+                'site' => $site,
+                'entry_id' => $entryId,
+                'blueprint' => $blueprint ?? 'unchanged',
+            ]
+        );
     }
 
     /**

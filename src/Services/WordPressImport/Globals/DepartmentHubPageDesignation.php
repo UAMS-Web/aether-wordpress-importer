@@ -17,6 +17,8 @@ final readonly class DepartmentHubPageDesignation
      * @param  DepartmentHubPageOutcome  $outcome  What happened
      * @param  string|null  $wordPressPageId  The WordPress posts page id, when the site has one
      * @param  bool  $blueprintMissing  Whether the `pages` collection has no hub blueprint to move the page onto
+     * @param  string|null  $earlierPageId  The entry id of the page the site was designated before, when it was on the hub blueprint (#683)
+     * @param  string|null  $earlierPageBlueprint  The blueprint that page was moved back to, or null when the collection has none to move it to
      */
     public function __construct(
         public string $site,
@@ -25,6 +27,8 @@ final readonly class DepartmentHubPageDesignation
         // PCOV records no line for a parameter default, so the mutation plugin never runs a
         // mutant of it; changing it by hand fails tests in DepartmentHubPageCommandTest (#68)
         // @pest-mutate-ignore: FalseToTrue
-        public bool $blueprintMissing = false
+        public bool $blueprintMissing = false,
+        public ?string $earlierPageId = null,
+        public ?string $earlierPageBlueprint = null
     ) {}
 }
