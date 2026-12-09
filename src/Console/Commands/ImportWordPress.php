@@ -17,6 +17,7 @@ use Statamic\Facades\GlobalSet;
 use Statamic\Facades\Stache;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\ChecksImportMemory;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\DesignatesDepartmentHubPage;
+use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\ImportsParkingFacilities;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\ImportWordPressMappings;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\PreparesImportSite;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\ReportsImportResults;
@@ -139,6 +140,11 @@ class ImportWordPress extends Command
      * Include the HasQuestionHelper trait to provide centralized question handling.
      */
     use HasQuestionHelper;
+
+    /**
+     * Include the ImportsParkingFacilities trait for the Find-a-Doc parking facilities read from the migration API (#56).
+     */
+    use ImportsParkingFacilities;
 
     /**
      * Include the ImportWordPressMappings trait for the content type, taxonomy and handle mapping tables (#546).
@@ -518,6 +524,7 @@ class ImportWordPress extends Command
         $this->ninjaFormsLoader->clearMigrationApiSource();
         $this->formidableFormsLoader->clearMigrationApiSource();
         $this->setPostsPageSource(null);
+        $this->setParkingFacilitiesSource(null);
 
         // A file-sourced export is whatever the operator exported, so no scope applies to it.
         // Cleared for the same reason as the seams above: it is process-global (wordpress-importer-archive#1179).
@@ -921,6 +928,10 @@ class ImportWordPress extends Command
         // site, before the content-type loop, because the designation is a property
         // of the site rather than of anything being imported into it.
         $this->designateDepartmentOrganization($site);
+
+        // Import the Find-a-Doc parking facilities (#56). They are a network-wide list kept
+        // by one WordPress site, so every API-sourced run asks, whatever content types it selected
+        $this->importParkingFacilities($site);
 
         // Get base blog URL from XML parser for asset URL processing
         $baseBlogUrl = $this->xmlParser->getBaseBlogUrl();

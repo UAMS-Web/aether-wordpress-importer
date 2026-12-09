@@ -1633,3 +1633,25 @@ The README's *Releasing* section and `AGENTS.md` carry the same statement. The s
 **Rejected: recording the blueprint a page had before the move.** It would be right for an editor's choice from now on, but it covers no page moved before it ships, so it still needs re-deriving or reporting for those, and it stores a key the `pages` blueprints do not declare.
 
 **Rejected: reporting the page without moving it.** It writes nothing an editor did not choose, and it leaves two pages rendering as the news page until someone acts on the summary.
+
+## 2026-12-09 The import owns the facilities entries it imports, and nothing else (#55, #56)
+
+**Decided 2026-12-09, on #55 and #56.** Five questions on bringing the Find-a-Doc `parking` and `building` taxonomies into the host's `facilities` collection.
+
+**The import owns only the entries it imports.** An entry matched to a WordPress term is overwritten from that term on every run. A curated entry that no term names is left where it is, untouched. A hand edit to an imported entry may be reset by the next run.
+
+**A term is matched to an entry by slug, then by title.** A slug held by an entry on a non-parking blueprint is refused rather than written over. A title that two parking entries share is refused rather than guessed at. Both are reported, naming the term. A term that matches nothing becomes a new `parking_facility` entry. A matched `parking_division` entry keeps its blueprint.
+
+**A value WordPress leaves blank is not written.** A curated value the term does not carry stays as it is, so a curated entry loses nothing the WordPress term never had.
+
+**Neither sentinel becomes an entry.** The `none-building-adjacent-parking` parking term and the `_none` building term name no facility and are skipped. "Building-Adjacent Parking" on a building means `parking_query` true and an empty `parking_facility`. Building `_none` means no building.
+
+**`areas_served_for_parking` stays computed.** It is not imported.
+
+**A parking entry sits under the lowest common ancestor of the buildings that name it, or at the root when none does (#55).** The 21 building terms that carry only a name become bare entries, so the tree mirrors WordPress.
+
+**Rejected: writing a blank WordPress value over a curated one.** That would make the import the only source for every field, including fields the WordPress terms never carried, and erase curated content without an editor choosing it.
+
+**Rejected: matching by title first.** Slugs are shared by all 14 live parking terms and their host entries, and a title is the field an editor is most likely to change.
+
+**Rejected: picking one of several entries that share a title.** It would overwrite whichever entry the query returned first.

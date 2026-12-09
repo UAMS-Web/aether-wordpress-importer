@@ -182,6 +182,13 @@ trait SourcesImportFromApi
                 $siteId
             );
 
+            // And the Find-a-Doc parking facilities (#56), read with their `acf` view,
+            // which the materialized WXR does not carry.
+            $this->setParkingFacilitiesSource(
+                $client,
+                $siteId
+            );
+
             $this->info('Reading the migration API...');
 
             // The destination is currently the only sign a run is alive, and with no
