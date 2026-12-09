@@ -1623,3 +1623,13 @@ The README's *Releasing* section and `AGENTS.md` carry the same statement. The s
 **No committed options value may match the private capture, and CI checks it against hashes held in a GitHub Actions secret.** The capture is never committed, and CI cannot read it. Where the secret is unavailable (Dependabot and fork pull requests), the value half reports that it did not run and never reports a pass, and that must not block a merge; the name half, which rejects an option name the code does not read, needs no secret and runs everywhere. The check is not made a required status check until a run that holds the secret exists on a schedule or on each push to `main`.
 
 **Rejected: running the value half only locally**, because CI would never fail on a leaked value. **Rejected: committing the hashes**, because a short or guessable value can be recovered from its hash in a public repository.
+
+## 2026-12-09 A page that stops being the posts page moves back to the blueprint the page importer would choose, and is reported (#683)
+
+**Decided 2026-12-09, on #683.** When a site's WordPress posts page changes, the page the `department_hub_page` designation named before leaves the `department_hub` blueprint. It goes to `landing_page` when it carries a `page_builder`, and to `basic_page` otherwise, and the move is reported on screen and in the run's warning summary every time. Only the page the global named is moved: a page an editor put on the hub blueprint without designating it is left alone, and a page already off the hub blueprint, as an overwriting re-import leaves it, is neither moved nor reported.
+
+**Why.** Moving a page onto the hub blueprint changes only its blueprint, so the page still carries the fields it was imported with, and the page importer chooses `landing_page` exactly when it writes a `page_builder`. That re-derives the importer's choice for every importer-written page, including pages moved before this change, without storing anything new. The one case it gets wrong is a page an editor had put on another blueprint before it became the hub, and the report is what lets an editor correct that.
+
+**Rejected: recording the blueprint a page had before the move.** It would be right for an editor's choice from now on, but it covers no page moved before it ships, so it still needs re-deriving or reporting for those, and it stores a key the `pages` blueprints do not declare.
+
+**Rejected: reporting the page without moving it.** It writes nothing an editor did not choose, and it leaves two pages rendering as the news page until someone acts on the summary.
