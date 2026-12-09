@@ -99,7 +99,7 @@ final class FindADocRemovalRules
 
             if ((\is_int($id) || \is_string($id)) && \is_string($name)) {
                 // WordPress stores a term name HTML-escaped, so "&" arrives as "&amp;"
-                $names[(string) $id] = \html_entity_decode($name, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+                $names[$id] = \html_entity_decode($name, ENT_QUOTES | ENT_HTML5, 'UTF-8');
             }
         }
 
@@ -171,7 +171,7 @@ final class FindADocRemovalRules
                 \count($rows),
                 self::REPEATER,
                 self::COUNT_OPTION,
-                (int) $count
+                $count
             ));
         }
 
@@ -222,7 +222,7 @@ final class FindADocRemovalRules
             }
 
             // A scalar is kept as written; anything else is kept as its JSON, to be reported
-            $ids[] = \is_scalar($id) ? \trim((string) $id) : (string) \json_encode($id);
+            $ids[] = \is_scalar($id) ? \trim((string) $id) : \json_encode($id, JSON_THROW_ON_ERROR);
         }
 
         return $ids;

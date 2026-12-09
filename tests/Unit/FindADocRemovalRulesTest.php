@@ -67,6 +67,7 @@ it('reads only an empty value as placing no condition', function (mixed $value):
     'an empty string' => [''],
     'an empty list' => [[]],
     'a list of empty values' => [[null, '', false]],
+    'a list holding an empty list' => [[[]]],
 ]);
 
 it('keeps a value that is not a term id, so it fails to resolve instead of widening the rule', function (mixed $value, array $kept): void {
@@ -81,6 +82,9 @@ it('keeps a value that is not a term id, so it fails to resolve instead of widen
     'a name' => ['northwest', ['northwest']],
     'a float' => [4.5, ['4.5']],
     'a nested list' => [[['4']], ['["4"]']],
+    'an id after an empty value' => [['', '5286'], ['5286']],
+    'an id with surrounding spaces' => [' 5286 ', ['5286']],
+    'an integer id' => [5286, ['5286']],
 ]);
 
 it('refuses a row without both sub-fields, which would read as matching any value', function (mixed $row): void {
@@ -152,18 +156,31 @@ it('reads a site without the removal options page as null', function (array $pay
     'an empty ACF view' => [['options' => [], 'acf' => []]],
     'another options page only' => [['acf' => ['uamswp-fad-settings' => ['names' => []]]]],
     'a page that is not an array' => [['acf' => ['uamswp-fad-remove-ontology' => 'x']]],
+    // A count left by another site's page does not stand in for this one
+    'a count with no page' => [['options' => ['options_remove_ontology_criteria' => '0'], 'acf' => []]],
 ]);
+
+it('numbers a refused row by its position, whatever the rows are keyed by', function (): void {
+    $payload = fadRulesPayload(['remove_ontology_criteria' => [
+        'first' => ['remove_service_lines' => ['11'], 'remove_regions' => ['21']],
+        'second' => ['remove_service_lines' => ['12']],
+    ]]);
+
+    expect(static fn (): ?array => FindADocRemovalRules::fromPayload($payload))
+        ->toThrow(MigrationApiException::class, 'The options endpoint serves remove_ontology_criteria row 2 without both remove_service_lines and remove_regions.');
+});
 
 it('reads term names keyed by id, decoding the HTML WordPress stores', function (): void {
     $names = FindADocRemovalRules::namesFromRecords([
         ['id' => 5285, 'name' => 'Lab &amp; Pathology', 'slug' => 'lab-and-pathology'],
         ['id' => '5629', 'name' => 'Northwest Arkansas'],
+        ['id' => 7, 'name' => 'Women&#039;s &apos;Health&apos;'],
         ['id' => 1, 'name' => null],
         ['name' => 'No id'],
         'not a record',
     ]);
 
-    expect($names)->toBe(['5285' => 'Lab & Pathology', '5629' => 'Northwest Arkansas']);
+    expect($names)->toBe(['5285' => 'Lab & Pathology', '5629' => 'Northwest Arkansas', '7' => "Women's 'Health'"]);
 });
 
 it('reads the fixture payloads', function (string $fixture, ?array $rules): void {
