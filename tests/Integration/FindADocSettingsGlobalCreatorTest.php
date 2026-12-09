@@ -477,8 +477,10 @@ it('keeps apart two pairs whose values would join into the same text', function 
  * @param  list<array<string, string|null>>  $unresolved  The terms expected to be reported
  */
 it('reports each term with no counterpart once, keeping terms of either taxonomy apart', function (array $serviceLines, array $regions, array $unresolved): void {
+    /** @var list<array{service_lines: list<string>, regions: list<string>}> $rules */
+    $rules = [['service_lines' => $serviceLines, 'regions' => $regions]];
     $result = new FindADocSettingsGlobalCreator()->write(
-        [['service_lines' => $serviceLines, 'regions' => $regions]],
+        $rules,
         ['77' => 'Nothing', '78' => 'Nada'],
         ['77' => 'Nowhere']
     );

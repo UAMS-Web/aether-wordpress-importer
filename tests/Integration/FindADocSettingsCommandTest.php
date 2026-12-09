@@ -11,6 +11,7 @@ declare(strict_types=1);
  */
 
 use Illuminate\Console\OutputStyle;
+use Illuminate\Support\Facades\Log;
 use Statamic\Facades\Collection as CollectionFacade;
 use Statamic\Facades\GlobalSet;
 use Statamic\Facades\Site;
@@ -25,6 +26,8 @@ use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\ImportWordPress;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Globals\Creators\FindADocSettingsGlobalCreator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Globals\FindADocSettingsOutcome;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Globals\FindADocSettingsResult;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\Client;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\MigrationApiException;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
@@ -53,6 +56,11 @@ final class FindADocSettingsCommand extends ImportWordPress
      * Whether the run reads the migration API.
      */
     public bool $sourced = true;
+
+    /**
+     * What a failed read throws, or null for a migration API failure.
+     */
+    public ?Exception $failure = null;
 
     /**
      * Build the command without its constructor, which builds the whole import.
@@ -84,7 +92,7 @@ final class FindADocSettingsCommand extends ImportWordPress
     {
         $this->read = true;
 
-        return $this->served ?? throw new MigrationApiException('The options endpoint answered 503.');
+        return $this->served ?? throw $this->failure ?? new MigrationApiException('The options endpoint answered 503.');
     }
 }
 
@@ -334,3 +342,61 @@ it('reads no terms when no rule names one', function (array $options): void {
 it('reads nothing on a file-sourced run', function (): void {
     expect(fadCommandRead(null))->toBe(['rules' => null, 'service_lines' => [], 'regions' => []]);
 });
+
+it('has a source only when the run reads the migration API', function (?Client $client, bool $sourced): void {
+    $command = new ReflectionClass(ImportWordPress::class)->newInstanceWithoutConstructor();
+    new ReflectionMethod(ImportWordPress::class, 'setFindADocSettingsSource')->invoke($command, $client, 50);
+
+    expect(new ReflectionMethod(ImportWordPress::class, 'hasFindADocSettingsSource')->invoke($command))->toBe($sourced);
+})->with([
+    'an API-sourced run' => [new Client('https://example.test', 'shhh'), true],
+    'a file-sourced run' => [null, false],
+]);
+
+it('reads the terms when a rule names only one side', function (array $rule): void {
+    $client = new FindADocSettingsClient(['options' => ['options_remove_ontology_criteria' => '1'], 'acf' => ['uamswp-fad-remove-ontology' => ['names' => [
+        'remove_ontology_criteria' => [$rule],
+    ]]]]);
+
+    fadCommandRead($client);
+
+    expect($client->paths)->toBe(['options@50', 'terms/service_line@50', 'terms/region@50']);
+})->with([
+    'a service line only' => [['remove_service_lines' => ['5286'], 'remove_regions' => '']],
+    'a region only' => [['remove_service_lines' => '', 'remove_regions' => ['5629']]],
+]);
+
+it('reports a failed write as a write, and logs every failure', function (): void {
+    $log = Log::spy();
+    $command = FindADocSettingsCommand::serving(null);
+    $command->failure = new RuntimeException('The disk is full.');
+
+    $output = fadCommandRun($command);
+
+    expect($output)->toContain("Find-a-Doc ontology removal rules for site 'default' not imported, uams_fad_settings left as it is - could not be written: The disk is full.");
+    $log->shouldHaveReceived('warning', ['ImportWordPress::importFindADocSettings failed', ['site' => 'default', 'error' => 'The disk is full.']])->once();
+});
+
+it('says nothing about left-out rules when none named nothing', function (): void {
+    $output = fadCommandRun(FindADocSettingsCommand::serving(['rules' => [], 'service_lines' => [], 'regions' => []]));
+
+    expect($output)->not->toContain('Left out');
+});
+
+it('warns of cleared rules only when a write removed rows the global held', function (FindADocSettingsOutcome $outcome, int $rows, int $previousRows): void {
+    $input = new ArrayInput([]);
+    $buffer = new BufferedOutput;
+    $command = FindADocSettingsCommand::serving(null);
+    $command->setInput($input);
+    $command->setOutput(new OutputStyle($input, $buffer));
+
+    new ReflectionMethod(ImportWordPress::class, 'reportFindADocSettings')
+        ->invoke($command, 'default', new FindADocSettingsResult($outcome, $rows, [], 0, $previousRows));
+
+    expect($buffer->fetch())->not->toContain('saves no Find-a-Doc ontology removal rules')
+        ->and(ImportWarningManager::getWarnings('content', 'fad_removal_rules_cleared'))->toBe([]);
+})->with([
+    'a write to a global that held nothing' => [FindADocSettingsOutcome::Written, 0, 0],
+    'a write that keeps rows' => [FindADocSettingsOutcome::Written, 1, 2],
+    'a global already holding no rows' => [FindADocSettingsOutcome::Unchanged, 0, 1],
+]);

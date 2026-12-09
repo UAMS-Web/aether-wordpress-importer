@@ -165,13 +165,15 @@ final class FindADocRemovalRules
         }
 
         // Assembled rows that disagree with the count were cut short
-        if ((int) $count !== \count($rows)) {
+        $counted = (int) $count;
+
+        if ($counted !== \count($rows)) {
             throw new MigrationApiException(\sprintf(
                 'The options endpoint serves %d %s row(s) where %s counts %d.',
                 \count($rows),
                 self::REPEATER,
                 self::COUNT_OPTION,
-                $count
+                $counted
             ));
         }
 

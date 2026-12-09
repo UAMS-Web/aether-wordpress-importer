@@ -1899,7 +1899,10 @@ class ImportWordPress extends Command
         );
 
         // Import the Find-a-Doc ontology removal rules (#71). They are network-wide and kept by
-        // one WordPress site, so every API-sourced run asks, whatever content types it selected
+        // one WordPress site, so every API-sourced run asks, whatever content types it selected.
+        // Only the host-bound ImportWordPressCommandTest runs the finalize sequence this call sits in;
+        // FindADocSettingsCommandTest covers the method it calls
+        // @pest-mutate-ignore: RemoveMethodCall
         $this->importFindADocSettings($site);
 
         // ---
