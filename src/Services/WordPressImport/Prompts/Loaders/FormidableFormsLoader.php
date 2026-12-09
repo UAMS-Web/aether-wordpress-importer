@@ -9,19 +9,12 @@ use Illuminate\Console\Command;
 /**
  * The Formidable Forms sourcing seam (wordpress-importer-archive#811).
  *
- * **This is the one slice of #695 where the two sources genuinely differ in format.**
- * Gravity serves `GFAPI::get_form()` output — the same array its export wraps — and Ninja
- * serves the shape a `.nff` holds plus the id it lacks, so both slices could assert the raw
- * sources agree. Formidable cannot: its committed export is XML and the endpoint serves a
- * bespoke JSON shape, so the API payload is a real translation of the file rather than a
- * re-wrapping of it. The equivalence those two slices rest on is asserted here on the
- * MAPPED output — the blueprint and notifications — not on the payloads.
- *
- * The third constructor argument is therefore the Formidable-specific XML loader, not the
- * shared `JsonFileLoader`: the file path still reads XML exactly as before, and only the
- * API path carries the translation. The translation itself does not live here — it belongs
- * to the API payload's own handling so the file path is untouched — see wordpress-importer-archive#811 for where it
- * lands and why the mapping is never taught about the JSON shape.
+ * **This is the one plugin whose endpoint serves a different shape from the one the mapping
+ * consumes.** Gravity serves `GFAPI::get_form()` output and Ninja the shape a `.nff` export
+ * holds plus its id, so both pass through untranslated. Formidable's mapping was written
+ * against its XML export, and the endpoint serves a bespoke JSON shape, so
+ * `translateApiForm()` turns the payload into the XML export's shape rather than teaching
+ * the mapping about JSON.
  */
 class FormidableFormsLoader extends MigrationApiFormLoader
 {
@@ -32,13 +25,12 @@ class FormidableFormsLoader extends MigrationApiFormLoader
     {
         parent::__construct(
             'FormidableForms',
-            'formidable',
-            new FormidableXmlFileLoader('FormidableForms')
+            'formidable'
         );
     }
 
     /**
-     * Translate one API-served Formidable form into the shape the XML loader hands the mapping.
+     * Translate one API-served Formidable form into the XML export's shape, which the mapping consumes.
      *
      * Three steps: re-serialize the options-family members the endpoint delivers already
      * parsed, translate `actions[]` into `views[]`, and report what the endpoint withheld.
@@ -87,10 +79,9 @@ class FormidableFormsLoader extends MigrationApiFormLoader
 
         // Translate the endpoint's actions[] into the views[] the mapping consumes (wordpress-importer-archive#811,
         // uamswp-migration-api-archive#284). The endpoint serves form actions as `actions[]`; the
-        // Formidable mapping reads `views[]` — the `frm_form_actions` posts the XML loader
-        // attaches (wordpress-importer-archive#37). This maps one to the other, into the SAME shape the XML loader
-        // produces, so both sourcing paths hand the mapping identical views — including
-        // `views => []` on a form with no actions, which the XML loader seeds on every form.
+        // Formidable mapping reads `views[]`, the `frm_form_actions` posts an XML export
+        // attaches to their form (wordpress-importer-archive#37). This maps one to the other, into the shape the
+        // export carries, including `views => []` on a form with no actions.
         $actions = isset($form['actions']) && \is_array($form['actions'])
             ? \array_values(\array_filter(
                 $form['actions'],
@@ -156,13 +147,13 @@ class FormidableFormsLoader extends MigrationApiFormLoader
     }
 
     /**
-     * Convert one API `actions[]` entry into the `views[]` shape the XML loader produces.
+     * Convert one API `actions[]` entry into the `views[]` shape an XML export carries.
      *
-     * **This deliberately reproduces the XML view shape rather than an improved one.** wordpress-importer-archive#811
-     * is sourcing parity: the two paths must hand the mapping identical views, so the API
-     * path is translated to what `FormidableXmlFileLoader` emits for a `frm_form_actions`
-     * post — `excerpt`, `content`, `title`, `post_name`, `status`, `post_id` — not to a shape
-     * that would make the mapping behave differently on an API-sourced run.
+     * **This deliberately reproduces the XML view shape rather than an improved one.** The
+     * mapping was written and tested against what an export carries for a `frm_form_actions`
+     * post (`excerpt`, `content`, `title`, `post_name`, `status`, `post_id`), so the API
+     * payload is translated to that shape (wordpress-importer-archive#811) rather than to one the mapping would
+     * read differently.
      *
      * Two specifics carry the parity:
      *
@@ -177,12 +168,12 @@ class FormidableFormsLoader extends MigrationApiFormLoader
      *   view by its name rather than its type (wordpress-importer-archive#1121).
      *
      * @param  array<int|string, mixed>  $action  One `actions[]` entry as the endpoint served it
-     * @return array<int|string, mixed> The view in the XML loader's shape
+     * @return array<int|string, mixed> The view in the XML export's shape
      */
     private function actionToView(
         array $action
     ): array {
-        // Copy the scalar members under the keys the XML loader emits for a view.
+        // Copy the scalar members under the keys an XML export uses for a view.
         $view = [
             'excerpt' => $action['type'] ?? '',
             'title' => $action['title'] ?? '',

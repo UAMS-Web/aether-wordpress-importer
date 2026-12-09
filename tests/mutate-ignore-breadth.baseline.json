@@ -151,18 +151,6 @@
             "detail": "RemoveArrayItem=5"
         },
         {
-            "path": "src/Services/WordPressImport/Prompts/Loaders/JsonFileLoader.php",
-            "marker": "// @pest-mutate-ignore: FalseToTrue, RemoveMethodCall, RemoveArrayItem, RemoveEarlyReturn",
-            "finding": "removes MORE than one mutant of a named mutator",
-            "detail": "FalseToTrue=1, RemoveMethodCall=2, RemoveArrayItem=1, RemoveEarlyReturn=1"
-        },
-        {
-            "path": "src/Services/WordPressImport/Prompts/Loaders/XmlFileLoader.php",
-            "marker": "// @pest-mutate-ignore: FalseToTrue, RemoveMethodCall, RemoveArrayItem, RemoveEarlyReturn",
-            "finding": "removes MORE than one mutant of a named mutator",
-            "detail": "FalseToTrue=1, RemoveMethodCall=2, RemoveArrayItem=1, RemoveEarlyReturn=1"
-        },
-        {
             "path": "src/Services/WordPressImport/Prompts/MinervaKbSettings/Loader.php",
             "marker": "// @pest-mutate-ignore: RemoveArrayItem",
             "finding": "removes MORE than one mutant of a named mutator",

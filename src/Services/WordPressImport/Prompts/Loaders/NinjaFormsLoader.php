@@ -7,11 +7,9 @@ namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\Load
 /**
  * The Ninja Forms sourcing seam (wordpress-importer-archive#810).
  *
- * The file loader is the shared JSON one: a `.nff` is plain JSON despite its extension, so
- * the file path needs no Ninja-specific reader. What Ninja does need, and Gravity does not,
- * is the **form id** — a `.nff` carries none at any level while content references
- * `[ninja_form id=N]`, which is why the file path prompts once per referenced id. The
- * endpoint serves `id` on every form, so the API path binds by it and prompts for nothing.
+ * The endpoint serves each form in the shape a `.nff` export holds, plus the `id` the
+ * export lacks, so nothing is translated; content references `[ninja_form id=N]`, and the
+ * handler binds each reference to the served form with that id.
  */
 class NinjaFormsLoader extends MigrationApiFormLoader
 {
@@ -22,8 +20,7 @@ class NinjaFormsLoader extends MigrationApiFormLoader
     {
         parent::__construct(
             'NinjaForms',
-            'ninja',
-            new JsonFileLoader('NinjaForms')
+            'ninja'
         );
     }
 }

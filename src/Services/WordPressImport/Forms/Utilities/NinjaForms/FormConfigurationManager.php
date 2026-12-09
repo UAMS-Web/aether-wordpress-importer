@@ -163,7 +163,7 @@ class FormConfigurationManager
      * implemented below, so this method only names the plugin.
      *
      * @param  Form  $form  The Statamic form being configured
-     * @param  array<int|string, mixed>  $ninjaFormsData  The decoded `.nff` export
+     * @param  array<int|string, mixed>  $ninjaFormsData  The Ninja Forms form definition
      * @param  string  $siteHandle  The Statamic site handle
      * @param  AssetImporter  $assetImporter  The asset importer for any referenced media
      * @return bool Whether the settings were configured
@@ -204,7 +204,7 @@ class FormConfigurationManager
      * nests them under `settings`. Lifting them keeps the mapping keys readable as the
      * plugin's own setting names rather than dotted paths.
      *
-     * @param  array<int|string, mixed>  $formData  The decoded `.nff` export
+     * @param  array<int|string, mixed>  $formData  The Ninja Forms form definition
      * @return array<int|string, mixed> The prepared form data
      */
     protected function parseFormData(
@@ -224,7 +224,7 @@ class FormConfigurationManager
     /**
      * Determine whether the export carries any email notifications.
      *
-     * @param  array<int|string, mixed>  $formData  The decoded `.nff` export
+     * @param  array<int|string, mixed>  $formData  The Ninja Forms form definition
      * @return bool True when at least one `actions[]` entry is an email action
      */
     protected function hasNotifications(
@@ -239,7 +239,7 @@ class FormConfigurationManager
      * `actions[]` also holds `save`, `successmessage`, `redirect` and `collectpayment`
      * entries, so the type filter is what distinguishes a notification.
      *
-     * @param  array<int|string, mixed>  $formData  The decoded `.nff` export
+     * @param  array<int|string, mixed>  $formData  The Ninja Forms form definition
      * @return list<array<int|string, mixed>> The email actions, in export order
      */
     protected function emailActions(
@@ -271,7 +271,7 @@ class FormConfigurationManager
     /**
      * Map the export's email actions to Statamic email configurations.
      *
-     * @param  array<int|string, mixed>  $formData  The decoded `.nff` export
+     * @param  array<int|string, mixed>  $formData  The Ninja Forms form definition
      * @param  string  $siteHandle  The Statamic site handle
      * @param  mixed  $assetImporter  Asset importer instance, when available
      * @return array<int|string, mixed> The Statamic email configurations
@@ -525,7 +525,7 @@ class FormConfigurationManager
      * own behaviour: the redirect leaves the page, so any message never renders.
      *
      * @param  Form  $form  The Statamic form being configured
-     * @param  array<int|string, mixed>  $formData  The decoded `.nff` export
+     * @param  array<int|string, mixed>  $formData  The Ninja Forms form definition
      * @param  string  $siteHandle  The Statamic site handle
      * @param  mixed  $assetImporter  Asset importer instance, when available
      */
@@ -585,7 +585,7 @@ class FormConfigurationManager
      * WordPress did not.
      *
      * @param  Form  $form  The Statamic form being configured
-     * @param  array<int|string, mixed>  $formData  The decoded `.nff` export
+     * @param  array<int|string, mixed>  $formData  The Ninja Forms form definition
      */
     protected function mapSubmissionStorage(
         Form $form,
@@ -620,7 +620,7 @@ class FormConfigurationManager
      * presenting it as a target to reimplement.
      *
      * @param  Form  $form  The Statamic form being configured
-     * @param  array<int|string, mixed>  $formData  The decoded `.nff` export
+     * @param  array<int|string, mixed>  $formData  The Ninja Forms form definition
      */
     protected function carryPaymentConfiguration(
         Form $form,
@@ -811,7 +811,7 @@ class FormConfigurationManager
     /**
      * Find the first action of a type, whether or not it is active.
      *
-     * @param  array<int|string, mixed>  $formData  The decoded `.nff` export
+     * @param  array<int|string, mixed>  $formData  The Ninja Forms form definition
      * @param  string  $type  The Ninja Forms action type
      * @return array<int|string, mixed>|null The action, or null when absent
      */
@@ -837,7 +837,7 @@ class FormConfigurationManager
     /**
      * Find the first active action of a type.
      *
-     * @param  array<int|string, mixed>  $formData  The decoded `.nff` export
+     * @param  array<int|string, mixed>  $formData  The Ninja Forms form definition
      * @param  string  $type  The Ninja Forms action type
      * @return array<int|string, mixed>|null The action, or null when absent or inactive
      */
@@ -890,7 +890,7 @@ class FormConfigurationManager
     /**
      * Read the export's fields array for merge-tag resolution.
      *
-     * @param  array<int|string, mixed>  $formData  The decoded `.nff` export
+     * @param  array<int|string, mixed>  $formData  The Ninja Forms form definition
      * @return array<int|string, mixed> The fields array, or an empty array
      */
     private function formFieldsFrom(
@@ -908,7 +908,7 @@ class FormConfigurationManager
      * Forms construct.
      *
      * @param  array<int|string, mixed>  $processedViewData  The processed view data
-     * @param  array<int|string, mixed>  $formData  The decoded `.nff` export
+     * @param  array<int|string, mixed>  $formData  The Ninja Forms form definition
      * @param  string  $siteHandle  The Statamic site handle
      * @param  mixed  $assetImporter  Asset importer instance, when available
      * @param  bool  $isAdditional  Whether this is an additional confirmation
@@ -931,7 +931,7 @@ class FormConfigurationManager
      * FORM_CONFIGURATION_MAPPING, so there is no residue needing bespoke handling.
      *
      * @param  array<int|string, mixed>  $currentFormData  The Statamic form config being built
-     * @param  array<int|string, mixed>  $formData  The decoded `.nff` export
+     * @param  array<int|string, mixed>  $formData  The Ninja Forms form definition
      * @param  string  $siteHandle  The Statamic site handle
      * @param  mixed  $assetImporter  Asset importer instance, when available
      */
@@ -949,7 +949,7 @@ class FormConfigurationManager
      *
      * @param  string  $statamicKey  The Statamic attribute key
      * @param  mixed  $value  The value being mapped
-     * @param  array<int|string, mixed>  $formData  The decoded `.nff` export
+     * @param  array<int|string, mixed>  $formData  The Ninja Forms form definition
      * @param  string  $siteHandle  The Statamic site handle
      * @param  mixed  $assetImporter  Asset importer instance, when available
      * @return mixed The value unchanged; Ninja needs no bespoke per-key handling
@@ -987,7 +987,7 @@ class FormConfigurationManager
      *
      * @param  string  $statamicKey  The Statamic attribute key
      * @param  mixed  $value  The value being mapped
-     * @param  array<int|string, mixed>  $formData  The decoded `.nff` export
+     * @param  array<int|string, mixed>  $formData  The Ninja Forms form definition
      * @return string|null Always null; see above
      */
     protected function processDateTimeField(
@@ -1004,7 +1004,7 @@ class FormConfigurationManager
      * Null for the same reason as processDateTimeField().
      *
      * @param  array<int|string, mixed>  $mappingConfig  The mapping configuration
-     * @param  array<int|string, mixed>  $formData  The decoded `.nff` export
+     * @param  array<int|string, mixed>  $formData  The Ninja Forms form definition
      * @return string|null Always null; see above
      */
     protected function processDatetimeCombination(

@@ -159,17 +159,16 @@ trait SourcesImportFromApi
                 $siteId
             );
 
-            // And the Ninja Forms seam (wordpress-importer-archive#810). Ninja alone prompts once per referenced form
-            // ID on the file path, because a `.nff` carries no ID; the endpoint serves one
-            // with every form, so configuring this source is what retires that loop.
+            // And the Ninja Forms seam (wordpress-importer-archive#810). The endpoint serves every form with its
+            // id, which is what binds each `[ninja_form id=N]` reference to its definition.
             $this->ninjaFormsLoader->setMigrationApiSource(
                 $client,
                 $siteId
             );
 
-            // And the Formidable seam (wordpress-importer-archive#811). Its endpoint serves a JSON shape the XML export
-            // does not, so this is the one seam whose API path translates; without this line
-            // the selector sees no source and prompts for an XML export on an API run.
+            // And the Formidable seam (wordpress-importer-archive#811). Its endpoint serves a JSON shape the mapping
+            // was not written against, so this is the one seam that translates; without this
+            // line the selector sees no source and the run imports no Formidable forms.
             $this->formidableFormsLoader->setMigrationApiSource(
                 $client,
                 $siteId
