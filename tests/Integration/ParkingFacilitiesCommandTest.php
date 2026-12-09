@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Console\OutputStyle;
+use Illuminate\Support\Facades\Log;
 use Statamic\Entries\Entry;
 use Statamic\Facades\Blueprint as BlueprintFacade;
 use Statamic\Facades\Collection as CollectionFacade;
@@ -49,7 +50,7 @@ final class ParkingFacilitiesClient extends Client
     public array $paths = [];
 
     /**
-     * @param  array<string, array<int, mixed>|MigrationApiException>  $served  What each path answers, or the exception it throws
+     * @param  array<string, array<int, mixed>|Exception>  $served  What each path answers, or the exception it throws
      */
     public function __construct(
         private readonly array $served
@@ -65,7 +66,7 @@ final class ParkingFacilitiesClient extends Client
         $this->paths[] = "{$path}@{$site}";
         $answer = $this->served[$path] ?? [];
 
-        return $answer instanceof MigrationApiException ? throw $answer : $answer;
+        return $answer instanceof Exception ? throw $answer : $answer;
     }
 }
 
@@ -196,6 +197,38 @@ it('reports any other failed read on screen and in the warning summary', functio
             'site' => 'default',
             'error' => 'The terms endpoint answered 503.',
         ]]);
+});
+
+it('reports a failure that is not a failed read as a failed write, and logs it', function (): void {
+    $log = Log::spy();
+    $client = new ParkingFacilitiesClient(['terms/parking' => new RuntimeException('The disk is full.')]);
+
+    expect(parkingCommandRun($client))->toContain('Parking facilities not imported - could not be written: The disk is full.')
+        ->and(ImportWarningManager::getWarnings('content', 'parking_facilities_not_imported'))->toBe([[
+            'site' => 'default',
+            'error' => 'The disk is full.',
+        ]]);
+
+    $log->shouldHaveReceived('warning', ['ImportWordPress::importParkingFacilities failed', ['site' => 'default', 'error' => 'The disk is full.']])->once();
+});
+
+it('answers the region names keyed by id, decoded, and only for records with both', function (): void {
+    $command = new ReflectionClass(ImportWordPress::class)->newInstanceWithoutConstructor();
+    new ReflectionMethod(ImportWordPress::class, 'setParkingFacilitiesSource')->invoke($command, new ParkingFacilitiesClient([
+        'terms/parking' => [parkingCommandTerm(7649, 'deck')],
+        'terms/region' => [
+            ['id' => 5700, 'name' => 'Ozarks &amp; River Valley'],
+            ['id' => 5702, 'name' => 'St. Mary&#039;s'],
+            ['id' => '5701', 'name' => 'A string id'],
+            ['id' => 5703],
+            ['name' => 'No id'],
+            'not a record',
+        ],
+    ]), 50);
+
+    $read = new ReflectionMethod(ImportWordPress::class, 'readParkingFacilities')->invoke($command);
+
+    expect(is_array($read) ? $read['regions'] : null)->toBe([5700 => 'Ozarks & River Valley', 5702 => "St. Mary's"]);
 });
 
 it('reads the parking terms, then the regions they name, for the site the run reads', function (): void {

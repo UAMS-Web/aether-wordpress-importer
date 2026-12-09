@@ -2,7 +2,10 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
 use Statamic\Entries\Entry;
+use Statamic\Events\EntrySaving;
 use Statamic\Facades\Blueprint as BlueprintFacade;
 use Statamic\Facades\Collection as CollectionFacade;
 use Statamic\Facades\Entry as EntryFacade;
@@ -215,6 +218,7 @@ it('overwrites the curated entry with the same slug, keeping its id and blueprin
         'parking_map' => ['lat' => 34.75, 'lng' => -92.32],
         'parking_alternatename' => ['schema_alternatename' => [['schema_alternatename_text' => 'Lot 1']]],
         'parking_sameas' => ['schema_sameas' => [['schema_sameas_url' => 'https://example.test/p1']]],
+        'parking_additionaltype' => ['schema_additionalType' => [['schema_additionalType_uri' => 'https://www.wikidata.org/wiki/Q13218805']]],
         'parking_instructions' => 'Enter from Markham.',
         'parking_google_cid_query' => '1',
         'parking_google_cid' => ['schema_google_cid' => '987'],
@@ -237,6 +241,7 @@ it('overwrites the curated entry with the same slug, keeping its id and blueprin
     expect(parkingRows($entry, 'alternate_name', 'type'))->toBe(['new_set']);
     expect(parkingRows($entry, 'alternate_name', 'enabled'))->toBe([true]);
     expect(parkingRows($entry, 'same_as', 'url'))->toBe(['https://example.test/p1']);
+    expect(parkingRows($entry, 'additional_type', 'uri'))->toBe(['https://www.wikidata.org/wiki/Q13218805']);
     expect($entry->get('parking_instructions'))->toBe([
         ['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'Enter from Markham.']]],
     ]);
@@ -262,10 +267,11 @@ it('matches by title when no entry has the slug, and keeps a division a division
     expect(json_encode($entry->get('parking_instructions')))->toContain('Enter from the ED drive.');
 });
 
-it('matches by the parking name as well as the term name, ignoring case', function (): void {
-    parkingCurated('lot', 'parking_facility', ['title' => 'medical towers i parking']);
+it('matches by the parking name as well as the term name, ignoring case and surrounding space', function (): void {
+    parkingCurated('lot', 'parking_facility', ['title' => '  medical towers i parking ']);
 
-    parkingImport([parkingTerm(7710, 'medical-towers-i-parking', 'Medical Towers I Parking', ['parking_city' => 'Little Rock'])]);
+    // The term name matches nothing, so only the parking name can find the entry
+    parkingImport([parkingTerm(7710, 'medical-towers-i-parking', 'Lot 7', ['parking_name' => 'Medical Towers I Parking', 'parking_city' => 'Little Rock'])]);
 
     expect(array_keys(parkingEntries()))->toBe(['lot']);
     expect(parkingEntry('lot')->get('city'))->toBe('Little Rock');
@@ -306,6 +312,7 @@ it('writes nothing on a re-run that reads the same values, and keeps each row id
     $rowIds = parkingRows(parkingEntry('kanis-medical-plaza-parking'), 'alternate_name', 'id');
     $second = parkingImport($terms);
 
+    expect($rowIds)->toHaveCount(1)->each->toBeString();
     expect([$second->created, $second->updated, $second->unchanged])->toBe([0, 0, 1]);
     expect(array_keys(parkingEntries()))->toBe(['kanis-medical-plaza-parking']);
     expect(parkingRows(parkingEntry('kanis-medical-plaza-parking'), 'alternate_name', 'id'))->toBe($rowIds);
@@ -445,9 +452,12 @@ it('gives a curated entry to the first term whose title matches it, and a new en
 it('refuses to create an entry when the collection has no parking_facility blueprint', function (): void {
     BlueprintFacade::find('collections.facilities.parking_facility')?->delete();
 
-    $result = parkingImport([parkingTerm(8250, 'deck', 'Deck')]);
+    $result = parkingImport([parkingTerm(8250, 'deck', 'Deck'), parkingTerm(8251, 'lot', 'Lot')]);
 
-    expect($result->failed)->toBe([['slug' => 'deck', 'term_id' => 8250, 'error' => 'the collection has no parking_facility blueprint']]);
+    expect($result->failed)->toBe([
+        ['slug' => 'deck', 'term_id' => 8250, 'error' => 'the collection has no parking_facility blueprint'],
+        ['slug' => 'lot', 'term_id' => 8251, 'error' => 'the collection has no parking_facility blueprint'],
+    ]);
     expect(parkingEntries())->toBe([]);
 });
 
@@ -455,4 +465,164 @@ it('writes nothing when the facilities collection does not exist', function (): 
     CollectionFacade::findByHandle('facilities')?->delete();
 
     expect(parkingImport([parkingTerm(8300, 'deck', 'Deck')])->collectionMissing)->toBeTrue();
+});
+
+it('goes on to the next term after one whose title it refuses', function (): void {
+    parkingCurated('deck-a', 'parking_facility', ['title' => 'Deck']);
+    parkingCurated('deck-b', 'parking_facility', ['title' => 'Deck']);
+
+    $result = parkingImport([parkingTerm(8500, 'deck', 'Deck'), parkingTerm(8501, 'lot', 'Lot')]);
+
+    expect(array_column($result->failed, 'slug'))->toBe(['deck']);
+    expect($result->created)->toBe(1);
+});
+
+it('reports a term whose write throws, logs it, and goes on to the next', function (): void {
+    $log = Log::spy();
+
+    Event::listen(EntrySaving::class, static function (EntrySaving $event): void {
+        if ($event->entry instanceof Entry && $event->entry->slug() === 'deck') {
+            throw new RuntimeException('The disk is full.');
+        }
+    });
+
+    $result = parkingImport([parkingTerm(8510, 'deck', 'Deck'), parkingTerm(8511, 'lot', 'Lot')]);
+
+    expect($result->failed)->toBe([['slug' => 'deck', 'term_id' => 8510, 'error' => 'The disk is full.']]);
+    expect($result->created)->toBe(1);
+    $log->shouldHaveReceived('warning', [
+        'ParkingFacilityImporter::import: a parking term could not be written',
+        ['slug' => 'deck', 'term_id' => 8510, 'error' => 'The disk is full.'],
+    ])->once();
+});
+
+it('leaves an entry in another collection alone, whatever its slug', function (): void {
+    CollectionFacade::make('pages')->save();
+
+    $page = EntryFacade::make();
+
+    if (! $page instanceof Entry) {
+        throw new RuntimeException('Entry::make() did not return a concrete entry.');
+    }
+
+    $page->collection('pages');
+    $page->locale('default');
+    $page->slug('deck');
+    $page->data(['title' => 'Deck']);
+    $page->save();
+
+    $result = parkingImport([parkingTerm(8520, 'deck', 'Deck')]);
+
+    expect($result->failed)->toBe([]);
+    expect($result->created)->toBe(1);
+});
+
+it('leaves an entry in another site alone, whatever its slug', function (): void {
+    config(['statamic.system.multisite' => true]);
+    Site::setSites([
+        'default' => ['name' => 'Default', 'locale' => 'en_US', 'url' => '/'],
+        'other' => ['name' => 'Other', 'locale' => 'en_US', 'url' => '/other/'],
+    ]);
+
+    $collection = CollectionFacade::findByHandle('facilities');
+    $collection?->sites(['default', 'other']);
+    $collection?->save();
+
+    $other = EntryFacade::make();
+
+    if (! $other instanceof Entry) {
+        throw new RuntimeException('Entry::make() did not return a concrete entry.');
+    }
+
+    $other->collection('facilities');
+    $other->blueprint('parking_facility');
+    $other->locale('other');
+    $other->slug('deck');
+    $other->data(['title' => 'Deck', 'city' => 'Conway']);
+    $other->save();
+
+    $result = parkingImport([parkingTerm(8530, 'deck', 'Deck', ['parking_city' => 'Little Rock'])]);
+
+    expect([$result->created, $result->updated])->toBe([1, 0]);
+    $kept = EntryFacade::find($other->id());
+
+    expect($kept instanceof Entry ? $kept->get('city') : null)->toBe('Conway');
+});
+
+it('writes a later value after earlier rows and a region that already match', function (): void {
+    parkingCurated('deck', 'parking_facility', [
+        'title' => 'Deck',
+        'name' => 'Deck',
+        'alternate_name' => [['id' => 'kept', 'text' => 'Lot 1', 'type' => 'new_set', 'enabled' => true]],
+        'regions' => ['central-arkansas'],
+    ]);
+
+    $result = parkingImport([parkingTerm(8540, 'deck', 'Deck', [
+        'parking_alternatename' => ['schema_alternatename' => [['schema_alternatename_text' => 'Lot 1']]],
+        'parking_region' => 5625,
+        'parking_instructions' => 'Enter from Markham.',
+    ])]);
+
+    expect($result->updated)->toBe(1);
+    expect(json_encode(parkingEntry('deck')->get('parking_instructions')))->toContain('Enter from Markham.');
+});
+
+it('reports every region as unmatched when the regions taxonomy does not exist', function (): void {
+    $taxonomy = TaxonomyFacade::findByHandle('regions');
+
+    if ($taxonomy instanceof Taxonomy) {
+        $taxonomy->delete();
+    }
+
+    $result = parkingImport([parkingTerm(8550, 'deck', 'Deck', ['parking_region' => 5625])]);
+
+    expect($result->unmatchedRegions)->toBe([['slug' => 'deck', 'region' => 'Central Arkansas']]);
+    expect($result->created)->toBe(1);
+});
+
+it('does not match an untitled entry to a term with no name', function (): void {
+    parkingCurated('untitled', 'parking_facility', ['title' => '  ', 'city' => 'Conway']);
+
+    // With no name either way the entry is titled with the slug, and the blank term name matches nothing
+    $result = parkingImport([array_replace(parkingTerm(8560, 'deck', '', ['parking_city' => 'Little Rock']), ['name' => ''])]);
+
+    expect($result->created)->toBe(1);
+    expect(parkingEntry('untitled')->get('city'))->toBe('Conway');
+});
+
+it('matches only a parking entry carrying the title', function (): void {
+    parkingCurated('other-lot', 'parking_facility', ['title' => 'Other', 'city' => 'Conway']);
+
+    $result = parkingImport([parkingTerm(8570, 'deck', 'Deck', ['parking_city' => 'Little Rock'])]);
+
+    expect($result->created)->toBe(1);
+    expect(parkingEntry('other-lot')->get('city'))->toBe('Conway');
+});
+
+it('looks past an entry another term holds by slug to the next one with the title', function (): void {
+    parkingCurated('held', 'parking_facility', ['title' => 'Deck']);
+    parkingCurated('free', 'parking_facility', ['title' => 'Deck']);
+
+    $result = parkingImport([
+        parkingTerm(8580, 'deck-new', 'Deck', ['parking_city' => 'Little Rock']),
+        parkingTerm(8581, 'held', 'Held'),
+    ]);
+
+    expect($result->created)->toBe(0);
+    expect(parkingEntry('free')->get('city'))->toBe('Little Rock');
+});
+
+it('looks past an entry an earlier term wrote to the next one with the title', function (): void {
+    parkingCurated('alpha', 'parking_facility', ['title' => 'Alpha']);
+    parkingCurated('beta', 'parking_facility', ['title' => 'Beta']);
+
+    // The second term names both titles; the first term has already taken alpha
+    $result = parkingImport([
+        parkingTerm(8590, 't1', 'Alpha', ['parking_city' => 'Conway']),
+        array_replace(parkingTerm(8591, 't2', 'Alpha', ['parking_name' => 'Beta', 'parking_city' => 'Little Rock']), ['name' => 'Alpha']),
+    ]);
+
+    expect($result->created)->toBe(0);
+    expect(parkingEntry('alpha')->get('city'))->toBe('Conway');
+    expect(parkingEntry('beta')->get('city'))->toBe('Little Rock');
 });

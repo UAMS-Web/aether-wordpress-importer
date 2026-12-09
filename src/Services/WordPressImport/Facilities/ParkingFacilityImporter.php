@@ -99,10 +99,11 @@ final class ParkingFacilityImporter
         }
 
         // An entry holding another term's slug is that term's, so no title can take it
-        $termSlugs = \array_fill_keys(\array_column($facilities, 'slug'), true);
+        $termSlugs = \array_flip(\array_column($facilities, 'slug'));
 
         // The entries a term has written this run, which no later title can take
-        $claimed = [];
+        /** @var \SplObjectStorage<Entry, null> $claimed */
+        $claimed = new \SplObjectStorage;
 
         foreach ($facilities as $facility) {
             if ($facility['slug'] === '') {
@@ -152,7 +153,7 @@ final class ParkingFacilityImporter
                     $unchanged++;
                 }
 
-                $claimed[] = $entry;
+                $claimed->attach($entry);
 
                 // Only a written entry can take the photo by hand
                 if ($facility['photo']) {
@@ -199,10 +200,15 @@ final class ParkingFacilityImporter
 
         $entries = [];
 
-        // A query's get() returns a collection; the check only narrows the type
         $found = $query->get();
 
-        foreach ($found instanceof Collection ? $found->all() : [] as $entry) {
+        // A query's get() always answers a collection, so the check only narrows the type
+        // @pest-mutate-ignore: InstanceOfToTrue
+        $found = $found instanceof Collection ? $found->all() : [];
+
+        foreach ($found as $entry) {
+            // An entry query answers only entries, so the check only narrows the type
+            // @pest-mutate-ignore: InstanceOfToTrue
             if ($entry instanceof Entry) {
                 $entries[] = $entry;
             }
@@ -216,11 +222,11 @@ final class ParkingFacilityImporter
      *
      * @param  array{slug: string, title: string, termName: string, ...}  $facility  The mapped term
      * @param  list<Entry>  $existing  The facilities entries
-     * @param  array<string, true>  $termSlugs  The slugs of every term in the run
-     * @param  list<Entry>  $claimed  The entries terms have written this run
+     * @param  array<string, int>  $termSlugs  The slugs of every term in the run, as keys
+     * @param  \SplObjectStorage<Entry, null>  $claimed  The entries terms have written this run
      * @return Entry|string|null The entry, null when there is none, or why the term cannot be written
      */
-    private function match(array $facility, array $existing, array $termSlugs, array $claimed): Entry|string|null
+    private function match(array $facility, array $existing, array $termSlugs, \SplObjectStorage $claimed): Entry|string|null
     {
         // The slug first: it survived curation where the titles were edited by hand
         foreach ($existing as $entry) {
@@ -237,7 +243,7 @@ final class ParkingFacilityImporter
 
         // Then the title, among parking entries only, and only when one entry has it. An entry
         // another term holds by slug, or one a term wrote this run, is that term's
-        $titles = \array_unique(\array_filter(
+        $titles = \array_flip(\array_filter(
             [self::key($facility['title']), self::key($facility['termName'])],
             static fn (string $title): bool => $title !== ''
         ));
@@ -252,11 +258,11 @@ final class ParkingFacilityImporter
                 continue;
             }
 
-            if (\in_array($entry, $claimed, true)) {
+            if ($claimed->contains($entry)) {
                 continue;
             }
 
-            if (\is_string($title) && \in_array(self::key($title), $titles, true) && self::isParking(self::blueprintHandle($entry))) {
+            if (\is_string($title) && isset($titles[self::key($title)]) && self::isParking(self::blueprintHandle($entry))) {
                 $found[] = $entry;
             }
         }
@@ -284,7 +290,9 @@ final class ParkingFacilityImporter
 
         $entry = EntryFacade::make();
 
-        // The facade is typed to the contract; the repository makes the concrete entry
+        // The facade is typed to the contract, and the repository always makes the concrete
+        // entry, so the check only narrows the type
+        // @pest-mutate-ignore: InstanceOfToTrue, RemoveEarlyReturn
         if (! $entry instanceof Entry) {
             return null;
         }
@@ -293,7 +301,6 @@ final class ParkingFacilityImporter
         $entry->blueprint(self::BLUEPRINT);
         $entry->locale($site);
         $entry->slug($slug);
-        $entry->published(true);
 
         return $entry;
     }
@@ -311,17 +318,17 @@ final class ParkingFacilityImporter
         $blueprint = $entry->blueprint();
         $changed = false;
 
-        // The instructions are WYSIWYG HTML, stored in a Bard field
-        if ($instructions !== '') {
-            $bard = new BardParser()->parse(new WpAutoP()->process($instructions));
+        // The instructions are WYSIWYG HTML, stored in a Bard field; blank ones parse to nothing
+        $bard = new BardParser()->parse(new WpAutoP()->process($instructions));
 
-            if ($bard !== []) {
-                $values['parking_instructions'] = $bard;
-            }
+        if ($bard !== []) {
+            $values['parking_instructions'] = $bard;
         }
 
         foreach ($values as $handle => $value) {
-            // The title is the entry's own; every other field must be on the blueprint
+            // The title is the entry's own; every other field must be on the blueprint. An entry
+            // in a collection with blueprints always resolves one, so the type check only narrows
+            // @pest-mutate-ignore: InstanceOfToTrue
             if ($handle !== 'title' && (! $blueprint instanceof Blueprint || $blueprint->hasField($handle) !== true)) {
                 continue;
             }
@@ -336,6 +343,8 @@ final class ParkingFacilityImporter
                     continue;
                 }
 
+                // The mapper writes these as lists of strings, so the filter only narrows the type
+                // @pest-mutate-ignore: UnwrapArrayFilter, UnwrapArrayValues
                 $value = \array_map(
                     static fn (string $text): array => ['id' => new RowId()->generate(), $column => $text, 'type' => 'new_set', 'enabled' => true],
                     \array_values(\array_filter($value, \is_string(...)))
@@ -391,6 +400,8 @@ final class ParkingFacilityImporter
         $slugs = [];
 
         foreach (TermFacade::whereTaxonomy(self::REGIONS) as $term) {
+            // A taxonomy's term query answers only localized terms, so the check only narrows the type
+            // @pest-mutate-ignore: InstanceOfToTrue, ContinueToBreak
             if (! $term instanceof LocalizedTerm) {
                 continue;
             }
@@ -398,7 +409,7 @@ final class ParkingFacilityImporter
             $slug = $term->slug();
             $title = $term->get('title');
 
-            if (\is_string($slug) && $slug !== '') {
+            if (\is_string($slug)) {
                 $slugs[self::key(\is_string($title) ? $title : $slug)] = $slug;
             }
         }
@@ -416,6 +427,9 @@ final class ParkingFacilityImporter
     {
         $blueprint = $entry->blueprint();
 
+        // An entry in a collection with blueprints always resolves one with a handle, so the
+        // check and the cast only narrow the type
+        // @pest-mutate-ignore: InstanceOfToTrue, RemoveStringCast, EmptyStringToNotEmpty
         return $blueprint instanceof Blueprint ? (string) $blueprint->handle() : '';
     }
 
