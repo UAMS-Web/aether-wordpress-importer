@@ -1899,7 +1899,10 @@ class ImportWordPress extends Command
         );
 
         // Import the Find-a-Doc parking facilities (#56). They are a network-wide list kept
-        // by one WordPress site, so every API-sourced run asks, whatever content types it selected
+        // by one WordPress site, so every API-sourced run asks, whatever content types it selected.
+        // Only the host-bound ImportWordPressCommandTest runs the finalize sequence this call sits in;
+        // ParkingFacilitiesCommandTest covers the method it calls
+        // @pest-mutate-ignore: RemoveMethodCall
         $this->importParkingFacilities($site);
 
         // ---

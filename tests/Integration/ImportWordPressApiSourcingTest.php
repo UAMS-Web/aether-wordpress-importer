@@ -453,6 +453,13 @@ it('materializes the site into the named directory, pointing every loader at the
     expect($postsPageClient)->toBeInstanceOf(Client::class)
         ->and(iwasBaseUrl($postsPageClient))->toBe('https://network.test')
         ->and((new ReflectionProperty(ImportWordPress::class, 'postsPageSite'))->getValue($command))->toBe(12);
+
+    // And the Find-a-Doc parking facilities (#56)
+    $parkingClient = (new ReflectionProperty(ImportWordPress::class, 'parkingFacilitiesClient'))->getValue($command);
+
+    expect($parkingClient)->toBeInstanceOf(Client::class)
+        ->and(iwasBaseUrl($parkingClient))->toBe('https://network.test')
+        ->and((new ReflectionProperty(ImportWordPress::class, 'parkingFacilitiesSite'))->getValue($command))->toBe(12);
 });
 
 it('reads the whole site, unbounded, into a new temporary directory when nothing narrows it', function (array $more): void {
