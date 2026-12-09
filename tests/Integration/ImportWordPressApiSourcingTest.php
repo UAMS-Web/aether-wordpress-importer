@@ -447,6 +447,12 @@ it('materializes the site into the named directory, pointing every loader at the
             ->and($site)->toBe(12, $name)
             ->and($declared)->toBe($generation, $name);
     }
+    // And the posts page the news page is designated from, through the same client (#68)
+    $postsPageClient = (new ReflectionProperty(ImportWordPress::class, 'postsPageClient'))->getValue($command);
+
+    expect($postsPageClient)->toBeInstanceOf(Client::class)
+        ->and(iwasBaseUrl($postsPageClient))->toBe('https://network.test')
+        ->and((new ReflectionProperty(ImportWordPress::class, 'postsPageSite'))->getValue($command))->toBe(12);
 });
 
 it('reads the whole site, unbounded, into a new temporary directory when nothing narrows it', function (array $more): void {

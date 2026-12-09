@@ -1,5 +1,5 @@
 {
-    "readOptions": ["active_plugins", "minerva-kb-options", "stylesheet", "uamswp-minerva-kb-options"],
+    "readOptions": ["active_plugins", "minerva-kb-options", "page_for_posts", "show_on_front", "stylesheet", "uamswp-minerva-kb-options"],
     "themeModsFor": ["uams-2016", "uams-2020"],
     "vocabulary": {
         "uams-2016": "A theme slug the importer maps to a navigation location (NavigationMenuSelector::PRIMARY_NAVIGATION_LOCATIONS)",

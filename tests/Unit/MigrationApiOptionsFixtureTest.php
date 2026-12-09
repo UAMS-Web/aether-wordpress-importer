@@ -19,6 +19,7 @@ declare(strict_types=1);
  * @command  php vendor/bin/pest tests/Unit/MigrationApiOptionsFixtureTest.php
  */
 
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\PostsPageOption;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\MinervaKbSettings\Loader;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\NavigationMenuSelector;
 
@@ -140,12 +141,15 @@ function migrationApiOptionsFixtures(): array
 it('lists exactly the option names the importer reads by', function (): void {
     $policy = migrationApiOptionsPolicy();
 
-    // The MinervaKB rows, the active plugins it identifies the generation by, and the live theme
+    // The MinervaKB rows, the active plugins it identifies the generation by, the live theme, and the posts page
     $read = array_values(array_unique([
         ...migrationApiOptionsStrings(migrationApiOptionsConstant(Loader::class, 'OPTION_KEYS')),
         ...array_values(Loader::DECLARABLE_GENERATIONS),
         'active_plugins',
         'stylesheet',
+        // The posts page the site's news page is designated from (#68)
+        PostsPageOption::PAGE_FOR_POSTS,
+        PostsPageOption::SHOW_ON_FRONT,
     ]));
 
     expect($policy['readOptions'])->toEqualCanonicalizing($read)

@@ -1,0 +1,34 @@
+{
+    "options": {
+        "active_plugins": [
+            "example-plugin/example-plugin.php"
+        ],
+        "page_for_posts": "9101",
+        "show_on_front": "page",
+        "stylesheet": "uams-2020",
+        "theme_mods_uams-2020": {
+            "nav_menu_locations": [],
+            "custom_css_post_id": -1
+        }
+    },
+    "acf": [],
+    "denylist": {
+        "reviewed_against": 1,
+        "current": 1,
+        "stale": false,
+        "added": [],
+        "removed": []
+    },
+    "denied": {
+        "total": 0,
+        "by_name": 0,
+        "by_shape": 0
+    },
+    "plugins": [
+        {
+            "path": "example-plugin/example-plugin.php",
+            "scope": "site",
+            "header": null
+        }
+    ]
+}
