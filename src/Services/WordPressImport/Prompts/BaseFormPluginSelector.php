@@ -60,10 +60,7 @@ abstract class BaseFormPluginSelector
         // A run that is not sourced from the API has no form definitions: say so on screen
         // and in the run's summary, because the content still references these forms
         if (! $this->hasMigrationApiSource()) {
-            $command->warn(
-                "{$this->pluginName} form definitions are read from the migration API, so this run imports none. "
-                .'Run the import with --source=api to import them.'
-            );
+            $command->warn("{$this->pluginName} form definitions are read from the migration API, so this run imports none. Run the import with --source=api to import them.");
 
             ImportWarningManager::addWarning(
                 'forms',

@@ -239,10 +239,34 @@ it('imports no forms on a run with no API source, and says so on screen and in t
 
     // Nothing is read and nothing is asked: the definitions exist only behind the API
     expect($forms)->toBeNull()
-        ->and($out)->toContain('TestForms form definitions are read from the migration API, so this run imports none.')
-        ->and($out)->toContain('Run the import with --source=api to import them.')
+        ->and($out)->toContain('TestForms form definitions are read from the migration API, so this run imports none. Run the import with --source=api to import them.')
         ->and(ImportWarningManager::getWarnings('forms', 'definitions_not_sourced'))->toBe([['plugin' => 'TestForms']]);
 })->with([
     'an interactive run' => ["forms.json\n"],
     'a run that is not interactive' => [null],
 ]);
+
+it('reads nothing on a run with no API source, even through a loader that would serve forms', function (): void {
+    // A loader whose own check says it has no source, but which would serve forms if asked
+    $client = new BaseFormPluginSelectorTestClient(baseFormPluginSelectorForms());
+    $loader = new class($client) extends MigrationApiFormLoader
+    {
+        public function __construct(private readonly BaseFormPluginSelectorTestClient $served)
+        {
+            parent::__construct('TestForms', 'test');
+            $this->setMigrationApiSource($served);
+        }
+
+        public function hasMigrationApiSource(): bool
+        {
+            return false;
+        }
+    };
+
+    [$forms] = baseFormPluginSelectorRun(
+        fn (InputInterface $input, OutputInterface $output, Command $command): ?array => (new BaseFormPluginSelectorTestSelector($loader))->select($input, $output, $command)
+    );
+
+    expect($forms)->toBeNull()
+        ->and($client->reads)->toBe(0);
+});

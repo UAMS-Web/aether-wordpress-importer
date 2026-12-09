@@ -122,3 +122,20 @@ it('reports nothing loaded when the migration API serves none of the referenced 
     'nothing read' => [null],
     'other forms only' => [[['id' => 3, 'title' => 'Other']]],
 ]);
+
+it('names a referenced form once, whether its id is an integer key or a digit string with a leading zero', function (): void {
+    $this->detector->method('hasFormPluginContent')->willReturn(true);
+    // An array key "05" stays a string, so it reaches the cast and then repeats the integer 5
+    $this->extractor->method('getFormIdsUsedWithPageSlugs')->willReturn([5 => ['a'], '05' => ['b']]);
+    $this->selector->method('hasMigrationApiSource')->willReturn(true);
+    $this->selector->method('select')->willReturn([['id' => 3, 'title' => 'Other']]);
+
+    $this->handler->handleFormPluginDetection($this->parser, $this->input, $this->output, $this->command);
+
+    expect(ninjaHandlerText($this->output))->toBe(
+        'Ninja Forms blocks or shortcodes detected in the XML.
+'
+        .'Ninja Forms form ID 5 is referenced by the content but the migration API does not serve it; it will not be imported.
+'
+    );
+});
