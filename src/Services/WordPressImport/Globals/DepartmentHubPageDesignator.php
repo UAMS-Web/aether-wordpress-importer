@@ -314,7 +314,10 @@ final class DepartmentHubPageDesignator
 
         // A saved entry always has its collection, so the check only narrows the type
         // @pest-mutate-ignore: InstanceOfToTrue
-        if (! $collection instanceof Collection || ! $collection->entryBlueprint($target) instanceof Blueprint) {
+        $hasCollection = $collection instanceof Collection;
+
+        // Leave the page where it is when the collection has no blueprint to move it to
+        if (! $hasCollection || ! $collection->entryBlueprint($target) instanceof Blueprint) {
             return null;
         }
 
