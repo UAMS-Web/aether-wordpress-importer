@@ -39,9 +39,9 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWa
  * (tracked as follow-up issues):
  *   - Notification/confirmation import is unreachable in production
  *     (UAMS-Web/wordpress-importer-archive#37):
- *     the XML loader of the time parsed <form>/<field> but never extracted the
- *     <view> (frm_form_actions) siblings, so $formData['views'] was always empty
- *     and every method here early-returned.
+ *     Prompts\Loaders\XmlFileLoader::convertXmlToArray() parses <form>/<field>
+ *     but never extracts the <view> (frm_form_actions) siblings, so
+ *     $formData['views'] is always empty and every method here early-returns.
  *   - mapNotificationsToEmailConfigurations() reads
  *     FORM_CONFIGURATION_VIEW_MAPPING[$excerpt] without the `?? null` guard the
  *     sibling methods (mapViewFields, mapConfirmationFields) use, so a `wppost`
