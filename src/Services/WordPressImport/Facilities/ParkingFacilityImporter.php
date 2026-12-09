@@ -78,7 +78,10 @@ final class ParkingFacilityImporter
 
         $existing = $this->existingEntries($site);
         $regionSlugs = $this->regionSlugsByTitle();
-        $created = $updated = $unchanged = $sentinels = 0;
+        $created = 0;
+        $updated = 0;
+        $unchanged = 0;
+        $sentinels = 0;
         $unmatchedRegions = [];
         $photos = [];
         $failed = [];
@@ -131,10 +134,10 @@ final class ParkingFacilityImporter
                     continue;
                 }
 
-                $isNew = $match === null;
+                $isNew = ! $match instanceof Entry;
                 $entry = $match ?? $this->make($collection, $facility['slug'], $site);
 
-                if ($entry === null) {
+                if (! $entry instanceof Entry) {
                     $failed[] = ['slug' => $facility['slug'], 'term_id' => $facility['id'], 'error' => 'the collection has no '.self::BLUEPRINT.' blueprint'];
 
                     continue;
