@@ -154,7 +154,8 @@ final class FindADocSettingsGlobalCreator
 
             foreach ($serviceLines as $serviceLine) {
                 foreach ($regions as $region) {
-                    $pairs[($serviceLine ?? '').'|'.($region ?? '')] = [$serviceLine, $region];
+                    // Two rules naming the same pair write it once
+                    $pairs[\serialize([$serviceLine, $region])] = [$serviceLine, $region];
                 }
             }
         }
@@ -229,7 +230,7 @@ final class FindADocSettingsGlobalCreator
 
             // A value the taxonomy has no term for cannot be matched by title
             if ($name === null) {
-                $unresolved[$taxonomy.'|'.$termId] = ['taxonomy' => $taxonomy, 'term_id' => $termId, 'name' => null, 'reason' => FindADocSettingsResult::NOT_A_TERM];
+                $unresolved["{$taxonomy}|{$termId}"] = ['taxonomy' => $taxonomy, 'term_id' => $termId, 'name' => null, 'reason' => FindADocSettingsResult::NOT_A_TERM];
 
                 continue;
             }
@@ -238,7 +239,7 @@ final class FindADocSettingsGlobalCreator
 
             // Exactly one host record is a match; none, or two sharing the title, is reported
             if (\count($candidates) !== 1) {
-                $unresolved[$taxonomy.'|'.$termId] = [
+                $unresolved["{$taxonomy}|{$termId}"] = [
                     'taxonomy' => $taxonomy,
                     'term_id' => $termId,
                     'name' => $name,
@@ -283,7 +284,9 @@ final class FindADocSettingsGlobalCreator
      */
     private function serviceLineOrganizations(): array
     {
+        // The memo only saves a second read of the same records, which answers the same
         if ($this->serviceLineOrganizations !== null) {
+            // @pest-mutate-ignore: RemoveEarlyReturn
             return $this->serviceLineOrganizations;
         }
 
@@ -298,7 +301,10 @@ final class FindADocSettingsGlobalCreator
         $found = $query->get();
 
         foreach ($found->all() as $entry) {
+            // An entry query returns only entries, so each check only types the value
+            // @pest-mutate-ignore: InstanceOfToTrue
             $title = $entry instanceof Entry ? $entry->get('title') : null;
+            // @pest-mutate-ignore: InstanceOfToTrue
             $id = $entry instanceof Entry ? $entry->id() : null;
 
             if (\is_string($title) && \is_string($id)) {
@@ -316,7 +322,9 @@ final class FindADocSettingsGlobalCreator
      */
     private function regionTerms(): array
     {
+        // The memo only saves a second read of the same records, which answers the same
         if ($this->regionTerms !== null) {
+            // @pest-mutate-ignore: RemoveEarlyReturn
             return $this->regionTerms;
         }
 
@@ -326,7 +334,10 @@ final class FindADocSettingsGlobalCreator
         $found = TaxonomyFacade::find(self::REGIONS_TAXONOMY) === null ? [] : TermFacade::whereTaxonomy(self::REGIONS_TAXONOMY);
 
         foreach ($found as $term) {
+            // A term query returns only localized terms, so each check only types the value
+            // @pest-mutate-ignore: InstanceOfToTrue
             $title = $term instanceof LocalizedTerm ? $term->get('title') : null;
+            // @pest-mutate-ignore: InstanceOfToTrue
             $slug = $term instanceof LocalizedTerm ? $term->slug() : null;
 
             if (\is_string($title) && \is_string($slug)) {
@@ -341,12 +352,13 @@ final class FindADocSettingsGlobalCreator
      * The pairs a stored replicator holds, in order.
      *
      * Reads both stored shapes of a one-item relationship, a bare value and a one-element list,
-     * since the Control Panel writes the first and a hand-authored row may hold the second. A row
-     * this importer would not write (disabled, of another set, or holding several values) makes
-     * the replicator read as holding no pairs at all, so it is rewritten.
+     * since the Control Panel writes the first and a hand-authored row may hold the second. A
+     * disabled row, or one of another set, makes the replicator read as holding no pairs at all;
+     * a row holding several values reads as a pair holding false. Either way it matches no
+     * resolved pairs, so it is rewritten.
      *
      * @param  mixed  $stored  The replicator's stored value
-     * @return list<array{0: string|null, 1: string|null}>|null The pairs, or null when a row is not one this importer writes
+     * @return list<array{0: string|false|null, 1: string|false|null}>|null The pairs, or null when a row is disabled or of another set
      */
     private function storedPairs(
         mixed $stored
@@ -363,14 +375,11 @@ final class FindADocSettingsGlobalCreator
                 return null;
             }
 
-            $serviceLine = $this->storedValue($row['remove_service_lines'] ?? null);
-            $region = $this->storedValue($row['remove_regions'] ?? null);
-
-            if ($serviceLine === false || $region === false) {
-                return null;
-            }
-
-            $pairs[] = [$serviceLine, $region];
+            // A row holding several values reads as false, which no resolved pair equals
+            $pairs[] = [
+                $this->storedValue($row['remove_service_lines'] ?? null),
+                $this->storedValue($row['remove_regions'] ?? null),
+            ];
         }
 
         return $pairs;

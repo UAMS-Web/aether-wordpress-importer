@@ -11,7 +11,9 @@ declare(strict_types=1);
  * @command  php vendor/bin/pest tests/Integration/FindADocSettingsGlobalCreatorTest.php
  */
 
+use Illuminate\Support\Facades\Event;
 use Statamic\Entries\Entry as ConcreteEntry;
+use Statamic\Events\GlobalVariablesSaved;
 use Statamic\Facades\Collection as CollectionFacade;
 use Statamic\Facades\Entry as EntryFacade;
 use Statamic\Facades\GlobalSet;
@@ -396,3 +398,199 @@ it('writes no rows for the fixture payload with no rules', function (): void {
         ->and($result->emptyRules)->toBe(0)
         ->and(fadRows())->toBe([]);
 });
+
+/**
+ * Save a `regions` term.
+ *
+ * @param  string  $slug  The term slug
+ * @param  string|null  $title  The term title, or null to save it untitled
+ */
+function fadRegion(string $slug, ?string $title): void
+{
+    $term = TermFacade::make();
+
+    if (! $term instanceof ConcreteTerm) {
+        throw new RuntimeException('Term::make() did not return a concrete term.');
+    }
+
+    $term->taxonomy('regions');
+    $term->slug($slug);
+
+    // A term saves only with some data, so an untitled one carries another field
+    $term->set($title === null ? 'description' : 'title', $title ?? 'Untitled');
+
+    $term->save();
+}
+
+it('gives every row it writes an id, and counts no previous rows on a first write', function (): void {
+    $result = fadWrite([['service_lines' => ['5286', '5290'], 'regions' => ['5629']]]);
+    $rows = fadVariables()->get(FindADocSettingsGlobalCreator::FIELD_HANDLE);
+
+    expect($result->previousRows)->toBe(0)
+        ->and($rows)->toBeArray()->toHaveCount(2);
+
+    foreach (is_array($rows) ? $rows : [] as $row) {
+        expect(is_array($row) ? $row['id'] ?? null : null)->toBeString()->not->toBe('');
+    }
+});
+
+it('saves the global it writes', function (): void {
+    Event::fake([GlobalVariablesSaved::class]);
+
+    fadWrite([['service_lines' => ['5286'], 'regions' => ['5629']]]);
+
+    Event::assertDispatched(GlobalVariablesSaved::class);
+});
+
+it('keeps apart two pairs whose values would join into the same text', function (): void {
+    // A service line whose id is a region slug, named once without a region and once as a region
+    fadOrganization('central-arkansas', 'Cardiology Service Line');
+    // Ids and slugs that join into the same text with nothing between them
+    fadOrganization('orgn', 'Alpha Service Line');
+    fadOrganization('org', 'Beta Service Line');
+    fadRegion('west', 'West');
+    fadRegion('nwest', 'Nwest');
+
+    $result = new FindADocSettingsGlobalCreator()->write(
+        [
+            ['service_lines' => ['1'], 'regions' => []],
+            ['service_lines' => [], 'regions' => ['2']],
+            ['service_lines' => ['3'], 'regions' => ['4']],
+            ['service_lines' => ['5'], 'regions' => ['6']],
+        ],
+        ['1' => 'Cardiology', '3' => 'Alpha', '5' => 'Beta'],
+        ['2' => 'Central Arkansas', '4' => 'West', '6' => 'Nwest']
+    );
+
+    expect($result->rows)->toBe(4)
+        ->and(array_map(static fn (array $row): string => fadPair($row), fadRows()))->toBe([
+            'central-arkansas|',
+            '|central-arkansas',
+            'orgn|west',
+            'org|nwest',
+        ]);
+});
+
+/**
+ * @param  list<string>  $serviceLines  The rule's service line term ids
+ * @param  list<string>  $regions  The rule's region term ids
+ * @param  list<array<string, string|null>>  $unresolved  The terms expected to be reported
+ */
+it('reports each term with no counterpart once, keeping terms of either taxonomy apart', function (array $serviceLines, array $regions, array $unresolved): void {
+    $result = new FindADocSettingsGlobalCreator()->write(
+        [['service_lines' => $serviceLines, 'regions' => $regions]],
+        ['77' => 'Nothing', '78' => 'Nada'],
+        ['77' => 'Nowhere']
+    );
+
+    expect($result->unresolved)->toBe($unresolved);
+})->with([
+    'the same id, not a term in either taxonomy' => [['1234'], ['1234'], [
+        ['taxonomy' => 'service_line', 'term_id' => '1234', 'name' => null, 'reason' => 'not_a_term'],
+        ['taxonomy' => 'region', 'term_id' => '1234', 'name' => null, 'reason' => 'not_a_term'],
+    ]],
+    'two ids, neither a term' => [['1234', '1235'], [], [
+        ['taxonomy' => 'service_line', 'term_id' => '1234', 'name' => null, 'reason' => 'not_a_term'],
+        ['taxonomy' => 'service_line', 'term_id' => '1235', 'name' => null, 'reason' => 'not_a_term'],
+    ]],
+    'the same id, matching nothing in either taxonomy' => [['77'], ['77'], [
+        ['taxonomy' => 'service_line', 'term_id' => '77', 'name' => 'Nothing', 'reason' => 'no_match'],
+        ['taxonomy' => 'region', 'term_id' => '77', 'name' => 'Nowhere', 'reason' => 'no_match'],
+    ]],
+    'two terms matching nothing' => [['77', '78'], [], [
+        ['taxonomy' => 'service_line', 'term_id' => '77', 'name' => 'Nothing', 'reason' => 'no_match'],
+        ['taxonomy' => 'service_line', 'term_id' => '78', 'name' => 'Nada', 'reason' => 'no_match'],
+    ]],
+]);
+
+it('goes on to the next term after one that is not a term', function (): void {
+    fadWrite([['service_lines' => ['1234', '5286'], 'regions' => []]]);
+
+    expect(array_map(static fn (array $row): string => fadPair($row), fadRows()))->toBe(['org-msk|']);
+});
+
+it('matches titles and names with surrounding spaces', function (): void {
+    fadOrganization('org-padded', '  Padded Service Line  ');
+    fadRegion('padded-region', '  Padded Region  ');
+
+    $result = new FindADocSettingsGlobalCreator()->write(
+        [['service_lines' => ['1', '2'], 'regions' => ['3']]],
+        ['1' => ' Padded ', '2' => ' Musculoskeletal '],
+        ['3' => ' Padded Region ']
+    );
+
+    expect($result->unresolved)->toBe([])
+        ->and(array_map(static fn (array $row): string => fadPair($row), fadRows()))->toBe([
+            'org-padded|padded-region',
+            'org-msk|padded-region',
+        ]);
+});
+
+it('matches service lines only among organizations', function (): void {
+    $pages = CollectionFacade::make('pages');
+    $pages->sites(['default']);
+    $pages->save();
+
+    $entry = EntryFacade::make();
+
+    if (! $entry instanceof ConcreteEntry) {
+        throw new RuntimeException('Entry::make() did not return a concrete entry.');
+    }
+
+    $entry->id('page-msk');
+    $entry->collection('pages');
+    $entry->locale('default');
+    $entry->slug('page-msk');
+    $entry->data(['title' => 'Musculoskeletal Service Line', 'organization_role' => 'service_line']);
+    $entry->save();
+
+    $result = fadWrite([['service_lines' => ['5286'], 'regions' => []]]);
+
+    expect($result->unresolved)->toBe([])
+        ->and(array_map(static fn (array $row): string => fadPair($row), fadRows()))->toBe(['org-msk|']);
+});
+
+it('matches no untitled organization or region to an empty name', function (): void {
+    $entry = EntryFacade::make();
+
+    if (! $entry instanceof ConcreteEntry) {
+        throw new RuntimeException('Entry::make() did not return a concrete entry.');
+    }
+
+    $entry->id('org-untitled');
+    $entry->collection('organizations');
+    $entry->locale('default');
+    $entry->slug('org-untitled');
+    $entry->data(['organization_role' => 'service_line']);
+    $entry->save();
+    fadRegion('untitled-region', null);
+
+    $result = new FindADocSettingsGlobalCreator()->write(
+        [['service_lines' => ['1'], 'regions' => ['2']]],
+        ['1' => ''],
+        ['2' => '']
+    );
+
+    expect($result->unresolved)->toBe([
+        ['taxonomy' => 'service_line', 'term_id' => '1', 'name' => '', 'reason' => 'no_match'],
+        ['taxonomy' => 'region', 'term_id' => '2', 'name' => '', 'reason' => 'no_match'],
+    ]);
+});
+
+/**
+ * @param  array<string, mixed>  $row  The stored row
+ */
+it('recognizes a stored row it would write the same', function (array $row): void {
+    $variables = fadVariables();
+    $variables->set(FindADocSettingsGlobalCreator::FIELD_HANDLE, [$row]);
+    $variables->save();
+
+    $result = fadWrite([['service_lines' => [], 'regions' => ['5629']]]);
+
+    expect($result->outcome)->toBe(FindADocSettingsOutcome::Unchanged);
+})->with([
+    // A row the Control Panel saved before the toggle existed is enabled
+    'no enabled key' => [['id' => 'a', 'type' => 'new_removal', 'remove_regions' => 'northwest-arkansas']],
+    'an empty service line' => [['id' => 'b', 'type' => 'new_removal', 'enabled' => true, 'remove_service_lines' => '', 'remove_regions' => 'northwest-arkansas']],
+    'a service line that is not a string' => [['id' => 'c', 'type' => 'new_removal', 'enabled' => true, 'remove_service_lines' => 5, 'remove_regions' => 'northwest-arkansas']],
+]);
