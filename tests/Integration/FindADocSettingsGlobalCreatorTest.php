@@ -236,6 +236,7 @@ it('clears the rules when the options page holds none', function (): void {
 
     expect($result->outcome)->toBe(FindADocSettingsOutcome::Written)
         ->and($result->rows)->toBe(0)
+        ->and($result->previousRows)->toBe(1)
         ->and(fadRows())->toBe([]);
 });
 
@@ -267,26 +268,59 @@ it('reports a term with no host counterpart and writes no row naming it', functi
     // Left out entirely rather than widened to the service line in every region
     'the only region has no term' => [
         ['service_lines' => ['5286'], 'regions' => ['9999']],
-        [['taxonomy' => 'region', 'term_id' => '9999', 'name' => 'Nowhere Arkansas']],
+        [['taxonomy' => 'region', 'term_id' => '9999', 'name' => 'Nowhere Arkansas', 'reason' => 'no_match']],
         [],
     ],
     // A department is not a service line, even with the same title
     'the service line matches only a department' => [
         ['service_lines' => ['7979'], 'regions' => ['5629']],
-        [['taxonomy' => 'service_line', 'term_id' => '7979', 'name' => 'Section of Pediatric Cardiology']],
+        [['taxonomy' => 'service_line', 'term_id' => '7979', 'name' => 'Section of Pediatric Cardiology', 'reason' => 'no_match']],
         [],
     ],
     'a term id the terms endpoint did not serve' => [
         ['service_lines' => ['1234'], 'regions' => []],
-        [['taxonomy' => 'service_line', 'term_id' => '1234', 'name' => null]],
+        [['taxonomy' => 'service_line', 'term_id' => '1234', 'name' => null, 'reason' => 'not_a_term']],
         [],
     ],
     // The resolvable region still pairs with the service line
     'one of two regions has no term' => [
         ['service_lines' => ['5286'], 'regions' => ['9999', '5625']],
-        [['taxonomy' => 'region', 'term_id' => '9999', 'name' => 'Nowhere Arkansas']],
+        [['taxonomy' => 'region', 'term_id' => '9999', 'name' => 'Nowhere Arkansas', 'reason' => 'no_match']],
         ['org-msk|central-arkansas'],
     ],
+    // A value that is not a term id is left out with its rule, not read as "any region"
+    'a region value that is not a term id' => [
+        ['service_lines' => ['5286'], 'regions' => ['northwest']],
+        [['taxonomy' => 'region', 'term_id' => 'northwest', 'name' => null, 'reason' => 'not_a_term']],
+        [],
+    ],
+]);
+
+it('leaves out a term whose title two host records share, rather than picking one', function (): void {
+    fadOrganization('org-msk-2', 'Musculoskeletal Service Line');
+
+    $result = fadWrite([['service_lines' => ['5286'], 'regions' => ['5629']], ['service_lines' => ['5290'], 'regions' => ['5629']]]);
+
+    expect($result->unresolved)->toBe([['taxonomy' => 'service_line', 'term_id' => '5286', 'name' => 'Musculoskeletal', 'reason' => 'ambiguous']])
+        ->and(array_map(static fn (array $row): string => fadPair($row), fadRows()))->toBe(['org-surgical|northwest-arkansas']);
+});
+
+it('rewrites a replicator holding a row this importer would not write', function (array $row): void {
+    $variables = fadVariables();
+    $variables->set(FindADocSettingsGlobalCreator::FIELD_HANDLE, [$row]);
+    $variables->save();
+
+    $result = fadWrite([['service_lines' => ['5286'], 'regions' => ['5629']]]);
+
+    expect($result->outcome)->toBe(FindADocSettingsOutcome::Written)
+        ->and($result->previousRows)->toBe(1)
+        ->and(fadRows())->toHaveCount(1)
+        ->and(fadRows()[0]['enabled'])->toBeTrue()
+        ->and(fadPair(fadRows()[0]))->toBe('org-msk|northwest-arkansas');
+})->with([
+    'a disabled row' => [['id' => 'off', 'type' => 'new_removal', 'enabled' => false, 'remove_service_lines' => 'org-msk', 'remove_regions' => 'northwest-arkansas']],
+    'a row of another set' => [['id' => 'other', 'type' => 'old_removal', 'enabled' => true, 'remove_service_lines' => 'org-msk', 'remove_regions' => 'northwest-arkansas']],
+    'a row holding two service lines' => [['id' => 'two', 'type' => 'new_removal', 'enabled' => true, 'remove_service_lines' => ['org-msk', 'org-surgical'], 'remove_regions' => 'northwest-arkansas']],
 ]);
 
 it('writes nothing on a re-run, keeping the row ids', function (): void {

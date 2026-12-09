@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 /**
  * Tests that the Find-a-Doc ontology removal rules are read from the `/options` payload's ACF
- * view (#71), and that a site without the options page is told apart from one with no rules.
+ * view (#71), and that a site that never saved the options page is told apart from one that saved it with no rules.
  *
  * @command  php vendor/bin/pest tests/Unit/FindADocRemovalRulesTest.php
  */
@@ -16,13 +16,23 @@ use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
 /**
  * An `/options` payload whose ACF view carries the removal page with these fields.
  *
+ * The row count ACF stores is the number of repeater rows, as a saved page carries it, unless
+ * one is given; null leaves it out, as on a page never saved.
+ *
  * @param  array<string, mixed>  $names  The page's fields, by name
+ * @param  int|string|false|null  $count  The stored row count, false to derive it, or null to leave it out
  * @return array<string, mixed>
  */
-function fadRulesPayload(array $names): array
+function fadRulesPayload(array $names, int|string|false|null $count = false): array
 {
+    $rows = $names['remove_ontology_criteria'] ?? null;
+
+    if ($count === false) {
+        $count = (string) (is_array($rows) ? count($rows) : 0);
+    }
+
     return [
-        'options' => [],
+        'options' => $count === null ? [] : ['options_remove_ontology_criteria' => $count],
         'acf' => [
             'uamswp-fad-remove-ontology' => ['keys' => [], 'names' => $names, 'name_collisions' => []],
         ],
@@ -45,40 +55,95 @@ it('reads each row as the term ids of its two sub-fields', function (): void {
     ]);
 });
 
-it('drops values that do not name a term', function (mixed $value): void {
+it('reads only an empty value as placing no condition', function (mixed $value): void {
     $rules = FindADocRemovalRules::fromPayload(fadRulesPayload([
-        'remove_ontology_criteria' => [['remove_service_lines' => $value]],
+        'remove_ontology_criteria' => [['remove_service_lines' => $value, 'remove_regions' => ['21']]],
     ]));
 
-    expect($rules)->toBe([['service_lines' => [], 'regions' => []]]);
+    expect($rules)->toBe([['service_lines' => [], 'regions' => ['21']]]);
 })->with([
     'null' => [null],
-    'zero' => ['0'],
-    'a negative id' => ['-4'],
-    'a name' => ['surgical'],
-    'a float' => [4.0],
-    'a nested list' => [[['4']]],
+    'false' => [false],
+    'an empty string' => [''],
+    'an empty list' => [[]],
+    'a list of empty values' => [[null, '', false]],
 ]);
 
-it('reads a row that is not an array as naming nothing', function (): void {
+it('keeps a value that is not a term id, so it fails to resolve instead of widening the rule', function (mixed $value, array $kept): void {
     $rules = FindADocRemovalRules::fromPayload(fadRulesPayload([
-        'remove_ontology_criteria' => ['1'],
+        'remove_ontology_criteria' => [['remove_service_lines' => ['11'], 'remove_regions' => $value]],
     ]));
 
-    expect($rules)->toBe([['service_lines' => [], 'regions' => []]]);
-});
+    expect($rules)->toBe([['service_lines' => ['11'], 'regions' => $kept]]);
+})->with([
+    'zero' => ['0', ['0']],
+    'a negative id' => ['-4', ['-4']],
+    'a name' => ['northwest', ['northwest']],
+    'a float' => [4.5, ['4.5']],
+    'a nested list' => [[['4']], ['["4"]']],
+]);
 
-it('reads a page with no rules as an empty list, not as an absent page', function (mixed $repeater): void {
-    expect(FindADocRemovalRules::fromPayload(fadRulesPayload(['remove_ontology_criteria' => $repeater])))->toBe([]);
+it('refuses a row without both sub-fields, which would read as matching any value', function (mixed $row): void {
+    $payload = fadRulesPayload(['remove_ontology_criteria' => [['remove_service_lines' => ['11'], 'remove_regions' => ['21']], $row]]);
+
+    expect(static fn (): ?array => FindADocRemovalRules::fromPayload($payload))
+        ->toThrow(MigrationApiException::class, 'The options endpoint serves remove_ontology_criteria row 2 without both remove_service_lines and remove_regions.');
+})->with([
+    'no regions' => [['remove_service_lines' => ['11']]],
+    'no service lines' => [['remove_regions' => ['21']]],
+    'not an array' => ['1'],
+]);
+
+it('reads a page saved with no rules as an empty list, not as a site with none of its own', function (mixed $repeater): void {
+    expect(FindADocRemovalRules::fromPayload(fadRulesPayload(['remove_ontology_criteria' => $repeater], '0')))->toBe([]);
 })->with([
     'an empty repeater' => [[]],
     'a repeater ACF returns as false' => [false],
-    'a row count' => ['0'],
+    'a repeater ACF returns as null' => [null],
 ]);
 
-it('reads a page without the repeater as having no rules', function (): void {
-    expect(FindADocRemovalRules::fromPayload(fadRulesPayload(['other_field' => 'x'])))->toBe([]);
-});
+it('reads a page never saved as a site with no rules of its own', function (array $names): void {
+    /** @var array<string, mixed> $names */
+    expect(FindADocRemovalRules::fromPayload(fadRulesPayload($names, null)))->toBeNull();
+})->with([
+    'a null repeater' => [['remove_ontology_criteria' => null]],
+    'a false repeater' => [['remove_ontology_criteria' => false]],
+    'no repeater' => [['other_field' => 'x']],
+    'an empty repeater' => [['remove_ontology_criteria' => []]],
+]);
+
+it('refuses rows with no count to check them against', function (?string $count): void {
+    $payload = fadRulesPayload(['remove_ontology_criteria' => [['remove_service_lines' => ['11'], 'remove_regions' => ['21']]]], $count);
+
+    expect(static fn (): ?array => FindADocRemovalRules::fromPayload($payload))
+        ->toThrow(MigrationApiException::class, 'The options endpoint serves 1 remove_ontology_criteria row(s) but no options_remove_ontology_criteria count to check them against.');
+})->with([
+    'no count' => [null],
+    'a value that is not a count' => ['one'],
+]);
+
+it('reads the rows ACF counts', function (int|string $count): void {
+    $payload = fadRulesPayload(['remove_ontology_criteria' => [
+        ['remove_service_lines' => '', 'remove_regions' => ['21']],
+        ['remove_service_lines' => ['11'], 'remove_regions' => ''],
+    ]], $count);
+
+    expect(FindADocRemovalRules::fromPayload($payload))->toHaveCount(2);
+})->with([
+    'a string count' => ['2'],
+    'an integer count' => [2],
+]);
+
+it('refuses rows that disagree with the count ACF stores', function (string $count, array $rows, string $message): void {
+    $payload = fadRulesPayload(['remove_ontology_criteria' => $rows], $count);
+
+    expect(static fn (): ?array => FindADocRemovalRules::fromPayload($payload))
+        ->toThrow(MigrationApiException::class, $message);
+})->with([
+    'a row lost' => ['2', [['remove_service_lines' => '', 'remove_regions' => ['21']]], 'The options endpoint serves 1 remove_ontology_criteria row(s) where options_remove_ontology_criteria counts 2.'],
+    'every row lost' => ['1', [], 'The options endpoint serves 0 remove_ontology_criteria row(s) where options_remove_ontology_criteria counts 1.'],
+    'a row too many' => ['0', [['remove_service_lines' => '', 'remove_regions' => ['21']]], 'The options endpoint serves 1 remove_ontology_criteria row(s) where options_remove_ontology_criteria counts 0.'],
+]);
 
 it('reads a site without the removal options page as null', function (array $payload): void {
     expect(FindADocRemovalRules::fromPayload($payload))->toBeNull();
@@ -101,30 +166,6 @@ it('reads term names keyed by id, decoding the HTML WordPress stores', function 
     expect($names)->toBe(['5285' => 'Lab & Pathology', '5629' => 'Northwest Arkansas']);
 });
 
-it('reads the rows ACF counts', function (mixed $count): void {
-    $payload = fadRulesPayload(['remove_ontology_criteria' => [['remove_regions' => ['21']], ['remove_service_lines' => ['11']]]]);
-    $payload['options'] = ['options_remove_ontology_criteria' => $count];
-
-    expect(FindADocRemovalRules::fromPayload($payload))->toHaveCount(2);
-})->with([
-    'a string count' => ['2'],
-    'an integer count' => [2],
-    // Not a count, so nothing to check against
-    'a value that is not a count' => ['two'],
-]);
-
-it('refuses rows that disagree with the count ACF stores', function (string $count, array $rows, string $message): void {
-    $payload = fadRulesPayload(['remove_ontology_criteria' => $rows]);
-    $payload['options'] = ['options_remove_ontology_criteria' => $count];
-
-    expect(static fn (): ?array => FindADocRemovalRules::fromPayload($payload))
-        ->toThrow(MigrationApiException::class, $message);
-})->with([
-    'a row lost' => ['2', [['remove_regions' => ['21']]], 'The options endpoint serves 1 remove_ontology_criteria row(s) where options_remove_ontology_criteria counts 2.'],
-    'every row lost' => ['1', [], 'The options endpoint serves 0 remove_ontology_criteria row(s) where options_remove_ontology_criteria counts 1.'],
-    'a row too many' => ['0', [['remove_regions' => ['21']]], 'The options endpoint serves 1 remove_ontology_criteria row(s) where options_remove_ontology_criteria counts 0.'],
-]);
-
 it('reads the fixture payloads', function (string $fixture, ?array $rules): void {
     expect(FindADocRemovalRules::fromPayload(MigrationApiFixtures::options($fixture)))->toBe($rules);
 })->with([
@@ -135,5 +176,6 @@ it('reads the fixture payloads', function (string $fixture, ?array $rules): void
         ['service_lines' => [], 'regions' => []],
     ]],
     'no rules' => ['fad-no-removal-rules', []],
+    'a page never saved' => ['fad-never-saved', null],
     'no removal options page' => ['posts-page', null],
 ]);

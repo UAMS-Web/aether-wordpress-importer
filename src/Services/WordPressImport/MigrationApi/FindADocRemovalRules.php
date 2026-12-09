@@ -109,19 +109,26 @@ final class FindADocRemovalRules
     /**
      * The rules an `/options` payload records.
      *
-     * Null means the site has no removal options page at all, which is not the same as a page
-     * with no rules: only the second clears the rules already imported. Each rule lists the
-     * WordPress term ids of its two sub-fields, in the order WordPress stores them; either list
-     * may be empty.
+     * Null means the site keeps no rules of its own, which is not the same as a page saved with
+     * no rules: only the second clears the rules already imported. The API serves the page on
+     * every site where the plugin is active, saved or not, so the page alone cannot tell them
+     * apart. ACF's row count, `options_remove_ontology_criteria`, is written whenever the page
+     * is saved, even as `0`, so a page with no count row and no rows was never saved and reads
+     * as null.
      *
-     * The flat table's row count, `options_remove_ontology_criteria`, is checked against the
-     * assembled rows when the payload carries it, so a structured view that lost rows is refused
-     * rather than imported as fewer rules.
+     * The count is checked against the assembled rows, so a structured view that lost rows is
+     * refused rather than imported as fewer rules, and rows with no count to check them against
+     * are refused too.
+     *
+     * Each rule lists the values of its two sub-fields, in the order WordPress stores them.
+     * Either list may be empty, which places no condition on that side of the rule. A value
+     * that is not a WordPress term id is kept as it is, so it fails to resolve and the rule is
+     * left out rather than widened.
      *
      * @param  array<int|string, mixed>  $payload  The decoded options-endpoint payload
      * @return list<array{service_lines: list<string>, regions: list<string>}>|null The rules, or null when the site has no removal options page
      *
-     * @throws MigrationApiException When the assembled rows disagree with ACF's row count
+     * @throws MigrationApiException When the rows disagree with ACF's row count, or a row lacks a sub-field
      */
     public static function fromPayload(
         array $payload
@@ -134,16 +141,31 @@ final class FindADocRemovalRules
             return null;
         }
 
-        // Each page carries its fields by name; a page whose repeater is absent has no rules
+        // Each page carries its fields by name; ACF serves an empty repeater as null or false
         $names = $page['names'] ?? null;
         $rows = \is_array($names) ? ($names[self::REPEATER] ?? null) : null;
         $rows = \is_array($rows) ? $rows : [];
 
-        // ACF's own row count is the arity; assembled rows that disagree with it were cut short
+        // ACF's own row count is the arity, and is written whenever the page is saved
         $options = $payload['options'] ?? null;
         $count = \is_array($options) ? ($options[self::COUNT_OPTION] ?? null) : null;
 
-        if ((\is_int($count) || \is_string($count)) && \preg_match('/^\d+$/', (string) $count) === 1 && (int) $count !== \count($rows)) {
+        if (! (\is_int($count) || \is_string($count)) || \preg_match('/^\d+$/', (string) $count) !== 1) {
+            // A page never saved has neither, and the site keeps no rules of its own
+            if ($rows === []) {
+                return null;
+            }
+
+            throw new MigrationApiException(\sprintf(
+                'The options endpoint serves %d %s row(s) but no %s count to check them against.',
+                \count($rows),
+                self::REPEATER,
+                self::COUNT_OPTION
+            ));
+        }
+
+        // Assembled rows that disagree with the count were cut short
+        if ((int) $count !== \count($rows)) {
             throw new MigrationApiException(\sprintf(
                 'The options endpoint serves %d %s row(s) where %s counts %d.',
                 \count($rows),
@@ -156,12 +178,21 @@ final class FindADocRemovalRules
         // Normalize each row's two sub-fields to lists of term ids
         $rules = [];
 
-        foreach ($rows as $row) {
-            $row = \is_array($row) ? $row : [];
+        foreach (\array_values($rows) as $index => $row) {
+            // A row missing a sub-field would read as matching any value on that side, so it is refused
+            if (! \is_array($row) || ! \array_key_exists(self::SERVICE_LINES, $row) || ! \array_key_exists(self::REGIONS, $row)) {
+                throw new MigrationApiException(\sprintf(
+                    'The options endpoint serves %s row %d without both %s and %s.',
+                    self::REPEATER,
+                    $index + 1,
+                    self::SERVICE_LINES,
+                    self::REGIONS
+                ));
+            }
 
             $rules[] = [
-                'service_lines' => self::termIds($row[self::SERVICE_LINES] ?? null),
-                'regions' => self::termIds($row[self::REGIONS] ?? null),
+                'service_lines' => self::termIds($row[self::SERVICE_LINES]),
+                'regions' => self::termIds($row[self::REGIONS]),
             ];
         }
 
@@ -169,13 +200,14 @@ final class FindADocRemovalRules
     }
 
     /**
-     * The term ids an ACF checkbox taxonomy value holds.
+     * The values an ACF checkbox taxonomy sub-field holds, as strings.
      *
-     * ACF returns the stored value: a list of ids, a single id when only one was saved, or an
-     * empty value when none was.
+     * ACF returns the stored value: a list of term ids, a single id when only one was saved, or
+     * an empty value when none was. Only an empty value means "no condition"; anything else is
+     * kept, so a value that names no term fails to resolve instead of vanishing.
      *
      * @param  mixed  $value  The sub-field's value
-     * @return list<string> The term ids, as strings
+     * @return list<string> The values, as strings
      */
     private static function termIds(
         mixed $value
@@ -184,10 +216,13 @@ final class FindADocRemovalRules
         $ids = [];
 
         foreach ($values as $id) {
-            // Only a whole number names a term
-            if ((\is_int($id) || \is_string($id)) && \preg_match('/^[1-9]\d*$/', (string) $id) === 1) {
-                $ids[] = (string) $id;
+            // An empty value places no condition
+            if ($id === null || $id === false || $id === '' || $id === []) {
+                continue;
             }
+
+            // A scalar is kept as written; anything else is kept as its JSON, to be reported
+            $ids[] = \is_scalar($id) ? \trim((string) $id) : (string) \json_encode($id);
         }
 
         return $ids;

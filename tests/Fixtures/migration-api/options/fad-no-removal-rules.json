@@ -5,7 +5,7 @@
     "acf": {
         "uamswp-fad-remove-ontology": {
             "keys": {
-                "field_uamswp_remove_ontology_criteria": []
+                "field_remove_ontology_criteria": []
             },
             "names": {
                 "remove_ontology_criteria": []

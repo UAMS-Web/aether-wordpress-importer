@@ -15,8 +15,11 @@ use Statamic\Facades\Collection as CollectionFacade;
 use Statamic\Facades\GlobalSet;
 use Statamic\Facades\Site;
 use Statamic\Facades\Taxonomy as TaxonomyFacade;
+use Statamic\Facades\Term as TermFacade;
 use Statamic\Globals\GlobalSet as ConcreteGlobalSet;
+use Statamic\Globals\Variables as StatamicVariables;
 use Statamic\Taxonomies\Taxonomy as ConcreteTaxonomy;
+use Statamic\Taxonomies\Term as ConcreteTerm;
 use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
@@ -169,11 +172,55 @@ it('reports each term with no host counterpart, naming it', function (): void {
     expect($output)->toContain("uams_fad_settings already holds the 0 Find-a-Doc ontology removal rule(s) from site 'default'.")
         ->and($output)->toContain('Left out 1 Find-a-Doc removal rule(s) naming neither a service line nor a region.')
         ->and($output)->toContain("Find-a-Doc removal rule service_line 'Musculoskeletal' (term '5286') was left out: no service-line organization has that title.")
-        ->and($output)->toContain("Find-a-Doc removal rule region term '5629' was left out: no 'regions' term has that title.")
+        ->and($output)->toContain("Find-a-Doc removal rule region value '5629' was left out: WordPress has no region term with that id.")
         ->and(ImportWarningManager::getWarnings('content', 'fad_removal_rule_term_unresolved'))->toBe([
-            ['site' => 'default', 'taxonomy' => 'service_line', 'term_id' => '5286', 'name' => 'Musculoskeletal'],
-            ['site' => 'default', 'taxonomy' => 'region', 'term_id' => '5629', 'name' => ''],
+            ['site' => 'default', 'taxonomy' => 'service_line', 'term_id' => '5286', 'name' => 'Musculoskeletal', 'reason' => 'no_match'],
+            ['site' => 'default', 'taxonomy' => 'region', 'term_id' => '5629', 'name' => '', 'reason' => 'not_a_term'],
         ]);
+});
+
+it('names a title two host records share as the reason a term was left out', function (): void {
+    foreach (['twin-arkansas' => 'Twin Arkansas', 'twin-arkansas-2' => 'Twin Arkansas'] as $slug => $title) {
+        $term = TermFacade::make();
+
+        if (! $term instanceof ConcreteTerm) {
+            throw new RuntimeException('Term::make() did not return a concrete term.');
+        }
+
+        $term->taxonomy('regions');
+        $term->slug($slug);
+        $term->set('title', $title);
+        $term->save();
+    }
+
+    $output = fadCommandRun(FindADocSettingsCommand::serving([
+        'rules' => [['service_lines' => [], 'regions' => ['5629']]],
+        'service_lines' => [],
+        'regions' => ['5629' => 'Twin Arkansas'],
+    ]));
+
+    expect($output)->toContain("Find-a-Doc removal rule region 'Twin Arkansas' (term '5629') was left out: more than one 'regions' term has that title.")
+        ->and(ImportWarningManager::getWarnings('content', 'fad_removal_rule_term_unresolved'))->toBe([
+            ['site' => 'default', 'taxonomy' => 'region', 'term_id' => '5629', 'name' => 'Twin Arkansas', 'reason' => 'ambiguous'],
+        ]);
+});
+
+it('warns when a site saved with no rules clears the rules the global held', function (): void {
+    $variables = GlobalSet::findByHandle(FindADocSettingsGlobalCreator::GLOBAL_HANDLE)?->inDefaultSite();
+
+    if (! $variables instanceof StatamicVariables) {
+        throw new RuntimeException('The global has no default-site variables.');
+    }
+
+    $variables->set(FindADocSettingsGlobalCreator::FIELD_HANDLE, [
+        ['id' => 'kept', 'type' => 'new_removal', 'enabled' => true, 'remove_regions' => 'northwest-arkansas'],
+    ]);
+    $variables->save();
+
+    $output = fadCommandRun(FindADocSettingsCommand::serving(['rules' => [], 'service_lines' => [], 'regions' => []]));
+
+    expect($output)->toContain("Site 'default' saves no Find-a-Doc ontology removal rules, so the 1 row(s) uams_fad_settings held were removed.")
+        ->and(ImportWarningManager::getWarnings('content', 'fad_removal_rules_cleared'))->toBe([['site' => 'default', 'rows' => 1]]);
 });
 
 it('reports a missing global in the warning summary', function (): void {
@@ -260,7 +307,7 @@ function fadCommandRead(?Client $client): array
 }
 
 it('reads the rules and both taxonomies for the site the run reads', function (): void {
-    $client = new FindADocSettingsClient(['acf' => ['uamswp-fad-remove-ontology' => ['names' => [
+    $client = new FindADocSettingsClient(['options' => ['options_remove_ontology_criteria' => '1'], 'acf' => ['uamswp-fad-remove-ontology' => ['names' => [
         'remove_ontology_criteria' => [['remove_service_lines' => ['5286'], 'remove_regions' => ['5629']]],
     ]]]]);
 
@@ -278,7 +325,8 @@ it('reads no terms when no rule names one', function (array $options): void {
         ->and($client->paths)->toBe(['options@50']);
 })->with([
     'no removal options page' => [['acf' => []]],
-    'only a rule naming nothing' => [['acf' => ['uamswp-fad-remove-ontology' => ['names' => [
+    'a page never saved' => [['acf' => ['uamswp-fad-remove-ontology' => ['names' => ['remove_ontology_criteria' => null]]]]],
+    'only a rule naming nothing' => [['options' => ['options_remove_ontology_criteria' => '1'], 'acf' => ['uamswp-fad-remove-ontology' => ['names' => [
         'remove_ontology_criteria' => [['remove_service_lines' => '', 'remove_regions' => '']],
     ]]]]],
 ]);

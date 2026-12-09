@@ -18,8 +18,9 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWa
  *
  * The rules live on an ACF options page, which a WXR export does not carry, so only an
  * API-sourced run reads them. They are network-wide in the host app and kept by one WordPress
- * site, so every API-sourced run asks for them, and a site without the options page leaves the
- * global as it is.
+ * site, so every API-sourced run asks for them. A site that never saved the options page, which
+ * is every site where the plugin is active but the rules are kept elsewhere, leaves the global as
+ * it is; a site that saved it with no rules clears the global, and says so in a warning.
  */
 trait ImportsFindADocSettings
 {
@@ -94,8 +95,10 @@ trait ImportsFindADocSettings
     /**
      * Import the rules for the site this run imported.
      *
-     * Runs after the content-type loop. The import itself has succeeded by now, so a failure
-     * here is reported and the run goes on to its summary and exit code.
+     * Runs after the content-type loop. The import itself has succeeded by now, so a read or
+     * write that fails with an exception is reported and the run goes on to its summary and exit
+     * code. A PHP error (a type error, say) is a defect in this code, not a failed read, and is
+     * left to stop the run.
      *
      * @param  string  $site  The Statamic site handle
      */
@@ -185,14 +188,33 @@ trait ImportsFindADocSettings
             $this->line("Left out {$result->emptyRules} Find-a-Doc removal rule(s) naming neither a service line nor a region.");
         }
 
-        // Each term with no counterpart narrowed a rule, so an editor checks it
-        foreach ($result->unresolved as $term) {
-            $label = $term['name'] === null ? "term '{$term['term_id']}'" : "'{$term['name']}' (term '{$term['term_id']}')";
-            $target = $term['taxonomy'] === 'region'
-                ? "no '".FindADocSettingsGlobalCreator::REGIONS_TAXONOMY."' term has that title"
-                : 'no service-line organization has that title';
+        // Rules the global held are gone, which an editor confirms was meant
+        if ($result->outcome === FindADocSettingsOutcome::Written && $result->rows === 0 && $result->previousRows > 0) {
+            $this->warn("Site '$site' saves no Find-a-Doc ontology removal rules, so the {$result->previousRows} row(s) uams_fad_settings held were removed. Re-import the site that keeps the rules if they are still wanted.");
 
-            $this->warn("Find-a-Doc removal rule {$term['taxonomy']} $label was left out: $target. The removal rows naming it are not imported; add them in the Control Panel if they are still wanted.");
+            ImportWarningManager::addWarning(
+                'content',
+                'fad_removal_rules_cleared',
+                [
+                    'site' => $site,
+                    'rows' => $result->previousRows,
+                ]
+            );
+        }
+
+        // Each term with no single counterpart narrowed a rule, so an editor checks it
+        foreach ($result->unresolved as $term) {
+            $label = $term['name'] === null ? "value '{$term['term_id']}'" : "'{$term['name']}' (term '{$term['term_id']}')";
+            $record = $term['taxonomy'] === 'region'
+                ? "'".FindADocSettingsGlobalCreator::REGIONS_TAXONOMY."' term"
+                : 'service-line organization';
+            $why = match ($term['reason']) {
+                FindADocSettingsResult::NOT_A_TERM => "WordPress has no {$term['taxonomy']} term with that id",
+                FindADocSettingsResult::AMBIGUOUS => "more than one $record has that title",
+                default => "no $record has that title",
+            };
+
+            $this->warn("Find-a-Doc removal rule {$term['taxonomy']} $label was left out: $why. The removal rows naming it are not imported; add them in the Control Panel if they are still wanted.");
 
             ImportWarningManager::addWarning(
                 'content',
@@ -202,6 +224,7 @@ trait ImportsFindADocSettings
                     'taxonomy' => $term['taxonomy'],
                     'term_id' => $term['term_id'],
                     'name' => $term['name'] ?? '',
+                    'reason' => $term['reason'],
                 ]
             );
         }

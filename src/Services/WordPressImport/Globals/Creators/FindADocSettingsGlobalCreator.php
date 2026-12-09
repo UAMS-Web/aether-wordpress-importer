@@ -47,9 +47,14 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryQue
  * A rule naming neither a service line nor a region matches nothing in WordPress, so it is
  * left out and counted.
  *
+ * A title two host records share resolves to neither: picking one could suppress the wrong
+ * providers, so the term is reported as ambiguous and left out like a term with no match.
+ *
  * **A re-run writes nothing it already wrote.** The rules replace the replicator as a whole, so
- * nothing is appended twice, and a replicator already holding the same rows in the same order
- * is not saved again, which keeps its row ids.
+ * nothing is appended twice, and a replicator already holding exactly the same rows, in the same
+ * order, each enabled and holding one value per sub-field, is not saved again, which keeps its
+ * row ids. Any other replicator is rewritten, so a row disabled or added in the Control Panel is
+ * replaced on every run that reaches this site's rules, not only on a run whose rules changed.
  */
 final class FindADocSettingsGlobalCreator
 {
@@ -89,16 +94,16 @@ final class FindADocSettingsGlobalCreator
     private const string SERVICE_LINE_SUFFIX = ' service line';
 
     /**
-     * Service-line organization ids, keyed by lowercased title, read once per write.
+     * Service-line organization ids, grouped by lowercased title, read once per write.
      *
-     * @var array<string, string>|null
+     * @var array<string, list<string>>|null
      */
     private ?array $serviceLineOrganizations = null;
 
     /**
-     * Region term slugs, keyed by lowercased title, read once per write.
+     * Region term slugs, grouped by lowercased title, read once per write.
      *
-     * @var array<string, string>|null
+     * @var array<string, list<string>>|null
      */
     private ?array $regionTerms = null;
 
@@ -155,15 +160,18 @@ final class FindADocSettingsGlobalCreator
         }
 
         $pairs = \array_values($pairs);
+        $stored = $variables->get(self::FIELD_HANDLE);
+        $previousRows = \is_array($stored) ? \count($stored) : 0;
         $result = static fn (FindADocSettingsOutcome $outcome): FindADocSettingsResult => new FindADocSettingsResult(
             $outcome,
             \count($pairs),
             \array_values($unresolved),
-            $emptyRules
+            $emptyRules,
+            $previousRows
         );
 
         // A replicator already holding these pairs keeps its rows and their ids
-        if ($this->storedPairs($variables->get(self::FIELD_HANDLE)) === $pairs) {
+        if ($this->storedPairs($stored) === $pairs) {
             return $result(FindADocSettingsOutcome::Unchanged);
         }
 
@@ -200,7 +208,7 @@ final class FindADocSettingsGlobalCreator
      * @param  list<string>  $termIds  The WordPress term ids
      * @param  'service_line'|'region'  $taxonomy  The WordPress taxonomy they belong to
      * @param  array<int|string, string>  $names  The taxonomy's term names, keyed by term id
-     * @param  array<string, array{taxonomy: string, term_id: string, name: string|null}>  $unresolved  The terms with no counterpart, added to
+     * @param  array<string, array{taxonomy: string, term_id: string, name: string|null, reason: string}>  $unresolved  The terms with no counterpart, added to
      * @return list<string|null> The host values, or a single null for an empty sub-field
      */
     private function resolveAll(
@@ -218,49 +226,60 @@ final class FindADocSettingsGlobalCreator
 
         foreach ($termIds as $termId) {
             $name = $names[$termId] ?? null;
-            $value = $name === null ? null : $this->resolve($taxonomy, $name);
 
-            if ($value === null) {
+            // A value the taxonomy has no term for cannot be matched by title
+            if ($name === null) {
+                $unresolved[$taxonomy.'|'.$termId] = ['taxonomy' => $taxonomy, 'term_id' => $termId, 'name' => null, 'reason' => FindADocSettingsResult::NOT_A_TERM];
+
+                continue;
+            }
+
+            $candidates = $this->candidates($taxonomy, $name);
+
+            // Exactly one host record is a match; none, or two sharing the title, is reported
+            if (\count($candidates) !== 1) {
                 $unresolved[$taxonomy.'|'.$termId] = [
                     'taxonomy' => $taxonomy,
                     'term_id' => $termId,
                     'name' => $name,
+                    'reason' => $candidates === [] ? FindADocSettingsResult::NO_MATCH : FindADocSettingsResult::AMBIGUOUS,
                 ];
 
                 continue;
             }
 
-            $values[] = $value;
+            $values[] = $candidates[0];
         }
 
         return $values;
     }
 
     /**
-     * The host value for one WordPress term name, or null when the host has no counterpart.
+     * The host values titled with one WordPress term name.
      *
      * @param  'service_line'|'region'  $taxonomy  The WordPress taxonomy
      * @param  string  $name  The WordPress term name
+     * @return list<string> The matching host values; more than one means the title is shared
      */
-    private function resolve(
+    private function candidates(
         string $taxonomy,
         string $name
-    ): ?string {
+    ): array {
         $key = \mb_strtolower(\trim($name));
 
         if ($taxonomy === 'region') {
-            return $this->regionTerms()[$key] ?? null;
+            return $this->regionTerms()[$key] ?? [];
         }
 
         $organizations = $this->serviceLineOrganizations();
 
-        return $organizations[$key.self::SERVICE_LINE_SUFFIX] ?? $organizations[$key] ?? null;
+        return $organizations[$key.self::SERVICE_LINE_SUFFIX] ?? $organizations[$key] ?? [];
     }
 
     /**
-     * Service-line organization ids, keyed by lowercased title.
+     * Service-line organization ids, grouped by lowercased title.
      *
-     * @return array<string, string>
+     * @return array<string, list<string>>
      */
     private function serviceLineOrganizations(): array
     {
@@ -283,7 +302,7 @@ final class FindADocSettingsGlobalCreator
             $id = $entry instanceof Entry ? $entry->id() : null;
 
             if (\is_string($title) && \is_string($id)) {
-                $organizations[\mb_strtolower(\trim($title))] = $id;
+                $organizations[\mb_strtolower(\trim($title))][] = $id;
             }
         }
 
@@ -291,9 +310,9 @@ final class FindADocSettingsGlobalCreator
     }
 
     /**
-     * Region term slugs, keyed by lowercased title.
+     * Region term slugs, grouped by lowercased title.
      *
-     * @return array<string, string>
+     * @return array<string, list<string>>
      */
     private function regionTerms(): array
     {
@@ -311,7 +330,7 @@ final class FindADocSettingsGlobalCreator
             $slug = $term instanceof LocalizedTerm ? $term->slug() : null;
 
             if (\is_string($title) && \is_string($slug)) {
-                $terms[\mb_strtolower(\trim($title))] = $slug;
+                $terms[\mb_strtolower(\trim($title))][] = $slug;
             }
         }
 
@@ -322,14 +341,16 @@ final class FindADocSettingsGlobalCreator
      * The pairs a stored replicator holds, in order.
      *
      * Reads both stored shapes of a one-item relationship, a bare value and a one-element list,
-     * since the Control Panel writes the first and a hand-authored row may hold the second.
+     * since the Control Panel writes the first and a hand-authored row may hold the second. A row
+     * this importer would not write (disabled, of another set, or holding several values) makes
+     * the replicator read as holding no pairs at all, so it is rewritten.
      *
      * @param  mixed  $stored  The replicator's stored value
-     * @return list<array{0: string|null, 1: string|null}> The pairs
+     * @return list<array{0: string|null, 1: string|null}>|null The pairs, or null when a row is not one this importer writes
      */
     private function storedPairs(
         mixed $stored
-    ): array {
+    ): ?array {
         if (! \is_array($stored)) {
             return [];
         }
@@ -337,26 +358,39 @@ final class FindADocSettingsGlobalCreator
         $pairs = [];
 
         foreach ($stored as $row) {
-            $row = \is_array($row) ? $row : [];
-            $pairs[] = [
-                $this->storedValue($row['remove_service_lines'] ?? null),
-                $this->storedValue($row['remove_regions'] ?? null),
-            ];
+            // Only an enabled row of the removal set is one this importer writes
+            if (! \is_array($row) || ($row['type'] ?? null) !== self::SET_HANDLE || ($row['enabled'] ?? true) === false) {
+                return null;
+            }
+
+            $serviceLine = $this->storedValue($row['remove_service_lines'] ?? null);
+            $region = $this->storedValue($row['remove_regions'] ?? null);
+
+            if ($serviceLine === false || $region === false) {
+                return null;
+            }
+
+            $pairs[] = [$serviceLine, $region];
         }
 
         return $pairs;
     }
 
     /**
-     * One stored relationship value, or null when the row holds none.
+     * One stored relationship value, null when the row holds none, or false when it holds several.
      *
      * @param  mixed  $value  The stored value
      */
     private function storedValue(
         mixed $value
-    ): ?string {
+    ): string|false|null {
         if (\is_array($value)) {
-            $value = $value[0] ?? null;
+            // A list of several values is not a row this importer writes
+            if (\count($value) > 1) {
+                return false;
+            }
+
+            $value = $value === [] ? null : \reset($value);
         }
 
         return \is_string($value) && $value !== '' ? $value : null;

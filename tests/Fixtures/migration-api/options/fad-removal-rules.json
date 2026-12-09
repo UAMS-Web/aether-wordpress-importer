@@ -5,22 +5,22 @@
     "acf": {
         "uamswp-fad-remove-ontology": {
             "keys": {
-                "field_uamswp_remove_ontology_criteria": [
+                "field_remove_ontology_criteria": [
                     {
-                        "field_uamswp_remove_service_lines": ["11"],
-                        "field_uamswp_remove_regions": ["21"]
+                        "field_remove_service_lines": ["11"],
+                        "field_remove_regions": ["21"]
                     },
                     {
-                        "field_uamswp_remove_service_lines": "",
-                        "field_uamswp_remove_regions": ["22"]
+                        "field_remove_service_lines": "",
+                        "field_remove_regions": ["22"]
                     },
                     {
-                        "field_uamswp_remove_service_lines": ["12"],
-                        "field_uamswp_remove_regions": ""
+                        "field_remove_service_lines": ["12"],
+                        "field_remove_regions": ""
                     },
                     {
-                        "field_uamswp_remove_service_lines": "",
-                        "field_uamswp_remove_regions": ""
+                        "field_remove_service_lines": "",
+                        "field_remove_regions": ""
                     }
                 ]
             },
