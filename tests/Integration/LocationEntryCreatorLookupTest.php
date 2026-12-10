@@ -17,7 +17,9 @@ use Statamic\Facades\Collection as CollectionFacade;
 use Statamic\Facades\Entry as EntryFacade;
 use Statamic\Facades\Site;
 use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
+use Symfony\Component\Console\Output\BufferedOutput;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\LocationEntryCreator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 
 uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
@@ -80,7 +82,29 @@ function locationLookupIsOriginal(Entry $entry, ?string $sourceSite, string $lin
     return new ReflectionMethod(LocationEntryCreator::class, 'isOriginalFromSource')->invoke(null, $entry, $sourceSite, $link) === true;
 }
 
+/**
+ * Resolve the requested parents a partial export left out.
+ *
+ * @param  array<int|string, mixed>  $pageData  The rows the run collected
+ * @param  ?string  $sourceSite  The WordPress blog
+ * @return array{pageData: mixed, output: string} The rows afterwards, and what the run printed
+ */
+function locationLookupResolveParents(array $pageData, ?string $sourceSite = 'example.test'): array
+{
+    $creator = new LocationEntryCreator;
+    $property = new ReflectionProperty(LocationEntryCreator::class, 'pageData');
+    $property->setValue($creator, $pageData);
+    $output = new BufferedOutput;
+
+    new ReflectionMethod(LocationEntryCreator::class, 'resolveParentsOutsideExport')
+        ->invoke($creator, 'clinical_locations', 'default', $sourceSite, $output);
+
+    return ['pageData' => $property->getValue($creator), 'output' => $output->fetch()];
+}
+
 beforeEach(function (): void {
+    ImportWarningManager::clearWarnings();
+
     Site::setSites([
         'default' => ['name' => 'Default', 'locale' => 'en_US', 'url' => '/'],
         'other' => ['name' => 'Other', 'locale' => 'en_US', 'url' => '/other/'],
@@ -142,3 +166,45 @@ it('tells whether an entry is the original import from a WordPress blog', functi
     'an older import on another route' => [['original_wordpress_url' => 'https://example.test/news/annex/'], 'example.test', false],
     'an older import on another host' => [['original_wordpress_url' => 'https://other.test/location/annex/'], 'example.test', false],
 ]);
+
+it('links a requested parent outside the export to its saved location, and reports one it cannot find', function (): void {
+    locationLookupEntry('parent-12', 'main-clinic', ['wordpress_post_id' => 12, 'wordpress_source_site' => 'example.test']);
+    locationLookupEntry('parent-13', 'annex', ['wordpress_post_id' => 13, 'wordpress_source_site' => 'example.test']);
+
+    $result = locationLookupResolveParents([
+        '1' => 'not a row',
+        '2' => ['parent' => ''],
+        '3' => ['parent' => '0'],
+        '4' => ['parent' => '9'],
+        '5' => ['parent' => 'abc'],
+        '6' => ['parent' => 12],
+        '7' => ['parent' => '12', 'title' => 'First'],
+        '8' => ['parent' => '13'],
+        '9' => ['parent' => '12'],
+        '10' => ['parent' => '77', 'title' => 'Lost'],
+        '11' => ['parent' => '78'],
+    ]);
+
+    expect($result['pageData'])->toBe([
+        '1' => 'not a row',
+        '2' => ['parent' => ''],
+        '3' => ['parent' => '0'],
+        '4' => ['parent' => '9'],
+        '5' => ['parent' => 'abc'],
+        '6' => ['parent' => 12],
+        '7' => ['parent' => '12', 'title' => 'First', 'requested_parent_entry' => 'parent-12'],
+        '8' => ['parent' => '13', 'requested_parent_entry' => 'parent-13'],
+        '9' => ['parent' => '12', 'requested_parent_entry' => 'parent-12'],
+        '10' => ['parent' => '', 'title' => 'Lost'],
+        '11' => ['parent' => ''],
+    ])->and(ImportWarningManager::getWarnings('content', 'location_values_not_imported'))->toBe([
+        ['site' => 'default', 'post_id' => '10', 'title' => 'Lost', 'detail' => 'location parent 77: no matching location from this WordPress site'],
+        ['site' => 'default', 'post_id' => '11', 'title' => '', 'detail' => 'location parent 78: no matching location from this WordPress site'],
+    ])->and($result['output'])->toContain("Location 10 'Lost': location parent 77: no matching location from this WordPress site; keeping the saved parent when available.");
+});
+
+it('looks up no parent when the export names no WordPress blog', function (): void {
+    locationLookupEntry('parent-12', 'main-clinic', ['wordpress_post_id' => 12, 'wordpress_source_site' => 'example.test']);
+
+    expect(locationLookupResolveParents(['7' => ['parent' => '12']], null)['pageData'])->toBe(['7' => ['parent' => '']]);
+});

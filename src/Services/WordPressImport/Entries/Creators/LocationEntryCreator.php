@@ -193,14 +193,16 @@ class LocationEntryCreator extends BaseEntryCreator
                 continue;
             }
 
+            // A post id and a blog identify the parent, so the URL the lookup also takes is never read
             if (! array_key_exists($parent, $resolved)) {
+                // @pest-mutate-ignore: EmptyStringToNotEmpty
                 $resolved[$parent] = $sourceSite === null
                     ? null
                     : $this->findExistingLocation($collection, $site, (int) $parent, $sourceSite, '')?->id();
             }
 
             $entry = $resolved[$parent];
-            if (\is_string($entry) && $entry !== '') {
+            if (\is_string($entry)) {
                 $this->pageData[$key] = [...$row, 'requested_parent_entry' => $entry];
 
                 continue;
