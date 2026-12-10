@@ -362,13 +362,16 @@ it('forgets any migration API source and scope before a file-sourced run', funct
     [$command, , $loaders] = iwcfCommand(['file' => iwcfFile($this->root.'/site.xml')]);
     MaterializationScope::set(['page']);
     iwcfCall($command, 'setPostsPageSource', new Client('https://network.test', 'shhh'), 12);
+    iwcfCall($command, 'setFindADocSettingsSource', new Client('https://network.test', 'shhh'), 12);
 
     iwcfCall($command, 'runImport');
 
     expect(array_map(static fn (object $loader): int => $loader->cleared, $loaders))->toBe([1, 1, 1, 1, 1])
         ->and(MaterializationScope::isScoped())->toBeFalse()
         // The posts page is forgotten as well, so the run reads no options (#68)
-        ->and(iwcfCall($command, 'hasPostsPageSource'))->toBeFalse();
+        ->and(iwcfCall($command, 'hasPostsPageSource'))->toBeFalse()
+        // And the Find-a-Doc removal rules' source (#71)
+        ->and(iwcfCall($command, 'hasFindADocSettingsSource'))->toBeFalse();
 });
 
 it('refuses a file-sourced run with no file', function (array $parameters): void {
