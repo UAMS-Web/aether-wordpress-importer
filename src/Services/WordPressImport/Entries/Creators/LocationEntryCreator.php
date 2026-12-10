@@ -21,6 +21,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\Location
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\ContentStreamFactory;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\FileProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagStripper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportProgress;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
@@ -42,7 +43,8 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  * `facilities` entry through `LocationFacilityMatcher`, and its service lines to
  * `organizations` entries through `LocationServiceLineMatcher`, and its interpreter
  * languages to BCP 47 codes through `LocationLanguageMapper`, and its schema fields
- * through `LocationSchemaMapper`. Each
+ * through `LocationSchemaMapper`. Its featured image (`_thumbnail_id`), wayfinding
+ * photo and photo gallery are imported into the `images` container. Each
  * location is placed under its WordPress parent location (`location_parent_id`,
  * when `location_parent` is on) in the collection's structure tree: the parent is
  * a structural one, so it is handed to `TreeBuilder` through the page data rather
@@ -218,6 +220,7 @@ class LocationEntryCreator extends BaseEntryCreator
         $languages = $this->languages($categories, $meta['location_interpreter_languages'] ?? '', $xmlParser);
         $interpreter = $this->languageMapper->map($languages['terms']);
         $schema = $this->schemaMapper->map($meta);
+        $images = $this->images($meta, $site, $xmlParser, $assetImporter, $output, $link);
 
         $data = [
             'blueprint' => self::BLUEPRINT,
@@ -230,6 +233,7 @@ class LocationEntryCreator extends BaseEntryCreator
             ...$serviceLines['data'],
             ...$interpreter['data'],
             ...$schema['data'],
+            ...$images['data'],
             'original_wordpress_url' => $link,
             // Loose keys the migration redirect generator reads (wordpress-importer-archive#446)
             ...XpathHelper::extractMigrationRedirectMetadata($location),
@@ -284,7 +288,7 @@ class LocationEntryCreator extends BaseEntryCreator
         $this->report(
             'location_values_not_imported',
             '; not imported',
-            [...$fields['unreadable'], ...$hours['unreadable'], ...$special['unreadable'], ...$repeaters['unreadable'], ...$terms['unreadable'], ...$facility['unreadable'], ...$serviceLines['unreadable'], ...$languages['unreadable'], ...$interpreter['unreadable'], ...$schema['unreadable']],
+            [...$fields['unreadable'], ...$hours['unreadable'], ...$special['unreadable'], ...$repeaters['unreadable'], ...$terms['unreadable'], ...$facility['unreadable'], ...$serviceLines['unreadable'], ...$languages['unreadable'], ...$interpreter['unreadable'], ...$schema['unreadable'], ...$images['unreadable']],
             $site,
             $postId,
             $title,
@@ -325,6 +329,109 @@ class LocationEntryCreator extends BaseEntryCreator
                 $entry
             );
         }
+    }
+
+    /**
+     * Import a location's images into the `images` container.
+     *
+     * `_thumbnail_id` becomes `featured_image` and `location_wayfinding_photo` becomes
+     * `wayfinding_image`, each one attachment id; `location_photo_gallery`, a serialized
+     * list of attachment ids, becomes `gallery_image` in its stored order. An attachment
+     * that does not import is reported by id.
+     *
+     * @param  array<string, string>  $meta  The location's postmeta, one value per key
+     * @param  string  $site  The Statamic site handle
+     * @param  XmlParser  $xmlParser  Parser instance for accessing WordPress XML data
+     * @param  AssetImporter  $assetImporter  Service for importing assets
+     * @param  OutputInterface  $output  Console output
+     * @param  string  $link  The location's WordPress URL, for log context
+     * @return array{data: array<string, string|list<string>>, unreadable: list<string>} The image fields, and a description of each image left out
+     */
+    private function images(
+        array $meta,
+        string $site,
+        XmlParser $xmlParser,
+        AssetImporter $assetImporter,
+        OutputInterface $output,
+        string $link
+    ): array {
+        $data = [];
+        $unreadable = [];
+        $import = function (string $id, string $description) use ($xmlParser, $site, $assetImporter, $output, $link, &$unreadable): ?string {
+            $path = FileProcessor::importFileFromAttachmentWithDisabledUploadHandling(
+                $id,
+                $xmlParser->getAttachments(),
+                $site,
+                $assetImporter,
+                $output,
+                'images',
+                $description,
+                'LocationEntryCreator::images',
+                $link
+            );
+
+            if ($path === null || $path === '') {
+                $unreadable[] = "{$description}: attachment {$id} was not imported";
+
+                return null;
+            }
+
+            return $path;
+        };
+
+        // The two single images
+        foreach (['_thumbnail_id' => ['featured_image', 'featured image'], 'location_wayfinding_photo' => ['wayfinding_image', 'wayfinding photo']] as $key => [$handle, $description]) {
+            $id = trim($meta[$key] ?? '');
+
+            if ($id === '' || $id === '0') {
+                continue;
+            }
+
+            $path = $import($id, $description);
+
+            if ($path !== null) {
+                $data[$handle] = $path;
+            }
+        }
+
+        // The gallery, in its stored order
+        $stored = trim($meta['location_photo_gallery'] ?? '');
+
+        if ($stored === '') {
+            return ['data' => $data, 'unreadable' => $unreadable];
+        }
+
+        $ids = @unserialize($stored, ['allowed_classes' => false]);
+
+        if (! \is_array($ids)) {
+            $unreadable[] = "location_photo_gallery: '{$stored}' is not a list of attachment ids";
+
+            return ['data' => $data, 'unreadable' => $unreadable];
+        }
+
+        $gallery = [];
+
+        foreach ($ids as $id) {
+            $id = \is_int($id) || \is_string($id) ? trim((string) $id) : '';
+
+            if ($id === '' || ! ctype_digit($id)) {
+                $unreadable[] = 'location_photo_gallery: '.var_export($id, true).' is not an attachment id';
+
+                continue;
+            }
+
+            $path = $import($id, 'gallery image');
+
+            if ($path !== null && ! \in_array($path, $gallery, true)) {
+                $gallery[] = $path;
+            }
+        }
+
+        if ($gallery !== []) {
+            $data['gallery_image'] = $gallery;
+        }
+
+        return ['data' => $data, 'unreadable' => $unreadable];
     }
 
     /**
