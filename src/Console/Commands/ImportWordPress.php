@@ -823,7 +823,7 @@ class ImportWordPress extends Command
             $allContentTypes,
             fn (array $type): bool => \in_array(
                 $type[0],
-                $this->supportedContentTypes,
+                $this->supportedContentTypes(),
                 true
             )
         );
@@ -896,7 +896,7 @@ class ImportWordPress extends Command
         // Find content types that are not in the supported list
         $unsupportedTypes = array_diff(
             $xmlTypes,
-            $this->supportedContentTypes
+            $this->supportedContentTypes()
         );
 
         // Check if unsupported types were found
