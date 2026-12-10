@@ -51,7 +51,7 @@ trait ReadsFindADocItems
 
         // A new parser is a new export, so the terms read from the last one are dropped
         if (! isset($this->exportTerms[$key])) {
-            $this->exportTerms = [$key => []];
+            $this->exportTerms = [];
         }
 
         if (isset($this->exportTerms[$key][$taxonomy])) {
@@ -93,7 +93,7 @@ trait ReadsFindADocItems
 
         // A new parser is a new export, so the values read from the last one are dropped
         if (! isset($this->exportTermMeta[$key])) {
-            $this->exportTermMeta = [$key => []];
+            $this->exportTermMeta = [];
         }
 
         if (isset($this->exportTermMeta[$key][$taxonomy][$metaKey])) {
