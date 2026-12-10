@@ -1,0 +1,387 @@
+<?php
+
+declare(strict_types=1);
+
+use Statamic\Entries\Entry;
+use Statamic\Facades\Blueprint as BlueprintFacade;
+use Statamic\Facades\Collection as CollectionFacade;
+use Statamic\Facades\Entry as EntryFacade;
+use Statamic\Facades\Site;
+use Statamic\Fields\Blueprint;
+use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
+use Symfony\Component\Console\Output\BufferedOutput;
+use Symfony\Component\Console\Output\OutputInterface;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\ProviderEntryCreator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentRoot;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
+use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
+use UAMSWeb\Aether\WordPressImporter\Tests\Support\TemporaryFileRegistry;
+
+uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
+
+/**
+ * Imports Find-a-Doc providers into `people` through the production creator (wordpress-importer#8).
+ *
+ * The export is synthetic. Its published provider reproduces the shape read from
+ * uamshealth.com on 2026-12-09: name parts, the clinical switches, an NPI, an Epic SER
+ * id, Workday ids, a headshot and a wide image. Its draft carries values the fields do
+ * not accept and a headshot whose attachment is not in the export.
+ *
+ * Base class: `StatamicTestCase` (`tests/Integration`). A real collection and
+ * blueprint are reachable under Testbench, so this runs in the standalone gate.
+ *
+ * @command  php vendor/bin/pest tests/Integration/ProviderImportTest.php
+ */
+beforeEach(function (): void {
+    config(['statamic.search.indexes' => []]);
+
+    Site::setSites([
+        'default' => ['name' => 'Default', 'locale' => 'en_US', 'url' => '/'],
+    ]);
+
+    $collection = CollectionFacade::make('people');
+    $collection->sites(['default']);
+    $collection->save();
+
+    // `another` sorts first, so an entry saved without naming `person` lands on it
+    foreach (['another', 'person'] as $handle) {
+        $blueprint = BlueprintFacade::make($handle);
+        $blueprint->setNamespace('collections.people');
+        $blueprint->setContents(['fields' => [['handle' => 'title', 'field' => ['type' => 'text']]]]);
+        $blueprint->save();
+    }
+
+    // Image uploads are off, so an image resolves to its attachment URL without a download
+    config(['wordpress-import.upload_images' => false, 'wordpress-import.upload_files' => false]);
+
+    ImportWarningManager::clearWarnings();
+});
+
+afterEach(function (): void {
+    LinkProcessor::clearDeferredData();
+    BaseEntryCreator::clearTaxonomyCaches();
+    ImportWarningManager::clearWarnings();
+    ProcessingContext::clearXmlPath();
+    ProcessingContext::clearWordPressPageLink();
+
+    foreach (['collections.people.another', 'collections.people.person'] as $handle) {
+        $blueprint = BlueprintFacade::find($handle);
+
+        if ($blueprint instanceof Blueprint) {
+            $blueprint->delete();
+        }
+    }
+
+    TemporaryFileRegistry::sweep();
+    providerRemoveTree(ContentRoot::collections().'/people');
+    providerRemoveTree(ContentRoot::collections().'/people.yaml');
+});
+
+it('imports every provider on the person blueprint, publishing only the published one', function (): void {
+    $run = providerImportRun();
+    $blueprint = providerEntry('leonard-mccoy')->blueprint();
+
+    expect($blueprint instanceof Blueprint ? $blueprint->handle() : null)->toBe('person')
+        ->and(providerEntry('leonard-mccoy')->published())->toBeTrue()
+        ->and(providerEntry('christine-chapel')->published())->toBeFalse()
+        ->and(providerEntry('leonard-mccoy')->get('title'))->toBe('Leonard H. McCoy, M.D.')
+        ->and(providerEntry('leonard-mccoy')->get('original_wordpress_url'))->toBe('https://example.test/provider/leonard-mccoy/')
+        ->and(array_keys($run['pageData']))->toEqualCanonicalizing([301, 302]);
+});
+
+it('maps the plain values and converts the clinical bio and focus', function (): void {
+    $run = providerImportRun();
+    $mccoy = providerEntry('leonard-mccoy');
+
+    expect($mccoy->get('person_name'))->toMatchArray(['first_name' => ['text' => 'Leonard', 'phonetic_text' => ''], 'generational_suffix' => 'Jr.'])
+        ->and($mccoy->get('gender'))->toBe('Male')
+        ->and($mccoy->get('appointments_query'))->toBeTrue()
+        ->and($mccoy->get('clinical_role_query'))->toBeTrue()
+        ->and($mccoy->get('npi'))->toBe('1234567890')
+        ->and($mccoy->get('epic_ser_id'))->toBe('98765')
+        ->and($mccoy->get('uams_workday_id'))->toBe(['workday_universal_id' => '111', 'workday_employee_id' => '222'])
+        ->and($mccoy->get('bio_clinical'))->toBe(providerBody())
+        ->and($mccoy->get('clinical_focus'))->toBe(providerBody())
+        ->and($run['converted'])->toBe(['<p>Bio.</p>', '<p>Focus.</p>']);
+});
+
+it('imports the headshot and the wide image into their containers', function (): void {
+    providerImportRun();
+    $mccoy = providerEntry('leonard-mccoy');
+
+    expect($mccoy->get('portrait'))->toBe('https://example.test/wp-content/uploads/headshot-8001.jpg')
+        ->and($mccoy->get('portrait_wide'))->toBe('https://example.test/wp-content/uploads/wide-8002.jpg')
+        ->and(providerEntry('christine-chapel')->has('portrait'))->toBeFalse();
+});
+
+it('reports each value it left out, naming the provider', function (): void {
+    providerImportRun();
+
+    expect(ImportWarningManager::getWarnings('content', 'provider_values_not_imported'))->toBe([
+        ['site' => 'default', 'post_id' => '302', 'title' => 'Christine Chapel', 'detail' => "physician_gender: 'unknown' is not female, male or other"],
+        ['site' => 'default', 'post_id' => '302', 'title' => 'Christine Chapel', 'detail' => "physician_npi: '12345' is not a 10-digit NPI"],
+        ['site' => 'default', 'post_id' => '302', 'title' => 'Christine Chapel', 'detail' => 'portrait: attachment 8999 was not imported'],
+    ])
+        ->and(providerEntry('christine-chapel')->has('npi'))->toBeFalse();
+});
+
+it('leaves an existing provider alone under "Skip matching files"', function (): void {
+    providerImportRun();
+    $before = providerEntry('leonard-mccoy')->get('npi');
+
+    $second = providerImportRun(entryBehavior: 'Skip matching files');
+
+    expect(providerEntry('leonard-mccoy')->get('npi'))->toBe($before)
+        ->and($second['output'])->toContain('already exists')
+        ->and($second['converted'])->toBe([]);
+});
+
+/**
+ * Run the creator over the fixture export.
+ *
+ * @param  string  $entryBehavior  The entry overwrite behavior
+ * @return array{output: string, pageData: array<int|string, mixed>, converted: list<string>} What the run printed, returned and converted
+ */
+function providerImportRun(string $entryBehavior = 'Overwrite matching files'): array
+{
+    $parser = new XmlParser;
+    $parser->parse(providerExport());
+
+    $converter = ProviderBodyConverter::make();
+    $output = new BufferedOutput;
+
+    $creator = new ProviderEntryCreator;
+    $creator->setEntryOverwriteBehavior($entryBehavior);
+
+    $pageData = $creator->createEntries('default', 'people', $parser, new AssetImporter, $output, new MetadataMapper, $converter);
+
+    return ['output' => $output->fetch(), 'pageData' => $pageData, 'converted' => $converter->converted];
+}
+
+/**
+ * The Bard body the converter returns.
+ *
+ * @return list<array<string, mixed>> A one-paragraph Bard document
+ */
+function providerBody(): array
+{
+    return [['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'Converted.']]]];
+}
+
+/**
+ * The one `people` entry whose slug starts with the given slug.
+ *
+ * @param  string  $slug  The WordPress post name
+ * @return Entry The entry
+ */
+function providerEntry(string $slug): Entry
+{
+    $matches = [];
+
+    foreach (EntryFacade::all() as $entry) {
+        if ($entry instanceof Entry && $entry->collectionHandle() === 'people' && is_string($entry->slug()) && str_starts_with($entry->slug(), $slug)) {
+            $matches[] = $entry;
+        }
+    }
+
+    expect($matches)->toHaveCount(1);
+
+    $entry = $matches[0] ?? null;
+
+    if (! $entry instanceof Entry) {
+        throw new RuntimeException("No people entry for '{$slug}'.");
+    }
+
+    return $entry;
+}
+
+/**
+ * Remove a file or a directory tree.
+ *
+ * @param  string  $path  The path
+ */
+function providerRemoveTree(string $path): void
+{
+    if (is_file($path) || is_link($path)) {
+        unlink($path);
+
+        return;
+    }
+
+    if (! is_dir($path)) {
+        return;
+    }
+
+    $children = scandir($path);
+
+    foreach (is_array($children) ? $children : [] as $child) {
+        if ($child !== '.' && $child !== '..') {
+            providerRemoveTree($path.'/'.$child);
+        }
+    }
+
+    rmdir($path);
+}
+
+/**
+ * Write the fixture export.
+ *
+ * @return string The export path
+ */
+function providerExport(): string
+{
+    $meta = static function (array $values): string {
+        $xml = '';
+
+        foreach ($values as $key => $value) {
+            $xml .= "  <wp:postmeta><wp:meta_key>{$key}</wp:meta_key><wp:meta_value><![CDATA[{$value}]]></wp:meta_value></wp:postmeta>\n";
+        }
+
+        return $xml;
+    };
+
+    $mccoy = $meta([
+        'physician_first_name' => 'Leonard',
+        'physician_middle_name' => 'H.',
+        'physician_last_name' => 'McCoy',
+        'physician_pedigree' => 'Jr.',
+        'physician_gender' => 'male',
+        'physician_eligible_appointments' => '1',
+        'physician_npi' => '1234567890',
+        'physician_pid' => '98765',
+        'physician_workday_universal_id' => '111',
+        'physician_workday_employee_id' => '222',
+        'physician_clinical_bio' => '<p>Bio.</p>',
+        'physician_clinical_focus' => '<p>Focus.</p>',
+        '_thumbnail_id' => '8001',
+        'physician_image_wide' => '8002',
+    ]);
+    $chapel = $meta([
+        'physician_first_name' => 'Christine',
+        'physician_last_name' => 'Chapel',
+        'physician_gender' => 'unknown',
+        'physician_npi' => '12345',
+        '_thumbnail_id' => '8999',
+    ]);
+
+    $path = TemporaryFileRegistry::create('provider-import');
+
+    file_put_contents($path, <<<XML
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:wp="http://wordpress.org/export/1.2/">
+<channel>
+<title>UAMS Health</title>
+<link>https://example.test</link>
+<wp:base_blog_url>https://example.test</wp:base_blog_url>
+<item>
+  <title>headshot-8001</title>
+  <link>https://example.test/headshot-8001/</link>
+  <wp:post_id>8001</wp:post_id>
+  <wp:status>inherit</wp:status>
+  <wp:post_type>attachment</wp:post_type>
+  <wp:attachment_url>https://example.test/wp-content/uploads/headshot-8001.jpg</wp:attachment_url>
+</item>
+<item>
+  <title>wide-8002</title>
+  <link>https://example.test/wide-8002/</link>
+  <wp:post_id>8002</wp:post_id>
+  <wp:status>inherit</wp:status>
+  <wp:post_type>attachment</wp:post_type>
+  <wp:attachment_url>https://example.test/wp-content/uploads/wide-8002.jpg</wp:attachment_url>
+</item>
+<item>
+  <title>Leonard H. McCoy, M.D.</title>
+  <link>https://example.test/provider/leonard-mccoy/</link>
+  <wp:post_id>301</wp:post_id>
+  <wp:post_name>leonard-mccoy</wp:post_name>
+  <wp:status>publish</wp:status>
+  <wp:post_type>provider</wp:post_type>
+  <wp:post_date>2024-01-02 03:04:05</wp:post_date>
+{$mccoy}</item>
+<item>
+  <title>Christine Chapel</title>
+  <link>https://example.test/provider/christine-chapel/</link>
+  <wp:post_id>302</wp:post_id>
+  <wp:post_name>christine-chapel</wp:post_name>
+  <wp:status>draft</wp:status>
+  <wp:post_type>provider</wp:post_type>
+  <wp:post_date>2024-01-02 03:04:05</wp:post_date>
+{$chapel}</item>
+</channel>
+</rss>
+XML);
+
+    return $path;
+}
+
+/**
+ * A `ContentProcessor` that records the HTML it is given and returns a fixed body.
+ */
+final class ProviderBodyConverter extends ContentProcessor
+{
+    /**
+     * The HTML each call was made with, in order.
+     *
+     * @var list<string>
+     */
+    public array $converted = [];
+
+    /**
+     * Build the converter without `ContentProcessor`'s constructor, which needs the host app.
+     *
+     * @return self The converter
+     */
+    public static function make(): self
+    {
+        return new ReflectionClass(self::class)->newInstanceWithoutConstructor();
+    }
+
+    /**
+     * Record the HTML and return the fixed body.
+     *
+     * @param  string  $content  The HTML
+     * @param  string  $site  The site handle
+     * @param  AssetImporter  $assetImporter  The asset importer
+     * @param  OutputInterface  $output  Console output
+     * @param  XmlParser  $xmlParser  The parser
+     * @param  string  $pageTitle  The provider title
+     * @param  string  $pageId  The WordPress post id
+     * @param  string  $pageLink  The provider URL
+     * @param  array<int|string, mixed>  $attachments  Attachment elements
+     * @param  array<int|string, mixed>  $terms  Term elements
+     * @param  array<int|string, mixed>  $items  Items
+     * @param  array<int|string, mixed>  $data  The entry data so far
+     * @param  string  $collectionHandle  The collection handle
+     * @param  ?string  $pageSlug  The entry slug
+     * @param  ?string  $statamicEntryId  The entry id
+     * @return array{content: mixed, page_builder: array<int|string, mixed>} The fixed body
+     */
+    public function process(
+        string $content,
+        string $site,
+        AssetImporter $assetImporter,
+        OutputInterface $output,
+        XmlParser $xmlParser,
+        string $pageTitle = '',
+        string $pageId = '',
+        string $pageLink = '',
+        array $attachments = [],
+        array $terms = [],
+        array $items = [],
+        array $data = [],
+        string $collectionHandle = '',
+        ?string $pageSlug = null,
+        ?string $statamicEntryId = null
+    ): array {
+        $this->converted[] = $content;
+
+        return ['content' => providerBody(), 'page_builder' => []];
+    }
+}

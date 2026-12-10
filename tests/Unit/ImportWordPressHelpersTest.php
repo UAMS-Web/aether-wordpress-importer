@@ -45,7 +45,7 @@ function iwhOutput(ImportWordPress $command): BufferedOutput
     return $buffer;
 }
 
-it('imports pages, posts, people, redirects, knowledge bases, logo items, classifieds, locations and menus', function (): void {
+it('imports pages, posts, people, redirects, knowledge bases, logo items, classifieds, locations, providers and menus', function (): void {
     expect(new ReflectionProperty(ImportWordPress::class, 'supportedContentTypes')->getDefaultValue())->toBe([
         'page',
         'post',
@@ -56,6 +56,7 @@ it('imports pages, posts, people, redirects, knowledge bases, logo items, classi
         'logo-list-item',
         'advert',
         'location',
+        'provider',
         'nav_menu_item',
     ]);
 });
@@ -71,6 +72,7 @@ it('maps each content type it imports to its destination', function (): void {
         'kb' => ['type' => 'collection', 'handle' => 'knowledge_bases', 'name' => 'Knowledge Base Articles'],
         'logo-list-item' => ['type' => 'collection', 'handle' => 'logo_list_items', 'name' => 'Logo List Items'],
         'advert' => ['type' => 'collection', 'handle' => 'classifieds', 'name' => 'Classifieds'],
+        'provider' => ['type' => 'collection', 'handle' => 'people', 'name' => 'People'],
         'location' => ['type' => 'collection', 'handle' => 'clinical_locations', 'name' => 'Clinical Locations'],
         'wp_block' => ['type' => 'collection', 'handle' => 'reusable_content', 'name' => 'Reusable Blocks'],
         'nav_menu_item' => ['type' => 'navigation', 'handle' => 'primary_navigation', 'name' => 'Navigation Menu Items'],
