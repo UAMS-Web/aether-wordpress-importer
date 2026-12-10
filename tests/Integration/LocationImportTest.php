@@ -32,6 +32,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProc
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
+use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\TemporaryFileRegistry;
 
 uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
@@ -132,6 +133,20 @@ beforeEach(function (): void {
     $organization->slug('musculoskeletal-service-line');
     $organization->data(['title' => 'Musculoskeletal Service Line', 'organization_role' => 'service_line']);
     $organization->save();
+
+    // A third-party brand, under a slug that differs from the WordPress term's
+    $brand = EntryFacade::make();
+
+    if (! $brand instanceof Entry) {
+        throw new RuntimeException('Could not make an entry.');
+    }
+
+    $brand->collection('organizations');
+    $brand->locale('default');
+    $brand->id('org-cavhs');
+    $brand->slug('va_cavhs');
+    $brand->data(['title' => 'Central Arkansas Veterans Healthcare System', 'provenance' => 'third_party', 'organization_role' => 'brand']);
+    $brand->save();
 
     // Image uploads are off, so an image resolves to its attachment URL without a download
     config(['wordpress-import.upload_images' => false, 'wordpress-import.upload_files' => false]);
@@ -324,7 +339,128 @@ it('maps the schema fields from their schema group keys', function (): void {
         ->and($clinic->get('schema_medicalorganization_subtype'))->toBe('MedicalClinic')
         ->and($clinic->get('schema_medicalspecialty'))->toBe(['Musculoskeletal'])
         ->and(is_array($sameAs) ? array_column($sameAs, 'url') : null)->toBe(['https://en.wikipedia.org/wiki/Main_Clinic'])
-        ->and(locationEntry('pharmacy')->has('brand_organization_query'))->toBeFalse();
+        ->and(locationEntry('pharmacy')->get('brand_organization_query'))->toBeTrue();
+});
+
+it('links a third-party brand to its organizations entry', function (): void {
+    locationImportRun();
+
+    expect(locationEntry('pharmacy')->get('brand_organization'))->toBe('org-cavhs')
+        ->and(locationEntry('main-clinic')->has('brand_organization'))->toBeFalse()
+        ->and(locationEntry('old-annex')->has('brand_organization'))->toBeFalse();
+});
+
+it('matches the migration API fixture terms and brands, and reports those the host lacks without creating them', function (): void {
+    // The host holds the first term of each fixture taxonomy, and portals and location types exist
+    foreach (['portals', 'location_types'] as $handle) {
+        $taxonomy = TaxonomyFacade::make($handle);
+
+        if (! $taxonomy instanceof Taxonomy) {
+            throw new RuntimeException("Could not make the {$handle} taxonomy.");
+        }
+
+        $taxonomy->sites(['default']);
+        $taxonomy->save();
+    }
+
+    $fixtures = ['portal' => 'portals', 'region' => 'regions', 'location_type' => 'location_types', 'gmb_cat_location' => 'google_business_profile_categories'];
+
+    foreach ($fixtures as $wordpress => $handle) {
+        $first = MigrationApiFixtures::record("terms/{$wordpress}");
+        $term = TermFacade::make();
+
+        if (! $term instanceof Term || ! is_string($first['slug']) || ! is_string($first['name'])) {
+            throw new RuntimeException('Could not make a term.');
+        }
+
+        $term->taxonomy($handle);
+        $term->slug($first['slug']);
+        $term->set('title', $first['name']);
+        $term->save();
+    }
+
+    // One location assigned both terms of each multi-valued taxonomy and the held portal and region,
+    // and another assigned the portal and region the host lacks
+    $assigned = static fn (string $taxonomy, int $index): array => array_intersect_key(
+        MigrationApiFixtures::record("terms/{$taxonomy}", [], $index),
+        array_flip(['name', 'slug', 'parent', 'description'])
+    ) + ['term_id' => MigrationApiFixtures::record("terms/{$taxonomy}", [], $index)['id']];
+
+    $first = MigrationApiFixtures::post('location', [
+        'id' => 401,
+        'slug' => 'fixture-clinic',
+        'title' => 'Fixture Clinic',
+        'meta' => ['schema_brandorg_query' => ['1'], 'schema_brandorg' => ['example-brand-organization-1']],
+        'terms' => [
+            'portal' => [$assigned('portal', 0)],
+            'region' => [$assigned('region', 0)],
+            'location_type' => [$assigned('location_type', 0), $assigned('location_type', 1)],
+            'gmb_cat_location' => [$assigned('gmb_cat_location', 0), $assigned('gmb_cat_location', 1)],
+        ],
+    ]);
+    $second = MigrationApiFixtures::post('location', [
+        'id' => 402,
+        'slug' => 'fixture-annex',
+        'title' => 'Fixture Annex',
+        'meta' => ['schema_brandorg_query' => ['1'], 'schema_brandorg' => ['example-brand-organization-2']],
+        'terms' => ['portal' => [$assigned('portal', 1)], 'region' => [$assigned('region', 1)]],
+    ]);
+
+    // The host holds the first fixture brand as a third-party brand organization
+    $brand = EntryFacade::make();
+
+    if (! $brand instanceof Entry) {
+        throw new RuntimeException('Could not make an entry.');
+    }
+
+    $brand->collection('organizations');
+    $brand->locale('default');
+    $brand->id('org-fixture-brand');
+    $brand->slug('example-brand-organization-1');
+    $brand->data(['title' => 'Example Brand Organization 1', 'provenance' => 'third_party', 'organization_role' => 'brand']);
+    $brand->save();
+
+    $terms = ['brand_organization' => [MigrationApiFixtures::record('terms/brand_organization', [], 0), MigrationApiFixtures::record('terms/brand_organization', [], 1)]];
+
+    foreach (array_keys($fixtures) as $wordpress) {
+        $terms[$wordpress] = [MigrationApiFixtures::record("terms/{$wordpress}", [], 0), MigrationApiFixtures::record("terms/{$wordpress}", [], 1)];
+    }
+
+    // The missing portal's content is long markup, which the report strips and shortens
+    $content = str_repeat('Sign in to   MyChart. ', 8);
+    $terms['portal'][1] = MigrationApiFixtures::record('terms/portal', ['meta' => [
+        'portal_url' => ['https://example.test/example-portal-2/'],
+        'portal_content' => ["<p>{$content}</p>"],
+    ]], 1);
+    $shortened = mb_substr(trim((string) preg_replace('/\s+/u', ' ', $content)), 0, 117).'...';
+
+    // The location with the missing portal comes first, so its report reads the export's details fresh
+    locationImportRun(path: MigrationApiFixtures::wxr(['location' => [$second, $first]], $terms));
+    $clinic = locationEntry('fixture-clinic');
+    $annex = locationEntry('fixture-annex');
+    $details = array_column(ImportWarningManager::getWarnings('content', 'location_values_not_imported'), 'detail');
+
+    expect($clinic->get('portals'))->toBe('example-portal-1')
+        ->and($clinic->get('regions'))->toBe('example-region-1')
+        ->and($clinic->get('location_types'))->toBe(['example-location-type-1'])
+        ->and($clinic->get('google_business_profile_categories'))->toBe(['example-gmb-cat-location-1'])
+        ->and($annex->has('portals'))->toBeFalse()
+        ->and($annex->has('regions'))->toBeFalse()
+        ->and($details)->toContain("location_type 'example-location-type-2' (Example Location Type 2) has no matching term in location_types")
+        ->and($details)->toContain("gmb_cat_location 'example-gmb-cat-location-2' (Example Gmb Cat Location 2) has no matching term in google_business_profile_categories; seed it with clinical_locations in its collections")
+        ->and($details)->toContain("portal 'example-portal-2' (Example Portal 2) has no matching term in portals; portal_url 'https://example.test/example-portal-2/', portal_content '{$shortened}'")
+        ->and($details)->toContain("region 'example-region-2' (Example Region 2) has no matching term in regions")
+        ->and($clinic->get('brand_organization'))->toBe('org-fixture-brand')
+        ->and($annex->has('brand_organization'))->toBeFalse()
+        ->and($details)->toContain("brand_organization 'example-brand-organization-2' (Example Brand Organization 2) has no third_party brand organization")
+        ->and(EntryFacade::whereCollection('organizations')->count())->toBe(3);
+
+    // Nothing was created: each taxonomy holds only the terms seeded for it, two in regions
+    foreach ($fixtures as $handle) {
+        $held = TermFacade::whereTaxonomy($handle)->count();
+
+        expect($held)->toBe($handle === 'regions' ? 2 : 1);
+    }
 });
 
 it('imports the featured image, the wayfinding photo and the gallery in stored order', function (): void {
@@ -358,12 +494,13 @@ it('reports each value it left out, naming the location', function (): void {
     expect($warnings)->toBe([
         ['site' => 'default', 'post_id' => '201', 'title' => 'Main Clinic', 'detail' => "in-person Thursday has open hours and a closed row; kept the open hours, not the closed row's note 'Closed the third Thursday of each month'"],
         ['site' => 'default', 'post_id' => '201', 'title' => 'Main Clinic', 'detail' => "location_epic_dep_ids row 1: DEP id 'n/a' is not digits"],
-        ['site' => 'default', 'post_id' => '201', 'title' => 'Main Clinic', 'detail' => "gmb_cat_location 'physical-therapy-clinic' (Physical Therapy Clinic) has no matching term in google_business_profile_categories"],
+        ['site' => 'default', 'post_id' => '201', 'title' => 'Main Clinic', 'detail' => "gmb_cat_location 'physical-therapy-clinic' (Physical Therapy Clinic) has no matching term in google_business_profile_categories; seed it with clinical_locations in its collections"],
         ['site' => 'default', 'post_id' => '201', 'title' => 'Main Clinic', 'detail' => 'gallery image: attachment 7999 was not imported'],
         ['site' => 'default', 'post_id' => '202', 'title' => 'Pharmacy', 'detail' => 'modified hours: the range 2020-07-03 to 2020-07-04 ended before the import'],
         ['site' => 'default', 'post_id' => '203', 'title' => 'Old Annex', 'detail' => "location_hidden: 'maybe' is not 0 or 1"],
         ['site' => 'default', 'post_id' => '203', 'title' => 'Old Annex', 'detail' => "in-person row 0: day 'Funday' is not a weekday"],
         ['site' => 'default', 'post_id' => '203', 'title' => 'Old Annex', 'detail' => "language 'lulamogi' (Lulamogi) has no BCP 47 code"],
+        ['site' => 'default', 'post_id' => '203', 'title' => 'Old Annex', 'detail' => "brand_organization 'baptist-health' (Baptist Health) has no third_party brand organization"],
     ])->and($output)->toContain("Location 203 'Old Annex': location_hidden: 'maybe' is not 0 or 1; not imported.")
         ->and(locationEntry('old-annex')->has('hidden_query'))->toBeFalse();
 });
@@ -766,6 +903,8 @@ function locationExport(
         'location_parent' => '1',
         'location_parent_id' => '201',
         'location_phone' => '501-555-0101',
+        'schema_brandorg_query' => '1',
+        'schema_brandorg' => '_va_cavhs',
         // The shape of the 2020 Independence Day closure, long expired
         ...[...$current, "{$modified}_start_date" => '20200703', "{$modified}_end_date" => '20200704'],
     ]);
@@ -773,6 +912,8 @@ function locationExport(
         'location_parent' => '0',
         'location_parent_id' => '201',
         'location_hidden' => 'maybe',
+        'schema_brandorg_query' => '1',
+        'schema_brandorg' => 'baptist-health',
         'location_hours_group_location_hours' => '1',
         'location_hours_group_location_hours_0_day' => 'Funday',
         'location_hours_group_location_hours_0_closed' => '0',
@@ -790,6 +931,8 @@ function locationExport(
 <link>{$blogUrl}</link>
 <wp:base_blog_url>{$blogUrl}</wp:base_blog_url>
 <wp:term><wp:term_id>5286</wp:term_id><wp:term_taxonomy>service_line</wp:term_taxonomy><wp:term_slug>musculoskeletal</wp:term_slug><wp:term_name><![CDATA[Musculoskeletal]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>3001</wp:term_id><wp:term_taxonomy>brand_organization</wp:term_taxonomy><wp:term_slug>_va_cavhs</wp:term_slug><wp:term_name><![CDATA[Central Arkansas Veterans Healthcare System]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>3002</wp:term_id><wp:term_taxonomy>brand_organization</wp:term_taxonomy><wp:term_slug>baptist-health</wp:term_slug><wp:term_name><![CDATA[Baptist Health]]></wp:term_name></wp:term>
 <wp:term><wp:term_id>24</wp:term_id><wp:term_taxonomy>language</wp:term_taxonomy><wp:term_slug>american-sign-language</wp:term_slug><wp:term_name><![CDATA[American Sign Language]]></wp:term_name></wp:term>
 <wp:term><wp:term_id>491</wp:term_id><wp:term_taxonomy>language</wp:term_taxonomy><wp:term_slug>spanish</wp:term_slug><wp:term_name><![CDATA[Spanish]]></wp:term_name></wp:term>
 <item>

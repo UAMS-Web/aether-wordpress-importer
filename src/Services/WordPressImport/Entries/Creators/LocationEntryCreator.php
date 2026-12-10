@@ -12,6 +12,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Concerns\ReadsFindADocItems;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationBrandMatcher;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationEntryWriter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationFacilityMatcher;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationFieldMapper;
@@ -47,7 +48,8 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  * `facilities` entry through `LocationFacilityMatcher`, and its service lines to
  * `organizations` entries through `LocationServiceLineMatcher`, and its interpreter
  * languages to BCP 47 codes through `LocationLanguageMapper`, and its schema fields
- * through `LocationSchemaMapper`. Its featured image (`_thumbnail_id`), wayfinding
+ * through `LocationSchemaMapper`, and its third-party brand to its `organizations`
+ * entry through `LocationBrandMatcher`. Its featured image (`_thumbnail_id`), wayfinding
  * photo and photo gallery are imported into the `images` container. Each
  * location is placed under its WordPress parent location (`location_parent_id`,
  * when `location_parent` is on) in the collection's structure tree: the parent is
@@ -79,6 +81,13 @@ class LocationEntryCreator extends BaseEntryCreator
     public const string ITEM_LABEL = 'Location';
 
     /**
+     * The export's portal details for the term report, by parser, so they are read once.
+     *
+     * @var array<int, array<string, string>>
+     */
+    private array $portalDetails = [];
+
+    /**
      * Create the creator.
      *
      * @param  LocationFieldMapper  $fieldMapper  Maps the plain values
@@ -90,6 +99,7 @@ class LocationEntryCreator extends BaseEntryCreator
      * @param  LocationServiceLineMatcher  $serviceLineMatcher  Matches the service lines
      * @param  LocationLanguageMapper  $languageMapper  Maps the interpreter languages
      * @param  LocationSchemaMapper  $schemaMapper  Maps the schema fields
+     * @param  LocationBrandMatcher  $brandMatcher  Matches the third-party brand
      */
     public function __construct(
         private readonly LocationFieldMapper $fieldMapper = new LocationFieldMapper,
@@ -100,7 +110,8 @@ class LocationEntryCreator extends BaseEntryCreator
         private readonly LocationFacilityMatcher $facilityMatcher = new LocationFacilityMatcher,
         private readonly LocationServiceLineMatcher $serviceLineMatcher = new LocationServiceLineMatcher,
         private readonly LocationLanguageMapper $languageMapper = new LocationLanguageMapper,
-        private readonly LocationSchemaMapper $schemaMapper = new LocationSchemaMapper
+        private readonly LocationSchemaMapper $schemaMapper = new LocationSchemaMapper,
+        private readonly LocationBrandMatcher $brandMatcher = new LocationBrandMatcher
     ) {}
 
     /**
@@ -228,12 +239,23 @@ class LocationEntryCreator extends BaseEntryCreator
         $special = $this->specialHoursMapper->map($meta);
         $repeaters = $this->repeaterMapper->map($meta);
         $categories = $this->categories($location);
-        $terms = $this->termMatcher->map($categories);
+        // A missing Google Business Profile category is reported with the collection a
+        // curator lists in the seeded term's `collections` (wordpress-importer#50)
+        $details = $this->portalDetails($xmlParser);
+
+        foreach ($categories as $category) {
+            if ($category['taxonomy'] === 'gmb_cat_location') {
+                $details["gmb_cat_location:{$category['slug']}"] = "seed it with {$collectionHandle} in its collections";
+            }
+        }
+
+        $terms = $this->termMatcher->map($categories, $details);
         $facility = $this->facilityMatcher->map($categories);
         $serviceLines = $this->serviceLineMatcher->map($meta['location_service_line'] ?? '', $this->exportTerms($xmlParser, 'service_line'));
         $languages = $this->languages($categories, $meta['location_interpreter_languages'] ?? '', $xmlParser);
         $interpreter = $this->languageMapper->map($languages['terms']);
         $schema = $this->schemaMapper->map($meta);
+        $brand = $this->brandMatcher->map($meta, $this->exportTerms($xmlParser, 'brand_organization'));
         $images = $this->images($meta, $site, $xmlParser, $assetImporter, $output, $link);
 
         $data = [
@@ -247,6 +269,7 @@ class LocationEntryCreator extends BaseEntryCreator
             ...$serviceLines['data'],
             ...$interpreter['data'],
             ...$schema['data'],
+            ...$brand['data'],
             ...$images['data'],
             'original_wordpress_url' => $link,
             // Loose keys the migration redirect generator reads (wordpress-importer-archive#446)
@@ -306,7 +329,7 @@ class LocationEntryCreator extends BaseEntryCreator
         $this->report(
             'location_values_not_imported',
             '; not imported',
-            [...$fields['unreadable'], ...$hours['unreadable'], ...$special['unreadable'], ...$repeaters['unreadable'], ...$terms['unreadable'], ...$facility['unreadable'], ...$serviceLines['unreadable'], ...$languages['unreadable'], ...$interpreter['unreadable'], ...$schema['unreadable'], ...$images['unreadable']],
+            [...$fields['unreadable'], ...$hours['unreadable'], ...$special['unreadable'], ...$repeaters['unreadable'], ...$terms['unreadable'], ...$facility['unreadable'], ...$serviceLines['unreadable'], ...$languages['unreadable'], ...$interpreter['unreadable'], ...$schema['unreadable'], ...$brand['unreadable'], ...$images['unreadable']],
             $site,
             $postId,
             $title,
@@ -563,6 +586,66 @@ class LocationEntryCreator extends BaseEntryCreator
         }
 
         return ['data' => $data, 'unreadable' => $unreadable];
+    }
+
+    /**
+    /**
+     * Describe each export `portal` term by its `portal_url` and `portal_content`, so a
+     * portal the host lacks can be added from its report (wordpress-importer#45).
+     *
+     * @param  XmlParser  $xmlParser  Parser instance for accessing WordPress XML data
+     * @return array<string, string> The descriptions, keyed `portal:{slug}`
+     */
+    private function portalDetails(
+        XmlParser $xmlParser
+    ): array {
+        $key = spl_object_id($xmlParser);
+
+        // A new parser is a new export, so the details read from the last one are dropped
+        if (isset($this->portalDetails[$key])) {
+            return $this->portalDetails[$key];
+        }
+
+        $details = [];
+
+        foreach ($xmlParser->getTerms() as $term) {
+            if (! $term instanceof SimpleXMLElement || XpathHelper::getStringValue($term, 'wp:term_taxonomy') !== 'portal') {
+                continue;
+            }
+
+            // Read the two term fields a curator needs to add the portal
+            $values = [];
+
+            $termMeta = $term->xpath('wp:termmeta');
+
+            foreach (\is_array($termMeta) ? $termMeta : [] as $meta) {
+                $name = XpathHelper::getStringValue($meta, 'wp:meta_key');
+
+                if ($name === 'portal_url' || $name === 'portal_content') {
+                    $value = trim((string) preg_replace('/\s+/u', ' ', strip_tags(XpathHelper::getStringValue($meta, 'wp:meta_value'))));
+
+                    if ($value !== '') {
+                        $values[$name] = mb_strlen($value) > 120 ? mb_substr($value, 0, 117).'...' : $value;
+                    }
+                }
+            }
+
+            $described = [];
+
+            foreach (['portal_url', 'portal_content'] as $name) {
+                if (isset($values[$name])) {
+                    $described[] = "{$name} '{$values[$name]}'";
+                }
+            }
+
+            if ($described !== []) {
+                $details['portal:'.XpathHelper::getStringValue($term, 'wp:term_slug')] = implode(', ', $described);
+            }
+        }
+
+        $this->portalDetails = [$key => $details];
+
+        return $details;
     }
 
     /**
