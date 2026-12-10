@@ -236,15 +236,37 @@ it('ignores stale modified telemedicine hours when the location no longer offers
         ->toBe(['sets' => [], 'descriptions' => [], 'unreadable' => [], 'notes' => []]);
 });
 
-it('reports a text-only telemedicine change without labeling it as an in-person change', function (): void {
+it('imports a dated telemedicine notice without inferring any hours', function (): void {
     $prefix = 'location_hours_group_location_telemed_modified_hours';
     $result = specialHoursMapper()->map([
         ...modifiedTelemedicineHours(),
         "{$prefix}_times" => '0',
+    ]);
+
+    expect($result['sets'])->toBe([[
+        'id' => 'id1',
+        'type' => 'temporary_change',
+        'enabled' => true,
+        'title' => 'Schedule update',
+        'telemedicine_note_only' => true,
+        'valid_from' => '2026-12-18',
+        'valid_through' => '2026-12-20',
+    ]])->and($result['descriptions'])->toBe([0 => '<p>Telemedicine maintenance.</p>'])
+        ->and($result['unreadable'])->toBe([])
+        ->and($result['notes'])->toBe([]);
+});
+
+it('does not import a telemedicine notice with empty hours and no visible text', function (string $reason): void {
+    $prefix = 'location_hours_group_location_telemed_modified_hours';
+    $result = specialHoursMapper()->map([
+        ...modifiedTelemedicineHours(),
+        "{$prefix}_times" => '0',
+        "{$prefix}_reason" => $reason,
         "{$prefix}_end_date" => '21261220',
     ]);
 
     expect($result['sets'])->toBe([])
-        ->and($result['unreadable'])->toBe(['telemedicine modified hours: no valid telemedicine hours'])
+        ->and($result['descriptions'])->toBe([])
+        ->and($result['unreadable'])->toBe(['telemedicine modified hours: no hours or notice text'])
         ->and($result['notes'])->toBe([]);
-});
+})->with(['', '<p>&nbsp;<br></p>']);

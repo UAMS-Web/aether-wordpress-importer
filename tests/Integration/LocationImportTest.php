@@ -278,6 +278,38 @@ it('writes a current modified-hours range as a temporary change, and leaves an e
         ->and(ImportWarningManager::getWarnings('content', 'location_values_to_check'))->toBe([]);
 });
 
+it('saves a telemedicine notice only when its text converts', function (bool $converts): void {
+    $prefix = 'location_hours_group_location_telemed_modified_hours';
+    $note = '<p>Call ahead for a video visit.</p>';
+    $run = locationImportRun(path: locationExport(extraMeta: [
+        'location_hours_group_location_telemed_query' => '1',
+        "{$prefix}_query" => '1',
+        "{$prefix}_start_date" => date('Ymd', strtotime('+1 day')),
+        "{$prefix}_end" => '1',
+        "{$prefix}_end_date" => date('Ymd', strtotime('+20 years')),
+        "{$prefix}_times" => '0',
+        "{$prefix}_reason" => $note,
+    ]), emptyFor: $converts ? null : $note);
+
+    $sets = locationEntry('main-clinic')->get('special_hours');
+    expect($run['converted'])->toContain($note);
+
+    if (! $converts) {
+        expect($sets)->toHaveCount(1)
+            ->and($run['output'])->toContain('telemedicine modified hours: the notice could not be converted')
+            ->not->toContain('imported as written');
+
+        return;
+    }
+
+    $notice = is_array($sets) && is_array($sets[1] ?? null) ? $sets[1] : [];
+    expect($sets)->toHaveCount(2)
+        ->and($notice['telemedicine_note_only'] ?? null)->toBeTrue()
+        ->and($notice['description'] ?? null)->toBe(locationBody())
+        ->and($notice)->not->toHaveKey('rules')
+        ->and($run['output'])->toContain('imported as written');
+})->with(['converted text' => [true], 'empty conversion' => [false]]);
+
 it('writes the repeaters as replicator rows', function (): void {
     locationImportRun();
 
@@ -751,17 +783,20 @@ it('imports the migration API fixture locations as captured, reporting each valu
  * @param  string  $entryBehavior  The entry overwrite behavior
  * @param  ?string  $path  Optional fixture export path
  * @param  ?BufferedOutput  $output  Optional console output to inspect on failure
+ * @param  ?string  $emptyFor  HTML for which the converter returns no content
  * @return array{output: string, pageData: array<int|string, mixed>, converted: list<string>} What the run printed, returned and converted
  */
 function locationImportRun(
     string $entryBehavior = 'Overwrite matching files',
     ?string $path = null,
-    ?BufferedOutput $output = null
+    ?BufferedOutput $output = null,
+    ?string $emptyFor = null
 ): array {
     $parser = new XmlParser;
     $parser->parse($path ?? locationExport());
 
     $converter = LocationBodyConverter::make();
+    $converter->emptyFor = $emptyFor;
     $output ??= new BufferedOutput;
 
     $creator = new LocationEntryCreator;
@@ -864,12 +899,14 @@ function locationRemoveTree(string $path): void
 /**
  * Write the fixture export.
  *
+ * @param  array<string, string>  $extraMeta  Extra WordPress fields for the main clinic
  * @return string The export path
  */
 function locationExport(
     string $slug = 'main-clinic',
     string $phone = '501-555-0100',
-    string $blogUrl = 'https://example.test'
+    string $blogUrl = 'https://example.test',
+    array $extraMeta = []
 ): string {
     $meta = static function (array $values): string {
         $xml = '';
@@ -918,6 +955,7 @@ function locationExport(
 
     $main = $meta([
         'location_phone' => $phone,
+        ...$extraMeta,
         'location_hidden' => '0',
         'location_closing' => '1',
         'location_closing_length' => 'temporary',
@@ -1065,6 +1103,8 @@ final class LocationBodyConverter extends ContentProcessor
      */
     public array $converted = [];
 
+    public ?string $emptyFor = null;
+
     /**
      * Build the converter without `ContentProcessor`'s constructor, which needs the host app.
      *
@@ -1114,6 +1154,6 @@ final class LocationBodyConverter extends ContentProcessor
     ): array {
         $this->converted[] = $content;
 
-        return ['content' => locationBody(), 'page_builder' => []];
+        return ['content' => $content === $this->emptyFor ? [] : locationBody(), 'page_builder' => []];
     }
 }
