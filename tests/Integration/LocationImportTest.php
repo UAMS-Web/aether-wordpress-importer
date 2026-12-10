@@ -850,6 +850,7 @@ it('keeps locations omitted from a partial export under their saved parent', fun
     $parent = locationEntry('main-clinic')->id();
     $omitted = locationEntry('old-annex');
     $omitted->remove('wordpress_post_id');
+
     expect($omitted->save())->not->toBeFalse();
 
     $omittedPath = locationEntryPath($omitted);
@@ -915,6 +916,7 @@ it('moves a location to a saved parent outside a partial export while its omitte
     $moving = locationEntry('main-clinic')->id();
     $legacyParent = locationEntry('old-annex');
     $legacyParent->remove('wordpress_source_site');
+
     expect($legacyParent->save())->not->toBeFalse();
     $parent = $legacyParent->id();
 
@@ -955,6 +957,7 @@ it('keeps a saved parent when the requested parent is unavailable from the same 
     locationImportTree();
     $otherSite = locationEntry('old-annex');
     $otherSite->set('wordpress_source_site', 'other.example.test');
+
     expect($otherSite->save())->not->toBeFalse();
     $original = locationEntry('main-clinic')->id();
 
@@ -1063,6 +1066,7 @@ it('preserves saved location fields on a rerun while applying real updates', fun
     $original = locationEntry('main-clinic');
     $original->set('system_closures', 'suppress');
     $original->set('address', [...locationFieldArray($original->get('address')), 'street_address_2' => 'Suite 300']);
+
     expect($original->save())->not->toBeFalse();
 
     $path = locationEntryPath($original);
@@ -1244,6 +1248,7 @@ it('keeps the saved parking inheritance when the body contains only formatting',
     locationImportRun();
     $original = locationEntry('main-clinic');
     $original->set('parking_instructions_inherit_query', true);
+
     expect($original->save())->not->toBeFalse();
 
     $run = locationImportRun(path: locationExport(extraMeta: ['location_parking' => $blank]));
@@ -1305,11 +1310,9 @@ it('keeps the saved location when a reimport save is refused', function (): void
     $contents = LocalFile::get($path);
     expect($contents)->toContain('+15015550100');
 
-    Event::listen(EntrySaving::class, static function (EntrySaving $event): ?bool {
-        return $event->entry instanceof Entry && $event->entry->get('phone') === '+15015550109'
-            ? false
-            : null;
-    });
+    Event::listen(EntrySaving::class, static fn (EntrySaving $event): ?bool => $event->entry instanceof Entry && $event->entry->get('phone') === '+15015550109'
+        ? false
+        : null);
 
     $output = new BufferedOutput;
     expect(fn (): array => locationImportRun(
@@ -1393,6 +1396,7 @@ it('keeps explicit copies separate when the original is replaced', function (): 
     locationImportRun();
     $original = locationEntry('main-clinic');
     $original->set('system_closures', 'suppress');
+
     expect($original->save())->not->toBeFalse();
     $originalId = $original->id();
     $copyRun = locationImportRun(entryBehavior: 'Create an additional file');

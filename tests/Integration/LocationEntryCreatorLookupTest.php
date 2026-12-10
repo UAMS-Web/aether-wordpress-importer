@@ -95,6 +95,7 @@ function locationLookupResolveParents(array $pageData, ?string $sourceSite = 'ex
     $creator = new LocationEntryCreator;
     $property = new ReflectionProperty(LocationEntryCreator::class, 'pageData');
     $property->setValue($creator, $pageData);
+
     $output = new BufferedOutput;
 
     new ReflectionMethod(LocationEntryCreator::class, 'resolveParentsOutsideExport')
@@ -178,7 +179,7 @@ it('tells whether an entry is the original import from a WordPress blog', functi
     'no blog to compare, another URL' => [['original_wordpress_url' => 'https://example.test/location/annex/'], null, false],
     'no saved URL' => [[], 'example.test', false],
     'a blank saved URL' => [['original_wordpress_url' => ''], 'example.test', false],
-    'an older import on the blog\'s location route' => [['original_wordpress_url' => 'https://example.test/location/annex/'], 'example.test', true],
+    "an older import on the blog's location route" => [['original_wordpress_url' => 'https://example.test/location/annex/'], 'example.test', true],
     'an older import on another route' => [['original_wordpress_url' => 'https://example.test/news/annex/'], 'example.test', false],
     'an older import on another host' => [['original_wordpress_url' => 'https://other.test/location/annex/'], 'example.test', false],
 ]);
