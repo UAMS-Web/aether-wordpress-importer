@@ -75,13 +75,6 @@ class LocationEntryCreator extends BaseEntryCreator
     public const string ITEM_LABEL = 'Location';
 
     /**
-     * The export's terms, by parser, taxonomy and term id, so each list is read once.
-     *
-     * @var array<int, array<string, array<array-key, array{slug: string, name: string}>>>
-     */
-    private array $exportTerms = [];
-
-    /**
      * Create the creator.
      *
      * @param  LocationFieldMapper  $fieldMapper  Maps the plain values
@@ -439,46 +432,6 @@ class LocationEntryCreator extends BaseEntryCreator
         }
 
         return ['data' => $data, 'unreadable' => $unreadable];
-    }
-
-    /**
-     * The export's terms in one taxonomy, read once per parser.
-     *
-     * @param  XmlParser  $xmlParser  Parser instance for accessing WordPress XML data
-     * @param  string  $taxonomy  The WordPress taxonomy
-     * @return array<array-key, array{slug: string, name: string}> The terms, by term id
-     */
-    private function exportTerms(
-        XmlParser $xmlParser,
-        string $taxonomy
-    ): array {
-        $key = spl_object_id($xmlParser);
-
-        // A new parser is a new export, so the terms read from the last one are dropped
-        if (! isset($this->exportTerms[$key])) {
-            $this->exportTerms = [$key => []];
-        }
-
-        if (isset($this->exportTerms[$key][$taxonomy])) {
-            return $this->exportTerms[$key][$taxonomy];
-        }
-
-        $terms = [];
-
-        foreach ($xmlParser->getTerms() as $term) {
-            if (! $term instanceof SimpleXMLElement || XpathHelper::getStringValue($term, 'wp:term_taxonomy') !== $taxonomy) {
-                continue;
-            }
-
-            $terms[XpathHelper::getStringValue($term, 'wp:term_id')] = [
-                'slug' => XpathHelper::getStringValue($term, 'wp:term_slug'),
-                'name' => XpathHelper::getStringValue($term, 'wp:term_name'),
-            ];
-        }
-
-        $this->exportTerms[$key][$taxonomy] = $terms;
-
-        return $terms;
     }
 
     /**

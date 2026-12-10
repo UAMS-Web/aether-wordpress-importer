@@ -51,9 +51,11 @@ final class LocationTermMatcher
      * Create the matcher.
      *
      * @param  ?Closure  $termsFor  Lists a taxonomy's terms as slug to title, or returns null when it does not exist; reads Statamic when null
+     * @param  array<string, array{field: string, taxonomy: string, single: bool}>  $taxonomies  The WordPress taxonomies read, each with its field, its Statamic taxonomy and whether the field holds one term
      */
     public function __construct(
-        ?Closure $termsFor = null
+        ?Closure $termsFor = null,
+        private readonly array $taxonomies = self::TAXONOMIES
     ) {
         $this->termsFor = $termsFor ?? static function (string $taxonomy): ?array {
             // `whereTaxonomy()` throws for a missing taxonomy; report it instead
@@ -94,7 +96,7 @@ final class LocationTermMatcher
 
         // Match each term in a taxonomy this matcher reads
         foreach ($categories as $category) {
-            $target = self::TAXONOMIES[$category['taxonomy']] ?? null;
+            $target = $this->taxonomies[$category['taxonomy']] ?? null;
 
             if ($target === null) {
                 continue;
@@ -124,7 +126,7 @@ final class LocationTermMatcher
         $data = [];
 
         foreach ($matched as $taxonomy => $slugs) {
-            $target = self::TAXONOMIES[$taxonomy];
+            $target = $this->taxonomies[$taxonomy];
 
             if (! $target['single']) {
                 $data[$target['field']] = $slugs;

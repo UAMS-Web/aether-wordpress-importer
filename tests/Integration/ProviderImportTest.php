@@ -7,7 +7,11 @@ use Statamic\Facades\Blueprint as BlueprintFacade;
 use Statamic\Facades\Collection as CollectionFacade;
 use Statamic\Facades\Entry as EntryFacade;
 use Statamic\Facades\Site;
+use Statamic\Facades\Taxonomy as TaxonomyFacade;
+use Statamic\Facades\Term as TermFacade;
 use Statamic\Fields\Blueprint;
+use Statamic\Taxonomies\Taxonomy;
+use Statamic\Taxonomies\Term;
 use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -56,6 +60,48 @@ beforeEach(function (): void {
         $blueprint->setNamespace('collections.people');
         $blueprint->setContents(['fields' => [['handle' => 'title', 'field' => ['type' => 'text']]]]);
         $blueprint->save();
+    }
+
+    // The host's credentials, patient types and service lines, which the import matches and never creates
+    $taxonomy = TaxonomyFacade::make('credentials');
+
+    if (! $taxonomy instanceof Taxonomy) {
+        throw new RuntimeException('Could not make the credentials taxonomy.');
+    }
+
+    $taxonomy->sites(['default']);
+    $taxonomy->save();
+
+    foreach (['md' => 'M.D.', 'phd_nonclinical' => 'Ph.D. (Non-Clinical)'] as $slug => $title) {
+        $term = TermFacade::make();
+
+        if (! $term instanceof Term) {
+            throw new RuntimeException('Could not make a term.');
+        }
+
+        $term->taxonomy('credentials');
+        $term->slug($slug);
+        $term->set('title', $title);
+        $term->save();
+    }
+
+    foreach (['patient_types' => ['pt-adults', 'adults', 'Adults', []], 'organizations' => ['org-msk', 'musculoskeletal-service-line', 'Musculoskeletal Service Line', ['organization_role' => 'service_line']]] as $handle => [$id, $slug, $title, $values]) {
+        $collection = CollectionFacade::make($handle);
+        $collection->sites(['default']);
+        $collection->save();
+
+        $entry = EntryFacade::make();
+
+        if (! $entry instanceof Entry) {
+            throw new RuntimeException('Could not make an entry.');
+        }
+
+        $entry->collection($handle);
+        $entry->locale('default');
+        $entry->id($id);
+        $entry->slug($slug);
+        $entry->data(['title' => $title, ...$values]);
+        $entry->save();
     }
 
     // Image uploads are off, so an image resolves to its attachment URL without a download
@@ -112,6 +158,19 @@ it('maps the plain values and converts the clinical bio and focus', function ():
         ->and($run['converted'])->toBe(['<p>Bio.</p>', '<p>Focus.</p>']);
 });
 
+it('maps the languages, credentials, patient types and service line from their term ids', function (): void {
+    providerImportRun();
+    $mccoy = providerEntry('leonard-mccoy');
+
+    expect($mccoy->get('language'))->toBe(['es', 'en'])
+        ->and($mccoy->get('credentials'))->toBe(['md', 'phd_nonclinical'])
+        ->and($mccoy->get('patient_types'))->toBe(['pt-adults'])
+        ->and($mccoy->get('service_line'))->toBe('org-msk')
+        ->and(ImportWarningManager::getWarnings('content', 'provider_values_to_check'))->toBe([
+            ['site' => 'default', 'post_id' => '301', 'title' => 'Leonard H. McCoy, M.D.', 'detail' => 'physician_degree: Ph.D. imported as phd_nonclinical, beside another doctorate'],
+        ]);
+});
+
 it('imports the headshot and the wide image into their containers', function (): void {
     providerImportRun();
     $mccoy = providerEntry('leonard-mccoy');
@@ -127,6 +186,7 @@ it('reports each value it left out, naming the provider', function (): void {
     expect(ImportWarningManager::getWarnings('content', 'provider_values_not_imported'))->toBe([
         ['site' => 'default', 'post_id' => '302', 'title' => 'Christine Chapel', 'detail' => "physician_gender: 'unknown' is not female, male or other"],
         ['site' => 'default', 'post_id' => '302', 'title' => 'Christine Chapel', 'detail' => "physician_npi: '12345' is not a 10-digit NPI"],
+        ['site' => 'default', 'post_id' => '302', 'title' => 'Christine Chapel', 'detail' => "degree 'cnp' (CNP) has no matching term in credentials"],
         ['site' => 'default', 'post_id' => '302', 'title' => 'Christine Chapel', 'detail' => 'portrait: attachment 8999 was not imported'],
     ])
         ->and(providerEntry('christine-chapel')->has('npi'))->toBeFalse();
@@ -258,6 +318,10 @@ function providerExport(): string
         'physician_pid' => '98765',
         'physician_workday_universal_id' => '111',
         'physician_workday_employee_id' => '222',
+        'physician_languages' => serialize(['491', '30']),
+        'physician_degree' => serialize(['1', '2']),
+        'physician_patient_types' => serialize(['10']),
+        'physician_service_line' => '5286',
         'physician_clinical_bio' => '<p>Bio.</p>',
         'physician_clinical_focus' => '<p>Focus.</p>',
         '_thumbnail_id' => '8001',
@@ -268,6 +332,7 @@ function providerExport(): string
         'physician_last_name' => 'Chapel',
         'physician_gender' => 'unknown',
         'physician_npi' => '12345',
+        'physician_degree' => serialize(['3']),
         '_thumbnail_id' => '8999',
     ]);
 
@@ -280,6 +345,13 @@ function providerExport(): string
 <title>UAMS Health</title>
 <link>https://example.test</link>
 <wp:base_blog_url>https://example.test</wp:base_blog_url>
+<wp:term><wp:term_id>491</wp:term_id><wp:term_taxonomy>language</wp:term_taxonomy><wp:term_slug>spanish</wp:term_slug><wp:term_name><![CDATA[Spanish]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>30</wp:term_id><wp:term_taxonomy>language</wp:term_taxonomy><wp:term_slug>english</wp:term_slug><wp:term_name><![CDATA[English]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>1</wp:term_id><wp:term_taxonomy>degree</wp:term_taxonomy><wp:term_slug>m-d</wp:term_slug><wp:term_name><![CDATA[M.D.]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>2</wp:term_id><wp:term_taxonomy>degree</wp:term_taxonomy><wp:term_slug>ph-d</wp:term_slug><wp:term_name><![CDATA[Ph.D.]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>3</wp:term_id><wp:term_taxonomy>degree</wp:term_taxonomy><wp:term_slug>cnp</wp:term_slug><wp:term_name><![CDATA[CNP]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>10</wp:term_id><wp:term_taxonomy>patient_type</wp:term_taxonomy><wp:term_slug>adults</wp:term_slug><wp:term_name><![CDATA[Adults]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>5286</wp:term_id><wp:term_taxonomy>service_line</wp:term_taxonomy><wp:term_slug>musculoskeletal</wp:term_slug><wp:term_name><![CDATA[Musculoskeletal]]></wp:term_name></wp:term>
 <item>
   <title>headshot-8001</title>
   <link>https://example.test/headshot-8001/</link>
