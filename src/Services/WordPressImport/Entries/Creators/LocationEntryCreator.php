@@ -13,6 +13,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImport
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Concerns\ReadsFindADocItems;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationBrandMatcher;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationDescriptionMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationEntryWriter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationFacilityMatcher;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationFieldMapper;
@@ -100,6 +101,7 @@ class LocationEntryCreator extends BaseEntryCreator
      * @param  LocationLanguageMapper  $languageMapper  Maps the interpreter languages
      * @param  LocationSchemaMapper  $schemaMapper  Maps the schema fields
      * @param  LocationBrandMatcher  $brandMatcher  Matches the third-party brand
+     * @param  LocationDescriptionMapper  $descriptionMapper  Splits the description into the lead and its sections
      */
     public function __construct(
         private readonly LocationFieldMapper $fieldMapper = new LocationFieldMapper,
@@ -111,7 +113,8 @@ class LocationEntryCreator extends BaseEntryCreator
         private readonly LocationServiceLineMatcher $serviceLineMatcher = new LocationServiceLineMatcher,
         private readonly LocationLanguageMapper $languageMapper = new LocationLanguageMapper,
         private readonly LocationSchemaMapper $schemaMapper = new LocationSchemaMapper,
-        private readonly LocationBrandMatcher $brandMatcher = new LocationBrandMatcher
+        private readonly LocationBrandMatcher $brandMatcher = new LocationBrandMatcher,
+        private readonly LocationDescriptionMapper $descriptionMapper = new LocationDescriptionMapper
     ) {}
 
     /**
@@ -238,6 +241,7 @@ class LocationEntryCreator extends BaseEntryCreator
         $hours = $this->hoursMapper->map($meta);
         $special = $this->specialHoursMapper->map($meta);
         $repeaters = $this->repeaterMapper->map($meta);
+        $description = $this->descriptionMapper->map($meta);
         $categories = $this->categories($location);
         // A missing Google Business Profile category is reported with the collection a
         // curator lists in the seeded term's `collections` (wordpress-importer#50)
@@ -295,6 +299,27 @@ class LocationEntryCreator extends BaseEntryCreator
             }
         }
 
+        // The lead description, and each description section with its body converted to Bard
+        $lead = $description['lead'] !== '' ? $toBard($description['lead']) : null;
+
+        if ($lead !== null) {
+            $data['about'] = $lead;
+        }
+
+        $sections = [];
+
+        foreach ($description['sets'] as $index => $set) {
+            $body = $toBard($description['bodies'][$index] ?? '');
+
+            if ($body !== null) {
+                $sections[] = [...$set, 'body' => $body];
+            }
+        }
+
+        if ($sections !== []) {
+            $data['description_sections'] = $sections;
+        }
+
         // Each current modified-hours set, its description converted to Bard
         if ($special['sets'] !== []) {
             $sets = $special['sets'];
@@ -329,7 +354,7 @@ class LocationEntryCreator extends BaseEntryCreator
         $this->report(
             'location_values_not_imported',
             '; not imported',
-            [...$fields['unreadable'], ...$hours['unreadable'], ...$special['unreadable'], ...$repeaters['unreadable'], ...$terms['unreadable'], ...$facility['unreadable'], ...$serviceLines['unreadable'], ...$languages['unreadable'], ...$interpreter['unreadable'], ...$schema['unreadable'], ...$brand['unreadable'], ...$images['unreadable']],
+            [...$fields['unreadable'], ...$description['unreadable'], ...$hours['unreadable'], ...$special['unreadable'], ...$repeaters['unreadable'], ...$terms['unreadable'], ...$facility['unreadable'], ...$serviceLines['unreadable'], ...$languages['unreadable'], ...$interpreter['unreadable'], ...$schema['unreadable'], ...$brand['unreadable'], ...$images['unreadable']],
             $site,
             $postId,
             $title,
