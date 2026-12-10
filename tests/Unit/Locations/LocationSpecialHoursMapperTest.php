@@ -211,7 +211,7 @@ it('imports telemedicine-only modified hours using the WordPress fields and the 
     $result = specialHoursMapper()->map(modifiedTelemedicineHours());
 
     expect($result['sets'])->toBe([[
-        'id' => 'id2',
+        'id' => LocationSpecialHoursMapper::TELEMEDICINE_SET_ID,
         'type' => 'temporary_change',
         'enabled' => true,
         'valid_from' => '2026-12-18',
@@ -244,7 +244,7 @@ it('imports a dated telemedicine notice without inferring any hours', function (
     ]);
 
     expect($result['sets'])->toBe([[
-        'id' => 'id1',
+        'id' => LocationSpecialHoursMapper::TELEMEDICINE_SET_ID,
         'type' => 'temporary_change',
         'enabled' => true,
         'title' => 'Schedule update',
