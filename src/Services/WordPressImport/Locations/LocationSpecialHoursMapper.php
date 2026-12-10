@@ -67,7 +67,7 @@ final class LocationSpecialHoursMapper
      * Map a location's modified hours.
      *
      * @param  array<string, string>  $meta  The location's postmeta, one value per key
-     * @return array{sets: list<array<string, mixed>>, descriptions: array<int, string>, unreadable: list<string>, notes: list<string>} The `special_hours` sets, the HTML description of each set by its index, a description of each value left out, and a description of each value imported that an editor should check
+     * @return array{sets: list<array<string, mixed>>, descriptions: array<int, string>, unreadable: list<string>, notes: array<int, string>} The `special_hours` sets, the HTML description of each set by its index, a description of each value left out, and editor review notes keyed by the first set index for each range
      */
     public function map(
         array $meta
@@ -89,7 +89,7 @@ final class LocationSpecialHoursMapper
     /**
      * @param  array<string, string>  $meta  The location's postmeta
      * @param  'in_person'|'telemedicine'  $mode  Which service this range applies to
-     * @param  array{sets: list<array<string, mixed>>, descriptions: array<int, string>, unreadable: list<string>, notes: list<string>}  $result  The location's accumulated changes, keyed by set position
+     * @param  array{sets: list<array<string, mixed>>, descriptions: array<int, string>, unreadable: list<string>, notes: array<int, string>}  $result  The location's accumulated changes, keyed by set position
      */
     private function appendRange(
         array $meta,
@@ -164,15 +164,15 @@ final class LocationSpecialHoursMapper
             $information = trim($meta["{$key}_information"] ?? '');
             $description = $information !== '' ? $information : $reason;
 
-            if ($week['rules'] === [] && $title === '' && $description === '') {
+            $noteOnly = $isTelemedicine && $week['rules'] === [];
+            if ($noteOnly && Str::trim(html_entity_decode(strip_tags($description), ENT_QUOTES | ENT_HTML5, 'UTF-8')) === '') {
                 $result['unreadable'][] = "{$groupLabel}: no hours or notice text";
 
                 continue;
             }
 
-            // The display determines the service mode from the rules, so a rule-free telemedicine change would be mislabeled.
-            if ($week['rules'] === [] && $isTelemedicine) {
-                $result['unreadable'][] = "{$groupLabel}: no valid telemedicine hours";
+            if ($week['rules'] === [] && $title === '' && $description === '') {
+                $result['unreadable'][] = "{$groupLabel}: no hours or notice text";
 
                 continue;
             }
@@ -182,7 +182,10 @@ final class LocationSpecialHoursMapper
                 'type' => 'temporary_change',
                 'enabled' => true,
             ];
-            if ($title !== '') {
+            if ($noteOnly) {
+                $set['title'] = $title !== '' ? $title : 'Schedule update';
+                $set['telemedicine_note_only'] = true;
+            } elseif ($title !== '') {
                 $set['title'] = $title;
             }
 
@@ -192,7 +195,9 @@ final class LocationSpecialHoursMapper
                 $set['valid_through'] = $this->format($end);
             }
 
-            $set['rules'] = $week['rules'];
+            if (! $noteOnly) {
+                $set['rules'] = $week['rules'];
+            }
 
             if ($description !== '') {
                 $result['descriptions'][\count($result['sets'])] = $description;
@@ -203,7 +208,7 @@ final class LocationSpecialHoursMapper
 
         // An imported range far past its start is kept as written for an editor to check.
         if (\count($result['sets']) > $firstSet && $end !== null && (int) substr($end, 0, 4) - (int) substr($start, 0, 4) > 10) {
-            $result['notes'][] = "{$label}: the range ".$this->format($start).' to '.$this->format($end).' ends more than ten years after it starts; imported as written, and the end year may be mistyped';
+            $result['notes'][$firstSet] = "{$label}: the range ".$this->format($start).' to '.$this->format($end).' ends more than ten years after it starts; imported as written, and the end year may be mistyped';
         }
     }
 

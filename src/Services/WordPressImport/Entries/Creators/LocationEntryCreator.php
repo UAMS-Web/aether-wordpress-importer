@@ -329,10 +329,15 @@ class LocationEntryCreator extends BaseEntryCreator
 
                 if ($content !== null) {
                     $sets[$index]['description'] = $content;
+                } elseif (($sets[$index]['telemedicine_note_only'] ?? false) === true) {
+                    unset($sets[$index], $special['notes'][$index]);
+                    $special['unreadable'][] = 'telemedicine modified hours: the notice could not be converted';
                 }
             }
 
-            $data['special_hours'] = $sets;
+            if ($sets !== []) {
+                $data['special_hours'] = array_values($sets);
+            }
         }
 
         // Each scheduling option's fallback, converted to Bard
