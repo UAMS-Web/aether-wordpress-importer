@@ -976,6 +976,18 @@ class ImportWordPress extends Command
         /** @var list<string> $skippedAtGate */
         $skippedAtGate = [];
 
+        // Import the Find-a-Doc parking facilities (#56), then the buildings that link to them
+        // (#55). They are a network-wide list kept by one WordPress site, so every API-sourced
+        // run asks, whatever content types it selected. They come before the content types so
+        // that a location's building finds its facility on the first run (#7); each import
+        // warns rather than throws, so a failure here leaves the content import to run. Only
+        // the host-bound ImportWordPressCommandTest runs the sequence these calls sit in;
+        // ParkingFacilitiesCommandTest and BuildingFacilitiesCommandTest cover the methods they call
+        $parking = $this->importParkingFacilities($site);
+
+        // @pest-mutate-ignore: RemoveMethodCall
+        $this->importBuildingFacilities($site, $parking['terms'] ?? [], $parking === null ? null : $parking['entries']);
+
         // ---
         // Loop to process multiple content types. Each pass selects a type not yet
         // handled, so a run makes at most one pass per supported type; iterating the
@@ -1904,16 +1916,6 @@ class ImportWordPress extends Command
             $site,
             $importedContentTypes
         );
-
-        // Import the Find-a-Doc parking facilities (#56), then the buildings that link to them
-        // (#55). They are a network-wide list kept by one WordPress site, so every API-sourced
-        // run asks, whatever content types it selected. Only the host-bound
-        // ImportWordPressCommandTest runs the finalize sequence these calls sit in;
-        // ParkingFacilitiesCommandTest and BuildingFacilitiesCommandTest cover the methods they call
-        $parking = $this->importParkingFacilities($site);
-
-        // @pest-mutate-ignore: RemoveMethodCall
-        $this->importBuildingFacilities($site, $parking['terms'] ?? [], $parking === null ? null : $parking['entries']);
 
         // ---
         // Measure final filesize and display difference when user is done importing (when enabled)

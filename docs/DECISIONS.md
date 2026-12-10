@@ -1683,3 +1683,15 @@ A title cannot take an entry another term holds by slug, or one a term already w
 **A range switched on with no groups of hours is reported, not dropped silently.** One live location has such a range, open-ended from 2026-09-09.
 
 **Rejected: importing every range as written.** It gives editors 86 expired entries to clear.
+
+## 2026-12-09 Facilities import before content, and location relationships move to #700 (#7)
+
+**Decided 2026-12-09, on #7.** Two forks surfaced while linking locations to the facilities collection.
+
+**The parking and building facilities are imported before the content types, not in the finalize step.** A location links to its building's `facilities` entry when the location is imported. On uamshealth.com 45 locations sit in 8 buildings that have no host entry until the building import creates it, so with the facilities imported last those 45 got no facility on a first run. Facilities are network-wide reference data with no dependency on content entries, so importing them first lets every building reference resolve in one pass. Each facilities import warns and returns on failure rather than throwing, so a failure there leaves the content import to run. `FacilitiesImportOrderTest` pins the order for the standalone gate; the run sequence itself is exercised only by the host-bound `ImportWordPressCommandTest`.
+
+**Rejected: leaving the order and re-running.** It makes a correct first import depend on the operator knowing to run twice. **Rejected: a deferred fix-up pass over locations.** It links everything too, with the most code of the three.
+
+**The links from a location to providers, expertise, conditions, treatments and clinical resources move to #700**, blocked by the importers of those post types (#3, #4, #5, #6, #8). None of those targets is imported yet, so #7 cannot resolve the links, and #7 closes on the location fields it can deliver. #700 records which side writes each link, since the target post types carry a location relationship of their own.
+
+**Rejected: keeping the links on #7 behind the same blockers.** #7 would then wait on five other importers.
