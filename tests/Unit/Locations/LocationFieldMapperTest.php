@@ -75,6 +75,35 @@ it('maps the building floor to the facility level, a single-story building to it
     'twentieth' => ['20', '20'],
 ]);
 
+it('maps each Google Business Profile attribute to its radio option', function (string $value, string $option): void {
+    $result = new LocationFieldMapper()->map(['has_restroom' => $value, 'location_gmb_wi_fi' => $value, 'location_gmb_offers_home_visits' => $value]);
+
+    expect($result['data'])->toBe([
+        'google_business_profile_has_restroom' => $option,
+        'google_business_profile_wi_fi' => $option,
+        'google_business_profile_offers_home_visits' => $option,
+    ])->and($result['unreadable'])->toBe([]);
+})->with([
+    'not applicable' => ['notapplicable', 'notapplicable'],
+    'no' => ['0', 'false'],
+    'yes' => [' 1 ', 'true'],
+]);
+
+it('maps all twenty attributes, each to the handle with the google_business_profile_ prefix', function (): void {
+    expect(LocationFieldMapper::GBP_ATTRIBUTES)->toHaveCount(20)
+        ->and(new LocationFieldMapper()->map(array_fill_keys(array_keys(LocationFieldMapper::GBP_ATTRIBUTES), '1'))['data'])
+        ->toBe(array_fill_keys(array_values(LocationFieldMapper::GBP_ATTRIBUTES), 'true'))
+        ->and(LocationFieldMapper::GBP_ATTRIBUTES['requires_appointments'])->toBe('google_business_profile_requires_appointments')
+        ->and(LocationFieldMapper::GBP_ATTRIBUTES['location_gmb_has_hearing_loop'])->toBe('google_business_profile_has_hearing_loop');
+});
+
+it('reports an attribute value that is not notapplicable, 0 or 1', function (): void {
+    $result = new LocationFieldMapper()->map(['requires_appointments' => 'yes']);
+
+    expect($result['data'])->toBe([])
+        ->and($result['unreadable'])->toBe(["requires_appointments: 'yes' is not notapplicable, 0 or 1"]);
+});
+
 it('reports a building floor the facility level does not offer', function (): void {
     $result = new LocationFieldMapper()->map(['location_building_floor' => '21']);
 

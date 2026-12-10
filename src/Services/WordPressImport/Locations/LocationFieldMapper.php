@@ -16,6 +16,8 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\UsPhoneN
  * choice whose WordPress values equal the Statamic option keys, and a date. The
  * building floor becomes `facility_level`, where WordPress `0` (a single-story
  * building) is the option `false`, and the ACF map becomes the `map` GPS value. Each
+ * Google Business Profile attribute radio takes WordPress `notapplicable`, `0` or `1`
+ * as the option `notapplicable`, `false` or `true`. Each
  * Statamic handle was checked against the `location` blueprint in
  * `UAMS-Web/aether-clinical` (reconciled on #7 2026-12-09). Rich text is returned
  * separately, keyed by its Statamic handle, for the creator to convert to Bard.
@@ -102,6 +104,44 @@ final class LocationFieldMapper
         'location_hospital_ccn_id' => 'hospital_ccn_id',
         'location_hospital_ccn_name' => 'hospital_ccn_name',
     ];
+
+    /**
+     * The Google Business Profile attribute radios (decision 28 of the #7 field mapping),
+     * WordPress meta key to the Statamic handle. Some WordPress keys carry no
+     * `location_gmb_` prefix; every Statamic handle carries `google_business_profile_`.
+     *
+     * @var array<string, string>
+     */
+    public const array GBP_ATTRIBUTES = [
+        'location_gmb_has_hearing_loop' => 'google_business_profile_has_hearing_loop',
+        'location_gmb_has_auracast_broadcast_audio' => 'google_business_profile_has_auracast_broadcast_audio',
+        'has_wheelchair_accessible_entrance' => 'google_business_profile_has_wheelchair_accessible_entrance',
+        'location_gmb_has_wheelchair_accessible_parking' => 'google_business_profile_has_wheelchair_accessible_parking',
+        'has_wheelchair_accessible_restroom' => 'google_business_profile_has_wheelchair_accessible_restroom',
+        'location_gmb_has_wheelchair_accessible_seating' => 'google_business_profile_has_wheelchair_accessible_seating',
+        'location_gmb_has_restroom_unisex' => 'google_business_profile_has_restroom_unisex',
+        'has_restroom' => 'google_business_profile_has_restroom',
+        'location_gmb_wi_fi' => 'google_business_profile_wi_fi',
+        'location_gmb_has_lactation_space' => 'google_business_profile_has_lactation_space',
+        'location_gmb_welcomes_lgbtq' => 'google_business_profile_welcomes_lgbtq',
+        'location_gmb_is_transgender_safespace' => 'google_business_profile_is_transgender_safespace',
+        'location_gmb_allows_dogs_inside' => 'google_business_profile_allows_dogs_inside',
+        'location_gmb_allows_dogs_offleash' => 'google_business_profile_allows_dogs_offleash',
+        'location_gmb_allows_dogs_outside' => 'google_business_profile_allows_dogs_outside',
+        'requires_appointments' => 'google_business_profile_requires_appointments',
+        'location_gmb_offers_online_classes' => 'google_business_profile_offers_online_classes',
+        'location_gmb_has_onsite_services' => 'google_business_profile_has_onsite_services',
+        'location_gmb_has_outdoor_services' => 'google_business_profile_has_outdoor_services',
+        'location_gmb_offers_home_visits' => 'google_business_profile_offers_home_visits',
+    ];
+
+    /**
+     * The attribute radio option for each WordPress value; PHP stores `0` and `1` as
+     * integer keys, which an isset() on the string value still finds.
+     *
+     * @var array<int|string, string>
+     */
+    public const array GBP_OPTIONS = ['notapplicable' => 'notapplicable', '0' => 'false', '1' => 'true'];
 
     /**
      * The `facility_level` option for each `location_building_floor` value. PHP stores the
@@ -236,6 +276,17 @@ final class LocationFieldMapper
                 $data[$handle] = $phone;
             } elseif ($value !== '') {
                 $unreadable[] = "{$key}: '{$value}' is not a U.S. phone number";
+            }
+        }
+
+        // The Google Business Profile attributes, each a not applicable, no or yes radio
+        foreach (self::GBP_ATTRIBUTES as $key => $handle) {
+            $value = trim($meta[$key] ?? '');
+
+            if (isset(self::GBP_OPTIONS[$value])) {
+                $data[$handle] = self::GBP_OPTIONS[$value];
+            } elseif ($value !== '') {
+                $unreadable[] = "{$key}: '{$value}' is not notapplicable, 0 or 1";
             }
         }
 
