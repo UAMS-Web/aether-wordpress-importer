@@ -168,7 +168,56 @@ class LocationEntryCreator extends BaseEntryCreator
             gc_collect_cycles();
         }
 
+        $this->resolveParentsOutsideExport($collectionHandle, $site, self::sourceUrlKey($xmlParser->getBaseBlogUrl()), $output);
+
         return $this->pageData;
+    }
+
+    /**
+     * Match explicitly requested parents that were omitted from this export.
+     */
+    private function resolveParentsOutsideExport(
+        string $collection,
+        string $site,
+        ?string $sourceSite,
+        OutputInterface $output
+    ): void {
+        $resolved = [];
+        foreach ($this->pageData as $key => $row) {
+            if (! \is_array($row)) {
+                continue;
+            }
+
+            $parent = $row['parent'] ?? null;
+            if (! \is_string($parent) || ! ctype_digit($parent) || $parent === '0' || isset($this->pageData[$parent])) {
+                continue;
+            }
+
+            if (! array_key_exists($parent, $resolved)) {
+                $resolved[$parent] = $sourceSite === null
+                    ? null
+                    : $this->findExistingLocation($collection, $site, (int) $parent, $sourceSite, '')?->id();
+            }
+
+            $entry = $resolved[$parent];
+            if (\is_string($entry) && $entry !== '') {
+                $this->pageData[$key] = [...$row, 'requested_parent_entry' => $entry];
+
+                continue;
+            }
+
+            $this->pageData[$key] = [...$row, 'parent' => ''];
+            $title = $row['title'] ?? null;
+            $this->report(
+                'location_values_not_imported',
+                '; keeping the saved parent when available',
+                ["location parent {$parent}: no matching location from this WordPress site"],
+                $site,
+                (string) $key,
+                \is_string($title) ? $title : '',
+                $output
+            );
+        }
     }
 
     /**
