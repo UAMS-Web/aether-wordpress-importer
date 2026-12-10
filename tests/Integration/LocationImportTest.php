@@ -306,6 +306,18 @@ it('maps the interpreter languages to BCP 47 codes, from terms and from term ids
         ->and(locationEntry('pharmacy')->has('interpreter_language'))->toBeFalse();
 });
 
+it('maps the schema fields from their schema group keys', function (): void {
+    locationImportRun();
+    $clinic = locationEntry('main-clinic');
+    $sameAs = $clinic->get('same_as');
+
+    expect($clinic->get('brand_organization_query'))->toBeFalse()
+        ->and($clinic->get('schema_medicalorganization_subtype'))->toBe('MedicalClinic')
+        ->and($clinic->get('schema_medicalspecialty'))->toBe(['Musculoskeletal'])
+        ->and(is_array($sameAs) ? array_column($sameAs, 'url') : null)->toBe(['https://en.wikipedia.org/wiki/Main_Clinic'])
+        ->and(locationEntry('pharmacy')->has('brand_organization_query'))->toBeFalse();
+});
+
 it('places a child location under its parent, and a location whose parent switch is off at the root', function (): void {
     $pageData = locationImportRun()['pageData'];
 
@@ -523,6 +535,11 @@ function locationExport(): string
         'location_epic_dep_ids_1_location_epic_dep_id_item' => 'n/a',
         'location_service_line' => serialize(['5286']),
         'location_interpreter_languages' => serialize(['491', '24']),
+        'schema_brandorg_query' => '0',
+        'schema_localbusiness_single' => 'MedicalClinic',
+        'schema_medicalspecialty_multiple' => serialize(['Musculoskeletal']),
+        'schema_sameas' => '1',
+        'schema_sameas_0_schema_sameas_url' => 'https://en.wikipedia.org/wiki/Main_Clinic',
     ]);
     $pharmacy = $meta([
         'location_parent' => '1',

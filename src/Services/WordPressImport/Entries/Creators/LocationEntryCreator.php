@@ -14,6 +14,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\Location
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationLanguageMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationRegularHoursMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationRepeaterMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationSchemaMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationServiceLineMatcher;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationSpecialHoursMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationTermMatcher;
@@ -40,7 +41,8 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  * existing Statamic terms through `LocationTermMatcher`, and its building to its
  * `facilities` entry through `LocationFacilityMatcher`, and its service lines to
  * `organizations` entries through `LocationServiceLineMatcher`, and its interpreter
- * languages to BCP 47 codes through `LocationLanguageMapper`. Each
+ * languages to BCP 47 codes through `LocationLanguageMapper`, and its schema fields
+ * through `LocationSchemaMapper`. Each
  * location is placed under its WordPress parent location (`location_parent_id`,
  * when `location_parent` is on) in the collection's structure tree: the parent is
  * a structural one, so it is handed to `TreeBuilder` through the page data rather
@@ -81,6 +83,7 @@ class LocationEntryCreator extends BaseEntryCreator
      * @param  LocationFacilityMatcher  $facilityMatcher  Matches the building
      * @param  LocationServiceLineMatcher  $serviceLineMatcher  Matches the service lines
      * @param  LocationLanguageMapper  $languageMapper  Maps the interpreter languages
+     * @param  LocationSchemaMapper  $schemaMapper  Maps the schema fields
      */
     public function __construct(
         private readonly LocationFieldMapper $fieldMapper = new LocationFieldMapper,
@@ -90,7 +93,8 @@ class LocationEntryCreator extends BaseEntryCreator
         private readonly LocationTermMatcher $termMatcher = new LocationTermMatcher,
         private readonly LocationFacilityMatcher $facilityMatcher = new LocationFacilityMatcher,
         private readonly LocationServiceLineMatcher $serviceLineMatcher = new LocationServiceLineMatcher,
-        private readonly LocationLanguageMapper $languageMapper = new LocationLanguageMapper
+        private readonly LocationLanguageMapper $languageMapper = new LocationLanguageMapper,
+        private readonly LocationSchemaMapper $schemaMapper = new LocationSchemaMapper
     ) {}
 
     /**
@@ -213,6 +217,7 @@ class LocationEntryCreator extends BaseEntryCreator
         $serviceLines = $this->serviceLineMatcher->map($meta['location_service_line'] ?? '', $this->exportTerms($xmlParser, 'service_line'));
         $languages = $this->languages($categories, $meta['location_interpreter_languages'] ?? '', $xmlParser);
         $interpreter = $this->languageMapper->map($languages['terms']);
+        $schema = $this->schemaMapper->map($meta);
 
         $data = [
             'blueprint' => self::BLUEPRINT,
@@ -224,6 +229,7 @@ class LocationEntryCreator extends BaseEntryCreator
             ...$facility['data'],
             ...$serviceLines['data'],
             ...$interpreter['data'],
+            ...$schema['data'],
             'original_wordpress_url' => $link,
             // Loose keys the migration redirect generator reads (wordpress-importer-archive#446)
             ...XpathHelper::extractMigrationRedirectMetadata($location),
@@ -278,7 +284,7 @@ class LocationEntryCreator extends BaseEntryCreator
         $this->report(
             'location_values_not_imported',
             '; not imported',
-            [...$fields['unreadable'], ...$hours['unreadable'], ...$special['unreadable'], ...$repeaters['unreadable'], ...$terms['unreadable'], ...$facility['unreadable'], ...$serviceLines['unreadable'], ...$languages['unreadable'], ...$interpreter['unreadable']],
+            [...$fields['unreadable'], ...$hours['unreadable'], ...$special['unreadable'], ...$repeaters['unreadable'], ...$terms['unreadable'], ...$facility['unreadable'], ...$serviceLines['unreadable'], ...$languages['unreadable'], ...$interpreter['unreadable'], ...$schema['unreadable']],
             $site,
             $postId,
             $title,
