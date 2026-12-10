@@ -57,29 +57,38 @@ final class LocationTermMatcher
         ?Closure $termsFor = null,
         private readonly array $taxonomies = self::TAXONOMIES
     ) {
-        $this->termsFor = $termsFor ?? static function (string $taxonomy): ?array {
-            // `whereTaxonomy()` throws for a missing taxonomy; report it instead
-            if (Taxonomy::find($taxonomy) === null) {
-                return null;
+        $this->termsFor = $termsFor ?? self::hostTerms(...);
+    }
+
+    /**
+     * A Statamic taxonomy's terms, as slug to title.
+     *
+     * @param  string  $taxonomy  The taxonomy handle
+     * @return ?array<string, string> The terms, or null when the taxonomy does not exist
+     */
+    public static function hostTerms(string $taxonomy): ?array
+    {
+        // `whereTaxonomy()` throws for a missing taxonomy; report it instead
+        if (Taxonomy::find($taxonomy) === null) {
+            return null;
+        }
+
+        $terms = [];
+
+        foreach (Term::whereTaxonomy($taxonomy) as $term) {
+            if (! $term instanceof LocalizedTerm && ! $term instanceof StatamicTerm) {
+                continue;
             }
 
-            $terms = [];
+            $slug = $term->slug();
+            $title = $term->title();
 
-            foreach (Term::whereTaxonomy($taxonomy) as $term) {
-                if (! $term instanceof LocalizedTerm && ! $term instanceof StatamicTerm) {
-                    continue;
-                }
-
-                $slug = $term->slug();
-                $title = $term->title();
-
-                if (\is_string($slug)) {
-                    $terms[$slug] = \is_string($title) ? $title : '';
-                }
+            if (\is_string($slug)) {
+                $terms[$slug] = \is_string($title) ? $title : '';
             }
+        }
 
-            return $terms;
-        };
+        return $terms;
     }
 
     /**

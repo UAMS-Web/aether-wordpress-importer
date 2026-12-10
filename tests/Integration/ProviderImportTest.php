@@ -63,26 +63,32 @@ beforeEach(function (): void {
     }
 
     // The host's credentials, patient types and service lines, which the import matches and never creates
-    $taxonomy = TaxonomyFacade::make('credentials');
+    foreach ([
+        'credentials' => ['md' => 'M.D.', 'phd_nonclinical' => 'Ph.D. (Non-Clinical)'],
+        'education_organizations' => ['university-of-arkansas-for-medical-sciences' => 'University of Arkansas for Medical Sciences'],
+        'specialties_acgme' => ['internal-medicine' => 'Internal Medicine'],
+    ] as $handle => $titles) {
+        $taxonomy = TaxonomyFacade::make($handle);
 
-    if (! $taxonomy instanceof Taxonomy) {
-        throw new RuntimeException('Could not make the credentials taxonomy.');
-    }
-
-    $taxonomy->sites(['default']);
-    $taxonomy->save();
-
-    foreach (['md' => 'M.D.', 'phd_nonclinical' => 'Ph.D. (Non-Clinical)'] as $slug => $title) {
-        $term = TermFacade::make();
-
-        if (! $term instanceof Term) {
-            throw new RuntimeException('Could not make a term.');
+        if (! $taxonomy instanceof Taxonomy) {
+            throw new RuntimeException("Could not make the {$handle} taxonomy.");
         }
 
-        $term->taxonomy('credentials');
-        $term->slug($slug);
-        $term->set('title', $title);
-        $term->save();
+        $taxonomy->sites(['default']);
+        $taxonomy->save();
+
+        foreach ($titles as $slug => $title) {
+            $term = TermFacade::make();
+
+            if (! $term instanceof Term) {
+                throw new RuntimeException('Could not make a term.');
+            }
+
+            $term->taxonomy($handle);
+            $term->slug($slug);
+            $term->set('title', $title);
+            $term->save();
+        }
     }
 
     foreach (['clinical_specializations' => ['cs-internal-medicine', 'internal-medicine', 'Internal Medicine', ['code' => '207R00000X']], 'patient_types' => ['pt-adults', 'adults', 'Adults', []], 'organizations' => ['org-msk', 'musculoskeletal-service-line', 'Musculoskeletal Service Line', ['organization_role' => 'service_line']]] as $handle => [$id, $slug, $title, $values]) {
@@ -170,6 +176,8 @@ it('maps the languages, credentials, patient types, service line and clinical sp
         ->and(ImportWarningManager::getWarnings('content', 'provider_values_to_check'))->toBe([
             ['site' => 'default', 'post_id' => '301', 'title' => 'Leonard H. McCoy, M.D.', 'detail' => 'physician_degree: Ph.D. imported as phd_nonclinical, beside another doctorate'],
             ['site' => 'default', 'post_id' => '301', 'title' => 'Leonard H. McCoy, M.D.', 'detail' => "physician_awards: 'Teaching Award' has the years '2024-2025', imported as 2025"],
+            ['site' => 'default', 'post_id' => '301', 'title' => 'Leonard H. McCoy, M.D.', 'detail' => 'physician_education: 1 education row imported without the degree the set requires'],
+            ['site' => 'default', 'post_id' => '301', 'title' => 'Leonard H. McCoy, M.D.', 'detail' => 'physician_education: 1 training row imported without the specialty the set requires'],
         ]);
 });
 
@@ -187,6 +195,24 @@ it('maps the awards, reference pages and Google Business Profile switch', functi
         ->and($mccoy->has('alternate_name'))->toBeFalse();
 });
 
+it('routes the education rows to their sets, matching the school and specialty', function (): void {
+    providerImportRun();
+    $mccoy = providerEntry('leonard-mccoy');
+    $training = (array) $mccoy->get('training');
+    $education = (array) $mccoy->get('education');
+
+    expect(array_column($training, 'type'))->toBe(['medical_residency', 'medical_internship'])
+        ->and(array_column($training, 'specialty'))->toBe([['specialties_acgme::internal-medicine']])
+        ->and(array_column($training, 'organization'))->toBe([['university-of-arkansas-for-medical-sciences'], ['university-of-arkansas-for-medical-sciences']])
+        ->and(array_column($training, 'notes'))->toBe(['Transitional Year'])
+        ->and(array_column($training, 'chief_resident'))->toBe([false])
+        ->and(array_column($education, 'type'))->toBe(['post_secondary'])
+        ->and(array_column($education, 'organization'))->toBe([])
+        ->and(ImportWarningManager::getWarnings('content', 'provider_values_not_imported'))->toContain(
+            ['site' => 'default', 'post_id' => '301', 'title' => 'Leonard H. McCoy, M.D.', 'detail' => "physician_education: school 'starfleet-medical' (Starfleet Medical) has no education_organizations term"],
+        );
+});
+
 it('imports the headshot and the wide image into their containers', function (): void {
     providerImportRun();
     $mccoy = providerEntry('leonard-mccoy');
@@ -200,6 +226,7 @@ it('reports each value it left out, naming the provider', function (): void {
     providerImportRun();
 
     expect(ImportWarningManager::getWarnings('content', 'provider_values_not_imported'))->toBe([
+        ['site' => 'default', 'post_id' => '301', 'title' => 'Leonard H. McCoy, M.D.', 'detail' => "physician_education: school 'starfleet-medical' (Starfleet Medical) has no education_organizations term"],
         ['site' => 'default', 'post_id' => '302', 'title' => 'Christine Chapel', 'detail' => "physician_gender: 'unknown' is not female, male or other"],
         ['site' => 'default', 'post_id' => '302', 'title' => 'Christine Chapel', 'detail' => "physician_npi: '12345' is not a 10-digit NPI"],
         ['site' => 'default', 'post_id' => '302', 'title' => 'Christine Chapel', 'detail' => "degree 'cnp' (CNP) has no matching term in credentials"],
@@ -347,6 +374,16 @@ function providerExport(): string
         'schema_sameas' => '1',
         'schema_sameas_0_schema_sameas_url' => 'https://example.test/?a=1&amp;b=2',
         'physician_schema_gmb_query' => '1',
+        'physician_education' => '3',
+        'physician_education_0_education_type' => '1475',
+        'physician_education_0_school' => '600',
+        'physician_education_0_description' => 'Internal Medicine',
+        'physician_education_1_education_type' => '1480',
+        'physician_education_1_school' => '601',
+        'physician_education_1_description' => '',
+        'physician_education_2_education_type' => '1474',
+        'physician_education_2_school' => '600',
+        'physician_education_2_description' => 'Transitional Year',
         'physician_clinical_bio' => '<p>Bio.</p>',
         'physician_clinical_focus' => '<p>Focus.</p>',
         '_thumbnail_id' => '8001',
@@ -379,6 +416,11 @@ function providerExport(): string
 <wp:term><wp:term_id>10</wp:term_id><wp:term_taxonomy>patient_type</wp:term_taxonomy><wp:term_slug>adults</wp:term_slug><wp:term_name><![CDATA[Adults]]></wp:term_name></wp:term>
 <wp:term><wp:term_id>400</wp:term_id><wp:term_taxonomy>clinical_title</wp:term_taxonomy><wp:term_slug>internist</wp:term_slug><wp:term_name><![CDATA[Internist]]></wp:term_name><wp:termmeta><wp:meta_key>clinical_specialty_name</wp:meta_key><wp:meta_value><![CDATA[Internal Medicine]]></wp:meta_value></wp:termmeta><wp:termmeta><wp:meta_key>clinical_specialization_code</wp:meta_key><wp:meta_value><![CDATA[207R00000X]]></wp:meta_value></wp:termmeta></wp:term>
 <wp:term><wp:term_id>401</wp:term_id><wp:term_taxonomy>clinical_title</wp:term_taxonomy><wp:term_slug>dietitian</wp:term_slug><wp:term_name><![CDATA[Dietitian]]></wp:term_name><wp:termmeta><wp:meta_key>clinical_specialization_code</wp:meta_key><wp:meta_value><![CDATA[133V00000X]]></wp:meta_value></wp:termmeta></wp:term>
+<wp:term><wp:term_id>1475</wp:term_id><wp:term_taxonomy>educationtype</wp:term_taxonomy><wp:term_slug>residency</wp:term_slug><wp:term_name><![CDATA[Residency]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>1474</wp:term_id><wp:term_taxonomy>educationtype</wp:term_taxonomy><wp:term_slug>internship</wp:term_slug><wp:term_name><![CDATA[Internship]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>1480</wp:term_id><wp:term_taxonomy>educationtype</wp:term_taxonomy><wp:term_slug>medical-school</wp:term_slug><wp:term_name><![CDATA[Medical School]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>600</wp:term_id><wp:term_taxonomy>school</wp:term_taxonomy><wp:term_slug>university-of-arkansas-for-medical-sciences</wp:term_slug><wp:term_name><![CDATA[University of Arkansas for Medical Sciences]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>601</wp:term_id><wp:term_taxonomy>school</wp:term_taxonomy><wp:term_slug>starfleet-medical</wp:term_slug><wp:term_name><![CDATA[Starfleet Medical]]></wp:term_name></wp:term>
 <wp:term><wp:term_id>5286</wp:term_id><wp:term_taxonomy>service_line</wp:term_taxonomy><wp:term_slug>musculoskeletal</wp:term_slug><wp:term_name><![CDATA[Musculoskeletal]]></wp:term_name></wp:term>
 <item>
   <title>headshot-8001</title>
