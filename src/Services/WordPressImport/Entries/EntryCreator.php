@@ -1133,7 +1133,7 @@ class EntryCreator
                 );
 
                 // Handle WordPress Adverts listings
-            // Find-a-Doc locations, into the `clinical_locations` structure (wordpress-importer#7)
+                // Find-a-Doc locations, into the `clinical_locations` structure (wordpress-importer#7)
             case 'location':
                 return new LocationEntryCreator;
 

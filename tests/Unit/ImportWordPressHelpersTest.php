@@ -23,7 +23,7 @@ use UAMSWeb\Aether\WordPressImporter\Console\Commands\ImportWordPress;
  */
 function iwhCommand(): ImportWordPress
 {
-    return (new ReflectionClass(ImportWordPress::class))->newInstanceWithoutConstructor();
+    return new ReflectionClass(ImportWordPress::class)->newInstanceWithoutConstructor();
 }
 
 /**
@@ -31,7 +31,7 @@ function iwhCommand(): ImportWordPress
  */
 function iwhCall(ImportWordPress $command, string $method, mixed ...$arguments): mixed
 {
-    return (new ReflectionMethod(ImportWordPress::class, $method))->invoke($command, ...$arguments);
+    return new ReflectionMethod(ImportWordPress::class, $method)->invoke($command, ...$arguments);
 }
 
 /**
@@ -46,7 +46,7 @@ function iwhOutput(ImportWordPress $command): BufferedOutput
 }
 
 it('imports pages, posts, people, redirects, knowledge bases, logo items, classifieds, locations and menus', function (): void {
-    expect((new ReflectionProperty(ImportWordPress::class, 'supportedContentTypes'))->getDefaultValue())->toBe([
+    expect(new ReflectionProperty(ImportWordPress::class, 'supportedContentTypes')->getDefaultValue())->toBe([
         'page',
         'post',
         'uamspeople',
@@ -103,7 +103,7 @@ it('looks a WordPress handle up among the mappings of its kind', function (strin
 ]);
 
 it('refuses a kind of mapping it does not hold', function (): void {
-    expect(fn () => ImportWordPress::mapWordPressToStatamicHandle('page', 'global'))
+    expect(fn (): ?string => ImportWordPress::mapWordPressToStatamicHandle('page', 'global'))
         ->toThrow(InvalidArgumentException::class, "Unsupported mapping type 'global'. Supported types are: taxonomy, collection");
 });
 
@@ -166,7 +166,7 @@ it('measures a directory that does not exist as empty', function (): void {
 
 it('reports how much the import grew the app, in each unit', function (): void {
     $command = iwhCommand();
-    (new ReflectionProperty(ImportWordPress::class, 'initialFilesize'))->setValue($command, 1000);
+    new ReflectionProperty(ImportWordPress::class, 'initialFilesize')->setValue($command, 1000);
     $buffer = iwhOutput($command);
 
     iwhCall($command, 'displayFilesizeDifference', 2501000);
