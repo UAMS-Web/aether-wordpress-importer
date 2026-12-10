@@ -921,6 +921,8 @@ class LocationEntryCreator extends BaseEntryCreator
                 $name = XpathHelper::getStringValue($meta, 'wp:meta_key');
 
                 if ($name === 'portal_url' || $name === 'portal_content') {
+                    // The replacement fails only on invalid UTF-8, which a parsed export cannot hold
+                    // @pest-mutate-ignore: RemoveStringCast
                     $value = trim((string) preg_replace('/\s+/u', ' ', strip_tags(XpathHelper::getStringValue($meta, 'wp:meta_value'))));
 
                     if ($value !== '') {
@@ -984,6 +986,8 @@ class LocationEntryCreator extends BaseEntryCreator
         $defined = $this->exportTerms($xmlParser, 'language');
 
         foreach ($ids as $id) {
+            // A numeric string key is stored as an integer, so the cast only states the type
+            // @pest-mutate-ignore: RemoveStringCast
             $term = (\is_int($id) || \is_string($id)) ? ($defined[(string) $id] ?? null) : null;
 
             if ($term === null) {
