@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers;
 
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\UsPhoneNumber;
+
 /**
  * Maps a Find-a-Doc provider's `physician_contact_information` repeater onto the
  * `person` blueprint's contact fields (wordpress-importer#8).
@@ -63,7 +65,7 @@ final class ProviderContactMapper
                 continue;
             }
 
-            $normalized = $field === 'email' ? self::email($value) : self::phone($value);
+            $normalized = $field === 'email' ? self::email($value) : UsPhoneNumber::toE164($value);
 
             if ($normalized === null) {
                 $unreadable[] = "physician_contact_information: '{$value}' is not a valid {$type}";
@@ -75,23 +77,6 @@ final class ProviderContactMapper
         }
 
         return ['data' => $data, 'unreadable' => $unreadable];
-    }
-
-    /**
-     * A U.S. phone number in E.164.
-     *
-     * @param  string  $value  The number as written
-     * @return ?string The number, or null when it is not ten digits or eleven starting with 1
-     */
-    private static function phone(string $value): ?string
-    {
-        $digits = preg_replace('/\D/', '', $value) ?? '';
-
-        if (\strlen($digits) === 11 && str_starts_with($digits, '1')) {
-            $digits = substr($digits, 1);
-        }
-
-        return \strlen($digits) === 10 ? "+1{$digits}" : null;
     }
 
     /**
