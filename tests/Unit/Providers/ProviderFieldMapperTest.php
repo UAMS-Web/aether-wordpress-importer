@@ -144,6 +144,39 @@ it('leaves the worker fields alone for a provider with no Workday ids', function
     expect($data)->not->toHaveKeys(['uams_worker_query', 'uams_workday_id', 'uams_worker_subtype']);
 });
 
+it('maps the academic and research bios, the research interests and the TRI profile link', function (): void {
+    $mapped = (new ProviderFieldMapper)->map(providerMeta([
+        'physician_academic_bio' => '<p>Academic.</p>',
+        'physician_research_bio' => '<p>Research.</p>',
+        'physician_academic_short_bio' => 'Short academic.',
+        'physician_research_interests' => 'Cardiology; imaging',
+        'physician_research_profiles_link' => 'https://uams-triprofiles.uams.edu/profiles/display/12345',
+    ]));
+
+    expect($mapped['data'])->toMatchArray([
+        'bio_academic_short' => 'Short academic.',
+        'research_interests_free_text' => 'Cardiology; imaging',
+        'research_profile_url' => 'https://uams-triprofiles.uams.edu/profiles/display/12345',
+    ])->and($mapped['richText'])->toBe([
+        'bio_clinical' => '<p>Bio.</p>',
+        'clinical_focus' => '<p>Focus.</p>',
+        'bio_academic' => '<p>Academic.</p>',
+        'bio_research' => '<p>Research.</p>',
+    ])->and($mapped['unreadable'])->toBe([]);
+});
+
+it('reports a research profile link the host TRI rule refuses', function (string $link): void {
+    $mapped = (new ProviderFieldMapper)->map(providerMeta(['physician_research_profiles_link' => $link]));
+
+    expect($mapped['unreadable'])->toBe(["physician_research_profiles_link: '{$link}' is not a TRI research profile URL"])
+        ->and($mapped['data'])->not->toHaveKey('research_profile_url');
+})->with([
+    'http' => 'http://uams-triprofiles.uams.edu/profiles/display/12345',
+    'another host' => 'https://example.com/profiles/display/12345',
+    'no id' => 'https://uams-triprofiles.uams.edu/profiles/display/',
+    'a trailing path' => 'https://uams-triprofiles.uams.edu/profiles/display/12345/network',
+]);
+
 it('notes a clinical focus over the limit, counting text rather than markup', function (): void {
     $under = '<p><em>'.str_repeat('a', ProviderFieldMapper::CLINICAL_FOCUS_LIMIT).'</em></p>';
     $over = '<p>'.str_repeat('a', ProviderFieldMapper::CLINICAL_FOCUS_LIMIT).'&amp;</p>';

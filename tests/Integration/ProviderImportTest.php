@@ -411,6 +411,22 @@ it('matches the migration API fixture degree, service line, category and departm
         ->and(EntryFacade::whereCollection('organizations')->count())->toBe(4);
 });
 
+it('imports the migration API fixture providers as captured, reporting each value a field refuses', function (): void {
+    $run = providerImportRun(path: MigrationApiFixtures::wxr(['provider' => [MigrationApiFixtures::record('posts/provider', [], 0), MigrationApiFixtures::record('posts/provider', [], 1)]]));
+
+    // Both records import; the research bio is the one value a field accepts
+    expect(array_keys($run['pageData']))->toBe([1001, 1002])
+        ->and(providerEntry('example-provider-1')->get('title'))->toBe('Example Provider 1')
+        ->and(providerEntry('example-provider-1')->get('bio_research'))->not->toBeNull()
+        ->and(providerEntry('example-provider-2')->get('wordpress_post_id'))->toBe(1002)
+        ->and(ImportWarningManager::getWarnings('content', 'provider_values_to_check'))->toBe([])
+        // The portrait, an attachment the fixture does not carry, is reported
+        ->and(array_column(ImportWarningManager::getWarnings('content', 'provider_values_not_imported'), 'detail'))->toBe([
+            'portrait: attachment example _thumbnail_id 1 was not imported',
+            'portrait: attachment example _thumbnail_id 2 was not imported',
+        ]);
+});
+
 /**
  * Run the creator over the fixture export.
  *

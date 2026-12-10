@@ -9,8 +9,10 @@ namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers;
  * blueprint (wordpress-importer#8).
  *
  * Covers the name parts, gender, the clinical-role switches, the NPI and Epic SER
- * identifiers, the Workday ids, the podcast guest name and the featured video. Rich
- * text is returned for the creator to convert. Each switch the blueprint gates behind
+ * identifiers, the Workday ids, the podcast guest name, the featured video, the short
+ * academic bio, the research interests and the TRI research profile link. Rich text
+ * (the clinical, academic and research bios and the clinical focus) is returned for
+ * the creator to convert. Each switch the blueprint gates behind
  * another is set along with the switch that gates it: an appointment-taking provider
  * is in a clinical role giving direct patient care, a resident is a UAMS worker, and
  * a provider with Workday ids is a UAMS worker.
@@ -55,6 +57,9 @@ class ProviderFieldMapper
     public const array TEXT = [
         'physician_podcast_name' => 'podcast_guest_name_uams_health_talk',
         'physician_short_clinical_bio' => 'bio_clinical_short',
+        'physician_academic_short_bio' => 'bio_academic_short',
+        // A staging field an editor rewrites as structured research interests
+        'physician_research_interests' => 'research_interests_free_text',
     ];
 
     /**
@@ -65,7 +70,14 @@ class ProviderFieldMapper
     public const array RICH_TEXT = [
         'physician_clinical_bio' => 'bio_clinical',
         'physician_clinical_focus' => 'clinical_focus',
+        'physician_academic_bio' => 'bio_academic',
+        'physician_research_bio' => 'bio_research',
     ];
+
+    /**
+     * The host's `tri_profile_url` rule, past its URL and UAMS-domain checks.
+     */
+    public const string TRI_PROFILE_PATTERN = '~^https://uams-triprofiles\.uams\.edu/profiles/display/\d+$~D';
 
     /**
      * The longest clinical focus the blueprint accepts, in characters of text.
@@ -174,6 +186,17 @@ class ProviderFieldMapper
                 $data['clinical_video_url'] = $video;
             } else {
                 $unreadable[] = "physician_youtube_link: '{$video}' is not a URL";
+            }
+        }
+
+        // The TRI research profile, when the host's rule accepts it
+        $profile = $value('physician_research_profiles_link');
+
+        if ($profile !== '') {
+            if (preg_match(self::TRI_PROFILE_PATTERN, $profile) === 1) {
+                $data['research_profile_url'] = $profile;
+            } else {
+                $unreadable[] = "physician_research_profiles_link: '{$profile}' is not a TRI research profile URL";
             }
         }
 
