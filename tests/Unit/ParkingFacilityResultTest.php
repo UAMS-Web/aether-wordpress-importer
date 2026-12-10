@@ -12,10 +12,9 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Facilities\Parking
  * @command  php vendor/bin/pest tests/Unit/ParkingFacilityResultTest.php
  */
 it('reports nothing written, skipped or failed by default', function (): void {
-    $result = new ParkingFacilityResult;
+    $result = new ParkingFacilityResult(collectionMissing: true);
 
     expect([
-        $result->collectionMissing,
         $result->created,
         $result->updated,
         $result->unchanged,
@@ -23,5 +22,5 @@ it('reports nothing written, skipped or failed by default', function (): void {
         $result->unmatchedRegions,
         $result->photos,
         $result->failed,
-    ])->toBe([false, 0, 0, 0, 0, [], [], []]);
+    ])->toBe([0, 0, 0, 0, [], [], []]);
 });

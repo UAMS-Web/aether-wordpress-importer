@@ -176,6 +176,7 @@ final class ParkingFacilityImporter
         }
 
         return new ParkingFacilityResult(
+            collectionMissing: false,
             created: $created,
             updated: $updated,
             unchanged: $unchanged,

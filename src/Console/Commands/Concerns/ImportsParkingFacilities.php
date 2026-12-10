@@ -49,16 +49,6 @@ trait ImportsParkingFacilities
     }
 
     /**
-     * Whether the run can read the parking terms.
-     *
-     * Protected so a test can stand in for the migration API.
-     */
-    protected function hasParkingFacilitiesSource(): bool
-    {
-        return $this->parkingFacilitiesClient instanceof MigrationApiClient;
-    }
-
-    /**
      * Read the parking terms and the region names they refer to.
      *
      * Protected so a test can stand in for the migration API.

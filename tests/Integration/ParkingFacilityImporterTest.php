@@ -282,6 +282,7 @@ it('creates a parking_facility entry when nothing matches', function (): void {
 
     $entry = parkingEntry('kanis-medical-plaza-parking');
 
+    expect($result->collectionMissing)->toBeFalse();
     expect([$result->created, $result->updated, $result->unchanged])->toBe([1, 0, 0]);
     expect(parkingBlueprint($entry))->toBe('parking_facility');
     expect($entry->published())->toBeTrue();
