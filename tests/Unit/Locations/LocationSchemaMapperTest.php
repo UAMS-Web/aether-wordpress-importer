@@ -48,14 +48,14 @@ it('maps each schema field to its Statamic handle', function (): void {
     ]);
 });
 
-it('maps the UAMS brand to false, and writes nothing for empty values or the none specialty', function (): void {
+it('maps the UAMS brand to false, and distinguishes the none specialty from empty values', function (): void {
     expect(schemaMapper()->map([
         'schema_brandorg_query' => '0',
         'schema_google_cid' => '',
         'schema_localbusiness_single' => '',
         'schema_medicalspecialty_multiple' => serialize(['0']),
         'schema_additionalType' => '',
-    ]))->toBe(['data' => ['brand_organization_query' => false], 'unreadable' => []])
+    ]))->toBe(['data' => ['brand_organization_query' => false, 'schema_medicalspecialty' => null], 'unreadable' => []])
         ->and(schemaMapper()->map([]))->toBe(['data' => [], 'unreadable' => []]);
 });
 

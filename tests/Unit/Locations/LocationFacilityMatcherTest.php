@@ -37,8 +37,10 @@ it('matches a building by slug, then by title', function (): void {
         ->and(facilityMatcher()->map([buildingCategory('winthrop-p-rockefeller-cancer-institute', 'Winthrop P. Rockefeller Cancer Institute')])['data'])->toBe(['facility' => 'e-cancer']);
 });
 
-it('writes nothing for the no-building term or another taxonomy', function (): void {
+it('distinguishes the no-building term from unrelated terms', function (): void {
     expect(facilityMatcher()->map([buildingCategory('_none', 'None'), ['taxonomy' => 'region', 'slug' => 'central', 'name' => 'Central']]))
+        ->toBe(['data' => ['facility' => null], 'unreadable' => [], 'notes' => []])
+        ->and(facilityMatcher()->map([['taxonomy' => 'region', 'slug' => 'central', 'name' => 'Central']]))
         ->toBe(['data' => [], 'unreadable' => [], 'notes' => []]);
 });
 
