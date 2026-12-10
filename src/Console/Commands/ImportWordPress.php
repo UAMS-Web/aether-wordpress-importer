@@ -1912,7 +1912,7 @@ class ImportWordPress extends Command
         $parking = $this->importParkingFacilities($site);
 
         // @pest-mutate-ignore: RemoveMethodCall
-        $this->importBuildingFacilities($site, $parking['terms'] ?? [], $parking['entries'] ?? []);
+        $this->importBuildingFacilities($site, $parking['terms'] ?? [], $parking === null ? null : $parking['entries']);
 
         // ---
         // Measure final filesize and display difference when user is done importing (when enabled)

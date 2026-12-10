@@ -73,6 +73,11 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
     private array $unlinkedParking = [];
 
     /**
+     * Whether the parking import ran, so its entries say which parking terms have one.
+     */
+    private bool $parkingKnown = true;
+
+    /**
      * A subtype resolver for each blueprint, built once.
      *
      * @var array<string, PlaceSubtypeResolver>
@@ -84,12 +89,12 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
      *
      * @param  list<array<array-key, mixed>>  $terms  The building term records, each with its `acf` view
      * @param  list<array<array-key, mixed>>  $parkingTerms  The parking term records, to tell the building-adjacent one apart
-     * @param  array<int, string>  $parkingEntries  The parking entry ids, keyed by WordPress parking term id
+     * @param  array<int, string>|null  $parkingEntries  The parking entry ids, keyed by WordPress parking term id, or null when the parking import did not run, so the parking link is left as it is
      * @param  array<int, string>  $regionNames  The WordPress `region` term names, keyed by term id
      * @param  string  $site  The Statamic site the entries belong to
      * @return BuildingFacilityResult What was written
      */
-    public function import(array $terms, array $parkingTerms, array $parkingEntries, array $regionNames, string $site): BuildingFacilityResult
+    public function import(array $terms, array $parkingTerms, ?array $parkingEntries, array $regionNames, string $site): BuildingFacilityResult
     {
         $collection = CollectionFacade::findByHandle(self::COLLECTION);
 
@@ -97,7 +102,8 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
             return new BuildingFacilityResult(collectionMissing: true);
         }
 
-        $this->parkingEntries = $parkingEntries;
+        $this->parkingKnown = $parkingEntries !== null;
+        $this->parkingEntries = $parkingEntries ?? [];
         $this->adjacentParking = [];
         $this->unmatchedSubtypes = [];
         $this->unlinkedParking = [];
@@ -141,7 +147,19 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
             }
         }
 
-        [$treeSaved, $cycles] = $this->placeInTree($collection, $result['written'], $site);
+        // A term that could not be written is reported as that, and nothing else
+        $failedSlugs = \array_column($result['failed'], 'slug');
+        $unmatchedSubtypes = self::withoutFailed($this->unmatchedSubtypes, $failedSlugs);
+        $unlinkedParking = self::withoutFailed($this->unlinkedParking, $failedSlugs);
+
+        // The entries are saved by now, so a tree that cannot be placed is reported beside them
+        try {
+            [$treeSaved, $cycles, $unplaced] = $this->placeInTree($collection, $result['written'], $site);
+            $treeError = null;
+        } catch (\Exception $exception) {
+            [$treeSaved, $cycles, $unplaced] = [false, [], []];
+            $treeError = $exception->getMessage();
+        }
 
         return new BuildingFacilityResult(
             collectionMissing: false,
@@ -150,13 +168,15 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
             unchanged: $result['unchanged'],
             sentinels: $sentinels,
             unmatchedRegions: $result['unmatchedRegions'],
-            unmatchedSubtypes: $this->unmatchedSubtypes,
-            unlinkedParking: $this->unlinkedParking,
+            unmatchedSubtypes: $unmatchedSubtypes,
+            unlinkedParking: $unlinkedParking,
             photos: $photos,
             brandOrganizations: $brands,
             failed: $result['failed'],
             treeSaved: $treeSaved,
             treeCycles: $cycles,
+            unplacedParents: $unplaced,
+            treeError: $treeError,
         );
     }
 
@@ -205,7 +225,7 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
         // Only a blueprint that asks whether there is parking takes the link
         $parkingId = $building['parkingId'];
 
-        if ($parkingId === null || $blueprint->hasField('parking_query') !== true) {
+        if ($parkingId === null || ! $this->parkingKnown || $blueprint->hasField('parking_query') !== true) {
             return $values;
         }
 
@@ -255,15 +275,30 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
      * @param  StatamicCollection  $collection  The facilities collection
      * @param  array<int, Entry>  $written  The written entries, keyed by the building's index
      * @param  string  $site  The Statamic site
-     * @return array{0: bool, 1: list<string>} Whether the tree was saved, and the slugs placed at the root to avoid a cycle
+     * @return array{0: bool, 1: list<string>, 2: list<array{slug: string, parent_id: int}>} Whether the tree was saved, the slugs placed at the root to avoid a cycle, and the buildings whose parent term has no entry
+     *
+     * @throws \Exception When the stored tree is not valid or cannot be saved
      */
     private function placeInTree(StatamicCollection $collection, array $written, string $site): array
     {
         $structure = $collection->structure();
 
         if (! $structure instanceof CollectionStructure) {
-            return [false, []];
+            return [false, [], []];
         }
+
+        $tree = $structure->in($site) ?? $structure->makeTree($site, []);
+
+        // @pest-mutate-ignore: InstanceOfToTrue
+        if (! $tree instanceof CollectionTree) {
+            return [false, [], []];
+        }
+
+        $current = $tree->tree();
+        $current = \is_array($current) ? \array_values($current) : [];
+
+        $placer = new FacilityTreePlacer;
+        $currentParents = $placer->parentsOf($current);
 
         // Each written building's entry id, keyed by its WordPress term id
         $entryByTerm = [];
@@ -279,9 +314,10 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
             }
         }
 
-        // A building goes under its term parent's entry, or at the root
+        // A building goes under its term parent's entry, or at the root. One whose parent term
+        // has no entry stays where it is, a new one at the root, and is reported
         $parents = [];
-        $buildingParent = [];
+        $unplaced = [];
 
         foreach ($written as $index => $entry) {
             $building = $this->buildings[$index];
@@ -291,10 +327,20 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
                 continue;
             }
 
-            $parent = $building['parentId'] === null ? null : ($entryByTerm[$building['parentId']] ?? null);
-            $parents[$id] = $parent;
-            $buildingParent[$id] = $parent;
+            $parentId = $building['parentId'];
+
+            if ($parentId === null) {
+                $parents[$id] = null;
+            } elseif (isset($entryByTerm[$parentId])) {
+                $parents[$id] = $entryByTerm[$parentId];
+            } else {
+                $parents[$id] = $currentParents[$id] ?? null;
+                $unplaced[] = ['slug' => $building['slug'], 'parent_id' => $parentId];
+            }
         }
+
+        // The buildings' ancestors, as the tree will hold them
+        $parentOf = [...$currentParents, ...$parents];
 
         // A parking entry goes under the lowest common ancestor of the buildings naming it
         /** @var array<string, list<string>> $namedBy */
@@ -312,37 +358,41 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
 
         // A parking entry no building names goes to the root
         foreach ($this->parkingEntries as $parking) {
-            $parents[$parking] = isset($namedBy[$parking]) ? self::commonAncestor($namedBy[$parking], $buildingParent) : null;
+            $parents[$parking] = isset($namedBy[$parking]) ? self::commonAncestor($namedBy[$parking], $parentOf) : null;
         }
 
-        $tree = $structure->in($site) ?? $structure->makeTree($site, []);
-
-        // @pest-mutate-ignore: InstanceOfToTrue
-        if (! $tree instanceof CollectionTree) {
-            return [false, []];
-        }
-
-        $current = $tree->tree();
-        $current = \is_array($current) ? \array_values($current) : [];
-        $placer = new FacilityTreePlacer;
         $placed = $placer->place($current, $parents);
         $cycles = \array_map(static fn (string $id): string => $slugs[$id] ?? $id, $placer->cycles());
 
         if ($placed === $current) {
-            return [false, $cycles];
+            return [false, $cycles, $unplaced];
         }
 
         $tree->tree($placed);
         $tree->save();
 
-        return [true, $cycles];
+        return [true, $cycles, $unplaced];
+    }
+
+    /**
+     * The items that name none of the failed terms.
+     *
+     * @template T of array{slug: string}
+     *
+     * @param  list<T>  $items  The items, each naming a term by slug
+     * @param  list<string>  $failedSlugs  The slugs of the terms that could not be written
+     * @return list<T> The items
+     */
+    private static function withoutFailed(array $items, array $failedSlugs): array
+    {
+        return \array_values(\array_filter($items, static fn (array $item): bool => ! \in_array($item['slug'], $failedSlugs, true)));
     }
 
     /**
      * The lowest entry every one of the buildings is, or sits under.
      *
      * @param  list<string>  $buildings  The building entry ids
-     * @param  array<string, string|null>  $parentOf  Each building's parent entry id
+     * @param  array<array-key, string|null>  $parentOf  Each entry's parent entry id
      * @return string|null The entry id, or null when they share none
      */
     private static function commonAncestor(array $buildings, array $parentOf): ?string

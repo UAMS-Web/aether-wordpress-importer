@@ -70,9 +70,9 @@ trait ImportsBuildingFacilities
      *
      * @param  string  $site  The Statamic site the run imports into
      * @param  list<array<array-key, mixed>>  $parkingTerms  The parking terms the parking import read
-     * @param  array<int, string>  $parkingEntries  The parking entry ids, keyed by WordPress parking term id
+     * @param  array<int, string>|null  $parkingEntries  The parking entry ids, keyed by WordPress parking term id, or null when the parking import did not run, so the links are left as they are
      */
-    private function importBuildingFacilities(string $site, array $parkingTerms, array $parkingEntries): void
+    private function importBuildingFacilities(string $site, array $parkingTerms, ?array $parkingEntries): void
     {
         try {
             $read = $this->readBuildingFacilities();
@@ -163,6 +163,14 @@ trait ImportsBuildingFacilities
 
         foreach ($result->treeCycles as $slug) {
             $this->buildingAttention("Facility '{$slug}' would sit under an entry placed under it - put at the root of the tree", 'building_tree_cycle', ['site' => $site, 'slug' => $slug]);
+        }
+
+        foreach ($result->unplacedParents as $item) {
+            $this->buildingAttention("Building '{$item['slug']}' names parent term {$item['parent_id']}, which has no entry - left where it was in the facilities tree", 'building_parent_unplaced', ['site' => $site, ...$item]);
+        }
+
+        if ($result->treeError !== null) {
+            $this->buildingAttention("The facilities tree could not be placed - {$result->treeError}", 'building_tree_not_placed', ['site' => $site, 'error' => $result->treeError]);
         }
 
         foreach ($result->failed as $item) {

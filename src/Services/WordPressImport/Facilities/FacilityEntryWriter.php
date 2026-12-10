@@ -338,7 +338,7 @@ abstract class FacilityEntryWriter
                     static fn (string $text): array => ['id' => new RowId()->generate(), $column => $text, 'type' => 'new_set', 'enabled' => true],
                     \array_values(\array_filter($value, \is_string(...)))
                 );
-            } elseif ($value === null && ($current === null || $current === [] || $current === '')) {
+            } elseif ($value === null && (in_array($current, [null, [], ''], true))) {
                 // A value written as null clears the field, and an empty field is already clear
                 continue;
             } elseif (($handle === 'regions' || $handle === 'parking_facility') && (\is_array($current) ? $current === [$value] : $current === $value)) {

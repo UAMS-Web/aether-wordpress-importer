@@ -93,8 +93,7 @@ function buildingCommandRun(?Client $client): string
     $command->setOutput(new OutputStyle($input, $buffer));
 
     $parking = new ReflectionMethod(ImportWordPress::class, 'importParkingFacilities')->invoke($command, 'default');
-    $parking = is_array($parking) ? $parking : [];
-    new ReflectionMethod(ImportWordPress::class, 'importBuildingFacilities')->invoke($command, 'default', $parking['terms'] ?? [], $parking['entries'] ?? []);
+    new ReflectionMethod(ImportWordPress::class, 'importBuildingFacilities')->invoke($command, 'default', is_array($parking) ? $parking['terms'] : [], is_array($parking) ? $parking['entries'] : null);
 
     return (string) preg_replace('/\s+/', ' ', $buffer->fetch());
 }
@@ -322,6 +321,27 @@ it('names each item that needs attention, on screen and in the warning summary',
         ->and(ImportWarningManager::getWarnings('content', 'building_brand_organization_not_imported'))->toBe([['site' => 'default', 'slug' => 'tower']])
         ->and(ImportWarningManager::getWarnings('content', 'building_tree_cycle'))->toBe([['site' => 'default', 'slug' => 'tower']])
         ->and(ImportWarningManager::getWarnings('content', 'building_facility_not_imported'))->toBe([['site' => 'default', 'slug' => '(no slug)', 'term_id' => 3, 'error' => 'the term has no slug']]);
+});
+
+it('reports no broken parking links when the parking import failed', function (): void {
+    $client = new BuildingFacilitiesClient([
+        'terms/parking' => MigrationApiException::fromErrorResponse('The terms endpoint answered 503.', 'http_503'),
+        'terms/building' => [buildingCommandTerm(1, 'tower', ['facility_parking' => 7800])],
+    ]);
+
+    $output = buildingCommandRun($client);
+
+    expect($output)->toContain('Parking facilities not imported')
+        ->and($output)->toContain('Building facilities: 1 created, 0 updated, 0 unchanged.')
+        ->and($output)->not->toContain('no parking entry')
+        ->and(ImportWarningManager::getWarnings('content', 'building_parking_unlinked'))->toBe([]);
+});
+
+it('names a building whose parent term has no entry', function (): void {
+    $client = new BuildingFacilitiesClient(['terms/building' => [buildingCommandTerm(1, 'wing', [], 99)]]);
+
+    expect(buildingCommandRun($client))->toContain("Building 'wing' names parent term 99, which has no entry - left where it was in the facilities tree")
+        ->and(ImportWarningManager::getWarnings('content', 'building_parent_unplaced'))->toBe([['site' => 'default', 'slug' => 'wing', 'parent_id' => 99]]);
 });
 
 it('warns when the facilities collection is missing', function (): void {

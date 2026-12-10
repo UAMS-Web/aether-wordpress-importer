@@ -75,6 +75,23 @@ final class FacilityTreePlacer
     }
 
     /**
+     * Each entry's parent, read from the tree.
+     *
+     * @param  list<mixed>  $tree  The tree, as a collection tree holds it
+     * @return array<array-key, string|null> The parent entry id of each entry, keyed by entry id; null at the root
+     */
+    public function parentsOf(array $tree): array
+    {
+        /** @var array<array-key, string|null> $parentOf */
+        $parentOf = [];
+        /** @var array<array-key, array<array-key, mixed>> $nodes */
+        $nodes = [];
+        $this->flatten($tree, null, $parentOf, $nodes);
+
+        return $parentOf;
+    }
+
+    /**
      * The entries the last placement put at the root instead of under their parent, because
      * the parent sits under them.
      *
@@ -98,7 +115,8 @@ final class FacilityTreePlacer
         foreach ($branch as $node) {
             $id = \is_array($node) ? ($node['entry'] ?? null) : null;
 
-            // A node that names no entry is not the import's to read or keep
+            // A node that names no entry is not the import's to read or keep, and neither is
+            // anything under it: a collection tree names an entry on every node
             if (! \is_string($id) && ! \is_int($id)) {
                 continue;
             }

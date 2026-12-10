@@ -444,7 +444,65 @@ it('places buildings under their term parents and parking under the buildings th
                 ['entry' => 'tower-two'],
             ]],
             ['entry' => 'outlier', 'children' => [['entry' => 'stray-deck']]],
+        ])
+        ->and($result->unplacedParents)->toBe([['slug' => 'outlier', 'parent_id' => 99]]);
+});
+
+it('leaves a building in place when its parent term was not written, and refuses a slug a parking entry holds', function (): void {
+    $grounds = buildingCurated('grounds', 'building', ['title' => 'Grounds']);
+    $tower = buildingCurated('tower', 'building', ['title' => 'Tower']);
+    buildingCurated('campus', 'parking_facility', ['title' => 'Campus Deck']);
+
+    $collection = CollectionFacade::findByHandle('facilities');
+    $structure = $collection instanceof StatamicCollection ? $collection->structure() : null;
+    $tree = $structure instanceof CollectionStructure ? ($structure->in('default') ?? $structure->makeTree('default', [])) : null;
+
+    if (! $tree instanceof CollectionTree) {
+        throw new RuntimeException('The collection has no tree.');
+    }
+
+    $tree->tree([['entry' => buildingId($grounds), 'children' => [['entry' => buildingId($tower)]]]]);
+    $tree->save();
+
+    $result = buildingImport([
+        buildingTerm(1, 'campus', 'Campus'),
+        buildingTerm(2, 'tower', 'Tower', ['facility_place_subtype' => 'building', 'facility_place_subtype_building' => 'Wikidata_Arena_Q641226'], 1),
+    ]);
+
+    expect(array_column($result->failed, 'slug'))->toBe(['campus'])
+        ->and(buildingEntry('campus')->get('title'))->toBe('Campus Deck')
+        ->and(buildingBlueprint(buildingEntry('campus')))->toBe('parking_facility')
+        ->and($result->unplacedParents)->toBe([['slug' => 'tower', 'parent_id' => 1]])
+        ->and(buildingTree())->toBe([
+            ['entry' => 'grounds', 'children' => [['entry' => 'tower']]],
+            ['entry' => 'campus'],
         ]);
+});
+
+it('matches a title among the building entries only', function (): void {
+    buildingCurated('eye-deck', 'parking_facility', ['title' => 'Eye Institute']);
+
+    $result = buildingImport([buildingTerm(1, 'eye-institute', 'Eye Institute', ['facility_name' => 'Eye Institute'])]);
+
+    expect($result->created)->toBe(1)
+        ->and(buildingBlueprint(buildingEntry('eye-institute')))->toBe('building')
+        ->and(buildingEntry('eye-deck')->get('name'))->toBeNull();
+});
+
+it('leaves the parking link alone when the parking import did not run', function (): void {
+    buildingCurated('annex', 'building', ['title' => 'Annex', 'parking_query' => true, 'parking_facility' => 'old-deck']);
+
+    $result = new BuildingFacilityImporter()->import(
+        [buildingTerm(1, 'annex', 'Annex', ['facility_parking' => 50]), buildingTerm(2, 'clinic', 'Clinic', ['facility_parking' => 51])],
+        [],
+        null,
+        [],
+        'default'
+    );
+
+    expect(buildingEntry('annex')->get('parking_facility'))->toBe('old-deck')
+        ->and(buildingEntry('clinic')->get('parking_query'))->toBeNull()
+        ->and($result->unlinkedParking)->toBe([]);
 });
 
 it('writes nothing on a re-run that reads the same values', function (): void {
