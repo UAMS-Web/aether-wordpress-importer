@@ -447,7 +447,7 @@ it('matches the migration API fixture terms and brands, and reports those the ho
         ->and($annex->has('portals'))->toBeFalse()
         ->and($annex->has('regions'))->toBeFalse()
         ->and($details)->toContain("location_type 'example-location-type-2' (Example Location Type 2) has no matching term in location_types")
-        ->and($details)->toContain("gmb_cat_location 'example-gmb-cat-location-2' (Example Gmb Cat Location 2) has no matching term in google_business_profile_categories")
+        ->and($details)->toContain("gmb_cat_location 'example-gmb-cat-location-2' (Example Gmb Cat Location 2) has no matching term in google_business_profile_categories; seed it with clinical_locations in its collections")
         ->and($details)->toContain("portal 'example-portal-2' (Example Portal 2) has no matching term in portals; portal_url 'https://example.test/example-portal-2/', portal_content '{$shortened}'")
         ->and($details)->toContain("region 'example-region-2' (Example Region 2) has no matching term in regions")
         ->and($clinic->get('brand_organization'))->toBe('org-fixture-brand')
@@ -494,7 +494,7 @@ it('reports each value it left out, naming the location', function (): void {
     expect($warnings)->toBe([
         ['site' => 'default', 'post_id' => '201', 'title' => 'Main Clinic', 'detail' => "in-person Thursday has open hours and a closed row; kept the open hours, not the closed row's note 'Closed the third Thursday of each month'"],
         ['site' => 'default', 'post_id' => '201', 'title' => 'Main Clinic', 'detail' => "location_epic_dep_ids row 1: DEP id 'n/a' is not digits"],
-        ['site' => 'default', 'post_id' => '201', 'title' => 'Main Clinic', 'detail' => "gmb_cat_location 'physical-therapy-clinic' (Physical Therapy Clinic) has no matching term in google_business_profile_categories"],
+        ['site' => 'default', 'post_id' => '201', 'title' => 'Main Clinic', 'detail' => "gmb_cat_location 'physical-therapy-clinic' (Physical Therapy Clinic) has no matching term in google_business_profile_categories; seed it with clinical_locations in its collections"],
         ['site' => 'default', 'post_id' => '201', 'title' => 'Main Clinic', 'detail' => 'gallery image: attachment 7999 was not imported'],
         ['site' => 'default', 'post_id' => '202', 'title' => 'Pharmacy', 'detail' => 'modified hours: the range 2020-07-03 to 2020-07-04 ended before the import'],
         ['site' => 'default', 'post_id' => '203', 'title' => 'Old Annex', 'detail' => "location_hidden: 'maybe' is not 0 or 1"],

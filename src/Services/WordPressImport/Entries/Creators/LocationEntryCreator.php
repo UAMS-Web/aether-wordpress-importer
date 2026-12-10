@@ -239,7 +239,17 @@ class LocationEntryCreator extends BaseEntryCreator
         $special = $this->specialHoursMapper->map($meta);
         $repeaters = $this->repeaterMapper->map($meta);
         $categories = $this->categories($location);
-        $terms = $this->termMatcher->map($categories, $this->portalDetails($xmlParser));
+        // A missing Google Business Profile category is reported with the collection a
+        // curator lists in the seeded term's `collections` (wordpress-importer#50)
+        $details = $this->portalDetails($xmlParser);
+
+        foreach ($categories as $category) {
+            if ($category['taxonomy'] === 'gmb_cat_location') {
+                $details["gmb_cat_location:{$category['slug']}"] = "seed it with {$collectionHandle} in its collections";
+            }
+        }
+
+        $terms = $this->termMatcher->map($categories, $details);
         $facility = $this->facilityMatcher->map($categories);
         $serviceLines = $this->serviceLineMatcher->map($meta['location_service_line'] ?? '', $this->exportTerms($xmlParser, 'service_line'));
         $languages = $this->languages($categories, $meta['location_interpreter_languages'] ?? '', $xmlParser);
