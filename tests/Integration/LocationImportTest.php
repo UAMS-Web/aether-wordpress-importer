@@ -297,6 +297,15 @@ it('links the location to its service-line organizations', function (): void {
         ->and(locationEntry('pharmacy')->has('service_line_query'))->toBeFalse();
 });
 
+it('maps the interpreter languages to BCP 47 codes, from terms and from term ids', function (): void {
+    locationImportRun();
+
+    expect(locationEntry('main-clinic')->get('interpreter_language'))->toBe(['es', 'ase'])
+        ->and(locationEntry('main-clinic')->get('interpreter_query'))->toBeTrue()
+        ->and(locationEntry('old-annex')->has('interpreter_query'))->toBeFalse()
+        ->and(locationEntry('pharmacy')->has('interpreter_language'))->toBeFalse();
+});
+
 it('places a child location under its parent, and a location whose parent switch is off at the root', function (): void {
     $pageData = locationImportRun()['pageData'];
 
@@ -318,6 +327,7 @@ it('reports each value it left out, naming the location', function (): void {
         ['site' => 'default', 'post_id' => '202', 'title' => 'Pharmacy', 'detail' => 'modified hours: the range 2020-07-03 to 2020-07-04 ended before the import'],
         ['site' => 'default', 'post_id' => '203', 'title' => 'Old Annex', 'detail' => "location_hidden: 'maybe' is not 0 or 1"],
         ['site' => 'default', 'post_id' => '203', 'title' => 'Old Annex', 'detail' => "in-person row 0: day 'Funday' is not a weekday"],
+        ['site' => 'default', 'post_id' => '203', 'title' => 'Old Annex', 'detail' => "language 'lulamogi' (Lulamogi) has no BCP 47 code"],
     ])->and($output)->toContain("Location 203 'Old Annex': location_hidden: 'maybe' is not 0 or 1; not imported.")
         ->and(locationEntry('old-annex')->has('hidden_query'))->toBeFalse();
 });
@@ -512,6 +522,7 @@ function locationExport(): string
         'location_epic_dep_ids_0_location_epic_dep_id_item' => '101000123',
         'location_epic_dep_ids_1_location_epic_dep_id_item' => 'n/a',
         'location_service_line' => serialize(['5286']),
+        'location_interpreter_languages' => serialize(['491', '24']),
     ]);
     $pharmacy = $meta([
         'location_parent' => '1',
@@ -541,6 +552,8 @@ function locationExport(): string
 <link>https://example.test</link>
 <wp:base_blog_url>https://example.test</wp:base_blog_url>
 <wp:term><wp:term_id>5286</wp:term_id><wp:term_taxonomy>service_line</wp:term_taxonomy><wp:term_slug>musculoskeletal</wp:term_slug><wp:term_name><![CDATA[Musculoskeletal]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>24</wp:term_id><wp:term_taxonomy>language</wp:term_taxonomy><wp:term_slug>american-sign-language</wp:term_slug><wp:term_name><![CDATA[American Sign Language]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>491</wp:term_id><wp:term_taxonomy>language</wp:term_taxonomy><wp:term_slug>spanish</wp:term_slug><wp:term_name><![CDATA[Spanish]]></wp:term_name></wp:term>
 <item>
   <title>Main Clinic</title>
   <link>https://example.test/location/main-clinic/</link>
@@ -554,6 +567,7 @@ function locationExport(): string
   <category domain="region" nicename="central"><![CDATA[Central Arkansas]]></category>
   <category domain="building" nicename="education-building-ii"><![CDATA[Education Building II]]></category>
   <category domain="gmb_cat_location" nicename="physical-therapy-clinic"><![CDATA[Physical Therapy Clinic]]></category>
+  <category domain="language" nicename="spanish"><![CDATA[Spanish]]></category>
 {$main}</item>
 <item>
   <title>Pharmacy</title>
@@ -573,6 +587,7 @@ function locationExport(): string
   <wp:post_date>2025-02-14 09:00:00</wp:post_date>
   <wp:status>draft</wp:status>
   <wp:post_type>location</wp:post_type>
+  <category domain="language" nicename="lulamogi"><![CDATA[Lulamogi]]></category>
 {$annex}</item>
 </channel>
 </rss>

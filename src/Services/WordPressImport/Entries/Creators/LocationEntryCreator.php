@@ -11,6 +11,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImport
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationFacilityMatcher;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationFieldMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationLanguageMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationRegularHoursMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationRepeaterMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationServiceLineMatcher;
@@ -38,7 +39,8 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  * become replicators through `LocationRepeaterMapper`, and its terms are matched to
  * existing Statamic terms through `LocationTermMatcher`, and its building to its
  * `facilities` entry through `LocationFacilityMatcher`, and its service lines to
- * `organizations` entries through `LocationServiceLineMatcher`. Each
+ * `organizations` entries through `LocationServiceLineMatcher`, and its interpreter
+ * languages to BCP 47 codes through `LocationLanguageMapper`. Each
  * location is placed under its WordPress parent location (`location_parent_id`,
  * when `location_parent` is on) in the collection's structure tree: the parent is
  * a structural one, so it is handed to `TreeBuilder` through the page data rather
@@ -62,11 +64,11 @@ class LocationEntryCreator extends BaseEntryCreator
     public const string BLUEPRINT = 'location';
 
     /**
-     * The export's `service_line` terms, by term id, for the parser they were read from.
+     * The export's terms, by parser, taxonomy and term id, so each list is read once.
      *
-     * @var array<int, array<array-key, array{slug: string, name: string}>>
+     * @var array<int, array<string, array<array-key, array{slug: string, name: string}>>>
      */
-    private array $serviceLineTerms = [];
+    private array $exportTerms = [];
 
     /**
      * Create the creator.
@@ -78,6 +80,7 @@ class LocationEntryCreator extends BaseEntryCreator
      * @param  LocationTermMatcher  $termMatcher  Matches the terms
      * @param  LocationFacilityMatcher  $facilityMatcher  Matches the building
      * @param  LocationServiceLineMatcher  $serviceLineMatcher  Matches the service lines
+     * @param  LocationLanguageMapper  $languageMapper  Maps the interpreter languages
      */
     public function __construct(
         private readonly LocationFieldMapper $fieldMapper = new LocationFieldMapper,
@@ -86,7 +89,8 @@ class LocationEntryCreator extends BaseEntryCreator
         private readonly LocationRepeaterMapper $repeaterMapper = new LocationRepeaterMapper,
         private readonly LocationTermMatcher $termMatcher = new LocationTermMatcher,
         private readonly LocationFacilityMatcher $facilityMatcher = new LocationFacilityMatcher,
-        private readonly LocationServiceLineMatcher $serviceLineMatcher = new LocationServiceLineMatcher
+        private readonly LocationServiceLineMatcher $serviceLineMatcher = new LocationServiceLineMatcher,
+        private readonly LocationLanguageMapper $languageMapper = new LocationLanguageMapper
     ) {}
 
     /**
@@ -206,7 +210,9 @@ class LocationEntryCreator extends BaseEntryCreator
         $categories = $this->categories($location);
         $terms = $this->termMatcher->map($categories);
         $facility = $this->facilityMatcher->map($categories);
-        $serviceLines = $this->serviceLineMatcher->map($meta['location_service_line'] ?? '', $this->serviceLineTerms($xmlParser));
+        $serviceLines = $this->serviceLineMatcher->map($meta['location_service_line'] ?? '', $this->exportTerms($xmlParser, 'service_line'));
+        $languages = $this->languages($categories, $meta['location_interpreter_languages'] ?? '', $xmlParser);
+        $interpreter = $this->languageMapper->map($languages['terms']);
 
         $data = [
             'blueprint' => self::BLUEPRINT,
@@ -217,6 +223,7 @@ class LocationEntryCreator extends BaseEntryCreator
             ...$terms['data'],
             ...$facility['data'],
             ...$serviceLines['data'],
+            ...$interpreter['data'],
             'original_wordpress_url' => $link,
             // Loose keys the migration redirect generator reads (wordpress-importer-archive#446)
             ...XpathHelper::extractMigrationRedirectMetadata($location),
@@ -271,7 +278,7 @@ class LocationEntryCreator extends BaseEntryCreator
         $this->report(
             'location_values_not_imported',
             '; not imported',
-            [...$fields['unreadable'], ...$hours['unreadable'], ...$special['unreadable'], ...$repeaters['unreadable'], ...$terms['unreadable'], ...$facility['unreadable'], ...$serviceLines['unreadable']],
+            [...$fields['unreadable'], ...$hours['unreadable'], ...$special['unreadable'], ...$repeaters['unreadable'], ...$terms['unreadable'], ...$facility['unreadable'], ...$serviceLines['unreadable'], ...$languages['unreadable'], ...$interpreter['unreadable']],
             $site,
             $postId,
             $title,
@@ -315,24 +322,31 @@ class LocationEntryCreator extends BaseEntryCreator
     }
 
     /**
-     * The export's `service_line` terms, read once per parser.
+     * The export's terms in one taxonomy, read once per parser.
      *
      * @param  XmlParser  $xmlParser  Parser instance for accessing WordPress XML data
+     * @param  string  $taxonomy  The WordPress taxonomy
      * @return array<array-key, array{slug: string, name: string}> The terms, by term id
      */
-    private function serviceLineTerms(
-        XmlParser $xmlParser
+    private function exportTerms(
+        XmlParser $xmlParser,
+        string $taxonomy
     ): array {
         $key = spl_object_id($xmlParser);
 
-        if (isset($this->serviceLineTerms[$key])) {
-            return $this->serviceLineTerms[$key];
+        // A new parser is a new export, so the terms read from the last one are dropped
+        if (! isset($this->exportTerms[$key])) {
+            $this->exportTerms = [$key => []];
+        }
+
+        if (isset($this->exportTerms[$key][$taxonomy])) {
+            return $this->exportTerms[$key][$taxonomy];
         }
 
         $terms = [];
 
         foreach ($xmlParser->getTerms() as $term) {
-            if (! $term instanceof SimpleXMLElement || XpathHelper::getStringValue($term, 'wp:term_taxonomy') !== 'service_line') {
+            if (! $term instanceof SimpleXMLElement || XpathHelper::getStringValue($term, 'wp:term_taxonomy') !== $taxonomy) {
                 continue;
             }
 
@@ -342,9 +356,60 @@ class LocationEntryCreator extends BaseEntryCreator
             ];
         }
 
-        $this->serviceLineTerms = [$key => $terms];
+        $this->exportTerms[$key][$taxonomy] = $terms;
 
         return $terms;
+    }
+
+    /**
+     * Collect a location's interpreter languages: its `language` terms, then any term id
+     * in `location_interpreter_languages` that they do not already name.
+     *
+     * @param  list<array{taxonomy: string, slug: string, name: string}>  $categories  The location's `<category>` elements
+     * @param  string  $value  The stored `location_interpreter_languages` value
+     * @param  XmlParser  $xmlParser  Parser instance for accessing WordPress XML data
+     * @return array{terms: list<array{slug: string, name: string}>, unreadable: list<string>} The terms in order, and a description of each value left out
+     */
+    private function languages(
+        array $categories,
+        string $value,
+        XmlParser $xmlParser
+    ): array {
+        $terms = [];
+        $unreadable = [];
+
+        foreach ($categories as $category) {
+            if ($category['taxonomy'] === 'language') {
+                $terms[$category['slug']] = ['slug' => $category['slug'], 'name' => $category['name']];
+            }
+        }
+
+        if (trim($value) === '') {
+            return ['terms' => array_values($terms), 'unreadable' => []];
+        }
+
+        // The ACF field keeps a serialized list of term ids, or one bare id
+        $ids = ctype_digit(trim($value)) ? [trim($value)] : @unserialize($value, ['allowed_classes' => false]);
+
+        if (! \is_array($ids)) {
+            return ['terms' => array_values($terms), 'unreadable' => ["location_interpreter_languages: '{$value}' is not a list of term ids"]];
+        }
+
+        $defined = $this->exportTerms($xmlParser, 'language');
+
+        foreach ($ids as $id) {
+            $term = (\is_int($id) || \is_string($id)) ? ($defined[(string) $id] ?? null) : null;
+
+            if ($term === null) {
+                $unreadable[] = 'location_interpreter_languages: term '.var_export($id, true).' is not in the export';
+
+                continue;
+            }
+
+            $terms[$term['slug']] ??= $term;
+        }
+
+        return ['terms' => array_values($terms), 'unreadable' => $unreadable];
     }
 
     /**
