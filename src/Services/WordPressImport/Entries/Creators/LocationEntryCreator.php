@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators;
 
+use RuntimeException;
 use SimpleXMLElement;
 use Statamic\Entries\Entry;
+use Statamic\Facades\Entry as EntryFacade;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Concerns\ReadsFindADocItems;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationEntryWriter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationFacilityMatcher;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationFieldMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationLanguageMapper;
@@ -22,6 +25,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\Location
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\ContentStreamFactory;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryQueryHelper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\FileProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagStripper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportProgress;
@@ -195,9 +199,19 @@ class LocationEntryCreator extends BaseEntryCreator
         $parentId = ($meta['location_parent'] ?? '') === '1' ? trim($meta['location_parent_id'] ?? '') : '';
         $parentId = ctype_digit($parentId) ? $parentId : '0';
 
-        // Honor "Skip matching files", keeping the skipped entry in the tree
-        $existing = $this->findExistingEntry($collectionHandle, $site, $entryId, $entrySlug);
+        // The WordPress site and post ID stay the same when a location is renamed.
+        $migrationMetadata = XpathHelper::extractMigrationRedirectMetadata($location);
+        $postNumber = $migrationMetadata['wordpress_post_id'] ?? null;
+        $sourceSite = self::sourceUrlKey($xmlParser->getBaseBlogUrl());
+        $existing = $this->findExistingLocation(
+            $collectionHandle,
+            $site,
+            \is_int($postNumber) ? $postNumber : null,
+            $sourceSite,
+            $link
+        );
 
+        // Honor "Skip matching files", keeping the skipped entry in the tree
         if ($existing instanceof Entry && $this->entryOverwriteBehavior === 'Skip matching files') {
             LinkProcessor::registerUrlMapping($link, $postId);
             $this->addPageData($postId, $entryId, $parentId, $menuOrder, $title, $link, $existing);
@@ -224,7 +238,7 @@ class LocationEntryCreator extends BaseEntryCreator
 
         $data = [
             'blueprint' => self::BLUEPRINT,
-            'id' => $entryId,
+            'id' => $existing?->id() ?? $entryId,
             'title' => $title,
             ...$fields['data'],
             ...$repeaters['data'],
@@ -236,8 +250,12 @@ class LocationEntryCreator extends BaseEntryCreator
             ...$images['data'],
             'original_wordpress_url' => $link,
             // Loose keys the migration redirect generator reads (wordpress-importer-archive#446)
-            ...XpathHelper::extractMigrationRedirectMetadata($location),
+            ...$migrationMetadata,
         ];
+
+        if ($sourceSite !== null) {
+            $data['wordpress_source_site'] = $sourceSite;
+        }
 
         if ($hours['rules'] !== []) {
             $data['regular_hours'] = $hours['rules'];
@@ -303,9 +321,6 @@ class LocationEntryCreator extends BaseEntryCreator
             'LocationEntryCreator::importLocation'
         );
 
-        // Register the location's URL for internal link resolution
-        LinkProcessor::registerUrlMapping($link, $postId);
-
         // Save, published only when the location is published in WordPress
         $entry = $this->saveEntry(
             $collectionHandle,
@@ -319,6 +334,7 @@ class LocationEntryCreator extends BaseEntryCreator
         );
 
         if ($entry instanceof Entry) {
+            LinkProcessor::registerUrlMapping($link, $postId);
             $this->addPageData(
                 $postId,
                 $entryId,
@@ -329,6 +345,121 @@ class LocationEntryCreator extends BaseEntryCreator
                 $entry
             );
         }
+    }
+
+    /**
+     * Find the original import within the destination site and collection, even after a rename.
+     */
+    private function findExistingLocation(
+        string $collectionHandle,
+        string $site,
+        ?int $postId,
+        ?string $sourceSite,
+        string $link
+    ): ?Entry {
+        if ($postId === null && $link === '') {
+            return null;
+        }
+
+        $query = EntryQueryHelper::query();
+        $query->where('collection', $collectionHandle);
+        $query->where('site', $site);
+        if ($postId !== null) {
+            $query->where('wordpress_post_id', $postId);
+        } else {
+            $query->where('original_wordpress_url', $link);
+        }
+
+        $matches = $query->get();
+        \assert(\is_iterable($matches));
+        $original = null;
+
+        foreach ($matches as $match) {
+            // Imports made with "Create an additional file" are intentionally separate.
+            if (! $match instanceof Entry || ! self::isOriginalFromSource($match, $sourceSite, $link)) {
+                continue;
+            }
+
+            if ($original !== null) {
+                throw new RuntimeException("More than one location in '{$collectionHandle}' on site '{$site}' matches '{$link}'. Resolve the duplicate before reimporting it.");
+            }
+
+            $original = $match;
+        }
+
+        return $original;
+    }
+
+    private static function isOriginalFromSource(
+        Entry $entry,
+        ?string $sourceSite,
+        string $link
+    ): bool {
+        $slug = $entry->slug();
+        if (\is_string($slug) && \preg_match('/_copy-\d+$/D', $slug) === 1) {
+            return false;
+        }
+
+        $storedSite = $entry->get('wordpress_source_site');
+        if (\is_string($storedSite) && $sourceSite !== null) {
+            return $storedSite === $sourceSite;
+        }
+
+        // Older imports only saved the page URL. Find-a-Doc's route starts with /location/ on its own blog.
+        $storedUrl = $entry->get('original_wordpress_url');
+        if (! \is_string($storedUrl) || $storedUrl === '') {
+            return false;
+        }
+
+        $storedPath = self::sourceUrlKey($storedUrl);
+
+        return $storedUrl === $link || (
+            $sourceSite !== null && $storedPath !== null && \str_starts_with($storedPath, $sourceSite.'/location/')
+        );
+    }
+
+    /**
+     * Keep the blog path to distinguish subdirectory sites with overlapping post IDs.
+     */
+    private static function sourceUrlKey(string $url): ?string
+    {
+        $parts = \parse_url($url);
+        if ($parts === false || ! isset($parts['host'])) {
+            return null;
+        }
+
+        $port = isset($parts['port']) ? ':'.$parts['port'] : '';
+
+        return \strtolower($parts['host']).$port.\rtrim($parts['path'] ?? '', '/');
+    }
+
+    /**
+     * The creator has already resolved source identity. The save must only use that exact ID.
+     */
+    protected function findExistingEntry(
+        string $collectionHandle,
+        string $site,
+        string $entryId,
+        string $entrySlug
+    ): ?Entry {
+        $entry = EntryFacade::find($entryId);
+
+        return $entry instanceof Entry && $entry->collectionHandle() === $collectionHandle && $entry->locale() === $site
+            ? $entry
+            : null;
+    }
+
+    /**
+     * Apply changes to a copy so a save listener that refuses the update leaves the live entry intact.
+     */
+    protected function prepareEntryForOverwrite(Entry $existingEntry): Entry
+    {
+        return clone $existingEntry;
+    }
+
+    protected function persistImportedEntry(Entry $entry): void
+    {
+        LocationEntryWriter::save($entry);
     }
 
     /**
