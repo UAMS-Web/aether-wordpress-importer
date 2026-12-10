@@ -315,6 +315,79 @@ it('saves a telemedicine notice only when its text converts', function (bool $co
         ->and($run['output'])->toContain('imported as written');
 })->with(['converted text' => [true], 'empty conversion' => [false]]);
 
+it('cancels an imported telemedicine notice only on an explicit no', function (?string $service, ?string $modified, bool $canceled): void {
+    $prefix = 'location_hours_group_location_telemed_modified_hours';
+    $first = [
+        'location_hours_group_location_modified_hours' => '0',
+        'location_hours_group_location_telemed_query' => '1',
+        "{$prefix}_query" => '1',
+        "{$prefix}_start_date" => date('Ymd'),
+        "{$prefix}_end" => '0',
+        "{$prefix}_reason" => '<p>Call before a video visit.</p>',
+    ];
+    locationImportRun(path: locationExport(extraMeta: $first));
+
+    $original = locationEntry('main-clinic');
+    $before = locationFieldArray($original->get('special_hours'));
+    expect($before)->toHaveCount(1);
+    expect(locationFieldArray($before[0])['telemedicine_note_only'] ?? null)->toBeTrue();
+
+    $second = locationExport(extraMeta: [
+        ...$first,
+        'location_hours_group_location_telemed_query' => $service,
+        "{$prefix}_query" => $modified,
+    ]);
+    keepLocationExportPosts($second, [201]);
+    locationImportRun(path: $second);
+
+    $saved = locationEntry('main-clinic');
+    expect($saved->id())->toBe($original->id());
+    if ($canceled) {
+        expect($saved->get('special_hours') ?? [])->toBe([]);
+
+        return;
+    }
+
+    expect($saved->get('special_hours'))->toBe($before);
+})->with([
+    'service turned off' => ['0', null, true],
+    'notice turned off' => ['1', '0', true],
+    'notice turned off in a partial export' => [null, '0', true],
+    'no switches in the export' => [null, null, false],
+    'blank switches' => ['', '', false],
+]);
+
+it('keeps an older telemedicine notice of unknown origin and reports it for review', function (bool $replaced): void {
+    $prefix = 'location_hours_group_location_telemed_modified_hours';
+    $first = [
+        'location_hours_group_location_modified_hours' => '0',
+        'location_hours_group_location_telemed_query' => '1',
+        "{$prefix}_query" => '1',
+        "{$prefix}_start_date" => date('Ymd'),
+        "{$prefix}_reason" => '<p>Call before a video visit.</p>',
+    ];
+    locationImportRun(path: locationExport(extraMeta: $first));
+
+    $original = locationEntry('main-clinic');
+    $before = locationFieldArray($original->get('special_hours'));
+    $legacy = [...locationFieldArray($before[0]), 'id' => 'earlier1'];
+    $original->set('special_hours', [$legacy]);
+    expect($original->save())->not->toBeFalse();
+
+    $change = $replaced
+        ? ["{$prefix}_title" => 'New hours for video visits', "{$prefix}_24_7" => '1']
+        : ["{$prefix}_query" => '0'];
+    $run = locationImportRun(path: locationExport(extraMeta: [...$first, ...$change]));
+
+    $saved = locationFieldArray(locationEntry('main-clinic')->get('special_hours'));
+    expect($saved)->toHaveCount($replaced ? 2 : 1)
+        ->and($saved[0])->toBe($legacy)
+        ->and($run['output'])->toContain('review the saved telemedicine notice without an import ID');
+    if ($replaced) {
+        expect(locationFieldArray($saved[1])['title'])->toBe('New hours for video visits');
+    }
+})->with(['canceled' => [false], 'replaced' => [true]]);
+
 it('writes the repeaters as replicator rows', function (): void {
     locationImportRun();
 
@@ -845,32 +918,59 @@ it('keeps saved in-person hours and locally authored notices as telemedicine hou
         'valid_from' => '2027-01-02',
         'rules' => [['type' => 'custom', 'days' => ['saturday'], 'service_mode' => 'in_person', 'status' => 'closed']],
     ];
-    $original->set('special_hours', [...$special, $holiday, $notice]);
+    $localTelemedicine = [
+        'id' => 'editor12',
+        'type' => 'temporary_change',
+        'enabled' => true,
+        'title' => 'Call the Statamic scheduling team',
+        'valid_from' => '2027-01-02',
+        'telemedicine_note_only' => true,
+        'description' => locationBody(),
+    ];
+    $otherNotices = [...$special, $holiday, $notice, $localTelemedicine];
+    $original->set('special_hours', $otherNotices);
     expect($original->save())->not->toBeFalse();
 
-    $tele = 'location_hours_group_location_telemed_modified_hours';
+    $telemedicine = 'location_hours_group_location_telemed_modified_hours';
     locationImportRun(path: locationExport(extraMeta: [
         'location_hours_group_location_hours' => '',
         'location_hours_group_location_modified_hours' => '',
         'location_hours_group_location_telemed_query' => '1',
         'location_hours_group_location_telemed_24_7' => '1',
-        "{$tele}_query" => '1',
-        "{$tele}_start_date" => date('Ymd', strtotime('+1 day')),
-        "{$tele}_reason" => '<p>Call before a video visit.</p>',
+        "{$telemedicine}_query" => '1',
+        "{$telemedicine}_start_date" => date('Ymd', strtotime('+1 day')),
+        "{$telemedicine}_reason" => '<p>Call before a video visit.</p>',
     ]));
 
     $saved = locationEntry('main-clinic');
     $updatedWeekly = locationFieldArray($saved->get('regular_hours'));
     $updatedSpecial = locationFieldArray($saved->get('special_hours'));
     $weeklyRule = locationFieldArray($updatedWeekly[2]);
-    $specialSet = locationFieldArray($updatedSpecial[3]);
+    $specialSet = locationFieldArray($updatedSpecial[4]);
     expect($updatedWeekly)->toHaveCount(3)
         ->and(array_slice($updatedWeekly, 0, 2))->toBe($weekly)
         ->and($weeklyRule['service_mode'])->toBe('telemedicine')
         ->and($weeklyRule['status'])->toBe('open_24h')
-        ->and($updatedSpecial)->toHaveCount(4)
-        ->and(array_slice($updatedSpecial, 0, 3))->toBe([...$special, $holiday, $notice])
+        ->and($updatedSpecial)->toHaveCount(5)
+        ->and(array_slice($updatedSpecial, 0, 4))->toBe($otherNotices)
         ->and($specialSet['telemedicine_note_only'])->toBeTrue();
+
+    locationImportRun(path: locationExport(extraMeta: [
+        'location_hours_group_location_hours' => '',
+        'location_hours_group_location_modified_hours' => '',
+        'location_hours_group_location_telemed_query' => '1',
+        "{$telemedicine}_query" => '1',
+        "{$telemedicine}_start_date" => date('Ymd', strtotime('+1 day')),
+        "{$telemedicine}_title" => 'New temporary video visit hours',
+        "{$telemedicine}_24_7" => '1',
+    ]));
+
+    $replacement = locationFieldArray(locationEntry('main-clinic')->get('special_hours'));
+    expect($replacement)->toHaveCount(5)
+        ->and(array_slice($replacement, 0, 4))->toBe($otherNotices)
+        ->and(locationFieldArray($replacement[4])['id'])->toBe($specialSet['id'])
+        ->and(locationFieldArray($replacement[4])['title'])->toBe('New temporary video visit hours')
+        ->and(locationFieldArray($replacement[4]))->not->toHaveKey('telemedicine_note_only');
 
     locationImportRun(path: locationExport(extraMeta: [
         'location_hours_group_location_hours' => '',
@@ -881,7 +981,7 @@ it('keeps saved in-person hours and locally authored notices as telemedicine hou
     $disabled = locationEntry('main-clinic');
     expect($disabled->get('telemed_query'))->toBeFalse()
         ->and($disabled->get('regular_hours'))->toBe($weekly)
-        ->and($disabled->get('special_hours'))->toBe($updatedSpecial);
+        ->and($disabled->get('special_hours'))->toBe($otherNotices);
 });
 
 it('clears an explicitly deselected specialty and building on a rerun', function (): void {
