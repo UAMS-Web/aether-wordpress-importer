@@ -11,6 +11,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImport
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationFieldMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationRegularHoursMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationRepeaterMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationSpecialHoursMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\ContentStreamFactory;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
@@ -29,7 +30,9 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  * Each location becomes an entry on the `location` blueprint. Its plain values come
  * from `LocationFieldMapper`, its rich text is converted to Bard, and its weekly
  * hours become `regular_hours` rules through `LocationRegularHoursMapper`, and its
- * current modified hours `special_hours` sets through `LocationSpecialHoursMapper`. Each
+ * current modified hours `special_hours` sets through `LocationSpecialHoursMapper`.
+ * Its repeaters (additional phones, NPI, Epic DEP ids, MyChart scheduling options)
+ * become replicators through `LocationRepeaterMapper`. Each
  * location is placed under its WordPress parent location (`location_parent_id`,
  * when `location_parent` is on) in the collection's structure tree: the parent is
  * a structural one, so it is handed to `TreeBuilder` through the page data rather
@@ -58,11 +61,13 @@ class LocationEntryCreator extends BaseEntryCreator
      * @param  LocationFieldMapper  $fieldMapper  Maps the plain values
      * @param  LocationRegularHoursMapper  $hoursMapper  Maps the weekly hours
      * @param  LocationSpecialHoursMapper  $specialHoursMapper  Maps the modified hours
+     * @param  LocationRepeaterMapper  $repeaterMapper  Maps the repeaters
      */
     public function __construct(
         private readonly LocationFieldMapper $fieldMapper = new LocationFieldMapper,
         private readonly LocationRegularHoursMapper $hoursMapper = new LocationRegularHoursMapper,
-        private readonly LocationSpecialHoursMapper $specialHoursMapper = new LocationSpecialHoursMapper
+        private readonly LocationSpecialHoursMapper $specialHoursMapper = new LocationSpecialHoursMapper,
+        private readonly LocationRepeaterMapper $repeaterMapper = new LocationRepeaterMapper
     ) {}
 
     /**
@@ -178,12 +183,14 @@ class LocationEntryCreator extends BaseEntryCreator
         $fields = $this->fieldMapper->map($meta);
         $hours = $this->hoursMapper->map($meta);
         $special = $this->specialHoursMapper->map($meta);
+        $repeaters = $this->repeaterMapper->map($meta);
 
         $data = [
             'blueprint' => self::BLUEPRINT,
             'id' => $entryId,
             'title' => $title,
             ...$fields['data'],
+            ...$repeaters['data'],
             'original_wordpress_url' => $link,
             // Loose keys the migration redirect generator reads (wordpress-importer-archive#446)
             ...XpathHelper::extractMigrationRedirectMetadata($location),
@@ -219,11 +226,26 @@ class LocationEntryCreator extends BaseEntryCreator
             $data['special_hours'] = $sets;
         }
 
+        // Each scheduling option's fallback, converted to Bard
+        if ($repeaters['fallbacks'] !== [] && \is_array($data['mychart_scheduling_options'] ?? null)) {
+            $options = $data['mychart_scheduling_options'];
+
+            foreach ($repeaters['fallbacks'] as $index => $html) {
+                $content = $toBard($html);
+
+                if ($content !== null && \is_array($options[$index] ?? null)) {
+                    $options[$index]['fallback'] = $content;
+                }
+            }
+
+            $data['mychart_scheduling_options'] = $options;
+        }
+
         // Report every value left out, and every value to check
         $this->report(
             'location_values_not_imported',
             '; not imported',
-            [...$fields['unreadable'], ...$hours['unreadable'], ...$special['unreadable']],
+            [...$fields['unreadable'], ...$hours['unreadable'], ...$special['unreadable'], ...$repeaters['unreadable']],
             $site,
             $postId,
             $title,

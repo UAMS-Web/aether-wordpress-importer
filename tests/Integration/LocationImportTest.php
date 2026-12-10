@@ -185,6 +185,24 @@ it('writes a current modified-hours range as a temporary change, and leaves an e
         ->and(ImportWarningManager::getWarnings('content', 'location_values_to_check'))->toBe([]);
 });
 
+it('writes the repeaters as replicator rows', function (): void {
+    locationImportRun();
+
+    $strip = static fn (mixed $rows): mixed => is_array($rows) ? array_map(static function (mixed $row): mixed {
+        if (is_array($row)) {
+            unset($row['id']);
+        }
+
+        return $row;
+    }, $rows) : $rows;
+
+    expect($strip(locationEntry('main-clinic')->get('phone_additional')))->toBe([
+        ['type' => 'new_set', 'enabled' => true, 'text' => 'Billing', 'phone' => '(501) 555-0102'],
+    ])->and($strip(locationEntry('main-clinic')->get('epic_dep_ids')))->toBe([
+        ['type' => 'new_set', 'enabled' => true, 'dep' => '101000123'],
+    ])->and(locationEntry('pharmacy')->has('phone_additional'))->toBeFalse();
+});
+
 it('places a child location under its parent, and a location whose parent switch is off at the root', function (): void {
     $pageData = locationImportRun()['pageData'];
 
@@ -201,6 +219,7 @@ it('reports each value it left out, naming the location', function (): void {
 
     expect($warnings)->toBe([
         ['site' => 'default', 'post_id' => '201', 'title' => 'Main Clinic', 'detail' => "in-person Thursday has open hours and a closed row; kept the open hours, not the closed row's note 'Closed the third Thursday of each month'"],
+        ['site' => 'default', 'post_id' => '201', 'title' => 'Main Clinic', 'detail' => "location_epic_dep_ids row 1: DEP id 'n/a' is not digits"],
         ['site' => 'default', 'post_id' => '202', 'title' => 'Pharmacy', 'detail' => 'modified hours: the range 2020-07-03 to 2020-07-04 ended before the import'],
         ['site' => 'default', 'post_id' => '203', 'title' => 'Old Annex', 'detail' => "location_hidden: 'maybe' is not 0 or 1"],
         ['site' => 'default', 'post_id' => '203', 'title' => 'Old Annex', 'detail' => "in-person row 0: day 'Funday' is not a weekday"],
@@ -391,6 +410,12 @@ function locationExport(): string
         'location_appointment' => '   ',
         ...$hours,
         ...$current,
+        'location_phone_numbers' => '1',
+        'location_phone_numbers_0_location_appointments_text' => 'Billing',
+        'location_phone_numbers_0_location_appointments_phone' => '(501) 555-0102',
+        'location_epic_dep_ids' => '2',
+        'location_epic_dep_ids_0_location_epic_dep_id_item' => '101000123',
+        'location_epic_dep_ids_1_location_epic_dep_id_item' => 'n/a',
     ]);
     $pharmacy = $meta([
         'location_parent' => '1',
