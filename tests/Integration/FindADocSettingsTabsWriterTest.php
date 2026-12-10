@@ -222,7 +222,8 @@ it('saves the global once when a field changed', function (): void {
 
     $result = fadTabsWrite(['uamswp-fad-providers' => ['provider_single_name' => 'Doctor']]);
 
-    expect($result->written)->toBe(1)
+    expect($result->outcome)->toBe(FindADocSettingsOutcome::Written)
+        ->and($result->written)->toBe(1)
         ->and($result->unchanged)->toBe(4)
         ->and(fadTabsVariables()->get('provider_single_name'))->toBe('Doctor');
     Event::assertDispatchedTimes(GlobalVariablesSaved::class, 1);
@@ -255,7 +256,10 @@ it('answers that the global is missing when it does not exist', function (): voi
     $result = fadTabsWrite();
 
     expect($result->outcome)->toBe(FindADocSettingsOutcome::GlobalMissing)
-        ->and($result->tabs)->toBe(['clinical_providers', 'clinical_locations', 'mychart_open_scheduling']);
+        ->and($result->tabs)->toBe(['clinical_providers', 'clinical_locations', 'mychart_open_scheduling'])
+        ->and($result->written)->toBe(0)
+        ->and($result->unchanged)->toBe(0)
+        ->and($result->unwritable)->toBe([]);
 });
 
 it('ignores a tab the blueprint does not carry', function (): void {
@@ -267,6 +271,23 @@ it('ignores a tab the blueprint does not carry', function (): void {
     expect($result->tabs)->toBe(['clinical_providers'])
         ->and($result->written)->toBe(1)
         ->and(fadTabsVariables()->get('expertise_single_name'))->toBeNull();
+});
+
+it('lists the carried tabs from the first, when a tab it does not carry comes before them', function (): void {
+    $result = new FindADocSettingsTabsWriter()->write([
+        'uamswp-fad-expertise' => ['expertise_single_name' => 'Example Specialty'],
+        'uamswp-fad-mychart' => ['mychart_scheduling_query_system' => '1'],
+    ]);
+
+    expect($result->tabs)->toBe(['mychart_open_scheduling']);
+});
+
+it('keeps copying a tab after a value the host field cannot hold', function (): void {
+    $result = fadTabsWrite(['uamswp-fad-providers' => ['provider_plural_name' => ['a', 'b']]]);
+
+    expect($result->unwritable)->toHaveCount(1)
+        ->and($result->written)->toBe(4)
+        ->and(fadTabsVariables()->get('provider_fpage_intro_general'))->toBe("Example intro for\nthe clinicians page.");
 });
 
 it('answers that the global is missing when its blueprint carries none of the served tabs', function (): void {

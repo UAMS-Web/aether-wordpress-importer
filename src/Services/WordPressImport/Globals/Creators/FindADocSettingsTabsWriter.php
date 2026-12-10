@@ -63,7 +63,7 @@ final class FindADocSettingsTabsWriter
     ): FindADocSettingsTabsResult {
         // Only the tabs whose page the site serves are touched
         $tabs = \array_keys(\array_filter(
-            FindADocSettingsPages::TAB_PAGES,
+            FindADocSettingsPages::tabPages(),
             static fn (string $page): bool => isset($pages[$page])
         ));
 
@@ -74,14 +74,18 @@ final class FindADocSettingsTabsWriter
 
         // Take the global's default-site variables, which its fields are not localized from
         $variables = GlobalSet::findByHandle(FindADocSettingsGlobalCreator::GLOBAL_HANDLE)?->inDefaultSite();
-        $blueprint = $variables instanceof StatamicVariables ? $variables->blueprint() : null;
+
+        if (! $variables instanceof StatamicVariables) {
+            return new FindADocSettingsTabsResult(FindADocSettingsOutcome::GlobalMissing, $tabs);
+        }
+
+        // Variables fall back to an empty blueprint when the global set has none, so there is always one
+        /** @var Blueprint $blueprint */
+        $blueprint = $variables->blueprint();
+        $carried = \array_values(\array_filter($tabs, static fn (string $tab): bool => $blueprint->tabs()->get($tab) instanceof Tab));
 
         // A blueprint carrying none of the served tabs has nowhere to put them, so it is reported
-        $carried = $blueprint instanceof Blueprint
-            ? \array_values(\array_filter($tabs, static fn (string $tab): bool => $blueprint->tabs()->get($tab) instanceof Tab))
-            : [];
-
-        if (! $variables instanceof StatamicVariables || ! $blueprint instanceof Blueprint || $carried === []) {
+        if ($carried === []) {
             return new FindADocSettingsTabsResult(FindADocSettingsOutcome::GlobalMissing, $tabs);
         }
 
@@ -90,7 +94,7 @@ final class FindADocSettingsTabsWriter
         $unwritable = [];
 
         foreach ($carried as $tab) {
-            $values = $pages[FindADocSettingsPages::TAB_PAGES[$tab]];
+            $values = $pages[FindADocSettingsPages::tabPages()[$tab]];
 
             foreach ($this->copiedFields($blueprint, $tab) as $handle => $type) {
                 $raw = $this->wordPressValue($values, $handle);
@@ -164,7 +168,11 @@ final class FindADocSettingsTabsWriter
             // @pest-mutate-ignore: InstanceOfToTrue
             $type = $field instanceof Field ? $field->type() : null;
 
+            // A type is a string or null, which no copied type equals loosely either
+            // @pest-mutate-ignore: TrueToFalse
             if (\in_array($type, self::COPIED_TYPES, true)) {
+                // A field handle is always a string key; the cast only states the type
+                // @pest-mutate-ignore: RemoveStringCast
                 $fields[(string) $handle] = $type;
             }
         }

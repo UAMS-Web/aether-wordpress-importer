@@ -8,7 +8,7 @@ namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi
  * Reads the Find-a-Doc settings options pages from the migration API's `/options` (#692).
  *
  * Each tab of the host's `uams_fad_settings` global takes its values from one ACF options page
- * of the `UAMSWP-Find-a-Doc` plugin, listed in {@see self::TAB_PAGES}. The three taxonomy tabs
+ * of the `UAMSWP-Find-a-Doc` plugin, listed in {@see self::tabPages()}. The three taxonomy tabs
  * share one page. The values come from the payload's structured `acf` member, keyed by options
  * page and then by field name, which is the shape ACF reads them back in.
  *
@@ -25,19 +25,24 @@ final class FindADocSettingsPages
     /**
      * The options page each `uams_fad_settings` tab is read from, keyed by tab handle.
      *
-     * @var array<string, string>
+     * Built in a method rather than a constant so that each line runs, and a test can see it.
+     *
+     * @return array<string, string> The options page of each tab, keyed by tab handle
      */
-    public const array TAB_PAGES = [
-        'main' => 'fad-settings',
-        'clinical_providers' => 'uamswp-fad-providers',
-        'clinical_locations' => 'uamswp-fad-locations',
-        'clinical_areas_of_expertise' => 'uamswp-fad-expertise',
-        'clinical_resources' => 'uamswp-fad-resources',
-        'conditions' => 'uamswp-fad-tax',
-        'treatments' => 'uamswp-fad-tax',
-        'conditions_and_treatments' => 'uamswp-fad-tax',
-        'mychart_open_scheduling' => 'uamswp-fad-mychart',
-    ];
+    public static function tabPages(): array
+    {
+        return [
+            'main' => 'fad-settings',
+            'clinical_providers' => 'uamswp-fad-providers',
+            'clinical_locations' => 'uamswp-fad-locations',
+            'clinical_areas_of_expertise' => 'uamswp-fad-expertise',
+            'clinical_resources' => 'uamswp-fad-resources',
+            'conditions' => 'uamswp-fad-tax',
+            'treatments' => 'uamswp-fad-tax',
+            'conditions_and_treatments' => 'uamswp-fad-tax',
+            'mychart_open_scheduling' => 'uamswp-fad-mychart',
+        ];
+    }
 
     /**
      * The settings pages an `/options` payload serves.
@@ -55,14 +60,12 @@ final class FindADocSettingsPages
     ): array {
         // The structured view is keyed by options page, and served as [] on a site with none
         $acf = $payload['acf'] ?? null;
-
-        if (! \is_array($acf)) {
-            return [];
-        }
+        $acf = \is_array($acf) ? $acf : [];
 
         $pages = [];
 
-        foreach (\array_unique(self::TAB_PAGES) as $page) {
+        // The three taxonomy tabs share a page, which is read again under the same key
+        foreach (self::tabPages() as $page) {
             $view = $acf[$page] ?? null;
             $names = \is_array($view) ? ($view['names'] ?? null) : null;
 
@@ -74,6 +77,8 @@ final class FindADocSettingsPages
             $values = [];
 
             foreach ($names as $name => $value) {
+                // PHP keys a numeric name as an int with or without the cast, which only states the type
+                // @pest-mutate-ignore: RemoveStringCast
                 $values[(string) $name] = $value;
             }
 
