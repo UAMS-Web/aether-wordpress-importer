@@ -1,0 +1,478 @@
+<?php
+
+declare(strict_types=1);
+
+use Statamic\Entries\Entry;
+use Statamic\Facades\Blueprint as BlueprintFacade;
+use Statamic\Facades\Collection as CollectionFacade;
+use Statamic\Facades\Entry as EntryFacade;
+use Statamic\Facades\Site;
+use Statamic\Fields\Blueprint;
+use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
+use Symfony\Component\Console\Output\BufferedOutput;
+use Symfony\Component\Console\Output\OutputInterface;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\LocationEntryCreator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentRoot;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
+use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
+use UAMSWeb\Aether\WordPressImporter\Tests\Support\TemporaryFileRegistry;
+
+uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
+
+/**
+ * Imports Find-a-Doc locations into `clinical_locations` through the production creator (wordpress-importer#7).
+ *
+ * The export is synthetic. Each location reproduces a shape read from uamshealth.com
+ * on 2026-12-09: a published parent location with weekday hours, a split shift and
+ * a monthly closure note on the same day; a child placed under it through
+ * `location_parent_id`; and a draft carrying values the fields do not accept.
+ *
+ * Base class: `StatamicTestCase` (`tests/Integration`). A real collection and
+ * blueprint are reachable under Testbench, so this runs in the standalone gate.
+ *
+ * @command  php vendor/bin/pest tests/Integration/LocationImportTest.php
+ */
+beforeEach(function (): void {
+    config(['statamic.search.indexes' => []]);
+
+    Site::setSites([
+        'default' => ['name' => 'Default', 'locale' => 'en_US', 'url' => '/'],
+    ]);
+
+    $collection = CollectionFacade::make('clinical_locations');
+    $collection->sites(['default']);
+    $collection->save();
+
+    // `another` sorts first, so an entry saved without naming `location` lands on it
+    foreach (['another', 'location'] as $handle) {
+        $blueprint = BlueprintFacade::make($handle);
+        $blueprint->setNamespace('collections.clinical_locations');
+        $blueprint->setContents(['fields' => [['handle' => 'title', 'field' => ['type' => 'text']]]]);
+        $blueprint->save();
+    }
+
+    ImportWarningManager::clearWarnings();
+});
+
+afterEach(function (): void {
+    LinkProcessor::clearDeferredData();
+    BaseEntryCreator::clearTaxonomyCaches();
+    ImportWarningManager::clearWarnings();
+    ProcessingContext::clearXmlPath();
+    ProcessingContext::clearWordPressPageLink();
+
+    foreach (['collections.clinical_locations.another', 'collections.clinical_locations.location'] as $handle) {
+        $blueprint = BlueprintFacade::find($handle);
+
+        if ($blueprint instanceof Blueprint) {
+            $blueprint->delete();
+        }
+    }
+
+    TemporaryFileRegistry::sweep();
+    locationRemoveTree(ContentRoot::collections().'/clinical_locations');
+    locationRemoveTree(ContentRoot::collections().'/clinical_locations.yaml');
+});
+
+it('imports every location on the location blueprint, publishing only the published one', function (): void {
+    locationImportRun();
+
+    $blueprint = locationEntry('main-clinic')->blueprint();
+
+    expect($blueprint instanceof Blueprint ? $blueprint->handle() : null)->toBe('location')
+        ->and(locationEntry('main-clinic')->published())->toBeTrue()
+        ->and(locationEntry('pharmacy')->published())->toBeTrue()
+        ->and(locationEntry('old-annex')->published())->toBeFalse()
+        ->and(locationEntry('main-clinic')->id())->toBeString()->toContain('-201-');
+});
+
+it('maps the plain values and converts the rich text', function (): void {
+    $run = locationImportRun();
+    $entry = locationEntry('main-clinic');
+
+    expect($entry->get('title'))->toBe('Main Clinic')
+        ->and($entry->get('phone'))->toBe('501-555-0100')
+        ->and($entry->get('hidden_query'))->toBeFalse()
+        ->and($entry->get('closing_query'))->toBeTrue()
+        ->and($entry->get('closing_permanent_query'))->toBeFalse()
+        ->and($entry->get('closing_date'))->toBe('2026-01-23')
+        ->and($entry->get('alert_color'))->toBe('alert-warning')
+        ->and($entry->get('address'))->toBe([
+            'street_address' => '4301 W. Markham St.',
+            'city' => 'Little Rock',
+            'state_province_region_american' => 'AR',
+            'postal_code' => '72205',
+            'preset' => 'american',
+        ])
+        ->and($entry->get('external_website_url'))->toBe('https://example.org/')
+        ->and($entry->get('about'))->toBe(locationBody())
+        ->and($entry->get('original_wordpress_url'))->toBe('https://example.test/location/main-clinic/')
+        // No WordPress key leaks through under its source name
+        ->and($entry->get('location_phone'))->toBeNull()
+        // Each rich-text value was converted once, and an empty one not at all
+        ->and($run['converted'])->toBe(['<p>About the clinic.</p>', '<p>Closed for renovation.</p>']);
+});
+
+it('writes the weekly hours as regular_hours rules, keeping open hours beside a closure note', function (): void {
+    locationImportRun();
+
+    $rules = locationEntry('main-clinic')->get('regular_hours');
+
+    expect($rules)->toBeArray()->toHaveCount(2);
+
+    $rules = is_array($rules) ? array_map(static function (mixed $rule): mixed {
+        if (is_array($rule)) {
+            unset($rule['id']);
+
+            if (is_array($rule['time_span'] ?? null)) {
+                $rule['time_span'] = array_map(static function (mixed $span): mixed {
+                    if (is_array($span)) {
+                        unset($span['id']);
+                    }
+
+                    return $span;
+                }, $rule['time_span']);
+            }
+        }
+
+        return $rule;
+    }, $rules) : [];
+
+    expect($rules)->toBe([
+        [
+            'type' => 'custom', 'enabled' => true, 'days' => ['monday', 'tuesday', 'wednesday', 'friday'],
+            'service_mode' => 'in_person', 'status' => 'open',
+            'time_span' => [['type' => 'new_set', 'enabled' => true, 'open' => '08:00', 'close' => '17:00']],
+        ],
+        [
+            'type' => 'custom', 'enabled' => true, 'days' => ['thursday'],
+            'service_mode' => 'in_person', 'status' => 'open',
+            'time_span' => [
+                ['type' => 'new_set', 'enabled' => true, 'open' => '08:00', 'close' => '12:00'],
+                ['type' => 'new_set', 'enabled' => true, 'open' => '13:00', 'close' => '17:00'],
+            ],
+        ],
+    ]);
+
+    // A location with no hours carries no rules
+    expect(locationEntry('pharmacy')->has('regular_hours'))->toBeFalse();
+});
+
+it('places a child location under its parent, and a location whose parent switch is off at the root', function (): void {
+    $pageData = locationImportRun()['pageData'];
+
+    expect(locationPageRow($pageData, 202)['parent'] ?? null)->toBe('201')
+        ->and(locationPageRow($pageData, 201)['parent'] ?? null)->toBe('0')
+        // `old-annex` names a parent but its switch is off
+        ->and(locationPageRow($pageData, 203)['parent'] ?? null)->toBe('0');
+});
+
+it('reports each value it left out, naming the location', function (): void {
+    $output = locationImportRun()['output'];
+
+    $warnings = ImportWarningManager::getWarnings('content', 'location_values_not_imported');
+
+    expect($warnings)->toBe([
+        ['site' => 'default', 'post_id' => '201', 'title' => 'Main Clinic', 'detail' => "in-person Thursday has open hours and a closed row; kept the open hours, not the closed row's note 'Closed the third Thursday of each month'"],
+        ['site' => 'default', 'post_id' => '203', 'title' => 'Old Annex', 'detail' => "location_hidden: 'maybe' is not 0 or 1"],
+        ['site' => 'default', 'post_id' => '203', 'title' => 'Old Annex', 'detail' => "in-person row 0: day 'Funday' is not a weekday"],
+    ])->and($output)->toContain("Location 203 'Old Annex': location_hidden: 'maybe' is not 0 or 1; not imported.")
+        ->and(locationEntry('old-annex')->has('hidden_query'))->toBeFalse();
+});
+
+it('leaves an existing location alone under "Skip matching files", keeping it in the tree', function (): void {
+    locationImportRun();
+    $before = locationEntry('main-clinic')->get('phone');
+
+    $second = locationImportRun(entryBehavior: 'Skip matching files');
+
+    expect(locationEntry('main-clinic')->get('phone'))->toBe($before)
+        ->and($second['output'])->toContain('already exists')
+        ->and(locationPageRow($second['pageData'], 202)['parent'] ?? null)->toBe('201');
+});
+
+/**
+ * Run the creator over the fixture export.
+ *
+ * @param  string  $entryBehavior  The entry overwrite behavior
+ * @return array{output: string, pageData: array<int|string, mixed>, converted: list<string>} What the run printed, returned and converted
+ */
+function locationImportRun(string $entryBehavior = 'Overwrite matching files'): array
+{
+    $parser = new XmlParser;
+    $parser->parse(locationExport());
+
+    $converter = LocationBodyConverter::make();
+    $output = new BufferedOutput;
+
+    $creator = new LocationEntryCreator;
+    $creator->setEntryOverwriteBehavior($entryBehavior);
+
+    $pageData = $creator->createEntries('default', 'clinical_locations', $parser, new AssetImporter, $output, new MetadataMapper, $converter);
+
+    return ['output' => $output->fetch(), 'pageData' => $pageData, 'converted' => $converter->converted];
+}
+
+/**
+ * The Bard body the converter returns.
+ *
+ * @return list<array<string, mixed>> A one-paragraph Bard document
+ */
+function locationBody(): array
+{
+    return [['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'Converted.']]]];
+}
+
+/**
+ * The one `clinical_locations` entry whose slug starts with the given slug.
+ *
+ * @param  string  $slug  The WordPress post name
+ * @return Entry The entry
+ */
+function locationEntry(string $slug): Entry
+{
+    $matches = [];
+
+    foreach (EntryFacade::all() as $entry) {
+        if ($entry instanceof Entry && $entry->collectionHandle() === 'clinical_locations' && is_string($entry->slug()) && str_starts_with($entry->slug(), $slug)) {
+            $matches[] = $entry;
+        }
+    }
+
+    expect($matches)->toHaveCount(1);
+
+    $entry = $matches[0] ?? null;
+
+    if (! $entry instanceof Entry) {
+        throw new RuntimeException("No clinical_locations entry for '{$slug}'.");
+    }
+
+    return $entry;
+}
+
+/**
+ * One row of the page data a run returned.
+ *
+ * @param  array<int|string, mixed>  $pageData  The page data
+ * @param  int  $postId  The WordPress post id
+ * @return array<int|string, mixed> The row
+ */
+function locationPageRow(array $pageData, int $postId): array
+{
+    $row = $pageData[$postId] ?? ($pageData[(string) $postId] ?? null);
+
+    expect($row)->toBeArray();
+
+    return is_array($row) ? $row : [];
+}
+
+/**
+ * Remove a file or a directory tree.
+ *
+ * @param  string  $path  The path
+ */
+function locationRemoveTree(string $path): void
+{
+    if (is_file($path) || is_link($path)) {
+        unlink($path);
+
+        return;
+    }
+
+    if (! is_dir($path)) {
+        return;
+    }
+
+    $children = scandir($path);
+
+    foreach (is_array($children) ? $children : [] as $child) {
+        if ($child !== '.' && $child !== '..') {
+            locationRemoveTree($path.'/'.$child);
+        }
+    }
+
+    rmdir($path);
+}
+
+/**
+ * Write the fixture export.
+ *
+ * @return string The export path
+ */
+function locationExport(): string
+{
+    $meta = static function (array $values): string {
+        $xml = '';
+
+        foreach ($values as $key => $value) {
+            $xml .= "  <wp:postmeta><wp:meta_key>{$key}</wp:meta_key><wp:meta_value><![CDATA[{$value}]]></wp:meta_value></wp:postmeta>\n";
+        }
+
+        return $xml;
+    };
+
+    // Weekday hours with a split Thursday and a monthly closure note on Thursday
+    $hours = [];
+    $row = 0;
+
+    foreach ([['Monday', '08:00', '17:00'], ['Tuesday', '08:00', '17:00'], ['Wednesday', '08:00', '17:00'], ['Thursday', '08:00', '12:00'], ['Thursday', '13:00', '17:00'], ['Friday', '08:00', '17:00']] as [$day, $open, $close]) {
+        $hours["location_hours_group_location_hours_{$row}_day"] = $day;
+        $hours["location_hours_group_location_hours_{$row}_closed"] = '0';
+        $hours["location_hours_group_location_hours_{$row}_open"] = "{$open}:00";
+        $hours["location_hours_group_location_hours_{$row}_close"] = "{$close}:00";
+        $row++;
+    }
+
+    $hours["location_hours_group_location_hours_{$row}_day"] = 'Thursday';
+    $hours["location_hours_group_location_hours_{$row}_closed"] = '1';
+    $hours["location_hours_group_location_hours_{$row}_comment"] = 'Closed the third Thursday of each month';
+    $hours['location_hours_group_location_hours'] = (string) ($row + 1);
+
+    $link = serialize(['title' => '', 'url' => 'https://example.org/', 'target' => '_blank']);
+
+    $main = $meta([
+        'location_phone' => '501-555-0100',
+        'location_hidden' => '0',
+        'location_closing' => '1',
+        'location_closing_length' => 'temporary',
+        'location_closing_date' => '20260123',
+        'location_alert_color' => 'alert-warning',
+        'location_address_1' => '4301 W. Markham St.',
+        'location_city' => 'Little Rock',
+        'location_state' => 'AR',
+        'location_zip' => '72205',
+        'location_url' => $link,
+        'location_about' => '<p>About the clinic.</p>',
+        'location_closing_info' => '<p>Closed for renovation.</p>',
+        'location_appointment' => '   ',
+        ...$hours,
+    ]);
+    $pharmacy = $meta(['location_parent' => '1', 'location_parent_id' => '201', 'location_phone' => '501-555-0101']);
+    $annex = $meta([
+        'location_parent' => '0',
+        'location_parent_id' => '201',
+        'location_hidden' => 'maybe',
+        'location_hours_group_location_hours' => '1',
+        'location_hours_group_location_hours_0_day' => 'Funday',
+        'location_hours_group_location_hours_0_closed' => '0',
+        'location_hours_group_location_hours_0_open' => '08:00:00',
+        'location_hours_group_location_hours_0_close' => '17:00:00',
+    ]);
+
+    $path = TemporaryFileRegistry::create('location-import');
+
+    file_put_contents($path, <<<XML
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:wp="http://wordpress.org/export/1.2/">
+<channel>
+<title>UAMS Health</title>
+<link>https://example.test</link>
+<wp:base_blog_url>https://example.test</wp:base_blog_url>
+<item>
+  <title>Main Clinic</title>
+  <link>https://example.test/location/main-clinic/</link>
+  <wp:post_id>201</wp:post_id>
+  <wp:post_name>main-clinic</wp:post_name>
+  <wp:post_date>2025-02-14 09:00:00</wp:post_date>
+  <wp:post_modified>2025-02-20 10:30:00</wp:post_modified>
+  <wp:status>publish</wp:status>
+  <wp:menu_order>0</wp:menu_order>
+  <wp:post_type>location</wp:post_type>
+{$main}</item>
+<item>
+  <title>Pharmacy</title>
+  <link>https://example.test/location/main-clinic/pharmacy/</link>
+  <wp:post_id>202</wp:post_id>
+  <wp:post_name>pharmacy</wp:post_name>
+  <wp:post_date>2025-02-14 09:00:00</wp:post_date>
+  <wp:status>publish</wp:status>
+  <wp:menu_order>1</wp:menu_order>
+  <wp:post_type>location</wp:post_type>
+{$pharmacy}</item>
+<item>
+  <title>Old Annex</title>
+  <link>https://example.test/location/old-annex/</link>
+  <wp:post_id>203</wp:post_id>
+  <wp:post_name>old-annex</wp:post_name>
+  <wp:post_date>2025-02-14 09:00:00</wp:post_date>
+  <wp:status>draft</wp:status>
+  <wp:post_type>location</wp:post_type>
+{$annex}</item>
+</channel>
+</rss>
+XML);
+
+    return $path;
+}
+
+/**
+ * A converter that records each HTML value it is given and returns a fixed Bard body.
+ */
+final class LocationBodyConverter extends ContentProcessor
+{
+    /**
+     * The HTML each call was made with, in order.
+     *
+     * @var list<string>
+     */
+    public array $converted = [];
+
+    /**
+     * Build the converter without `ContentProcessor`'s constructor, which needs the host app.
+     *
+     * @return self The converter
+     */
+    public static function make(): self
+    {
+        return new ReflectionClass(self::class)->newInstanceWithoutConstructor();
+    }
+
+    /**
+     * Record the HTML and return the fixed body.
+     *
+     * @param  string  $content  The HTML
+     * @param  string  $site  The site handle
+     * @param  AssetImporter  $assetImporter  The asset importer
+     * @param  OutputInterface  $output  Console output
+     * @param  XmlParser  $xmlParser  The parser
+     * @param  string  $pageTitle  The location title
+     * @param  string  $pageId  The WordPress post id
+     * @param  string  $pageLink  The location URL
+     * @param  array<int|string, mixed>  $attachments  Attachment elements
+     * @param  array<int|string, mixed>  $terms  Term elements
+     * @param  array<int|string, mixed>  $items  Items
+     * @param  array<int|string, mixed>  $data  The entry data so far
+     * @param  string  $collectionHandle  The collection handle
+     * @param  ?string  $pageSlug  The entry slug
+     * @param  ?string  $statamicEntryId  The entry id
+     * @return array{content: mixed, page_builder: array<int|string, mixed>} The fixed body
+     */
+    public function process(
+        string $content,
+        string $site,
+        AssetImporter $assetImporter,
+        OutputInterface $output,
+        XmlParser $xmlParser,
+        string $pageTitle = '',
+        string $pageId = '',
+        string $pageLink = '',
+        array $attachments = [],
+        array $terms = [],
+        array $items = [],
+        array $data = [],
+        string $collectionHandle = '',
+        ?string $pageSlug = null,
+        ?string $statamicEntryId = null
+    ): array {
+        $this->converted[] = $content;
+
+        return ['content' => locationBody(), 'page_builder' => []];
+    }
+}

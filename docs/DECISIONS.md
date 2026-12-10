@@ -1657,3 +1657,17 @@ A title cannot take an entry another term holds by slug, or one a term already w
 **Rejected: matching by title first.** Slugs are shared by all 14 live parking terms and their host entries, and a title is the field an editor is most likely to change.
 
 **Rejected: picking one of several entries that share a title.** It would overwrite whichever entry the query returned first.
+
+## 2026-12-09 Location hours are read from the v1 weekly repeaters (#7)
+
+**Decided 2026-12-09, on #7.** The field mapping's decision 24 fed the `regular_hours` rules model from the v2 per-day hour groups and ignored the v1 `location_hours` repeater. On uamshealth.com, 152 of 170 published locations carry v1 weekly hours and none carries a v2 group, so that transform would import no regular hours anywhere.
+
+**The import reads the v1 repeaters.** `location_hours` becomes the in-person rules and `location_telemed_hours` the telemedicine rules, the latter kept only for the days whose hours differ from in person. The rules model and its weekday, weekend and daily grouping are unchanged. A row with no day, or with a day range such as `Mon - Fri`, is reported with the location's id and title, never guessed.
+
+**A day with open hours and a closed row keeps the open hours.** On the live site the closed row on such a day is a monthly closure note ("closed the third Thursday"), not a closure of the whole day, so the note is reported rather than imported.
+
+**The v2 groups are not read.** The decision allowed reading them where a location carries them, but the Find-a-Doc plugin's location field group defines no v2 hour fields and no live location has one, so nothing can write them and a reader for them would have no input to be tested against.
+
+**Rejected: the v2 groups only, as decision 24 was written.** It imports no hours for any location.
+
+**Rejected: leaving hours for editors to enter by hand.** That is 152 locations to re-enter.

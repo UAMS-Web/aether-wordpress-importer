@@ -74,6 +74,12 @@ trait ImportWordPressMappings
                 'handle' => 'classifieds',
                 'name' => 'Classifieds',
             ],
+            // Find-a-Doc locations (wordpress-importer#7)
+            'location' => [
+                'type' => 'collection',
+                'handle' => 'clinical_locations',
+                'name' => 'Clinical Locations',
+            ],
             'wp_block' => [
                 'type' => 'collection',
                 'handle' => 'reusable_content',
@@ -196,6 +202,7 @@ trait ImportWordPressMappings
         'kb',
         'logo-list-item',
         'advert',
+        'location',
         'nav_menu_item',
     ];
 

@@ -92,6 +92,7 @@ use function Laravel\Prompts\select;
  *   - 'kb' -> Knowledge Base Articles Collection ('knowledge_bases')
  *   - 'logo-list-item' -> Logo List Items Collection ('logo_list_items')
  *   - 'advert' -> Classifieds Collection ('classifieds')
+ *   - 'location' -> Clinical Locations Collection ('clinical_locations')
  *
  * After selecting a content type, it prompts to confirm the default destination
  * if applicable, auto-setting subsequent responses. If declined or unmapped, it
