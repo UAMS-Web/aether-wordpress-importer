@@ -257,9 +257,9 @@ it('counts the clinical focus as decoded, trimmed text', function (string $focus
 
     expect($mapped['notes'] !== [])->toBe($over);
 })->with([
-    'an apostrophe entity counts once' => ['<p>'.str_repeat('&apos;', ProviderFieldMapper::CLINICAL_FOCUS_LIMIT).'</p>', false],
-    'one over the limit' => [str_repeat('a', ProviderFieldMapper::CLINICAL_FOCUS_LIMIT + 1), true],
-    'surrounding spaces do not count' => ['<p> '.str_repeat('a', ProviderFieldMapper::CLINICAL_FOCUS_LIMIT).' </p>', false],
+    'an apostrophe entity counts once' => ['<p>'.str_repeat('&apos;', 344).'</p>', false],
+    'one over the limit' => [str_repeat('a', 345), true],
+    'surrounding spaces do not count' => ['<p> '.str_repeat('a', 344).' </p>', false],
 ]);
 
 it('counts a clinical focus that is not valid UTF-8 as empty', function (): void {
