@@ -17,6 +17,7 @@ use Statamic\Facades\GlobalSet;
 use Statamic\Facades\Stache;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\ChecksImportMemory;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\DesignatesDepartmentHubPage;
+use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\ImportsFindADocSettings;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\ImportsParkingFacilities;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\ImportWordPressMappings;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\PreparesImportSite;
@@ -140,6 +141,11 @@ class ImportWordPress extends Command
      * Include the HasQuestionHelper trait to provide centralized question handling.
      */
     use HasQuestionHelper;
+
+    /**
+     * Include the ImportsFindADocSettings trait for the Find-a-Doc ontology removal rules read from the migration API (#71).
+     */
+    use ImportsFindADocSettings;
 
     /**
      * Include the ImportsParkingFacilities trait for the Find-a-Doc parking facilities read from the migration API (#56).
@@ -525,6 +531,7 @@ class ImportWordPress extends Command
         $this->formidableFormsLoader->clearMigrationApiSource();
         $this->setPostsPageSource(null);
         $this->setParkingFacilitiesSource(null);
+        $this->setFindADocSettingsSource(null);
 
         // A file-sourced export is whatever the operator exported, so no scope applies to it.
         // Cleared for the same reason as the seams above: it is process-global (wordpress-importer-archive#1179).
@@ -1904,6 +1911,13 @@ class ImportWordPress extends Command
         // ParkingFacilitiesCommandTest covers the method it calls
         // @pest-mutate-ignore: RemoveMethodCall
         $this->importParkingFacilities($site);
+
+        // Import the Find-a-Doc ontology removal rules (#71). They are network-wide and kept by
+        // one WordPress site, so every API-sourced run asks, whatever content types it selected.
+        // Only the host-bound ImportWordPressCommandTest runs the finalize sequence this call sits in;
+        // FindADocSettingsCommandTest covers the method it calls
+        // @pest-mutate-ignore: RemoveMethodCall
+        $this->importFindADocSettings($site);
 
         // ---
         // Measure final filesize and display difference when user is done importing (when enabled)
