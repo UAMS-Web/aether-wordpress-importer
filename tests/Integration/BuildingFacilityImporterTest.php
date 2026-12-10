@@ -495,6 +495,37 @@ it('matches a title among the building entries only', function (): void {
         ->and(buildingEntry('eye-deck')->get('name'))->toBeNull();
 });
 
+it('keeps the number the host adds to a title another entry holds', function (): void {
+    // The host's title listener saves a second "Tower" as "Tower (2)" (#698)
+    buildingCurated('tower', 'building', ['title' => 'Tower', 'name' => 'Tower']);
+    buildingCurated('tower-annex', 'building', ['title' => 'Tower (12)', 'name' => 'Tower']);
+
+    $result = buildingImport([buildingTerm(1, 'tower-annex', 'Tower')]);
+
+    expect([$result->created, $result->updated, $result->unchanged])->toBe([0, 0, 1])
+        ->and(buildingEntry('tower-annex')->get('title'))->toBe('Tower (12)');
+});
+
+it('restores a numbered title no other entry holds, or one the host did not number', function (string $title, bool $held): void {
+    if ($held) {
+        buildingCurated('tower', 'building', ['title' => 'Tower', 'name' => 'Tower']);
+    }
+
+    buildingCurated('tower-annex', 'building', ['title' => $title, 'name' => 'Tower']);
+
+    $result = buildingImport([buildingTerm(1, 'tower-annex', 'Tower')]);
+
+    expect([$result->created, $result->updated, $result->unchanged])->toBe([0, 1, 0])
+        ->and(buildingEntry('tower-annex')->get('title'))->toBe('Tower');
+})->with([
+    'no other entry holds the title' => ['Tower (2)', false],
+    'text before the title' => ['East Tower (2)', true],
+    'text after the number' => ['Tower (2) East', true],
+    'no space before the number' => ['Tower(2)', true],
+    'a word in place of the number' => ['Tower (two)', true],
+    'no number' => ['Tower ()', true],
+]);
+
 it('leaves the parking link alone when the parking import did not run', function (): void {
     buildingCurated('annex', 'building', ['title' => 'Annex', 'parking_query' => true, 'parking_facility' => 'old-deck']);
 
