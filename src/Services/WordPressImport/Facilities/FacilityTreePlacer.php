@@ -144,6 +144,8 @@ final class FacilityTreePlacer
     {
         $seen = [];
 
+        // With `||` a null id never ends the walk, so a test can only time out on it, never fail
+        // @pest-mutate-ignore: BooleanAndToBooleanOr
         while ($id !== null && ! isset($seen[$id])) {
             if ($id === $ancestor) {
                 return true;

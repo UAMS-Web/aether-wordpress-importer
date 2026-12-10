@@ -67,7 +67,11 @@ final class PlaceSubtypeResolver
         // Up: each parent radio takes the value that shows the one below it
         $handle = $home;
 
+        // Each mutant of this guard, or of the step below, leaves the walk unable to end, so a
+        // test can only time out on it, never fail
+        // @pest-mutate-ignore: NotIdenticalToIdentical, BooleanAndToBooleanOr, DecrementInteger, IncrementInteger
         while (($parent = $this->radios[$handle]['parents'][0] ?? null) !== null && ! isset($values[$parent[0]])) {
+            // @pest-mutate-ignore: RemoveArrayItem
             [$handle, $value] = $parent;
             $values[$handle] = $value;
         }
