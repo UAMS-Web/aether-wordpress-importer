@@ -16,9 +16,11 @@ use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\SameSitePolicy;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\ProviderEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderFieldMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentRoot;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
@@ -318,6 +320,112 @@ it('leaves an existing provider alone under "Skip matching files"', function ():
         ->and($second['converted'])->toBe([]);
 });
 
+it('imports a provider under "Skip matching files" when none exists yet', function (): void {
+    $run = providerImportRun(entryBehavior: 'Skip matching files');
+
+    expect(providerEntry('leonard-mccoy')->get('npi'))->toBe('1234567890')
+        ->and($run['output'])->not->toContain('already exists')
+        ->and($run['converted'])->toBe(['<p>Bio.</p>', '<p>Focus.</p>']);
+});
+
+it('registers each skipped provider\'s URL and page data', function (): void {
+    providerImportRun();
+    LinkProcessor::clearDeferredData();
+
+    $second = providerImportRun(entryBehavior: 'Skip matching files');
+
+    expect(array_keys($second['pageData']))->toEqualCanonicalizing([301, 302])
+        ->and(array_column($second['pageData'], 'title'))->toEqualCanonicalizing(['Leonard H. McCoy, M.D.', 'Christine Chapel'])
+        ->and((new ReflectionProperty(LinkProcessor::class, 'urlToPostIdMap'))->getValue())->toMatchArray([
+            'https://example.test/provider/leonard-mccoy/' => '301',
+            'https://example.test/provider/christine-chapel/' => '302',
+        ]);
+});
+
+it('imports an existing provider again under "Overwrite matching files"', function (): void {
+    providerImportRun();
+
+    $second = providerImportRun();
+
+    expect($second['output'])->not->toContain('already exists')
+        ->and($second['converted'])->toBe(['<p>Bio.</p>', '<p>Focus.</p>']);
+});
+
+it('registers each provider\'s URL and page link, and prints each provider it processes', function (): void {
+    $run = providerImportRun();
+
+    expect((new ReflectionProperty(LinkProcessor::class, 'urlToPostIdMap'))->getValue())->toMatchArray([
+        'https://example.test/provider/leonard-mccoy/' => '301',
+        'https://example.test/provider/christine-chapel/' => '302',
+    ])
+        ->and(ProcessingContext::getWordPressPageLink())->toBe('https://example.test/provider/christine-chapel/')
+        ->and($run['output'])->toContain("Processing provider 'leonard-mccoy")
+        ->and($run['output'])->toContain("Processing provider 'christine-chapel");
+});
+
+it('reports a portrait whose import returns an empty path', function (): void {
+    providerImportRun(assetImporter: new ProviderEmptyPathImporter(['https://example.test/wp-content/uploads/headshot-8001.jpg']));
+    $mccoy = providerEntry('leonard-mccoy');
+
+    expect($mccoy->has('portrait'))->toBeFalse()
+        ->and($mccoy->get('portrait_wide'))->toBe('https://example.test/wp-content/uploads/wide-8002.jpg')
+        ->and(ImportWarningManager::getWarnings('content', 'provider_values_not_imported'))->toContain(
+            ['site' => 'default', 'post_id' => '301', 'title' => 'Leonard H. McCoy, M.D.', 'detail' => 'portrait: attachment 8001 was not imported'],
+        );
+});
+
+it('sets a D.O. or M.D. provider\'s training rows to the medical sets, and any other provider\'s to the general ones', function (): void {
+    providerSeedTerm('credentials', 'do', 'D.O.');
+
+    providerImportRun(path: providerEdgeExport());
+
+    expect(providerEntry('benjamin-sisko')->get('credentials'))->toBe(['do'])
+        ->and(array_column((array) providerEntry('benjamin-sisko')->get('training'), 'type'))->toBe(['medical_externship'])
+        ->and(array_column((array) providerEntry('no-title')->get('training'), 'type'))->toBe(['externship']);
+});
+
+it('titles an untitled provider\'s page, and records when WordPress last modified it', function (): void {
+    $run = providerImportRun(path: providerEdgeExport());
+    $titles = array_map(static fn (mixed $page): mixed => \is_array($page) ? $page['title'] ?? null : null, $run['pageData']);
+
+    expect($titles)->toMatchArray([311 => 'Benjamin Sisko, D.O.', 312 => 'Untitled Provider'])
+        ->and(providerEntry('benjamin-sisko')->get('updated_at'))->toBe((new DateTime('2025-06-07 08:09:10'))->getTimestamp());
+});
+
+it('imports each portrait it can read, whatever the image before it', function (): void {
+    providerImportRun(path: providerEdgeExport());
+
+    expect(providerEntry('benjamin-sisko')->get('portrait'))->toBe('https://example.test/wp-content/uploads/headshot-8001.jpg')
+        ->and(providerEntry('no-title')->has('portrait'))->toBeFalse()
+        ->and(providerEntry('no-title')->get('portrait_wide'))->toBe('https://example.test/wp-content/uploads/wide-8002.jpg')
+        ->and(providerEntry('kira-nerys')->has('portrait'))->toBeFalse()
+        ->and(providerEntry('kira-nerys')->get('portrait_wide'))->toBe('https://example.test/wp-content/uploads/wide-8002.jpg');
+});
+
+it('reports the award, publication and contact values it left out, and the values to check, in the summary and the output', function (): void {
+    $run = providerImportRun(path: providerEdgeExport());
+    $sisko = ['site' => 'default', 'post_id' => '311', 'title' => 'Benjamin Sisko, D.O.'];
+
+    expect(ImportWarningManager::getWarnings('content', 'provider_values_not_imported'))->toContain(
+        [...$sisko, 'detail' => 'physician_awards: row 0 has no title'],
+        [...$sisko, 'detail' => 'physician_select_publications: 1 selected publication, shown only with a PubMed author name'],
+        [...$sisko, 'detail' => "physician_contact_information: '555' has the type 'pager', which has no field"],
+    )
+        ->and(ImportWarningManager::getWarnings('content', 'provider_values_to_check'))->toContain(
+            [...$sisko, 'detail' => 'clinical focus is 345 characters, over the 344-character limit'],
+        )
+        ->and($run['output'])->toContain("Provider 311 'Benjamin Sisko, D.O.': physician_select_publications: 1 selected publication, shown only with a PubMed author name; not imported.")
+        ->and($run['output'])->toContain("Provider 311 'Benjamin Sisko, D.O.': clinical focus is 345 characters, over the 344-character limit.");
+});
+
+it('carries no ShowPeople shortcodes, categories or tags', function (): void {
+    $creator = new ProviderEntryCreator;
+
+    expect($creator->hasShowPeople())->toBeFalse()
+        ->and($creator->getPostCategories())->toBe([])
+        ->and($creator->getPostTags())->toBe([]);
+});
+
 it('matches the migration API fixture degree, service line, category and department, and reports those the host lacks', function (): void {
     // The host holds the first fixture term of each, and none of the second
     $taxonomy = TaxonomyFacade::make('google_business_profile_categories');
@@ -556,9 +664,10 @@ it('imports the migration API fixture providers as captured, reporting each valu
  *
  * @param  string  $entryBehavior  The entry overwrite behavior
  * @param  string|null  $path  The export to read, or null for the hand-written one
+ * @param  AssetImporter|null  $assetImporter  The asset importer, or null for the default
  * @return array{output: string, pageData: array<int|string, mixed>, converted: list<string>} What the run printed, returned and converted
  */
-function providerImportRun(string $entryBehavior = 'Overwrite matching files', ?string $path = null): array
+function providerImportRun(string $entryBehavior = 'Overwrite matching files', ?string $path = null, ?AssetImporter $assetImporter = null): array
 {
     $parser = new XmlParser;
     $parser->parse($path ?? providerExport());
@@ -569,7 +678,7 @@ function providerImportRun(string $entryBehavior = 'Overwrite matching files', ?
     $creator = new ProviderEntryCreator;
     $creator->setEntryOverwriteBehavior($entryBehavior);
 
-    $pageData = $creator->createEntries('default', 'people', $parser, new AssetImporter, $output, new MetadataMapper, $converter);
+    $pageData = $creator->createEntries('default', 'people', $parser, $assetImporter ?? new AssetImporter, $output, new MetadataMapper, $converter);
 
     return ['output' => $output->fetch(), 'pageData' => $pageData, 'converted' => $converter->converted];
 }
@@ -864,5 +973,192 @@ final class ProviderBodyConverter extends ContentProcessor
         $this->converted[] = $content;
 
         return ['content' => providerBody(), 'page_builder' => []];
+    }
+}
+
+/**
+ * Add a term to a taxonomy the setup made.
+ *
+ * @param  string  $handle  The taxonomy handle
+ * @param  string  $slug  The term slug
+ * @param  string  $title  The term title
+ */
+function providerSeedTerm(string $handle, string $slug, string $title): void
+{
+    $term = TermFacade::make();
+
+    if (! $term instanceof Term) {
+        throw new RuntimeException('Could not make a term.');
+    }
+
+    $term->taxonomy($handle);
+    $term->slug($slug);
+    $term->set('title', $title);
+    $term->save();
+}
+
+/**
+ * Write an export of providers at the edges: a D.O., an untitled Ph.D., padded and
+ * missing image ids, and award, publication and contact values the fields refuse.
+ *
+ * @return string The export path
+ */
+function providerEdgeExport(): string
+{
+    $meta = static function (array $values): string {
+        $xml = '';
+
+        foreach ($values as $key => $value) {
+            $xml .= "  <wp:postmeta><wp:meta_key>{$key}</wp:meta_key><wp:meta_value><![CDATA[{$value}]]></wp:meta_value></wp:postmeta>\n";
+        }
+
+        return $xml;
+    };
+
+    $externship = [
+        'physician_education' => '1',
+        'physician_education_0_education_type' => '1477',
+        'physician_education_0_school' => '600',
+        'physician_education_0_description' => '',
+    ];
+    $sisko = $meta([
+        'physician_first_name' => 'Benjamin',
+        'physician_last_name' => 'Sisko',
+        'physician_degree' => serialize(['4']),
+        ...$externship,
+        'physician_awards' => '1',
+        'physician_awards_0_title' => '',
+        'physician_awards_0_year' => '2024',
+        'physician_select_publications' => '1',
+        'physician_select_publications_0_pubmed_id_pmid' => '31234567',
+        'physician_contact_information' => '1',
+        'physician_contact_information_0_type' => 'pager',
+        'physician_contact_information_0_information' => '555',
+        'physician_clinical_focus' => str_repeat('a', ProviderFieldMapper::CLINICAL_FOCUS_LIMIT + 1),
+        '_thumbnail_id' => ' 8001 ',
+    ]);
+    $untitled = $meta([
+        'physician_degree' => serialize(['2']),
+        ...$externship,
+        '_thumbnail_id' => '',
+        'physician_image_wide' => '8002',
+    ]);
+    $kira = $meta([
+        'physician_first_name' => 'Kira',
+        'physician_last_name' => 'Nerys',
+        '_thumbnail_id' => '8999',
+        'physician_image_wide' => '8002',
+    ]);
+
+    $path = TemporaryFileRegistry::create('provider-edge-import');
+
+    file_put_contents($path, <<<XML
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:wp="http://wordpress.org/export/1.2/">
+<channel>
+<title>UAMS Health</title>
+<link>https://example.test</link>
+<wp:base_blog_url>https://example.test</wp:base_blog_url>
+<wp:term><wp:term_id>2</wp:term_id><wp:term_taxonomy>degree</wp:term_taxonomy><wp:term_slug>ph-d</wp:term_slug><wp:term_name><![CDATA[Ph.D.]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>4</wp:term_id><wp:term_taxonomy>degree</wp:term_taxonomy><wp:term_slug>d-o</wp:term_slug><wp:term_name><![CDATA[D.O.]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>1477</wp:term_id><wp:term_taxonomy>educationtype</wp:term_taxonomy><wp:term_slug>externship</wp:term_slug><wp:term_name><![CDATA[Externship]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>600</wp:term_id><wp:term_taxonomy>school</wp:term_taxonomy><wp:term_slug>university-of-arkansas-for-medical-sciences</wp:term_slug><wp:term_name><![CDATA[University of Arkansas for Medical Sciences]]></wp:term_name></wp:term>
+<item>
+  <title>headshot-8001</title>
+  <link>https://example.test/headshot-8001/</link>
+  <wp:post_id>8001</wp:post_id>
+  <wp:status>inherit</wp:status>
+  <wp:post_type>attachment</wp:post_type>
+  <wp:attachment_url>https://example.test/wp-content/uploads/headshot-8001.jpg</wp:attachment_url>
+</item>
+<item>
+  <title>wide-8002</title>
+  <link>https://example.test/wide-8002/</link>
+  <wp:post_id>8002</wp:post_id>
+  <wp:status>inherit</wp:status>
+  <wp:post_type>attachment</wp:post_type>
+  <wp:attachment_url>https://example.test/wp-content/uploads/wide-8002.jpg</wp:attachment_url>
+</item>
+<item>
+  <title>Benjamin Sisko, D.O.</title>
+  <link>https://example.test/provider/benjamin-sisko/</link>
+  <wp:post_id>311</wp:post_id>
+  <wp:post_name>benjamin-sisko</wp:post_name>
+  <wp:status>publish</wp:status>
+  <wp:post_type>provider</wp:post_type>
+  <wp:post_date>2024-01-02 03:04:05</wp:post_date>
+  <wp:post_modified>2025-06-07 08:09:10</wp:post_modified>
+{$sisko}</item>
+<item>
+  <title></title>
+  <link>https://example.test/provider/no-title/</link>
+  <wp:post_id>312</wp:post_id>
+  <wp:post_name>no-title</wp:post_name>
+  <wp:status>publish</wp:status>
+  <wp:post_type>provider</wp:post_type>
+  <wp:post_date>2024-01-02 03:04:05</wp:post_date>
+{$untitled}</item>
+<item>
+  <title>Kira Nerys</title>
+  <link>https://example.test/provider/kira-nerys/</link>
+  <wp:post_id>313</wp:post_id>
+  <wp:post_name>kira-nerys</wp:post_name>
+  <wp:status>publish</wp:status>
+  <wp:post_type>provider</wp:post_type>
+  <wp:post_date>2024-01-02 03:04:05</wp:post_date>
+{$kira}</item>
+</channel>
+</rss>
+XML);
+
+    return $path;
+}
+
+/**
+ * An asset importer with uploads enabled that returns an empty path for chosen URLs.
+ *
+ * Every other URL comes back unchanged, as the uploads-disabled path would return it.
+ */
+final class ProviderEmptyPathImporter extends AssetImporter
+{
+    /**
+     * Create the importer.
+     *
+     * @param  list<string>  $emptyFor  The URLs to return an empty path for
+     */
+    public function __construct(
+        private readonly array $emptyFor
+    ) {
+        config(['wordpress-import.upload_images' => true, 'wordpress-import.upload_files' => true]);
+
+        parent::__construct();
+    }
+
+    /**
+     * Return an empty path for a chosen URL, and the URL itself otherwise.
+     *
+     * @param  string  $url  The file URL
+     * @param  string  $site  The site handle
+     * @param  OutputInterface  $output  Console output
+     * @param  string  $container  The asset container
+     * @param  SameSitePolicy  $sameSitePolicy  The same-site policy
+     * @param  ?string  $pageUrl  The page URL
+     * @param  ?string  $title  The file title
+     * @param  ?array<int|string, mixed>  $additionalFileMetadata  Extra metadata
+     * @param  ?string  $attachmentPageUrl  The attachment page URL
+     * @return string The path
+     */
+    public function importFile(
+        string $url,
+        string $site,
+        OutputInterface $output,
+        string $container = 'files',
+        SameSitePolicy $sameSitePolicy = SameSitePolicy::SKIP_DIFFERENT_SITE,
+        ?string $pageUrl = null,
+        ?string $title = null,
+        ?array $additionalFileMetadata = null,
+        ?string $attachmentPageUrl = null
+    ): string {
+        return \in_array($url, $this->emptyFor, true) ? '' : $url;
     }
 }

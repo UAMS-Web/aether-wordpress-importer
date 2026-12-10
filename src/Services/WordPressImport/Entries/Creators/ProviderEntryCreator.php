@@ -231,6 +231,8 @@ class ProviderEntryCreator extends BaseEntryCreator
             $meta,
             fn (string $taxonomy): array => $this->exportTerms($xmlParser, $taxonomy),
             \is_array($credentials) && array_intersect($credentials, ['md', 'do']) !== [],
+            // Credentials are term slugs, all strings, so a loose comparison finds the same ones
+            // @pest-mutate-ignore: TrueToFalse
             \is_array($credentials) && \in_array('do', $credentials, true)
         );
         $resident = $this->residentMapper->map($meta, fn (string $taxonomy): array => $this->exportTerms($xmlParser, $taxonomy));
@@ -298,6 +300,8 @@ class ProviderEntryCreator extends BaseEntryCreator
             $postDate
         );
 
+        // saveEntry() returns null only for an empty entry id, and the id above is never empty
+        // @pest-mutate-ignore: InstanceOfToTrue
         if ($entry instanceof Entry) {
             $this->addPageData(
                 $postId,
