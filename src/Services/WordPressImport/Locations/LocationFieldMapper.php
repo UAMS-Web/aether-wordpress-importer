@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations;
 
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Facilities\AcfValues;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\UsPhoneNumber;
 
 /**
@@ -12,7 +13,9 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\UsPhoneN
  *
  * The tables below are the rows of the #7 field mapping whose disposition is a
  * one-to-one copy: a `0`/`1` switch to a `true_false`, a text or phone to a text, a
- * choice whose WordPress values equal the Statamic option keys, and a date. Each
+ * choice whose WordPress values equal the Statamic option keys, and a date. The
+ * building floor becomes `facility_level`, where WordPress `0` (a single-story
+ * building) is the option `false`, and the ACF map becomes the `map` GPS value. Each
  * Statamic handle was checked against the `location` blueprint in
  * `UAMS-Web/aether-clinical` (reconciled on #7 2026-12-09). Rich text is returned
  * separately, keyed by its Statamic handle, for the creator to convert to Bard.
@@ -101,7 +104,16 @@ final class LocationFieldMapper
     ];
 
     /**
-     * Choices whose WordPress values are the Statamic option keys, with those keys.
+     * The `facility_level` option for each `location_building_floor` value. PHP stores the
+     * numeric floors as integer keys, which an isset() on the string value still finds.
+     *
+     * @var array<int|string, string>
+     */
+    public const array FACILITY_LEVELS = ['0' => 'false', 'B' => 'B', 'G' => 'G', '1' => '1', '2' => '2', '3' => '3', '4' => '4', '5' => '5', '6' => '6', '7' => '7', '8' => '8', '9' => '9', '10' => '10', '11' => '11', '12' => '12', '13' => '13', '14' => '14', '15' => '15', '16' => '16', '17' => '17', '18' => '18', '19' => '19', '20' => '20'];
+
+    /**
+     * Choices whose WordPress values equal the Statamic option keys, by WordPress key:
+     * the Statamic handle and the accepted values.
      *
      * @var array<string, array{0: string, 1: list<string>}>
      */
@@ -225,6 +237,28 @@ final class LocationFieldMapper
                 $data[$handle] = $phone;
             } elseif ($value !== '') {
                 $unreadable[] = "{$key}: '{$value}' is not a U.S. phone number";
+            }
+        }
+
+        // The building floor, and the GPS location of the entrance
+        $floor = trim($meta['location_building_floor'] ?? '');
+
+        if (isset(self::FACILITY_LEVELS[$floor])) {
+            $data['facility_level'] = self::FACILITY_LEVELS[$floor];
+        } elseif ($floor !== '') {
+            $unreadable[] = "location_building_floor: '{$floor}' is not a floor the facility level offers";
+        }
+
+        $map = trim($meta['location_map'] ?? '');
+
+        if ($map !== '') {
+            // A serialized ACF map; objects are refused so nothing is instantiated
+            $coordinates = str_starts_with($map, 'a:') ? AcfValues::coordinates(@unserialize($map, ['allowed_classes' => false])) : null;
+
+            if ($coordinates !== null) {
+                $data['map'] = $coordinates;
+            } else {
+                $unreadable[] = 'location_map: the map holds no latitude and longitude';
             }
         }
 

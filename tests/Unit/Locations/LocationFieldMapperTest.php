@@ -64,6 +64,40 @@ it('stores each phone number in E.164, and reports one it cannot convert', funct
     ]);
 });
 
+it('maps the building floor to the facility level, a single-story building to its false option', function (string $floor, string $level): void {
+    expect(new LocationFieldMapper()->map(['location_building_floor' => $floor])['data'])->toBe(['facility_level' => $level]);
+})->with([
+    'single story' => ['0', 'false'],
+    'basement' => ['B', 'B'],
+    'ground' => ['G', 'G'],
+    'first' => ['1', '1'],
+    'twentieth' => ['20', '20'],
+]);
+
+it('reports a building floor the facility level does not offer', function (): void {
+    $result = new LocationFieldMapper()->map(['location_building_floor' => '21']);
+
+    expect($result['data'])->toBe([])
+        ->and($result['unreadable'])->toBe(["location_building_floor: '21' is not a floor the facility level offers"]);
+});
+
+it('writes the ACF map as the latitude and longitude the GPS field stores', function (): void {
+    $map = serialize(['address' => '4301 W Markham St', 'lat' => '34.7468996', 'lng' => -92.3183232, 'zoom' => 16]);
+
+    expect(new LocationFieldMapper()->map(['location_map' => $map])['data'])->toBe(['map' => '34.7468996, -92.3183232']);
+});
+
+it('reports a map with no latitude and longitude, and refuses to build an object from it', function (string $map): void {
+    $result = new LocationFieldMapper()->map(['location_map' => $map]);
+
+    expect($result['data'])->toBe([])
+        ->and($result['unreadable'])->toBe(['location_map: the map holds no latitude and longitude']);
+})->with([
+    'no longitude' => serialize(['address' => 'Somewhere', 'lat' => '34.7']),
+    'not serialized' => '34.7, -92.3',
+    'an object' => 'O:8:"stdClass":2:{s:3:"lat";s:4:"34.7";s:3:"lng";s:5:"-92.3";}',
+]);
+
 it('writes nothing for empty values, so blueprint defaults apply', function (): void {
     $meta = array_fill_keys([
         ...array_keys(LocationFieldMapper::SWITCHES),
