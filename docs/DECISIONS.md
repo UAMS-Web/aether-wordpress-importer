@@ -1699,3 +1699,9 @@ A title cannot take an entry another term holds by slug, or one a term already w
 **The links from a location to providers, expertise, conditions, treatments and clinical resources move to #700**, blocked by the importers of those post types (#3, #4, #5, #6, #8). None of those targets is imported yet, so #7 cannot resolve the links, and #7 closes on the location fields it can deliver. #700 records which side writes each link, since the target post types carry a location relationship of their own.
 
 **Rejected: keeping the links on #7 behind the same blockers.** #7 would then wait on five other importers.
+
+## 2026-12-10 Locations and providers import no author and no revisions (#7, #8)
+
+**Decided 2026-12-10 by the project owner, on #7; #8 deferred to the same answer.** The mapping criterion on both tickets is amended to title and editor content. On uamshealth.com the 170 published locations have 37 distinct authors and 3,049 revisions, but neither the `location` nor the `person` blueprint has an author field, and no importer in this package imports authors or revisions for any post type, so neither had a target.
+
+**Rejected: giving them a target.** It would make these two post types the only ones that carry either, for history the WordPress sites keep.
