@@ -12,7 +12,7 @@ declare(strict_types=1);
  * @command  php vendor/bin/pest tests/Integration/LocationEntryCreatorLookupTest.php
  */
 
-use Statamic\Contracts\Entries\Entry;
+use Statamic\Entries\Entry;
 use Statamic\Facades\Collection as CollectionFacade;
 use Statamic\Facades\Entry as EntryFacade;
 use Statamic\Facades\Site;
@@ -27,7 +27,7 @@ uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
  *
  * @param  string  $id  The entry id
  * @param  string  $slug  The slug
- * @param  array<string, mixed>  $data  The entry's data
+ * @param  array<array-key, mixed>  $data  The entry's data
  * @param  string  $collection  The collection
  * @param  string  $site  The site
  * @param  bool  $save  Whether to save it

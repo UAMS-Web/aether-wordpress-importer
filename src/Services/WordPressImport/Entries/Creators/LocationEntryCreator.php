@@ -779,6 +779,9 @@ class LocationEntryCreator extends BaseEntryCreator
                 $link
             );
 
+            // With uploads off the path is the attachment URL, which is never blank; the blank
+            // check guards an asset importer that answers an empty path
+            // @pest-mutate-ignore: EmptyStringToNotEmpty
             if ($path === null || $path === '') {
                 $unreadable[] = "{$description}: attachment {$id} was not imported";
 
@@ -823,7 +826,7 @@ class LocationEntryCreator extends BaseEntryCreator
         foreach ($ids as $id) {
             $id = \is_int($id) || \is_string($id) ? trim((string) $id) : '';
 
-            if ($id === '' || ! ctype_digit($id)) {
+            if (! ctype_digit($id)) {
                 $unreadable[] = 'location_photo_gallery: '.var_export($id, true).' is not an attachment id';
 
                 continue;
@@ -831,6 +834,8 @@ class LocationEntryCreator extends BaseEntryCreator
 
             $path = $import($id, 'gallery image');
 
+            // Paths are URLs or asset paths, which no loose comparison equates when they differ
+            // @pest-mutate-ignore: TrueToFalse
             if ($path !== null && ! \in_array($path, $gallery, true)) {
                 $gallery[] = $path;
             }

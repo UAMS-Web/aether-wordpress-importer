@@ -602,6 +602,49 @@ it('imports the featured image, the wayfinding photo and the gallery in stored o
         ->and(locationEntry('pharmacy')->has('featured_image'))->toBeFalse();
 });
 
+it('reads the image ids padded, skips a blank featured image, and reads the gallery in order, reporting each id it cannot read', function (): void {
+    $gallery = ' '.serialize([7003, ' 7002 ', ['x'], 'abc', '', '7003', '7001']).' ';
+    $result = locationImages(['_thumbnail_id' => '', 'location_wayfinding_photo' => ' 7002 ', 'location_photo_gallery' => $gallery]);
+
+    expect($result['data'])->toBe([
+        'wayfinding_image' => 'https://example.test/wp-content/uploads/location-7002.jpg',
+        'gallery_image' => [
+            'https://example.test/wp-content/uploads/location-7003.jpg',
+            'https://example.test/wp-content/uploads/location-7002.jpg',
+            'https://example.test/wp-content/uploads/location-7001.jpg',
+        ],
+    ])->and($result['unreadable'])->toBe([
+        "location_photo_gallery: '' is not an attachment id",
+        "location_photo_gallery: 'abc' is not an attachment id",
+        "location_photo_gallery: '' is not an attachment id",
+    ]);
+});
+
+it('reports a gallery that is not a list, keeping the single images', function (): void {
+    $result = locationImages(['_thumbnail_id' => '7001', 'location_photo_gallery' => 'none']);
+
+    expect($result['data'])->toBe(['featured_image' => 'https://example.test/wp-content/uploads/location-7001.jpg'])
+        ->and($result['unreadable'])->toBe(["location_photo_gallery: 'none' is not a list of attachment ids"]);
+});
+
+it('does not rebuild an object stored in the gallery', function (): void {
+    LocationGalleryWakeup::$woke = false;
+
+    $result = locationImages(['location_photo_gallery' => serialize([new LocationGalleryWakeup])]);
+
+    expect(LocationGalleryWakeup::woke())->toBeFalse()
+        ->and($result['unreadable'])->toBe(["location_photo_gallery: '' is not an attachment id"]);
+});
+
+it('reports an image whose attachment has no file', function (): void {
+    $empty = '<item><title>image-7005</title><link></link><wp:post_id>7005</wp:post_id><wp:status>inherit</wp:status><wp:post_type>attachment</wp:post_type><wp:attachment_url></wp:attachment_url></item>';
+
+    $result = locationImages(['_thumbnail_id' => '7005'], $empty);
+
+    expect($result['data'])->toBe([])
+        ->and($result['unreadable'])->toBe(['featured image: attachment 7005 was not imported']);
+});
+
 it('places a child location under its parent, and a location whose parent switch is off at the root', function (): void {
     $pageData = locationImportRun()['pageData'];
 
@@ -1282,6 +1325,58 @@ it('imports the migration API fixture locations as captured, reporting each valu
         ])
         ->and($reported('1002'))->toHaveCount(12);
 });
+
+/**
+ * A class whose wakeup is recorded, to show an unserialized gallery builds no object.
+ */
+final class LocationGalleryWakeup
+{
+    /**
+     * Whether an instance woke.
+     */
+    public static bool $woke = false;
+
+    /**
+     * Whether an instance woke since the flag was cleared.
+     */
+    public static function woke(): bool
+    {
+        return self::$woke;
+    }
+
+    /**
+     * Record the wakeup.
+     */
+    public function __wakeup(): void
+    {
+        self::$woke = true;
+    }
+}
+
+/**
+ * Read a location's images from the fixture export.
+ *
+ * @param  array<string, string>  $meta  The location's postmeta
+ * @param  string  $items  Items to add to the export
+ * @return array{data: array<string, mixed>, unreadable: list<string>} The image fields, and each image left out
+ */
+function locationImages(array $meta, string $items = ''): array
+{
+    $path = locationExport();
+
+    if ($items !== '') {
+        file_put_contents($path, str_replace('</channel>', $items.'</channel>', (string) file_get_contents($path)));
+    }
+
+    $parser = new XmlParser;
+    $parser->parse($path);
+
+    /** @var array{data: array<string, mixed>, unreadable: list<string>} $result */
+    $result = new ReflectionMethod(LocationEntryCreator::class, 'images')
+        ->invoke(new LocationEntryCreator, $meta, 'default', $parser, new AssetImporter, new BufferedOutput, 'https://example.test/location/main-clinic/');
+
+    return $result;
+}
 
 /**
  * Run the creator over the fixture export.
