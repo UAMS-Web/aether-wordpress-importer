@@ -345,7 +345,10 @@ abstract class FacilityEntryWriter
             } elseif (($handle === 'regions' || $handle === 'parking_facility') && (\is_array($current) ? $current === [$value] : $current === $value)) {
                 // A one-item relationship field may hold its value bare or in a one-item list
                 continue;
-            } elseif ($current === $value) {
+            } elseif ($current === $value || $current === self::asStored($value)) {
+                continue;
+            } elseif ($handle === 'title' && \is_string($value) && \is_string($current) && $this->isDisambiguated($entry, $current, $value)) {
+                // The host numbers a title another entry already holds, so the numbered one is current
                 continue;
             }
 
@@ -354,6 +357,49 @@ abstract class FacilityEntryWriter
         }
 
         return $changed;
+    }
+
+    /**
+     * Read a value as the stored entry gives it back.
+     *
+     * The Bard parser writes a non-breaking space as `\_`, which the saved YAML reads back as
+     * U+00A0, so a Bard value is compared in that form or it never matches on a re-run (#698).
+     *
+     * @param  mixed  $value  The value the importer writes
+     * @return mixed The value as a saved entry reads it
+     */
+    private static function asStored(mixed $value): mixed
+    {
+        if (\is_string($value)) {
+            return \str_replace('\\_', "\u{00A0}", $value);
+        }
+
+        return \is_array($value) ? \array_map(self::asStored(...), $value) : $value;
+    }
+
+    /**
+     * Whether a title is the one written with the number the host adds to tell it apart.
+     *
+     * The host's title listener appends ` (N)` on save when another entry in the collection
+     * holds the same title, so writing the bare title again would be undone on every run.
+     *
+     * @param  Entry  $entry  The entry
+     * @param  string  $current  The entry's title
+     * @param  string  $title  The title the importer writes
+     */
+    private function isDisambiguated(Entry $entry, string $current, string $title): bool
+    {
+        if (\preg_match('/\A'.\preg_quote($title, '/').' \(\d+\)\z/u', $current) !== 1) {
+            return false;
+        }
+
+        // Only a title another entry still holds is numbered; a lone one is the importer's to
+        // restore. The entry itself holds the numbered title, so it is never among the matches
+        $query = EntryQueryHelper::query();
+        $query->where('collection', $entry->collectionHandle());
+        $query->where('title', $title);
+
+        return $query->count() > 0;
     }
 
     /**

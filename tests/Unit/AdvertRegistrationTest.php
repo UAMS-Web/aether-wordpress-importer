@@ -20,7 +20,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Taxonomies\Taxonom
  * @command  php vendor/bin/pest tests/Unit/AdvertRegistrationTest.php
  */
 it('lists advert among the content types the command imports', function (): void {
-    $supported = (new ReflectionProperty(ImportWordPress::class, 'supportedContentTypes'))->getDefaultValue();
+    $supported = new ReflectionMethod(ImportWordPress::class, 'supportedContentTypes')->invoke(new ReflectionClass(ImportWordPress::class)->newInstanceWithoutConstructor());
 
     expect($supported)->toBeArray()->toContain('advert');
 });

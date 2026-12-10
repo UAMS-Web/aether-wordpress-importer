@@ -319,6 +319,25 @@ it('writes nothing on a re-run that reads the same values, and keeps each row id
     expect(parkingRows(parkingEntry('kanis-medical-plaza-parking'), 'alternate_name', 'id'))->toBe($rowIds);
 });
 
+it('counts instructions saved with a non-breaking space as already written', function (): void {
+    // The Bard parser writes U+00A0 as `\_`, and a saved entry reads it back as U+00A0 (#698)
+    $stored = [['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => "Park\u{00A0}here."]]]];
+    parkingCurated('deck', 'parking_facility', ['title' => 'Deck', 'name' => 'Deck', 'parking_instructions' => $stored]);
+
+    $result = parkingImport([parkingTerm(7800, 'deck', 'Deck', ['parking_instructions' => "Park\u{00A0}here."])]);
+
+    expect([$result->created, $result->updated, $result->unchanged])->toBe([0, 0, 1])
+        ->and(parkingEntry('deck')->get('parking_instructions'))->toBe($stored);
+});
+
+it('rewrites instructions whose text changed beside a non-breaking space', function (): void {
+    parkingCurated('deck', 'parking_facility', ['title' => 'Deck', 'name' => 'Deck', 'parking_instructions' => [['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => "Park\u{00A0}there."]]]]]);
+
+    $result = parkingImport([parkingTerm(7800, 'deck', 'Deck', ['parking_instructions' => "Park\u{00A0}here."])]);
+
+    expect([$result->created, $result->updated, $result->unchanged])->toBe([0, 1, 0]);
+});
+
 it('counts a curated region held in a one-item list as already written', function (): void {
     parkingCurated('deck', 'parking_facility', ['title' => 'Deck', 'name' => 'Deck', 'regions' => ['central-arkansas']]);
 
