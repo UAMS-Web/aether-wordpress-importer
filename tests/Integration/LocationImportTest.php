@@ -350,7 +350,7 @@ it('links a third-party brand to its organizations entry', function (): void {
         ->and(locationEntry('old-annex')->has('brand_organization'))->toBeFalse();
 });
 
-it('matches the migration API fixture terms, and reports those the host lacks without creating them', function (): void {
+it('matches the migration API fixture terms and brands, and reports those the host lacks without creating them', function (): void {
     // The host holds the first term of each fixture taxonomy, and portals and location types exist
     foreach (['portals', 'location_types'] as $handle) {
         $taxonomy = TaxonomyFacade::make($handle);
@@ -390,7 +390,7 @@ it('matches the migration API fixture terms, and reports those the host lacks wi
         'id' => 401,
         'slug' => 'fixture-clinic',
         'title' => 'Fixture Clinic',
-        'meta' => [],
+        'meta' => ['schema_brandorg_query' => ['1'], 'schema_brandorg' => ['example-brand-organization-1']],
         'terms' => [
             'portal' => [$assigned('portal', 0)],
             'region' => [$assigned('region', 0)],
@@ -402,11 +402,25 @@ it('matches the migration API fixture terms, and reports those the host lacks wi
         'id' => 402,
         'slug' => 'fixture-annex',
         'title' => 'Fixture Annex',
-        'meta' => [],
+        'meta' => ['schema_brandorg_query' => ['1'], 'schema_brandorg' => ['example-brand-organization-2']],
         'terms' => ['portal' => [$assigned('portal', 1)], 'region' => [$assigned('region', 1)]],
     ]);
 
-    $terms = [];
+    // The host holds the first fixture brand as a third-party brand organization
+    $brand = EntryFacade::make();
+
+    if (! $brand instanceof Entry) {
+        throw new RuntimeException('Could not make an entry.');
+    }
+
+    $brand->collection('organizations');
+    $brand->locale('default');
+    $brand->id('org-fixture-brand');
+    $brand->slug('example-brand-organization-1');
+    $brand->data(['title' => 'Example Brand Organization 1', 'provenance' => 'third_party', 'organization_role' => 'brand']);
+    $brand->save();
+
+    $terms = ['brand_organization' => [MigrationApiFixtures::record('terms/brand_organization', [], 0), MigrationApiFixtures::record('terms/brand_organization', [], 1)]];
 
     foreach (array_keys($fixtures) as $wordpress) {
         $terms[$wordpress] = [MigrationApiFixtures::record("terms/{$wordpress}", [], 0), MigrationApiFixtures::record("terms/{$wordpress}", [], 1)];
@@ -426,7 +440,11 @@ it('matches the migration API fixture terms, and reports those the host lacks wi
         ->and($details)->toContain("location_type 'example-location-type-2' (Example Location Type 2) has no matching term in location_types")
         ->and($details)->toContain("gmb_cat_location 'example-gmb-cat-location-2' (Example Gmb Cat Location 2) has no matching term in google_business_profile_categories")
         ->and($details)->toContain("portal 'example-portal-2' (Example Portal 2) has no matching term in portals")
-        ->and($details)->toContain("region 'example-region-2' (Example Region 2) has no matching term in regions");
+        ->and($details)->toContain("region 'example-region-2' (Example Region 2) has no matching term in regions")
+        ->and($clinic->get('brand_organization'))->toBe('org-fixture-brand')
+        ->and($annex->has('brand_organization'))->toBeFalse()
+        ->and($details)->toContain("brand_organization 'example-brand-organization-2' (Example Brand Organization 2) has no third_party brand organization")
+        ->and(EntryFacade::query()->where('collection', 'organizations')->count())->toBe(3);
 
     // Nothing was created: each taxonomy holds only the terms seeded for it, two in regions
     foreach ($fixtures as $handle) {
