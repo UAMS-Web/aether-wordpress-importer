@@ -47,11 +47,14 @@ class FormConfigurationManager
     /**
      * Ninja Forms form settings to Statamic form configuration mapping.
      *
-     * Read by the shared engine. Keys are read from the form definition's `settings` object, which
-     * `parseFormData()` lifts to the top level.
+     * Read by the shared engine. Keys are read from the form definition's `settings`
+     * object, which `parseFormData()` lifts to the top level.
      *
      * @var array<string, array<string, mixed>>
      */
+    // PCOV records no line for a class constant, so the mutation plugin never runs a mutant of
+    // these items; removing each one by hand fails NinjaFormsConfigurationMappingTest (#697)
+    // @pest-mutate-ignore: RemoveArrayItem
     protected const FORM_CONFIGURATION_MAPPING = [
         // The form's display title.
         'title' => [
@@ -82,6 +85,12 @@ class FormConfigurationManager
      *
      * @var array<string, array<string, mixed>>
      */
+    // PCOV records no line for a class constant, so the mutation plugin never runs a mutant of
+    // these items. Removing each one by hand, or switching off its flag, fails a Ninja Forms
+    // test (#697), except `translate_field_references`: the engine resolves the same `{field:}`
+    // and `{wp:}` tags on every mapped string, so removing or switching off that flag changes
+    // no output.
+    // @pest-mutate-ignore: RemoveArrayItem, TrueToFalse
     protected const FORM_CONFIGURATION_ACTION_MAPPING_EMAIL = [
         // The action's own identifier. Null on some production actions.
         'key' => [
@@ -919,6 +928,9 @@ class FormConfigurationManager
         array $formData,
         string $siteHandle,
         $assetImporter = null,
+        // Reported uncovered, as coverage never marks a parameter default; the method returns
+        // null whatever the flag, so no default can change what it returns.
+        // @pest-mutate-ignore: FalseToTrue
         bool $isAdditional = false
     ): ?array {
         return null;
