@@ -73,3 +73,32 @@ it('reports a count that is not an option, and leaves a blank one unset', functi
         ->and(providerPublicationMapper()->map(['physician_pubmed_author_id' => 'mccoy lh', 'physician_author_number' => '']))
         ->toBe(['data' => ['pubmed_author_id' => 'mccoy lh'], 'unreadable' => []]);
 });
+
+it('keeps each display count the field offers', function (int $count): void {
+    expect(providerPublicationMapper()->map(['physician_pubmed_author_id' => 'mccoy lh', 'physician_author_number' => (string) $count])['data'])
+        ->toBe(['pubmed_author_id' => 'mccoy lh', 'research_publication_display_count' => $count]);
+})->with(ProviderPublicationMapper::DISPLAY_COUNTS);
+
+it('decodes an apostrophe entity in the author name', function (): void {
+    expect(providerPublicationMapper()->map(['physician_pubmed_author_id' => 'O&apos;Brien, John'])['data'])
+        ->toBe(['pubmed_author_id' => "o'brien, john"]);
+});
+
+it('skips a selection row that is blank or was never saved', function (): void {
+    expect(providerPublicationMapper()->map([
+        'physician_pubmed_author_id' => 'mccoy lh',
+        'physician_select_publications' => '2',
+        'physician_select_publications_0_pubmed_id_pmid' => ' ',
+    ]))->toBe(['data' => ['pubmed_author_id' => 'mccoy lh'], 'unreadable' => []]);
+});
+
+it('gives each row a random 8-character id by default', function (): void {
+    $rows = (new ProviderPublicationMapper)->map([
+        'physician_pubmed_author_id' => 'mccoy lh',
+        'physician_select_publications' => '1',
+        'physician_select_publications_0_pubmed_id_pmid' => '31234567',
+    ])['data']['research_publication_select'] ?? [];
+
+    expect($rows)->toHaveCount(1)
+        ->and(data_get($rows, '0.id'))->toMatch('/^[A-Za-z0-9]{8}$/');
+});

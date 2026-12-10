@@ -113,3 +113,54 @@ it('reports a value a field would refuse, and skips an empty row', function (): 
         'notes' => [],
     ]);
 });
+
+it('dates an award by the first and last month names, and reads padded values', function (): void {
+    $mapped = providerRepeaterMapper()->map([
+        'physician_awards' => '2',
+        'physician_awards_0_title' => ' First ',
+        'physician_awards_0_year' => ' January 2020 ',
+        'physician_awards_0_information' => ' Notes ',
+        'physician_awards_1_title' => 'Second',
+        'physician_awards_1_year' => 'December 2021',
+        'physician_gmb_exclude' => ' 1 ',
+    ]);
+
+    expect($mapped['data']['awards'] ?? null)->toBe([
+        ['id' => 'r1', 'type' => 'award', 'enabled' => true, 'title' => 'First', 'award_date' => '2020-01', 'notes' => 'Notes'],
+        ['id' => 'r2', 'type' => 'award', 'enabled' => true, 'title' => 'Second', 'award_date' => '2021-12'],
+    ])
+        ->and($mapped['data']['google_business_profile_clinical_exclude_query'] ?? null)->toBeTrue()
+        ->and($mapped['unreadable'])->toBe([]);
+});
+
+it('keeps reading awards after a row with no title', function (): void {
+    $mapped = providerRepeaterMapper()->map([
+        'physician_awards' => '2',
+        'physician_awards_0_year' => '2020',
+        'physician_awards_1_title' => 'Second',
+        'physician_awards_1_year' => '2021',
+    ]);
+
+    expect(data_get($mapped['data'], 'awards.*.title'))->toBe(['Second'])
+        ->and($mapped['unreadable'])->toBe(['physician_awards: row 0 has no title']);
+});
+
+it('skips a one-field repeater row that was never saved', function (): void {
+    expect(providerRepeaterMapper()->map([
+        'schema_alternatename' => '2',
+        'schema_alternatename_1_schema_alternatename_text' => 'Bones',
+    ])['data']['alternate_name'] ?? null)->toBe([['id' => 'r1', 'type' => 'free_text', 'enabled' => true, 'text' => 'Bones']]);
+});
+
+it('decodes an apostrophe entity in a reference page', function (): void {
+    expect(providerRepeaterMapper()->map([
+        'schema_sameas' => '1',
+        'schema_sameas_0_schema_sameas_url' => 'https://example.org/o&apos;brien',
+    ])['data'])->toHaveKey('same_as.0.url', "https://example.org/o'brien");
+});
+
+it('gives each award a random 8-character id by default', function (): void {
+    $awards = (new ProviderRepeaterMapper)->map(['physician_awards' => '1', 'physician_awards_0_title' => 'First'])['data']['awards'] ?? [];
+
+    expect(data_get($awards, '0.id'))->toMatch('/^[A-Za-z0-9]{8}$/');
+});
