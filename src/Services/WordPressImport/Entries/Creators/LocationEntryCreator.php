@@ -425,6 +425,18 @@ class LocationEntryCreator extends BaseEntryCreator
             $data['mychart_scheduling_options'] = $options;
         }
 
+        $telemedicineDisabled = ($meta[LocationRegularHoursMapper::TELEMEDICINE_QUERY] ?? null) === '0';
+        $telemedicineNoticeCanceled = $telemedicineDisabled || ($meta[LocationSpecialHoursMapper::TELEMEDICINE_SWITCH] ?? null) === '0';
+        $incomingNotices = $data['special_hours'] ?? null;
+        $telemedicineNoticeImported = \is_array($incomingNotices)
+            && \in_array('wordpress_telemedicine', array_map(self::specialHoursMode(...), $incomingNotices), true);
+        if ($previous instanceof Entry && ($telemedicineNoticeCanceled || $telemedicineNoticeImported)) {
+            $savedNotices = $previous->get('special_hours');
+            if (\is_array($savedNotices) && \in_array('telemedicine', array_map(self::specialHoursMode(...), $savedNotices), true)) {
+                $special['notes'][] = 'telemedicine modified hours: review the saved telemedicine notice without an import ID if it came from WordPress';
+            }
+        }
+
         // Report every value left out, and every value to check
         $this->report(
             'location_values_not_imported',
@@ -445,7 +457,7 @@ class LocationEntryCreator extends BaseEntryCreator
         );
 
         if ($previous instanceof Entry) {
-            $data = $this->mergeLocationUpdate($previous, $data, $meta);
+            $data = $this->mergeLocationUpdate($previous, $data, $telemedicineDisabled, $telemedicineNoticeCanceled);
         } else {
             $data = array_filter($data, static fn (mixed $value): bool => $value !== null);
         }
@@ -483,11 +495,16 @@ class LocationEntryCreator extends BaseEntryCreator
      * Apply populated WordPress values over saved fields on a location rerun.
      *
      * @param  array<int|string, mixed>  $incoming  Mapped WordPress values
-     * @param  array<string, string>  $meta  Raw fields that can turn off an hours schedule
+     * @param  bool  $telemedicineDisabled  WordPress explicitly turned off the service
+     * @param  bool  $telemedicineNoticeCanceled  WordPress explicitly turned off the temporary schedule or service
      * @return array<int|string, mixed> Updated location fields
      */
-    private function mergeLocationUpdate(Entry $existing, array $incoming, array $meta): array
-    {
+    private function mergeLocationUpdate(
+        Entry $existing,
+        array $incoming,
+        bool $telemedicineDisabled,
+        bool $telemedicineNoticeCanceled
+    ): array {
         $existingData = $existing->data();
         if (! $existingData instanceof Collection) {
             throw new RuntimeException('Could not read saved location fields before updating the entry.');
@@ -521,13 +538,21 @@ class LocationEntryCreator extends BaseEntryCreator
             }
         }
 
-        // A saved dated notice may have been written in Statamic. Service availability
-        // controls the weekly schedule, while notice updates must supply replacement rows.
+        // The service switch also controls the weekly telemedicine schedule.
         $weeklyHours = $updates['regular_hours'] ?? $saved['regular_hours'] ?? null;
-        if (($meta[LocationRegularHoursMapper::TELEMEDICINE_QUERY] ?? '') === '0' && \is_array($weeklyHours)) {
+        if ($telemedicineDisabled && \is_array($weeklyHours)) {
             $updates['regular_hours'] = array_values(array_filter(
                 $weeklyHours,
                 static fn (mixed $row): bool => self::weeklyHoursMode($row) !== 'telemedicine'
+            ));
+        }
+
+        // Only the entry with a WordPress set ID can be removed by its cancellation.
+        $specialHours = $updates['special_hours'] ?? $saved['special_hours'] ?? null;
+        if ($telemedicineNoticeCanceled && \is_array($specialHours)) {
+            $updates['special_hours'] = array_values(array_filter(
+                $specialHours,
+                static fn (mixed $row): bool => self::specialHoursMode($row) !== 'wordpress_telemedicine'
             ));
         }
 
@@ -579,6 +604,10 @@ class LocationEntryCreator extends BaseEntryCreator
         // Holiday and mixed-mode sets are maintained in Statamic.
         if (! \is_array($row) || ($row['type'] ?? null) !== 'temporary_change') {
             return '';
+        }
+
+        if (($row['id'] ?? null) === LocationSpecialHoursMapper::TELEMEDICINE_SET_ID) {
+            return 'wordpress_telemedicine';
         }
 
         $rules = $row['rules'] ?? [];

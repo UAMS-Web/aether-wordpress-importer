@@ -37,6 +37,18 @@ final class LocationSpecialHoursMapper
     private const string TELEMEDICINE_PREFIX = 'location_hours_group_location_telemed_modified_hours';
 
     /**
+     * The WordPress switch for the temporary telemedicine schedule.
+     */
+    public const string TELEMEDICINE_SWITCH = self::TELEMEDICINE_PREFIX.'_query';
+
+    /**
+     * The one WordPress telemedicine set in a location's special hours.
+     *
+     * Statamic generates an eight-character ID for a set an editor adds or duplicates.
+     */
+    public const string TELEMEDICINE_SET_ID = 'wordpress-telemedicine-hours';
+
+    /**
      * Makes each set's id.
      */
     private readonly Closure $rowId;
@@ -79,7 +91,7 @@ final class LocationSpecialHoursMapper
         }
 
         if (($meta[LocationRegularHoursMapper::TELEMEDICINE_QUERY] ?? '') === '1'
-            && ($meta[self::TELEMEDICINE_PREFIX.'_query'] ?? '') === '1') {
+            && ($meta[self::TELEMEDICINE_SWITCH] ?? '') === '1') {
             $this->appendRange($meta, self::TELEMEDICINE_PREFIX, 'telemedicine', $result);
         }
 
@@ -178,7 +190,7 @@ final class LocationSpecialHoursMapper
             }
 
             $set = [
-                'id' => ($this->rowId)(),
+                'id' => $isTelemedicine ? self::TELEMEDICINE_SET_ID : ($this->rowId)(),
                 'type' => 'temporary_change',
                 'enabled' => true,
             ];
