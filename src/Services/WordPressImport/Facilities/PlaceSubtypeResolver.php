@@ -67,11 +67,18 @@ final class PlaceSubtypeResolver
         // Up: each parent radio takes the value that shows the one below it
         $handle = $home;
 
-        // Each mutant of this guard, or of the step below, leaves the walk unable to end, so a
-        // test can only time out on it, never fail
-        // @pest-mutate-ignore: NotIdenticalToIdentical, BooleanAndToBooleanOr, DecrementInteger, IncrementInteger
-        while (($parent = $this->radios[$handle]['parents'][0] ?? null) !== null && ! isset($values[$parent[0]])) {
-            // @pest-mutate-ignore: RemoveArrayItem
+        // Each step reaches a radio not yet given a value, so the walk takes at most one step
+        // per radio, and the bound keeps it finite whatever the chain holds. The radios are
+        // counted, never read, so the loop variable goes unused
+        foreach ($this->radios as $ignored) { // @phpstan-ignore foreach.unusedValue
+            $parent = $this->radios[$handle]['parents'][0] ?? null;
+
+            if ($parent === null || isset($values[$parent[0]])) {
+                // Continuing re-reads the same radio, which changes nothing, until the bound ends the walk
+                // @pest-mutate-ignore: BreakToContinue
+                break;
+            }
+
             [$handle, $value] = $parent;
             $values[$handle] = $value;
         }
