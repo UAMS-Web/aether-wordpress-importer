@@ -6,11 +6,13 @@ namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Structures;
 
 use Illuminate\Support\Facades\File as IlluminateFileFacade;
 use Illuminate\Support\Facades\Log;
+use RuntimeException;
 use Statamic\Facades\Collection;
 use Statamic\Facades\Path;
 use Statamic\Facades\Stache as StacheFacade;
 use Statamic\Stache\Repositories\CollectionTreeRepository;
 use Statamic\Structures\CollectionStructure;
+use Statamic\Structures\CollectionTree;
 use Statamic\Yaml\Yaml;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentRoot;
@@ -105,11 +107,6 @@ class TreeBuilder
             return;
         }
 
-        $tree = $this->buildTree(
-            $pageData,
-            $baseBlogUrl
-        );
-
         // A collection that has a structure always answers one, made from its contents when
         // none is held, so anything but a CollectionStructure here is refused rather than built
         $structure = $collection->structure();
@@ -126,6 +123,12 @@ class TreeBuilder
                 []
             );
         }
+
+        if ($contentType === 'location' && $collectionTree instanceof CollectionTree) {
+            $pageData = $this->mergeSavedLocationTree($pageData, $collectionTree);
+        }
+
+        $tree = $this->buildTree($pageData, $baseBlogUrl);
 
         // ---
         // Clear the paths cache for the entries store to ensure paths are
@@ -158,6 +161,100 @@ class TreeBuilder
 
         // Mark this collection and site as processed
         self::$processedCollections[] = $key;
+    }
+
+    /**
+     * Carry saved location placements into a partial rebuild unless the export supplies a move.
+     *
+     * @param  array<int|string, mixed>  $pageData  The locations in this run
+     * @return array<int|string, mixed> Input for the tree rebuild
+     */
+    private function mergeSavedLocationTree(array $pageData, CollectionTree $tree): array
+    {
+        $branches = $tree->tree();
+        if (! \is_array($branches)) {
+            throw new RuntimeException('Could not read the saved location tree before rebuilding it.');
+        }
+
+        $parents = [];
+        $this->collectSavedLocationParents($branches, null, $parents);
+
+        $keysByEntry = [];
+        foreach ($pageData as $key => $record) {
+            $entry = \is_array($record) ? self::extractScalarString($record['entry'] ?? null) : '';
+            if ($entry !== '') {
+                $keysByEntry[$entry] = (string) $key;
+            }
+        }
+
+        // Saved entries may have no WordPress post ID. Give omitted entries keys that cannot collide with one.
+        foreach (array_keys($parents) as $id) {
+            $keysByEntry[$id] ??= 'statamic:'.$id;
+        }
+
+        foreach ($parents as $savedId => $parentEntry) {
+            $key = $keysByEntry[$savedId];
+            $parentKey = $parentEntry === null ? '0' : ($keysByEntry[$parentEntry] ?? '0');
+            $row = $pageData[$key] ?? null;
+
+            if ($row === null) {
+                $pageData[$key] = ['entry' => (string) $savedId, 'parent' => $parentKey];
+            } elseif (\is_array($row) && ($row['parent'] ?? null) === '') {
+                $pageData[$key] = [...$row, 'parent' => $parentKey];
+            }
+        }
+
+        foreach ($pageData as $postKey => $requested) {
+            $target = \is_array($requested) ? ($requested['requested_parent_entry'] ?? null) : null;
+            if (\is_array($requested) && \is_string($target) && isset($keysByEntry[$target])) {
+                $pageData[$postKey] = [...$requested, 'parent' => $keysByEntry[$target]];
+            }
+        }
+
+        // A parent cycle has no root to attach to. Refuse it before replacing the saved tree.
+        $checked = [];
+        foreach (array_keys($pageData) as $start) {
+            $key = (string) $start;
+            $path = [];
+            while ($key !== '' && $key !== '0' && ! isset($checked[$key]) && \is_array($ancestor = $pageData[$key] ?? null)) {
+                if (isset($path[$key])) {
+                    throw new RuntimeException("Could not update the location tree: a parent cycle includes '{$key}'.");
+                }
+
+                $path[$key] = true;
+                $key = self::extractScalarString($ancestor['parent'] ?? null);
+            }
+
+            $checked += $path;
+        }
+
+        return $pageData;
+    }
+
+    /**
+     * Index the saved parent links by Statamic entry ID in tree order.
+     *
+     * @param  array<mixed>  $branches  A level of the saved tree
+     * @param  array<int|string, ?string>  $parents  Parent entry IDs, with null for roots
+     */
+    private function collectSavedLocationParents(array $branches, ?string $parent, array &$parents): void
+    {
+        foreach ($branches as $branch) {
+            if (! \is_array($branch)) {
+                continue;
+            }
+
+            $id = self::extractScalarString($branch['entry'] ?? null);
+            if ($id === '') {
+                continue;
+            }
+
+            $parents[$id] = $parent;
+            $children = $branch['children'] ?? null;
+            if (\is_array($children)) {
+                $this->collectSavedLocationParents($children, $id, $parents);
+            }
+        }
     }
 
     /**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File as LocalFile;
+use Statamic\Entries\Collection as EntryCollection;
 use Statamic\Entries\Entry;
 use Statamic\Events\EntrySaved;
 use Statamic\Events\EntrySaving;
@@ -15,7 +16,9 @@ use Statamic\Facades\Site;
 use Statamic\Facades\Stache;
 use Statamic\Facades\Taxonomy as TaxonomyFacade;
 use Statamic\Facades\Term as TermFacade;
+use Statamic\Facades\YAML;
 use Statamic\Fields\Blueprint;
+use Statamic\Structures\Page;
 use Statamic\Taxonomies\Taxonomy;
 use Statamic\Taxonomies\Term;
 use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
@@ -25,6 +28,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImport
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\LocationEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Structures\TreeBuilder;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentRoot;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
@@ -533,6 +537,161 @@ it('places a child location under its parent, and a location whose parent switch
         ->and(locationPageRow($pageData, 203)['parent'] ?? null)->toBe('0');
 });
 
+it('keeps the saved parent when the refreshed location has no parent choice', function (?string $switch, ?string $parentId, string $behavior): void {
+    locationImportTree();
+    $savedParent = locationEntry('main-clinic')->id();
+    $before = locationEntry('pharmacy');
+    expect(locationParentReference($before))->toBe($savedParent);
+
+    $path = locationExport(pharmacyMeta: ['location_parent' => $switch, 'location_parent_id' => $parentId]);
+    locationImportTree($path, $behavior);
+
+    $after = locationEntry('pharmacy');
+    expect($after->id())->toBe($before->id())
+        ->and(locationParentReference($after))->toBe($savedParent);
+})->with([
+    'blank parent id' => ['1', '', 'Overwrite matching files'],
+    'missing parent id' => ['1', null, 'Overwrite matching files'],
+    'blank switch' => ['   ', '203', 'Overwrite matching files'],
+    'missing switch and id' => [null, null, 'Overwrite matching files'],
+    'skipped location' => ['1', null, 'Skip matching files'],
+]);
+
+it('applies a new parent and an explicit move to the root on later runs', function (): void {
+    locationImportTree();
+    $original = locationEntry('pharmacy');
+    expect(locationParentReference($original))->toBe(locationEntry('main-clinic')->id());
+
+    locationImportTree(locationExport(pharmacyMeta: ['location_parent_id' => '203']));
+
+    $moved = locationEntry('pharmacy');
+    expect($moved->id())->toBe($original->id())
+        ->and(locationParentReference($moved))->toBe(locationEntry('old-annex')->id());
+
+    // The stale ID can remain in WordPress when the editor answers No.
+    locationImportTree(locationExport(pharmacyMeta: ['location_parent' => '0', 'location_parent_id' => '203']));
+
+    expect(locationParentReference(locationEntry('pharmacy')))->toBeNull();
+});
+
+it('keeps a saved parent chain outside a partial export', function (): void {
+    locationImportTree(locationExport(extraMeta: ['location_parent' => '1', 'location_parent_id' => '203']));
+    $parent = locationEntry('main-clinic');
+    $grandparent = locationEntry('old-annex')->id();
+    expect(locationParentReference(locationEntry('pharmacy')))->toBe($parent->id())
+        ->and(locationParentReference($parent))->toBe($grandparent);
+
+    $parent->remove('wordpress_post_id');
+    expect($parent->save())->not->toBeFalse();
+
+    $path = locationExport(pharmacyMeta: ['location_parent_id' => '']);
+    keepLocationExportPosts($path, [202]);
+
+    locationImportTree($path);
+
+    expect(locationParentReference(locationEntry('pharmacy')))->toBe($parent->id())
+        ->and(locationParentReference(locationEntry('main-clinic')))->toBe($grandparent);
+});
+
+it('keeps the saved tree when an explicit move would form a cycle with a saved parent', function (): void {
+    locationImportTree();
+    $parent = locationEntry('main-clinic')->id();
+    expect(locationParentReference(locationEntry('pharmacy')))->toBe($parent);
+
+    $path = locationExport(
+        extraMeta: ['location_parent' => '1', 'location_parent_id' => '202'],
+        pharmacyMeta: ['location_parent_id' => null],
+    );
+
+    expect(fn () => locationImportTree($path))->toThrow(RuntimeException::class, 'parent cycle')
+        ->and(locationParentReference(locationEntry('pharmacy')))->toBe($parent)
+        ->and(locationParentReference(locationEntry('main-clinic')))->toBeNull();
+});
+
+it('keeps locations omitted from a partial export under their saved parent', function (): void {
+    $initial = locationExport(annexMeta: ['location_parent' => '1']);
+    locationImportTree($initial);
+    $parent = locationEntry('main-clinic')->id();
+    $omitted = locationEntry('old-annex');
+    $omitted->remove('wordpress_post_id');
+    expect($omitted->save())->not->toBeFalse();
+
+    $omittedPath = locationEntryPath($omitted);
+    $contents = LocalFile::get($omittedPath);
+    expect(locationParentReference(locationEntry('pharmacy')))->toBe($parent)
+        ->and(locationParentReference($omitted))->toBe($parent);
+
+    $path = locationExport(pharmacyMeta: ['location_parent_id' => '']);
+    keepLocationExportPosts($path, [202]);
+    locationImportTree($path);
+
+    expect(locationParentReference(locationEntry('pharmacy')))->toBe($parent)
+        ->and(locationParentReference(locationEntry('old-annex')))->toBe($parent)
+        ->and(LocalFile::get($omittedPath))->toBe($contents);
+});
+
+it('moves a location to a saved parent outside a partial export while its omitted child follows', function (): void {
+    locationImportTree();
+    $moving = locationEntry('main-clinic')->id();
+    $legacyParent = locationEntry('old-annex');
+    $legacyParent->remove('wordpress_source_site');
+    expect($legacyParent->save())->not->toBeFalse();
+    $parent = $legacyParent->id();
+
+    expect(locationParentReference(locationEntry('main-clinic')))->toBeNull()
+        ->and(locationParentReference(locationEntry('pharmacy')))->toBe($moving);
+
+    $path = locationExport(extraMeta: ['location_parent' => '1', 'location_parent_id' => '203']);
+    keepLocationExportPosts($path, [201]);
+    locationImportTree($path);
+    locationImportTree($path);
+
+    expect(locationEntry('main-clinic')->id())->toBe($moving)
+        ->and(locationParentReference(locationEntry('main-clinic')))->toBe($parent)
+        ->and(locationParentReference(locationEntry('pharmacy')))->toBe($moving);
+
+    $path = locationExport(extraMeta: ['location_parent' => '0', 'location_parent_id' => '203']);
+    keepLocationExportPosts($path, [201]);
+    locationImportTree($path);
+
+    expect(locationParentReference(locationEntry('main-clinic')))->toBeNull()
+        ->and(locationParentReference(locationEntry('pharmacy')))->toBe($moving);
+});
+
+it('refuses a parent cycle in a partial export before replacing the saved tree', function (bool $includeChild): void {
+    locationImportTree();
+    $parent = locationEntry('main-clinic')->id();
+    expect(locationParentReference(locationEntry('pharmacy')))->toBe($parent);
+
+    $path = locationExport(extraMeta: ['location_parent' => '1', 'location_parent_id' => '202']);
+    keepLocationExportPosts($path, $includeChild ? [201, 202] : [201]);
+
+    expect(fn () => locationImportTree($path))->toThrow(RuntimeException::class, 'parent cycle')
+        ->and(locationParentReference(locationEntry('pharmacy')))->toBe($parent)
+        ->and(locationParentReference(locationEntry('main-clinic')))->toBeNull();
+})->with(['omitted child' => false, 'two explicit moves' => true]);
+
+it('keeps a saved parent when the requested parent is unavailable from the same WordPress site', function (string $requested): void {
+    locationImportTree();
+    $otherSite = locationEntry('old-annex');
+    $otherSite->set('wordpress_source_site', 'other.example.test');
+    expect($otherSite->save())->not->toBeFalse();
+    $original = locationEntry('main-clinic')->id();
+
+    $path = locationExport(pharmacyMeta: ['location_parent_id' => $requested]);
+    keepLocationExportPosts($path, [202]);
+    ImportWarningManager::clearWarnings();
+    locationImportTree($path);
+
+    expect(locationParentReference(locationEntry('pharmacy')))->toBe($original)
+        ->and(ImportWarningManager::getWarnings('content', 'location_values_not_imported'))->toContain([
+            'site' => 'default',
+            'post_id' => '202',
+            'title' => 'Pharmacy',
+            'detail' => "location parent {$requested}: no matching location from this WordPress site",
+        ]);
+})->with(['different WordPress site' => '203', 'missing parent' => '999']);
+
 it('reports each value it left out, naming the location', function (): void {
     $output = locationImportRun()['output'];
 
@@ -561,6 +720,203 @@ it('leaves an existing location alone under "Skip matching files", keeping it in
     expect(locationEntry('main-clinic')->get('phone'))->toBe($before)
         ->and($second['output'])->toContain('already exists')
         ->and(locationPageRow($second['pageData'], 202)['parent'] ?? null)->toBe('201');
+});
+
+it('preserves saved location fields on a rerun while applying real updates', function (?string $blank): void {
+    locationImportRun(path: locationExport(extraMeta: [
+        'location_hidden' => '1',
+        'location_appointment' => '<p>Call before arriving.</p>',
+        'location_building_floor' => '3',
+    ]));
+
+    $original = locationEntry('main-clinic');
+    $original->set('system_closures', 'suppress');
+    $original->set('address', [...locationFieldArray($original->get('address')), 'street_address_2' => 'Suite 300']);
+    expect($original->save())->not->toBeFalse();
+
+    $path = locationEntryPath($original);
+    $read = static fn (): array => YAML::parse(LocalFile::get($path));
+    $before = $read();
+    $beforeAddress = locationFieldArray($before['address']);
+    $beforeSections = locationFieldArray($before['description_sections']);
+
+    $blankFields = [
+        'location_phone' => 'phone',
+        'location_url' => 'external_website_url',
+        'location_appointment' => 'setting_up_appointment_info',
+        'location_about' => 'about',
+        'location_phone_numbers' => 'phone_additional',
+        'location_hours_group_location_hours' => 'regular_hours',
+        'location_hours_group_location_modified_hours' => 'special_hours',
+    ];
+
+    foreach ($blankFields as $handle) {
+        expect($before[$handle] ?? null)->not->toBeEmpty();
+    }
+    expect($before['hidden_query'])->toBeTrue()
+        ->and($before['facility_level'])->toBe('3')
+        ->and($beforeAddress['postal_code'])->toBe('72205');
+
+    locationImportRun(path: locationExport(extraMeta: [
+        ...array_fill_keys(array_keys($blankFields), $blank),
+        'location_zip' => $blank,
+        'location_city' => 'North Little Rock',
+        'location_hidden' => '0',
+        'location_building_floor' => '0',
+    ]));
+
+    $after = $read();
+    $afterSections = locationFieldArray($after['description_sections']);
+    expect(locationEntry('main-clinic')->id())->toBe($original->id())
+        ->and($after['address'])->toBe([...$beforeAddress, 'city' => 'North Little Rock'])
+        ->and($after['hidden_query'])->toBeFalse()
+        ->and($after['facility_level'])->toBe('false')
+        ->and($after['system_closures'])->toBe('suppress')
+        ->and(array_column($afterSections, 'type'))->toBe(['section', 'affiliation'])
+        ->and($afterSections[0])->toBe($beforeSections[0]);
+
+    foreach ($blankFields as $handle) {
+        expect($after[$handle])->toBe($before[$handle]);
+    }
+})->with(['empty' => [''], 'missing' => [null], 'whitespace' => [" \t "], 'nonbreaking spaces' => ["\u{00A0}"]]);
+
+it('keeps saved in-person hours and locally authored notices as telemedicine hours arrive', function (): void {
+    locationImportRun();
+    $original = locationEntry('main-clinic');
+    $weekly = locationFieldArray($original->get('regular_hours'));
+    $special = locationFieldArray($original->get('special_hours'));
+    $holiday = [
+        'id' => 'audithol',
+        'type' => 'holiday',
+        'enabled' => true,
+        'title' => 'New Year',
+        'rules' => [['type' => 'single', 'date' => '2027-01-01', 'status' => 'closed']],
+    ];
+    $notice = [
+        'id' => 'localabc',
+        'type' => 'temporary_change',
+        'enabled' => true,
+        'title' => 'Staff training',
+        'valid_from' => '2027-01-02',
+        'rules' => [['type' => 'custom', 'days' => ['saturday'], 'service_mode' => 'in_person', 'status' => 'closed']],
+    ];
+    $original->set('special_hours', [...$special, $holiday, $notice]);
+    expect($original->save())->not->toBeFalse();
+
+    $tele = 'location_hours_group_location_telemed_modified_hours';
+    locationImportRun(path: locationExport(extraMeta: [
+        'location_hours_group_location_hours' => '',
+        'location_hours_group_location_modified_hours' => '',
+        'location_hours_group_location_telemed_query' => '1',
+        'location_hours_group_location_telemed_24_7' => '1',
+        "{$tele}_query" => '1',
+        "{$tele}_start_date" => date('Ymd', strtotime('+1 day')),
+        "{$tele}_reason" => '<p>Call before a video visit.</p>',
+    ]));
+
+    $saved = locationEntry('main-clinic');
+    $updatedWeekly = locationFieldArray($saved->get('regular_hours'));
+    $updatedSpecial = locationFieldArray($saved->get('special_hours'));
+    $weeklyRule = locationFieldArray($updatedWeekly[2]);
+    $specialSet = locationFieldArray($updatedSpecial[3]);
+    expect($updatedWeekly)->toHaveCount(3)
+        ->and(array_slice($updatedWeekly, 0, 2))->toBe($weekly)
+        ->and($weeklyRule['service_mode'])->toBe('telemedicine')
+        ->and($weeklyRule['status'])->toBe('open_24h')
+        ->and($updatedSpecial)->toHaveCount(4)
+        ->and(array_slice($updatedSpecial, 0, 3))->toBe([...$special, $holiday, $notice])
+        ->and($specialSet['telemedicine_note_only'])->toBeTrue();
+
+    locationImportRun(path: locationExport(extraMeta: [
+        'location_hours_group_location_hours' => '',
+        'location_hours_group_location_modified_hours' => '0',
+        'location_hours_group_location_telemed_query' => '0',
+    ]));
+
+    $disabled = locationEntry('main-clinic');
+    expect($disabled->get('telemed_query'))->toBeFalse()
+        ->and($disabled->get('regular_hours'))->toBe($weekly)
+        ->and($disabled->get('special_hours'))->toBe($updatedSpecial);
+});
+
+it('clears an explicitly deselected specialty and building on a rerun', function (): void {
+    locationImportRun();
+    $original = locationEntry('main-clinic');
+    expect($original->get('schema_medicalspecialty'))->toBe(['Musculoskeletal'])
+        ->and($original->get('facility'))->toBe('facility-ed2');
+
+    $path = locationExport(extraMeta: ['schema_medicalspecialty_multiple' => serialize(['0'])]);
+    $xml = str_replace(
+        '<category domain="building" nicename="education-building-ii"><![CDATA[Education Building II]]></category>',
+        '<category domain="building" nicename="_none"><![CDATA[None]]></category>',
+        LocalFile::get($path),
+        $replacements
+    );
+    expect($replacements)->toBe(1);
+    LocalFile::put($path, $xml);
+
+    locationImportRun(path: $path);
+
+    $saved = locationEntry('main-clinic');
+    $stored = YAML::parse(LocalFile::get(locationEntryPath($saved)));
+    expect($saved->id())->toBe($original->id())
+        ->and($stored)->not->toHaveKey('schema_medicalspecialty')
+        ->and($stored)->not->toHaveKey('facility');
+});
+
+it('keeps the saved parking inheritance when the body contains only formatting', function (string $blank): void {
+    locationImportRun();
+    $original = locationEntry('main-clinic');
+    $original->set('parking_instructions_inherit_query', true);
+    expect($original->save())->not->toBeFalse();
+
+    $run = locationImportRun(path: locationExport(extraMeta: ['location_parking' => $blank]));
+
+    expect($run['converted'])->not->toContain($blank)
+        ->and(locationEntry('main-clinic')->get('parking_instructions_inherit_query'))->toBeTrue();
+})->with(['<p>&nbsp;<br></p>', '<p><span>&nbsp;</span></p>', '<p>&#160; &#x200B;</p>']);
+
+it('replaces a populated list on a rerun without carrying over old rows', function (): void {
+    locationImportRun(path: locationExport(extraMeta: [
+        'location_phone_numbers' => '2',
+        'location_phone_numbers_1_location_appointments_text' => 'Old line',
+        'location_phone_numbers_1_location_appointments_phone' => '501-555-0103',
+    ]));
+    $original = locationEntry('main-clinic');
+    expect($original->get('phone_additional'))->toHaveCount(2);
+
+    locationImportRun(path: locationExport(extraMeta: [
+        'location_phone_numbers_0_location_appointments_text' => 'New line',
+        'location_phone_numbers_0_location_appointments_phone' => '501-555-0104',
+    ]));
+
+    $saved = locationEntry('main-clinic');
+    $list = locationFieldArray($saved->get('phone_additional'));
+    $row = locationFieldArray($list[0]);
+    expect($saved->id())->toBe($original->id())
+        ->and($list)->toHaveCount(1)
+        ->and($row['text'])->toBe('New line')
+        ->and($row['phone'])->toBe('+15015550104');
+});
+
+it('keeps the title, URL, slug and published state when the rerun has no values for them', function (): void {
+    locationImportRun();
+    $original = locationEntry('main-clinic');
+    $path = locationExport(phone: '501-555-0109');
+    $xml = LocalFile::get($path);
+    $metadata = "  <title>Main Clinic</title>\n  <link>https://example.test/location/main-clinic/</link>\n  <wp:post_id>201</wp:post_id>\n  <wp:post_name>main-clinic</wp:post_name>\n  <wp:post_date>2025-02-14 09:00:00</wp:post_date>\n  <wp:post_modified>2025-02-20 10:30:00</wp:post_modified>\n  <wp:status>publish</wp:status>";
+    $xml = str_replace($metadata, "  <title>   </title>\n  <wp:post_id>201</wp:post_id>\n  <wp:status>   </wp:status>", $xml, $replacements);
+    expect($replacements)->toBe(1);
+    LocalFile::put($path, $xml);
+
+    locationImportRun(path: $path);
+
+    $saved = locationEntry('main-clinic');
+    expect($saved->id())->toBe($original->id())
+        ->and($saved->get('title'))->toBe('Main Clinic')
+        ->and($saved->get('original_wordpress_url'))->toBe('https://example.test/location/main-clinic/')
+        ->and($saved->published())->toBeTrue()
+        ->and($saved->get('phone'))->toBe('+15015550109');
 });
 
 it('keeps the saved location when a reimport save is refused', function (): void {
@@ -656,7 +1012,10 @@ it('does not reuse an entry for the same post ID from a different WordPress blog
 
 it('keeps explicit copies separate when the original is replaced', function (): void {
     locationImportRun();
-    $originalId = locationEntry('main-clinic')->id();
+    $original = locationEntry('main-clinic');
+    $original->set('system_closures', 'suppress');
+    expect($original->save())->not->toBeFalse();
+    $originalId = $original->id();
     $copyRun = locationImportRun(entryBehavior: 'Create an additional file');
     $copyId = locationPageRow($copyRun['pageData'], 201)['entry'];
     expect($copyId)->not->toBe($originalId);
@@ -667,7 +1026,9 @@ it('keeps explicit copies separate when the original is replaced', function (): 
     \assert($copy instanceof Entry);
     expect(locationEntry('renamed-clinic')->id())->toBe($originalId)
         ->and(locationEntry('renamed-clinic')->get('phone'))->toBe('+15015550109')
-        ->and($copy->get('phone'))->toBe('+15015550100');
+        ->and(locationEntry('renamed-clinic')->get('system_closures'))->toBe('suppress')
+        ->and($copy->get('phone'))->toBe('+15015550100')
+        ->and($copy->get('system_closures'))->toBeNull();
 });
 
 it('restores the old path if a listener fails after the renamed location was written', function (): void {
@@ -808,6 +1169,70 @@ function locationImportRun(
 }
 
 /**
+ * Remove location posts that were not selected for a partial WordPress export.
+ *
+ * @param  list<int>  $ids  WordPress post IDs to include
+ */
+function keepLocationExportPosts(string $path, array $ids): void
+{
+    $found = [];
+    $xml = preg_replace_callback('~<item>.*?</item>~s', static function (array $matches) use ($ids, &$found): string {
+        $item = $matches[0];
+        if (! str_contains($item, '<wp:post_type>location</wp:post_type>')) {
+            return $item;
+        }
+
+        if (preg_match('~<wp:post_id>([0-9]+)</wp:post_id>~', $item, $post) !== 1) {
+            throw new RuntimeException('The fixture location has no post ID.');
+        }
+
+        $id = (int) $post[1];
+        if (! \in_array($id, $ids, true)) {
+            return '';
+        }
+
+        $found[] = $id;
+
+        return $item;
+    }, LocalFile::get($path));
+
+    if (! \is_string($xml)) {
+        throw new RuntimeException('Could not build a partial location export.');
+    }
+
+    expect($found)->toEqualCanonicalizing($ids);
+    LocalFile::put($path, $xml);
+}
+
+/**
+ * Run the normal tree builder after a location import, with a fresh run's guard.
+ */
+function locationImportTree(?string $path = null, string $behavior = 'Overwrite matching files'): void
+{
+    $collection = CollectionFacade::findByHandle('clinical_locations');
+    if (! $collection instanceof EntryCollection) {
+        throw new RuntimeException('The test location collection was not created.');
+    }
+
+    if ($collection->hasStructure() !== true) {
+        $collection->structureContents(['root' => false]);
+        $collection->save();
+    }
+
+    $run = locationImportRun(entryBehavior: $behavior, path: $path);
+    TreeBuilder::resetProcessedCollections();
+    app(TreeBuilder::class)->buildAndSaveTree('default', 'location', 'clinical_locations', $run['pageData'], new BufferedOutput);
+}
+
+function locationParentReference(Entry $entry): ?string
+{
+    $parent = $entry->parent();
+    $reference = $parent instanceof Page ? $parent->reference() : null;
+
+    return \is_string($reference) ? $reference : null;
+}
+
+/**
  * The Bard body the converter returns.
  *
  * @return list<array<string, mixed>> A one-paragraph Bard document
@@ -842,6 +1267,20 @@ function locationEntry(string $slug): Entry
     }
 
     return $entry;
+}
+
+/**
+ * Read a saved structured field in a rerun assertion.
+ *
+ * @return array<mixed> The saved field value
+ */
+function locationFieldArray(mixed $value): array
+{
+    if (! \is_array($value)) {
+        throw new RuntimeException('Expected a saved location field to contain an array.');
+    }
+
+    return $value;
 }
 
 function locationEntryPath(Entry $entry): string
@@ -899,19 +1338,27 @@ function locationRemoveTree(string $path): void
 /**
  * Write the fixture export.
  *
- * @param  array<string, string>  $extraMeta  Extra WordPress fields for the main clinic
+ * @param  array<string, ?string>  $extraMeta  Overrides for the main clinic; null leaves a field out
+ * @param  array<string, ?string>  $pharmacyMeta  Overrides for the pharmacy; null leaves a field out
+ * @param  array<string, ?string>  $annexMeta  Overrides for the annex; null leaves a field out
  * @return string The export path
  */
 function locationExport(
     string $slug = 'main-clinic',
     string $phone = '501-555-0100',
     string $blogUrl = 'https://example.test',
-    array $extraMeta = []
+    array $extraMeta = [],
+    array $pharmacyMeta = [],
+    array $annexMeta = []
 ): string {
     $meta = static function (array $values): string {
         $xml = '';
 
         foreach ($values as $key => $value) {
+            if ($value === null) {
+                continue;
+            }
+
             $xml .= "  <wp:postmeta><wp:meta_key>{$key}</wp:meta_key><wp:meta_value><![CDATA[{$value}]]></wp:meta_value></wp:postmeta>\n";
         }
 
@@ -955,7 +1402,6 @@ function locationExport(
 
     $main = $meta([
         'location_phone' => $phone,
-        ...$extraMeta,
         'location_hidden' => '0',
         'location_closing' => '1',
         'location_closing_length' => 'temporary',
@@ -988,6 +1434,7 @@ function locationExport(
         'schema_medicalspecialty_multiple' => serialize(['Musculoskeletal']),
         'schema_sameas' => '1',
         'schema_sameas_0_schema_sameas_url' => 'https://en.wikipedia.org/wiki/Main_Clinic',
+        ...$extraMeta,
     ]);
     $pharmacy = $meta([
         'location_parent' => '1',
@@ -997,6 +1444,7 @@ function locationExport(
         'schema_brandorg' => '_va_cavhs',
         // The shape of the 2020 Independence Day closure, long expired
         ...[...$current, "{$modified}_start_date" => '20200703', "{$modified}_end_date" => '20200704'],
+        ...$pharmacyMeta,
     ]);
     $annex = $meta([
         'location_parent' => '0',
@@ -1009,6 +1457,7 @@ function locationExport(
         'location_hours_group_location_hours_0_closed' => '0',
         'location_hours_group_location_hours_0_open' => '08:00:00',
         'location_hours_group_location_hours_0_close' => '17:00:00',
+        ...$annexMeta,
     ]);
 
     $path = TemporaryFileRegistry::create('location-import');
