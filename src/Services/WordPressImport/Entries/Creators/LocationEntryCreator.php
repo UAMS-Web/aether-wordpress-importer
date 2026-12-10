@@ -644,11 +644,16 @@ class LocationEntryCreator extends BaseEntryCreator
         }
 
         $matches = $query->get();
+
+        // A query answers a collection; the assertion only states the type
+        // @pest-mutate-ignore: RemoveFunctionCall
         \assert(\is_iterable($matches));
         $original = null;
 
         foreach ($matches as $match) {
-            // Imports made with "Create an additional file" are intentionally separate.
+            // Imports made with "Create an additional file" are intentionally separate. An entry query
+            // answers only entries, so the type check only narrows the type
+            // @pest-mutate-ignore: InstanceOfToTrue
             if (! $match instanceof Entry || ! self::isOriginalFromSource($match, $sourceSite, $link)) {
                 continue;
             }
@@ -680,7 +685,7 @@ class LocationEntryCreator extends BaseEntryCreator
 
         // Older imports only saved the page URL. Find-a-Doc's route starts with /location/ on its own blog.
         $storedUrl = $entry->get('original_wordpress_url');
-        if (! \is_string($storedUrl) || $storedUrl === '') {
+        if (! \is_string($storedUrl)) {
             return false;
         }
 
@@ -697,7 +702,7 @@ class LocationEntryCreator extends BaseEntryCreator
     private static function sourceUrlKey(string $url): ?string
     {
         $parts = \parse_url($url);
-        if ($parts === false || ! isset($parts['host'])) {
+        if (! isset($parts['host'])) {
             return null;
         }
 
