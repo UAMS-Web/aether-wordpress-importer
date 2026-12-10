@@ -49,6 +49,72 @@
             "detail": "TrueToFalse=2"
         },
         {
+            "path": "src/Services/WordPressImport/Forms/Utilities/FormidableForms/FormConfigurationManager.php",
+            "marker": "// @pest-mutate-ignore: RemoveArrayItem, TrueToFalse",
+            "finding": "removes MORE than one mutant of a named mutator",
+            "detail": "RemoveArrayItem=29, TrueToFalse=4"
+        },
+        {
+            "path": "src/Services/WordPressImport/Forms/Utilities/FormidableForms/FormConfigurationManager.php",
+            "marker": "// @pest-mutate-ignore: RemoveArrayItem, TrueToFalse",
+            "finding": "removes MORE than one mutant of a named mutator",
+            "detail": "RemoveArrayItem=103, TrueToFalse=23"
+        },
+        {
+            "path": "src/Services/WordPressImport/Forms/Utilities/FormidableForms/FormConfigurationManager.php",
+            "marker": "// @pest-mutate-ignore: RemoveArrayItem",
+            "finding": "removes MORE than one mutant of a named mutator",
+            "detail": "RemoveArrayItem=6"
+        },
+        {
+            "path": "src/Services/WordPressImport/Forms/Utilities/FormidableForms/FormConfigurationManager.php",
+            "marker": "// @pest-mutate-ignore: RemoveArrayItem",
+            "finding": "removes MORE than one mutant of a named mutator",
+            "detail": "RemoveArrayItem=2"
+        },
+        {
+            "path": "src/Services/WordPressImport/Forms/Utilities/FormidableForms/FormConfigurationManager.php",
+            "marker": "// @pest-mutate-ignore: RemoveArrayItem, TrueToFalse",
+            "finding": "removes MORE than one mutant of a named mutator",
+            "detail": "RemoveArrayItem=43, TrueToFalse=1"
+        },
+        {
+            "path": "src/Services/WordPressImport/Forms/Utilities/FormidableForms/FormConfigurationManager.php",
+            "marker": "// @pest-mutate-ignore: RemoveArrayItem, TrueToFalse",
+            "finding": "removes MORE than one mutant of a named mutator",
+            "detail": "RemoveArrayItem=63, TrueToFalse=6"
+        },
+        {
+            "path": "src/Services/WordPressImport/Forms/Utilities/FormidableForms/FormConfigurationManager.php",
+            "marker": "// @pest-mutate-ignore: RemoveArrayItem",
+            "finding": "removes MORE than one mutant of a named mutator",
+            "detail": "RemoveArrayItem=10"
+        },
+        {
+            "path": "src/Services/WordPressImport/Forms/Utilities/FormidableForms/FormConfigurationManager.php",
+            "marker": "// @pest-mutate-ignore: RemoveArrayItem, TrueToFalse",
+            "finding": "removes MORE than one mutant of a named mutator",
+            "detail": "RemoveArrayItem=55, TrueToFalse=15"
+        },
+        {
+            "path": "src/Services/WordPressImport/Forms/Utilities/FormidableForms/FormConfigurationManager.php",
+            "marker": "// @pest-mutate-ignore: RemoveArrayItem",
+            "finding": "removes MORE than one mutant of a named mutator",
+            "detail": "RemoveArrayItem=10"
+        },
+        {
+            "path": "src/Services/WordPressImport/Forms/Utilities/NinjaForms/FormConfigurationManager.php",
+            "marker": "// @pest-mutate-ignore: RemoveArrayItem",
+            "finding": "removes MORE than one mutant of a named mutator",
+            "detail": "RemoveArrayItem=6"
+        },
+        {
+            "path": "src/Services/WordPressImport/Forms/Utilities/NinjaForms/FormConfigurationManager.php",
+            "marker": "// @pest-mutate-ignore: RemoveArrayItem, TrueToFalse",
+            "finding": "removes MORE than one mutant of a named mutator",
+            "detail": "RemoveArrayItem=36, TrueToFalse=12"
+        },
+        {
             "path": "src/Services/WordPressImport/Forms/Utilities/NinjaForms/FormConfigurationManager.php",
             "marker": "// @pest-mutate-ignore: GreaterToGreaterOrEqual, DecrementInteger",
             "finding": "removes MORE than one mutant of a named mutator",

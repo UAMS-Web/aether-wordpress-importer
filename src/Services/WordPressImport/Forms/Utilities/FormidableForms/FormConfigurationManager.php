@@ -39,14 +39,14 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWa
  * (tracked as follow-up issues):
  *   - Notification/confirmation import is unreachable in production
  *     (UAMS-Web/wordpress-importer-archive#37):
- *     Prompts\Loaders\XmlFileLoader::convertXmlToArray() parses <form>/<field>
- *     but never extracts the <view> (frm_form_actions) siblings, so
- *     $formData['views'] is always empty and every method here early-returns.
- *   - mapNotificationsToEmailConfigurations() reads
+ *     the XML loader of the time parsed <form>/<field> but never extracted the
+ *     <view> (frm_form_actions) siblings, so $formData['views'] was always empty
+ *     and every method here early-returned.
+ *   - mapNotificationsToEmailConfigurations() read
  *     FORM_CONFIGURATION_VIEW_MAPPING[$excerpt] without the `?? null` guard the
  *     sibling methods (mapViewFields, mapConfirmationFields) use, so a `wppost`
- *     or `api` action raises "Undefined array key". Two corpus forms trip this.
- *     (UAMS-Web/wordpress-importer-archive#40)
+ *     or `api` action raised "Undefined array key". Two corpus forms tripped this.
+ *     (UAMS-Web/wordpress-importer-archive#40, FIXED: the read is now guarded)
  *   - Email-action conditional logic (`conditions`) was dropped
  *     (UAMS-Web/wordpress-importer-archive#38, FIXED):
  *     processConditionalLogic() ran only in the processEmailView() path whose
@@ -90,6 +90,11 @@ class FormConfigurationManager
      *
      * @var array<string, array<int|string, mixed>>
      */
+    // PCOV records no line for a class constant, so the mutation plugin never runs a mutant of
+    // these items. Removing each live one by hand, or switching off its flag, fails a test
+    // (#697). An entry that maps to no Statamic attribute is skipped before anything in it
+    // is read, so removing it, an item in it, or its flag changes no output.
+    // @pest-mutate-ignore: RemoveArrayItem, TrueToFalse
     protected const FORM_CONFIGURATION_MAPPING = [
         // Form ID
         // --------------------------------------------------------------------------------
@@ -220,6 +225,11 @@ class FormConfigurationManager
         ],
     ];
 
+    // PCOV records no line for a class constant, so the mutation plugin never runs a mutant of
+    // these items. Removing each live one by hand, or switching off its flag, fails a test
+    // (#697). An entry that maps to no Statamic attribute is skipped before anything in it
+    // is read, so removing it, an item in it, or its flag changes no output.
+    // @pest-mutate-ignore: RemoveArrayItem, TrueToFalse
     protected const FORM_CONFIGURATION_MAPPING_OPTIONS = [
 
         // Show the form title
@@ -793,6 +803,9 @@ class FormConfigurationManager
         ],
     ];
 
+    // PCOV records no line for a class constant, so the mutation plugin never runs a mutant of
+    // these items. Nothing reads this table, so removing an item changes no output (#697).
+    // @pest-mutate-ignore: RemoveArrayItem
     protected const FORM_CONFIGURATION_MAPPING_OPTIONS_SUBMIT_CONDITIONS = [
         'show_hide' => [
             'statamic_attribute' => null,
@@ -809,6 +822,9 @@ class FormConfigurationManager
      * Determine whether to map the <view> element to email notification or
      * confirmation base on the 'excerpt' attribute value.
      */
+    // PCOV records no line for a class constant, so the mutation plugin never runs a mutant of
+    // these items; removing each one by hand fails a Formidable Forms test (#697)
+    // @pest-mutate-ignore: RemoveArrayItem
     protected const FORM_CONFIGURATION_VIEW_MAPPING = [
         'on_submit' => 'confirmation',
         'email' => 'email',
@@ -827,6 +843,11 @@ class FormConfigurationManager
      *
      * @var array<string, array<int|string, mixed>>
      */
+    // PCOV records no line for a class constant, so the mutation plugin never runs a mutant of
+    // these items. Removing each live one by hand, or switching off its flag, fails a test
+    // (#697). An entry that maps to no Statamic attribute is skipped before anything in it
+    // is read, so removing it, an item in it, or its flag changes no output.
+    // @pest-mutate-ignore: RemoveArrayItem, TrueToFalse
     protected const FORM_CONFIGURATION_ACTION_MAPPING = [
         // Action Name
         // --------------------------------------------------------------------------------
@@ -1032,6 +1053,13 @@ class FormConfigurationManager
 
     protected const FORM_CONFIGURATION_ACTION_MAPPING_CONFIRMATION = self::FORM_CONFIGURATION_ACTION_MAPPING;
 
+    // PCOV records no line for a class constant, so the mutation plugin never runs a mutant of
+    // these items. Removing each live one by hand, or switching off its flag, fails a test
+    // (#697). Three kinds change no output. `event` maps to no Statamic attribute and is
+    // skipped. A null item in a `based_on_other_attribute_value` map resolves exactly as a
+    // missing one. The `message` and `redirect` value translations map a value to itself,
+    // and a value with no translation passes through unchanged.
+    // @pest-mutate-ignore: RemoveArrayItem, TrueToFalse
     protected const FORM_CONFIGURATION_ACTION_MAPPING_CONFIRMATION_CONTENT = [
         'success_action' => [
             'statamic_attribute' => 'confirmation_type',
@@ -1130,6 +1158,9 @@ class FormConfigurationManager
         ],
     ];
 
+    // PCOV records no line for a class constant, so the mutation plugin never runs a mutant of
+    // these items. Nothing reads this table, so removing an item changes no output (#697).
+    // @pest-mutate-ignore: RemoveArrayItem
     protected const FORM_CONFIGURATION_ACTION_MAPPING_CONFIRMATION_CONTENT_CONDITIONS = [
         'send_stop' => [
             'statamic_attribute' => null,
@@ -1158,6 +1189,11 @@ class FormConfigurationManager
      */
     protected const FORM_CONFIGURATION_ACTION_MAPPING_EMAIL = self::FORM_CONFIGURATION_ACTION_MAPPING;
 
+    // PCOV records no line for a class constant, so the mutation plugin never runs a mutant of
+    // these items. Removing each live one by hand, or switching off its flag, fails a test
+    // (#697). An entry that maps to no Statamic attribute is skipped before anything in it
+    // is read, so removing it, an item in it, or its flag changes no output.
+    // @pest-mutate-ignore: RemoveArrayItem, TrueToFalse
     protected const FORM_CONFIGURATION_ACTION_MAPPING_EMAIL_CONTENT = [
         // BCC
         // --------------------------------------------------------------------------------
@@ -1345,6 +1381,9 @@ class FormConfigurationManager
         ],
     ];
 
+    // PCOV records no line for a class constant, so the mutation plugin never runs a mutant of
+    // these items. Nothing reads this table, so removing an item changes no output (#697).
+    // @pest-mutate-ignore: RemoveArrayItem
     protected const FORM_CONFIGURATION_ACTION_MAPPING_EMAIL_CONTENT_CONDITIONS = [
         'send_stop' => [
             'statamic_attribute' => null,
@@ -2389,6 +2428,9 @@ class FormConfigurationManager
         array $formData,
         string $siteHandle,
         $assetImporter = null,
+        // Killed by the default-confirmation cases in FormidableFormsFormConfigurationManagerTest
+        // (verified by hand), but reported uncovered: coverage never marks a parameter default
+        // @pest-mutate-ignore: FalseToTrue
         bool $isAdditional = false
     ): ?array {
         $mappedData = [];
