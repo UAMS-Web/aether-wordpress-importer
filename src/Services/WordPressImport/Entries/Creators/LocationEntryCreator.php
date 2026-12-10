@@ -13,6 +13,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\Location
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationFieldMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationRegularHoursMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationRepeaterMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationServiceLineMatcher;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationSpecialHoursMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationTermMatcher;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\ContentStreamFactory;
@@ -36,7 +37,8 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  * Its repeaters (additional phones, NPI, Epic DEP ids, MyChart scheduling options)
  * become replicators through `LocationRepeaterMapper`, and its terms are matched to
  * existing Statamic terms through `LocationTermMatcher`, and its building to its
- * `facilities` entry through `LocationFacilityMatcher`. Each
+ * `facilities` entry through `LocationFacilityMatcher`, and its service lines to
+ * `organizations` entries through `LocationServiceLineMatcher`. Each
  * location is placed under its WordPress parent location (`location_parent_id`,
  * when `location_parent` is on) in the collection's structure tree: the parent is
  * a structural one, so it is handed to `TreeBuilder` through the page data rather
@@ -60,6 +62,13 @@ class LocationEntryCreator extends BaseEntryCreator
     public const string BLUEPRINT = 'location';
 
     /**
+     * The export's `service_line` terms, by term id, for the parser they were read from.
+     *
+     * @var array<int, array<array-key, array{slug: string, name: string}>>
+     */
+    private array $serviceLineTerms = [];
+
+    /**
      * Create the creator.
      *
      * @param  LocationFieldMapper  $fieldMapper  Maps the plain values
@@ -68,6 +77,7 @@ class LocationEntryCreator extends BaseEntryCreator
      * @param  LocationRepeaterMapper  $repeaterMapper  Maps the repeaters
      * @param  LocationTermMatcher  $termMatcher  Matches the terms
      * @param  LocationFacilityMatcher  $facilityMatcher  Matches the building
+     * @param  LocationServiceLineMatcher  $serviceLineMatcher  Matches the service lines
      */
     public function __construct(
         private readonly LocationFieldMapper $fieldMapper = new LocationFieldMapper,
@@ -75,7 +85,8 @@ class LocationEntryCreator extends BaseEntryCreator
         private readonly LocationSpecialHoursMapper $specialHoursMapper = new LocationSpecialHoursMapper,
         private readonly LocationRepeaterMapper $repeaterMapper = new LocationRepeaterMapper,
         private readonly LocationTermMatcher $termMatcher = new LocationTermMatcher,
-        private readonly LocationFacilityMatcher $facilityMatcher = new LocationFacilityMatcher
+        private readonly LocationFacilityMatcher $facilityMatcher = new LocationFacilityMatcher,
+        private readonly LocationServiceLineMatcher $serviceLineMatcher = new LocationServiceLineMatcher
     ) {}
 
     /**
@@ -195,6 +206,7 @@ class LocationEntryCreator extends BaseEntryCreator
         $categories = $this->categories($location);
         $terms = $this->termMatcher->map($categories);
         $facility = $this->facilityMatcher->map($categories);
+        $serviceLines = $this->serviceLineMatcher->map($meta['location_service_line'] ?? '', $this->serviceLineTerms($xmlParser));
 
         $data = [
             'blueprint' => self::BLUEPRINT,
@@ -204,6 +216,7 @@ class LocationEntryCreator extends BaseEntryCreator
             ...$repeaters['data'],
             ...$terms['data'],
             ...$facility['data'],
+            ...$serviceLines['data'],
             'original_wordpress_url' => $link,
             // Loose keys the migration redirect generator reads (wordpress-importer-archive#446)
             ...XpathHelper::extractMigrationRedirectMetadata($location),
@@ -258,7 +271,7 @@ class LocationEntryCreator extends BaseEntryCreator
         $this->report(
             'location_values_not_imported',
             '; not imported',
-            [...$fields['unreadable'], ...$hours['unreadable'], ...$special['unreadable'], ...$repeaters['unreadable'], ...$terms['unreadable'], ...$facility['unreadable']],
+            [...$fields['unreadable'], ...$hours['unreadable'], ...$special['unreadable'], ...$repeaters['unreadable'], ...$terms['unreadable'], ...$facility['unreadable'], ...$serviceLines['unreadable']],
             $site,
             $postId,
             $title,
@@ -299,6 +312,39 @@ class LocationEntryCreator extends BaseEntryCreator
                 $entry
             );
         }
+    }
+
+    /**
+     * The export's `service_line` terms, read once per parser.
+     *
+     * @param  XmlParser  $xmlParser  Parser instance for accessing WordPress XML data
+     * @return array<array-key, array{slug: string, name: string}> The terms, by term id
+     */
+    private function serviceLineTerms(
+        XmlParser $xmlParser
+    ): array {
+        $key = spl_object_id($xmlParser);
+
+        if (isset($this->serviceLineTerms[$key])) {
+            return $this->serviceLineTerms[$key];
+        }
+
+        $terms = [];
+
+        foreach ($xmlParser->getTerms() as $term) {
+            if (! $term instanceof SimpleXMLElement || XpathHelper::getStringValue($term, 'wp:term_taxonomy') !== 'service_line') {
+                continue;
+            }
+
+            $terms[XpathHelper::getStringValue($term, 'wp:term_id')] = [
+                'slug' => XpathHelper::getStringValue($term, 'wp:term_slug'),
+                'name' => XpathHelper::getStringValue($term, 'wp:term_name'),
+            ];
+        }
+
+        $this->serviceLineTerms = [$key => $terms];
+
+        return $terms;
     }
 
     /**

@@ -109,6 +109,24 @@ beforeEach(function (): void {
     $facility->data(['title' => 'Education Building II']);
     $facility->save();
 
+    // A service line the organizations consolidation wrote
+    $organizations = CollectionFacade::make('organizations');
+    $organizations->sites(['default']);
+    $organizations->save();
+
+    $organization = EntryFacade::make();
+
+    if (! $organization instanceof Entry) {
+        throw new RuntimeException('Could not make an entry.');
+    }
+
+    $organization->collection('organizations');
+    $organization->locale('default');
+    $organization->id('org-msk');
+    $organization->slug('musculoskeletal-service-line');
+    $organization->data(['title' => 'Musculoskeletal Service Line', 'organization_role' => 'service_line']);
+    $organization->save();
+
     ImportWarningManager::clearWarnings();
 });
 
@@ -269,6 +287,14 @@ it('links the location to the facilities entry of its building', function (): vo
 
     expect(locationEntry('main-clinic')->get('facility'))->toBe('facility-ed2')
         ->and(locationEntry('pharmacy')->has('facility'))->toBeFalse();
+});
+
+it('links the location to its service-line organizations', function (): void {
+    locationImportRun();
+
+    expect(locationEntry('main-clinic')->get('service_line'))->toBe(['org-msk'])
+        ->and(locationEntry('main-clinic')->get('service_line_query'))->toBeTrue()
+        ->and(locationEntry('pharmacy')->has('service_line_query'))->toBeFalse();
 });
 
 it('places a child location under its parent, and a location whose parent switch is off at the root', function (): void {
@@ -485,6 +511,7 @@ function locationExport(): string
         'location_epic_dep_ids' => '2',
         'location_epic_dep_ids_0_location_epic_dep_id_item' => '101000123',
         'location_epic_dep_ids_1_location_epic_dep_id_item' => 'n/a',
+        'location_service_line' => serialize(['5286']),
     ]);
     $pharmacy = $meta([
         'location_parent' => '1',
@@ -513,6 +540,7 @@ function locationExport(): string
 <title>UAMS Health</title>
 <link>https://example.test</link>
 <wp:base_blog_url>https://example.test</wp:base_blog_url>
+<wp:term><wp:term_id>5286</wp:term_id><wp:term_taxonomy>service_line</wp:term_taxonomy><wp:term_slug>musculoskeletal</wp:term_slug><wp:term_name><![CDATA[Musculoskeletal]]></wp:term_name></wp:term>
 <item>
   <title>Main Clinic</title>
   <link>https://example.test/location/main-clinic/</link>
