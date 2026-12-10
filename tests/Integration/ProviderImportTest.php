@@ -228,6 +228,16 @@ it('maps the faculty and leadership titles, matching the department to an academ
         ->and(array_column($titles, 'department'))->toBe([['org-im']]);
 });
 
+it('maps the PubMed values and the contact information', function (): void {
+    providerImportRun();
+    $mccoy = providerEntry('leonard-mccoy');
+
+    expect($mccoy->get('pubmed_author_id'))->toBe('mccoy lh')
+        ->and($mccoy->get('research_publication_display_count'))->toBe(3)
+        ->and(array_column((array) $mccoy->get('research_publication_select'), 'pmid'))->toBe(['31234567'])
+        ->and($mccoy->get('telephone'))->toBe('+15016868000');
+});
+
 it('imports the headshot and the wide image into their containers', function (): void {
     providerImportRun();
     $mccoy = providerEntry('leonard-mccoy');
@@ -391,6 +401,13 @@ function providerExport(): string
         'schema_sameas_0_schema_sameas_url' => 'https://example.test/?a=1&amp;b=2',
         'physician_schema_gmb_query' => '1',
         'physician_education' => '3',
+        'physician_pubmed_author_id' => 'McCoy LH',
+        'physician_author_number' => '3',
+        'physician_select_publications' => '1',
+        'physician_select_publications_0_pubmed_id_pmid' => '31234567',
+        'physician_contact_information' => '1',
+        'physician_contact_information_0_type' => 'phone',
+        'physician_contact_information_0_information' => '501-686-8000',
         'physician_academic_appointment' => '1',
         'physician_academic_appointment_0_academic_title_tax' => '700',
         'physician_academic_appointment_0_department' => '710',
