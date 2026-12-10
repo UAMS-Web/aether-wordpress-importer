@@ -83,6 +83,8 @@ final class ProviderRelationshipMapper
             $postIds = match (true) {
                 ctype_digit($value) => [$value],
                 preg_match('/^a:\d+:\{.*\}$/sD', $value) === 1 => @unserialize($value, ['allowed_classes' => false]),
+                // Anything else reads as no list; true would be refused the same way below
+                // @pest-mutate-ignore: FalseToTrue
                 default => false,
             };
 
@@ -103,10 +105,11 @@ final class ProviderRelationshipMapper
                     continue;
                 }
 
-                $entryId = $this->resolve($key, $collection, $site, (string) $postId, $unreadable);
+                $postId = (string) $postId;
+                $entryId = $this->resolve($key, $collection, $site, $postId, $unreadable);
 
                 if ($entryId === null) {
-                    $missing[] = (string) $postId;
+                    $missing[] = $postId;
                 } elseif (! \in_array($entryId, $entryIds, true)) {
                     $entryIds[] = $entryId;
                 }
@@ -170,6 +173,9 @@ final class ProviderRelationshipMapper
         $query = EntryQueryHelper::query();
         $query->where('collection', $collection);
         $query->where('locale', $site);
+        // The post id is stored as an integer. The Stache compares loosely, so the string
+        // finds the same entries there; the cast keeps a stricter driver matching
+        // @pest-mutate-ignore: RemoveIntegerCast
         $query->where('wordpress_post_id', (int) $postId);
 
         $found = $query->get();

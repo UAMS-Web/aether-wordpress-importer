@@ -191,3 +191,77 @@ it('writes no name for a provider with no name parts', function (): void {
 
     expect($data)->toBe(['gender' => 'Female', 'npi_query' => false, 'epic_ser_id_query' => false]);
 });
+
+it('keeps every generational suffix the name field offers', function (string $suffix): void {
+    $mapped = (new ProviderFieldMapper)->map(providerMeta(['physician_pedigree' => $suffix]));
+
+    expect(data_get($mapped['data'], 'person_name.generational_suffix'))->toBe($suffix)
+        ->and($mapped['unreadable'])->toBe([]);
+})->with(ProviderFieldMapper::GENERATIONAL_SUFFIXES);
+
+it('reads each gender in any casing, and an unset gender as absent', function (string $stored, ?string $gender): void {
+    $mapped = (new ProviderFieldMapper)->map(providerMeta(['physician_gender' => $stored]));
+
+    expect($mapped['data']['gender'] ?? null)->toBe($gender)
+        ->and($mapped['unreadable'])->toBe([]);
+})->with([
+    'female' => ['female', 'Female'],
+    'male in capitals' => ['MALE', 'Male'],
+    'other, padded' => [' Other ', 'Other'],
+    'unset' => ['', null],
+]);
+
+it('marks a resident as a UAMS worker', function (): void {
+    $mapped = (new ProviderFieldMapper)->map(providerMeta([
+        'physician_resident' => '1',
+        'physician_workday_universal_id' => '',
+        'physician_workday_employee_id' => '',
+    ]));
+
+    expect($mapped['data']['resident_query'])->toBeTrue()
+        ->and($mapped['data']['uams_worker_query'] ?? null)->toBeTrue();
+});
+
+it('reads unset switches, video and suffix as absent rather than unreadable', function (): void {
+    $mapped = (new ProviderFieldMapper)->map(providerMeta([
+        'physician_pedigree' => '',
+        'physician_youtube_link' => '',
+        'physician_primary_care' => '',
+    ]));
+
+    expect($mapped['unreadable'])->toBe([])
+        ->and($mapped['data'])->not->toHaveKeys(['clinical_video_url', 'primary_care_query'])
+        ->and(data_get($mapped['data'], 'person_name.no_generational_suffix'))->toBeTrue()
+        ->and($mapped['data'])->toHaveKey('person_name.generational_suffix', null);
+});
+
+it('builds a name from any one name part', function (string $key): void {
+    $mapped = (new ProviderFieldMapper)->map([$key => 'Jr.']);
+
+    expect($mapped['data'])->toHaveKey('person_name');
+})->with(['physician_first_name', 'physician_middle_name', 'physician_last_name', 'physician_pedigree']);
+
+it('keeps reading the Workday ids after an unreadable one', function (): void {
+    $mapped = (new ProviderFieldMapper)->map(providerMeta([
+        'physician_workday_universal_id' => 'abc',
+        'physician_workday_employee_id' => '',
+        'physician_workday_contingent_worker_id' => '333',
+    ]));
+
+    expect($mapped['data']['uams_workday_id'])->toBe(['workday_contingent_worker_id' => '333'])
+        ->and($mapped['unreadable'])->toBe(["physician_workday_universal_id: 'abc' is not a Workday id of digits"]);
+});
+
+it('counts the clinical focus as decoded, trimmed text', function (string $focus, bool $over): void {
+    $mapped = (new ProviderFieldMapper)->map(providerMeta(['physician_clinical_focus' => $focus]));
+
+    expect($mapped['notes'] !== [])->toBe($over);
+})->with([
+    'an apostrophe entity counts once' => ['<p>'.str_repeat('&apos;', ProviderFieldMapper::CLINICAL_FOCUS_LIMIT).'</p>', false],
+    'one over the limit' => [str_repeat('a', ProviderFieldMapper::CLINICAL_FOCUS_LIMIT + 1), true],
+    'surrounding spaces do not count' => ['<p> '.str_repeat('a', ProviderFieldMapper::CLINICAL_FOCUS_LIMIT).' </p>', false],
+]);
+
+it('counts a clinical focus that is not valid UTF-8 as empty', function (): void {
+    expect((new ProviderFieldMapper)->map(providerMeta(['physician_clinical_focus' => "\xff"]))['notes'])->toBe([]);
+});

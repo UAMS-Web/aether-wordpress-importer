@@ -56,3 +56,29 @@ it('reports a second row of a type, an invalid value and a type with no field, a
 it('writes nothing for no rows', function (string $count): void {
     expect((new ProviderContactMapper)->map(['physician_contact_information' => $count]))->toBe(['data' => [], 'unreadable' => []]);
 })->with(['zero' => '0', 'empty' => '', 'not a count' => 'x']);
+
+it('reads a single padded row', function (): void {
+    expect((new ProviderContactMapper)->map([
+        'physician_contact_information' => ' 1 ',
+        'physician_contact_information_0_type' => ' email ',
+        'physician_contact_information_0_information' => ' leonard.mccoy@example.org ',
+    ]))->toBe(['data' => ['email' => 'leonard.mccoy@example.org'], 'unreadable' => []]);
+});
+
+it('keeps reading rows after one with a type that has no field', function (): void {
+    expect((new ProviderContactMapper)->map(providerContactMeta([
+        ['sms', '501-555-0100'],
+        ['phone', '501-686-8000'],
+    ]))['data'])->toBe(['telephone' => '+15016868000']);
+});
+
+it('reports a row saved with no type, and skips one saved with no value', function (): void {
+    expect((new ProviderContactMapper)->map([
+        'physician_contact_information' => '2',
+        'physician_contact_information_0_information' => '501-686-8000',
+        'physician_contact_information_1_type' => 'phone',
+    ]))->toBe([
+        'data' => [],
+        'unreadable' => ["physician_contact_information: '501-686-8000' has the type '', which has no field"],
+    ]);
+});

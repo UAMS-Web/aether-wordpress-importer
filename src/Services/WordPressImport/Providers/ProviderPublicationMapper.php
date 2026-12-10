@@ -71,8 +71,8 @@ final class ProviderPublicationMapper
         $data = [];
         $unreadable = [];
         $author = trim(html_entity_decode($meta['physician_pubmed_author_id'] ?? '', ENT_QUOTES | ENT_HTML5, 'UTF-8'));
-        $count = trim($meta['physician_select_publications'] ?? '');
-        $rows = ctype_digit($count) && (int) $count > 0 ? (int) $count : 0;
+        $indexes = ProviderRepeaterRows::indexes($meta, 'physician_select_publications');
+        $rows = \count($indexes);
 
         // The author id, which every other PubMed field depends on
         if ($author !== '' && preg_match(self::AUTHOR_PATTERN, $author) !== 1) {
@@ -102,7 +102,7 @@ final class ProviderPublicationMapper
         // The selected publications
         $selected = [];
 
-        foreach ($rows > 0 ? range(0, $rows - 1) : [] as $index) {
+        foreach ($indexes as $index) {
             $pmid = trim($meta["physician_select_publications_{$index}_pubmed_id_pmid"] ?? '');
 
             if (preg_match(self::PMID_PATTERN, $pmid) === 1) {

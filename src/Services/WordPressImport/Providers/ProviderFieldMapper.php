@@ -233,7 +233,9 @@ class ProviderFieldMapper
             return null;
         }
 
-        // A suffix the fieldtype does not offer is left out
+        // A suffix the fieldtype does not offer is left out. No suffix is numeric, so a loose
+        // comparison finds the same ones
+        // @pest-mutate-ignore: TrueToFalse
         if ($suffix !== '' && ! \in_array($suffix, self::GENERATIONAL_SUFFIXES, true)) {
             $unreadable[] = "physician_pedigree: '{$suffix}' is not a generational suffix the name field offers";
             $suffix = '';

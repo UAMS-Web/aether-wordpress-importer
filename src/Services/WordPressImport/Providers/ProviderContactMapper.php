@@ -41,9 +41,7 @@ final class ProviderContactMapper
     {
         $data = [];
         $unreadable = [];
-        $count = trim($meta['physician_contact_information'] ?? '');
-
-        foreach (ctype_digit($count) && (int) $count > 0 ? range(0, (int) $count - 1) : [] as $index) {
+        foreach (ProviderRepeaterRows::indexes($meta, 'physician_contact_information') as $index) {
             $type = trim($meta["physician_contact_information_{$index}_type"] ?? '');
             $value = trim($meta["physician_contact_information_{$index}_information"] ?? '');
 
