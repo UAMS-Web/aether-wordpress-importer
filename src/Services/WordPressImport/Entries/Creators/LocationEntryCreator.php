@@ -380,7 +380,7 @@ class LocationEntryCreator extends BaseEntryCreator
                 continue;
             }
 
-            if ($original !== null) {
+            if ($original instanceof Entry) {
                 throw new RuntimeException("More than one location in '{$collectionHandle}' on site '{$site}' matches '{$link}'. Resolve the duplicate before reimporting it.");
             }
 
