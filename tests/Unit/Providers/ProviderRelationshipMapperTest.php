@@ -1,0 +1,81 @@
+<?php
+
+declare(strict_types=1);
+
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderRelationshipMapper;
+
+/**
+ * A mapper over a few imported posts, recording each lookup.
+ *
+ * @param  list<string>  $lookups  Each lookup made, added to
+ * @return ProviderRelationshipMapper The mapper
+ */
+function providerRelationshipMapper(array &$lookups = []): ProviderRelationshipMapper
+{
+    $entries = [
+        'clinical_locations::default::10' => ['loc-10'],
+        'clinical_locations::default::11' => ['loc-11'],
+        'clinical_expertise::default::20' => ['exp-20'],
+        'clinical_conditions::default::30' => ['con-30'],
+        'clinical_services::default::40' => ['svc-40'],
+        'clinical_resources::default::50' => ['res-50'],
+        'clinical_conditions::default::31' => ['con-31a', 'con-31b'],
+    ];
+
+    return new ProviderRelationshipMapper(static function (string $collection, string $site, string $postId) use ($entries, &$lookups): array {
+        $lookups[] = "{$collection}::{$site}::{$postId}";
+
+        return $entries["{$collection}::{$site}::{$postId}"] ?? [];
+    });
+}
+
+it('resolves each link to the entry carrying its post, in WordPress order', function (): void {
+    expect(providerRelationshipMapper()->map([
+        'physician_locations' => serialize(['11', '10', '11']),
+        'physician_expertise' => '20',
+        'physician_conditions_cpt' => serialize([30]),
+        'physician_treatments_cpt' => serialize(['40']),
+        'physician_clinical_resources' => serialize(['50']),
+    ], 'default'))->toBe([
+        'data' => [
+            'clinical_locations' => ['loc-11', 'loc-10'],
+            'expertise' => ['exp-20'],
+            'conditions' => ['con-30'],
+            'treatments' => ['svc-40'],
+            'clinical_resources' => ['res-50'],
+        ],
+        'unreadable' => [],
+    ]);
+});
+
+it('reports posts no entry carries, an ambiguous post and a value that is not a list', function (): void {
+    expect(providerRelationshipMapper()->map([
+        'physician_locations' => serialize(['10', '98', '99']),
+        'physician_expertise' => serialize(['97']),
+        'physician_conditions_cpt' => serialize(['31', 'x']),
+        'physician_treatments_cpt' => 'forty',
+    ], 'default'))->toBe([
+        'data' => ['clinical_locations' => ['loc-10']],
+        'unreadable' => [
+            'physician_locations: posts 98, 99 have no clinical_locations entry',
+            'physician_expertise: post 97 has no clinical_expertise entry',
+            "physician_conditions_cpt: post 31 is carried by more than one clinical_conditions entry ('con-31a', 'con-31b')",
+            "physician_conditions_cpt: 'x' is not a post id",
+            'physician_conditions_cpt: post 31 has no clinical_conditions entry',
+            "physician_treatments_cpt: 'forty' is not a list of post ids",
+        ],
+    ]);
+});
+
+it('looks a resolved post up once, and a missing one again, as it can be imported later', function (): void {
+    $lookups = [];
+    $mapper = providerRelationshipMapper($lookups);
+    $mapper->map(['physician_locations' => serialize(['10', '99'])], 'default');
+    $mapper->map(['physician_locations' => serialize(['10', '99'])], 'default');
+
+    expect($lookups)->toBe([
+        'clinical_locations::default::10',
+        'clinical_locations::default::99',
+        'clinical_locations::default::99',
+    ]);
+});

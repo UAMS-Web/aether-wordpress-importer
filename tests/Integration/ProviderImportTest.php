@@ -107,6 +107,7 @@ beforeEach(function (): void {
         ['organizations', 'org-msk', 'musculoskeletal-service-line', 'Musculoskeletal Service Line', ['organization_role' => 'service_line']],
         ['organizations', 'org-im', 'internal-medicine', 'Department of Internal Medicine', ['organization_role' => 'department_academic']],
         ['recognition_lists', 'list-soiree-2022', 'soiree-top-docs-2022', 'Soirée Top Docs 2022', []],
+        ['clinical_locations', 'loc-900', 'uams-medical-center', 'UAMS Medical Center', ['wordpress_post_id' => 900]],
     ] as [$handle, $id, $slug, $title, $values]) {
         $collection = CollectionFacade::make($handle);
         $collection->sites(['default']);
@@ -260,6 +261,12 @@ it('maps the board certifications and recognition lists to existing terms and en
         ->and($mccoy->get('recognition_lists'))->toBe(['list-soiree-2022']);
 });
 
+it('links a provider to the imported location carrying its post id', function (): void {
+    providerImportRun();
+
+    expect(providerEntry('leonard-mccoy')->get('clinical_locations'))->toBe(['loc-900']);
+});
+
 it('maps the resident profile group and medical school', function (): void {
     providerImportRun();
     $chapel = providerEntry('christine-chapel');
@@ -288,6 +295,7 @@ it('reports each value it left out, naming the provider', function (): void {
     expect(ImportWarningManager::getWarnings('content', 'provider_values_not_imported'))->toBe([
         ['site' => 'default', 'post_id' => '301', 'title' => 'Leonard H. McCoy, M.D.', 'detail' => "physician_education: school 'starfleet-medical' (Starfleet Medical) has no education_organizations term"],
         ['site' => 'default', 'post_id' => '301', 'title' => 'Leonard H. McCoy, M.D.', 'detail' => "physician_academic_admin_title: department 'musculoskeletal-service-line' (Musculoskeletal Service Line) has no academic-unit organizations entry"],
+        ['site' => 'default', 'post_id' => '301', 'title' => 'Leonard H. McCoy, M.D.', 'detail' => 'physician_locations: post 901 has no clinical_locations entry'],
         ['site' => 'default', 'post_id' => '302', 'title' => 'Christine Chapel', 'detail' => "physician_gender: 'unknown' is not female, male or other"],
         ['site' => 'default', 'post_id' => '302', 'title' => 'Christine Chapel', 'detail' => "physician_npi: '12345' is not a 10-digit NPI"],
         ['site' => 'default', 'post_id' => '302', 'title' => 'Christine Chapel', 'detail' => "degree 'cnp' (CNP) has no matching term in credentials"],
@@ -439,6 +447,7 @@ function providerExport(): string
         'physician_education' => '3',
         'physician_affiliation' => serialize(['740']),
         'physician_boards' => serialize(['750']),
+        'physician_locations' => serialize(['901', '900']),
         'physician_recognitions' => serialize(['760']),
         'physician_pubmed_author_id' => 'McCoy LH',
         'physician_author_number' => '3',
