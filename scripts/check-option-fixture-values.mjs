@@ -6,7 +6,8 @@
  * The capture's hashes arrive in the environment variable MIGRATION_API_OPTION_VALUE_HASHES, one
  * per line, from a GitHub Actions secret built by `build-option-capture-hashes.mjs`. Every leaf
  * of every `options` value in `tests/Fixtures/migration-api/options/*.json` is hashed the same
- * way and looked up. A leaf the policy file lists as vocabulary (a theme slug, a plugin entry
+ * way and looked up, and so is every leaf of the `acf` view: each options page's `keys` and
+ * `names` values (#694). A leaf the policy file lists as vocabulary (a theme slug, a plugin entry
  * file) is plugin or theme vocabulary the code depends on, and is skipped by name.
  *
  * `--fixtures <dir>` reads another directory, for the script's own tests.
@@ -28,6 +29,25 @@ import { MIN_LEAF_LENGTH, hashLeaf, leaves, readPolicy } from './migration-api-o
 
 const DEFAULT_FIXTURE_DIR = 'tests/Fixtures/migration-api/options';
 const HEX = /^[0-9a-f]{16}$/;
+const ACF_VIEWS = ['keys', 'names'];
+
+/**
+ * Every value a fixture carries, each with the path a finding names: the `options` values, then
+ * each `acf` options page's `keys` and `names` values. An empty `acf` view arrives as a list.
+ */
+function values(body) {
+    const out = Object.entries(body.options ?? {}).map(([name, value]) => [`options.${name}`, value]);
+    const acf = body.acf !== null && typeof body.acf === 'object' && !Array.isArray(body.acf) ? body.acf : {};
+    for (const [page, views] of Object.entries(acf)) {
+        for (const view of ACF_VIEWS) {
+            const fields = views?.[view];
+            if (fields === null || typeof fields !== 'object') continue;
+            for (const [field, value] of Object.entries(fields)) out.push([`acf.${page}.${view}.${field}`, value]);
+        }
+    }
+
+    return out;
+}
 
 function main(argv) {
     const at = argv.indexOf('--fixtures');
@@ -63,7 +83,7 @@ function main(argv) {
     const matches = [];
     for (const file of files) {
         const body = JSON.parse(readFileSync(join(FIXTURE_DIR, file), 'utf8'));
-        for (const [name, value] of Object.entries(body.options ?? {})) {
+        for (const [path, value] of values(body)) {
             leaves(value).forEach((leaf, index) => {
                 if (leaf.length < MIN_LEAF_LENGTH) return;
                 if (policy.vocabulary.has(leaf)) {
@@ -71,7 +91,7 @@ function main(argv) {
                     return;
                 }
                 checked++;
-                if (hashes.has(hashLeaf(leaf))) matches.push(`${file}: options.${name}, leaf ${index}`);
+                if (hashes.has(hashLeaf(leaf))) matches.push(`${file}: ${path}, leaf ${index}`);
             });
         }
     }
