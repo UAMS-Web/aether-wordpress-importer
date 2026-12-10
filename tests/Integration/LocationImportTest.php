@@ -7,7 +7,11 @@ use Statamic\Facades\Blueprint as BlueprintFacade;
 use Statamic\Facades\Collection as CollectionFacade;
 use Statamic\Facades\Entry as EntryFacade;
 use Statamic\Facades\Site;
+use Statamic\Facades\Taxonomy as TaxonomyFacade;
+use Statamic\Facades\Term as TermFacade;
 use Statamic\Fields\Blueprint;
+use Statamic\Taxonomies\Taxonomy;
+use Statamic\Taxonomies\Term;
 use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -57,6 +61,29 @@ beforeEach(function (): void {
         $blueprint->setContents(['fields' => [['handle' => 'title', 'field' => ['type' => 'text']]]]);
         $blueprint->save();
     }
+
+    // The host's region terms, whose slugs differ from WordPress's while the titles agree
+    foreach (['regions', 'google_business_profile_categories'] as $handle) {
+        $taxonomy = TaxonomyFacade::make($handle);
+
+        if (! $taxonomy instanceof Taxonomy) {
+            throw new RuntimeException("Could not make the {$handle} taxonomy.");
+        }
+
+        $taxonomy->sites(['default']);
+        $taxonomy->save();
+    }
+
+    $term = TermFacade::make();
+
+    if (! $term instanceof Term) {
+        throw new RuntimeException('Could not make a term.');
+    }
+
+    $term->taxonomy('regions');
+    $term->slug('central-arkansas');
+    $term->set('title', 'Central Arkansas');
+    $term->save();
 
     ImportWarningManager::clearWarnings();
 });
@@ -204,6 +231,15 @@ it('writes the repeaters as replicator rows', function (): void {
         ])->and(locationEntry('pharmacy')->has('phone_additional'))->toBeFalse();
 });
 
+it('matches terms to existing Statamic terms by title, creating none', function (): void {
+    locationImportRun();
+
+    expect(locationEntry('main-clinic')->get('regions'))->toBe('central-arkansas')
+        ->and(locationEntry('main-clinic')->has('google_business_profile_categories'))->toBeFalse()
+        ->and(TermFacade::whereTaxonomy('google_business_profile_categories')->count())->toBe(0)
+        ->and(TermFacade::whereTaxonomy('regions')->count())->toBe(1);
+});
+
 it('places a child location under its parent, and a location whose parent switch is off at the root', function (): void {
     $pageData = locationImportRun()['pageData'];
 
@@ -221,6 +257,7 @@ it('reports each value it left out, naming the location', function (): void {
     expect($warnings)->toBe([
         ['site' => 'default', 'post_id' => '201', 'title' => 'Main Clinic', 'detail' => "in-person Thursday has open hours and a closed row; kept the open hours, not the closed row's note 'Closed the third Thursday of each month'"],
         ['site' => 'default', 'post_id' => '201', 'title' => 'Main Clinic', 'detail' => "location_epic_dep_ids row 1: DEP id 'n/a' is not digits"],
+        ['site' => 'default', 'post_id' => '201', 'title' => 'Main Clinic', 'detail' => "gmb_cat_location 'physical-therapy-clinic' (Physical Therapy Clinic) has no matching term in google_business_profile_categories"],
         ['site' => 'default', 'post_id' => '202', 'title' => 'Pharmacy', 'detail' => 'modified hours: the range 2020-07-03 to 2020-07-04 ended before the import'],
         ['site' => 'default', 'post_id' => '203', 'title' => 'Old Annex', 'detail' => "location_hidden: 'maybe' is not 0 or 1"],
         ['site' => 'default', 'post_id' => '203', 'title' => 'Old Annex', 'detail' => "in-person row 0: day 'Funday' is not a weekday"],
@@ -455,6 +492,8 @@ function locationExport(): string
   <wp:status>publish</wp:status>
   <wp:menu_order>0</wp:menu_order>
   <wp:post_type>location</wp:post_type>
+  <category domain="region" nicename="central"><![CDATA[Central Arkansas]]></category>
+  <category domain="gmb_cat_location" nicename="physical-therapy-clinic"><![CDATA[Physical Therapy Clinic]]></category>
 {$main}</item>
 <item>
   <title>Pharmacy</title>

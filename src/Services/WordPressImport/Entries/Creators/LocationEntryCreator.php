@@ -13,6 +13,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\Location
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationRegularHoursMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationRepeaterMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationSpecialHoursMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationTermMatcher;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\ContentStreamFactory;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
@@ -32,7 +33,8 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  * hours become `regular_hours` rules through `LocationRegularHoursMapper`, and its
  * current modified hours `special_hours` sets through `LocationSpecialHoursMapper`.
  * Its repeaters (additional phones, NPI, Epic DEP ids, MyChart scheduling options)
- * become replicators through `LocationRepeaterMapper`. Each
+ * become replicators through `LocationRepeaterMapper`, and its terms are matched to
+ * existing Statamic terms through `LocationTermMatcher`. Each
  * location is placed under its WordPress parent location (`location_parent_id`,
  * when `location_parent` is on) in the collection's structure tree: the parent is
  * a structural one, so it is handed to `TreeBuilder` through the page data rather
@@ -62,12 +64,14 @@ class LocationEntryCreator extends BaseEntryCreator
      * @param  LocationRegularHoursMapper  $hoursMapper  Maps the weekly hours
      * @param  LocationSpecialHoursMapper  $specialHoursMapper  Maps the modified hours
      * @param  LocationRepeaterMapper  $repeaterMapper  Maps the repeaters
+     * @param  LocationTermMatcher  $termMatcher  Matches the terms
      */
     public function __construct(
         private readonly LocationFieldMapper $fieldMapper = new LocationFieldMapper,
         private readonly LocationRegularHoursMapper $hoursMapper = new LocationRegularHoursMapper,
         private readonly LocationSpecialHoursMapper $specialHoursMapper = new LocationSpecialHoursMapper,
-        private readonly LocationRepeaterMapper $repeaterMapper = new LocationRepeaterMapper
+        private readonly LocationRepeaterMapper $repeaterMapper = new LocationRepeaterMapper,
+        private readonly LocationTermMatcher $termMatcher = new LocationTermMatcher
     ) {}
 
     /**
@@ -184,6 +188,7 @@ class LocationEntryCreator extends BaseEntryCreator
         $hours = $this->hoursMapper->map($meta);
         $special = $this->specialHoursMapper->map($meta);
         $repeaters = $this->repeaterMapper->map($meta);
+        $terms = $this->termMatcher->map($this->categories($location));
 
         $data = [
             'blueprint' => self::BLUEPRINT,
@@ -191,6 +196,7 @@ class LocationEntryCreator extends BaseEntryCreator
             'title' => $title,
             ...$fields['data'],
             ...$repeaters['data'],
+            ...$terms['data'],
             'original_wordpress_url' => $link,
             // Loose keys the migration redirect generator reads (wordpress-importer-archive#446)
             ...XpathHelper::extractMigrationRedirectMetadata($location),
@@ -245,7 +251,7 @@ class LocationEntryCreator extends BaseEntryCreator
         $this->report(
             'location_values_not_imported',
             '; not imported',
-            [...$fields['unreadable'], ...$hours['unreadable'], ...$special['unreadable'], ...$repeaters['unreadable']],
+            [...$fields['unreadable'], ...$hours['unreadable'], ...$special['unreadable'], ...$repeaters['unreadable'], ...$terms['unreadable']],
             $site,
             $postId,
             $title,
@@ -286,6 +292,28 @@ class LocationEntryCreator extends BaseEntryCreator
                 $entry
             );
         }
+    }
+
+    /**
+     * Read a location's `<category>` elements.
+     *
+     * @param  SimpleXMLElement  $location  The location's `<item>` element
+     * @return list<array{taxonomy: string, slug: string, name: string}> Each term's taxonomy, slug and name
+     */
+    private function categories(
+        SimpleXMLElement $location
+    ): array {
+        $categories = [];
+
+        foreach (XpathHelper::xpathElements($location, 'category[@domain]') as $category) {
+            $categories[] = [
+                'taxonomy' => (string) $category['domain'],
+                'slug' => (string) $category['nicename'],
+                'name' => trim((string) $category),
+            ];
+        }
+
+        return $categories;
     }
 
     /**

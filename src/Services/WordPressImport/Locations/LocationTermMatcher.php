@@ -1,0 +1,214 @@
+<?php
+
+declare(strict_types=1);
+
+namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations;
+
+use Closure;
+use Statamic\Facades\Taxonomy;
+use Statamic\Facades\Term;
+use Statamic\Taxonomies\LocalizedTerm;
+use Statamic\Taxonomies\Term as StatamicTerm;
+
+/**
+ * Matches a WordPress location's taxonomy terms to existing Statamic terms (wordpress-importer#7).
+ *
+ * The policy is match only: no term is created. A WordPress term matches the
+ * Statamic term with its slug, and failing that the one whose title reads the
+ * same once case, non-breaking spaces and curly quotes are set aside. The two
+ * sides were seeded separately, so most slugs differ (`central` against
+ * `central-arkansas`) while the titles agree. A term with no match, or whose
+ * title matches more than one term, is left out and reported, as is every term
+ * of a taxonomy that does not exist in Statamic.
+ */
+final class LocationTermMatcher
+{
+    /**
+     * The WordPress taxonomies read, with the Statamic field and taxonomy each fills and whether it holds one term.
+     *
+     * @var array<string, array{field: string, taxonomy: string, single: bool}>
+     */
+    public const array TAXONOMIES = [
+        'location_type' => ['field' => 'location_types', 'taxonomy' => 'location_types', 'single' => false],
+        'portal' => ['field' => 'portals', 'taxonomy' => 'portals', 'single' => true],
+        'region' => ['field' => 'regions', 'taxonomy' => 'regions', 'single' => true],
+        'gmb_cat_location' => ['field' => 'google_business_profile_categories', 'taxonomy' => 'google_business_profile_categories', 'single' => false],
+    ];
+
+    /**
+     * Lists a Statamic taxonomy's terms as slug to title, or returns null when the taxonomy does not exist.
+     */
+    private readonly Closure $termsFor;
+
+    /**
+     * Each Statamic taxonomy's terms, once read: the slugs, and the slugs by normalized title.
+     *
+     * @var array<string, ?array{slugs: array<string, true>, titles: array<string, list<string>>}>
+     */
+    private array $terms = [];
+
+    /**
+     * Create the matcher.
+     *
+     * @param  ?Closure  $termsFor  Lists a taxonomy's terms as slug to title, or returns null when it does not exist; reads Statamic when null
+     */
+    public function __construct(
+        ?Closure $termsFor = null
+    ) {
+        $this->termsFor = $termsFor ?? static function (string $taxonomy): ?array {
+            // `whereTaxonomy()` throws for a missing taxonomy; report it instead
+            if (Taxonomy::find($taxonomy) === null) {
+                return null;
+            }
+
+            $terms = [];
+
+            foreach (Term::whereTaxonomy($taxonomy) as $term) {
+                if (! $term instanceof LocalizedTerm && ! $term instanceof StatamicTerm) {
+                    continue;
+                }
+
+                $slug = $term->slug();
+                $title = $term->title();
+
+                if (\is_string($slug)) {
+                    $terms[$slug] = \is_string($title) ? $title : '';
+                }
+            }
+
+            return $terms;
+        };
+    }
+
+    /**
+     * Match a location's terms.
+     *
+     * @param  list<array{taxonomy: string, slug: string, name: string}>  $categories  The location's `<category>` elements
+     * @return array{data: array<string, string|list<string>>, unreadable: list<string>} The term fields, and a description of each term left out
+     */
+    public function map(
+        array $categories
+    ): array {
+        $matched = [];
+        $unreadable = [];
+
+        // Match each term in a taxonomy this matcher reads
+        foreach ($categories as $category) {
+            $target = self::TAXONOMIES[$category['taxonomy']] ?? null;
+
+            if ($target === null) {
+                continue;
+            }
+
+            $slug = $this->match($target['taxonomy'], $category['slug'], $category['name']);
+
+            if ($slug === null) {
+                $unreadable[] = "{$category['taxonomy']} '{$category['slug']}' ({$category['name']}): the {$target['taxonomy']} taxonomy does not exist";
+
+                continue;
+            }
+
+            if (\is_array($slug)) {
+                $found = $slug === [] ? 'has no matching term' : "matches more than one term ('".implode("', '", $slug)."')";
+                $unreadable[] = "{$category['taxonomy']} '{$category['slug']}' ({$category['name']}) {$found} in {$target['taxonomy']}";
+
+                continue;
+            }
+
+            if (! \in_array($slug, $matched[$category['taxonomy']] ?? [], true)) {
+                $matched[$category['taxonomy']][] = $slug;
+            }
+        }
+
+        // A single-term field keeps the first and reports the rest
+        $data = [];
+
+        foreach ($matched as $taxonomy => $slugs) {
+            $target = self::TAXONOMIES[$taxonomy];
+
+            if (! $target['single']) {
+                $data[$target['field']] = $slugs;
+
+                continue;
+            }
+
+            $data[$target['field']] = $slugs[0];
+
+            if (\count($slugs) > 1) {
+                $unreadable[] = "{$taxonomy}: kept '{$slugs[0]}', and left out '".implode("', '", \array_slice($slugs, 1))."', because {$target['field']} holds one term";
+            }
+        }
+
+        return ['data' => $data, 'unreadable' => $unreadable];
+    }
+
+    /**
+     * Find the Statamic term a WordPress term matches.
+     *
+     * @param  string  $taxonomy  The Statamic taxonomy
+     * @param  string  $slug  The WordPress term slug
+     * @param  string  $name  The WordPress term name
+     * @return string|list<string>|null The matched slug, the candidates when there is not exactly one, or null when the taxonomy does not exist
+     */
+    private function match(
+        string $taxonomy,
+        string $slug,
+        string $name
+    ): string|array|null {
+        if (! \array_key_exists($taxonomy, $this->terms)) {
+            $listed = ($this->termsFor)($taxonomy);
+            $this->terms[$taxonomy] = \is_array($listed) ? $this->index($listed) : null;
+        }
+
+        $terms = $this->terms[$taxonomy];
+
+        if ($terms === null) {
+            return null;
+        }
+
+        if (isset($terms['slugs'][$slug])) {
+            return $slug;
+        }
+
+        $candidates = $terms['titles'][self::normalize($name)] ?? [];
+
+        return \count($candidates) === 1 ? $candidates[0] : $candidates;
+    }
+
+    /**
+     * Index a taxonomy's terms by slug and by normalized title.
+     *
+     * @param  array<array-key, mixed>  $terms  The terms, slug to title
+     * @return array{slugs: array<string, true>, titles: array<string, list<string>>} The index
+     */
+    private function index(
+        array $terms
+    ): array {
+        $index = ['slugs' => [], 'titles' => []];
+
+        foreach ($terms as $slug => $title) {
+            $slug = (string) $slug;
+            $index['slugs'][$slug] = true;
+
+            if (\is_string($title) && trim($title) !== '') {
+                $index['titles'][self::normalize($title)][] = $slug;
+            }
+        }
+
+        return $index;
+    }
+
+    /**
+     * Normalize a title for comparison.
+     *
+     * @param  string  $title  The title
+     * @return string The title in lower case, with curly quotes straightened and runs of space, non-breaking ones included, made one space
+     */
+    private static function normalize(
+        string $title
+    ): string {
+        $title = str_replace(["\u{2018}", "\u{2019}", "\u{201C}", "\u{201D}"], ["'", "'", '"', '"'], html_entity_decode($title, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+
+        return mb_strtolower(trim((string) preg_replace('/[\s\x{00A0}]+/u', ' ', $title)));
+    }
+}

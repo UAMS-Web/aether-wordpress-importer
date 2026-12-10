@@ -1,0 +1,102 @@
+<?php
+
+declare(strict_types=1);
+
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationTermMatcher;
+
+/**
+ * A matcher over fixed Statamic terms, shaped like the host's.
+ *
+ * @return LocationTermMatcher The matcher
+ */
+function termMatcher(): LocationTermMatcher
+{
+    $terms = [
+        'regions' => ['central-arkansas' => 'Central Arkansas', 'northeast-arkansas' => 'Northeast Arkansas'],
+        'portals' => ['uams-health-mychart' => "UAMS\u{00A0}Health MyChart", 'ach-mychart' => "Arkansas Children's MyChart", '_none' => 'None'],
+        'location_types' => ['hospital' => 'Hospital', 'covid-19-vaccines' => 'COVID-19 Vaccines', 'clinic' => 'Clinic', 'clinic-2' => 'Clinic'],
+        'google_business_profile_categories' => ['hospital' => 'Hospital'],
+    ];
+
+    return new LocationTermMatcher(static fn (string $taxonomy): ?array => $terms[$taxonomy] ?? null);
+}
+
+/**
+ * A `<category>` element as the creator reads it.
+ *
+ * @param  string  $taxonomy  The WordPress taxonomy
+ * @param  string  $slug  The term slug
+ * @param  string  $name  The term name
+ * @return array{taxonomy: string, slug: string, name: string} The category
+ */
+function termCategory(string $taxonomy, string $slug, string $name): array
+{
+    return ['taxonomy' => $taxonomy, 'slug' => $slug, 'name' => $name];
+}
+
+it('matches by slug, then by title with case, spacing and quotes set aside', function (): void {
+    expect(termMatcher()->map([
+        termCategory('location_type', 'hospital', 'Hospital'),
+        termCategory('location_type', 'covid-19-vaccine-clinic', 'covid-19  vaccines'),
+        termCategory('portal', 'uams-mychart', 'UAMS Health MyChart'),
+        termCategory('region', 'central', 'Central Arkansas'),
+        termCategory('gmb_cat_location', 'hospital', 'Hospital'),
+        termCategory('category', 'news', 'News'),
+    ]))->toBe([
+        'data' => [
+            'location_types' => ['hospital', 'covid-19-vaccines'],
+            'portals' => 'uams-health-mychart',
+            'regions' => 'central-arkansas',
+            'google_business_profile_categories' => ['hospital'],
+        ],
+        'unreadable' => [],
+    ]);
+});
+
+it('matches a curly apostrophe to a straight one, and the reverse', function (): void {
+    expect(termMatcher()->map([termCategory('portal', 'ach', "Arkansas Children\u{2019}s MyChart")])['data'])
+        ->toBe(['portals' => 'ach-mychart']);
+});
+
+it('reports a term with no match, or a title matching more than one, and creates nothing', function (): void {
+    expect(termMatcher()->map([
+        termCategory('gmb_cat_location', 'physical-therapy-clinic', 'Physical Therapy Clinic'),
+        termCategory('location_type', 'outpatient', 'Clinic'),
+    ]))->toBe([
+        'data' => [],
+        'unreadable' => [
+            "gmb_cat_location 'physical-therapy-clinic' (Physical Therapy Clinic) has no matching term in google_business_profile_categories",
+            "location_type 'outpatient' (Clinic) matches more than one term ('clinic', 'clinic-2') in location_types",
+        ],
+    ]);
+});
+
+it('keeps the first of several terms for a one-term field, reporting the rest, and drops repeats', function (): void {
+    expect(termMatcher()->map([
+        termCategory('region', 'central', 'Central Arkansas'),
+        termCategory('region', 'central-arkansas', 'Central Arkansas'),
+        termCategory('region', 'northeast', 'Northeast Arkansas'),
+    ]))->toBe([
+        'data' => ['regions' => 'central-arkansas'],
+        'unreadable' => ["region: kept 'central-arkansas', and left out 'northeast-arkansas', because regions holds one term"],
+    ]);
+});
+
+it('reads each taxonomy once', function (): void {
+    $reads = 0;
+    $matcher = new LocationTermMatcher(static function () use (&$reads): array {
+        $reads++;
+
+        return ['hospital' => 'Hospital'];
+    });
+
+    $matcher->map([termCategory('location_type', 'hospital', 'Hospital')]);
+    $matcher->map([termCategory('location_type', 'hospital', 'Hospital')]);
+
+    expect($reads)->toBe(1);
+});
+
+it('reports every term of a taxonomy that does not exist', function (): void {
+    expect(new LocationTermMatcher(static fn (): ?array => null)->map([termCategory('region', 'central', 'Central Arkansas')]))
+        ->toBe(['data' => [], 'unreadable' => ["region 'central' (Central Arkansas): the regions taxonomy does not exist"]]);
+});
