@@ -1664,6 +1664,8 @@ A title cannot take an entry another term holds by slug, or one a term already w
 
 **The import reads the v1 repeaters.** `location_hours` becomes the in-person rules and `location_telemed_hours` the telemedicine rules, the latter kept only for the days whose hours differ from in person. The rules model and its weekday, weekend and daily grouping are unchanged. A row with no day, or with a day range such as `Mon - Fri`, is reported with the location's id and title, never guessed.
 
+**2026-12-10 follow-up.** The public location page renders in-person and telemedicine schedules separately. Every explicitly listed telemedicine day is now carried over, including days with the same hours as in person.
+
 **A day with open hours and a closed row keeps the open hours.** On the live site the closed row on such a day is a monthly closure note ("closed the third Thursday"), not a closure of the whole day, so the note is reported rather than imported.
 
 **The v2 groups are not read.** The decision allowed reading them where a location carries them, but the Find-a-Doc plugin's location field group defines no v2 hour fields and no live location has one, so nothing can write them and a reader for them would have no input to be tested against.
@@ -1681,6 +1683,8 @@ A title cannot take an entry another term holds by slug, or one a term already w
 **A range ending more than ten years after it starts is imported as written, and reported for an editor to check.** The one live case ends `2123-07-03`, which reads as a mistyped 2023, but nobody has confirmed that, so the import does not correct it.
 
 **A range switched on with no groups of hours is reported, not dropped silently.** One live location has such a range, open-ended from 2026-09-09.
+
+**2026-12-10 follow-up.** Expiry uses the Arkansas calendar day. An end date before the start date and a group with no hours or notice text are reported and left out. Legacy telemedicine changes retain their own dates and service mode when telemedicine is enabled; a range needs a valid rule so it can be labeled as telemedicine.
 
 **Rejected: importing every range as written.** It gives editors 86 expired entries to clear.
 

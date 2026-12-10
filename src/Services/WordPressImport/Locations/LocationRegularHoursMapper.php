@@ -22,8 +22,8 @@ use Statamic\Support\Str;
  * for a set of days and a service mode, with time spans when open. Days that share
  * a status and identical time spans become one rule, written as the `weekday`,
  * `weekend` or `daily` preset when the days are exactly that set and as `custom`
- * otherwise. Telemedicine mirrors in-person hours unless a rule says otherwise, so
- * a telemedicine rule is written only for days whose telemedicine hours differ.
+ * otherwise. The public location page shows the two service schedules separately,
+ * so every explicitly listed telemedicine day is carried over.
  *
  * A row the mapper cannot read (no day, a day it does not recognize such as
  * `Mon - Fri`, or an open row missing a time) is left out and reported; nothing is
@@ -136,21 +136,15 @@ final class LocationRegularHoursMapper
                 $unreadable
             );
 
-            // Keep only the days whose telemedicine hours differ from in person
-            $differing = array_filter(
-                $telemedicine,
-                static fn (array $slot, string $day): bool => ($inPerson[$day] ?? null) !== $slot,
-                ARRAY_FILTER_USE_BOTH
-            );
-
-            $rules = [...$rules, ...$this->rules($differing, 'telemedicine')];
+            // The location page lists each service separately, so keep every explicitly listed day.
+            $rules = [...$rules, ...$this->rules($telemedicine, 'telemedicine')];
         }
 
         return ['rules' => $rules, 'unreadable' => $unreadable];
     }
 
     /**
-     * Map one in-person weekly repeater to rules, for a repeater other than the regular hours.
+     * Map one weekly repeater to rules, for a repeater other than the regular hours.
      *
      * The legacy modified hours carry the same rows under their own keys, with each
      * subfield name prefixed (`..._times_0_location_modified_hours_day`).
@@ -160,6 +154,7 @@ final class LocationRegularHoursMapper
      * @param  string  $alwaysOpenKey  The meta key of the around-the-clock switch
      * @param  string  $subfieldPrefix  The prefix before each row's subfield names
      * @param  string  $label  What the rows are, for the description of a row left out
+     * @param  'in_person'|'telemedicine'  $mode  Which service the hours describe
      * @return array{rules: list<array<string, mixed>>, unreadable: list<string>} The replicator rows, and a description of each row left out
      */
     public function mapWeek(
@@ -167,12 +162,13 @@ final class LocationRegularHoursMapper
         string $prefix,
         string $alwaysOpenKey,
         string $subfieldPrefix,
-        string $label
+        string $label,
+        string $mode = 'in_person'
     ): array {
         $unreadable = [];
         $week = $this->readWeek($meta, $prefix, $alwaysOpenKey, $label, $unreadable, $subfieldPrefix);
 
-        return ['rules' => $this->rules($week, 'in_person'), 'unreadable' => $unreadable];
+        return ['rules' => $this->rules($week, $mode), 'unreadable' => $unreadable];
     }
 
     /**

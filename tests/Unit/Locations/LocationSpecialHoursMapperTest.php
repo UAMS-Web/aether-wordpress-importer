@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Carbon\CarbonImmutable;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationRegularHoursMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationSpecialHoursMapper;
 
@@ -145,4 +146,105 @@ it('reports a current range that carries no groups of hours', function (): void 
 
     expect($result['sets'])->toBe([])
         ->and($result['unreadable'])->toBe(['modified hours: the range from 2026-12-24 carries no groups of hours']);
+});
+
+it('rejects a modified-hours range that ends before it starts', function (): void {
+    $result = specialHoursMapper()->map(modifiedHours(
+        ['_start_date' => '20261226', '_end_date' => '20261224'],
+        [['Friday', '1']]
+    ));
+
+    expect($result['sets'])->toBe([])
+        ->and($result['unreadable'])->toBe(['modified hours: the range ends on 2026-12-24 before it starts on 2026-12-26']);
+});
+
+it('leaves out a blank hours group and reports it without consuming a description position', function (): void {
+    $prefix = 'location_hours_group_location_modified_hours';
+    $result = specialHoursMapper()->map([
+        ...modifiedHours(['_group' => '2', '_reason' => ''], group: ['_title' => ' ']),
+        "{$prefix}_group_1_location_modified_hours_times" => '1',
+        "{$prefix}_group_1_location_modified_hours_times_0_location_modified_hours_day" => 'Friday',
+        "{$prefix}_group_1_location_modified_hours_times_0_location_modified_hours_closed" => '1',
+        "{$prefix}_group_1_location_modified_hours_information" => '<p>Closed on Friday.</p>',
+    ]);
+
+    expect($result['sets'])->toHaveCount(1)
+        ->and($result['sets'][0]['rules'])->not->toBeEmpty()
+        ->and($result['descriptions'])->toBe([0 => '<p>Closed on Friday.</p>'])
+        ->and($result['unreadable'])->toBe(['modified hours group 0: no hours or notice text']);
+});
+
+it('uses the Arkansas calendar day when UTC has already moved to tomorrow', function (): void {
+    $meta = modifiedHours(['_start_date' => '20261209', '_end_date' => '20261209'], [['Wednesday', '1']]);
+
+    CarbonImmutable::withTestNow(new DateTimeImmutable('2026-12-10 00:30:00 UTC'), static function () use ($meta): void {
+        $result = (new LocationSpecialHoursMapper)->map($meta);
+        expect($result['sets'])->toHaveCount(1)->and($result['unreadable'])->toBe([]);
+    });
+
+    CarbonImmutable::withTestNow(new DateTimeImmutable('2026-12-10 06:00:00 UTC'), static function () use ($meta): void {
+        $result = (new LocationSpecialHoursMapper)->map($meta);
+        expect($result['sets'])->toBe([])
+            ->and($result['unreadable'])->toBe(['modified hours: the range 2026-12-09 to 2026-12-09 ended before the import']);
+    });
+});
+
+/** @return array<string, string> WordPress's flat telemedicine modified-hours fields. */
+function modifiedTelemedicineHours(string $available = '1'): array
+{
+    $prefix = 'location_hours_group_location_telemed_modified_hours';
+
+    return [
+        LocationRegularHoursMapper::TELEMEDICINE_QUERY => $available,
+        "{$prefix}_query" => '1',
+        "{$prefix}_start_date" => '20261218',
+        "{$prefix}_end" => '1',
+        "{$prefix}_end_date" => '20261220',
+        "{$prefix}_reason" => '<p>Telemedicine maintenance.</p>',
+        "{$prefix}_times" => '1',
+        "{$prefix}_times_0_location_telemed_modified_hours_day" => 'Friday',
+        "{$prefix}_times_0_location_telemed_modified_hours_closed" => '1',
+    ];
+}
+
+it('imports telemedicine-only modified hours using the WordPress fields and the remote service mode', function (): void {
+    $result = specialHoursMapper()->map(modifiedTelemedicineHours());
+
+    expect($result['sets'])->toBe([[
+        'id' => 'id2',
+        'type' => 'temporary_change',
+        'enabled' => true,
+        'valid_from' => '2026-12-18',
+        'valid_through' => '2026-12-20',
+        'rules' => [['id' => 'id1', 'type' => 'custom', 'enabled' => true, 'days' => ['friday'], 'service_mode' => 'telemedicine', 'status' => 'closed']],
+    ]])->and($result['descriptions'])->toBe([0 => '<p>Telemedicine maintenance.</p>'])
+        ->and($result['unreadable'])->toBe([]);
+});
+
+it('keeps in-person and telemedicine changes in separate date windows', function (): void {
+    $result = specialHoursMapper()->map([
+        ...modifiedHours(['_reason' => ''], [['Thursday', '1']]),
+        ...modifiedTelemedicineHours(),
+    ]);
+
+    expect(\array_column($result['sets'], 'valid_from'))->toBe(['2026-12-24', '2026-12-18'])
+        ->and($result['descriptions'])->toBe([1 => '<p>Telemedicine maintenance.</p>']);
+});
+
+it('ignores stale modified telemedicine hours when the location no longer offers telemedicine', function (): void {
+    expect(specialHoursMapper()->map(modifiedTelemedicineHours('0')))
+        ->toBe(['sets' => [], 'descriptions' => [], 'unreadable' => [], 'notes' => []]);
+});
+
+it('reports a text-only telemedicine change without labeling it as an in-person change', function (): void {
+    $prefix = 'location_hours_group_location_telemed_modified_hours';
+    $result = specialHoursMapper()->map([
+        ...modifiedTelemedicineHours(),
+        "{$prefix}_times" => '0',
+        "{$prefix}_end_date" => '21261220',
+    ]);
+
+    expect($result['sets'])->toBe([])
+        ->and($result['unreadable'])->toBe(['telemedicine modified hours: no valid telemedicine hours'])
+        ->and($result['notes'])->toBe([]);
 });

@@ -200,7 +200,7 @@ it('skips a blank row without reporting it, but reports a row marked closed with
     ]]);
 });
 
-it('writes telemedicine rules only for the days that differ from in person', function (): void {
+it('keeps explicitly listed telemedicine days even when the hours match in person', function (): void {
     $week = [
         ['Monday', '08:00:00', '17:00:00'],
         ['Tuesday', '08:00:00', '17:00:00'],
@@ -222,8 +222,9 @@ it('writes telemedicine rules only for the days that differ from in person', fun
     expect(array_map(static fn (array $rule): array => [$rule['service_mode'], $rule['days'], $rule['status']], $rules))->toBe([
         ['in_person', ['monday', 'tuesday'], 'open'],
         ['in_person', ['saturday'], 'closed'],
+        ['telemedicine', ['monday'], 'open'],
         ['telemedicine', ['tuesday'], 'open'],
-        ['telemedicine', ['sunday'], 'closed'],
+        ['telemedicine', ['saturday', 'sunday'], 'closed'],
     ]);
 });
 
