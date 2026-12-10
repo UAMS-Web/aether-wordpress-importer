@@ -585,18 +585,7 @@ it('keeps a saved parent chain outside a partial export', function (): void {
     expect($parent->save())->not->toBeFalse();
 
     $path = locationExport(pharmacyMeta: ['location_parent_id' => '']);
-    $xml = preg_replace(
-        '~<item>\s*<title>(?:Main Clinic|Old Annex)</title>.*?</item>\s*~s',
-        '',
-        LocalFile::get($path),
-        -1,
-        $removed,
-    );
-    if (! \is_string($xml) || $removed !== 2) {
-        throw new RuntimeException('Could not remove the two ancestors from the test export.');
-    }
-
-    LocalFile::put($path, $xml);
+    keepLocationExportPosts($path, [202]);
 
     locationImportTree($path);
 
@@ -618,6 +607,90 @@ it('keeps the saved tree when an explicit move would form a cycle with a saved p
         ->and(locationParentReference(locationEntry('pharmacy')))->toBe($parent)
         ->and(locationParentReference(locationEntry('main-clinic')))->toBeNull();
 });
+
+it('keeps locations omitted from a partial export under their saved parent', function (): void {
+    $initial = locationExport(annexMeta: ['location_parent' => '1']);
+    locationImportTree($initial);
+    $parent = locationEntry('main-clinic')->id();
+    $omitted = locationEntry('old-annex');
+    $omitted->remove('wordpress_post_id');
+    expect($omitted->save())->not->toBeFalse();
+
+    $omittedPath = locationEntryPath($omitted);
+    $contents = LocalFile::get($omittedPath);
+    expect(locationParentReference(locationEntry('pharmacy')))->toBe($parent)
+        ->and(locationParentReference($omitted))->toBe($parent);
+
+    $path = locationExport(pharmacyMeta: ['location_parent_id' => '']);
+    keepLocationExportPosts($path, [202]);
+    locationImportTree($path);
+
+    expect(locationParentReference(locationEntry('pharmacy')))->toBe($parent)
+        ->and(locationParentReference(locationEntry('old-annex')))->toBe($parent)
+        ->and(LocalFile::get($omittedPath))->toBe($contents);
+});
+
+it('moves a location to a saved parent outside a partial export while its omitted child follows', function (): void {
+    locationImportTree();
+    $moving = locationEntry('main-clinic')->id();
+    $legacyParent = locationEntry('old-annex');
+    $legacyParent->remove('wordpress_source_site');
+    expect($legacyParent->save())->not->toBeFalse();
+    $parent = $legacyParent->id();
+
+    expect(locationParentReference(locationEntry('main-clinic')))->toBeNull()
+        ->and(locationParentReference(locationEntry('pharmacy')))->toBe($moving);
+
+    $path = locationExport(extraMeta: ['location_parent' => '1', 'location_parent_id' => '203']);
+    keepLocationExportPosts($path, [201]);
+    locationImportTree($path);
+    locationImportTree($path);
+
+    expect(locationEntry('main-clinic')->id())->toBe($moving)
+        ->and(locationParentReference(locationEntry('main-clinic')))->toBe($parent)
+        ->and(locationParentReference(locationEntry('pharmacy')))->toBe($moving);
+
+    $path = locationExport(extraMeta: ['location_parent' => '0', 'location_parent_id' => '203']);
+    keepLocationExportPosts($path, [201]);
+    locationImportTree($path);
+
+    expect(locationParentReference(locationEntry('main-clinic')))->toBeNull()
+        ->and(locationParentReference(locationEntry('pharmacy')))->toBe($moving);
+});
+
+it('refuses a parent cycle in a partial export before replacing the saved tree', function (bool $includeChild): void {
+    locationImportTree();
+    $parent = locationEntry('main-clinic')->id();
+    expect(locationParentReference(locationEntry('pharmacy')))->toBe($parent);
+
+    $path = locationExport(extraMeta: ['location_parent' => '1', 'location_parent_id' => '202']);
+    keepLocationExportPosts($path, $includeChild ? [201, 202] : [201]);
+
+    expect(fn () => locationImportTree($path))->toThrow(RuntimeException::class, 'parent cycle')
+        ->and(locationParentReference(locationEntry('pharmacy')))->toBe($parent)
+        ->and(locationParentReference(locationEntry('main-clinic')))->toBeNull();
+})->with(['omitted child' => false, 'two explicit moves' => true]);
+
+it('keeps a saved parent when the requested parent is unavailable from the same WordPress site', function (string $requested): void {
+    locationImportTree();
+    $otherSite = locationEntry('old-annex');
+    $otherSite->set('wordpress_source_site', 'other.example.test');
+    expect($otherSite->save())->not->toBeFalse();
+    $original = locationEntry('main-clinic')->id();
+
+    $path = locationExport(pharmacyMeta: ['location_parent_id' => $requested]);
+    keepLocationExportPosts($path, [202]);
+    ImportWarningManager::clearWarnings();
+    locationImportTree($path);
+
+    expect(locationParentReference(locationEntry('pharmacy')))->toBe($original)
+        ->and(ImportWarningManager::getWarnings('content', 'location_values_not_imported'))->toContain([
+            'site' => 'default',
+            'post_id' => '202',
+            'title' => 'Pharmacy',
+            'detail' => "location parent {$requested}: no matching location from this WordPress site",
+        ]);
+})->with(['different WordPress site' => '203', 'missing parent' => '999']);
 
 it('reports each value it left out, naming the location', function (): void {
     $output = locationImportRun()['output'];
@@ -1096,6 +1169,42 @@ function locationImportRun(
 }
 
 /**
+ * Remove location posts that were not selected for a partial WordPress export.
+ *
+ * @param  list<int>  $ids  WordPress post IDs to include
+ */
+function keepLocationExportPosts(string $path, array $ids): void
+{
+    $found = [];
+    $xml = preg_replace_callback('~<item>.*?</item>~s', static function (array $matches) use ($ids, &$found): string {
+        $item = $matches[0];
+        if (! str_contains($item, '<wp:post_type>location</wp:post_type>')) {
+            return $item;
+        }
+
+        if (preg_match('~<wp:post_id>([0-9]+)</wp:post_id>~', $item, $post) !== 1) {
+            throw new RuntimeException('The fixture location has no post ID.');
+        }
+
+        $id = (int) $post[1];
+        if (! \in_array($id, $ids, true)) {
+            return '';
+        }
+
+        $found[] = $id;
+
+        return $item;
+    }, LocalFile::get($path));
+
+    if (! \is_string($xml)) {
+        throw new RuntimeException('Could not build a partial location export.');
+    }
+
+    expect($found)->toEqualCanonicalizing($ids);
+    LocalFile::put($path, $xml);
+}
+
+/**
  * Run the normal tree builder after a location import, with a fresh run's guard.
  */
 function locationImportTree(?string $path = null, string $behavior = 'Overwrite matching files'): void
@@ -1231,6 +1340,7 @@ function locationRemoveTree(string $path): void
  *
  * @param  array<string, ?string>  $extraMeta  Overrides for the main clinic; null leaves a field out
  * @param  array<string, ?string>  $pharmacyMeta  Overrides for the pharmacy; null leaves a field out
+ * @param  array<string, ?string>  $annexMeta  Overrides for the annex; null leaves a field out
  * @return string The export path
  */
 function locationExport(
@@ -1238,7 +1348,8 @@ function locationExport(
     string $phone = '501-555-0100',
     string $blogUrl = 'https://example.test',
     array $extraMeta = [],
-    array $pharmacyMeta = []
+    array $pharmacyMeta = [],
+    array $annexMeta = []
 ): string {
     $meta = static function (array $values): string {
         $xml = '';
@@ -1346,6 +1457,7 @@ function locationExport(
         'location_hours_group_location_hours_0_closed' => '0',
         'location_hours_group_location_hours_0_open' => '08:00:00',
         'location_hours_group_location_hours_0_close' => '17:00:00',
+        ...$annexMeta,
     ]);
 
     $path = TemporaryFileRegistry::create('location-import');
