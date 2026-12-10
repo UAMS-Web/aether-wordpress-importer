@@ -75,6 +75,8 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
     /**
      * Whether the parking import ran, so its entries say which parking terms have one.
      */
+    // import() sets it before anything reads it, so the default is never read
+    // @pest-mutate-ignore: TrueToFalse
     private bool $parkingKnown = true;
 
     /**
@@ -115,6 +117,8 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
             $id = AcfValues::integer($term['id'] ?? null);
 
             if ($id !== null && ParkingFacilityMapper::isSentinel($term)) {
+                // Only the key is read, through isset(), so the value carries nothing
+                // @pest-mutate-ignore: TrueToFalse
                 $this->adjacentParking[$id] = true;
             }
         }
@@ -207,7 +211,8 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
         $building = $this->buildings[$index];
         $blueprint = $entry->blueprint();
 
-        // An entry in a collection with blueprints always resolves one
+        // An entry in a collection with blueprints always resolves one, so the check only narrows the type
+        // @pest-mutate-ignore: InstanceOfToTrue, RemoveEarlyReturn
         if (! $blueprint instanceof Blueprint) {
             return $values;
         }
@@ -250,12 +255,16 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
      */
     private function resolver(Blueprint $blueprint): PlaceSubtypeResolver
     {
+        // A saved blueprint always has a string handle, and its fields are always fields, so the
+        // cast and the check only narrow the type
+        // @pest-mutate-ignore: RemoveStringCast
         $handle = (string) $blueprint->handle();
 
         if (! isset($this->resolvers[$handle])) {
             $fields = [];
 
             foreach ($blueprint->fields()->all() as $field) {
+                // @pest-mutate-ignore: InstanceOfToTrue
                 $fieldHandle = $field instanceof Field ? $field->handle() : null;
 
                 if (\is_string($fieldHandle)) {
@@ -289,12 +298,16 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
 
         $tree = $structure->in($site) ?? $structure->makeTree($site, []);
 
-        // @pest-mutate-ignore: InstanceOfToTrue
+        // A structure always answers a tree for the site, stored or made, so the check only narrows the type
+        // @pest-mutate-ignore: InstanceOfToTrue, RemoveEarlyReturn, FalseToTrue, RemoveArrayItem
         if (! $tree instanceof CollectionTree) {
             return [false, [], []];
         }
 
         $current = $tree->tree();
+
+        // A stored tree is already a list, so array_values() only narrows the type
+        // @pest-mutate-ignore: UnwrapArrayValues
         $current = \is_array($current) ? \array_values($current) : [];
 
         $placer = new FacilityTreePlacer;
@@ -308,6 +321,9 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
             $id = $entry->id();
             $termId = $this->buildings[$index]['id'];
 
+            // A saved entry's id is always a string. A term with no id is never read back from
+            // the index, since the loops below skip it, so indexing it under '' changes nothing
+            // @pest-mutate-ignore: BooleanAndToBooleanOr
             if (\is_string($id) && $termId !== null) {
                 $entryByTerm[$termId] = $id;
                 $slugs[$id] = $this->buildings[$index]['slug'];
@@ -339,8 +355,9 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
             }
         }
 
-        // The buildings' ancestors, as the tree will hold them
-        $parentOf = [...$currentParents, ...$parents];
+        // The buildings' ancestors, as the tree will hold them. A union rather than a spread,
+        // because a spread renumbers the integer keys PHP makes of numeric entry ids
+        $parentOf = $parents + $currentParents;
 
         // A parking entry goes under the lowest common ancestor of the buildings naming it
         /** @var array<string, list<string>> $namedBy */
@@ -406,6 +423,8 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
             $id = $building;
 
             while ($id !== null && ! isset($chain[$id])) {
+                // Only the key is read, through isset(), so the value carries nothing
+                // @pest-mutate-ignore: TrueToFalse
                 $chain[$id] = true;
                 $id = $parentOf[$id] ?? null;
             }

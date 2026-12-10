@@ -159,6 +159,8 @@ final class PlaceSubtypeResolver
                 continue;
             }
 
+            // The seventh character is the space `equals ` ends with, which trim() removes anyway
+            // @pest-mutate-ignore: DecrementInteger
             $value = \trim(\substr($condition, 7));
 
             // A condition on another kind of field (`schema_object: 'equals empty'`) is no parent
