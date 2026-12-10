@@ -411,6 +411,130 @@ it('matches the migration API fixture degree, service line, category and departm
         ->and(EntryFacade::whereCollection('organizations')->count())->toBe(4);
 });
 
+it('matches the migration API fixture taxonomy terms of #36 to #46, and reports those the host lacks', function (): void {
+    // The host holds the first fixture term of each taxonomy, and none of the second
+    foreach ([
+        'affiliations_hospital' => ['example-affiliation-1', 'Example Affiliation 1'],
+        'membership_organizations' => ['example-association-1', 'Example Association 1'],
+        'education_organizations' => ['example-school-1', 'Example School 1'],
+        'residency_years' => ['example-residency-year-1', 'Example Residency Year 1'],
+        'certifications' => ['example-board-1', 'Example Board 1'],
+    ] as $handle => [$slug, $title]) {
+        $taxonomy = TaxonomyFacade::find($handle) ?? TaxonomyFacade::make($handle);
+
+        if (! $taxonomy instanceof Taxonomy) {
+            throw new RuntimeException("Could not make the {$handle} taxonomy.");
+        }
+
+        $taxonomy->sites(['default']);
+        $taxonomy->save();
+
+        $term = TermFacade::make();
+
+        if (! $term instanceof Term) {
+            throw new RuntimeException('Could not make a term.');
+        }
+
+        $term->taxonomy($handle);
+        $term->slug($slug);
+        $term->set('title', $title);
+        $term->save();
+    }
+
+    foreach ([
+        ['patient_types', 'pt-fixture', 'example-patient-type-1', 'Example Patient Type 1', []],
+        ['clinical_specializations', 'cs-fixture', 'example-clinical-title-1', 'Example Clinical Title 1', ['code' => 'example clinical_specialization_code 1']],
+        ['recognition_lists', 'list-fixture', 'example-recognition-1', 'Example Recognition 1', []],
+    ] as [$handle, $id, $slug, $title, $values]) {
+        $entry = EntryFacade::make();
+
+        if (! $entry instanceof Entry) {
+            throw new RuntimeException('Could not make an entry.');
+        }
+
+        $entry->collection($handle);
+        $entry->locale('default');
+        $entry->id($id);
+        $entry->slug($slug);
+        $entry->data(['title' => $title, ...$values]);
+        $entry->save();
+    }
+
+    // Two residents, each naming the fixture terms with its own index by term id
+    $providers = [];
+
+    foreach ([1 => 'fixture-provider-one', 2 => 'fixture-provider-two'] as $n => $slug) {
+        $id = (string) (1000 + $n);
+        $providers[] = MigrationApiFixtures::record('posts/provider', [
+            'slug' => $slug,
+            'title' => "Fixture Provider {$n}",
+            'terms' => [],
+            'meta' => [
+                'physician_patient_types' => [serialize([$id])],
+                'physician_title' => [$id],
+                'physician_affiliation' => [serialize([$id])],
+                'physician_associations' => [serialize([$id])],
+                'physician_boards' => [serialize([$id])],
+                'physician_recognitions' => [serialize([$id])],
+                'physician_education' => ['1'],
+                'physician_education_0_education_type' => ['1480'],
+                'physician_education_0_school' => [$id],
+                'physician_education_0_description' => [''],
+                'physician_resident' => ['1'],
+                'physician_resident_profile_group_physician_resident_academic_chief' => ['0'],
+                'physician_resident_profile_group_physician_resident_academic_year' => [$id],
+            ],
+        ], $n - 1);
+    }
+
+    $terms = ['educationtype' => [MigrationApiFixtures::record('terms/educationtype', ['id' => 1480, 'slug' => 'medical-school', 'name' => 'Medical School'], 0)]];
+
+    foreach (['patient_type', 'clinical_title', 'affiliation', 'association', 'school', 'residency_year', 'board', 'recognition'] as $wordpress) {
+        $terms[$wordpress] = [MigrationApiFixtures::record("terms/{$wordpress}", [], 0), MigrationApiFixtures::record("terms/{$wordpress}", [], 1)];
+    }
+
+    providerImportRun(path: MigrationApiFixtures::wxr(['provider' => $providers], $terms));
+    $one = providerEntry('fixture-provider-one');
+    $two = providerEntry('fixture-provider-two');
+    $details = array_column(ImportWarningManager::getWarnings('content', 'provider_values_not_imported'), 'detail');
+
+    expect($one->get('patient_types'))->toBe(['pt-fixture'])
+        ->and($one->get('clinical_specializations'))->toBe(['cs-fixture'])
+        ->and($one->get('clinical_hospital_affiliation'))->toBe(['example-affiliation-1'])
+        ->and($one->get('member_of'))->toBe(['example-association-1'])
+        ->and(array_column((array) $one->get('education'), 'organization'))->toBe(['example-school-1'])
+        ->and($one->get('resident_academic_year'))->toBe('example-residency-year-1')
+        ->and(array_column((array) $one->get('certifications'), 'activity'))->toBe(['example-board-1'])
+        ->and($one->get('recognition_lists'))->toBe(['list-fixture'])
+        ->and($two->has('patient_types'))->toBeFalse()
+        ->and($two->has('clinical_specializations'))->toBeFalse()
+        ->and($two->has('clinical_hospital_affiliation'))->toBeFalse()
+        ->and($two->has('member_of'))->toBeFalse()
+        ->and($two->has('resident_academic_year'))->toBeFalse()
+        ->and($two->has('certifications'))->toBeFalse()
+        ->and($two->has('recognition_lists'))->toBeFalse()
+        ->and($details)->toBe([
+            "physician_patient_types: patient type 'example-patient-type-2' (Example Patient Type 2) has no patient_types entry",
+            "physician_title: clinical title 'example-clinical-title-2' (Example Clinical Title 2) has the taxonomy code example clinical_specialization_code 2, which no clinical_specializations entry carries",
+            "association 'example-association-2' (Example Association 2) has no matching term in membership_organizations",
+            "affiliation 'example-affiliation-2' (Example Affiliation 2) has no matching term in affiliations_hospital",
+            "physician_education: school 'example-school-2' (Example School 2) has no education_organizations term",
+            "physician_resident_academic_year: 'example-residency-year-2' (Example Residency Year 2) has no residency_years term",
+            "board 'example-board-2' (Example Board 2) has no matching term in certifications",
+            "recognition 'example-recognition-2' (Example Recognition 2) has no matching term in recognition_lists",
+        ]);
+
+    // Nothing was created: the host holds only what was seeded
+    expect(TermFacade::whereTaxonomy('affiliations_hospital')->count())->toBe(2)
+        ->and(TermFacade::whereTaxonomy('membership_organizations')->count())->toBe(1)
+        ->and(TermFacade::whereTaxonomy('education_organizations')->count())->toBe(2)
+        ->and(TermFacade::whereTaxonomy('residency_years')->count())->toBe(2)
+        ->and(TermFacade::whereTaxonomy('certifications')->count())->toBe(2)
+        ->and(EntryFacade::whereCollection('patient_types')->count())->toBe(2)
+        ->and(EntryFacade::whereCollection('clinical_specializations')->count())->toBe(2)
+        ->and(EntryFacade::whereCollection('recognition_lists')->count())->toBe(2);
+});
+
 it('imports the migration API fixture providers as captured, reporting each value a field refuses', function (): void {
     $run = providerImportRun(path: MigrationApiFixtures::wxr(['provider' => [MigrationApiFixtures::record('posts/provider', [], 0), MigrationApiFixtures::record('posts/provider', [], 1)]]));
 
