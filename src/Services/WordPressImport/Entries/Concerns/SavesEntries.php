@@ -36,7 +36,7 @@ trait SavesEntries
      * Save an entry with date handling and overwrite behavior.
      *
      * Handles entry saving based on the configured overwrite behavior:
-     *   - "Overwrite": Deletes existing entry and saves new one.
+     *   - "Overwrite": Replaces the existing entry using the same ID.
      *   - "Skip": Skips saving if entry exists.
      *   - "Create an additional file": Saves a new entry under `{slug}_copy-{n}`, with
      *     a new ID if the existing entry holds the one given.
@@ -78,6 +78,7 @@ trait SavesEntries
         }
 
         $entryId = $entryIdValue;
+        $entry = null;
 
         // Determine published status if not explicitly set
         if ($published === null) {
@@ -173,8 +174,7 @@ trait SavesEntries
                     $existingEntryId = $existingEntry->id();
                     $entryId = \is_string($existingEntryId) ? $existingEntryId : $entryId;
 
-                    // Delete the existing entry to make room for the new one
-                    $existingEntry->delete();
+                    $entry = $this->prepareEntryForOverwrite($existingEntry);
 
                     // Exit switch statement after handling overwrite
                     break;
@@ -182,7 +182,7 @@ trait SavesEntries
         }
 
         // The facade always makes an Entry; the check only narrows the type
-        $entry = EntryFacade::make();
+        $entry ??= EntryFacade::make();
         // @pest-mutate-ignore: InstanceOfToTrue, RemoveEarlyReturn
         if (! $entry instanceof Entry) {
             return null;
@@ -283,7 +283,7 @@ trait SavesEntries
 
         // Save the entry with all data
         $entry->data($data);
-        $entry->save();
+        $this->persistImportedEntry($entry);
 
         // ---
         // Refresh Stache cache to ensure the entry is available for immediate queries.
@@ -300,6 +300,24 @@ trait SavesEntries
         );
 
         return $entry;
+    }
+
+    /**
+     * Prepare an existing entry for replacement. Creators can return a working copy to update in place.
+     */
+    protected function prepareEntryForOverwrite(Entry $existingEntry): ?Entry
+    {
+        $existingEntry->delete();
+
+        return null;
+    }
+
+    /**
+     * Persist the prepared entry.
+     */
+    protected function persistImportedEntry(Entry $entry): void
+    {
+        $entry->save();
     }
 
     /**

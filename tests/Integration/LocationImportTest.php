@@ -2,11 +2,17 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\File as LocalFile;
 use Statamic\Entries\Entry;
+use Statamic\Events\EntrySaved;
+use Statamic\Events\EntrySaving;
 use Statamic\Facades\Blueprint as BlueprintFacade;
 use Statamic\Facades\Collection as CollectionFacade;
 use Statamic\Facades\Entry as EntryFacade;
+use Statamic\Facades\File;
 use Statamic\Facades\Site;
+use Statamic\Facades\Stache;
 use Statamic\Facades\Taxonomy as TaxonomyFacade;
 use Statamic\Facades\Term as TermFacade;
 use Statamic\Fields\Blueprint;
@@ -373,19 +379,202 @@ it('leaves an existing location alone under "Skip matching files", keeping it in
         ->and(locationPageRow($second['pageData'], 202)['parent'] ?? null)->toBe('201');
 });
 
+it('keeps the saved location when a reimport save is refused', function (): void {
+    locationImportRun();
+    $original = locationEntry('main-clinic');
+    $path = locationEntryPath($original);
+    $contents = LocalFile::get($path);
+    expect($contents)->toContain('501-555-0100');
+
+    Event::listen(EntrySaving::class, static function (EntrySaving $event): ?bool {
+        return $event->entry instanceof Entry && $event->entry->get('phone') === '501-555-0109'
+            ? false
+            : null;
+    });
+
+    $output = new BufferedOutput;
+    expect(fn (): array => locationImportRun(
+        path: locationExport(phone: '501-555-0109'),
+        output: $output
+    ))->toThrow(RuntimeException::class, "Could not save location 'main-clinic'");
+
+    expect(locationEntry('main-clinic')->id())->toBe($original->id())
+        ->and(locationEntry('main-clinic')->get('phone'))->toBe('501-555-0100')
+        ->and(LocalFile::get($path))->toBe($contents)
+        ->and($output->fetch())->not->toContain("Created entry 'main-clinic'");
+});
+
+it('updates the existing location when its WordPress URL changes', function (bool $legacy): void {
+    locationImportRun();
+    $original = locationEntry('main-clinic');
+    if ($legacy) {
+        $original->remove('wordpress_source_site');
+        $original->save();
+    }
+
+    $path = locationEntryPath($original);
+    expect(LocalFile::exists($path))->toBeTrue();
+
+    $run = locationImportRun(path: locationExport(slug: 'renamed-clinic', phone: '501-555-0109'));
+
+    $updated = locationEntry('renamed-clinic');
+    expect($updated->id())->toBe($original->id())
+        ->and($updated->get('phone'))->toBe('501-555-0109')
+        ->and($updated->get('original_wordpress_url'))->toBe('https://example.test/location/renamed-clinic/')
+        ->and(LocalFile::exists($path))->toBeFalse()
+        ->and(LocalFile::exists(locationEntryPath($updated)))->toBeTrue()
+        ->and(locationPageRow($run['pageData'], 201)['entry'])->toBe($original->id())
+        ->and(locationPageRow($run['pageData'], 202)['parent'])->toBe('201');
+})->with(['with source metadata' => false, 'without source metadata' => true]);
+
+it('restores the original location if writing the replacement only saves part of the file', function (string $slug): void {
+    locationImportRun();
+    $original = locationEntry('main-clinic');
+    $path = locationEntryPath($original);
+    $replacementPath = \dirname($path)."/{$slug}.md";
+    $contents = LocalFile::get($path);
+    $permissions = LocalFile::chmod($path);
+
+    File::partialMock()->shouldReceive('put')
+        ->with($replacementPath, Mockery::type('string'))
+        ->once()
+        ->andReturnUsing(static function (string $path, string $contents): bool {
+            LocalFile::put($path, \substr($contents, 0, 30));
+
+            return false;
+        });
+
+    expect(fn (): array => locationImportRun(path: locationExport(slug: $slug, phone: '501-555-0109')))
+        ->toThrow(RuntimeException::class, "Could not save location '{$slug}'");
+
+    expect(LocalFile::get($path))->toBe($contents)
+        ->and(LocalFile::chmod($path))->toBe($permissions)
+        ->and(LocalFile::exists($replacementPath))->toBe($slug === 'main-clinic')
+        ->and(locationEntry('main-clinic')->get('phone'))->toBe('501-555-0100');
+})->with(['same path' => 'main-clinic', 'new path' => 'renamed-clinic']);
+
+it('does not reuse an entry for the same post ID from a different WordPress blog', function (): void {
+    locationImportRun();
+    $original = locationEntry('main-clinic');
+
+    $second = locationImportRun(path: locationExport(phone: '501-555-0109', blogUrl: 'https://example.test/branch'));
+    $entryId = locationPageRow($second['pageData'], 201)['entry'];
+    $other = EntryFacade::find($entryId);
+    $preserved = EntryFacade::find($original->id());
+    \assert($other instanceof Entry);
+    \assert($preserved instanceof Entry);
+
+    expect($other->id())->not->toBe($original->id())
+        ->and($other->get('phone'))->toBe('501-555-0109')
+        ->and($other->get('original_wordpress_url'))->toBe('https://example.test/branch/location/main-clinic/')
+        ->and($preserved->get('phone'))->toBe('501-555-0100');
+});
+
+it('keeps explicit copies separate when the original is replaced', function (): void {
+    locationImportRun();
+    $originalId = locationEntry('main-clinic')->id();
+    $copyRun = locationImportRun(entryBehavior: 'Create an additional file');
+    $copyId = locationPageRow($copyRun['pageData'], 201)['entry'];
+    expect($copyId)->not->toBe($originalId);
+
+    locationImportRun(path: locationExport(slug: 'renamed-clinic', phone: '501-555-0109'));
+
+    $copy = EntryFacade::find($copyId);
+    \assert($copy instanceof Entry);
+    expect(locationEntry('renamed-clinic')->id())->toBe($originalId)
+        ->and(locationEntry('renamed-clinic')->get('phone'))->toBe('501-555-0109')
+        ->and($copy->get('phone'))->toBe('501-555-0100');
+});
+
+it('restores the old path if a listener fails after the renamed location was written', function (): void {
+    locationImportRun();
+    $original = locationEntry('main-clinic');
+    $path = locationEntryPath($original);
+    $newPath = \dirname($path).'/renamed-clinic.md';
+    $contents = LocalFile::get($path);
+
+    Event::listen(EntrySaved::class, static function (EntrySaved $event) use ($newPath): void {
+        if ($event->entry instanceof Entry && $event->entry->slug() === 'renamed-clinic') {
+            expect(LocalFile::exists($newPath))->toBeTrue();
+
+            throw new RuntimeException('Location save listener failed.');
+        }
+    });
+
+    expect(fn (): array => locationImportRun(path: locationExport(slug: 'renamed-clinic')))
+        ->toThrow(RuntimeException::class, 'Location save listener failed.');
+
+    expect(LocalFile::get($path))->toBe($contents)
+        ->and(LocalFile::exists($newPath))->toBeFalse()
+        ->and(locationEntry('main-clinic')->id())->toBe($original->id());
+});
+
+it('restores a nested location file if Statamic moved it before the save failed', function (): void {
+    $original = EntryFacade::make();
+    \assert($original instanceof Entry);
+    $original->id('nested-location');
+    $original->collection('clinical_locations');
+    $original->locale('default');
+    $original->slug('main-clinic');
+    $original->data([
+        'blueprint' => 'location',
+        'title' => 'Main Clinic',
+        'wordpress_post_id' => 201,
+        'original_wordpress_url' => 'https://example.test/location/main-clinic/',
+    ]);
+    $canonicalPath = locationEntryPath($original);
+    $nestedPath = \dirname($canonicalPath).'/nested/main-clinic.md';
+    LocalFile::ensureDirectoryExists(\dirname($nestedPath));
+    $contents = $original->fileContents();
+    \assert(\is_string($contents));
+    LocalFile::put($nestedPath, $contents);
+    Stache::clear();
+    expect(locationEntryPath(locationEntry('main-clinic')))->toBe($nestedPath);
+
+    Event::listen(EntrySaved::class, static function (EntrySaved $event) use ($canonicalPath): void {
+        if ($event->entry instanceof Entry && $event->entry->id() === 'nested-location') {
+            expect(LocalFile::exists($canonicalPath))->toBeTrue();
+
+            throw new RuntimeException('Location save listener failed.');
+        }
+    });
+
+    expect(fn (): array => locationImportRun())->toThrow(RuntimeException::class, 'Location save listener failed.');
+    expect(LocalFile::get($nestedPath))->toBe($contents)
+        ->and(LocalFile::exists($canonicalPath))->toBeFalse()
+        ->and(locationEntryPath(locationEntry('main-clinic')))->toBe($nestedPath);
+});
+
+it('does not move a renamed location over an occupied path', function (): void {
+    locationImportRun();
+    $original = locationEntry('main-clinic');
+    $pharmacy = locationEntry('pharmacy');
+
+    expect(fn (): array => locationImportRun(path: locationExport(slug: 'pharmacy')))
+        ->toThrow(RuntimeException::class, "Could not move location 'pharmacy'");
+
+    expect(locationEntry('main-clinic')->id())->toBe($original->id())
+        ->and(locationEntry('pharmacy')->id())->toBe($pharmacy->id());
+});
+
 /**
  * Run the creator over the fixture export.
  *
  * @param  string  $entryBehavior  The entry overwrite behavior
+ * @param  ?string  $path  Optional fixture export path
+ * @param  ?BufferedOutput  $output  Optional console output to inspect on failure
  * @return array{output: string, pageData: array<int|string, mixed>, converted: list<string>} What the run printed, returned and converted
  */
-function locationImportRun(string $entryBehavior = 'Overwrite matching files'): array
-{
+function locationImportRun(
+    string $entryBehavior = 'Overwrite matching files',
+    ?string $path = null,
+    ?BufferedOutput $output = null
+): array {
     $parser = new XmlParser;
-    $parser->parse(locationExport());
+    $parser->parse($path ?? locationExport());
 
     $converter = LocationBodyConverter::make();
-    $output = new BufferedOutput;
+    $output ??= new BufferedOutput;
 
     $creator = new LocationEntryCreator;
     $creator->setEntryOverwriteBehavior($entryBehavior);
@@ -430,6 +619,14 @@ function locationEntry(string $slug): Entry
     }
 
     return $entry;
+}
+
+function locationEntryPath(Entry $entry): string
+{
+    $path = $entry->path();
+    \assert(\is_string($path));
+
+    return $path;
 }
 
 /**
@@ -481,8 +678,11 @@ function locationRemoveTree(string $path): void
  *
  * @return string The export path
  */
-function locationExport(): string
-{
+function locationExport(
+    string $slug = 'main-clinic',
+    string $phone = '501-555-0100',
+    string $blogUrl = 'https://example.test'
+): string {
     $meta = static function (array $values): string {
         $xml = '';
 
@@ -529,7 +729,7 @@ function locationExport(): string
     ];
 
     $main = $meta([
-        'location_phone' => '501-555-0100',
+        'location_phone' => $phone,
         'location_hidden' => '0',
         'location_closing' => '1',
         'location_closing_length' => 'temporary',
@@ -587,8 +787,8 @@ function locationExport(): string
 <rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:wp="http://wordpress.org/export/1.2/">
 <channel>
 <title>UAMS Health</title>
-<link>https://example.test</link>
-<wp:base_blog_url>https://example.test</wp:base_blog_url>
+<link>{$blogUrl}</link>
+<wp:base_blog_url>{$blogUrl}</wp:base_blog_url>
 <wp:term><wp:term_id>5286</wp:term_id><wp:term_taxonomy>service_line</wp:term_taxonomy><wp:term_slug>musculoskeletal</wp:term_slug><wp:term_name><![CDATA[Musculoskeletal]]></wp:term_name></wp:term>
 <wp:term><wp:term_id>24</wp:term_id><wp:term_taxonomy>language</wp:term_taxonomy><wp:term_slug>american-sign-language</wp:term_slug><wp:term_name><![CDATA[American Sign Language]]></wp:term_name></wp:term>
 <wp:term><wp:term_id>491</wp:term_id><wp:term_taxonomy>language</wp:term_taxonomy><wp:term_slug>spanish</wp:term_slug><wp:term_name><![CDATA[Spanish]]></wp:term_name></wp:term>
@@ -618,9 +818,9 @@ function locationExport(): string
 </item>
 <item>
   <title>Main Clinic</title>
-  <link>https://example.test/location/main-clinic/</link>
+  <link>{$blogUrl}/location/{$slug}/</link>
   <wp:post_id>201</wp:post_id>
-  <wp:post_name>main-clinic</wp:post_name>
+  <wp:post_name>{$slug}</wp:post_name>
   <wp:post_date>2025-02-14 09:00:00</wp:post_date>
   <wp:post_modified>2025-02-20 10:30:00</wp:post_modified>
   <wp:status>publish</wp:status>
@@ -633,7 +833,7 @@ function locationExport(): string
 {$main}</item>
 <item>
   <title>Pharmacy</title>
-  <link>https://example.test/location/main-clinic/pharmacy/</link>
+  <link>{$blogUrl}/location/{$slug}/pharmacy/</link>
   <wp:post_id>202</wp:post_id>
   <wp:post_name>pharmacy</wp:post_name>
   <wp:post_date>2025-02-14 09:00:00</wp:post_date>
@@ -643,7 +843,7 @@ function locationExport(): string
 {$pharmacy}</item>
 <item>
   <title>Old Annex</title>
-  <link>https://example.test/location/old-annex/</link>
+  <link>{$blogUrl}/location/old-annex/</link>
   <wp:post_id>203</wp:post_id>
   <wp:post_name>old-annex</wp:post_name>
   <wp:post_date>2025-02-14 09:00:00</wp:post_date>
