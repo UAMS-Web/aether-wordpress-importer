@@ -198,9 +198,10 @@ it('writes the repeaters as replicator rows', function (): void {
 
     expect($strip(locationEntry('main-clinic')->get('phone_additional')))->toBe([
         ['type' => 'new_set', 'enabled' => true, 'text' => 'Billing', 'phone' => '(501) 555-0102'],
-    ])->and($strip(locationEntry('main-clinic')->get('epic_dep_ids')))->toBe([
-        ['type' => 'new_set', 'enabled' => true, 'dep' => '101000123'],
-    ])->and(locationEntry('pharmacy')->has('phone_additional'))->toBeFalse();
+    ])->and(locationEntry('main-clinic')->get('epic_dep_ids_query'))->toBeTrue()
+        ->and($strip(locationEntry('main-clinic')->get('epic_dep_ids')))->toBe([
+            ['type' => 'new_set', 'enabled' => true, 'dep' => '101000123'],
+        ])->and(locationEntry('pharmacy')->has('phone_additional'))->toBeFalse();
 });
 
 it('places a child location under its parent, and a location whose parent switch is off at the root', function (): void {

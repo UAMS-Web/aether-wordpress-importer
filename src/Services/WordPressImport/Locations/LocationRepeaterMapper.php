@@ -14,7 +14,7 @@ use Statamic\Support\Str;
  *
  * - `location_phone_numbers` to `phone_additional` (`text`, `phone`, `description`)
  * - `location_npi` to `npi` (`item`)
- * - `location_epic_dep_ids` to `epic_dep_ids` (`dep`)
+ * - `location_epic_dep_ids` to `epic_dep_ids` (`dep`), turning `epic_dep_ids_query` on
  * - `location_scheduling_options` to `mychart_scheduling_options`, whose `dep` is
  *   itself an `epic_dep_ids` replicator and whose `fallback` is rich text, returned
  *   by row for the creator to convert to Bard
@@ -44,7 +44,7 @@ final class LocationRepeaterMapper
      * Map a location's repeaters.
      *
      * @param  array<string, string>  $meta  The location's postmeta, one value per key
-     * @return array{data: array<string, list<array<string, mixed>>>, fallbacks: array<int, string>, unreadable: list<string>} The entry data, the `fallback` HTML of each scheduling row by its index, and a description of each value left out
+     * @return array{data: array<string, mixed>, fallbacks: array<int, string>, unreadable: list<string>} The entry data, the `fallback` HTML of each scheduling row by its index, and a description of each value left out
      */
     public function map(
         array $meta
@@ -99,7 +99,9 @@ final class LocationRepeaterMapper
             }
         }
 
+        // The ids show only behind their switch, which is on when there is one
         if ($deps !== []) {
+            $data['epic_dep_ids_query'] = true;
             $data['epic_dep_ids'] = $deps;
         }
 

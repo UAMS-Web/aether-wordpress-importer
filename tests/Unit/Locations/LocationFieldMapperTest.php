@@ -90,3 +90,25 @@ it('writes a partial address with its preset', function (): void {
     expect(new LocationFieldMapper()->map(['location_city' => 'Conway'])['data'])
         ->toBe(['address' => ['city' => 'Conway', 'preset' => 'american']]);
 });
+
+it('reads each parking inherit switch from its override, then from whether the location has its own copy', function (): void {
+    $mapper = new LocationFieldMapper;
+    $inherit = static fn (array $data): array => array_intersect_key($data, LocationFieldMapper::PARKING_INHERIT);
+
+    // The override decides where WordPress saved one, whatever the copy
+    expect($inherit($mapper->map(['location_parking_override_parent_parking' => '1'])['data']))
+        ->toBe(['parking_instructions_inherit_query' => false])
+        ->and($inherit($mapper->map(['location_parking_override_parent_directions' => '0', 'location_direction' => '<p>Turn left.</p>'])['data']))
+        ->toBe(['directions_from_parking_inherit_query' => true])
+        // Without one, the location's own copy turns inheriting off
+        ->and($inherit($mapper->map(['location_parking' => '<p>Garage B.</p>'])['data']))
+        ->toBe(['parking_instructions_inherit_query' => false])
+        // With neither, nothing is written and the default applies
+        ->and($inherit($mapper->map(['location_parking' => ' '])['data']))
+        ->toBe([]);
+});
+
+it('reports a parking override that is not 0 or 1', function (): void {
+    expect(new LocationFieldMapper()->map(['location_parking_override_parent_parking' => 'yes'])['unreadable'])
+        ->toBe(["location_parking_override_parent_parking: 'yes' is not 0 or 1"]);
+});

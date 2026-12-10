@@ -44,6 +44,7 @@ it('maps each repeater row to a new_set row', function (): void {
             ['id' => 'id2', 'type' => 'new_set', 'enabled' => true, 'text' => 'Lab', 'phone' => '(501) 555-0103'],
         ],
         'npi' => [['id' => 'id3', 'type' => 'new_set', 'enabled' => true, 'item' => '1234567890']],
+        'epic_dep_ids_query' => true,
         'epic_dep_ids' => [['id' => 'id4', 'type' => 'new_set', 'enabled' => true, 'dep' => '101000123']],
         'mychart_scheduling_options' => [[
             'id' => 'id6', 'type' => 'new_set', 'enabled' => true, 'title' => 'Schedule online', 'vt' => '2345',
@@ -76,6 +77,7 @@ it('reports an NPI or DEP id it cannot use, keeping the rest of the row', functi
     ]);
 
     expect($result['data'])->toBe([
+        'epic_dep_ids_query' => true,
         'epic_dep_ids' => [['id' => 'id1', 'type' => 'new_set', 'enabled' => true, 'dep' => '7']],
         'mychart_scheduling_options' => [['id' => 'id2', 'type' => 'new_set', 'enabled' => true, 'title' => 'Online']],
     ])->and($result['unreadable'])->toBe([

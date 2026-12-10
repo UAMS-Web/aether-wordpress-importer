@@ -141,6 +141,16 @@ final class LocationFieldMapper
     ];
 
     /**
+     * The parking inherit switches, with the WordPress override switch each inverts and the copy each falls back to.
+     *
+     * @var array<string, array{0: string, 1: string}>
+     */
+    public const array PARKING_INHERIT = [
+        'parking_instructions_inherit_query' => ['location_parking_override_parent_parking', 'location_parking'],
+        'directions_from_parking_inherit_query' => ['location_parking_override_parent_directions', 'location_direction'],
+    ];
+
+    /**
      * The address parts, WordPress meta key to the `address` subfield.
      *
      * @var array<string, string>
@@ -230,6 +240,23 @@ final class LocationFieldMapper
 
         if ($address !== []) {
             $data['address'] = [...$address, 'preset' => 'american'];
+        }
+
+        // ---
+        // The parking inherit switches: the inverse of the location's override switch
+        // where WordPress saved one, otherwise off when the location carries its own
+        // copy, as the #7 reconciliation decided. With neither, the default applies.
+        // ---
+        foreach (self::PARKING_INHERIT as $handle => [$overrideKey, $copyKey]) {
+            $override = trim($meta[$overrideKey] ?? '');
+
+            if ($override === '1' || $override === '0') {
+                $data[$handle] = $override === '0';
+            } elseif ($override !== '') {
+                $unreadable[] = "{$overrideKey}: '{$override}' is not 0 or 1";
+            } elseif (trim($meta[$copyKey] ?? '') !== '') {
+                $data[$handle] = false;
+            }
         }
 
         // The external website keeps only its URL
