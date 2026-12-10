@@ -40,8 +40,8 @@ it('maps each repeater row to a new_set row', function (): void {
 
     expect($result['data'])->toBe([
         'phone_additional' => [
-            ['id' => 'id1', 'type' => 'new_set', 'enabled' => true, 'text' => 'Billing', 'phone' => '(501) 555-0102', 'description' => 'Weekdays only'],
-            ['id' => 'id2', 'type' => 'new_set', 'enabled' => true, 'text' => 'Lab', 'phone' => '(501) 555-0103'],
+            ['id' => 'id1', 'type' => 'new_set', 'enabled' => true, 'text' => 'Billing', 'phone' => '+15015550102', 'description' => 'Weekdays only'],
+            ['id' => 'id2', 'type' => 'new_set', 'enabled' => true, 'text' => 'Lab', 'phone' => '+15015550103'],
         ],
         'npi' => [['id' => 'id3', 'type' => 'new_set', 'enabled' => true, 'item' => '1234567890']],
         'epic_dep_ids_query' => true,
@@ -84,6 +84,20 @@ it('reports an NPI or DEP id it cannot use, keeping the rest of the row', functi
         "location_npi row 0: '12345' is not a ten-digit NPI",
         "location_epic_dep_ids row 0: DEP id '101-000' is not digits",
         "location_scheduling_options row 0: DEP id 'abc' is not digits",
+    ]);
+});
+
+it('reports a phone number it cannot convert, keeping the rest of the row', function (): void {
+    $result = repeaterMapper()->map([
+        'location_phone_numbers' => '1',
+        'location_phone_numbers_0_location_appointments_text' => 'Billing',
+        'location_phone_numbers_0_location_appointments_phone' => '501-686-8000 ext 12',
+    ]);
+
+    expect($result['data'])->toBe([
+        'phone_additional' => [['id' => 'id1', 'type' => 'new_set', 'enabled' => true, 'text' => 'Billing']],
+    ])->and($result['unreadable'])->toBe([
+        "location_phone_numbers row 0: '501-686-8000 ext 12' is not a U.S. phone number",
     ]);
 });
 

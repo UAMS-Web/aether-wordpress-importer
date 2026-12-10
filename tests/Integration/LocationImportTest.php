@@ -191,7 +191,7 @@ it('maps the plain values and converts the rich text', function (): void {
     $entry = locationEntry('main-clinic');
 
     expect($entry->get('title'))->toBe('Main Clinic')
-        ->and($entry->get('phone'))->toBe('501-555-0100')
+        ->and($entry->get('phone'))->toBe('+15015550100')
         ->and($entry->get('hidden_query'))->toBeFalse()
         ->and($entry->get('closing_query'))->toBeTrue()
         ->and($entry->get('closing_permanent_query'))->toBeFalse()
@@ -290,7 +290,7 @@ it('writes the repeaters as replicator rows', function (): void {
     }, $rows) : $rows;
 
     expect($strip(locationEntry('main-clinic')->get('phone_additional')))->toBe([
-        ['type' => 'new_set', 'enabled' => true, 'text' => 'Billing', 'phone' => '(501) 555-0102'],
+        ['type' => 'new_set', 'enabled' => true, 'text' => 'Billing', 'phone' => '+15015550102'],
     ])->and(locationEntry('main-clinic')->get('epic_dep_ids_query'))->toBeTrue()
         ->and($strip(locationEntry('main-clinic')->get('epic_dep_ids')))->toBe([
             ['type' => 'new_set', 'enabled' => true, 'dep' => '101000123'],
@@ -521,10 +521,10 @@ it('keeps the saved location when a reimport save is refused', function (): void
     $original = locationEntry('main-clinic');
     $path = locationEntryPath($original);
     $contents = LocalFile::get($path);
-    expect($contents)->toContain('501-555-0100');
+    expect($contents)->toContain('+15015550100');
 
     Event::listen(EntrySaving::class, static function (EntrySaving $event): ?bool {
-        return $event->entry instanceof Entry && $event->entry->get('phone') === '501-555-0109'
+        return $event->entry instanceof Entry && $event->entry->get('phone') === '+15015550109'
             ? false
             : null;
     });
@@ -536,7 +536,7 @@ it('keeps the saved location when a reimport save is refused', function (): void
     ))->toThrow(RuntimeException::class, "Could not save location 'main-clinic'");
 
     expect(locationEntry('main-clinic')->id())->toBe($original->id())
-        ->and(locationEntry('main-clinic')->get('phone'))->toBe('501-555-0100')
+        ->and(locationEntry('main-clinic')->get('phone'))->toBe('+15015550100')
         ->and(LocalFile::get($path))->toBe($contents)
         ->and($output->fetch())->not->toContain("Created entry 'main-clinic'");
 });
@@ -556,7 +556,7 @@ it('updates the existing location when its WordPress URL changes', function (boo
 
     $updated = locationEntry('renamed-clinic');
     expect($updated->id())->toBe($original->id())
-        ->and($updated->get('phone'))->toBe('501-555-0109')
+        ->and($updated->get('phone'))->toBe('+15015550109')
         ->and($updated->get('original_wordpress_url'))->toBe('https://example.test/location/renamed-clinic/')
         ->and(LocalFile::exists($path))->toBeFalse()
         ->and(LocalFile::exists(locationEntryPath($updated)))->toBeTrue()
@@ -587,7 +587,7 @@ it('restores the original location if writing the replacement only saves part of
     expect(LocalFile::get($path))->toBe($contents)
         ->and(LocalFile::chmod($path))->toBe($permissions)
         ->and(LocalFile::exists($replacementPath))->toBe($slug === 'main-clinic')
-        ->and(locationEntry('main-clinic')->get('phone'))->toBe('501-555-0100');
+        ->and(locationEntry('main-clinic')->get('phone'))->toBe('+15015550100');
 })->with(['same path' => 'main-clinic', 'new path' => 'renamed-clinic']);
 
 it('does not reuse an entry for the same post ID from a different WordPress blog', function (): void {
@@ -602,9 +602,9 @@ it('does not reuse an entry for the same post ID from a different WordPress blog
     \assert($preserved instanceof Entry);
 
     expect($other->id())->not->toBe($original->id())
-        ->and($other->get('phone'))->toBe('501-555-0109')
+        ->and($other->get('phone'))->toBe('+15015550109')
         ->and($other->get('original_wordpress_url'))->toBe('https://example.test/branch/location/main-clinic/')
-        ->and($preserved->get('phone'))->toBe('501-555-0100');
+        ->and($preserved->get('phone'))->toBe('+15015550100');
 });
 
 it('keeps explicit copies separate when the original is replaced', function (): void {
@@ -619,8 +619,8 @@ it('keeps explicit copies separate when the original is replaced', function (): 
     $copy = EntryFacade::find($copyId);
     \assert($copy instanceof Entry);
     expect(locationEntry('renamed-clinic')->id())->toBe($originalId)
-        ->and(locationEntry('renamed-clinic')->get('phone'))->toBe('501-555-0109')
-        ->and($copy->get('phone'))->toBe('501-555-0100');
+        ->and(locationEntry('renamed-clinic')->get('phone'))->toBe('+15015550109')
+        ->and($copy->get('phone'))->toBe('+15015550100');
 });
 
 it('restores the old path if a listener fails after the renamed location was written', function (): void {
@@ -692,6 +692,42 @@ it('does not move a renamed location over an occupied path', function (): void {
 
     expect(locationEntry('main-clinic')->id())->toBe($original->id())
         ->and(locationEntry('pharmacy')->id())->toBe($pharmacy->id());
+});
+
+it('imports the migration API fixture locations as captured, reporting each value a field refuses', function (): void {
+    $run = locationImportRun(path: MigrationApiFixtures::wxr(['location' => [MigrationApiFixtures::record('posts/location', [], 0), MigrationApiFixtures::record('posts/location', [], 1)]]));
+
+    $reported = static fn (string $postId): array => array_column(array_filter(
+        ImportWarningManager::getWarnings('content', 'location_values_not_imported'),
+        static fn (mixed $warning): bool => is_array($warning) && ($warning['post_id'] ?? null) === $postId
+    ), 'detail');
+
+    // Both records import, keeping only the values their fields accept
+    expect(array_keys($run['pageData']))->toBe([1001, 1002])
+        ->and(locationEntry('example-location-1')->get('title'))->toBe('Example Location 1')
+        ->and(locationEntry('example-location-1')->get('wordpress_post_id'))->toBe(1001)
+        ->and(array_filter(
+            ['fax', 'hidden_query', 'closing_query', 'alert_modification', 'location_types', 'portals', 'regions', 'facility'],
+            static fn (string $handle): bool => locationEntry('example-location-1')->get($handle) !== null
+        ))->toBe([])
+        ->and(locationEntry('example-location-2')->get('wordpress_post_id'))->toBe(1002)
+        ->and(ImportWarningManager::getWarnings('content', 'location_values_to_check'))->toBe([])
+        // Every placeholder value a field refuses is reported, naming its key
+        ->and($reported('1001'))->toBe([
+            "location_hidden: 'example location_hidden 1' is not 0 or 1",
+            "location_prescription_query: 'example location_prescription_query 1' is not 0 or 1",
+            "location_hours_group_location_hours_variable: 'example location_hours_group_location_hours_variable 1' is not 0 or 1",
+            "location_hours_group_location_telemed_query: 'example location_hours_group_location_telemed_query 1' is not 0 or 1",
+            "location_closing: 'example location_closing 1' is not 0 or 1",
+            "location_fax: 'example location_fax 1' is not a U.S. phone number",
+            "location_alert_modification: 'example location_alert_modification 1' is not one of nothing, suppress, override, prepend, append",
+            "gmb_cat_location 'example-location-1' (Example Location 1) has no matching term in google_business_profile_categories; seed it with clinical_locations in its collections",
+            "location_type 'example-location-1' (Example Location 1): the location_types taxonomy does not exist",
+            "portal 'example-location-1' (Example Location 1): the portals taxonomy does not exist",
+            "region 'example-location-1' (Example Location 1) has no matching term in regions",
+            "building 'example-location-1' (Example Location 1) has no facilities entry",
+        ])
+        ->and($reported('1002'))->toHaveCount(12);
 });
 
 /**

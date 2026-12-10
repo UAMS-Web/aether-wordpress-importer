@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations;
 
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\UsPhoneNumber;
+
 /**
  * Maps a WordPress location's plain ACF values onto `clinical_locations` fields
  * (wordpress-importer#7).
@@ -64,6 +66,21 @@ final class LocationFieldMapper
     ];
 
     /**
+     * The phone numbers, by WordPress meta key: each is stored in E.164, as the host's
+     * `phone` fieldtype stores it.
+     *
+     * @var array<string, string>
+     */
+    public const array PHONES = [
+        'location_phone' => 'phone',
+        'location_ac_appointments_primary' => 'ac_appointments_primary',
+        'location_ac_appointments_specialty' => 'ac_appointments_specialty',
+        'location_new_appointments_phone' => 'phone_appointment_new',
+        'location_return_appointments_phone' => 'phone_appointment_return',
+        'location_fax' => 'fax',
+    ];
+
+    /**
      * Text and phone values, WordPress meta key to Statamic handle.
      *
      * @var array<string, string>
@@ -72,12 +89,6 @@ final class LocationFieldMapper
         'location_suite' => 'suite',
         'location_short_desc' => 'short_desc',
         'location_youtube_link' => 'video_url',
-        'location_phone' => 'phone',
-        'location_ac_appointments_primary' => 'ac_appointments_primary',
-        'location_ac_appointments_specialty' => 'ac_appointments_specialty',
-        'location_new_appointments_phone' => 'phone_appointment_new',
-        'location_return_appointments_phone' => 'phone_appointment_return',
-        'location_fax' => 'fax',
         'location_scheduling_title_general' => 'mychart_scheduling_title_general',
         'location_scheduling_intro_general' => 'mychart_scheduling_intro_general',
         'location_web_name' => 'external_website_label',
@@ -202,6 +213,18 @@ final class LocationFieldMapper
 
             if ($value !== '') {
                 $data[$handle] = $value;
+            }
+        }
+
+        // Phone numbers, in E.164
+        foreach (self::PHONES as $key => $handle) {
+            $value = trim($meta[$key] ?? '');
+            $phone = UsPhoneNumber::toE164($value);
+
+            if ($phone !== null) {
+                $data[$handle] = $phone;
+            } elseif ($value !== '') {
+                $unreadable[] = "{$key}: '{$value}' is not a U.S. phone number";
             }
         }
 
