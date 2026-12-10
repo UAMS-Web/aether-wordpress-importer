@@ -13,6 +13,7 @@ final readonly class BuildingFacilityResult
      * Record the outcome.
      *
      * @param  bool  $collectionMissing  Whether the `facilities` collection is missing, so nothing was written
+     * @param  bool  $treeSaved  Whether the `facilities` tree changed and was saved
      * @param  int  $created  Entries created
      * @param  int  $updated  Entries changed
      * @param  int  $unchanged  Entries already holding every value
@@ -23,13 +24,13 @@ final readonly class BuildingFacilityResult
      * @param  list<string>  $photos  Slugs of written entries whose term has a photo, to be added by hand
      * @param  list<string>  $brandOrganizations  Slugs of written entries whose term names a brand organization, to be set by hand
      * @param  list<array{slug: string, term_id: int|null, error: string}>  $failed  Terms that could not be written, with their WordPress term id, and why
-     * @param  bool  $treeSaved  Whether the `facilities` tree changed and was saved
      * @param  list<string>  $treeCycles  Slugs of entries put at the root because their parent sits under them
      * @param  list<array{slug: string, parent_id: int}>  $unplacedParents  Terms whose parent term has no entry, so the entry kept its place in the tree
      * @param  string|null  $treeError  Why the tree could not be placed, or null when it was
      */
     public function __construct(
         public bool $collectionMissing,
+        public bool $treeSaved,
         public int $created = 0,
         public int $updated = 0,
         public int $unchanged = 0,
@@ -40,7 +41,6 @@ final readonly class BuildingFacilityResult
         public array $photos = [],
         public array $brandOrganizations = [],
         public array $failed = [],
-        public bool $treeSaved = false,
         public array $treeCycles = [],
         public array $unplacedParents = [],
         public ?string $treeError = null,
