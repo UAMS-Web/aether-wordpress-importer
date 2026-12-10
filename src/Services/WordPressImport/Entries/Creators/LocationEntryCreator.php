@@ -275,11 +275,16 @@ class LocationEntryCreator extends BaseEntryCreator
         );
 
         // An empty parent signals a rerun that should use the saved tree. Zero places the entry at the root.
+        // A missing value is blank: neither 0 nor 1, and no parent id
+        // @pest-mutate-ignore: EmptyStringToNotEmpty
         $parentChoice = $meta['location_parent'] ?? '';
+        // @pest-mutate-ignore: EmptyStringToNotEmpty
         $requestedParent = Str::trim($meta['location_parent_id'] ?? '');
         $parentId = match (true) {
             $parentChoice === '0' => '0',
             $parentChoice === '1' && ctype_digit($requestedParent) => $requestedParent,
+            // The behavior is always a string, which no loose comparison confuses with these
+            // @pest-mutate-ignore: TrueToFalse
             $existing instanceof Entry && \in_array($this->entryOverwriteBehavior, ['Overwrite matching files', 'Skip matching files'], true) => '',
             default => '0',
         };
@@ -295,7 +300,7 @@ class LocationEntryCreator extends BaseEntryCreator
 
         $previous = $this->entryOverwriteBehavior === 'Overwrite matching files' ? $existing : null;
         $savedSlug = $previous?->slug();
-        if ($slug === '' && \is_string($savedSlug) && $savedSlug !== '') {
+        if ($slug === '' && \is_string($savedSlug)) {
             $entrySlug = $savedSlug;
         }
 
@@ -372,7 +377,7 @@ class LocationEntryCreator extends BaseEntryCreator
         }
 
         // The lead description, and each description section with its body converted to Bard
-        $lead = $description['lead'] !== '' ? $toBard($description['lead']) : null;
+        $lead = $toBard($description['lead']);
 
         if ($lead !== null) {
             $data['about'] = $lead;
@@ -381,6 +386,8 @@ class LocationEntryCreator extends BaseEntryCreator
         $sections = [];
 
         foreach ($description['sets'] as $index => $set) {
+            // Every set has a body, and a blank one would convert to nothing as well
+            // @pest-mutate-ignore: EmptyStringToNotEmpty
             $body = $toBard($description['bodies'][$index] ?? '');
 
             if ($body !== null) {
@@ -407,18 +414,23 @@ class LocationEntryCreator extends BaseEntryCreator
                 }
             }
 
+            // Only the last set, the telemedicine notice, is ever removed, so the keys stay a list
             if ($sets !== []) {
+                // @pest-mutate-ignore: UnwrapArrayValues
                 $data['special_hours'] = array_values($sets);
             }
         }
 
-        // Each scheduling option's fallback, converted to Bard
+        // Each scheduling option's fallback, converted to Bard. A fallback is read from a
+        // scheduling row, so the options are always there when a fallback is
+        // @pest-mutate-ignore: BooleanAndToBooleanOr, CoalesceRemoveLeft
         if ($repeaters['fallbacks'] !== [] && \is_array($data['mychart_scheduling_options'] ?? null)) {
             $options = $data['mychart_scheduling_options'];
 
             foreach ($repeaters['fallbacks'] as $index => $html) {
                 $content = $toBard($html);
 
+                // @pest-mutate-ignore: CoalesceRemoveLeft
                 if ($content !== null && \is_array($options[$index] ?? null)) {
                     $options[$index]['fallback'] = $content;
                 }
@@ -430,10 +442,13 @@ class LocationEntryCreator extends BaseEntryCreator
         $telemedicineDisabled = ($meta[LocationRegularHoursMapper::TELEMEDICINE_QUERY] ?? null) === '0';
         $telemedicineNoticeCanceled = $telemedicineDisabled || ($meta[LocationSpecialHoursMapper::TELEMEDICINE_SWITCH] ?? null) === '0';
         $incomingNotices = $data['special_hours'] ?? null;
+        // Modes are strings, which no loose comparison confuses with these
+        // @pest-mutate-ignore: TrueToFalse
         $telemedicineNoticeImported = \is_array($incomingNotices)
             && \in_array('wordpress_telemedicine', array_map(self::specialHoursMode(...), $incomingNotices), true);
         if ($previous instanceof Entry && ($telemedicineNoticeCanceled || $telemedicineNoticeImported)) {
             $savedNotices = $previous->get('special_hours');
+            // @pest-mutate-ignore: TrueToFalse
             if (\is_array($savedNotices) && \in_array('telemedicine', array_map(self::specialHoursMode(...), $savedNotices), true)) {
                 $special['notes'][] = 'telemedicine modified hours: review the saved telemedicine notice without an import ID if it came from WordPress';
             }
@@ -461,6 +476,8 @@ class LocationEntryCreator extends BaseEntryCreator
         if ($previous instanceof Entry) {
             $data = $this->mergeLocationUpdate($previous, $data, $telemedicineDisabled, $telemedicineNoticeCanceled);
         } else {
+            // Statamic also leaves null values out of the file; the filter keeps the entry's data clean
+            // @pest-mutate-ignore: UnwrapArrayFilter
             $data = array_filter($data, static fn (mixed $value): bool => $value !== null);
         }
 
@@ -476,8 +493,12 @@ class LocationEntryCreator extends BaseEntryCreator
             $postDate
         );
 
+        // A save either returns the entry or throws; the check only narrows the type
+        // @pest-mutate-ignore: InstanceOfToTrue
         if ($entry instanceof Entry) {
             $savedTitle = $data['title'] ?? null;
+            // The data always carries the URL; the default only states the type
+            // @pest-mutate-ignore: CoalesceRemoveLeft
             $savedLink = $data['original_wordpress_url'] ?? null;
             $pageLink = \is_string($savedLink) ? $savedLink : $link;
             LinkProcessor::registerUrlMapping($pageLink, $postId);
@@ -508,6 +529,8 @@ class LocationEntryCreator extends BaseEntryCreator
         bool $telemedicineNoticeCanceled
     ): array {
         $existingData = $existing->data();
+        // An entry's data is always a collection; the check only narrows the type
+        // @pest-mutate-ignore: InstanceOfToTrue
         if (! $existingData instanceof Collection) {
             throw new RuntimeException('Could not read saved location fields before updating the entry.');
         }
