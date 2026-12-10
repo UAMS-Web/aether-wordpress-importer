@@ -95,7 +95,7 @@ trait ImportsFindADocSettings
         ) !== [];
 
         $pages = FindADocSettingsPages::fromPayload($payload);
-        $main = $pages[FindADocSettingsPages::TAB_PAGES['main']] ?? [];
+        $main = $pages[FindADocSettingsPages::tabPages()['main']] ?? [];
 
         // The brand terms matter only when a default brand organization is saved
         $branded = \array_filter(

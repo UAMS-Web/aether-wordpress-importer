@@ -62,7 +62,7 @@ it('reads nothing from a payload with no settings page', function (array $payloa
 ]);
 
 it('maps every tab to an options page of the Find-a-Doc plugin', function (): void {
-    expect(array_keys(FindADocSettingsPages::TAB_PAGES))->toBe([
+    expect(array_keys(FindADocSettingsPages::tabPages()))->toBe([
         'main',
         'clinical_providers',
         'clinical_locations',
@@ -72,7 +72,7 @@ it('maps every tab to an options page of the Find-a-Doc plugin', function (): vo
         'treatments',
         'conditions_and_treatments',
         'mychart_open_scheduling',
-    ])->and(array_values(array_unique(FindADocSettingsPages::TAB_PAGES)))->toBe([
+    ])->and(array_values(array_unique(FindADocSettingsPages::tabPages())))->toBe([
         'fad-settings',
         'uamswp-fad-providers',
         'uamswp-fad-locations',
