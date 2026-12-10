@@ -444,7 +444,7 @@ it('matches the migration API fixture terms and brands, and reports those the ho
         ->and($clinic->get('brand_organization'))->toBe('org-fixture-brand')
         ->and($annex->has('brand_organization'))->toBeFalse()
         ->and($details)->toContain("brand_organization 'example-brand-organization-2' (Example Brand Organization 2) has no third_party brand organization")
-        ->and(EntryFacade::query()->where('collection', 'organizations')->count())->toBe(3);
+        ->and(EntryFacade::whereCollection('organizations')->count())->toBe(3);
 
     // Nothing was created: each taxonomy holds only the terms seeded for it, two in regions
     foreach ($fixtures as $handle) {
