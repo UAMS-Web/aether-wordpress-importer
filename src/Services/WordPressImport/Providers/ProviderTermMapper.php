@@ -139,9 +139,10 @@ final class ProviderTermMapper
      * @param  array<string, string>  $meta  The provider's postmeta, one value per key
      * @param  Closure(string): array<array-key, array{slug: string, name: string}>  $terms  The export's terms in one taxonomy, by term id
      * @param  (Closure(string, string): array<array-key, string>)|null  $termMeta  One meta value of the export's terms in a taxonomy, by term id; none when null
+     * @param  string  $collection  The collection the provider is imported to, named in the report of a missing category
      * @return array{data: array<string, string|list<string>>, unreadable: list<string>, notes: list<string>} The term fields, each value left out, and each value to check
      */
-    public function map(array $meta, Closure $terms, ?Closure $termMeta = null): array
+    public function map(array $meta, Closure $terms, ?Closure $termMeta = null, string $collection = 'people'): array
     {
         $data = [];
         $unreadable = [];
@@ -247,10 +248,22 @@ final class ProviderTermMapper
 
         // Memberships, hospital affiliations and Google Business Profile categories, matched to existing terms
         foreach (self::MATCHED as $key => $taxonomy) {
+            $resolved = self::resolve($meta, $key, $terms($taxonomy), $unreadable);
+
+            // A missing category is reported with the collection a curator lists in the
+            // seeded term's `collections` (wordpress-importer#49)
+            $details = [];
+
+            if ($taxonomy === 'gmb_cat_provider') {
+                foreach ($resolved as $term) {
+                    $details["{$taxonomy}:{$term['slug']}"] = "seed it with {$collection} in its collections";
+                }
+            }
+
             $matched = $this->matched->map(array_map(
                 static fn (array $term): array => ['taxonomy' => $taxonomy, 'slug' => $term['slug'], 'name' => $term['name']],
-                self::resolve($meta, $key, $terms($taxonomy), $unreadable)
-            ));
+                $resolved
+            ), $details);
             $unreadable = [...$unreadable, ...$matched['unreadable']];
             $data = [...$data, ...$matched['data']];
         }

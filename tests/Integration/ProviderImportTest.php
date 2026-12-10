@@ -401,7 +401,7 @@ it('matches the migration API fixture degree, service line, category and departm
         ->and($details)->toBe([
             "degree 'example-degree-2' (Example Degree 2) has no matching term in credentials",
             "service_line 'example-service-line-2' (Example Service Line 2) has no service-line organization",
-            "gmb_cat_provider 'example-gmb-cat-provider-2' (Example Gmb Cat Provider 2) has no matching term in google_business_profile_categories",
+            "gmb_cat_provider 'example-gmb-cat-provider-2' (Example Gmb Cat Provider 2) has no matching term in google_business_profile_categories; seed it with people in its collections",
             "physician_academic_appointment: department 'example-academic-department-2' (Example Academic Department 2) has no academic-unit organizations entry",
         ]);
 

@@ -222,7 +222,8 @@ class ProviderEntryCreator extends BaseEntryCreator
         $terms = $this->termMapper->map(
             $meta,
             fn (string $taxonomy): array => $this->exportTerms($xmlParser, $taxonomy),
-            fn (string $taxonomy, string $metaKey): array => $this->exportTermMeta($xmlParser, $taxonomy, $metaKey)
+            fn (string $taxonomy, string $metaKey): array => $this->exportTermMeta($xmlParser, $taxonomy, $metaKey),
+            $collectionHandle
         );
         $repeaters = $this->repeaterMapper->map($meta);
         $credentials = $terms['data']['credentials'] ?? [];
