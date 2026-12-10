@@ -91,7 +91,12 @@ beforeEach(function (): void {
         }
     }
 
-    foreach (['clinical_specializations' => ['cs-internal-medicine', 'internal-medicine', 'Internal Medicine', ['code' => '207R00000X']], 'patient_types' => ['pt-adults', 'adults', 'Adults', []], 'organizations' => ['org-msk', 'musculoskeletal-service-line', 'Musculoskeletal Service Line', ['organization_role' => 'service_line']]] as $handle => [$id, $slug, $title, $values]) {
+    foreach ([
+        ['clinical_specializations', 'cs-internal-medicine', 'internal-medicine', 'Internal Medicine', ['code' => '207R00000X']],
+        ['patient_types', 'pt-adults', 'adults', 'Adults', []],
+        ['organizations', 'org-msk', 'musculoskeletal-service-line', 'Musculoskeletal Service Line', ['organization_role' => 'service_line']],
+        ['organizations', 'org-im', 'internal-medicine', 'Department of Internal Medicine', ['organization_role' => 'department_academic']],
+    ] as [$handle, $id, $slug, $title, $values]) {
         $collection = CollectionFacade::make($handle);
         $collection->sites(['default']);
         $collection->save();
@@ -213,6 +218,16 @@ it('routes the education rows to their sets, matching the school and specialty',
         );
 });
 
+it('maps the faculty and leadership titles, matching the department to an academic unit', function (): void {
+    providerImportRun();
+    $titles = (array) providerEntry('leonard-mccoy')->get('job_title');
+
+    expect(array_column($titles, 'type'))->toBe(['faculty_role_title', 'academic_leadership_role'])
+        ->and(array_column(array_column($titles, 'title'), 'role'))->toBe(['professor', 'chair'])
+        ->and(array_column(array_column($titles, 'title'), 'configuration'))->toBe(['faculty', 'academic_leadership'])
+        ->and(array_column($titles, 'department'))->toBe([['org-im']]);
+});
+
 it('imports the headshot and the wide image into their containers', function (): void {
     providerImportRun();
     $mccoy = providerEntry('leonard-mccoy');
@@ -227,6 +242,7 @@ it('reports each value it left out, naming the provider', function (): void {
 
     expect(ImportWarningManager::getWarnings('content', 'provider_values_not_imported'))->toBe([
         ['site' => 'default', 'post_id' => '301', 'title' => 'Leonard H. McCoy, M.D.', 'detail' => "physician_education: school 'starfleet-medical' (Starfleet Medical) has no education_organizations term"],
+        ['site' => 'default', 'post_id' => '301', 'title' => 'Leonard H. McCoy, M.D.', 'detail' => "physician_academic_admin_title: department 'musculoskeletal-service-line' (Musculoskeletal Service Line) has no academic-unit organizations entry"],
         ['site' => 'default', 'post_id' => '302', 'title' => 'Christine Chapel', 'detail' => "physician_gender: 'unknown' is not female, male or other"],
         ['site' => 'default', 'post_id' => '302', 'title' => 'Christine Chapel', 'detail' => "physician_npi: '12345' is not a 10-digit NPI"],
         ['site' => 'default', 'post_id' => '302', 'title' => 'Christine Chapel', 'detail' => "degree 'cnp' (CNP) has no matching term in credentials"],
@@ -375,6 +391,12 @@ function providerExport(): string
         'schema_sameas_0_schema_sameas_url' => 'https://example.test/?a=1&amp;b=2',
         'physician_schema_gmb_query' => '1',
         'physician_education' => '3',
+        'physician_academic_appointment' => '1',
+        'physician_academic_appointment_0_academic_title_tax' => '700',
+        'physician_academic_appointment_0_department' => '710',
+        'physician_academic_admin_title' => '1',
+        'physician_academic_admin_title_0_academic_admin_title_tax' => '720',
+        'physician_academic_admin_title_0_department' => '711',
         'physician_education_0_education_type' => '1475',
         'physician_education_0_school' => '600',
         'physician_education_0_description' => 'Internal Medicine',
@@ -417,6 +439,10 @@ function providerExport(): string
 <wp:term><wp:term_id>400</wp:term_id><wp:term_taxonomy>clinical_title</wp:term_taxonomy><wp:term_slug>internist</wp:term_slug><wp:term_name><![CDATA[Internist]]></wp:term_name><wp:termmeta><wp:meta_key>clinical_specialty_name</wp:meta_key><wp:meta_value><![CDATA[Internal Medicine]]></wp:meta_value></wp:termmeta><wp:termmeta><wp:meta_key>clinical_specialization_code</wp:meta_key><wp:meta_value><![CDATA[207R00000X]]></wp:meta_value></wp:termmeta></wp:term>
 <wp:term><wp:term_id>401</wp:term_id><wp:term_taxonomy>clinical_title</wp:term_taxonomy><wp:term_slug>dietitian</wp:term_slug><wp:term_name><![CDATA[Dietitian]]></wp:term_name><wp:termmeta><wp:meta_key>clinical_specialization_code</wp:meta_key><wp:meta_value><![CDATA[133V00000X]]></wp:meta_value></wp:termmeta></wp:term>
 <wp:term><wp:term_id>1475</wp:term_id><wp:term_taxonomy>educationtype</wp:term_taxonomy><wp:term_slug>residency</wp:term_slug><wp:term_name><![CDATA[Residency]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>700</wp:term_id><wp:term_taxonomy>academic_title</wp:term_taxonomy><wp:term_slug>professor</wp:term_slug><wp:term_name><![CDATA[Professor]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>710</wp:term_id><wp:term_taxonomy>academic_department</wp:term_taxonomy><wp:term_slug>internal-medicine</wp:term_slug><wp:term_name><![CDATA[Department of Internal Medicine]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>711</wp:term_id><wp:term_taxonomy>academic_department</wp:term_taxonomy><wp:term_slug>musculoskeletal-service-line</wp:term_slug><wp:term_name><![CDATA[Musculoskeletal Service Line]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>720</wp:term_id><wp:term_taxonomy>academic_admin_title</wp:term_taxonomy><wp:term_slug>department-chair</wp:term_slug><wp:term_name><![CDATA[Department Chair]]></wp:term_name></wp:term>
 <wp:term><wp:term_id>1474</wp:term_id><wp:term_taxonomy>educationtype</wp:term_taxonomy><wp:term_slug>internship</wp:term_slug><wp:term_name><![CDATA[Internship]]></wp:term_name></wp:term>
 <wp:term><wp:term_id>1480</wp:term_id><wp:term_taxonomy>educationtype</wp:term_taxonomy><wp:term_slug>medical-school</wp:term_slug><wp:term_name><![CDATA[Medical School]]></wp:term_name></wp:term>
 <wp:term><wp:term_id>600</wp:term_id><wp:term_taxonomy>school</wp:term_taxonomy><wp:term_slug>university-of-arkansas-for-medical-sciences</wp:term_slug><wp:term_name><![CDATA[University of Arkansas for Medical Sciences]]></wp:term_name></wp:term>

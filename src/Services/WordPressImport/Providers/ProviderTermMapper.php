@@ -222,7 +222,7 @@ final class ProviderTermMapper
      * @param  Closure(Entry): mixed  $key  Reads the value an entry is listed under
      * @return array<string, string> The ids, by that value
      */
-    private static function entryIds(string $collection, Closure $key): array
+    public static function entryIds(string $collection, Closure $key): array
     {
         $query = EntryQueryHelper::query();
         $query->where('collection', $collection);

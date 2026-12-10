@@ -1,0 +1,254 @@
+<?php
+
+declare(strict_types=1);
+
+namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers;
+
+use Closure;
+use Illuminate\Support\Str;
+use Statamic\Contracts\Entries\Entry;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationServiceLineMatcher;
+
+/**
+ * Maps a Find-a-Doc provider's faculty, academic leadership and clinical leadership
+ * titles onto the `person` blueprint's `job_title` replicator (wordpress-importer#8).
+ *
+ * Each WordPress title is a term whose name the `TITLES` crosswalk turns into a
+ * structured `role_title` value: the configuration and the parts of the title. A title
+ * the crosswalk does not hold has no structured equivalent, so its row is left out and
+ * reported.
+ *
+ * - `physician_academic_appointment` rows become `faculty_role_title` sets.
+ * - `physician_academic_admin_title` rows become `academic_leadership_role` sets.
+ * - `physician_clinical_admin_title` rows become `clinical_leadership_role` sets.
+ *
+ * The academic department is the `organizations` entry holding an academic-unit role with
+ * the WordPress term's slug, and the clinical service line is matched the way the
+ * provider's own service line is. Neither is created, and one that does not match is
+ * reported. The free-text `academic_title` subfield is superseded by the term and is not
+ * read.
+ */
+final class ProviderTitleMapper
+{
+    /**
+     * The `organization_role` values of an academic unit.
+     *
+     * @var list<string>
+     */
+    public const array ACADEMIC_UNIT_ROLES = ['department_academic', 'division_academic', 'program_academic', 'program_academic_degree'];
+
+    /**
+     * The `role_title` title options, in their stored order.
+     *
+     * @var list<string>
+     */
+    public const array TITLE_OPTIONS = ['interim', 'co_prefix', 'regional', 'senior', 'executive', 'visiting', 'distinguished', 'adjunct', 'emeritus', 'emerita'];
+
+    /**
+     * Each WordPress title, by lowercased name, as the parts of its structured title.
+     *
+     * @var array<string, array<string, array{options?: list<string>, scope_qualifier?: string, hierarchical_modifier?: string, object?: string, positional_qualifier?: string, role: string, scope_name?: string}>>
+     */
+    public const array TITLES = [
+        'faculty' => [
+            'professor' => ['role' => 'professor'],
+            'associate professor' => ['hierarchical_modifier' => 'associate', 'role' => 'professor'],
+            'assistant professor' => ['hierarchical_modifier' => 'assistant', 'role' => 'professor'],
+            'assistant clinical professor' => ['hierarchical_modifier' => 'assistant', 'scope_qualifier' => 'clinical', 'role' => 'professor'],
+            'assistant research professor' => ['hierarchical_modifier' => 'assistant', 'scope_qualifier' => 'research', 'role' => 'professor'],
+            'instructor' => ['role' => 'instructor'],
+            'clinical instructor' => ['scope_qualifier' => 'clinical', 'role' => 'instructor'],
+            'adjunct instructor' => ['options' => ['adjunct'], 'role' => 'instructor'],
+        ],
+        'academic_leadership' => [
+            'department chair' => ['object' => 'department', 'role' => 'chair'],
+            'department vice chair' => ['object' => 'department', 'positional_qualifier' => 'vice', 'role' => 'chair'],
+            'department vice chair for education' => ['object' => 'department', 'positional_qualifier' => 'vice', 'role' => 'chair', 'scope_name' => 'education'],
+            'department vice chair for faculty development' => ['object' => 'department', 'positional_qualifier' => 'vice', 'role' => 'chair', 'scope_name' => 'faculty development'],
+            'director' => ['role' => 'director'],
+            'division director' => ['object' => 'division', 'role' => 'director'],
+            'fellowship program director' => ['object' => 'fellowship_program', 'role' => 'director'],
+            'residency program director' => ['object' => 'residency_program', 'role' => 'director'],
+            'medical student clerkship director' => ['object' => 'medical_student_clerkship', 'role' => 'director'],
+            'medical student clerkship co-director' => ['options' => ['co_prefix'], 'object' => 'medical_student_clerkship', 'role' => 'director'],
+            'associate training director' => ['hierarchical_modifier' => 'associate', 'object' => 'training', 'role' => 'director'],
+        ],
+        'clinical_leadership' => [
+            'service line director' => ['object' => 'service_line', 'role' => 'director'],
+        ],
+    ];
+
+    /**
+     * Each WordPress repeater: the title subfield, its taxonomy, the configuration and the set.
+     *
+     * @var array<string, array{string, string, string, string}>
+     */
+    private const array REPEATERS = [
+        'physician_academic_appointment' => ['academic_title_tax', 'academic_title', 'faculty', 'faculty_role_title'],
+        'physician_academic_admin_title' => ['academic_admin_title_tax', 'academic_admin_title', 'academic_leadership', 'academic_leadership_role'],
+        'physician_clinical_admin_title' => ['clinical_admin_title_tax', 'clinical_admin_title', 'clinical_leadership', 'clinical_leadership_role'],
+    ];
+
+    /**
+     * Lists the academic-unit `organizations` entries as slug to id.
+     *
+     * @var Closure(): array<string, string>
+     */
+    private readonly Closure $academicUnits;
+
+    /**
+     * The academic-unit entries, once read.
+     *
+     * @var ?array<string, string>
+     */
+    private ?array $academicUnitIds = null;
+
+    /**
+     * Makes each row's id.
+     *
+     * @var Closure(): string
+     */
+    private readonly Closure $rowId;
+
+    /**
+     * Create the mapper.
+     *
+     * @param  LocationServiceLineMatcher  $serviceLines  Matches service lines to `organizations` entries
+     * @param  (Closure(): array<string, string>)|null  $academicUnits  Lists the academic-unit `organizations` entries as slug to id; reads Statamic when null
+     * @param  (Closure(): string)|null  $rowId  Makes each row's id; a random 8-character id when null
+     */
+    public function __construct(
+        private readonly LocationServiceLineMatcher $serviceLines = new LocationServiceLineMatcher,
+        ?Closure $academicUnits = null,
+        ?Closure $rowId = null
+    ) {
+        $this->academicUnits = $academicUnits ?? static fn (): array => ProviderTermMapper::entryIds(
+            'organizations',
+            static fn (Entry $entry): mixed => \in_array($entry->get('organization_role'), self::ACADEMIC_UNIT_ROLES, true) ? $entry->slug() : null
+        );
+        $this->rowId = $rowId ?? static fn (): string => Str::random(8);
+    }
+
+    /**
+     * Map a provider's titles.
+     *
+     * @param  array<string, string>  $meta  The provider's postmeta, one value per key
+     * @param  Closure(string): array<array-key, array{slug: string, name: string}>  $terms  The export's terms in one taxonomy, by term id
+     * @return array{data: array<string, list<array<string, mixed>>>, unreadable: list<string>} The replicator, and each value left out
+     */
+    public function map(array $meta, Closure $terms): array
+    {
+        $rows = [];
+        $unreadable = [];
+
+        foreach (self::REPEATERS as $repeater => [$titleKey, $taxonomy, $configuration, $set]) {
+            $count = trim($meta[$repeater] ?? '');
+
+            foreach (ctype_digit($count) && (int) $count > 0 ? range(0, (int) $count - 1) : [] as $index) {
+                $titleId = trim($meta["{$repeater}_{$index}_{$titleKey}"] ?? '');
+
+                // The title, through the crosswalk
+                $title = $terms($taxonomy)[$titleId] ?? null;
+
+                if ($title === null) {
+                    if ($titleId !== '') {
+                        $unreadable[] = "{$repeater}: row {$index} has the title {$titleId}, which is not in the export";
+                    }
+
+                    continue;
+                }
+
+                $name = html_entity_decode($title['name'], ENT_QUOTES | ENT_HTML5, 'UTF-8');
+                $parts = self::TITLES[$configuration][mb_strtolower(trim($name))] ?? null;
+
+                if ($parts === null) {
+                    $unreadable[] = "{$repeater}: title '{$name}' has no structured {$configuration} title";
+
+                    continue;
+                }
+
+                $row = ['id' => ($this->rowId)(), 'type' => $set, 'enabled' => true, 'title' => self::title($configuration, $parts)];
+
+                // The unit the title is held in
+                if ($configuration === 'clinical_leadership') {
+                    $matched = $this->serviceLines->map($meta["{$repeater}_{$index}_physician_clinical_admin_area"] ?? '', $terms('service_line'), "{$repeater}_{$index}_physician_clinical_admin_area");
+                    $unreadable = [...$unreadable, ...$matched['unreadable']];
+                    $serviceLine = $matched['data']['service_line'] ?? [];
+
+                    if (\is_array($serviceLine) && $serviceLine !== []) {
+                        $row['service_line'] = [$serviceLine[0]];
+                    }
+                } else {
+                    $department = $this->department($meta["{$repeater}_{$index}_department"] ?? '', $terms, $repeater, $unreadable);
+
+                    if ($department !== null) {
+                        $row['department'] = [$department];
+                    }
+                }
+
+                $rows[] = $row;
+            }
+        }
+
+        return ['data' => $rows === [] ? [] : ['job_title' => $rows], 'unreadable' => $unreadable];
+    }
+
+    /**
+     * Build a structured `role_title` value.
+     *
+     * @param  string  $configuration  The `role_title` configuration
+     * @param  array{options?: list<string>, scope_qualifier?: string, hierarchical_modifier?: string, object?: string, positional_qualifier?: string, role: string, scope_name?: string}  $parts  The title's parts
+     * @return array<string, mixed> The value
+     */
+    private static function title(string $configuration, array $parts): array
+    {
+        $options = $parts['options'] ?? [];
+
+        return [
+            'configuration' => $configuration,
+            'mode' => 'structured',
+            'title_options' => array_combine(self::TITLE_OPTIONS, array_map(static fn (string $option): bool => \in_array($option, $options, true), self::TITLE_OPTIONS)),
+            'scope_qualifier' => $parts['scope_qualifier'] ?? null,
+            'hierarchical_modifier' => $parts['hierarchical_modifier'] ?? null,
+            'object' => $parts['object'] ?? null,
+            'positional_qualifier' => $parts['positional_qualifier'] ?? null,
+            'role' => $parts['role'],
+            'scope' => ['scope_joiner' => 'for', 'scope_article' => null, 'scope_name' => $parts['scope_name'] ?? ''],
+        ];
+    }
+
+    /**
+     * Find the academic unit with a WordPress department's slug.
+     *
+     * @param  string  $termId  The stored term id
+     * @param  Closure(string): array<array-key, array{slug: string, name: string}>  $terms  The export's terms in one taxonomy, by term id
+     * @param  string  $repeater  The repeater, for a report
+     * @param  list<string>  $unreadable  Each value left out, added to
+     * @return ?string The entry id, or null when none matches
+     */
+    private function department(string $termId, Closure $terms, string $repeater, array &$unreadable): ?string
+    {
+        $termId = trim($termId);
+
+        if ($termId === '') {
+            return null;
+        }
+
+        $term = $terms('academic_department')[$termId] ?? null;
+
+        if ($term === null) {
+            $unreadable[] = "{$repeater}: department {$termId} is not in the export";
+
+            return null;
+        }
+
+        $this->academicUnitIds ??= ($this->academicUnits)();
+        $id = $this->academicUnitIds[$term['slug']] ?? null;
+
+        if ($id === null) {
+            $unreadable[] = "{$repeater}: department '{$term['slug']}' (".html_entity_decode($term['name'], ENT_QUOTES | ENT_HTML5, 'UTF-8').') has no academic-unit organizations entry';
+        }
+
+        return $id;
+    }
+}
