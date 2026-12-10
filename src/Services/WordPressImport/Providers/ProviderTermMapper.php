@@ -28,6 +28,9 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryQue
  *   the term's slug.
  * - `physician_service_line` becomes `service_line`, the one `organizations` entry with
  *   the service-line role it matches.
+ * - `physician_title` becomes `clinical_specializations`, the entry carrying the NUCC
+ *   taxonomy code the `clinical_title` term stores as `clinical_specialization_code`. No
+ *   entry is created, so a code the host does not have is reported.
  *
  * A term with no match, an id the export does not define, and a value that is not a
  * list of ids are reported.
@@ -66,40 +69,35 @@ final class ProviderTermMapper
     private ?array $patientTypeIds = null;
 
     /**
+     * Lists the `clinical_specializations` entries as taxonomy code to id.
+     *
+     * @var Closure(): array<string, string>
+     */
+    private readonly Closure $specializations;
+
+    /**
+     * The `clinical_specializations` entries, once read.
+     *
+     * @var ?array<string, string>
+     */
+    private ?array $specializationIds = null;
+
+    /**
      * Create the mapper.
      *
      * @param  LocationTermMatcher  $credentials  Matches degrees to `credentials` terms
      * @param  LocationServiceLineMatcher  $serviceLines  Matches service lines to `organizations` entries
      * @param  (Closure(): array<string, string>)|null  $patientTypes  Lists the `patient_types` entries as slug to id; reads Statamic when null
+     * @param  (Closure(): array<string, string>)|null  $specializations  Lists the `clinical_specializations` entries as taxonomy code to id; reads Statamic when null
      */
     public function __construct(
         private readonly LocationTermMatcher $credentials = new LocationTermMatcher(null, ['degree' => ['field' => 'credentials', 'taxonomy' => 'credentials', 'single' => false]]),
         private readonly LocationServiceLineMatcher $serviceLines = new LocationServiceLineMatcher,
-        ?Closure $patientTypes = null
+        ?Closure $patientTypes = null,
+        ?Closure $specializations = null
     ) {
-        $this->patientTypes = $patientTypes ?? static function (): array {
-            $query = EntryQueryHelper::query();
-            $query->where('collection', 'patient_types');
-
-            $found = $query->get();
-            $ids = [];
-
-            // A localized copy shares its origin's slug, so only origins are read
-            foreach ($found instanceof Collection ? $found->all() : [] as $entry) {
-                if (! $entry instanceof Entry || $entry->hasOrigin() === true) {
-                    continue;
-                }
-
-                $id = $entry->id();
-                $slug = $entry->slug();
-
-                if (\is_string($id) && \is_string($slug)) {
-                    $ids[$slug] = $id;
-                }
-            }
-
-            return $ids;
-        };
+        $this->patientTypes = $patientTypes ?? static fn (): array => self::entryIds('patient_types', static fn (Entry $entry): mixed => $entry->slug());
+        $this->specializations = $specializations ?? static fn (): array => self::entryIds('clinical_specializations', static fn (Entry $entry): mixed => $entry->get('code'));
     }
 
     /**
@@ -107,9 +105,10 @@ final class ProviderTermMapper
      *
      * @param  array<string, string>  $meta  The provider's postmeta, one value per key
      * @param  Closure(string): array<array-key, array{slug: string, name: string}>  $terms  The export's terms in one taxonomy, by term id
+     * @param  (Closure(string, string): array<array-key, string>)|null  $termMeta  One meta value of the export's terms in a taxonomy, by term id; none when null
      * @return array{data: array<string, string|list<string>>, unreadable: list<string>, notes: list<string>} The term fields, each value left out, and each value to check
      */
-    public function map(array $meta, Closure $terms): array
+    public function map(array $meta, Closure $terms, ?Closure $termMeta = null): array
     {
         $data = [];
         $unreadable = [];
@@ -187,7 +186,65 @@ final class ProviderTermMapper
             }
         }
 
+        // The clinical specialization, by the taxonomy code its title term stores
+        $titles = $this->resolve($meta, 'physician_title', $terms('clinical_title'), $unreadable);
+
+        if ($titles !== []) {
+            $termCodes = $termMeta instanceof Closure ? $termMeta('clinical_title', 'clinical_specialization_code') : [];
+            $this->specializationIds ??= ($this->specializations)();
+            $specializations = [];
+
+            foreach ($titles as $term) {
+                $code = trim($termCodes[$term['id']] ?? '');
+                $id = $code === '' ? null : ($this->specializationIds[$code] ?? null);
+
+                if ($code === '') {
+                    $unreadable[] = "physician_title: clinical title '{$term['slug']}' ({$term['name']}) has no taxonomy code";
+                } elseif ($id === null) {
+                    $unreadable[] = "physician_title: clinical title '{$term['slug']}' ({$term['name']}) has the taxonomy code {$code}, which no clinical_specializations entry carries";
+                } elseif (! \in_array($id, $specializations, true)) {
+                    $specializations[] = $id;
+                }
+            }
+
+            if ($specializations !== []) {
+                $data['clinical_specializations'] = $specializations;
+            }
+        }
+
         return ['data' => $data, 'unreadable' => $unreadable, 'notes' => $notes];
+    }
+
+    /**
+     * The origin entries of a collection, as one of their values to id.
+     *
+     * @param  string  $collection  The collection handle
+     * @param  Closure(Entry): mixed  $key  Reads the value an entry is listed under
+     * @return array<string, string> The ids, by that value
+     */
+    private static function entryIds(string $collection, Closure $key): array
+    {
+        $query = EntryQueryHelper::query();
+        $query->where('collection', $collection);
+
+        $found = $query->get();
+        $ids = [];
+
+        // A localized copy shares its origin's values, so only origins are read
+        foreach ($found instanceof Collection ? $found->all() : [] as $entry) {
+            if (! $entry instanceof Entry || $entry->hasOrigin() === true) {
+                continue;
+            }
+
+            $id = $entry->id();
+            $value = $key($entry);
+
+            if (\is_string($id) && \is_string($value) && $value !== '') {
+                $ids[$value] = $id;
+            }
+        }
+
+        return $ids;
     }
 
     /**
@@ -197,7 +254,7 @@ final class ProviderTermMapper
      * @param  string  $key  The meta key
      * @param  array<array-key, array{slug: string, name: string}>  $terms  The export's terms in the field's taxonomy, by term id
      * @param  list<string>  $unreadable  Each value left out, added to
-     * @return list<array{slug: string, name: string}> The terms, in stored order
+     * @return list<array{id: string, slug: string, name: string}> The terms, with their ids, in stored order
      */
     private function resolve(array $meta, string $key, array $terms, array &$unreadable): array
     {
@@ -238,7 +295,7 @@ final class ProviderTermMapper
                 continue;
             }
 
-            $resolved[] = $term;
+            $resolved[] = ['id' => (string) $id, 'slug' => $term['slug'], 'name' => $term['name']];
         }
 
         return $resolved;

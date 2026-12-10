@@ -21,7 +21,8 @@ function providerTermMapper(): ProviderTermMapper
         new LocationServiceLineMatcher(static fn (): array => [
             ['id' => 'org-msk', 'slug' => 'musculoskeletal-service-line', 'title' => 'Musculoskeletal Service Line'],
         ]),
-        static fn (): array => ['adults' => 'pt-adults', 'children-and-adolescents' => 'pt-children']
+        static fn (): array => ['adults' => 'pt-adults', 'children-and-adolescents' => 'pt-children'],
+        static fn (): array => ['207R00000X' => 'cs-internal-medicine', '363LF0000X' => 'cs-family-np']
     );
 }
 
@@ -37,6 +38,7 @@ function providerExportTerms(): Closure
         'degree' => ['1' => ['slug' => 'm-d', 'name' => 'M.D.'], '2' => ['slug' => 'ph-d', 'name' => 'Ph.D.'], '3' => ['slug' => 'cnp', 'name' => 'CNP'], '4' => ['slug' => 'mba', 'name' => 'MBA']],
         'patient_type' => ['10' => ['slug' => 'adults', 'name' => 'Adults'], '11' => ['slug' => 'children-and-adolescents', 'name' => 'Children and Adolescents'], '12' => ['slug' => 'seniors', 'name' => 'Seniors']],
         'service_line' => ['5286' => ['slug' => 'musculoskeletal', 'name' => 'Musculoskeletal'], '77' => ['slug' => 'college-of-medicine', 'name' => 'College of Medicine']],
+        'clinical_title' => ['300' => ['slug' => 'internist', 'name' => 'Internist'], '301' => ['slug' => 'dietitian', 'name' => 'Dietitian'], '302' => ['slug' => 'scholar', 'name' => 'Scholar'], '303' => ['slug' => 'np', 'name' => 'Nurse Practitioner']],
     ];
 
     return static fn (string $taxonomy): array => $terms[$taxonomy] ?? [];
@@ -95,4 +97,39 @@ it('reports a value that is not a list of ids, and writes nothing for an empty o
         'unreadable' => ["physician_degree: 'M.D.' is not a list of term ids"],
         'notes' => [],
     ]);
+});
+
+/**
+ * The export's `clinical_specialization_code` term meta.
+ *
+ * @return Closure(string, string): array<array-key, string> The lookup
+ */
+function providerExportTermMeta(): Closure
+{
+    return static fn (string $taxonomy, string $key): array => $taxonomy === 'clinical_title' && $key === 'clinical_specialization_code'
+        ? ['300' => '207R00000X', '301' => '133V00000X', '302' => ' ', '303' => ' 363LF0000X ']
+        : [];
+}
+
+it('maps the clinical title to the clinical specialization carrying its taxonomy code', function (): void {
+    expect(providerTermMapper()->map(['physician_title' => '300'], providerExportTerms(), providerExportTermMeta()))->toBe([
+        'data' => ['clinical_specializations' => ['cs-internal-medicine']],
+        'unreadable' => [],
+        'notes' => [],
+    ])->and(providerTermMapper()->map(['physician_title' => serialize(['303', '300', '303'])], providerExportTerms(), providerExportTermMeta())['data'])
+        ->toBe(['clinical_specializations' => ['cs-family-np', 'cs-internal-medicine']]);
+});
+
+it('reports a clinical title whose code no entry carries, or that has none', function (): void {
+    $mapped = providerTermMapper()->map(['physician_title' => serialize(['301', '302'])], providerExportTerms(), providerExportTermMeta());
+    $unread = providerTermMapper()->map(['physician_title' => '300'], providerExportTerms());
+
+    expect($mapped)->toBe([
+        'data' => [],
+        'unreadable' => [
+            "physician_title: clinical title 'dietitian' (Dietitian) has the taxonomy code 133V00000X, which no clinical_specializations entry carries",
+            "physician_title: clinical title 'scholar' (Scholar) has no taxonomy code",
+        ],
+        'notes' => [],
+    ])->and($unread['unreadable'])->toBe(["physician_title: clinical title 'internist' (Internist) has no taxonomy code"]);
 });

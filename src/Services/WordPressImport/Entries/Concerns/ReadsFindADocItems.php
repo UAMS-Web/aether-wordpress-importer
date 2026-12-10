@@ -29,6 +29,13 @@ trait ReadsFindADocItems
     private array $exportTerms = [];
 
     /**
+     * The export's term meta values, by parser, taxonomy, meta key and term id, so each is read once.
+     *
+     * @var array<int, array<string, array<string, array<array-key, string>>>>
+     */
+    private array $exportTermMeta = [];
+
+    /**
      * The export's terms in one taxonomy, read once per parser.
      *
      * @param  XmlParser  $xmlParser  Parser instance for accessing WordPress XML data
@@ -66,6 +73,52 @@ trait ReadsFindADocItems
         $this->exportTerms[$key][$taxonomy] = $terms;
 
         return $terms;
+    }
+
+    /**
+     * One `<wp:termmeta>` value of the export's terms in a taxonomy, read once per parser.
+     *
+     * @param  XmlParser  $xmlParser  Parser instance for accessing WordPress XML data
+     * @param  string  $taxonomy  The WordPress taxonomy
+     * @param  string  $metaKey  The term meta key
+     * @return array<array-key, string> The value, by term id; a term without the key is left out
+     */
+    protected function exportTermMeta(
+        XmlParser $xmlParser,
+        string $taxonomy,
+        string $metaKey
+    ): array {
+        $key = spl_object_id($xmlParser);
+
+        // A new parser is a new export, so the values read from the last one are dropped
+        if (! isset($this->exportTermMeta[$key])) {
+            $this->exportTermMeta = [$key => []];
+        }
+
+        if (isset($this->exportTermMeta[$key][$taxonomy][$metaKey])) {
+            return $this->exportTermMeta[$key][$taxonomy][$metaKey];
+        }
+
+        $values = [];
+
+        foreach ($xmlParser->getTerms() as $term) {
+            if (! $term instanceof SimpleXMLElement || XpathHelper::getStringValue($term, 'wp:term_taxonomy') !== $taxonomy) {
+                continue;
+            }
+
+            // Each meta entry is a key and a value; the first entry with the key is the term's
+            foreach (XpathHelper::xpathElements($term, 'wp:termmeta') as $meta) {
+                if (XpathHelper::getStringValue($meta, 'wp:meta_key') === $metaKey) {
+                    $values[XpathHelper::getStringValue($term, 'wp:term_id')] = XpathHelper::getStringValue($meta, 'wp:meta_value');
+
+                    break;
+                }
+            }
+        }
+
+        $this->exportTermMeta[$key][$taxonomy][$metaKey] = $values;
+
+        return $values;
     }
 
     /**

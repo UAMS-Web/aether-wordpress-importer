@@ -184,7 +184,11 @@ class ProviderEntryCreator extends BaseEntryCreator
 
         // Map the plain values and the portraits
         $fields = $this->fieldMapper->map($meta);
-        $terms = $this->termMapper->map($meta, fn (string $taxonomy): array => $this->exportTerms($xmlParser, $taxonomy));
+        $terms = $this->termMapper->map(
+            $meta,
+            fn (string $taxonomy): array => $this->exportTerms($xmlParser, $taxonomy),
+            fn (string $taxonomy, string $metaKey): array => $this->exportTermMeta($xmlParser, $taxonomy, $metaKey)
+        );
         $portraits = $this->portraits($meta, $site, $xmlParser, $assetImporter, $output, $link);
 
         $data = [

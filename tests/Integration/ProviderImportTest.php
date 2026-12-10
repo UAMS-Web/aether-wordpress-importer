@@ -85,7 +85,7 @@ beforeEach(function (): void {
         $term->save();
     }
 
-    foreach (['patient_types' => ['pt-adults', 'adults', 'Adults', []], 'organizations' => ['org-msk', 'musculoskeletal-service-line', 'Musculoskeletal Service Line', ['organization_role' => 'service_line']]] as $handle => [$id, $slug, $title, $values]) {
+    foreach (['clinical_specializations' => ['cs-internal-medicine', 'internal-medicine', 'Internal Medicine', ['code' => '207R00000X']], 'patient_types' => ['pt-adults', 'adults', 'Adults', []], 'organizations' => ['org-msk', 'musculoskeletal-service-line', 'Musculoskeletal Service Line', ['organization_role' => 'service_line']]] as $handle => [$id, $slug, $title, $values]) {
         $collection = CollectionFacade::make($handle);
         $collection->sites(['default']);
         $collection->save();
@@ -158,7 +158,7 @@ it('maps the plain values and converts the clinical bio and focus', function ():
         ->and($run['converted'])->toBe(['<p>Bio.</p>', '<p>Focus.</p>']);
 });
 
-it('maps the languages, credentials, patient types and service line from their term ids', function (): void {
+it('maps the languages, credentials, patient types, service line and clinical specialization from their term ids', function (): void {
     providerImportRun();
     $mccoy = providerEntry('leonard-mccoy');
 
@@ -166,6 +166,7 @@ it('maps the languages, credentials, patient types and service line from their t
         ->and($mccoy->get('credentials'))->toBe(['md', 'phd_nonclinical'])
         ->and($mccoy->get('patient_types'))->toBe(['pt-adults'])
         ->and($mccoy->get('service_line'))->toBe('org-msk')
+        ->and($mccoy->get('clinical_specializations'))->toBe(['cs-internal-medicine'])
         ->and(ImportWarningManager::getWarnings('content', 'provider_values_to_check'))->toBe([
             ['site' => 'default', 'post_id' => '301', 'title' => 'Leonard H. McCoy, M.D.', 'detail' => 'physician_degree: Ph.D. imported as phd_nonclinical, beside another doctorate'],
         ]);
@@ -187,6 +188,7 @@ it('reports each value it left out, naming the provider', function (): void {
         ['site' => 'default', 'post_id' => '302', 'title' => 'Christine Chapel', 'detail' => "physician_gender: 'unknown' is not female, male or other"],
         ['site' => 'default', 'post_id' => '302', 'title' => 'Christine Chapel', 'detail' => "physician_npi: '12345' is not a 10-digit NPI"],
         ['site' => 'default', 'post_id' => '302', 'title' => 'Christine Chapel', 'detail' => "degree 'cnp' (CNP) has no matching term in credentials"],
+        ['site' => 'default', 'post_id' => '302', 'title' => 'Christine Chapel', 'detail' => "physician_title: clinical title 'dietitian' (Dietitian) has the taxonomy code 133V00000X, which no clinical_specializations entry carries"],
         ['site' => 'default', 'post_id' => '302', 'title' => 'Christine Chapel', 'detail' => 'portrait: attachment 8999 was not imported'],
     ])
         ->and(providerEntry('christine-chapel')->has('npi'))->toBeFalse();
@@ -322,6 +324,7 @@ function providerExport(): string
         'physician_degree' => serialize(['1', '2']),
         'physician_patient_types' => serialize(['10']),
         'physician_service_line' => '5286',
+        'physician_title' => '400',
         'physician_clinical_bio' => '<p>Bio.</p>',
         'physician_clinical_focus' => '<p>Focus.</p>',
         '_thumbnail_id' => '8001',
@@ -333,6 +336,7 @@ function providerExport(): string
         'physician_gender' => 'unknown',
         'physician_npi' => '12345',
         'physician_degree' => serialize(['3']),
+        'physician_title' => '401',
         '_thumbnail_id' => '8999',
     ]);
 
@@ -351,6 +355,8 @@ function providerExport(): string
 <wp:term><wp:term_id>2</wp:term_id><wp:term_taxonomy>degree</wp:term_taxonomy><wp:term_slug>ph-d</wp:term_slug><wp:term_name><![CDATA[Ph.D.]]></wp:term_name></wp:term>
 <wp:term><wp:term_id>3</wp:term_id><wp:term_taxonomy>degree</wp:term_taxonomy><wp:term_slug>cnp</wp:term_slug><wp:term_name><![CDATA[CNP]]></wp:term_name></wp:term>
 <wp:term><wp:term_id>10</wp:term_id><wp:term_taxonomy>patient_type</wp:term_taxonomy><wp:term_slug>adults</wp:term_slug><wp:term_name><![CDATA[Adults]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>400</wp:term_id><wp:term_taxonomy>clinical_title</wp:term_taxonomy><wp:term_slug>internist</wp:term_slug><wp:term_name><![CDATA[Internist]]></wp:term_name><wp:termmeta><wp:meta_key>clinical_specialty_name</wp:meta_key><wp:meta_value><![CDATA[Internal Medicine]]></wp:meta_value></wp:termmeta><wp:termmeta><wp:meta_key>clinical_specialization_code</wp:meta_key><wp:meta_value><![CDATA[207R00000X]]></wp:meta_value></wp:termmeta></wp:term>
+<wp:term><wp:term_id>401</wp:term_id><wp:term_taxonomy>clinical_title</wp:term_taxonomy><wp:term_slug>dietitian</wp:term_slug><wp:term_name><![CDATA[Dietitian]]></wp:term_name><wp:termmeta><wp:meta_key>clinical_specialization_code</wp:meta_key><wp:meta_value><![CDATA[133V00000X]]></wp:meta_value></wp:termmeta></wp:term>
 <wp:term><wp:term_id>5286</wp:term_id><wp:term_taxonomy>service_line</wp:term_taxonomy><wp:term_slug>musculoskeletal</wp:term_slug><wp:term_name><![CDATA[Musculoskeletal]]></wp:term_name></wp:term>
 <item>
   <title>headshot-8001</title>
