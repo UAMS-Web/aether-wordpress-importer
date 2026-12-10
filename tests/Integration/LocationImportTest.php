@@ -210,7 +210,7 @@ it('maps the plain values and converts the rich text', function (): void {
         // No WordPress key leaks through under its source name
         ->and($entry->get('location_phone'))->toBeNull()
         // Each rich-text value was converted once, and an empty one not at all
-        ->and($run['converted'])->toBe(['<p>About the clinic.</p>', '<p>Closed for renovation.</p>', '<p>Renovation hours.</p>']);
+        ->and($run['converted'])->toBe(['<p>Closed for renovation.</p>', '<p>About the clinic.</p>', '<p>Primary care.</p>', '<p>Affiliated.</p>', '<p>Renovation hours.</p>']);
 
 });
 
@@ -295,6 +295,21 @@ it('writes the repeaters as replicator rows', function (): void {
         ->and($strip(locationEntry('main-clinic')->get('epic_dep_ids')))->toBe([
             ['type' => 'new_set', 'enabled' => true, 'dep' => '101000123'],
         ])->and(locationEntry('pharmacy')->has('phone_additional'))->toBeFalse();
+});
+
+it('splits the description into the lead and its sections, with the affiliation last', function (): void {
+    locationImportRun();
+
+    $sections = locationEntry('main-clinic')->get('description_sections');
+
+    expect($sections)->toBeArray()->toHaveCount(2);
+    assert(is_array($sections));
+
+    expect(array_map(static fn (mixed $set): mixed => is_array($set) ? array_diff_key($set, ['id' => true]) : $set, $sections))->toBe([
+        ['type' => 'section', 'enabled' => true, 'heading' => 'Services', 'body' => locationBody()],
+        ['type' => 'affiliation', 'enabled' => true, 'body' => locationBody()],
+    ])
+        ->and(locationEntry('pharmacy')->has('description_sections'))->toBeFalse();
 });
 
 it('matches terms to existing Statamic terms by title, creating none', function (): void {
@@ -913,7 +928,8 @@ function locationExport(
         'location_state' => 'AR',
         'location_zip' => '72205',
         'location_url' => $link,
-        'location_about' => '<p>About the clinic.</p>',
+        'location_about' => '<p>About the clinic.</p><h3>Services</h3><p>Primary care.</p>',
+        'location_affiliation' => '<p>Affiliated.</p>',
         'location_closing_info' => '<p>Closed for renovation.</p>',
         'location_appointment' => '   ',
         ...$hours,

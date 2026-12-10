@@ -150,7 +150,6 @@ final class LocationFieldMapper
      * @var array<string, string>
      */
     public const array RICH_TEXT = [
-        'location_about' => 'about',
         'location_parking' => 'parking_instructions',
         'location_direction' => 'directions_from_parking',
         'location_prescription' => 'prescription',

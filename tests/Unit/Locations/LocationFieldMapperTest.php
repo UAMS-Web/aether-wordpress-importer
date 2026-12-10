@@ -20,6 +20,7 @@ it('maps switches, pairs, texts, choices, dates, the address and the link', func
         'location_zip' => '72205',
         'location_url' => serialize(['title' => '', 'url' => 'https://example.org/', 'target' => '_blank']),
         'location_about' => '<p>About</p>',
+        'location_prescription' => '<p>Refills here.</p>',
     ]);
 
     expect($result['data'])->toBe([
@@ -39,7 +40,7 @@ it('maps switches, pairs, texts, choices, dates, the address and the link', func
             'preset' => 'american',
         ],
         'external_website_url' => 'https://example.org/',
-    ])->and($result['richText'])->toBe(['about' => '<p>About</p>'])
+    ])->and($result['richText'])->toBe(['prescription' => '<p>Refills here.</p>'])
         ->and($result['unreadable'])->toBe([]);
 });
 
