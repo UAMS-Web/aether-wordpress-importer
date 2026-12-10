@@ -1,0 +1,129 @@
+<?php
+
+declare(strict_types=1);
+
+namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Facilities;
+
+use Statamic\Entries\Collection as StatamicCollection;
+use Statamic\Entries\Entry;
+use Statamic\Facades\Collection as CollectionFacade;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\BardParser;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WpAutoP;
+
+/**
+ * Writes the Find-a-Doc `parking` terms to Parking Facility entries in `facilities` (#56).
+ *
+ * A term with no matching parking entry gets a `parking_facility` one. The parking side's
+ * `areas_served_for_parking` is computed by `aether-campus` from each building's
+ * `parking_facility`, so it is not written here. Matching and writing are
+ * `FacilityEntryWriter`'s.
+ */
+final class ParkingFacilityImporter extends FacilityEntryWriter
+{
+    /**
+     * The blueprint a new parking entry is created on.
+     */
+    public const string BLUEPRINT = 'parking_facility';
+
+    /**
+     * The terms being written, in the order they are written.
+     *
+     * @var list<array{id: int|null, slug: string, title: string, termName: string, regionId: int|null, instructions: string, photo: bool, values: array<string, mixed>}>
+     */
+    private array $facilities = [];
+
+    /**
+     * Import the parking terms.
+     *
+     * @param  list<array<array-key, mixed>>  $terms  The term records, each with its `acf` view
+     * @param  array<int, string>  $regionNames  The WordPress `region` term names, keyed by term id
+     * @param  string  $site  The Statamic site the entries belong to
+     * @return ParkingFacilityResult What was written
+     */
+    public function import(array $terms, array $regionNames, string $site): ParkingFacilityResult
+    {
+        $collection = CollectionFacade::findByHandle(self::COLLECTION);
+
+        if (! $collection instanceof StatamicCollection) {
+            return new ParkingFacilityResult(collectionMissing: true);
+        }
+
+        $sentinels = 0;
+        $this->facilities = [];
+
+        foreach ($terms as $term) {
+            // The building-adjacent sentinel says where parking is, not which facility
+            if (ParkingFacilityMapper::isSentinel($term)) {
+                $sentinels++;
+
+                continue;
+            }
+
+            $this->facilities[] = ParkingFacilityMapper::map($term);
+        }
+
+        $result = $this->write($collection, $this->facilities, $regionNames, $site);
+        $photos = [];
+        $entries = [];
+
+        foreach ($result['written'] as $index => $entry) {
+            $facility = $this->facilities[$index];
+
+            // Only a written entry can take the photo by hand
+            if ($facility['photo']) {
+                $photos[] = $facility['slug'];
+            }
+
+            $id = $entry->id();
+
+            if ($facility['id'] !== null && \is_string($id)) {
+                $entries[$facility['id']] = $id;
+            }
+        }
+
+        return new ParkingFacilityResult(
+            collectionMissing: false,
+            created: $result['created'],
+            updated: $result['updated'],
+            unchanged: $result['unchanged'],
+            sentinels: $sentinels,
+            unmatchedRegions: $result['unmatchedRegions'],
+            photos: $photos,
+            failed: $result['failed'],
+            entries: $entries,
+        );
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    protected function family(): string
+    {
+        return 'parking';
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    protected function blueprintFor(int $index): string
+    {
+        return self::BLUEPRINT;
+    }
+
+    /**
+     * The mapped values, with the parking instructions as Bard.
+     *
+     * {@inheritDoc}
+     */
+    protected function valuesFor(int $index, Entry $entry, array $values): array
+    {
+        // The instructions are WYSIWYG HTML, stored in a Bard field; blank ones parse to nothing
+        $bard = new BardParser()->parse(new WpAutoP()->process($this->facilities[$index]['instructions']));
+
+        if ($bard !== []) {
+            $values['parking_instructions'] = $bard;
+        }
+
+        return $values;
+    }
+}

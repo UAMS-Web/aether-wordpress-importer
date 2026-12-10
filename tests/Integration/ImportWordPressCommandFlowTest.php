@@ -362,6 +362,7 @@ it('forgets any migration API source and scope before a file-sourced run', funct
     [$command, , $loaders] = iwcfCommand(['file' => iwcfFile($this->root.'/site.xml')]);
     MaterializationScope::set(['page']);
     iwcfCall($command, 'setPostsPageSource', new Client('https://network.test', 'shhh'), 12);
+    iwcfCall($command, 'setParkingFacilitiesSource', new Client('https://network.test', 'shhh'), 12);
     iwcfCall($command, 'setFindADocSettingsSource', new Client('https://network.test', 'shhh'), 12);
 
     iwcfCall($command, 'runImport');
@@ -370,6 +371,8 @@ it('forgets any migration API source and scope before a file-sourced run', funct
         ->and(MaterializationScope::isScoped())->toBeFalse()
         // The posts page is forgotten as well, so the run reads no options (#68)
         ->and(iwcfCall($command, 'hasPostsPageSource'))->toBeFalse()
+        // And the parking facilities' source (#56)
+        ->and((new ReflectionProperty(ImportWordPress::class, 'parkingFacilitiesClient'))->getValue($command))->toBeNull()
         // And the Find-a-Doc removal rules' source (#71)
         ->and(iwcfCall($command, 'hasFindADocSettingsSource'))->toBeFalse();
 });

@@ -1,0 +1,378 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Console\OutputStyle;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
+use Statamic\Entries\Collection as StatamicCollection;
+use Statamic\Entries\Entry;
+use Statamic\Events\CollectionTreeSaving;
+use Statamic\Facades\Blueprint as BlueprintFacade;
+use Statamic\Facades\Collection as CollectionFacade;
+use Statamic\Facades\Entry as EntryFacade;
+use Statamic\Facades\Site;
+use Statamic\Facades\Taxonomy as TaxonomyFacade;
+use Statamic\Facades\Term as TermFacade;
+use Statamic\Fields\Blueprint;
+use Statamic\Structures\CollectionTree;
+use Statamic\Structures\Page;
+use Statamic\Taxonomies\Taxonomy;
+use Statamic\Taxonomies\Term;
+use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
+use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Output\BufferedOutput;
+use UAMSWeb\Aether\WordPressImporter\Console\Commands\ImportWordPress;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\Client;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\MigrationApiException;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
+use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
+use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
+
+uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
+
+/**
+ * The command's building facilities step (#55): it reads the Find-a-Doc `building` terms
+ * from the migration API after the parking import, imports them, and reports what needs
+ * attention.
+ *
+ * The step runs inside the command's finalize sequence, which only the host-bound
+ * `ImportWordPressCommandTest` reaches, so this calls the parking and building methods in
+ * the order the command does, on a command built without its constructor.
+ *
+ * Base class: `StatamicTestCase` (`tests/Integration`). A structured collection, its
+ * blueprints and a taxonomy are reachable under Testbench, so this runs in the standalone gate.
+ *
+ * @command  php vendor/bin/pest tests/Integration/BuildingFacilitiesCommandTest.php
+ */
+
+/**
+ * A migration API client serving canned term lists, and recording each path it is asked for.
+ */
+final class BuildingFacilitiesClient extends Client
+{
+    /**
+     * The paths read, in order, each with the site it was read for.
+     *
+     * @var list<string>
+     */
+    public array $paths = [];
+
+    /**
+     * @param  array<string, array<int, mixed>|Exception>  $served  What each path answers, or the exception it throws
+     */
+    public function __construct(
+        private readonly array $served
+    ) {
+        parent::__construct('https://example.test', 'shhh');
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function paginate(string $path, ?int $site = null, array $query = []): array
+    {
+        $this->paths[] = "{$path}@{$site}";
+        $answer = $this->served[$path] ?? [];
+
+        return $answer instanceof Exception ? throw $answer : $answer;
+    }
+}
+
+/**
+ * Run the parking and building steps through a command reading the given client, as the
+ * command does, and answer what it printed on one line.
+ *
+ * @param  ?Client  $client  The client, or null for a file-sourced run
+ */
+function buildingCommandRun(?Client $client): string
+{
+    $command = new ReflectionClass(ImportWordPress::class)->newInstanceWithoutConstructor();
+    new ReflectionMethod(ImportWordPress::class, 'setParkingFacilitiesSource')->invoke($command, $client, 50);
+
+    $input = new ArrayInput([]);
+    $buffer = new BufferedOutput;
+    $command->setInput($input);
+    $command->setOutput(new OutputStyle($input, $buffer));
+
+    $parking = new ReflectionMethod(ImportWordPress::class, 'importParkingFacilities')->invoke($command, 'default');
+    new ReflectionMethod(ImportWordPress::class, 'importBuildingFacilities')->invoke($command, 'default', is_array($parking) ? $parking['terms'] : [], is_array($parking) ? $parking['entries'] : null);
+
+    return (string) preg_replace('/\s+/', ' ', $buffer->fetch());
+}
+
+/**
+ * A building term record.
+ *
+ * @param  array<string, mixed>  $names  The `acf.names` members
+ * @return array<string, mixed> The record
+ */
+function buildingCommandTerm(int $id, string $slug, array $names = [], int $parent = 0): array
+{
+    return MigrationApiFixtures::record('terms/building', ['id' => $id, 'slug' => $slug, 'name' => $slug, 'parent' => $parent, 'acf' => ['names' => $names]]);
+}
+
+/**
+ * A parking term record.
+ *
+ * @param  array<string, mixed>  $names  The `acf.names` members
+ * @return array<string, mixed> The record
+ */
+function buildingCommandParking(int $id, string $slug, array $names = []): array
+{
+    return MigrationApiFixtures::record('terms/parking', ['id' => $id, 'slug' => $slug, 'name' => $slug, 'acf' => ['names' => $names]]);
+}
+
+/**
+ * Read a facilities entry back by slug.
+ */
+function buildingCommandEntry(string $slug): Entry
+{
+    foreach (EntryFacade::all() as $entry) {
+        if ($entry instanceof Entry && $entry->collectionHandle() === 'facilities' && $entry->slug() === $slug) {
+            return $entry;
+        }
+    }
+
+    throw new RuntimeException("No facilities entry {$slug}.");
+}
+
+beforeEach(function (): void {
+    config(['statamic.search.indexes' => []]);
+
+    Site::setSites([
+        'default' => ['name' => 'Default', 'locale' => 'en_US', 'url' => '/'],
+    ]);
+
+    $collection = CollectionFacade::make('facilities');
+    $collection->sites(['default']);
+    $collection->structureContents(['max_depth' => 4]);
+    $collection->save();
+
+    $fields = [
+        'building' => [
+            'title' => ['type' => 'text'],
+            'regions' => ['type' => 'terms'],
+            'parking_query' => ['type' => 'toggle'],
+            'parking_facility' => ['type' => 'entries'],
+            'subtype_building' => ['type' => 'radio', 'options' => [['key' => 'Wikidata_Building_Q41176', 'value' => 'None']], 'if' => ['schema_object' => 'equals empty']],
+        ],
+        'parking_facility' => [
+            'title' => ['type' => 'text'],
+        ],
+    ];
+
+    foreach ($fields as $handle => $config) {
+        $blueprint = BlueprintFacade::make($handle);
+        $blueprint->setNamespace('collections.facilities');
+        $blueprint->setContents(['fields' => array_map(
+            static fn (string $field, array $field_config): array => ['handle' => $field, 'field' => $field_config],
+            array_keys($config),
+            $config
+        )]);
+        $blueprint->save();
+    }
+
+    $taxonomy = TaxonomyFacade::make('regions');
+
+    if (! $taxonomy instanceof Taxonomy) {
+        throw new RuntimeException('Could not make the regions taxonomy.');
+    }
+
+    $taxonomy->sites(['default']);
+    $taxonomy->save();
+
+    $term = TermFacade::make('central-arkansas');
+
+    if (! $term instanceof Term) {
+        throw new RuntimeException('Term::make() did not return a concrete term.');
+    }
+
+    $term->taxonomy('regions');
+    $term->dataForLocale('default', ['title' => 'Central Arkansas']);
+    $term->save();
+
+    ImportWarningManager::clearWarnings();
+});
+
+afterEach(function (): void {
+    foreach (['building', 'parking_facility'] as $handle) {
+        $blueprint = BlueprintFacade::find("collections.facilities.{$handle}");
+
+        if ($blueprint instanceof Blueprint) {
+            $blueprint->delete();
+        }
+    }
+
+    ImportWarningManager::clearWarnings();
+});
+
+it('reads nothing and says nothing on a file-sourced run', function (): void {
+    expect(buildingCommandRun(null))->toBe('')
+        ->and(ImportWarningManager::getAllWarnings())->toBe([]);
+});
+
+it('says nothing for a site that serves neither taxonomy', function (): void {
+    $unknown = MigrationApiException::fromErrorResponse('That taxonomy is not served here.', 'uamswp_migration_api_unknown_taxonomy');
+    $client = new BuildingFacilitiesClient(['terms/parking' => $unknown, 'terms/building' => $unknown]);
+
+    expect(buildingCommandRun($client))->toBe('')
+        ->and($client->paths)->toBe(['terms/parking@50', 'terms/building@50'])
+        ->and(ImportWarningManager::getAllWarnings())->toBe([]);
+});
+
+it('reports any other failed read on screen and in the warning summary', function (): void {
+    $client = new BuildingFacilitiesClient(['terms/building' => MigrationApiException::fromErrorResponse('The terms endpoint answered 503.', 'http_503')]);
+
+    expect(buildingCommandRun($client))->toContain('Building facilities not imported - could not be read from the migration API: The terms endpoint answered 503.')
+        ->and(ImportWarningManager::getWarnings('content', 'building_facilities_not_imported'))->toBe([[
+            'site' => 'default',
+            'error' => 'The terms endpoint answered 503.',
+        ]]);
+});
+
+it('reports a failure that is not a failed read as a failed write, and logs it', function (): void {
+    $log = Log::spy();
+    $client = new BuildingFacilitiesClient(['terms/building' => new RuntimeException('The disk is full.')]);
+
+    expect(buildingCommandRun($client))->toContain('Building facilities not imported - could not be written: The disk is full.')
+        ->and(ImportWarningManager::getWarnings('content', 'building_facilities_not_imported'))->toBe([[
+            'site' => 'default',
+            'error' => 'The disk is full.',
+        ]]);
+
+    $log->shouldHaveReceived('warning', ['ImportWordPress::importBuildingFacilities failed', ['site' => 'default', 'error' => 'The disk is full.']])->once();
+});
+
+it('links a building to the parking entry written in the same run, and places both', function (): void {
+    $client = new BuildingFacilitiesClient([
+        'terms/parking' => [buildingCommandParking(7800, 'deck'), buildingCommandParking(7770, 'none-building-adjacent-parking')],
+        'terms/building' => [
+            buildingCommandTerm(1, 'tower', ['facility_region' => 5625, 'facility_parking' => 7800]),
+            buildingCommandTerm(2, 'annex', ['facility_parking' => 7770]),
+            buildingCommandTerm(3, '_none'),
+        ],
+        'terms/region' => [['id' => 5625, 'name' => 'Central Arkansas']],
+    ]);
+
+    $output = buildingCommandRun($client);
+    $deck = buildingCommandEntry('deck');
+    $tower = buildingCommandEntry('tower');
+
+    expect($output)->toContain('Building facilities: 2 created, 0 updated, 0 unchanged.')
+        ->and($output)->toContain('Skipped the "None" building term, which names no building.')
+        ->and($output)->toContain('Placed the imported buildings and parking in the facilities tree.')
+        ->and($client->paths)->toBe(['terms/parking@50', 'terms/region@50', 'terms/building@50', 'terms/region@50'])
+        ->and($tower->get('regions'))->toBe('central-arkansas')
+        ->and($tower->get('parking_query'))->toBeTrue()
+        ->and($tower->get('parking_facility'))->toBe($deck->id())
+        ->and(buildingCommandEntry('annex')->get('parking_query'))->toBeTrue()
+        ->and(buildingCommandEntry('annex')->get('parking_facility'))->toBeNull()
+        ->and($deck->parent() instanceof Page ? $deck->parent()->id() : null)->toBe($tower->id());
+});
+
+it('says nothing about the sentinel or the tree when neither applies', function (): void {
+    $client = new BuildingFacilitiesClient(['terms/building' => [buildingCommandTerm(1, 'tower')]]);
+
+    buildingCommandRun($client);
+
+    // A second run reads the same values, so the tree is already as placed
+    $output = buildingCommandRun($client);
+
+    expect($output)->toContain('Building facilities: 0 created, 0 updated, 1 unchanged.')
+        ->and($output)->not->toContain('"None"')
+        ->and($output)->not->toContain('facilities tree');
+});
+
+it('reads no regions when the site serves no building terms', function (): void {
+    $client = new BuildingFacilitiesClient(['terms/building' => []]);
+
+    expect(buildingCommandRun($client))->toContain('Building facilities: 0 created, 0 updated, 0 unchanged.')
+        ->and($client->paths)->toBe(['terms/parking@50', 'terms/building@50']);
+});
+
+it('names each item that needs attention, on screen and in the warning summary', function (): void {
+    $client = new BuildingFacilitiesClient([
+        'terms/building' => [
+            buildingCommandTerm(1, 'tower', [
+                'facility_region' => 5629,
+                'facility_place_subtype' => 'building',
+                'facility_place_subtype_building' => 'Wikidata_Arena_Q641226',
+                'facility_parking' => 7900,
+                'facility_photo' => 812,
+                'facility_brandorg' => ['schema_brandorg' => 77],
+            ], 2),
+            buildingCommandTerm(2, 'wing', [], 1),
+            buildingCommandTerm(3, ''),
+        ],
+        'terms/region' => [['id' => 5629, 'name' => 'Northwest Arkansas']],
+    ]);
+
+    $output = buildingCommandRun($client);
+
+    expect($output)->toContain("Building 'tower' names the region 'Northwest Arkansas', which matches no regions term - left out")
+        ->and($output)->toContain("Building 'tower' has the subtype 'Wikidata_Arena_Q641226', which its blueprint does not offer - left out")
+        ->and($output)->toContain("Building 'tower' names parking term 7900, which has no parking entry - not linked")
+        ->and($output)->toContain("Building 'tower' carries a photo, which is not imported - add it by hand")
+        ->and($output)->toContain("Building 'tower' names a brand organization, which is not imported - set it by hand")
+        ->and($output)->toContain("Facility 'tower' would sit under an entry placed under it - put at the root of the tree")
+        ->and($output)->toContain("Building '(no slug)' (term 3) not imported - the term has no slug")
+        ->and(ImportWarningManager::getWarnings('content', 'building_region_unmatched'))->toBe([['site' => 'default', 'slug' => 'tower', 'region' => 'Northwest Arkansas']])
+        ->and(ImportWarningManager::getWarnings('content', 'building_subtype_unmatched'))->toBe([['site' => 'default', 'slug' => 'tower', 'subtype' => 'Wikidata_Arena_Q641226']])
+        ->and(ImportWarningManager::getWarnings('content', 'building_parking_unlinked'))->toBe([['site' => 'default', 'slug' => 'tower', 'parking_id' => 7900]])
+        ->and(ImportWarningManager::getWarnings('content', 'building_photo_not_imported'))->toBe([['site' => 'default', 'slug' => 'tower']])
+        ->and(ImportWarningManager::getWarnings('content', 'building_brand_organization_not_imported'))->toBe([['site' => 'default', 'slug' => 'tower']])
+        ->and(ImportWarningManager::getWarnings('content', 'building_tree_cycle'))->toBe([['site' => 'default', 'slug' => 'tower']])
+        ->and(ImportWarningManager::getWarnings('content', 'building_facility_not_imported'))->toBe([['site' => 'default', 'slug' => '(no slug)', 'term_id' => 3, 'error' => 'the term has no slug']]);
+});
+
+it('reports no broken parking links when the parking import failed', function (): void {
+    $client = new BuildingFacilitiesClient([
+        'terms/parking' => MigrationApiException::fromErrorResponse('The terms endpoint answered 503.', 'http_503'),
+        'terms/building' => [buildingCommandTerm(1, 'tower', ['facility_parking' => 7800])],
+    ]);
+
+    $output = buildingCommandRun($client);
+
+    expect($output)->toContain('Parking facilities not imported')
+        ->and($output)->toContain('Building facilities: 1 created, 0 updated, 0 unchanged.')
+        ->and($output)->not->toContain('no parking entry')
+        ->and(ImportWarningManager::getWarnings('content', 'building_parking_unlinked'))->toBe([]);
+});
+
+it('names a building whose parent term has no entry', function (): void {
+    $client = new BuildingFacilitiesClient(['terms/building' => [buildingCommandTerm(1, 'wing', [], 99)]]);
+
+    expect(buildingCommandRun($client))->toContain("Building 'wing' names parent term 99, which has no entry - left where it was in the facilities tree")
+        ->and(ImportWarningManager::getWarnings('content', 'building_parent_unplaced'))->toBe([['site' => 'default', 'slug' => 'wing', 'parent_id' => 99]]);
+});
+
+it('warns when the facilities collection is missing', function (): void {
+    $collection = CollectionFacade::findByHandle('facilities');
+
+    if ($collection instanceof StatamicCollection) {
+        $collection->delete();
+    }
+
+    $client = new BuildingFacilitiesClient(['terms/building' => [buildingCommandTerm(1, 'tower')]]);
+
+    expect(buildingCommandRun($client))->toContain('The facilities collection was not found - skipping the building facilities')
+        ->and(ImportWarningManager::getWarnings('content', 'building_facilities_not_imported'))->toBe([['site' => 'default', 'reason' => 'collection_missing']]);
+});
+
+it('names a facilities tree that could not be placed', function (): void {
+    Event::listen(CollectionTreeSaving::class, static function (CollectionTreeSaving $event): void {
+        $branch = $event->tree instanceof CollectionTree ? $event->tree->tree() : null;
+
+        foreach (is_array($branch) ? $branch : [] as $node) {
+            if (is_array($node) && ($node['children'] ?? []) !== []) {
+                throw new RuntimeException('The tree is locked.');
+            }
+        }
+    });
+
+    $client = new BuildingFacilitiesClient(['terms/building' => [buildingCommandTerm(1, 'campus'), buildingCommandTerm(2, 'tower', [], 1)]]);
+
+    expect(buildingCommandRun($client))->toContain('The facilities tree could not be placed - The tree is locked.')
+        ->and(ImportWarningManager::getWarnings('content', 'building_tree_not_placed'))->toBe([['site' => 'default', 'error' => 'The tree is locked.']]);
+});

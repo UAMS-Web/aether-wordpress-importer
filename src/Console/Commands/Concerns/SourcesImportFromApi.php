@@ -181,6 +181,13 @@ trait SourcesImportFromApi
                 $siteId
             );
 
+            // And the Find-a-Doc parking facilities (#56), read with their `acf` view,
+            // which the materialized WXR does not carry.
+            $this->setParkingFacilitiesSource(
+                $client,
+                $siteId
+            );
+
             // And the Find-a-Doc ontology removal rules (#71), an ACF options page.
             $this->setFindADocSettingsSource(
                 $client,
