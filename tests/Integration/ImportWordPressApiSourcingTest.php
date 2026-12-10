@@ -454,6 +454,13 @@ it('materializes the site into the named directory, pointing every loader at the
         ->and(iwasBaseUrl($postsPageClient))->toBe('https://network.test')
         ->and((new ReflectionProperty(ImportWordPress::class, 'postsPageSite'))->getValue($command))->toBe(12);
 
+    // And the Find-a-Doc parking facilities (#56)
+    $parkingClient = (new ReflectionProperty(ImportWordPress::class, 'parkingFacilitiesClient'))->getValue($command);
+
+    expect($parkingClient)->toBeInstanceOf(Client::class)
+        ->and(iwasBaseUrl($parkingClient))->toBe('https://network.test')
+        ->and((new ReflectionProperty(ImportWordPress::class, 'parkingFacilitiesSite'))->getValue($command))->toBe(12);
+
     // And the Find-a-Doc ontology removal rules (#71)
     $settingsClient = (new ReflectionProperty(ImportWordPress::class, 'findADocSettingsClient'))->getValue($command);
 

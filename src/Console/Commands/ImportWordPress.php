@@ -18,6 +18,7 @@ use Statamic\Facades\Stache;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\ChecksImportMemory;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\DesignatesDepartmentHubPage;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\ImportsFindADocSettings;
+use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\ImportsParkingFacilities;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\ImportWordPressMappings;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\PreparesImportSite;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\ReportsImportResults;
@@ -145,6 +146,11 @@ class ImportWordPress extends Command
      * Include the ImportsFindADocSettings trait for the Find-a-Doc ontology removal rules read from the migration API (#71).
      */
     use ImportsFindADocSettings;
+
+    /**
+     * Include the ImportsParkingFacilities trait for the Find-a-Doc parking facilities read from the migration API (#56).
+     */
+    use ImportsParkingFacilities;
 
     /**
      * Include the ImportWordPressMappings trait for the content type, taxonomy and handle mapping tables (#546).
@@ -524,6 +530,7 @@ class ImportWordPress extends Command
         $this->ninjaFormsLoader->clearMigrationApiSource();
         $this->formidableFormsLoader->clearMigrationApiSource();
         $this->setPostsPageSource(null);
+        $this->setParkingFacilitiesSource(null);
         $this->setFindADocSettingsSource(null);
 
         // A file-sourced export is whatever the operator exported, so no scope applies to it.
@@ -1897,6 +1904,13 @@ class ImportWordPress extends Command
             $site,
             $importedContentTypes
         );
+
+        // Import the Find-a-Doc parking facilities (#56). They are a network-wide list kept
+        // by one WordPress site, so every API-sourced run asks, whatever content types it selected.
+        // Only the host-bound ImportWordPressCommandTest runs the finalize sequence this call sits in;
+        // ParkingFacilitiesCommandTest covers the method it calls
+        // @pest-mutate-ignore: RemoveMethodCall
+        $this->importParkingFacilities($site);
 
         // Import the Find-a-Doc ontology removal rules (#71). They are network-wide and kept by
         // one WordPress site, so every API-sourced run asks, whatever content types it selected.
