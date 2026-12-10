@@ -1,0 +1,286 @@
+<?php
+
+declare(strict_types=1);
+
+namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations;
+
+/**
+ * Maps a WordPress location's plain ACF values onto `clinical_locations` fields
+ * (wordpress-importer#7).
+ *
+ * The tables below are the rows of the #7 field mapping whose disposition is a
+ * one-to-one copy: a `0`/`1` switch to a `true_false`, a text or phone to a text, a
+ * choice whose WordPress values equal the Statamic option keys, and a date. Each
+ * Statamic handle was checked against the `location` blueprint in
+ * `UAMS-Web/aether-clinical` (reconciled on #7 2026-12-09). Rich text is returned
+ * separately, keyed by its Statamic handle, for the creator to convert to Bard.
+ *
+ * Four mapping rows name a WordPress switch that neither the Find-a-Doc plugin's
+ * location field group nor any location on uamshealth.com carries
+ * (`location_parking_query`, `location_interpreter_query`,
+ * `location_accepting_new_patients_query`, `location_appointments_required_query`,
+ * read 2026-12-09), so their Statamic switches are left at the blueprint default.
+ *
+ * A value WordPress left empty is not written, so the blueprint's default applies.
+ * A switch or choice holding a value the field does not accept is not written
+ * either, and is reported.
+ */
+final class LocationFieldMapper
+{
+    /**
+     * `0`/`1` switches, WordPress meta key to Statamic handle.
+     *
+     * @var array<string, string>
+     */
+    public const array SWITCHES = [
+        'location_prepend_the' => 'prepend_the',
+        'location_hidden' => 'hidden_query',
+        'location_address_override_parent' => 'parent_address_override_query',
+        'location_address_override_parent_street' => 'parent_address_override_street_query',
+        'location_address_override_parent_facility' => 'parent_address_override_facility_query',
+        'location_address_override_parent_unit' => 'parent_address_override_unit_query',
+        'location_address_override_parent_map' => 'parent_address_override_map_query',
+        'location_building_query' => 'facility_query',
+        'location_parking_override_parent' => 'parent_parking_override_query',
+        'location_prescription_query' => 'prescription_query',
+        'location_appointments_query' => 'appointments_schedule_query',
+        'location_ac_appointments_query' => 'ac_appointments_query',
+        'location_clinic_phone_query' => 'phone_appointment_query',
+        'location_appointment_phone_query' => 'phone_appointment_return_query',
+        'location_image_override_parent' => 'image_parent_override_query',
+        'location_image_override_parent_featured' => 'featured_image_parent_override_query',
+        'location_image_override_parent_wayfinding' => 'wayfinding_image_parent_override_query',
+        'location_image_override_parent_gallery' => 'gallery_image_parent_override_query',
+        'location_hours_group_location_hours_variable' => 'hours_variable_query',
+        'location_hours_group_location_telemed_query' => 'telemed_query',
+        'location_scheduling_query' => 'mychart_scheduling_query',
+        'location_closing' => 'closing_query',
+        'location_closing_telemed' => 'closing_telemed_available_query',
+        'location_schema_gmb_query' => 'google_business_profile_query',
+        'location_gmb_exclude' => 'google_business_profile_exclude_query',
+        'location_gmb_exclude_providers' => 'google_business_profile_exclude_providers_query',
+        'location_gmb_prefix' => 'google_business_profile_prefix_query',
+        'location_npi_query' => 'npi_query',
+    ];
+
+    /**
+     * Text and phone values, WordPress meta key to Statamic handle.
+     *
+     * @var array<string, string>
+     */
+    public const array TEXTS = [
+        'location_suite' => 'suite',
+        'location_short_desc' => 'short_desc',
+        'location_youtube_link' => 'video_url',
+        'location_phone' => 'phone',
+        'location_ac_appointments_primary' => 'ac_appointments_primary',
+        'location_ac_appointments_specialty' => 'ac_appointments_specialty',
+        'location_new_appointments_phone' => 'phone_appointment_new',
+        'location_return_appointments_phone' => 'phone_appointment_return',
+        'location_fax' => 'fax',
+        'location_scheduling_title_general' => 'mychart_scheduling_title_general',
+        'location_scheduling_intro_general' => 'mychart_scheduling_intro_general',
+        'location_web_name' => 'external_website_label',
+        'location_alert_heading' => 'alert_heading',
+        'location_va_station_id' => 'va_substation_id',
+        'location_hospital_aha_id' => 'ahaid',
+        'location_hospital_aha_name' => 'hospital_aha_name',
+        'location_hospital_ccn_id' => 'hospital_ccn_id',
+        'location_hospital_ccn_name' => 'hospital_ccn_name',
+    ];
+
+    /**
+     * Choices whose WordPress values are the Statamic option keys, with those keys.
+     *
+     * @var array<string, array{0: string, 1: list<string>}>
+     */
+    public const array CHOICES = [
+        'location_alert_modification' => ['alert_modification', ['nothing', 'suppress', 'override', 'prepend', 'append']],
+        'location_alert_color' => ['alert_color', ['inherit', 'alert-success', 'alert-danger', 'alert-warning', 'alert-info']],
+        'location_prescription_type' => ['prescription_type', ['pharm', 'clinic', 'custom']],
+        'location_hours_group_location_telemed_patients' => ['telemed_patients', ['all', 'existing', 'new']],
+    ];
+
+    /**
+     * Two-way button groups stored as a `true_false`, with the value that means true and the one that means false.
+     *
+     * @var array<string, array{0: string, 1: string, 2: string}>
+     */
+    public const array PAIRS = [
+        'location_closing_length' => ['closing_permanent_query', 'permanent', 'temporary'],
+        'location_reopen_known' => ['reopening_date_query', 'date', 'tbd'],
+    ];
+
+    /**
+     * ACF date pickers, stored as `Ymd`, WordPress meta key to Statamic handle.
+     *
+     * @var array<string, string>
+     */
+    public const array DATES = [
+        'location_closing_date' => 'closing_date',
+        'location_reopen_date' => 'reopening_date',
+    ];
+
+    /**
+     * Rich text, WordPress meta key to the Statamic Bard handle.
+     *
+     * @var array<string, string>
+     */
+    public const array RICH_TEXT = [
+        'location_about' => 'about',
+        'location_parking' => 'parking_instructions',
+        'location_direction' => 'directions_from_parking',
+        'location_prescription' => 'prescription',
+        'location_appointment' => 'setting_up_appointment_info',
+        'location_appointment_bring' => 'bring_to_appointment_info',
+        'location_appointment_expect' => 'expect_at_appointment_info',
+        'location_alert_body' => 'alert_body',
+        'location_closing_info' => 'closing_info',
+        'location_hours_group_location_hours_variable_info' => 'variable_hours_description',
+        'location_hours_group_location_after_hours' => 'after_hours_description',
+    ];
+
+    /**
+     * The address parts, WordPress meta key to the `address` subfield.
+     *
+     * @var array<string, string>
+     */
+    public const array ADDRESS = [
+        'location_address_1' => 'street_address',
+        'location_city' => 'city',
+        'location_state' => 'state_province_region_american',
+        'location_zip' => 'postal_code',
+    ];
+
+    /**
+     * Map a location's plain values.
+     *
+     * @param  array<string, string>  $meta  The location's postmeta, one value per key
+     * @return array{data: array<string, mixed>, richText: array<string, string>, unreadable: list<string>} The entry data, the HTML for each Bard handle, and a description of each value left out
+     */
+    public function map(
+        array $meta
+    ): array {
+        $data = [];
+        $unreadable = [];
+
+        // Switches
+        foreach (self::SWITCHES as $key => $handle) {
+            $value = trim($meta[$key] ?? '');
+
+            if ($value === '1' || $value === '0') {
+                $data[$handle] = $value === '1';
+            } elseif ($value !== '') {
+                $unreadable[] = "{$key}: '{$value}' is not 0 or 1";
+            }
+        }
+
+        // Two-way button groups
+        foreach (self::PAIRS as $key => [$handle, $yes, $no]) {
+            $value = trim($meta[$key] ?? '');
+
+            if ($value === $yes || $value === $no) {
+                $data[$handle] = $value === $yes;
+            } elseif ($value !== '') {
+                $unreadable[] = "{$key}: '{$value}' is not {$yes} or {$no}";
+            }
+        }
+
+        // Texts
+        foreach (self::TEXTS as $key => $handle) {
+            $value = trim($meta[$key] ?? '');
+
+            if ($value !== '') {
+                $data[$handle] = $value;
+            }
+        }
+
+        // Choices
+        foreach (self::CHOICES as $key => [$handle, $options]) {
+            $value = trim($meta[$key] ?? '');
+
+            if (\in_array($value, $options, true)) {
+                $data[$handle] = $value;
+            } elseif ($value !== '') {
+                $unreadable[] = "{$key}: '{$value}' is not one of ".implode(', ', $options);
+            }
+        }
+
+        // Dates
+        foreach (self::DATES as $key => $handle) {
+            $value = trim($meta[$key] ?? '');
+
+            if (preg_match('/^(\d{4})(\d{2})(\d{2})$/', $value, $parts) === 1 && checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1])) {
+                $data[$handle] = "{$parts[1]}-{$parts[2]}-{$parts[3]}";
+            } elseif ($value !== '') {
+                $unreadable[] = "{$key}: '{$value}' is not a date";
+            }
+        }
+
+        // The address, written only when some part of it is filled
+        $address = [];
+
+        foreach (self::ADDRESS as $key => $subfield) {
+            $value = trim($meta[$key] ?? '');
+
+            if ($value !== '') {
+                $address[$subfield] = $value;
+            }
+        }
+
+        if ($address !== []) {
+            $data['address'] = [...$address, 'preset' => 'american'];
+        }
+
+        // The external website keeps only its URL
+        $url = $this->linkUrl($meta['location_url'] ?? '');
+
+        if ($url !== null) {
+            $data['external_website_url'] = $url;
+        } elseif (trim($meta['location_url'] ?? '') !== '') {
+            $unreadable[] = 'location_url: the stored link carries no URL';
+        }
+
+        // Rich text, for the creator to convert
+        $richText = [];
+
+        foreach (self::RICH_TEXT as $key => $handle) {
+            $value = trim($meta[$key] ?? '');
+
+            if ($value !== '') {
+                $richText[$handle] = $value;
+            }
+        }
+
+        return ['data' => $data, 'richText' => $richText, 'unreadable' => $unreadable];
+    }
+
+    /**
+     * Read the URL out of an ACF link value.
+     *
+     * ACF stores a link as a serialized array of `title`, `url` and `target`, or as the
+     * bare URL when the field returns one.
+     *
+     * @param  string  $value  The stored value
+     * @return ?string The URL, or null when there is none
+     */
+    private function linkUrl(
+        string $value
+    ): ?string {
+        $value = trim($value);
+
+        if ($value === '') {
+            return null;
+        }
+
+        // A serialized link; objects are refused so nothing is instantiated
+        if (str_starts_with($value, 'a:')) {
+            $link = @unserialize($value, ['allowed_classes' => false]);
+            $url = \is_array($link) && \is_string($link['url'] ?? null) ? trim($link['url']) : '';
+
+            return $url !== '' ? $url : null;
+        }
+
+        return $value;
+    }
+}

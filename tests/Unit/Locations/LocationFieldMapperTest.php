@@ -1,0 +1,92 @@
+<?php
+
+declare(strict_types=1);
+
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationFieldMapper;
+
+it('maps switches, pairs, texts, choices, dates, the address and the link', function (): void {
+    $result = new LocationFieldMapper()->map([
+        'location_hidden' => '1',
+        'location_prepend_the' => '0',
+        'location_closing_length' => 'permanent',
+        'location_reopen_known' => 'tbd',
+        'location_phone' => ' 501-686-8000 ',
+        'location_alert_color' => 'alert-warning',
+        'location_hours_group_location_telemed_patients' => 'existing',
+        'location_closing_date' => '20260123',
+        'location_address_1' => '4301 W. Markham St.',
+        'location_city' => 'Little Rock',
+        'location_state' => 'AR',
+        'location_zip' => '72205',
+        'location_url' => serialize(['title' => '', 'url' => 'https://example.org/', 'target' => '_blank']),
+        'location_about' => '<p>About</p>',
+    ]);
+
+    expect($result['data'])->toBe([
+        'prepend_the' => false,
+        'hidden_query' => true,
+        'closing_permanent_query' => true,
+        'reopening_date_query' => false,
+        'phone' => '501-686-8000',
+        'alert_color' => 'alert-warning',
+        'telemed_patients' => 'existing',
+        'closing_date' => '2026-01-23',
+        'address' => [
+            'street_address' => '4301 W. Markham St.',
+            'city' => 'Little Rock',
+            'state_province_region_american' => 'AR',
+            'postal_code' => '72205',
+            'preset' => 'american',
+        ],
+        'external_website_url' => 'https://example.org/',
+    ])->and($result['richText'])->toBe(['about' => '<p>About</p>'])
+        ->and($result['unreadable'])->toBe([]);
+});
+
+it('writes nothing for empty values, so blueprint defaults apply', function (): void {
+    $meta = array_fill_keys([
+        ...array_keys(LocationFieldMapper::SWITCHES),
+        ...array_keys(LocationFieldMapper::TEXTS),
+        ...array_keys(LocationFieldMapper::CHOICES),
+        ...array_keys(LocationFieldMapper::PAIRS),
+        ...array_keys(LocationFieldMapper::DATES),
+        ...array_keys(LocationFieldMapper::ADDRESS),
+        ...array_keys(LocationFieldMapper::RICH_TEXT),
+        'location_url',
+    ], '  ');
+
+    expect(new LocationFieldMapper()->map($meta))->toBe(['data' => [], 'richText' => [], 'unreadable' => []]);
+});
+
+it('reports values a field does not accept and leaves them out', function (): void {
+    $result = new LocationFieldMapper()->map([
+        'location_hidden' => 'yes',
+        'location_closing_length' => 'forever',
+        'location_alert_color' => 'purple',
+        'location_closing_date' => '20260230',
+        'location_reopen_date' => 'January 5, 2026',
+        'location_url' => serialize(['title' => 'x', 'url' => '']),
+    ]);
+
+    expect($result['data'])->toBe([])
+        ->and($result['unreadable'])->toBe([
+            "location_hidden: 'yes' is not 0 or 1",
+            "location_closing_length: 'forever' is not permanent or temporary",
+            "location_alert_color: 'purple' is not one of inherit, alert-success, alert-danger, alert-warning, alert-info",
+            "location_closing_date: '20260230' is not a date",
+            "location_reopen_date: 'January 5, 2026' is not a date",
+            'location_url: the stored link carries no URL',
+        ]);
+});
+
+it('keeps a bare link URL and refuses to build objects from a serialized link', function (): void {
+    $mapper = new LocationFieldMapper;
+
+    expect($mapper->map(['location_url' => 'https://example.org/a'])['data'])->toBe(['external_website_url' => 'https://example.org/a'])
+        ->and($mapper->map(['location_url' => 'a:1:{s:3:"url";O:8:"stdClass":0:{}}'])['unreadable'])->toBe(['location_url: the stored link carries no URL']);
+});
+
+it('writes a partial address with its preset', function (): void {
+    expect(new LocationFieldMapper()->map(['location_city' => 'Conway'])['data'])
+        ->toBe(['address' => ['city' => 'Conway', 'preset' => 'american']]);
+});
