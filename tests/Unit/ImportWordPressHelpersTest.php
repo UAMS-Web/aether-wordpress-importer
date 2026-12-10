@@ -46,7 +46,7 @@ function iwhOutput(ImportWordPress $command): BufferedOutput
 }
 
 it('imports pages, posts, people, redirects, knowledge bases, logo items, classifieds, locations, providers and menus', function (): void {
-    expect(new ReflectionProperty(ImportWordPress::class, 'supportedContentTypes')->getDefaultValue())->toBe([
+    expect(new ReflectionMethod(ImportWordPress::class, 'supportedContentTypes')->invoke(new ReflectionClass(ImportWordPress::class)->newInstanceWithoutConstructor()))->toBe([
         'page',
         'post',
         'uamspeople',
