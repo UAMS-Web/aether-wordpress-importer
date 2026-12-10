@@ -6,6 +6,7 @@ namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations;
 
 use Closure;
 use Statamic\Support\Str;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\UsPhoneNumber;
 
 /**
  * Maps a WordPress location's ACF repeaters onto `clinical_locations` replicators (wordpress-importer#7).
@@ -55,10 +56,18 @@ final class LocationRepeaterMapper
         // Additional phone numbers
         $phones = [];
 
-        foreach ($this->rows($meta, 'location_phone_numbers') as $key) {
+        foreach ($this->rows($meta, 'location_phone_numbers') as $index => $key) {
+            // The number in E.164, as the host's `phone` fieldtype stores it
+            $number = trim($meta["{$key}_location_appointments_phone"] ?? '');
+            $phone = UsPhoneNumber::toE164($number);
+
+            if ($phone === null && $number !== '') {
+                $unreadable[] = "location_phone_numbers row {$index}: '{$number}' is not a U.S. phone number";
+            }
+
             $row = array_filter([
                 'text' => trim($meta["{$key}_location_appointments_text"] ?? ''),
-                'phone' => trim($meta["{$key}_location_appointments_phone"] ?? ''),
+                'phone' => $phone ?? '',
                 'description' => trim($meta["{$key}_location_appointments_additional_text"] ?? ''),
             ], static fn (string $value): bool => $value !== '');
 

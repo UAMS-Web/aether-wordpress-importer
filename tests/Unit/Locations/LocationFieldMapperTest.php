@@ -27,7 +27,7 @@ it('maps switches, pairs, texts, choices, dates, the address and the link', func
         'hidden_query' => true,
         'closing_permanent_query' => true,
         'reopening_date_query' => false,
-        'phone' => '501-686-8000',
+        'phone' => '+15016868000',
         'alert_color' => 'alert-warning',
         'telemed_patients' => 'existing',
         'closing_date' => '2026-01-23',
@@ -41,6 +41,27 @@ it('maps switches, pairs, texts, choices, dates, the address and the link', func
         'external_website_url' => 'https://example.org/',
     ])->and($result['richText'])->toBe(['about' => '<p>About</p>'])
         ->and($result['unreadable'])->toBe([]);
+});
+
+it('stores each phone number in E.164, and reports one it cannot convert', function (): void {
+    $result = new LocationFieldMapper()->map([
+        'location_phone' => '(501) 686-8000',
+        'location_fax' => '1.501.686.8001',
+        'location_new_appointments_phone' => '501-686-8002',
+        'location_return_appointments_phone' => '501 686 8003',
+        'location_ac_appointments_primary' => '5016868004',
+        'location_ac_appointments_specialty' => 'call the front desk',
+    ]);
+
+    expect($result['data'])->toBe([
+        'phone' => '+15016868000',
+        'ac_appointments_primary' => '+15016868004',
+        'phone_appointment_new' => '+15016868002',
+        'phone_appointment_return' => '+15016868003',
+        'fax' => '+15016868001',
+    ])->and($result['unreadable'])->toBe([
+        "location_ac_appointments_specialty: 'call the front desk' is not a U.S. phone number",
+    ]);
 });
 
 it('writes nothing for empty values, so blueprint defaults apply', function (): void {
