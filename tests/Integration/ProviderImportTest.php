@@ -67,6 +67,7 @@ beforeEach(function (): void {
         'credentials' => ['md' => 'M.D.', 'phd_nonclinical' => 'Ph.D. (Non-Clinical)'],
         'education_organizations' => ['university-of-arkansas-for-medical-sciences' => 'University of Arkansas for Medical Sciences'],
         'specialties_acgme' => ['internal-medicine' => 'Internal Medicine'],
+        'residency_years' => ['pgy-2' => 'PGY-2'],
     ] as $handle => $titles) {
         $taxonomy = TaxonomyFacade::make($handle);
 
@@ -225,7 +226,7 @@ it('maps the faculty and leadership titles, matching the department to an academ
     expect(array_column($titles, 'type'))->toBe(['faculty_role_title', 'academic_leadership_role'])
         ->and(array_column(array_column($titles, 'title'), 'role'))->toBe(['professor', 'chair'])
         ->and(array_column(array_column($titles, 'title'), 'configuration'))->toBe(['faculty', 'academic_leadership'])
-        ->and(array_column($titles, 'department'))->toBe([['org-im']]);
+        ->and(array_column($titles, 'department'))->toBe(['org-im']);
 });
 
 it('maps the PubMed values and the contact information', function (): void {
@@ -236,6 +237,19 @@ it('maps the PubMed values and the contact information', function (): void {
         ->and($mccoy->get('research_publication_display_count'))->toBe(3)
         ->and(array_column((array) $mccoy->get('research_publication_select'), 'pmid'))->toBe(['31234567'])
         ->and($mccoy->get('telephone'))->toBe('+15016868000');
+});
+
+it('maps the resident profile group and medical school', function (): void {
+    providerImportRun();
+    $chapel = providerEntry('christine-chapel');
+
+    expect($chapel->get('home_country_query'))->toBe('us')
+        ->and($chapel->get('hometown_us'))->toBe(['preset' => 'american', 'city' => 'Conway'])
+        ->and($chapel->get('resident_academic_department'))->toBe('org-im')
+        ->and($chapel->get('resident_chief_query'))->toBeFalse()
+        ->and($chapel->get('resident_academic_year'))->toBe('pgy-2')
+        ->and(array_map(static fn (mixed $row): mixed => \is_array($row) ? array_diff_key($row, ['id' => true]) : $row, (array) $chapel->get('education')))
+        ->toBe([['type' => 'post_secondary', 'enabled' => true, 'organization' => 'university-of-arkansas-for-medical-sciences', 'activity' => 'md']]);
 });
 
 it('imports the headshot and the wide image into their containers', function (): void {
@@ -257,6 +271,7 @@ it('reports each value it left out, naming the provider', function (): void {
         ['site' => 'default', 'post_id' => '302', 'title' => 'Christine Chapel', 'detail' => "physician_npi: '12345' is not a 10-digit NPI"],
         ['site' => 'default', 'post_id' => '302', 'title' => 'Christine Chapel', 'detail' => "degree 'cnp' (CNP) has no matching term in credentials"],
         ['site' => 'default', 'post_id' => '302', 'title' => 'Christine Chapel', 'detail' => "physician_title: clinical title 'dietitian' (Dietitian) has the taxonomy code 133V00000X, which no clinical_specializations entry carries"],
+        ['site' => 'default', 'post_id' => '302', 'title' => 'Christine Chapel', 'detail' => "physician_resident_hometown_state: 'Arkansas' left out, as the host's list of states could not be read"],
         ['site' => 'default', 'post_id' => '302', 'title' => 'Christine Chapel', 'detail' => 'portrait: attachment 8999 was not imported'],
     ])
         ->and(providerEntry('christine-chapel')->has('npi'))->toBeFalse();
@@ -436,6 +451,14 @@ function providerExport(): string
         'physician_degree' => serialize(['3']),
         'physician_title' => '401',
         '_thumbnail_id' => '8999',
+        'physician_resident' => '1',
+        'physician_resident_profile_group_physician_resident_hometown_international' => '0',
+        'physician_resident_profile_group_physician_resident_hometown_city' => 'Conway',
+        'physician_resident_profile_group_physician_resident_hometown_state' => 'Arkansas',
+        'physician_resident_profile_group_physician_resident_school' => '602',
+        'physician_resident_profile_group_physician_resident_academic_department' => '710',
+        'physician_resident_profile_group_physician_resident_academic_chief' => '0',
+        'physician_resident_profile_group_physician_resident_academic_year' => '730',
     ]);
 
     $path = TemporaryFileRegistry::create('provider-import');
@@ -458,6 +481,8 @@ function providerExport(): string
 <wp:term><wp:term_id>1475</wp:term_id><wp:term_taxonomy>educationtype</wp:term_taxonomy><wp:term_slug>residency</wp:term_slug><wp:term_name><![CDATA[Residency]]></wp:term_name></wp:term>
 <wp:term><wp:term_id>700</wp:term_id><wp:term_taxonomy>academic_title</wp:term_taxonomy><wp:term_slug>professor</wp:term_slug><wp:term_name><![CDATA[Professor]]></wp:term_name></wp:term>
 <wp:term><wp:term_id>710</wp:term_id><wp:term_taxonomy>academic_department</wp:term_taxonomy><wp:term_slug>internal-medicine</wp:term_slug><wp:term_name><![CDATA[Department of Internal Medicine]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>602</wp:term_id><wp:term_taxonomy>school</wp:term_taxonomy><wp:term_slug>university-of-arkansas-for-medical-sciences</wp:term_slug><wp:term_name><![CDATA[UAMS]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>730</wp:term_id><wp:term_taxonomy>residency_year</wp:term_taxonomy><wp:term_slug>pgy-2</wp:term_slug><wp:term_name><![CDATA[PGY-2]]></wp:term_name></wp:term>
 <wp:term><wp:term_id>711</wp:term_id><wp:term_taxonomy>academic_department</wp:term_taxonomy><wp:term_slug>musculoskeletal-service-line</wp:term_slug><wp:term_name><![CDATA[Musculoskeletal Service Line]]></wp:term_name></wp:term>
 <wp:term><wp:term_id>720</wp:term_id><wp:term_taxonomy>academic_admin_title</wp:term_taxonomy><wp:term_slug>department-chair</wp:term_slug><wp:term_name><![CDATA[Department Chair]]></wp:term_name></wp:term>
 <wp:term><wp:term_id>1474</wp:term_id><wp:term_taxonomy>educationtype</wp:term_taxonomy><wp:term_slug>internship</wp:term_slug><wp:term_name><![CDATA[Internship]]></wp:term_name></wp:term>

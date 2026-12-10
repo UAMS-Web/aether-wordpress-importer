@@ -122,11 +122,22 @@ final class ProviderTitleMapper
         ?Closure $academicUnits = null,
         ?Closure $rowId = null
     ) {
-        $this->academicUnits = $academicUnits ?? static fn (): array => ProviderTermMapper::entryIds(
+        $this->academicUnits = $academicUnits ?? self::academicUnitIds(...);
+        $this->rowId = $rowId ?? static fn (): string => Str::random(8);
+    }
+
+    /**
+     * The academic-unit `organizations` entries: those whose role is one of
+     * `ACADEMIC_UNIT_ROLES`, the entries a `department` field may hold.
+     *
+     * @return array<string, string> The entry ids, by slug
+     */
+    public static function academicUnitIds(): array
+    {
+        return ProviderTermMapper::entryIds(
             'organizations',
             static fn (Entry $entry): mixed => \in_array($entry->get('organization_role'), self::ACADEMIC_UNIT_ROLES, true) ? $entry->slug() : null
         );
-        $this->rowId = $rowId ?? static fn (): string => Str::random(8);
     }
 
     /**
@@ -176,13 +187,13 @@ final class ProviderTitleMapper
                     $serviceLine = $matched['data']['service_line'] ?? [];
 
                     if (\is_array($serviceLine) && $serviceLine !== []) {
-                        $row['service_line'] = [$serviceLine[0]];
+                        $row['service_line'] = $serviceLine[0];
                     }
                 } else {
                     $department = $this->department($meta["{$repeater}_{$index}_department"] ?? '', $terms, $repeater, $unreadable);
 
                     if ($department !== null) {
-                        $row['department'] = [$department];
+                        $row['department'] = $department;
                     }
                 }
 

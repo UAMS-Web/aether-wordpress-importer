@@ -103,11 +103,11 @@ it('maps faculty, academic leadership and clinical leadership titles in that ord
         'physician_academic_appointment_1_department' => '40',
     ], providerTitleTerms()))->toBe([
         'data' => ['job_title' => [
-            ['id' => 'r1', 'type' => 'faculty_role_title', 'enabled' => true, 'title' => providerRoleTitle('faculty', ['hierarchical_modifier' => 'assistant', 'role' => 'professor']), 'department' => ['o-neo']],
-            ['id' => 'r2', 'type' => 'faculty_role_title', 'enabled' => true, 'title' => providerRoleTitle('faculty', ['role' => 'instructor'], ['adjunct']), 'department' => ['o-peds']],
-            ['id' => 'r3', 'type' => 'academic_leadership_role', 'enabled' => true, 'title' => providerRoleTitle('academic_leadership', ['object' => 'department', 'positional_qualifier' => 'vice', 'role' => 'chair'], [], 'education'), 'department' => ['o-peds']],
+            ['id' => 'r1', 'type' => 'faculty_role_title', 'enabled' => true, 'title' => providerRoleTitle('faculty', ['hierarchical_modifier' => 'assistant', 'role' => 'professor']), 'department' => 'o-neo'],
+            ['id' => 'r2', 'type' => 'faculty_role_title', 'enabled' => true, 'title' => providerRoleTitle('faculty', ['role' => 'instructor'], ['adjunct']), 'department' => 'o-peds'],
+            ['id' => 'r3', 'type' => 'academic_leadership_role', 'enabled' => true, 'title' => providerRoleTitle('academic_leadership', ['object' => 'department', 'positional_qualifier' => 'vice', 'role' => 'chair'], [], 'education'), 'department' => 'o-peds'],
             ['id' => 'r4', 'type' => 'academic_leadership_role', 'enabled' => true, 'title' => providerRoleTitle('academic_leadership', ['object' => 'medical_student_clerkship', 'role' => 'director'], ['co_prefix'])],
-            ['id' => 'r5', 'type' => 'clinical_leadership_role', 'enabled' => true, 'title' => providerRoleTitle('clinical_leadership', ['object' => 'service_line', 'role' => 'director']), 'service_line' => ['o-wi']],
+            ['id' => 'r5', 'type' => 'clinical_leadership_role', 'enabled' => true, 'title' => providerRoleTitle('clinical_leadership', ['object' => 'service_line', 'role' => 'director']), 'service_line' => 'o-wi'],
         ]],
         'unreadable' => [],
     ]);

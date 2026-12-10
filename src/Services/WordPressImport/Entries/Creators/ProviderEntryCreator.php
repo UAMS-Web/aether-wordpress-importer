@@ -17,6 +17,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\Provider
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderFieldMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderPublicationMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderRepeaterMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderResidentMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderTermMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderTitleMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
@@ -38,7 +39,8 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  * and Google Business Profile values from `ProviderRepeaterMapper`, its education and
  * training from `ProviderEducationMapper`, its faculty and leadership titles from
  * `ProviderTitleMapper`, its PubMed values from `ProviderPublicationMapper`, its contact
- * information from `ProviderContactMapper`, and its rich text is converted to Bard. Its headshot
+ * information from `ProviderContactMapper`, a resident's profile group from
+ * `ProviderResidentMapper`, and its rich text is converted to Bard. Its headshot
  * (`_thumbnail_id`) is imported into the `portraits` container and its wide image
  * (`physician_image_wide`) into `portraits_wide`. No published provider carries editor content, so the post body
  * is not read.
@@ -87,6 +89,7 @@ class ProviderEntryCreator extends BaseEntryCreator
      * @param  ProviderTitleMapper  $titleMapper  Maps the faculty and leadership titles
      * @param  ProviderPublicationMapper  $publicationMapper  Maps the PubMed values
      * @param  ProviderContactMapper  $contactMapper  Maps the contact information
+     * @param  ProviderResidentMapper  $residentMapper  Maps a resident's profile group
      */
     public function __construct(
         private readonly ProviderFieldMapper $fieldMapper = new ProviderFieldMapper,
@@ -95,7 +98,8 @@ class ProviderEntryCreator extends BaseEntryCreator
         private readonly ProviderEducationMapper $educationMapper = new ProviderEducationMapper,
         private readonly ProviderTitleMapper $titleMapper = new ProviderTitleMapper,
         private readonly ProviderPublicationMapper $publicationMapper = new ProviderPublicationMapper,
-        private readonly ProviderContactMapper $contactMapper = new ProviderContactMapper
+        private readonly ProviderContactMapper $contactMapper = new ProviderContactMapper,
+        private readonly ProviderResidentMapper $residentMapper = new ProviderResidentMapper
     ) {}
 
     /**
@@ -213,8 +217,10 @@ class ProviderEntryCreator extends BaseEntryCreator
         $education = $this->educationMapper->map(
             $meta,
             fn (string $taxonomy): array => $this->exportTerms($xmlParser, $taxonomy),
-            \is_array($credentials) && array_intersect($credentials, ['md', 'do']) !== []
+            \is_array($credentials) && array_intersect($credentials, ['md', 'do']) !== [],
+            \is_array($credentials) && \in_array('do', $credentials, true)
         );
+        $resident = $this->residentMapper->map($meta, fn (string $taxonomy): array => $this->exportTerms($xmlParser, $taxonomy));
         $titles = $this->titleMapper->map($meta, fn (string $taxonomy): array => $this->exportTerms($xmlParser, $taxonomy));
         $publications = $this->publicationMapper->map($meta);
         $contact = $this->contactMapper->map($meta);
@@ -231,6 +237,7 @@ class ProviderEntryCreator extends BaseEntryCreator
             ...$titles['data'],
             ...$publications['data'],
             ...$contact['data'],
+            ...$resident['data'],
             ...$portraits['data'],
             'original_wordpress_url' => $link,
             // Loose keys the migration redirect generator reads (wordpress-importer-archive#446)
@@ -247,7 +254,7 @@ class ProviderEntryCreator extends BaseEntryCreator
         }
 
         // Report every value left out, and every value to check
-        $this->report('provider_values_not_imported', '; not imported', [...$fields['unreadable'], ...$terms['unreadable'], ...$repeaters['unreadable'], ...$education['unreadable'], ...$titles['unreadable'], ...$publications['unreadable'], ...$contact['unreadable'], ...$portraits['unreadable']], $site, $postId, $title, $output);
+        $this->report('provider_values_not_imported', '; not imported', [...$fields['unreadable'], ...$terms['unreadable'], ...$repeaters['unreadable'], ...$education['unreadable'], ...$titles['unreadable'], ...$publications['unreadable'], ...$contact['unreadable'], ...$resident['unreadable'], ...$portraits['unreadable']], $site, $postId, $title, $output);
         $this->report('provider_values_to_check', '', [...$fields['notes'], ...$terms['notes'], ...$repeaters['notes'], ...$education['notes']], $site, $postId, $title, $output);
 
         // Record when WordPress last modified the provider

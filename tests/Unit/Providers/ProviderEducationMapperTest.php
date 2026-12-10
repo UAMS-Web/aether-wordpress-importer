@@ -146,3 +146,29 @@ it('writes nothing for no rows', function (string $count): void {
     expect(providerEducationMapper()->map(['physician_education' => $count], providerEducationTerms(), true))
         ->toBe(['data' => [], 'unreadable' => [], 'notes' => []]);
 })->with(['zero' => '0', 'empty' => '', 'not a count' => 'x']);
+
+it('adds a resident\'s medical school, with an M.D. or a D.O.', function (bool $osteopathic, array $activity, array $notes): void {
+    $meta = ['physician_resident' => '1', 'physician_resident_profile_group_physician_resident_school' => '21'];
+
+    expect(providerEducationMapper()->map($meta, providerEducationTerms(), true, $osteopathic))->toBe([
+        'data' => ['education' => [['id' => 'r1', 'type' => 'post_secondary', 'enabled' => true, 'organization' => 'harding', ...$activity]]],
+        'unreadable' => [],
+        'notes' => $notes,
+    ]);
+})->with([
+    'an M.D.' => [false, ['activity' => 'md'], []],
+    'a D.O., with no D.O. term' => [true, [], ['physician_education: 1 education row imported without the degree the set requires']],
+]);
+
+it('adds no resident school row for a school already listed, one with no term, or a non-resident', function (): void {
+    $listed = [...providerEducationMeta([['1480', '20', 'Doctor of Medicine']]), 'physician_resident' => '1', 'physician_resident_profile_group_physician_resident_school' => '20'];
+
+    expect(array_column(providerEducationMapper()->map($listed, providerEducationTerms(), true)['data']['education'], 'organization'))
+        ->toBe(['university-of-arkansas-for-medical-sciences'])
+        ->and(providerEducationMapper()->map(['physician_resident' => '1', 'physician_resident_profile_group_physician_resident_school' => '22'], providerEducationTerms(), true))
+        ->toBe(['data' => [], 'unreadable' => ["physician_resident_school: school 'elsewhere' (Elsewhere College) has no education_organizations term"], 'notes' => []])
+        ->and(providerEducationMapper()->map(['physician_resident' => '1', 'physician_resident_profile_group_physician_resident_school' => '99'], providerEducationTerms(), true)['unreadable'])
+        ->toBe(['physician_resident_school: school 99 is not in the export'])
+        ->and(providerEducationMapper()->map(['physician_resident' => '0', 'physician_resident_profile_group_physician_resident_school' => '21'], providerEducationTerms(), true))
+        ->toBe(['data' => [], 'unreadable' => [], 'notes' => []]);
+});

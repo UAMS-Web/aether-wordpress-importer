@@ -27,6 +27,10 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\Location
  *   `notes`, and the rows left without the degree or specialty the set requires are
  *   counted in one note.
  * - A residency sets `chief_resident`, true for a chief residency.
+ * - A resident's medical school (`physician_resident_school`) adds a post-secondary row
+ *   for that school, with the degree a D.O. for a provider holding one and otherwise an
+ *   M.D., unless an education row already names the school. A school with no term is
+ *   reported, and no row is added for it.
  */
 final class ProviderEducationMapper
 {
@@ -110,9 +114,10 @@ final class ProviderEducationMapper
      * @param  array<string, string>  $meta  The provider's postmeta, one value per key
      * @param  Closure(string): array<array-key, array{slug: string, name: string}>  $terms  The export's terms in one taxonomy, by term id
      * @param  bool  $medical  Whether the provider holds an M.D. or D.O.
+     * @param  bool  $osteopathic  Whether the provider holds a D.O.
      * @return array{data: array<string, list<array<string, mixed>>>, unreadable: list<string>, notes: list<string>} The replicators, each value left out, and each value to check
      */
-    public function map(array $meta, Closure $terms, bool $medical): array
+    public function map(array $meta, Closure $terms, bool $medical, bool $osteopathic = false): array
     {
         $data = [];
         $unreadable = [];
@@ -203,6 +208,31 @@ final class ProviderEducationMapper
             }
 
             $data[$field][] = $row;
+        }
+
+        // A resident's medical school, unless an education row already names it
+        $residentSchoolId = trim($meta[ProviderResidentMapper::PREFIX.'school'] ?? '');
+
+        if (trim($meta['physician_resident'] ?? '') === '1' && $residentSchoolId !== '') {
+            $school = $terms('school')[$residentSchoolId] ?? null;
+            $organization = $school === null ? null : $this->match('education_organizations', $school['slug'], $school['name']);
+
+            if ($organization === null) {
+                $unreadable[] = $school === null
+                    ? "physician_resident_school: school {$residentSchoolId} is not in the export"
+                    : "physician_resident_school: school '{$school['slug']}' ({$school['name']}) has no education_organizations term";
+            } elseif (! \in_array($organization, array_column($data['education'] ?? [], 'organization'), true)) {
+                $row = ['id' => ($this->rowId)(), 'type' => 'post_secondary', 'enabled' => true, 'organization' => $organization];
+                $degree = $this->match('credentials', $osteopathic ? 'do' : 'md', '');
+
+                if ($degree !== null) {
+                    $row['activity'] = $degree;
+                } else {
+                    $withoutDegree++;
+                }
+
+                $data['education'][] = $row;
+            }
         }
 
         if ($withoutDegree > 0) {
