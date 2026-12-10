@@ -85,6 +85,30 @@ beforeEach(function (): void {
     $term->set('title', 'Central Arkansas');
     $term->save();
 
+    // A building the facilities import wrote, under the term's slug
+    $facilities = CollectionFacade::make('facilities');
+    $facilities->sites(['default']);
+    $facilities->save();
+
+    $building = BlueprintFacade::make('building');
+    $building->setNamespace('collections.facilities');
+    $building->setContents(['fields' => [['handle' => 'title', 'field' => ['type' => 'text']]]]);
+    $building->save();
+
+    $facility = EntryFacade::make();
+
+    if (! $facility instanceof Entry) {
+        throw new RuntimeException('Could not make an entry.');
+    }
+
+    $facility->collection('facilities');
+    $facility->blueprint('building');
+    $facility->locale('default');
+    $facility->id('facility-ed2');
+    $facility->slug('education-building-ii');
+    $facility->data(['title' => 'Education Building II']);
+    $facility->save();
+
     ImportWarningManager::clearWarnings();
 });
 
@@ -238,6 +262,13 @@ it('matches terms to existing Statamic terms by title, creating none', function 
         ->and(locationEntry('main-clinic')->has('google_business_profile_categories'))->toBeFalse()
         ->and(TermFacade::whereTaxonomy('google_business_profile_categories')->count())->toBe(0)
         ->and(TermFacade::whereTaxonomy('regions')->count())->toBe(1);
+});
+
+it('links the location to the facilities entry of its building', function (): void {
+    locationImportRun();
+
+    expect(locationEntry('main-clinic')->get('facility'))->toBe('facility-ed2')
+        ->and(locationEntry('pharmacy')->has('facility'))->toBeFalse();
 });
 
 it('places a child location under its parent, and a location whose parent switch is off at the root', function (): void {
@@ -493,6 +524,7 @@ function locationExport(): string
   <wp:menu_order>0</wp:menu_order>
   <wp:post_type>location</wp:post_type>
   <category domain="region" nicename="central"><![CDATA[Central Arkansas]]></category>
+  <category domain="building" nicename="education-building-ii"><![CDATA[Education Building II]]></category>
   <category domain="gmb_cat_location" nicename="physical-therapy-clinic"><![CDATA[Physical Therapy Clinic]]></category>
 {$main}</item>
 <item>

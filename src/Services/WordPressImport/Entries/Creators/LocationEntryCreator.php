@@ -9,6 +9,7 @@ use Statamic\Entries\Entry;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationFacilityMatcher;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationFieldMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationRegularHoursMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationRepeaterMapper;
@@ -34,7 +35,8 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  * current modified hours `special_hours` sets through `LocationSpecialHoursMapper`.
  * Its repeaters (additional phones, NPI, Epic DEP ids, MyChart scheduling options)
  * become replicators through `LocationRepeaterMapper`, and its terms are matched to
- * existing Statamic terms through `LocationTermMatcher`. Each
+ * existing Statamic terms through `LocationTermMatcher`, and its building to its
+ * `facilities` entry through `LocationFacilityMatcher`. Each
  * location is placed under its WordPress parent location (`location_parent_id`,
  * when `location_parent` is on) in the collection's structure tree: the parent is
  * a structural one, so it is handed to `TreeBuilder` through the page data rather
@@ -65,13 +67,15 @@ class LocationEntryCreator extends BaseEntryCreator
      * @param  LocationSpecialHoursMapper  $specialHoursMapper  Maps the modified hours
      * @param  LocationRepeaterMapper  $repeaterMapper  Maps the repeaters
      * @param  LocationTermMatcher  $termMatcher  Matches the terms
+     * @param  LocationFacilityMatcher  $facilityMatcher  Matches the building
      */
     public function __construct(
         private readonly LocationFieldMapper $fieldMapper = new LocationFieldMapper,
         private readonly LocationRegularHoursMapper $hoursMapper = new LocationRegularHoursMapper,
         private readonly LocationSpecialHoursMapper $specialHoursMapper = new LocationSpecialHoursMapper,
         private readonly LocationRepeaterMapper $repeaterMapper = new LocationRepeaterMapper,
-        private readonly LocationTermMatcher $termMatcher = new LocationTermMatcher
+        private readonly LocationTermMatcher $termMatcher = new LocationTermMatcher,
+        private readonly LocationFacilityMatcher $facilityMatcher = new LocationFacilityMatcher
     ) {}
 
     /**
@@ -188,7 +192,9 @@ class LocationEntryCreator extends BaseEntryCreator
         $hours = $this->hoursMapper->map($meta);
         $special = $this->specialHoursMapper->map($meta);
         $repeaters = $this->repeaterMapper->map($meta);
-        $terms = $this->termMatcher->map($this->categories($location));
+        $categories = $this->categories($location);
+        $terms = $this->termMatcher->map($categories);
+        $facility = $this->facilityMatcher->map($categories);
 
         $data = [
             'blueprint' => self::BLUEPRINT,
@@ -197,6 +203,7 @@ class LocationEntryCreator extends BaseEntryCreator
             ...$fields['data'],
             ...$repeaters['data'],
             ...$terms['data'],
+            ...$facility['data'],
             'original_wordpress_url' => $link,
             // Loose keys the migration redirect generator reads (wordpress-importer-archive#446)
             ...XpathHelper::extractMigrationRedirectMetadata($location),
@@ -251,13 +258,13 @@ class LocationEntryCreator extends BaseEntryCreator
         $this->report(
             'location_values_not_imported',
             '; not imported',
-            [...$fields['unreadable'], ...$hours['unreadable'], ...$special['unreadable'], ...$repeaters['unreadable'], ...$terms['unreadable']],
+            [...$fields['unreadable'], ...$hours['unreadable'], ...$special['unreadable'], ...$repeaters['unreadable'], ...$terms['unreadable'], ...$facility['unreadable']],
             $site,
             $postId,
             $title,
             $output
         );
-        $this->report('location_values_to_check', '', $special['notes'], $site, $postId, $title, $output);
+        $this->report('location_values_to_check', '', [...$special['notes'], ...$facility['notes']], $site, $postId, $title, $output);
 
         // Record when WordPress last modified the location
         $this->addUpdatedAtField(
