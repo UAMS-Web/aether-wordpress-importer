@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File as LocalFile;
+use Statamic\Entries\Collection as EntryCollection;
 use Statamic\Entries\Entry;
 use Statamic\Events\EntrySaved;
 use Statamic\Events\EntrySaving;
@@ -17,6 +18,7 @@ use Statamic\Facades\Taxonomy as TaxonomyFacade;
 use Statamic\Facades\Term as TermFacade;
 use Statamic\Facades\YAML;
 use Statamic\Fields\Blueprint;
+use Statamic\Structures\Page;
 use Statamic\Taxonomies\Taxonomy;
 use Statamic\Taxonomies\Term;
 use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
@@ -26,6 +28,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImport
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\LocationEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Structures\TreeBuilder;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentRoot;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
@@ -534,6 +537,88 @@ it('places a child location under its parent, and a location whose parent switch
         ->and(locationPageRow($pageData, 203)['parent'] ?? null)->toBe('0');
 });
 
+it('keeps the saved parent when the refreshed location has no parent choice', function (?string $switch, ?string $parentId, string $behavior): void {
+    locationImportTree();
+    $savedParent = locationEntry('main-clinic')->id();
+    $before = locationEntry('pharmacy');
+    expect(locationParentReference($before))->toBe($savedParent);
+
+    $path = locationExport(pharmacyMeta: ['location_parent' => $switch, 'location_parent_id' => $parentId]);
+    locationImportTree($path, $behavior);
+
+    $after = locationEntry('pharmacy');
+    expect($after->id())->toBe($before->id())
+        ->and(locationParentReference($after))->toBe($savedParent);
+})->with([
+    'blank parent id' => ['1', '', 'Overwrite matching files'],
+    'missing parent id' => ['1', null, 'Overwrite matching files'],
+    'blank switch' => ['   ', '203', 'Overwrite matching files'],
+    'missing switch and id' => [null, null, 'Overwrite matching files'],
+    'skipped location' => ['1', null, 'Skip matching files'],
+]);
+
+it('applies a new parent and an explicit move to the root on later runs', function (): void {
+    locationImportTree();
+    $original = locationEntry('pharmacy');
+    expect(locationParentReference($original))->toBe(locationEntry('main-clinic')->id());
+
+    locationImportTree(locationExport(pharmacyMeta: ['location_parent_id' => '203']));
+
+    $moved = locationEntry('pharmacy');
+    expect($moved->id())->toBe($original->id())
+        ->and(locationParentReference($moved))->toBe(locationEntry('old-annex')->id());
+
+    // The stale ID can remain in WordPress when the editor answers No.
+    locationImportTree(locationExport(pharmacyMeta: ['location_parent' => '0', 'location_parent_id' => '203']));
+
+    expect(locationParentReference(locationEntry('pharmacy')))->toBeNull();
+});
+
+it('keeps a saved parent chain outside a partial export', function (): void {
+    locationImportTree(locationExport(extraMeta: ['location_parent' => '1', 'location_parent_id' => '203']));
+    $parent = locationEntry('main-clinic');
+    $grandparent = locationEntry('old-annex')->id();
+    expect(locationParentReference(locationEntry('pharmacy')))->toBe($parent->id())
+        ->and(locationParentReference($parent))->toBe($grandparent);
+
+    $parent->remove('wordpress_post_id');
+    expect($parent->save())->not->toBeFalse();
+
+    $path = locationExport(pharmacyMeta: ['location_parent_id' => '']);
+    $xml = preg_replace(
+        '~<item>\s*<title>(?:Main Clinic|Old Annex)</title>.*?</item>\s*~s',
+        '',
+        LocalFile::get($path),
+        -1,
+        $removed,
+    );
+    if (! \is_string($xml) || $removed !== 2) {
+        throw new RuntimeException('Could not remove the two ancestors from the test export.');
+    }
+
+    LocalFile::put($path, $xml);
+
+    locationImportTree($path);
+
+    expect(locationParentReference(locationEntry('pharmacy')))->toBe($parent->id())
+        ->and(locationParentReference(locationEntry('main-clinic')))->toBe($grandparent);
+});
+
+it('keeps the saved tree when an explicit move would form a cycle with a saved parent', function (): void {
+    locationImportTree();
+    $parent = locationEntry('main-clinic')->id();
+    expect(locationParentReference(locationEntry('pharmacy')))->toBe($parent);
+
+    $path = locationExport(
+        extraMeta: ['location_parent' => '1', 'location_parent_id' => '202'],
+        pharmacyMeta: ['location_parent_id' => null],
+    );
+
+    expect(fn () => locationImportTree($path))->toThrow(RuntimeException::class, 'parent cycle')
+        ->and(locationParentReference(locationEntry('pharmacy')))->toBe($parent)
+        ->and(locationParentReference(locationEntry('main-clinic')))->toBeNull();
+});
+
 it('reports each value it left out, naming the location', function (): void {
     $output = locationImportRun()['output'];
 
@@ -1011,6 +1096,34 @@ function locationImportRun(
 }
 
 /**
+ * Run the normal tree builder after a location import, with a fresh run's guard.
+ */
+function locationImportTree(?string $path = null, string $behavior = 'Overwrite matching files'): void
+{
+    $collection = CollectionFacade::findByHandle('clinical_locations');
+    if (! $collection instanceof EntryCollection) {
+        throw new RuntimeException('The test location collection was not created.');
+    }
+
+    if ($collection->hasStructure() !== true) {
+        $collection->structureContents(['root' => false]);
+        $collection->save();
+    }
+
+    $run = locationImportRun(entryBehavior: $behavior, path: $path);
+    TreeBuilder::resetProcessedCollections();
+    app(TreeBuilder::class)->buildAndSaveTree('default', 'location', 'clinical_locations', $run['pageData'], new BufferedOutput);
+}
+
+function locationParentReference(Entry $entry): ?string
+{
+    $parent = $entry->parent();
+    $reference = $parent instanceof Page ? $parent->reference() : null;
+
+    return \is_string($reference) ? $reference : null;
+}
+
+/**
  * The Bard body the converter returns.
  *
  * @return list<array<string, mixed>> A one-paragraph Bard document
@@ -1117,13 +1230,15 @@ function locationRemoveTree(string $path): void
  * Write the fixture export.
  *
  * @param  array<string, ?string>  $extraMeta  Overrides for the main clinic; null leaves a field out
+ * @param  array<string, ?string>  $pharmacyMeta  Overrides for the pharmacy; null leaves a field out
  * @return string The export path
  */
 function locationExport(
     string $slug = 'main-clinic',
     string $phone = '501-555-0100',
     string $blogUrl = 'https://example.test',
-    array $extraMeta = []
+    array $extraMeta = [],
+    array $pharmacyMeta = []
 ): string {
     $meta = static function (array $values): string {
         $xml = '';
@@ -1218,6 +1333,7 @@ function locationExport(
         'schema_brandorg' => '_va_cavhs',
         // The shape of the 2020 Independence Day closure, long expired
         ...[...$current, "{$modified}_start_date" => '20200703', "{$modified}_end_date" => '20200704'],
+        ...$pharmacyMeta,
     ]);
     $annex = $meta([
         'location_parent' => '0',

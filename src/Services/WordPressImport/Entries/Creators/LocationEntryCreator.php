@@ -211,10 +211,6 @@ class LocationEntryCreator extends BaseEntryCreator
             $title
         );
 
-        // The parent location, when WordPress places this one under another
-        $parentId = ($meta['location_parent'] ?? '') === '1' ? trim($meta['location_parent_id'] ?? '') : '';
-        $parentId = ctype_digit($parentId) ? $parentId : '0';
-
         // The WordPress site and post ID stay the same when a location is renamed.
         $migrationMetadata = XpathHelper::extractMigrationRedirectMetadata($location);
         $postNumber = $migrationMetadata['wordpress_post_id'] ?? null;
@@ -226,6 +222,16 @@ class LocationEntryCreator extends BaseEntryCreator
             $sourceSite,
             $link
         );
+
+        // An empty parent signals a rerun that should use the saved tree. Zero places the entry at the root.
+        $parentChoice = $meta['location_parent'] ?? '';
+        $requestedParent = Str::trim($meta['location_parent_id'] ?? '');
+        $parentId = match (true) {
+            $parentChoice === '0' => '0',
+            $parentChoice === '1' && ctype_digit($requestedParent) => $requestedParent,
+            $existing instanceof Entry && \in_array($this->entryOverwriteBehavior, ['Overwrite matching files', 'Skip matching files'], true) => '',
+            default => '0',
+        };
 
         // Honor "Skip matching files", keeping the skipped entry in the tree
         if ($existing instanceof Entry && $this->entryOverwriteBehavior === 'Skip matching files') {
