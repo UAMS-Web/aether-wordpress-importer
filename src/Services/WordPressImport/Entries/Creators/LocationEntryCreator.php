@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators;
 
+use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 use RuntimeException;
 use SimpleXMLElement;
 use Statamic\Entries\Entry;
@@ -191,12 +193,12 @@ class LocationEntryCreator extends BaseEntryCreator
     ): void {
         // Read the location's identity
         $title = HtmlTagStripper::strip(XpathHelper::getStringValue($location, 'title'));
-        $slug = XpathHelper::getStringValue($location, 'wp:post_name');
+        $slug = Str::trim(XpathHelper::getStringValue($location, 'wp:post_name'));
         $postId = XpathHelper::getStringValue($location, 'wp:post_id');
-        $status = XpathHelper::getStringValue($location, 'wp:status');
+        $status = Str::trim(XpathHelper::getStringValue($location, 'wp:status'));
         $menuOrder = (int) XpathHelper::getStringValue($location, 'wp:menu_order', '0');
         $postDate = $this->extractPostDateString($location);
-        $link = XpathHelper::getStringValue($location, 'link');
+        $link = Str::trim(XpathHelper::getStringValue($location, 'link'));
         $meta = $this->postMeta($location);
 
         // Record the location's URL for accurate log context
@@ -208,10 +210,6 @@ class LocationEntryCreator extends BaseEntryCreator
             $postId,
             $title
         );
-
-        // The parent location, when WordPress places this one under another
-        $parentId = ($meta['location_parent'] ?? '') === '1' ? trim($meta['location_parent_id'] ?? '') : '';
-        $parentId = ctype_digit($parentId) ? $parentId : '0';
 
         // The WordPress site and post ID stay the same when a location is renamed.
         $migrationMetadata = XpathHelper::extractMigrationRedirectMetadata($location);
@@ -225,6 +223,16 @@ class LocationEntryCreator extends BaseEntryCreator
             $link
         );
 
+        // An empty parent signals a rerun that should use the saved tree. Zero places the entry at the root.
+        $parentChoice = $meta['location_parent'] ?? '';
+        $requestedParent = Str::trim($meta['location_parent_id'] ?? '');
+        $parentId = match (true) {
+            $parentChoice === '0' => '0',
+            $parentChoice === '1' && ctype_digit($requestedParent) => $requestedParent,
+            $existing instanceof Entry && \in_array($this->entryOverwriteBehavior, ['Overwrite matching files', 'Skip matching files'], true) => '',
+            default => '0',
+        };
+
         // Honor "Skip matching files", keeping the skipped entry in the tree
         if ($existing instanceof Entry && $this->entryOverwriteBehavior === 'Skip matching files') {
             LinkProcessor::registerUrlMapping($link, $postId);
@@ -232,6 +240,12 @@ class LocationEntryCreator extends BaseEntryCreator
             $output->writeln("<comment>Skipped entry '$entrySlug' as it already exists.</comment>");
 
             return;
+        }
+
+        $previous = $this->entryOverwriteBehavior === 'Overwrite matching files' ? $existing : null;
+        $savedSlug = $previous?->slug();
+        if ($slug === '' && \is_string($savedSlug) && $savedSlug !== '') {
+            $entrySlug = $savedSlug;
         }
 
         $output->writeln("Processing location '$entrySlug'...");
@@ -296,6 +310,13 @@ class LocationEntryCreator extends BaseEntryCreator
 
             if ($content !== null) {
                 $data[$handle] = $content;
+            }
+        }
+
+        // Only a usable body implies that parking instructions should stop inheriting.
+        foreach (LocationFieldMapper::PARKING_INHERIT as $handle => [$overrideKey, $bodyKey]) {
+            if (($meta[$overrideKey] ?? '') === '' && ! isset($data[LocationFieldMapper::RICH_TEXT[$bodyKey]])) {
+                unset($data[$handle]);
             }
         }
 
@@ -374,7 +395,13 @@ class LocationEntryCreator extends BaseEntryCreator
             'LocationEntryCreator::importLocation'
         );
 
-        // Save, published only when the location is published in WordPress
+        if ($previous instanceof Entry) {
+            $data = $this->mergeLocationUpdate($previous, $data, $meta);
+        } else {
+            $data = array_filter($data, static fn (mixed $value): bool => $value !== null);
+        }
+
+        $published = $status === 'publish' || ($status === '' && $previous?->published() === true);
         $entry = $this->saveEntry(
             $collectionHandle,
             $site,
@@ -382,22 +409,137 @@ class LocationEntryCreator extends BaseEntryCreator
             $data,
             $output,
             null,
-            $status === 'publish',
+            $published,
             $postDate
         );
 
         if ($entry instanceof Entry) {
-            LinkProcessor::registerUrlMapping($link, $postId);
+            $savedTitle = $data['title'] ?? null;
+            $savedLink = $data['original_wordpress_url'] ?? null;
+            $pageLink = \is_string($savedLink) ? $savedLink : $link;
+            LinkProcessor::registerUrlMapping($pageLink, $postId);
             $this->addPageData(
                 $postId,
                 $entryId,
                 $parentId,
                 $menuOrder,
-                $title !== '' ? $title : 'Untitled '.self::ITEM_LABEL,
-                $link,
+                \is_string($savedTitle) && $savedTitle !== '' ? $savedTitle : 'Untitled '.self::ITEM_LABEL,
+                $pageLink,
                 $entry
             );
         }
+    }
+
+    /**
+     * Apply populated WordPress values over saved fields on a location rerun.
+     *
+     * @param  array<int|string, mixed>  $incoming  Mapped WordPress values
+     * @param  array<string, string>  $meta  Raw fields that can turn off an hours schedule
+     * @return array<int|string, mixed> Updated location fields
+     */
+    private function mergeLocationUpdate(Entry $existing, array $incoming, array $meta): array
+    {
+        $existingData = $existing->data();
+        if (! $existingData instanceof Collection) {
+            throw new RuntimeException('Could not read saved location fields before updating the entry.');
+        }
+
+        // Mappers use null only for an explicit "None" selection.
+        $clears = array_filter($incoming, static fn (mixed $value): bool => $value === null);
+        $saved = array_diff_key($existingData->all(), $clears);
+        $updates = array_filter($incoming, static fn (mixed $value): bool => $value !== null
+            && $value !== []
+            && (! \is_string($value) || Str::trim($value) !== ''));
+
+        // Each address component is a separate WordPress field. Populated lists replace the saved list.
+        $address = $updates['address'] ?? null;
+        $savedAddress = $saved['address'] ?? null;
+        if (\is_array($address) && \is_array($savedAddress)) {
+            $updates['address'] = array_replace($savedAddress, $address);
+        }
+
+        // These lists combine independent WordPress sources. Update only the groups an import populated.
+        $groupBy = [
+            'description_sections' => static fn (mixed $row): string => \is_array($row) && \is_string($row['type'] ?? null) ? $row['type'] : '',
+            'regular_hours' => self::weeklyHoursMode(...),
+            'special_hours' => self::specialHoursMode(...),
+        ];
+        foreach ($groupBy as $field => $group) {
+            $rows = $saved[$field] ?? null;
+            $incomingRows = $updates[$field] ?? null;
+            if (\is_array($rows) && \is_array($incomingRows)) {
+                $updates[$field] = $this->mergeRowsByGroup($rows, $incomingRows, $group);
+            }
+        }
+
+        // A saved dated notice may have been written in Statamic. Service availability
+        // controls the weekly schedule, while notice updates must supply replacement rows.
+        $weeklyHours = $updates['regular_hours'] ?? $saved['regular_hours'] ?? null;
+        if (($meta[LocationRegularHoursMapper::TELEMEDICINE_QUERY] ?? '') === '0' && \is_array($weeklyHours)) {
+            $updates['regular_hours'] = array_values(array_filter(
+                $weeklyHours,
+                static fn (mixed $row): bool => self::weeklyHoursMode($row) !== 'telemedicine'
+            ));
+        }
+
+        return array_replace($saved, $updates);
+    }
+
+    /**
+     * Replace incoming groups at their first saved position, keeping other rows in order.
+     *
+     * @param  array<mixed>  $saved  Saved rows
+     * @param  array<mixed>  $incoming  New rows
+     * @param  callable(mixed): string  $group  The group each row came from
+     * @return list<mixed> Updated rows
+     */
+    private function mergeRowsByGroup(array $saved, array $incoming, callable $group): array
+    {
+        $updates = [];
+        foreach ($incoming as $row) {
+            $updates[$group($row)][] = $row;
+        }
+
+        $rows = [];
+        foreach ($saved as $row) {
+            $key = $group($row);
+            if (! isset($updates[$key])) {
+                $rows[] = $row;
+
+                continue;
+            }
+
+            array_push($rows, ...$updates[$key]);
+            $updates[$key] = [];
+        }
+
+        foreach ($updates as $remaining) {
+            array_push($rows, ...$remaining);
+        }
+
+        return $rows;
+    }
+
+    private static function weeklyHoursMode(mixed $row): string
+    {
+        return \is_array($row) && ($row['service_mode'] ?? null) === 'telemedicine' ? 'telemedicine' : 'in_person';
+    }
+
+    private static function specialHoursMode(mixed $row): string
+    {
+        // Holiday and mixed-mode sets are maintained in Statamic.
+        if (! \is_array($row) || ($row['type'] ?? null) !== 'temporary_change') {
+            return '';
+        }
+
+        $rules = $row['rules'] ?? [];
+        if ($rules === [] && ($row['telemedicine_note_only'] ?? false) === true) {
+            return 'telemedicine';
+        }
+
+        $modes = \is_array($rules) ? array_values(array_unique(array_map(self::weeklyHoursMode(...), $rules))) : [];
+
+        return \count($modes) > 1 ? '' : ($modes[0] ?? 'in_person');
     }
 
     /**

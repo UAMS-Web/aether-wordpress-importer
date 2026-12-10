@@ -20,8 +20,8 @@ use Illuminate\Support\Str;
  * - `schema_localbusiness_single` becomes `schema_medicalorganization_subtype` when it is one
  *   of the field's starting types.
  * - `schema_medicalspecialty_multiple`, a serialized list of schema.org `MedicalSpecialty`
- *   members, becomes `schema_medicalspecialty`. WordPress stores `0` for "none", which is
- *   the same as no specialty, so it writes nothing.
+ *   members, becomes `schema_medicalspecialty`. WordPress stores `0` for "none", which
+ *   clears a saved specialty on a rerun.
  * - The `schema_additionalType`, `schema_alternatename` and `schema_sameas` repeaters become
  *   `new_set` rows in `schema_additional_type` (`uri`), `alternate_name` (`text`) and
  *   `same_as` (`url`).
@@ -136,12 +136,12 @@ final class LocationSchemaMapper
      *
      * @param  string  $value  The stored `schema_medicalspecialty_multiple` value
      * @param  list<string>  $unreadable  Collects a description of each value left out
-     * @return list<string> The schema.org `MedicalSpecialty` member names, in order
+     * @return list<string>|null The schema.org `MedicalSpecialty` member names, or null for an explicit "None"
      */
     private function specialties(
         string $value,
         array &$unreadable
-    ): array {
+    ): ?array {
         if (trim($value) === '') {
             return [];
         }
@@ -152,6 +152,10 @@ final class LocationSchemaMapper
             $unreadable[] = "schema_medicalspecialty_multiple: '{$value}' is not a list";
 
             return [];
+        }
+
+        if (\count($list) === 1 && \in_array(reset($list), ['0', 0], true)) {
+            return null;
         }
 
         $specialties = [];

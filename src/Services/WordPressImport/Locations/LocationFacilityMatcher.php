@@ -16,8 +16,8 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryQue
  * The building terms are imported as `facilities` entries by the building import (#55),
  * which keeps each term's slug, or matches an existing entry by slug and then by title.
  * This looks the entry up the same way, among the building family only, and writes its id
- * to `facility`. No entry is created. The `_none` term is WordPress's "no building" and
- * writes nothing. A term with no entry is reported; so is a match on a building complex,
+ * to `facility`. No entry is created. An explicit `_none` term clears the saved facility
+ * on a rerun. A term with no entry is reported; so is a match on a building complex,
  * which is imported but which the field's choices in the control panel do not offer.
  */
 final class LocationFacilityMatcher
@@ -93,17 +93,22 @@ final class LocationFacilityMatcher
      * Match a location's building terms.
      *
      * @param  list<array{taxonomy: string, slug: string, name: string}>  $categories  The location's `<category>` elements
-     * @return array{data: array<string, string>, unreadable: list<string>, notes: list<string>} The `facility` id, a description of each term left out, and a note for each value imported but worth a check
+     * @return array{data: array<string, ?string>, unreadable: list<string>, notes: list<string>} The facility id (null when explicitly deselected), with unmatched terms and notes
      */
     public function map(
         array $categories
     ): array {
+        $buildings = array_values(array_filter($categories, static fn (array $category): bool => $category['taxonomy'] === 'building'));
+        if (\count($buildings) === 1 && $buildings[0]['slug'] === self::NONE) {
+            return ['data' => ['facility' => null], 'unreadable' => [], 'notes' => []];
+        }
+
         $data = [];
         $unreadable = [];
         $notes = [];
 
-        foreach ($categories as $category) {
-            if ($category['taxonomy'] !== 'building' || $category['slug'] === self::NONE) {
+        foreach ($buildings as $category) {
+            if ($category['slug'] === self::NONE) {
                 continue;
             }
 

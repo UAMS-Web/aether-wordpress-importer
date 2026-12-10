@@ -6,11 +6,14 @@ namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Structures;
 
 use Illuminate\Support\Facades\File as IlluminateFileFacade;
 use Illuminate\Support\Facades\Log;
+use RuntimeException;
 use Statamic\Facades\Collection;
 use Statamic\Facades\Path;
 use Statamic\Facades\Stache as StacheFacade;
 use Statamic\Stache\Repositories\CollectionTreeRepository;
 use Statamic\Structures\CollectionStructure;
+use Statamic\Structures\CollectionTree;
+use Statamic\Structures\Page;
 use Statamic\Yaml\Yaml;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentRoot;
@@ -105,11 +108,6 @@ class TreeBuilder
             return;
         }
 
-        $tree = $this->buildTree(
-            $pageData,
-            $baseBlogUrl
-        );
-
         // A collection that has a structure always answers one, made from its contents when
         // none is held, so anything but a CollectionStructure here is refused rather than built
         $structure = $collection->structure();
@@ -126,6 +124,12 @@ class TreeBuilder
                 []
             );
         }
+
+        if ($contentType === 'location' && $collectionTree instanceof CollectionTree) {
+            $pageData = $this->keepSavedLocationParents($pageData, $collectionTree);
+        }
+
+        $tree = $this->buildTree($pageData, $baseBlogUrl);
 
         // ---
         // Clear the paths cache for the entries store to ensure paths are
@@ -158,6 +162,85 @@ class TreeBuilder
 
         // Mark this collection and site as processed
         self::$processedCollections[] = $key;
+    }
+
+    /**
+     * Resolve blank location parents from the saved tree, even when an ancestor is absent from the export.
+     *
+     * @param  array<int|string, mixed>  $pageData  The locations in this run
+     * @return array<int|string, mixed> Input for the tree rebuild
+     */
+    private function keepSavedLocationParents(array $pageData, CollectionTree $tree): array
+    {
+        $keysByEntry = [];
+        foreach ($pageData as $key => $record) {
+            $entry = \is_array($record) ? self::extractScalarString($record['entry'] ?? null) : '';
+            if ($entry !== '') {
+                $keysByEntry[$entry] = $key;
+            }
+        }
+
+        $retained = [];
+        foreach ($pageData as $key => $row) {
+            if (! \is_array($row) || ($row['parent'] ?? null) !== '') {
+                continue;
+            }
+
+            $entry = self::extractScalarString($row['entry'] ?? null);
+            $savedParent = $tree->find($entry)?->parent();
+            if ($savedParent === null) {
+                continue;
+            }
+
+            $parentKey = $this->includeSavedLocationParent($savedParent, $keysByEntry, $pageData);
+            $pageData[$key] = [...$row, 'parent' => $parentKey];
+            $retained[] = (string) $key;
+        }
+
+        // A real move and a retained parent can together form a cycle. Keep the saved
+        // tree intact instead of letting the rebuild drop those locations from it.
+        foreach ($retained as $key) {
+            $path = [];
+            while ($key !== '' && $key !== '0' && \is_array($ancestor = $pageData[$key] ?? null)) {
+                if (isset($path[$key])) {
+                    throw new RuntimeException("Could not update the location tree: a saved parent and a requested move form a parent cycle at '{$key}'.");
+                }
+
+                $path[$key] = true;
+                $key = self::extractScalarString($ancestor['parent'] ?? null);
+            }
+        }
+
+        return $pageData;
+    }
+
+    /**
+     * Return the tree-builder key for a saved parent, adding absent ancestors if needed.
+     *
+     * @param  array<int|string, int|string>  $keysByEntry  Statamic entry IDs to builder keys
+     * @param  array<int|string, mixed>  $pageData  Input for the tree rebuild
+     */
+    private function includeSavedLocationParent(?Page $parent, array &$keysByEntry, array &$pageData): string
+    {
+        $entry = self::extractScalarString($parent?->reference());
+        if ($parent === null || $entry === '') {
+            return '0';
+        }
+
+        if (isset($keysByEntry[$entry])) {
+            return (string) $keysByEntry[$entry];
+        }
+
+        // A local entry can lack a WordPress ID. Use a key that cannot collide with a post ID.
+        $key = 'statamic:'.$entry;
+        $keysByEntry[$entry] = $key;
+        $pageData[$key] = [
+            'entry' => $entry,
+            'parent' => $this->includeSavedLocationParent($parent->parent(), $keysByEntry, $pageData),
+            'title' => $parent->title(),
+        ];
+
+        return $key;
     }
 
     /**

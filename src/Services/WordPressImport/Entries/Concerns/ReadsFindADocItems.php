@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Concerns;
 
+use Illuminate\Support\Str;
 use SimpleXMLElement;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
@@ -158,7 +159,8 @@ trait ReadsFindADocItems
             $key = XpathHelper::getStringValue($row, 'wp:meta_key');
 
             if ($key !== '' && ! \array_key_exists($key, $meta)) {
-                $meta[$key] = XpathHelper::getStringValue($row, 'wp:meta_value');
+                $value = XpathHelper::getStringValue($row, 'wp:meta_value');
+                $meta[$key] = Str::trim($value) === '' ? '' : $value;
             }
         }
 
@@ -198,6 +200,13 @@ trait ReadsFindADocItems
         string $entryId,
         ContentProcessor $contentProcessor
     ): ?array {
+        // Empty editor formatting is no update. Keep media and WordPress block markup
+        // available to the converter, even when there is no plain text.
+        $body = preg_replace('~</?(?:p|br|span|div|strong|em|b|i|u|s|a|ol|ul|li|blockquote|h[1-6])\b[^>]*>~i', '', $html);
+        if (Str::trim(html_entity_decode($body ?? $html, ENT_QUOTES | ENT_HTML5, 'UTF-8')) === '') {
+            return null;
+        }
+
         $parsed = $contentProcessor->process(
             $html,
             $site,
