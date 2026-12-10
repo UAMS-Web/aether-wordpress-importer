@@ -541,7 +541,8 @@ it('writes nothing when the facilities collection is missing', function (): void
     $result = buildingImport([buildingTerm(1, 'tower', 'Tower')]);
 
     expect($result->collectionMissing)->toBeTrue()
-        ->and($result->created)->toBe(0);
+        ->and($result->created)->toBe(0)
+        ->and($result->treeSaved)->toBeFalse();
 });
 
 /**
