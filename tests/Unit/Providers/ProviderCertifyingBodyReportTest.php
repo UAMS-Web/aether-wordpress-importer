@@ -6,7 +6,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\Location
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderCertifyingBodyReport;
 
 /**
- * A report over three certification organizations, two of them sharing a title.
+ * A report over four certification organizations, two of them sharing a title.
  *
  * @param  bool  $exists  Whether the `certification_organizations` taxonomy exists
  * @return ProviderCertifyingBodyReport The report
@@ -18,6 +18,7 @@ function providerCertifyingBodyReport(bool $exists = true): ProviderCertifyingBo
             'abms' => 'American Board of Medical Specialties',
             'aoa-1' => 'American Osteopathic Association',
             'aoa-2' => 'American Osteopathic Association',
+            'nccpa' => 'National Commission on Certification of Physician Assistants',
         ] : null,
         ProviderCertifyingBodyReport::TAXONOMIES
     ));
@@ -27,6 +28,13 @@ it('reports nothing for certifying bodies matched by slug or title', function ()
     expect(providerCertifyingBodyReport()->unmatched([
         '1' => ['slug' => 'abms', 'name' => 'ABMS'],
         '2' => ['slug' => 'american-board-of-medical-specialties', 'name' => 'American Board of Medical Specialties'],
+    ]))->toBe([]);
+});
+
+it('reports nothing for several certifying bodies that each match a different organization', function (): void {
+    expect(providerCertifyingBodyReport()->unmatched([
+        '1' => ['slug' => 'abms', 'name' => 'ABMS'],
+        '2' => ['slug' => 'nccpa', 'name' => 'NCCPA'],
     ]))->toBe([]);
 });
 

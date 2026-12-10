@@ -602,7 +602,7 @@ it('matches the migration API fixture taxonomy terms of #36 to #46, and reports 
         $terms[$wordpress] = [MigrationApiFixtures::record("terms/{$wordpress}", [], 0), MigrationApiFixtures::record("terms/{$wordpress}", [], 1)];
     }
 
-    providerImportRun(path: MigrationApiFixtures::wxr(['provider' => $providers], $terms));
+    $run = providerImportRun(path: MigrationApiFixtures::wxr(['provider' => $providers], $terms));
     $one = providerEntry('fixture-provider-one');
     $two = providerEntry('fixture-provider-two');
     $details = array_column(ImportWarningManager::getWarnings('content', 'provider_values_not_imported'), 'detail');
@@ -635,7 +635,8 @@ it('matches the migration API fixture taxonomy terms of #36 to #46, and reports 
         // The certifying bodies no provider field takes are reported once for the export (#42)
         ->and(ImportWarningManager::getWarnings('content', 'certifying_bodies_not_matched'))->toBe([
             ['site' => 'default', 'detail' => "certifying_body 'example-certifying-body-2' (Example Certifying Body 2) has no matching term in certification_organizations"],
-        ]);
+        ])
+        ->and($run['output'])->toContain("Certifying body certifying_body 'example-certifying-body-2' (Example Certifying Body 2) has no matching term in certification_organizations; seed it to match.");
 
     // Nothing was created: the host holds only what was seeded
     expect(TermFacade::whereTaxonomy('affiliations_hospital')->count())->toBe(2)
