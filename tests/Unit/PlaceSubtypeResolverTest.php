@@ -135,3 +135,64 @@ it('ignores fields that are not radios, and conditions that are not on a value',
 
     expect($resolver->resolve('a'))->toBe(['top' => 'a']);
 });
+
+it('resolves nothing for a key a narrower radio offers first, when no radio above offers it', function (): void {
+    $resolver = new PlaceSubtypeResolver([
+        'top' => pstRadio(['a', 'b']),
+        'child' => pstRadio(['z', 'c'], ['top' => 'b']),
+    ]);
+
+    expect($resolver->resolve('z'))->toBe([]);
+});
+
+it('matches keys and conditions exactly, never as numbers', function (): void {
+    $resolver = new PlaceSubtypeResolver([
+        'top' => pstRadio(['a', '1e1']),
+        'child' => pstRadio(['n', 'm'], ['top' => '1e1']),
+        'other' => pstRadio(['p', '10']),
+        'below' => pstRadio(['q', 'r'], ['other' => '1e1']),
+    ]);
+
+    expect($resolver->resolve('10'))->toBe(['other' => '10']);
+});
+
+it('sets the "None" of each radio below, all the way down, past a radio with no options', function (): void {
+    $resolver = new PlaceSubtypeResolver([
+        'top' => pstRadio(['a', 'b']),
+        'empty' => pstRadio([], ['top' => 'b']),
+        'child' => pstRadio(['b', 'x'], ['top' => 'b']),
+        'grandchild' => pstRadio(['b', 'y'], ['child' => 'b']),
+    ]);
+
+    expect($resolver->resolve('b'))->toBe(['top' => 'b', 'child' => 'b', 'grandchild' => 'b']);
+});
+
+it('stops climbing at a radio already set, when two radios show each other', function (): void {
+    $resolver = new PlaceSubtypeResolver([
+        'a' => pstRadio(['x', 'y'], ['b' => 'p']),
+        'b' => pstRadio(['p', 'q'], ['a' => 'y']),
+    ]);
+
+    expect($resolver->resolve('y'))->toBe(['a' => 'y', 'b' => 'p']);
+});
+
+it('reads only non-empty string option keys', function (): void {
+    $resolver = new PlaceSubtypeResolver([
+        'top' => pstRadio(['a', 'b']),
+        'mapped' => ['type' => 'radio', 'options' => [7 => 'Seven', 'n' => 'None'], 'if' => ['top' => 'equals b']],
+        'listed' => ['type' => 'radio', 'options' => [['key' => ''], ['key' => 'm']], 'if' => ['top' => 'equals b']],
+    ]);
+
+    expect($resolver->resolve('b'))->toBe(['top' => 'b', 'mapped' => 'n', 'listed' => 'm']);
+});
+
+it('reads a parent from an equals condition named by a field handle, past conditions it skips', function (): void {
+    $resolver = new PlaceSubtypeResolver([
+        'top' => ['type' => 'radio', 'options' => [['key' => 'a'], ['key' => 'b']], 'if' => [0 => 'equals x', 'kind' => 'equals ']],
+        'child' => ['type' => 'radio', 'options' => [['key' => 'b'], ['key' => 'c']], 'if' => ['other' => 'not empty', 'top' => 'equals b ']],
+    ]);
+
+    expect($resolver->resolve('a'))->toBe(['top' => 'a'])
+        ->and($resolver->resolve('c'))->toBe(['child' => 'c', 'top' => 'b'])
+        ->and($resolver->resolve('b'))->toBe(['top' => 'b', 'child' => 'b']);
+});

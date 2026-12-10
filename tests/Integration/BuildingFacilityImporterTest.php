@@ -3,8 +3,12 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Event;
 use Statamic\Entries\Collection as StatamicCollection;
 use Statamic\Entries\Entry;
+use Statamic\Events\CollectionTreeSaved;
+use Statamic\Events\CollectionTreeSaving;
+use Statamic\Events\EntrySaving;
 use Statamic\Facades\Blueprint as BlueprintFacade;
 use Statamic\Facades\Collection as CollectionFacade;
 use Statamic\Facades\Entry as EntryFacade;
@@ -18,7 +22,9 @@ use Statamic\Taxonomies\Taxonomy;
 use Statamic\Taxonomies\Term;
 use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Facilities\BuildingFacilityImporter;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Facilities\BuildingFacilityMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Facilities\BuildingFacilityResult;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Facilities\FacilityEntryWriter;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
 
@@ -536,4 +542,246 @@ it('writes nothing when the facilities collection is missing', function (): void
 
     expect($result->collectionMissing)->toBeTrue()
         ->and($result->created)->toBe(0);
+});
+
+/**
+ * Whether a tree holds a node with children, which only the import's placing makes.
+ *
+ * @param  mixed  $branch  The tree
+ */
+function buildingNested(mixed $branch): bool
+{
+    foreach (is_array($branch) ? $branch : [] as $node) {
+        if (is_array($node) && ($node['children'] ?? []) !== []) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/**
+ * Save a curated facilities entry under a given id.
+ */
+function buildingCuratedWithId(string $id, string $slug, string $blueprint): Entry
+{
+    $entry = EntryFacade::make();
+
+    if (! $entry instanceof Entry) {
+        throw new RuntimeException('Entry::make() did not return a concrete entry.');
+    }
+
+    $entry->id($id);
+    $entry->collection('facilities');
+    $entry->blueprint($blueprint);
+    $entry->locale('default');
+    $entry->slug($slug);
+    $entry->data(['title' => ucwords(str_replace('-', ' ', $slug))]);
+    $entry->save();
+
+    return $entry;
+}
+
+/**
+ * Replace the facilities tree.
+ *
+ * @param  list<array<string, mixed>>  $branch  The tree
+ */
+function buildingSetTree(array $branch): void
+{
+    $collection = CollectionFacade::findByHandle('facilities');
+    $structure = $collection instanceof StatamicCollection ? $collection->structure() : null;
+    $tree = $structure instanceof CollectionStructure ? ($structure->in('default') ?? $structure->makeTree('default', [])) : null;
+
+    if (! $tree instanceof CollectionTree) {
+        throw new RuntimeException('The collection has no tree.');
+    }
+
+    $tree->tree($branch);
+    $tree->save();
+}
+
+it('reports only what the failed term was, matching slugs exactly', function (): void {
+    Event::listen(EntrySaving::class, static function (EntrySaving $event): void {
+        if ($event->entry instanceof Entry && $event->entry->slug() === '10') {
+            throw new RuntimeException('The disk is full.');
+        }
+    });
+
+    $arena = ['facility_place_subtype' => 'building', 'facility_place_subtype_building' => 'Wikidata_Arena_Q641226'];
+    $result = buildingImport([buildingTerm(1, '10', 'Ten', $arena), buildingTerm(2, '1e1', 'Ten Again', $arena)]);
+
+    expect(array_column($result->failed, 'slug'))->toBe(['10'])
+        ->and($result->unmatchedSubtypes)->toBe([['slug' => '1e1', 'subtype' => 'Wikidata_Arena_Q641226']]);
+});
+
+it('reports a tree that cannot be saved beside the entries it wrote, and nothing it placed', function (): void {
+    Event::listen(CollectionTreeSaving::class, static function (CollectionTreeSaving $event): void {
+        if ($event->tree instanceof CollectionTree && buildingNested($event->tree->tree())) {
+            throw new RuntimeException('The tree is locked.');
+        }
+    });
+
+    $result = buildingImport([buildingTerm(1, 'campus', 'Campus'), buildingTerm(2, 'tower', 'Tower', [], 1), buildingTerm(3, 'wing', 'Wing', [], 99)]);
+
+    expect($result->created)->toBe(3)
+        ->and($result->treeError)->toBe('The tree is locked.')
+        ->and($result->treeSaved)->toBeFalse()
+        ->and($result->treeCycles)->toBe([])
+        ->and($result->unplacedParents)->toBe([]);
+});
+
+it('saves the tree it places', function (): void {
+    $nested = false;
+
+    Event::listen(CollectionTreeSaved::class, static function (CollectionTreeSaved $event) use (&$nested): void {
+        $nested = $nested || ($event->tree instanceof CollectionTree && buildingNested($event->tree->tree()));
+    });
+
+    $result = buildingImport([buildingTerm(1, 'campus', 'Campus'), buildingTerm(2, 'tower', 'Tower', [], 1)]);
+
+    expect($result->treeSaved)->toBeTrue()
+        ->and($nested)->toBeTrue();
+});
+
+it('writes the buildings and places no tree when the collection has no structure', function (): void {
+    $collection = CollectionFacade::findByHandle('facilities');
+
+    if ($collection instanceof StatamicCollection) {
+        $collection->delete();
+    }
+
+    $flat = CollectionFacade::make('facilities');
+    $flat->sites(['default']);
+    $flat->save();
+
+    $result = buildingImport([buildingTerm(1, 'campus', 'Campus'), buildingTerm(2, 'tower', 'Tower', [], 99)]);
+
+    expect($result->created)->toBe(2)
+        ->and($result->treeSaved)->toBeFalse()
+        ->and($result->unplacedParents)->toBe([])
+        ->and($result->treeError)->toBeNull();
+});
+
+it('places nothing by a written term with no id, and goes on to the terms after it', function (): void {
+    $deck = buildingCurated('deck', 'parking_facility', ['title' => 'Deck']);
+
+    $result = buildingImport([
+        buildingTerm(0, 'loose', 'Loose', ['facility_parking' => 50]),
+        buildingTerm(1, 'campus', 'Campus'),
+        buildingTerm(2, 'tower', 'Tower', ['facility_parking' => 50], 1),
+        buildingTerm(3, 'annex', 'Annex', ['facility_parking' => 50], 1),
+    ], [50 => buildingId($deck)]);
+
+    expect($result->created)->toBe(4)
+        ->and(buildingTree())->toBe([
+            ['entry' => 'loose'],
+            ['entry' => 'campus', 'children' => [['entry' => 'deck'], ['entry' => 'tower'], ['entry' => 'annex']]],
+        ]);
+});
+
+it('puts shared parking under the ancestor the stored tree gives buildings it could not place, whatever their ids', function (): void {
+    buildingCuratedWithId('100', 'root-hall', 'building');
+    buildingCuratedWithId('200', 'a-hall', 'building');
+    buildingCuratedWithId('300', 'b-one', 'building');
+    buildingCuratedWithId('400', 'b-two', 'building');
+    buildingCuratedWithId('500', 'k-deck', 'parking_facility');
+    buildingSetTree([
+        ['entry' => '100', 'children' => [['entry' => '200', 'children' => [['entry' => '300']]], ['entry' => '400']]],
+        ['entry' => '500'],
+    ]);
+
+    $result = buildingImport([
+        buildingTerm(11, 'b-one', 'B One', ['facility_parking' => 60], 98),
+        buildingTerm(12, 'b-two', 'B Two', ['facility_parking' => 60], 99),
+    ], [60 => '500']);
+
+    expect($result->unplacedParents)->toBe([['slug' => 'b-one', 'parent_id' => 98], ['slug' => 'b-two', 'parent_id' => 99]])
+        ->and(buildingTree())->toBe([
+            ['entry' => 'root-hall', 'children' => [
+                ['entry' => 'a-hall', 'children' => [['entry' => 'b-one']]],
+                ['entry' => 'b-two'],
+                ['entry' => 'k-deck'],
+            ]],
+        ]);
+});
+
+it('stops climbing at a building already met, when two buildings name each other as parent and share parking', function (): void {
+    $deck = buildingCurated('deck', 'parking_facility', ['title' => 'Deck']);
+
+    $result = buildingImport([
+        buildingTerm(1, 'east', 'East', ['facility_parking' => 50], 2),
+        buildingTerm(2, 'west', 'West', ['facility_parking' => 50], 1),
+    ], [50 => buildingId($deck)]);
+
+    expect($result->treeCycles)->toBe(['east'])
+        ->and(buildingTree())->toBe([
+            ['entry' => 'east', 'children' => [['entry' => 'deck'], ['entry' => 'west']]],
+        ]);
+});
+
+it('counts a cleared or a one-item parking link as already written', function (): void {
+    $deck = buildingCurated('deck', 'parking_facility', ['title' => 'Deck']);
+    buildingCurated('blank', 'building', ['title' => 'Blank', 'name' => 'Blank', 'parking_query' => true, 'parking_facility' => '']);
+    buildingCurated('emptied', 'building', ['title' => 'Emptied', 'name' => 'Emptied', 'parking_query' => true, 'parking_facility' => []]);
+    buildingCurated('listed', 'building', ['title' => 'Listed', 'name' => 'Listed', 'parking_query' => true, 'parking_facility' => [buildingId($deck)]]);
+
+    $result = buildingImport([
+        buildingTerm(1, 'blank', 'Blank', ['facility_parking' => 900]),
+        buildingTerm(2, 'emptied', 'Emptied', ['facility_parking' => 900]),
+        buildingTerm(3, 'listed', 'Listed', ['facility_parking' => 50]),
+    ], [50 => buildingId($deck)]);
+
+    expect([$result->created, $result->updated, $result->unchanged])->toBe([0, 0, 3]);
+});
+
+it('writes the mapped values as they are when a writer adds none, past a value that clears an empty field', function (): void {
+    buildingCurated('annex', 'building', ['title' => 'Annex', 'name' => 'Annex']);
+
+    $writer = new class extends FacilityEntryWriter
+    {
+        /**
+         * The building family.
+         */
+        protected function family(): string
+        {
+            return 'building';
+        }
+
+        /**
+         * The building blueprint.
+         *
+         * @param  int  $index  The facility's position
+         */
+        protected function blueprintFor(int $index): string
+        {
+            return 'building';
+        }
+
+        /**
+         * Write the facilities to the default site.
+         *
+         * @param  StatamicCollection  $collection  The facilities collection
+         * @param  list<array{id: int|null, slug: string, title: string, termName: string, regionId: int|null, values: array<string, mixed>, ...}>  $facilities  The facilities
+         * @return array{created: int, updated: int, unchanged: int} The counts
+         */
+        public function run(StatamicCollection $collection, array $facilities): array
+        {
+            $result = $this->write($collection, $facilities, [], 'default');
+
+            return ['created' => $result['created'], 'updated' => $result['updated'], 'unchanged' => $result['unchanged']];
+        }
+    };
+
+    $facility = BuildingFacilityMapper::map(buildingTerm(1, 'annex', 'Annex'));
+    $facility['values'] = ['title' => 'Annex', 'name' => 'Annex', 'city' => null, 'zip' => '72205'];
+    $collection = CollectionFacade::findByHandle('facilities');
+
+    if (! $collection instanceof StatamicCollection) {
+        throw new RuntimeException('The collection is missing.');
+    }
+
+    expect($writer->run($collection, [$facility]))->toBe(['created' => 0, 'updated' => 1, 'unchanged' => 0])
+        ->and(buildingEntry('annex')->get('zip'))->toBe('72205')
+        ->and(buildingEntry('annex')->get('city'))->toBeNull();
 });

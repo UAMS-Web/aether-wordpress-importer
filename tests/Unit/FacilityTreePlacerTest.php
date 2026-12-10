@@ -74,3 +74,17 @@ test('a node naming no entry is dropped and a node\'s other keys are kept', func
         ['entry' => '7', 'note' => 'kept', 'children' => [['entry' => 'x']]],
     ]);
 });
+
+it('places an entry whose id PHP reads as a number', function (): void {
+    expect(new FacilityTreePlacer()->place([['entry' => '7']], ['5' => '7']))->toBe([
+        ['entry' => '7', 'children' => [['entry' => '5']]],
+    ]);
+});
+
+it('stops at a loop of parents that does not reach the entry it is placing', function (): void {
+    $placer = new FacilityTreePlacer;
+
+    expect($placer->place([], ['z' => 'x', 'x' => 'y', 'y' => 'x']))->toBe([
+        ['entry' => 'x', 'children' => [['entry' => 'z'], ['entry' => 'y']]],
+    ])->and($placer->cycles())->toBe(['x']);
+});

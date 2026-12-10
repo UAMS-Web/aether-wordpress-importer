@@ -43,6 +43,8 @@ final class FacilityTreePlacer
         $this->flatten($tree, null, $parentOf, $nodes);
 
         foreach ($parents as $id => $parent) {
+            // Here the id is only an array key, which PHP stores the same either way
+            // @pest-mutate-ignore: RemoveStringCast
             $id = (string) $id;
 
             if (! \array_key_exists($id, $nodes)) {
@@ -123,6 +125,8 @@ final class FacilityTreePlacer
 
             $id = (string) $id;
             $parentOf[$id] = $parent;
+            // array_diff_key() compares keys only, so the values carry nothing
+            // @pest-mutate-ignore: TrueToFalse
             $nodes[$id] = \array_diff_key($node, ['entry' => true, 'children' => true]);
 
             $this->flatten(\is_array($node['children'] ?? null) ? $node['children'] : [], $id, $parentOf, $nodes);
@@ -145,6 +149,8 @@ final class FacilityTreePlacer
                 return true;
             }
 
+            // Only the key is read, through isset(), so the value carries nothing
+            // @pest-mutate-ignore: TrueToFalse
             $seen[$id] = true;
             $id = $parentOf[$id] ?? null;
         }
