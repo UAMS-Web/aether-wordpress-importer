@@ -26,6 +26,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProc
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
+use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\TemporaryFileRegistry;
 
 uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
@@ -317,16 +318,110 @@ it('leaves an existing provider alone under "Skip matching files"', function ():
         ->and($second['converted'])->toBe([]);
 });
 
+it('matches the migration API fixture degree, service line, category and department, and reports those the host lacks', function (): void {
+    // The host holds the first fixture term of each, and none of the second
+    $taxonomy = TaxonomyFacade::make('google_business_profile_categories');
+
+    if (! $taxonomy instanceof Taxonomy) {
+        throw new RuntimeException('Could not make the google_business_profile_categories taxonomy.');
+    }
+
+    $taxonomy->sites(['default']);
+    $taxonomy->save();
+
+    foreach (['credentials' => ['example-degree-1', 'Example Degree 1'], 'google_business_profile_categories' => ['example-gmb-cat-provider-1', 'Example Gmb Cat Provider 1']] as $handle => [$slug, $title]) {
+        $term = TermFacade::make();
+
+        if (! $term instanceof Term) {
+            throw new RuntimeException('Could not make a term.');
+        }
+
+        $term->taxonomy($handle);
+        $term->slug($slug);
+        $term->set('title', $title);
+        $term->save();
+    }
+
+    foreach ([
+        ['org-fixture-line', 'example-service-line-1', 'Example Service Line 1', 'service_line'],
+        ['org-fixture-department', 'example-academic-department-1', 'Example Academic Department 1', 'department_academic'],
+    ] as [$id, $slug, $title, $role]) {
+        $entry = EntryFacade::make();
+
+        if (! $entry instanceof Entry) {
+            throw new RuntimeException('Could not make an entry.');
+        }
+
+        $entry->collection('organizations');
+        $entry->locale('default');
+        $entry->id($id);
+        $entry->slug($slug);
+        $entry->data(['title' => $title, 'organization_role' => $role]);
+        $entry->save();
+    }
+
+    // Two providers, each naming the fixture terms with its own index by term id
+    $providers = [];
+
+    foreach ([1 => 'fixture-provider-one', 2 => 'fixture-provider-two'] as $n => $slug) {
+        $providers[] = MigrationApiFixtures::record('posts/provider', [
+            'slug' => $slug,
+            'title' => "Fixture Provider {$n}",
+            'terms' => [],
+            'meta' => [
+                'physician_degree' => [serialize([(string) (1000 + $n)])],
+                'physician_service_line' => [(string) (1000 + $n)],
+                'physician_gmb_cat' => [serialize([(string) (1000 + $n)])],
+                'physician_academic_appointment' => ['1'],
+                'physician_academic_appointment_0_academic_title_tax' => ['1001'],
+                'physician_academic_appointment_0_department' => [(string) (1000 + $n)],
+            ],
+        ], $n - 1);
+    }
+
+    $terms = ['academic_title' => [MigrationApiFixtures::record('terms/academic_title', ['name' => 'Professor', 'slug' => 'professor'], 0)]];
+
+    foreach (['degree', 'service_line', 'gmb_cat_provider', 'academic_department'] as $wordpress) {
+        $terms[$wordpress] = [MigrationApiFixtures::record("terms/{$wordpress}", [], 0), MigrationApiFixtures::record("terms/{$wordpress}", [], 1)];
+    }
+
+    providerImportRun(path: MigrationApiFixtures::wxr(['provider' => $providers], $terms));
+    $one = providerEntry('fixture-provider-one');
+    $two = providerEntry('fixture-provider-two');
+    $details = array_column(ImportWarningManager::getWarnings('content', 'provider_values_not_imported'), 'detail');
+
+    expect($one->get('credentials'))->toBe(['example-degree-1'])
+        ->and($one->get('service_line'))->toBe('org-fixture-line')
+        ->and($one->get('google_business_profile_clinical_category'))->toBe(['example-gmb-cat-provider-1'])
+        ->and(array_column((array) $one->get('job_title'), 'department'))->toBe(['org-fixture-department'])
+        ->and($two->has('credentials'))->toBeFalse()
+        ->and($two->has('service_line'))->toBeFalse()
+        ->and($two->has('google_business_profile_clinical_category'))->toBeFalse()
+        ->and(array_column((array) $two->get('job_title'), 'department'))->toBe([])
+        ->and($details)->toBe([
+            "degree 'example-degree-2' (Example Degree 2) has no matching term in credentials",
+            "service_line 'example-service-line-2' (Example Service Line 2) has no service-line organization",
+            "gmb_cat_provider 'example-gmb-cat-provider-2' (Example Gmb Cat Provider 2) has no matching term in google_business_profile_categories",
+            "physician_academic_appointment: department 'example-academic-department-2' (Example Academic Department 2) has no academic-unit organizations entry",
+        ]);
+
+    // Nothing was created: the host holds only what was seeded
+    expect(TermFacade::whereTaxonomy('credentials')->count())->toBe(3)
+        ->and(TermFacade::whereTaxonomy('google_business_profile_categories')->count())->toBe(1)
+        ->and(EntryFacade::whereCollection('organizations')->count())->toBe(4);
+});
+
 /**
  * Run the creator over the fixture export.
  *
  * @param  string  $entryBehavior  The entry overwrite behavior
+ * @param  string|null  $path  The export to read, or null for the hand-written one
  * @return array{output: string, pageData: array<int|string, mixed>, converted: list<string>} What the run printed, returned and converted
  */
-function providerImportRun(string $entryBehavior = 'Overwrite matching files'): array
+function providerImportRun(string $entryBehavior = 'Overwrite matching files', ?string $path = null): array
 {
     $parser = new XmlParser;
-    $parser->parse(providerExport());
+    $parser->parse($path ?? providerExport());
 
     $converter = ProviderBodyConverter::make();
     $output = new BufferedOutput;
