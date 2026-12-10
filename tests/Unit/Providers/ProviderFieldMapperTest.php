@@ -197,7 +197,7 @@ it('keeps every generational suffix the name field offers', function (string $su
 
     expect(data_get($mapped['data'], 'person_name.generational_suffix'))->toBe($suffix)
         ->and($mapped['unreadable'])->toBe([]);
-})->with(ProviderFieldMapper::GENERATIONAL_SUFFIXES);
+})->with(['Jr.', 'Sr.', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'X']);
 
 it('reads each gender in any casing, and an unset gender as absent', function (string $stored, ?string $gender): void {
     $mapped = (new ProviderFieldMapper)->map(providerMeta(['physician_gender' => $stored]));

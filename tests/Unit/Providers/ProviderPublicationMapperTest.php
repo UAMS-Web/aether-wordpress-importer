@@ -77,7 +77,7 @@ it('reports a count that is not an option, and leaves a blank one unset', functi
 it('keeps each display count the field offers', function (int $count): void {
     expect(providerPublicationMapper()->map(['physician_pubmed_author_id' => 'mccoy lh', 'physician_author_number' => (string) $count])['data'])
         ->toBe(['pubmed_author_id' => 'mccoy lh', 'research_publication_display_count' => $count]);
-})->with(ProviderPublicationMapper::DISPLAY_COUNTS);
+})->with([1, 3, 5, 9]);
 
 it('decodes an apostrophe entity in the author name', function (): void {
     expect(providerPublicationMapper()->map(['physician_pubmed_author_id' => 'O&apos;Brien, John'])['data'])
