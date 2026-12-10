@@ -176,6 +176,15 @@ it('stops climbing at a radio already set, when two radios show each other', fun
     expect($resolver->resolve('y'))->toBe(['a' => 'y', 'b' => 'p']);
 });
 
+it('keeps the subtype it was given when the climb comes back to its own radio on another value', function (): void {
+    $resolver = new PlaceSubtypeResolver([
+        'a' => pstRadio(['x', 'y'], ['b' => 'p']),
+        'b' => pstRadio(['p', 'q'], ['a' => 'x']),
+    ]);
+
+    expect($resolver->resolve('y'))->toBe(['a' => 'y', 'b' => 'p']);
+});
+
 it('reads only non-empty string option keys', function (): void {
     $resolver = new PlaceSubtypeResolver([
         'top' => pstRadio(['a', 'b']),
