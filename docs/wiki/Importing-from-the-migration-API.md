@@ -123,6 +123,15 @@ With `--source=api` the `file` argument is the directory the run writes the WXR 
 
 **This is the only run that imports forms.** The Gravity Forms, Formidable Forms and Ninja Forms definitions the content references are read through the API, with no question asked. A `--source=wxr` run imports no form definitions.
 
+### The Find-a-Doc removal rules
+
+A WXR export carries no WordPress options, so the Find-a-Doc rules that remove the medical ontology from provider and location pages (**Find-a-Doc > Remove Medical Ontology** in WordPress) reach the `uams_fad_settings` global only from an API run. Every API run reads them after its content, whatever content types it imported. WordPress serves that options page on every site where Find-a-Doc is active, so a site that never saved it leaves the global as it is. A site that saved it with no rules clears the global, and the run warns that it did.
+
+- **A service line becomes an organization.** Each WordPress service line is matched to the `organizations` entry whose role is `service_line` and whose title is the service line's name, with or without ` Service Line` after it. A region is matched to the `regions` term with the same title.
+- **One rule can become several rows.** A WordPress rule can name several service lines and regions; the global holds one of each per row, so the rule is written as one row per pair.
+- **A term with no single match is reported, never written.** A term no record is titled with, a title two records share, and a value that is not a WordPress term are all treated the same way. The run prints it and adds it to the warning summary, and the rows that name it are left out, because writing a row without its region would remove the ontology from that service line everywhere. Add any such rule in the Control Panel.
+- **The rules replace what the global holds.** A re-run that reads the same rules writes nothing; a re-run after the rules changed in WordPress replaces the rows. Rows added, changed or disabled in the Control Panel are replaced too, on any run that reads this site's rules.
+
 ## Rules for the credential
 
 - **Never commit it**, and never paste it into a ticket, pull request, commit message or chat. A token's **identifier** is the safe thing to quote: it names which credential without being one.
