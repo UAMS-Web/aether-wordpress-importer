@@ -3,9 +3,11 @@
 declare(strict_types=1);
 
 use Illuminate\Console\OutputStyle;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Statamic\Entries\Collection as StatamicCollection;
 use Statamic\Entries\Entry;
+use Statamic\Events\CollectionTreeSaving;
 use Statamic\Facades\Blueprint as BlueprintFacade;
 use Statamic\Facades\Collection as CollectionFacade;
 use Statamic\Facades\Entry as EntryFacade;
@@ -13,6 +15,7 @@ use Statamic\Facades\Site;
 use Statamic\Facades\Taxonomy as TaxonomyFacade;
 use Statamic\Facades\Term as TermFacade;
 use Statamic\Fields\Blueprint;
+use Statamic\Structures\CollectionTree;
 use Statamic\Structures\Page;
 use Statamic\Taxonomies\Taxonomy;
 use Statamic\Taxonomies\Term;
@@ -355,4 +358,21 @@ it('warns when the facilities collection is missing', function (): void {
 
     expect(buildingCommandRun($client))->toContain('The facilities collection was not found - skipping the building facilities')
         ->and(ImportWarningManager::getWarnings('content', 'building_facilities_not_imported'))->toBe([['site' => 'default', 'reason' => 'collection_missing']]);
+});
+
+it('names a facilities tree that could not be placed', function (): void {
+    Event::listen(CollectionTreeSaving::class, static function (CollectionTreeSaving $event): void {
+        $branch = $event->tree instanceof CollectionTree ? $event->tree->tree() : null;
+
+        foreach (is_array($branch) ? $branch : [] as $node) {
+            if (is_array($node) && ($node['children'] ?? []) !== []) {
+                throw new RuntimeException('The tree is locked.');
+            }
+        }
+    });
+
+    $client = new BuildingFacilitiesClient(['terms/building' => [buildingCommandTerm(1, 'campus'), buildingCommandTerm(2, 'tower', [], 1)]]);
+
+    expect(buildingCommandRun($client))->toContain('The facilities tree could not be placed - The tree is locked.')
+        ->and(ImportWarningManager::getWarnings('content', 'building_tree_not_placed'))->toBe([['site' => 'default', 'error' => 'The tree is locked.']]);
 });

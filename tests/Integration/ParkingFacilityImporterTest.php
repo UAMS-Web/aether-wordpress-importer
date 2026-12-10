@@ -627,3 +627,10 @@ it('looks past an entry an earlier term wrote to the next one with the title', f
     expect(parkingEntry('alpha')->get('city'))->toBe('Conway');
     expect(parkingEntry('beta')->get('city'))->toBe('Little Rock');
 });
+
+it('keys no written entry under a term with no id', function (): void {
+    $result = parkingImport([parkingTerm(0, 'deck', 'Deck'), parkingTerm(8100, 'lot', 'Lot')]);
+
+    expect($result->created)->toBe(2)
+        ->and(array_keys($result->entries))->toBe([8100]);
+});
