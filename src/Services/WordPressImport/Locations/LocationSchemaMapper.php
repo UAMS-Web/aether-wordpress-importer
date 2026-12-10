@@ -15,8 +15,7 @@ use Illuminate\Support\Str;
  * (`schema_*`), not the `location_schema_*` names the editor shows. Per the #7 field mapping:
  *
  * - `schema_brandorg_query` `0` or `1` becomes `brand_organization_query` false or true.
- *   The third-party brand it names (`schema_brandorg`) is linked by wordpress-importer#52,
- *   not here.
+ *   The third-party brand it names (`schema_brandorg`) is linked by `LocationBrandMatcher`.
  * - `schema_google_cid` becomes `google_business_profile_cid` when it is digits.
  * - `schema_localbusiness_single` becomes `schema_medicalorganization_subtype` when it is one
  *   of the field's starting types.

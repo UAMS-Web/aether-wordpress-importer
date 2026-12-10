@@ -133,6 +133,20 @@ beforeEach(function (): void {
     $organization->data(['title' => 'Musculoskeletal Service Line', 'organization_role' => 'service_line']);
     $organization->save();
 
+    // A third-party brand, under a slug that differs from the WordPress term's
+    $brand = EntryFacade::make();
+
+    if (! $brand instanceof Entry) {
+        throw new RuntimeException('Could not make an entry.');
+    }
+
+    $brand->collection('organizations');
+    $brand->locale('default');
+    $brand->id('org-cavhs');
+    $brand->slug('va_cavhs');
+    $brand->data(['title' => 'Central Arkansas Veterans Healthcare System', 'provenance' => 'third_party', 'organization_role' => 'brand']);
+    $brand->save();
+
     // Image uploads are off, so an image resolves to its attachment URL without a download
     config(['wordpress-import.upload_images' => false, 'wordpress-import.upload_files' => false]);
 
@@ -324,7 +338,15 @@ it('maps the schema fields from their schema group keys', function (): void {
         ->and($clinic->get('schema_medicalorganization_subtype'))->toBe('MedicalClinic')
         ->and($clinic->get('schema_medicalspecialty'))->toBe(['Musculoskeletal'])
         ->and(is_array($sameAs) ? array_column($sameAs, 'url') : null)->toBe(['https://en.wikipedia.org/wiki/Main_Clinic'])
-        ->and(locationEntry('pharmacy')->has('brand_organization_query'))->toBeFalse();
+        ->and(locationEntry('pharmacy')->get('brand_organization_query'))->toBeTrue();
+});
+
+it('links a third-party brand to its organizations entry', function (): void {
+    locationImportRun();
+
+    expect(locationEntry('pharmacy')->get('brand_organization'))->toBe('org-cavhs')
+        ->and(locationEntry('main-clinic')->has('brand_organization'))->toBeFalse()
+        ->and(locationEntry('old-annex')->has('brand_organization'))->toBeFalse();
 });
 
 it('imports the featured image, the wayfinding photo and the gallery in stored order', function (): void {
@@ -364,6 +386,7 @@ it('reports each value it left out, naming the location', function (): void {
         ['site' => 'default', 'post_id' => '203', 'title' => 'Old Annex', 'detail' => "location_hidden: 'maybe' is not 0 or 1"],
         ['site' => 'default', 'post_id' => '203', 'title' => 'Old Annex', 'detail' => "in-person row 0: day 'Funday' is not a weekday"],
         ['site' => 'default', 'post_id' => '203', 'title' => 'Old Annex', 'detail' => "language 'lulamogi' (Lulamogi) has no BCP 47 code"],
+        ['site' => 'default', 'post_id' => '203', 'title' => 'Old Annex', 'detail' => "brand_organization 'baptist-health' (Baptist Health) has no third_party brand organization"],
     ])->and($output)->toContain("Location 203 'Old Annex': location_hidden: 'maybe' is not 0 or 1; not imported.")
         ->and(locationEntry('old-annex')->has('hidden_query'))->toBeFalse();
 });
@@ -766,6 +789,8 @@ function locationExport(
         'location_parent' => '1',
         'location_parent_id' => '201',
         'location_phone' => '501-555-0101',
+        'schema_brandorg_query' => '1',
+        'schema_brandorg' => '_va_cavhs',
         // The shape of the 2020 Independence Day closure, long expired
         ...[...$current, "{$modified}_start_date" => '20200703', "{$modified}_end_date" => '20200704'],
     ]);
@@ -773,6 +798,8 @@ function locationExport(
         'location_parent' => '0',
         'location_parent_id' => '201',
         'location_hidden' => 'maybe',
+        'schema_brandorg_query' => '1',
+        'schema_brandorg' => 'baptist-health',
         'location_hours_group_location_hours' => '1',
         'location_hours_group_location_hours_0_day' => 'Funday',
         'location_hours_group_location_hours_0_closed' => '0',
@@ -790,6 +817,8 @@ function locationExport(
 <link>{$blogUrl}</link>
 <wp:base_blog_url>{$blogUrl}</wp:base_blog_url>
 <wp:term><wp:term_id>5286</wp:term_id><wp:term_taxonomy>service_line</wp:term_taxonomy><wp:term_slug>musculoskeletal</wp:term_slug><wp:term_name><![CDATA[Musculoskeletal]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>3001</wp:term_id><wp:term_taxonomy>brand_organization</wp:term_taxonomy><wp:term_slug>_va_cavhs</wp:term_slug><wp:term_name><![CDATA[Central Arkansas Veterans Healthcare System]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>3002</wp:term_id><wp:term_taxonomy>brand_organization</wp:term_taxonomy><wp:term_slug>baptist-health</wp:term_slug><wp:term_name><![CDATA[Baptist Health]]></wp:term_name></wp:term>
 <wp:term><wp:term_id>24</wp:term_id><wp:term_taxonomy>language</wp:term_taxonomy><wp:term_slug>american-sign-language</wp:term_slug><wp:term_name><![CDATA[American Sign Language]]></wp:term_name></wp:term>
 <wp:term><wp:term_id>491</wp:term_id><wp:term_taxonomy>language</wp:term_taxonomy><wp:term_slug>spanish</wp:term_slug><wp:term_name><![CDATA[Spanish]]></wp:term_name></wp:term>
 <item>

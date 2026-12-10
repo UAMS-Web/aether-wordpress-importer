@@ -11,6 +11,7 @@ use Statamic\Facades\Entry as EntryFacade;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationBrandMatcher;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationEntryWriter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationFacilityMatcher;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationFieldMapper;
@@ -47,7 +48,8 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  * `facilities` entry through `LocationFacilityMatcher`, and its service lines to
  * `organizations` entries through `LocationServiceLineMatcher`, and its interpreter
  * languages to BCP 47 codes through `LocationLanguageMapper`, and its schema fields
- * through `LocationSchemaMapper`. Its featured image (`_thumbnail_id`), wayfinding
+ * through `LocationSchemaMapper`, and its third-party brand to its `organizations`
+ * entry through `LocationBrandMatcher`. Its featured image (`_thumbnail_id`), wayfinding
  * photo and photo gallery are imported into the `images` container. Each
  * location is placed under its WordPress parent location (`location_parent_id`,
  * when `location_parent` is on) in the collection's structure tree: the parent is
@@ -90,6 +92,7 @@ class LocationEntryCreator extends BaseEntryCreator
      * @param  LocationServiceLineMatcher  $serviceLineMatcher  Matches the service lines
      * @param  LocationLanguageMapper  $languageMapper  Maps the interpreter languages
      * @param  LocationSchemaMapper  $schemaMapper  Maps the schema fields
+     * @param  LocationBrandMatcher  $brandMatcher  Matches the third-party brand
      */
     public function __construct(
         private readonly LocationFieldMapper $fieldMapper = new LocationFieldMapper,
@@ -100,7 +103,8 @@ class LocationEntryCreator extends BaseEntryCreator
         private readonly LocationFacilityMatcher $facilityMatcher = new LocationFacilityMatcher,
         private readonly LocationServiceLineMatcher $serviceLineMatcher = new LocationServiceLineMatcher,
         private readonly LocationLanguageMapper $languageMapper = new LocationLanguageMapper,
-        private readonly LocationSchemaMapper $schemaMapper = new LocationSchemaMapper
+        private readonly LocationSchemaMapper $schemaMapper = new LocationSchemaMapper,
+        private readonly LocationBrandMatcher $brandMatcher = new LocationBrandMatcher
     ) {}
 
     /**
@@ -234,6 +238,7 @@ class LocationEntryCreator extends BaseEntryCreator
         $languages = $this->languages($categories, $meta['location_interpreter_languages'] ?? '', $xmlParser);
         $interpreter = $this->languageMapper->map($languages['terms']);
         $schema = $this->schemaMapper->map($meta);
+        $brand = $this->brandMatcher->map($meta, $this->exportTerms($xmlParser, 'brand_organization'));
         $images = $this->images($meta, $site, $xmlParser, $assetImporter, $output, $link);
 
         $data = [
@@ -247,6 +252,7 @@ class LocationEntryCreator extends BaseEntryCreator
             ...$serviceLines['data'],
             ...$interpreter['data'],
             ...$schema['data'],
+            ...$brand['data'],
             ...$images['data'],
             'original_wordpress_url' => $link,
             // Loose keys the migration redirect generator reads (wordpress-importer-archive#446)
@@ -306,7 +312,7 @@ class LocationEntryCreator extends BaseEntryCreator
         $this->report(
             'location_values_not_imported',
             '; not imported',
-            [...$fields['unreadable'], ...$hours['unreadable'], ...$special['unreadable'], ...$repeaters['unreadable'], ...$terms['unreadable'], ...$facility['unreadable'], ...$serviceLines['unreadable'], ...$languages['unreadable'], ...$interpreter['unreadable'], ...$schema['unreadable'], ...$images['unreadable']],
+            [...$fields['unreadable'], ...$hours['unreadable'], ...$special['unreadable'], ...$repeaters['unreadable'], ...$terms['unreadable'], ...$facility['unreadable'], ...$serviceLines['unreadable'], ...$languages['unreadable'], ...$interpreter['unreadable'], ...$schema['unreadable'], ...$brand['unreadable'], ...$images['unreadable']],
             $site,
             $postId,
             $title,
