@@ -426,7 +426,16 @@ it('matches the migration API fixture terms and brands, and reports those the ho
         $terms[$wordpress] = [MigrationApiFixtures::record("terms/{$wordpress}", [], 0), MigrationApiFixtures::record("terms/{$wordpress}", [], 1)];
     }
 
-    locationImportRun(path: MigrationApiFixtures::wxr(['location' => [$first, $second]], $terms));
+    // The missing portal's content is long markup, which the report strips and shortens
+    $content = str_repeat('Sign in to   MyChart. ', 8);
+    $terms['portal'][1] = MigrationApiFixtures::record('terms/portal', ['meta' => [
+        'portal_url' => ['https://example.test/example-portal-2/'],
+        'portal_content' => ["<p>{$content}</p>"],
+    ]], 1);
+    $shortened = mb_substr(trim((string) preg_replace('/\s+/u', ' ', $content)), 0, 117).'...';
+
+    // The location with the missing portal comes first, so its report reads the export's details fresh
+    locationImportRun(path: MigrationApiFixtures::wxr(['location' => [$second, $first]], $terms));
     $clinic = locationEntry('fixture-clinic');
     $annex = locationEntry('fixture-annex');
     $details = array_column(ImportWarningManager::getWarnings('content', 'location_values_not_imported'), 'detail');
@@ -439,7 +448,7 @@ it('matches the migration API fixture terms and brands, and reports those the ho
         ->and($annex->has('regions'))->toBeFalse()
         ->and($details)->toContain("location_type 'example-location-type-2' (Example Location Type 2) has no matching term in location_types")
         ->and($details)->toContain("gmb_cat_location 'example-gmb-cat-location-2' (Example Gmb Cat Location 2) has no matching term in google_business_profile_categories")
-        ->and($details)->toContain("portal 'example-portal-2' (Example Portal 2) has no matching term in portals")
+        ->and($details)->toContain("portal 'example-portal-2' (Example Portal 2) has no matching term in portals; portal_url 'https://example.test/example-portal-2/', portal_content '{$shortened}'")
         ->and($details)->toContain("region 'example-region-2' (Example Region 2) has no matching term in regions")
         ->and($clinic->get('brand_organization'))->toBe('org-fixture-brand')
         ->and($annex->has('brand_organization'))->toBeFalse()

@@ -84,10 +84,12 @@ final class LocationTermMatcher
      * Match a location's terms.
      *
      * @param  list<array{taxonomy: string, slug: string, name: string}>  $categories  The location's `<category>` elements
+     * @param  array<string, string>  $details  What else to report about a term with no match, keyed `{taxonomy}:{slug}`
      * @return array{data: array<string, string|list<string>>, unreadable: list<string>} The term fields, and a description of each term left out
      */
     public function map(
-        array $categories
+        array $categories,
+        array $details = []
     ): array {
         $matched = [];
         $unreadable = [];
@@ -110,7 +112,8 @@ final class LocationTermMatcher
 
             if (\is_array($slug)) {
                 $found = $slug === [] ? 'has no matching term' : "matches more than one term ('".implode("', '", $slug)."')";
-                $unreadable[] = "{$category['taxonomy']} '{$category['slug']}' ({$category['name']}) {$found} in {$target['taxonomy']}";
+                $detail = $details["{$category['taxonomy']}:{$category['slug']}"] ?? null;
+                $unreadable[] = "{$category['taxonomy']} '{$category['slug']}' ({$category['name']}) {$found} in {$target['taxonomy']}".($detail === null ? '' : "; {$detail}");
 
                 continue;
             }

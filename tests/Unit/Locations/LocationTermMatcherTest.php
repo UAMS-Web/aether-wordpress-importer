@@ -71,6 +71,19 @@ it('reports a term with no match, or a title matching more than one, and creates
     ]);
 });
 
+it('adds the given detail to the report of a term with no match, and only to that term', function (): void {
+    expect(termMatcher()->map([
+        termCategory('gmb_cat_location', 'physical-therapy-clinic', 'Physical Therapy Clinic'),
+        termCategory('location_type', 'outpatient', 'Clinic'),
+    ], [
+        'gmb_cat_location:physical-therapy-clinic' => "portal_url 'https://example.test/'",
+        'location_type:other' => 'unused',
+    ])['unreadable'])->toBe([
+        "gmb_cat_location 'physical-therapy-clinic' (Physical Therapy Clinic) has no matching term in google_business_profile_categories; portal_url 'https://example.test/'",
+        "location_type 'outpatient' (Clinic) matches more than one term ('clinic', 'clinic-2') in location_types",
+    ]);
+});
+
 it('keeps the first of several terms for a one-term field, reporting the rest, and drops repeats', function (): void {
     expect(termMatcher()->map([
         termCategory('region', 'central', 'Central Arkansas'),

@@ -81,6 +81,13 @@ class LocationEntryCreator extends BaseEntryCreator
     private array $exportTerms = [];
 
     /**
+     * The export's portal details for the term report, by parser, so they are read once.
+     *
+     * @var array<int, array<string, string>>
+     */
+    private array $portalDetails = [];
+
+    /**
      * Create the creator.
      *
      * @param  LocationFieldMapper  $fieldMapper  Maps the plain values
@@ -232,7 +239,7 @@ class LocationEntryCreator extends BaseEntryCreator
         $special = $this->specialHoursMapper->map($meta);
         $repeaters = $this->repeaterMapper->map($meta);
         $categories = $this->categories($location);
-        $terms = $this->termMatcher->map($categories);
+        $terms = $this->termMatcher->map($categories, $this->portalDetails($xmlParser));
         $facility = $this->facilityMatcher->map($categories);
         $serviceLines = $this->serviceLineMatcher->map($meta['location_service_line'] ?? '', $this->exportTerms($xmlParser, 'service_line'));
         $languages = $this->languages($categories, $meta['location_interpreter_languages'] ?? '', $xmlParser);
@@ -609,6 +616,65 @@ class LocationEntryCreator extends BaseEntryCreator
         $this->exportTerms[$key][$taxonomy] = $terms;
 
         return $terms;
+    }
+
+    /**
+     * Describe each export `portal` term by its `portal_url` and `portal_content`, so a
+     * portal the host lacks can be added from its report (wordpress-importer#45).
+     *
+     * @param  XmlParser  $xmlParser  Parser instance for accessing WordPress XML data
+     * @return array<string, string> The descriptions, keyed `portal:{slug}`
+     */
+    private function portalDetails(
+        XmlParser $xmlParser
+    ): array {
+        $key = spl_object_id($xmlParser);
+
+        // A new parser is a new export, so the details read from the last one are dropped
+        if (isset($this->portalDetails[$key])) {
+            return $this->portalDetails[$key];
+        }
+
+        $details = [];
+
+        foreach ($xmlParser->getTerms() as $term) {
+            if (! $term instanceof SimpleXMLElement || XpathHelper::getStringValue($term, 'wp:term_taxonomy') !== 'portal') {
+                continue;
+            }
+
+            // Read the two term fields a curator needs to add the portal
+            $values = [];
+
+            $termMeta = $term->xpath('wp:termmeta');
+
+            foreach (\is_array($termMeta) ? $termMeta : [] as $meta) {
+                $name = XpathHelper::getStringValue($meta, 'wp:meta_key');
+
+                if ($name === 'portal_url' || $name === 'portal_content') {
+                    $value = trim((string) preg_replace('/\s+/u', ' ', strip_tags(XpathHelper::getStringValue($meta, 'wp:meta_value'))));
+
+                    if ($value !== '') {
+                        $values[$name] = mb_strlen($value) > 120 ? mb_substr($value, 0, 117).'...' : $value;
+                    }
+                }
+            }
+
+            $described = [];
+
+            foreach (['portal_url', 'portal_content'] as $name) {
+                if (isset($values[$name])) {
+                    $described[] = "{$name} '{$values[$name]}'";
+                }
+            }
+
+            if ($described !== []) {
+                $details['portal:'.XpathHelper::getStringValue($term, 'wp:term_slug')] = implode(', ', $described);
+            }
+        }
+
+        $this->portalDetails = [$key => $details];
+
+        return $details;
     }
 
     /**
