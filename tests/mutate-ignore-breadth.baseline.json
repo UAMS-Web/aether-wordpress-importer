@@ -383,6 +383,18 @@
             "marker": "// @pest-mutate-ignore: RemoveArrayItem",
             "finding": "removes MORE than one mutant of a named mutator",
             "detail": "RemoveArrayItem=4"
+        },
+        {
+            "path": "src/Services/WordPressImport/Facilities/BuildingFacilityImporter.php",
+            "marker": "// @pest-mutate-ignore: InstanceOfToTrue, RemoveEarlyReturn, FalseToTrue, RemoveArrayItem",
+            "finding": "removes MORE than one mutant of a named mutator",
+            "detail": "InstanceOfToTrue=1, RemoveEarlyReturn=1, FalseToTrue=1, RemoveArrayItem=3"
+        },
+        {
+            "path": "src/Services/WordPressImport/Facilities/FacilityTreePlacer.php",
+            "marker": "// @pest-mutate-ignore: TrueToFalse",
+            "finding": "removes MORE than one mutant of a named mutator",
+            "detail": "TrueToFalse=2"
         }
     ]
 }

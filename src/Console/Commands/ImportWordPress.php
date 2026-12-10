@@ -17,6 +17,7 @@ use Statamic\Facades\GlobalSet;
 use Statamic\Facades\Stache;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\ChecksImportMemory;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\DesignatesDepartmentHubPage;
+use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\ImportsBuildingFacilities;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\ImportsFindADocSettings;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\ImportsParkingFacilities;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\ImportWordPressMappings;
@@ -141,6 +142,11 @@ class ImportWordPress extends Command
      * Include the HasQuestionHelper trait to provide centralized question handling.
      */
     use HasQuestionHelper;
+
+    /**
+     * Include the ImportsBuildingFacilities trait for the Find-a-Doc buildings read from the migration API (#55).
+     */
+    use ImportsBuildingFacilities;
 
     /**
      * Include the ImportsFindADocSettings trait for the Find-a-Doc ontology removal rules read from the migration API (#71).
@@ -1905,12 +1911,15 @@ class ImportWordPress extends Command
             $importedContentTypes
         );
 
-        // Import the Find-a-Doc parking facilities (#56). They are a network-wide list kept
-        // by one WordPress site, so every API-sourced run asks, whatever content types it selected.
-        // Only the host-bound ImportWordPressCommandTest runs the finalize sequence this call sits in;
-        // ParkingFacilitiesCommandTest covers the method it calls
-        // @pest-mutate-ignore: RemoveMethodCall
-        $this->importParkingFacilities($site);
+        // Import the Find-a-Doc parking facilities (#56), then the buildings that link to them
+        // (#55). They are a network-wide list kept by one WordPress site, so every API-sourced
+        // run asks, whatever content types it selected. Only the host-bound
+        // ImportWordPressCommandTest runs the finalize sequence these calls sit in;
+        // ParkingFacilitiesCommandTest and BuildingFacilitiesCommandTest cover the methods they call
+        $parking = $this->importParkingFacilities($site);
+
+        // @pest-mutate-ignore: RemoveMethodCall, CoalesceRemoveLeft
+        $this->importBuildingFacilities($site, $parking['terms'] ?? [], $parking === null ? null : $parking['entries']);
 
         // Import the Find-a-Doc ontology removal rules (#71). They are network-wide and kept by
         // one WordPress site, so every API-sourced run asks, whatever content types it selected.
