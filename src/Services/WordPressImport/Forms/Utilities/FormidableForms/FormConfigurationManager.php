@@ -42,11 +42,11 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWa
  *     the XML loader of the time parsed <form>/<field> but never extracted the
  *     <view> (frm_form_actions) siblings, so $formData['views'] was always empty
  *     and every method here early-returned.
- *   - mapNotificationsToEmailConfigurations() reads
+ *   - mapNotificationsToEmailConfigurations() read
  *     FORM_CONFIGURATION_VIEW_MAPPING[$excerpt] without the `?? null` guard the
  *     sibling methods (mapViewFields, mapConfirmationFields) use, so a `wppost`
- *     or `api` action raises "Undefined array key". Two corpus forms trip this.
- *     (UAMS-Web/wordpress-importer-archive#40)
+ *     or `api` action raised "Undefined array key". Two corpus forms tripped this.
+ *     (UAMS-Web/wordpress-importer-archive#40, FIXED: the read is now guarded)
  *   - Email-action conditional logic (`conditions`) was dropped
  *     (UAMS-Web/wordpress-importer-archive#38, FIXED):
  *     processConditionalLogic() ran only in the processEmailView() path whose

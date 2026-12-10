@@ -10,11 +10,14 @@ declare(strict_types=1);
  * `FORM_CONFIGURATION_ACTION_MAPPING_EMAIL_CONTENT` entry by entry, so an entry dropped from
  * either table, or a flag switched off in it, loses one setting from every imported
  * confirmation or email action without an error. Each case here sets the source key an
- * entry reads and asserts the value that entry writes, so removing the entry, an item of its
- * conditional map or value translation, or one of its flags fails a named case.
+ * entry reads and asserts the value that entry writes. Together with
+ * `FormidableFormsFormConfigurationManagerTest`, which covers `email_to` and
+ * `email_subject`, removing a live entry or switching off one of its flags fails a case.
  *
- * The entries that map to no Statamic attribute are not asserted: the engine skips them
- * before reading anything, so no output depends on them.
+ * Three kinds of item are not asserted, because no output depends on them: an entry that
+ * maps to no Statamic attribute, which the engine skips before reading anything in it; a
+ * null item in a `based_on_other_attribute_value` map, which resolves exactly as a missing
+ * one; and a value translation that maps a value to itself.
  *
  * @command  php vendor/bin/pest tests/Integration/FormidableFormsConfigurationMappingTest.php
  */

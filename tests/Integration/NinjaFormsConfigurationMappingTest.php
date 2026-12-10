@@ -108,6 +108,12 @@ it('maps the sender name, and falls back to the site name when it is empty', fun
         ->and(nfmapEmail([])['from_name'] ?? null)->toBe('{{ site:name }}');
 });
 
+it('maps whether the action is switched on, as the flag Ninja Forms wrote', function (): void {
+    // Without the entry, the engine's default would enable every action.
+    expect(nfmapEmail(['active' => '0'])['enabled'] ?? null)->toBe('0')
+        ->and(nfmapEmail(['active' => '1'])['enabled'] ?? null)->toBe('1');
+});
+
 it('maps the subject and the message with their field references resolved', function (): void {
     $config = nfmapEmail([
         'email_subject' => 'From {field:email_1623450939394}',
