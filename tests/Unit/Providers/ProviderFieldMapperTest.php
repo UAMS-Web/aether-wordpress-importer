@@ -1,0 +1,160 @@
+<?php
+
+declare(strict_types=1);
+
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderFieldMapper;
+
+/**
+ * A provider's postmeta as uamshealth.com stores it, with the given values replaced.
+ *
+ * @param  array<string, string>  $overrides  The values to replace
+ * @return array<string, string> The postmeta
+ */
+function providerMeta(array $overrides = []): array
+{
+    return [
+        'physician_first_name' => 'Leonard',
+        'physician_middle_name' => 'H.',
+        'physician_last_name' => 'McCoy',
+        'physician_pedigree' => 'Jr.',
+        'physician_gender' => 'male',
+        'physician_eligible_appointments' => '1',
+        'physician_primary_care' => '0',
+        'physician_accepting_patients' => '1',
+        'physician_referral_required' => '0',
+        'physician_second_opinion' => '1',
+        'physician_hidden' => '0',
+        'physician_resident' => '0',
+        'physician_npi' => '1234567890',
+        'physician_pid' => '98765',
+        'physician_workday_universal_id' => '111',
+        'physician_workday_employee_id' => '222',
+        'physician_workday_contingent_worker_id' => '',
+        'physician_podcast_name' => 'Dr. Bones',
+        'physician_short_clinical_bio' => 'Short bio.',
+        'physician_youtube_link' => 'https://www.youtube.com/watch?v=abc',
+        'physician_clinical_bio' => '<p>Bio.</p>',
+        'physician_clinical_focus' => '<p>Focus.</p>',
+        ...$overrides,
+    ];
+}
+
+it('maps a provider who takes appointments, turning on every switch that gates them', function (): void {
+    $mapped = (new ProviderFieldMapper)->map(providerMeta());
+
+    expect($mapped['data'])->toBe([
+        'person_name' => [
+            'first_name' => ['text' => 'Leonard', 'phonetic_text' => ''],
+            'no_middle_name' => false,
+            'middle_name' => ['text' => 'H.', 'phonetic_text' => ''],
+            'no_nickname' => true,
+            'nickname' => ['text' => '', 'phonetic_text' => ''],
+            'last_name' => ['text' => 'McCoy', 'phonetic_text' => ''],
+            'no_generational_suffix' => false,
+            'generational_suffix' => 'Jr.',
+        ],
+        'gender' => 'Male',
+        'appointments_query' => true,
+        'clinical_role_query' => true,
+        'direct_patient_care_query' => true,
+        'appointments_individual_query' => true,
+        'primary_care_query' => false,
+        'accepting_patients_query' => true,
+        'referral_required' => false,
+        'second_opinions_query' => true,
+        'hidden_from_provider_list_query' => false,
+        'resident_query' => false,
+        'npi_query' => true,
+        'npi' => '1234567890',
+        'epic_ser_id_query' => true,
+        'epic_ser_id' => '98765',
+        'uams_worker_query' => true,
+        'uams_workday_id' => ['workday_universal_id' => '111', 'workday_employee_id' => '222'],
+        'uams_worker_subtype' => 'employee',
+        'podcast_guest_name_uams_health_talk' => 'Dr. Bones',
+        'bio_clinical_short' => 'Short bio.',
+        'clinical_video_url' => 'https://www.youtube.com/watch?v=abc',
+    ])
+        ->and($mapped['richText'])->toBe(['bio_clinical' => '<p>Bio.</p>', 'clinical_focus' => '<p>Focus.</p>'])
+        ->and($mapped['unreadable'])->toBe([])
+        ->and($mapped['notes'])->toBe([]);
+});
+
+it('marks an absent middle name and suffix, and reads a stored 0 as no identifier', function (): void {
+    $data = (new ProviderFieldMapper)->map(providerMeta([
+        'physician_middle_name' => '',
+        'physician_pedigree' => '',
+        'physician_npi' => '0',
+        'physician_pid' => '',
+        'physician_eligible_appointments' => '0',
+    ]))['data'];
+
+    expect($data['person_name'])->toMatchArray(['no_middle_name' => true, 'no_generational_suffix' => true, 'generational_suffix' => null])
+        ->and($data)->toMatchArray(['npi_query' => false, 'epic_ser_id_query' => false, 'appointments_query' => false])
+        ->and($data)->not->toHaveKeys(['npi', 'epic_ser_id', 'clinical_role_query', 'direct_patient_care_query', 'appointments_individual_query']);
+});
+
+it('reports each value its field would refuse, and writes none of them', function (): void {
+    $mapped = (new ProviderFieldMapper)->map(providerMeta([
+        'physician_pedigree' => 'IX',
+        'physician_gender' => 'unknown',
+        'physician_second_opinion' => 'yes',
+        'physician_npi' => '12345',
+        'physician_pid' => 'A1',
+        'physician_workday_employee_id' => 'E-2',
+        'physician_youtube_link' => 'not a url',
+    ]));
+
+    expect($mapped['unreadable'])->toBe([
+        "physician_pedigree: 'IX' is not a generational suffix the name field offers",
+        "physician_gender: 'unknown' is not female, male or other",
+        "physician_second_opinion: 'yes' is not 0 or 1",
+        "physician_npi: '12345' is not a 10-digit NPI",
+        "physician_pid: 'A1' is not an Epic SER id of digits",
+        "physician_workday_employee_id: 'E-2' is not a Workday id of digits",
+        "physician_youtube_link: 'not a url' is not a URL",
+    ])
+        ->and($mapped['data'])->not->toHaveKeys(['gender', 'second_opinions_query', 'npi', 'epic_ser_id', 'clinical_video_url', 'uams_worker_subtype'])
+        ->and($mapped['data'])->toHaveKey('person_name.generational_suffix', null)
+        ->and($mapped['data']['uams_workday_id'])->toBe(['workday_universal_id' => '111']);
+});
+
+it('makes a resident a UAMS worker, and a contingent worker of one with only that id', function (): void {
+    $data = (new ProviderFieldMapper)->map(providerMeta([
+        'physician_resident' => '1',
+        'physician_workday_universal_id' => '',
+        'physician_workday_employee_id' => '',
+        'physician_workday_contingent_worker_id' => '333',
+    ]))['data'];
+
+    expect($data)->toMatchArray([
+        'resident_query' => true,
+        'uams_worker_query' => true,
+        'uams_workday_id' => ['workday_contingent_worker_id' => '333'],
+        'uams_worker_subtype' => 'contingent_worker',
+    ]);
+});
+
+it('leaves the worker fields alone for a provider with no Workday ids', function (): void {
+    $data = (new ProviderFieldMapper)->map(providerMeta([
+        'physician_workday_universal_id' => '0',
+        'physician_workday_employee_id' => '',
+    ]))['data'];
+
+    expect($data)->not->toHaveKeys(['uams_worker_query', 'uams_workday_id', 'uams_worker_subtype']);
+});
+
+it('notes a clinical focus over the limit, counting text rather than markup', function (): void {
+    $under = '<p><em>'.str_repeat('a', ProviderFieldMapper::CLINICAL_FOCUS_LIMIT).'</em></p>';
+    $over = '<p>'.str_repeat('a', ProviderFieldMapper::CLINICAL_FOCUS_LIMIT).'&amp;</p>';
+
+    expect((new ProviderFieldMapper)->map(providerMeta(['physician_clinical_focus' => $under]))['notes'])->toBe([])
+        ->and((new ProviderFieldMapper)->map(providerMeta(['physician_clinical_focus' => $over]))['notes'])
+        ->toBe(['clinical focus is 345 characters, over the 344-character limit']);
+});
+
+it('writes no name for a provider with no name parts', function (): void {
+    $data = (new ProviderFieldMapper)->map(['physician_gender' => 'female'])['data'];
+
+    expect($data)->toBe(['gender' => 'Female', 'npi_query' => false, 'epic_ser_id_query' => false]);
+});

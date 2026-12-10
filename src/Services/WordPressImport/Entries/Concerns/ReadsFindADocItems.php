@@ -1,0 +1,157 @@
+<?php
+
+declare(strict_types=1);
+
+namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Concerns;
+
+use SimpleXMLElement;
+use Symfony\Component\Console\Output\OutputInterface;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHelper;
+
+/**
+ * Reads a Find-a-Doc item's terms and postmeta, converts its rich text to Bard, and
+ * reports the values its mappers left out (wordpress-importer#7, #8).
+ *
+ * The using creator names what its items are called with an `ITEM_LABEL` constant,
+ * which heads each console line and titles an untitled item.
+ */
+trait ReadsFindADocItems
+{
+    /**
+     * Read an item's `<category>` elements.
+     *
+     * @param  SimpleXMLElement  $item  The item's `<item>` element
+     * @return list<array{taxonomy: string, slug: string, name: string}> Each term's taxonomy, slug and name
+     */
+    protected function categories(
+        SimpleXMLElement $item
+    ): array {
+        $categories = [];
+
+        foreach (XpathHelper::xpathElements($item, 'category[@domain]') as $category) {
+            $categories[] = [
+                'taxonomy' => (string) $category['domain'],
+                'slug' => (string) $category['nicename'],
+                'name' => trim((string) $category),
+            ];
+        }
+
+        return $categories;
+    }
+
+    /**
+     * Read an item's postmeta, keeping the first value of each key.
+     *
+     * @param  SimpleXMLElement  $item  The item's `<item>` element
+     * @return array<string, string> The values, by meta key
+     */
+    protected function postMeta(
+        SimpleXMLElement $item
+    ): array {
+        $meta = [];
+
+        foreach (XpathHelper::xpathElements($item, 'wp:postmeta') as $row) {
+            $key = XpathHelper::getStringValue($row, 'wp:meta_key');
+
+            if ($key !== '' && ! \array_key_exists($key, $meta)) {
+                $meta[$key] = XpathHelper::getStringValue($row, 'wp:meta_value');
+            }
+        }
+
+        return $meta;
+    }
+
+    /**
+     * Convert a rich-text value to Bard.
+     *
+     * @param  string  $html  The HTML
+     * @param  string  $site  The Statamic site handle
+     * @param  AssetImporter  $assetImporter  Service for importing assets
+     * @param  OutputInterface  $output  Console output
+     * @param  XmlParser  $xmlParser  Parser instance for accessing WordPress XML data
+     * @param  string  $title  The item's title
+     * @param  string  $postId  The WordPress post id
+     * @param  string  $link  The item's URL
+     * @param  array<string, mixed>  $data  The entry data so far
+     * @param  string  $collectionHandle  The collection handle
+     * @param  string  $entrySlug  The entry slug
+     * @param  string  $entryId  The entry id
+     * @param  ContentProcessor  $contentProcessor  Converts rich text to Bard
+     * @return ?array<int|string, mixed> The Bard document, or null when the value converts to nothing
+     */
+    protected function toBard(
+        string $html,
+        string $site,
+        AssetImporter $assetImporter,
+        OutputInterface $output,
+        XmlParser $xmlParser,
+        string $title,
+        string $postId,
+        string $link,
+        array $data,
+        string $collectionHandle,
+        string $entrySlug,
+        string $entryId,
+        ContentProcessor $contentProcessor
+    ): ?array {
+        $parsed = $contentProcessor->process(
+            $html,
+            $site,
+            $assetImporter,
+            $output,
+            $xmlParser,
+            $title !== '' ? $title : 'Untitled '.static::ITEM_LABEL,
+            $postId,
+            $link,
+            [],
+            $xmlParser->getTerms(),
+            [],
+            $data,
+            $collectionHandle,
+            $entrySlug,
+            $entryId
+        );
+        $content = $parsed['content'] ?? [];
+
+        return \is_array($content) && ! $this->isEmptyContent($content) ? $content : null;
+    }
+
+    /**
+     * Record each value a mapper reported, for the run's summary.
+     *
+     * @param  string  $type  The content warning type
+     * @param  string  $suffix  What the console line adds after the description
+     * @param  list<string>  $details  A description of each value
+     * @param  string  $site  The Statamic site handle
+     * @param  string  $postId  The WordPress post id
+     * @param  string  $title  The item's title
+     * @param  OutputInterface  $output  Console output
+     */
+    protected function report(
+        string $type,
+        string $suffix,
+        array $details,
+        string $site,
+        string $postId,
+        string $title,
+        OutputInterface $output
+    ): void {
+        foreach ($details as $detail) {
+            ImportWarningManager::addWarning(
+                'content',
+                $type,
+                [
+                    'site' => $site,
+                    'post_id' => $postId,
+                    'title' => $title,
+                    'detail' => $detail,
+                ]
+            );
+            $output->writeln('<comment>'.static::ITEM_LABEL." {$postId} '{$title}': {$detail}{$suffix}.</comment>");
+        }
+    }
+}

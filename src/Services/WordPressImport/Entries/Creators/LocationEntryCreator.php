@@ -9,6 +9,7 @@ use Statamic\Entries\Entry;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Concerns\ReadsFindADocItems;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationFacilityMatcher;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationFieldMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationLanguageMapper;
@@ -24,7 +25,6 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentP
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\FileProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagStripper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportProgress;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
@@ -57,6 +57,8 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  */
 class LocationEntryCreator extends BaseEntryCreator
 {
+    use ReadsFindADocItems;
+
     /**
      * The WordPress post type this creator imports.
      */
@@ -66,6 +68,11 @@ class LocationEntryCreator extends BaseEntryCreator
      * The blueprint every imported location uses.
      */
     public const string BLUEPRINT = 'location';
+
+    /**
+     * What a location is called in a console line and an untitled entry.
+     */
+    public const string ITEM_LABEL = 'Location';
 
     /**
      * The export's terms, by parser, taxonomy and term id, so each list is read once.
@@ -324,7 +331,7 @@ class LocationEntryCreator extends BaseEntryCreator
                 $entryId,
                 $parentId,
                 $menuOrder,
-                $title !== '' ? $title : 'Untitled Location',
+                $title !== '' ? $title : 'Untitled '.self::ITEM_LABEL,
                 $link,
                 $entry
             );
@@ -523,140 +530,6 @@ class LocationEntryCreator extends BaseEntryCreator
         }
 
         return ['terms' => array_values($terms), 'unreadable' => $unreadable];
-    }
-
-    /**
-     * Read a location's `<category>` elements.
-     *
-     * @param  SimpleXMLElement  $location  The location's `<item>` element
-     * @return list<array{taxonomy: string, slug: string, name: string}> Each term's taxonomy, slug and name
-     */
-    private function categories(
-        SimpleXMLElement $location
-    ): array {
-        $categories = [];
-
-        foreach (XpathHelper::xpathElements($location, 'category[@domain]') as $category) {
-            $categories[] = [
-                'taxonomy' => (string) $category['domain'],
-                'slug' => (string) $category['nicename'],
-                'name' => trim((string) $category),
-            ];
-        }
-
-        return $categories;
-    }
-
-    /**
-     * Read a location's postmeta, keeping the first value of each key.
-     *
-     * @param  SimpleXMLElement  $location  The location's `<item>` element
-     * @return array<string, string> The values, by meta key
-     */
-    private function postMeta(
-        SimpleXMLElement $location
-    ): array {
-        $meta = [];
-
-        foreach (XpathHelper::xpathElements($location, 'wp:postmeta') as $row) {
-            $key = XpathHelper::getStringValue($row, 'wp:meta_key');
-
-            if ($key !== '' && ! \array_key_exists($key, $meta)) {
-                $meta[$key] = XpathHelper::getStringValue($row, 'wp:meta_value');
-            }
-        }
-
-        return $meta;
-    }
-
-    /**
-     * Convert a rich-text value to Bard.
-     *
-     * @param  string  $html  The HTML
-     * @param  string  $site  The Statamic site handle
-     * @param  AssetImporter  $assetImporter  Service for importing assets
-     * @param  OutputInterface  $output  Console output
-     * @param  XmlParser  $xmlParser  Parser instance for accessing WordPress XML data
-     * @param  string  $title  The location's title
-     * @param  string  $postId  The WordPress post id
-     * @param  string  $link  The location's URL
-     * @param  array<string, mixed>  $data  The entry data so far
-     * @param  string  $collectionHandle  The collection handle
-     * @param  string  $entrySlug  The entry slug
-     * @param  string  $entryId  The entry id
-     * @param  ContentProcessor  $contentProcessor  Converts rich text to Bard
-     * @return ?array<int|string, mixed> The Bard document, or null when the value converts to nothing
-     */
-    private function toBard(
-        string $html,
-        string $site,
-        AssetImporter $assetImporter,
-        OutputInterface $output,
-        XmlParser $xmlParser,
-        string $title,
-        string $postId,
-        string $link,
-        array $data,
-        string $collectionHandle,
-        string $entrySlug,
-        string $entryId,
-        ContentProcessor $contentProcessor
-    ): ?array {
-        $parsed = $contentProcessor->process(
-            $html,
-            $site,
-            $assetImporter,
-            $output,
-            $xmlParser,
-            $title !== '' ? $title : 'Untitled Location',
-            $postId,
-            $link,
-            [],
-            $xmlParser->getTerms(),
-            [],
-            $data,
-            $collectionHandle,
-            $entrySlug,
-            $entryId
-        );
-        $content = $parsed['content'] ?? [];
-
-        return \is_array($content) && ! $this->isEmptyContent($content) ? $content : null;
-    }
-
-    /**
-     * Record each value a mapper reported, for the run's summary.
-     *
-     * @param  string  $type  The content warning type
-     * @param  string  $suffix  What the console line adds after the description
-     * @param  list<string>  $details  A description of each value
-     * @param  string  $site  The Statamic site handle
-     * @param  string  $postId  The WordPress post id
-     * @param  string  $title  The location's title
-     * @param  OutputInterface  $output  Console output
-     */
-    private function report(
-        string $type,
-        string $suffix,
-        array $details,
-        string $site,
-        string $postId,
-        string $title,
-        OutputInterface $output
-    ): void {
-        foreach ($details as $detail) {
-            ImportWarningManager::addWarning(
-                'content',
-                $type,
-                [
-                    'site' => $site,
-                    'post_id' => $postId,
-                    'title' => $title,
-                    'detail' => $detail,
-                ]
-            );
-            $output->writeln("<comment>Location {$postId} '{$title}': {$detail}{$suffix}.</comment>");
-        }
     }
 
     /**
