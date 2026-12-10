@@ -22,7 +22,7 @@ final class ParkingFacilityResult
      * @param  list<array{slug: string, term_id: int|null, error: string}>  $failed  Terms that could not be written, with their WordPress term id, and why
      */
     public function __construct(
-        public readonly bool $collectionMissing = false,
+        public readonly bool $collectionMissing,
         public readonly int $created = 0,
         public readonly int $updated = 0,
         public readonly int $unchanged = 0,

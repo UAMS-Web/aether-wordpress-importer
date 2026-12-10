@@ -371,7 +371,7 @@ it('forgets any migration API source and scope before a file-sourced run', funct
         // The posts page is forgotten as well, so the run reads no options (#68)
         ->and(iwcfCall($command, 'hasPostsPageSource'))->toBeFalse()
         // And the parking facilities' source (#56)
-        ->and(iwcfCall($command, 'hasParkingFacilitiesSource'))->toBeFalse();
+        ->and((new ReflectionProperty(ImportWordPress::class, 'parkingFacilitiesClient'))->getValue($command))->toBeNull();
 });
 
 it('refuses a file-sourced run with no file', function (array $parameters): void {

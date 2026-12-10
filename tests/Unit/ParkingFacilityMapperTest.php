@@ -147,3 +147,52 @@ it('knows the building-adjacent sentinel, and only it', function (): void {
         ->and(ParkingFacilityMapper::isSentinel(['slug' => 'uams-medical-center-parking-1']))->toBeFalse()
         ->and(ParkingFacilityMapper::isSentinel([]))->toBeFalse();
 });
+
+it('reads numbers and padded strings as trimmed text', function (): void {
+    $values = ParkingFacilityMapper::map(parkingMapperTerm([
+        'parking_name' => 'Deck',
+        'parking_city' => '  Little Rock ',
+        'parking_zip' => 72205,
+        'parking_streetaddress' => 4301.5,
+    ]))['values'];
+
+    expect([$values['city'], $values['zip'], $values['streetaddress']])->toBe(['Little Rock', '72205', '4301.5']);
+});
+
+it('reads only the rows that are rows and carry text', function (): void {
+    $values = ParkingFacilityMapper::map(parkingMapperTerm([
+        'parking_name' => 'Deck',
+        'parking_alternatename' => ['schema_alternatename' => [
+            'not a row',
+            ['schema_alternatename_text' => ''],
+            ['schema_alternatename_text' => 'Lot 1'],
+        ]],
+    ]))['values'];
+
+    expect($values['alternate_name'])->toBe(['Lot 1']);
+});
+
+it('reads a switch or file value that is set as on, and a blank one as off', function (mixed $stored, bool $on): void {
+    expect(ParkingFacilityMapper::map(parkingMapperTerm(['parking_photo' => $stored]))['photo'])->toBe($on);
+})->with([
+    'true' => [true, true],
+    'a file id' => [812, true],
+    'a file id as text' => ['812', true],
+    'blank' => ['', false],
+    'zero' => [0, false],
+]);
+
+it('reads a region id only when it is a positive whole number', function (mixed $stored, ?int $id): void {
+    expect(ParkingFacilityMapper::map(parkingMapperTerm(['parking_region' => $stored]))['regionId'])->toBe($id);
+})->with([
+    'one' => [1, 1],
+    'one as text' => ['1', 1],
+    'zero' => [0, null],
+    'digits then letters' => ['5628a', null],
+    'letters' => ['abc', null],
+]);
+
+it('decodes every entity WordPress escapes a name with, quotes included', function (): void {
+    expect(ParkingFacilityMapper::map(parkingMapperTerm(['parking_name' => 'St. Mary&#039;s &amp; &quot;Main&quot;']))['title'])
+        ->toBe('St. Mary\'s & "Main"');
+});

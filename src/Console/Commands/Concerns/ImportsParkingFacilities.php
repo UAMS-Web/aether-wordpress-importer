@@ -49,27 +49,17 @@ trait ImportsParkingFacilities
     }
 
     /**
-     * Whether the run can read the parking terms.
-     *
-     * Protected so a test can stand in for the migration API.
-     */
-    protected function hasParkingFacilitiesSource(): bool
-    {
-        return $this->parkingFacilitiesClient instanceof MigrationApiClient;
-    }
-
-    /**
      * Read the parking terms and the region names they refer to.
      *
      * Protected so a test can stand in for the migration API.
      *
-     * @return array{terms: list<array<array-key, mixed>>, regions: array<int, string>}|null The records, or null when the site does not serve the taxonomy
+     * @return array{terms: list<array<array-key, mixed>>, regions: array<int, string>}|null The records, or null when the run has no API source or the site does not serve the taxonomy
      *
      * @throws MigrationApiException When an endpoint cannot be read
      */
     protected function readParkingFacilities(): ?array
     {
-        // Only called once a source is known, so this only narrows the type for phpstan
+        // A file-sourced run has no client, and a WXR export carries no Find-a-Doc taxonomy
         if (! $this->parkingFacilitiesClient instanceof MigrationApiClient) {
             return null;
         }
@@ -124,15 +114,10 @@ trait ImportsParkingFacilities
      */
     private function importParkingFacilities(string $site): void
     {
-        // A WXR export carries no Find-a-Doc taxonomy, so a file-sourced run says nothing
-        if (! $this->hasParkingFacilitiesSource()) {
-            return;
-        }
-
         try {
             $read = $this->readParkingFacilities();
 
-            // A site that does not serve the taxonomy has no parking to import
+            // A file-sourced run, or a site that does not serve the taxonomy, has no parking to import
             if ($read === null) {
                 return;
             }
@@ -183,11 +168,14 @@ trait ImportsParkingFacilities
             return $site;
         }
 
-        // A collection's sites() is a collection of handles; the check only narrows the type
         $handles = $collection->sites();
-        $sites = \array_values(\array_filter($handles instanceof Collection ? $handles->all() : [], \is_string(...)));
 
-        return $sites[0] ?? $site;
+        // The getter always answers a collection of handles, the default site's when none is set,
+        // so the check only narrows the type
+        // @pest-mutate-ignore: InstanceOfToTrue
+        $first = $handles instanceof Collection ? $handles->first() : null;
+
+        return \is_string($first) ? $first : $site;
     }
 
     /**

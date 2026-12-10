@@ -132,6 +132,8 @@ final class ParkingFacilityMapper
      */
     private static function coordinates(mixed $map): ?string
     {
+        // Reading an offset through ?? answers null on a non-array too, so this only narrows the type
+        // @pest-mutate-ignore: RemoveEarlyReturn
         if (! \is_array($map)) {
             return null;
         }
@@ -150,7 +152,7 @@ final class ParkingFacilityMapper
      */
     private static function number(mixed $value): ?string
     {
-        if (\is_string($value) && \is_numeric(\trim($value))) {
+        if (\is_string($value) && \is_numeric($value)) {
             return \trim($value);
         }
 
@@ -216,10 +218,7 @@ final class ParkingFacilityMapper
             return $value;
         }
 
-        if (\is_int($value)) {
-            return $value !== 0;
-        }
-
+        // An integer reads as its digits, so 0 is "0"
         $string = self::string($value);
 
         return $string !== '' && $string !== '0';
