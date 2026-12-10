@@ -19,6 +19,7 @@ use Statamic\Facades\Term as TermFacade;
 use Statamic\Facades\YAML;
 use Statamic\Fields\Blueprint;
 use Statamic\Structures\Page;
+use Statamic\Structures\Pages;
 use Statamic\Taxonomies\Taxonomy;
 use Statamic\Taxonomies\Term;
 use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
@@ -630,6 +631,50 @@ it('keeps locations omitted from a partial export under their saved parent', fun
         ->and(LocalFile::get($omittedPath))->toBe($contents);
 });
 
+it('keeps saved sibling order until a rerun covers the entire saved tree', function (): void {
+    $nested = ['location_parent' => '1'];
+    locationImportTree(locationExport(annexMeta: $nested, menuOrders: [203 => 10]));
+    $parent = locationEntry('main-clinic');
+    $pharmacy = locationEntry('pharmacy')->id();
+    $annex = locationEntry('old-annex')->id();
+    expect(locationChildReferences($parent))->toBe([$pharmacy, $annex]);
+
+    $pharmacyOnly = locationExport(pharmacyMeta: ['location_parent_id' => '']);
+    keepLocationExportPosts($pharmacyOnly, [202]);
+    locationImportTree($pharmacyOnly);
+    expect(locationChildReferences(locationEntry('main-clinic')))->toBe([$pharmacy, $annex]);
+
+    $annexOnly = locationExport(annexMeta: $nested, menuOrders: [203 => -10]);
+    keepLocationExportPosts($annexOnly, [203]);
+    locationImportTree($annexOnly);
+    expect(locationChildReferences(locationEntry('main-clinic')))->toBe([$pharmacy, $annex]);
+
+    locationImportTree(locationExport(annexMeta: $nested, menuOrders: [203 => -10]));
+    expect(locationChildReferences(locationEntry('main-clinic')))->toBe([$annex, $pharmacy]);
+});
+
+it('joins new and moved locations after saved siblings on a partial rerun', function (bool $alreadySaved): void {
+    $initial = locationExport();
+    if (! $alreadySaved) {
+        keepLocationExportPosts($initial, [201, 202]);
+    }
+
+    locationImportTree($initial);
+    $parent = locationEntry('main-clinic');
+    $pharmacy = locationEntry('pharmacy')->id();
+    expect(locationChildReferences($parent))->toBe([$pharmacy]);
+
+    $path = locationExport(annexMeta: ['location_parent' => '1'], menuOrders: [203 => -10]);
+    keepLocationExportPosts($path, [203]);
+    locationImportTree($path);
+
+    $annex = locationEntry('old-annex')->id();
+    expect(locationChildReferences(locationEntry('main-clinic')))->toBe([$pharmacy, $annex]);
+
+    locationImportTree($path);
+    expect(locationChildReferences(locationEntry('main-clinic')))->toBe([$pharmacy, $annex]);
+})->with(['new location' => false, 'moved location' => true]);
+
 it('moves a location to a saved parent outside a partial export while its omitted child follows', function (): void {
     locationImportTree();
     $moving = locationEntry('main-clinic')->id();
@@ -1233,6 +1278,33 @@ function locationParentReference(Entry $entry): ?string
 }
 
 /**
+ * Read the child references in saved sibling order.
+ *
+ * @return list<string> Statamic entry IDs
+ */
+function locationChildReferences(Entry $entry): array
+{
+    $page = $entry->page();
+    $pages = $page instanceof Page ? $page->pages() : null;
+    $children = $pages instanceof Pages ? $pages->all() : null;
+    if (! \is_iterable($children)) {
+        throw new RuntimeException('Could not read the location children from the tree.');
+    }
+
+    $references = [];
+    foreach ($children as $child) {
+        $reference = $child instanceof Page ? $child->reference() : null;
+        if (! \is_string($reference)) {
+            throw new RuntimeException('Could not read a child location ID.');
+        }
+
+        $references[] = $reference;
+    }
+
+    return $references;
+}
+
+/**
  * The Bard body the converter returns.
  *
  * @return list<array<string, mixed>> A one-paragraph Bard document
@@ -1341,6 +1413,7 @@ function locationRemoveTree(string $path): void
  * @param  array<string, ?string>  $extraMeta  Overrides for the main clinic; null leaves a field out
  * @param  array<string, ?string>  $pharmacyMeta  Overrides for the pharmacy; null leaves a field out
  * @param  array<string, ?string>  $annexMeta  Overrides for the annex; null leaves a field out
+ * @param  array<int, int>  $menuOrders  WordPress menu order overrides by post ID
  * @return string The export path
  */
 function locationExport(
@@ -1349,8 +1422,13 @@ function locationExport(
     string $blogUrl = 'https://example.test',
     array $extraMeta = [],
     array $pharmacyMeta = [],
-    array $annexMeta = []
+    array $annexMeta = [],
+    array $menuOrders = []
 ): string {
+    $clinicOrder = $menuOrders[201] ?? 0;
+    $pharmacyOrder = $menuOrders[202] ?? 1;
+    $annexOrder = $menuOrders[203] ?? 0;
+
     $meta = static function (array $values): string {
         $xml = '';
 
@@ -1506,7 +1584,7 @@ function locationExport(
   <wp:post_date>2025-02-14 09:00:00</wp:post_date>
   <wp:post_modified>2025-02-20 10:30:00</wp:post_modified>
   <wp:status>publish</wp:status>
-  <wp:menu_order>0</wp:menu_order>
+  <wp:menu_order>{$clinicOrder}</wp:menu_order>
   <wp:post_type>location</wp:post_type>
   <category domain="region" nicename="central"><![CDATA[Central Arkansas]]></category>
   <category domain="building" nicename="education-building-ii"><![CDATA[Education Building II]]></category>
@@ -1520,7 +1598,7 @@ function locationExport(
   <wp:post_name>pharmacy</wp:post_name>
   <wp:post_date>2025-02-14 09:00:00</wp:post_date>
   <wp:status>publish</wp:status>
-  <wp:menu_order>1</wp:menu_order>
+  <wp:menu_order>{$pharmacyOrder}</wp:menu_order>
   <wp:post_type>location</wp:post_type>
 {$pharmacy}</item>
 <item>
@@ -1530,6 +1608,7 @@ function locationExport(
   <wp:post_name>old-annex</wp:post_name>
   <wp:post_date>2025-02-14 09:00:00</wp:post_date>
   <wp:status>draft</wp:status>
+  <wp:menu_order>{$annexOrder}</wp:menu_order>
   <wp:post_type>location</wp:post_type>
   <category domain="language" nicename="lulamogi"><![CDATA[Lulamogi]]></category>
 {$annex}</item>
