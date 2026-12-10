@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations;
 
+use Carbon\CarbonImmutable;
 use Closure;
 use DateTimeImmutable;
 use Statamic\Support\Str;
@@ -11,10 +12,9 @@ use Statamic\Support\Str;
 /**
  * Maps a WordPress location's legacy modified hours onto `special_hours` sets (wordpress-importer#7).
  *
- * WordPress stores one date range per location (`..._modified_hours_start_date`,
- * an optional end date behind `..._modified_hours_end`) and one or more groups of
- * weekly rows within it. Each group becomes one `temporary_change` set valid for the
- * range, its rows grouped into rules as the regular hours are.
+ * WordPress stores separate date ranges for in-person and telemedicine hours.
+ * Each in-person group and the single telemedicine schedule become separate
+ * `temporary_change` sets with the dates and service mode they apply to.
  *
  * A range that ended before the day of the import is not imported, and is reported
  * (decided on #7, 2026-12-09): on uamshealth.com 86 of 87 ranges had ended. A range
@@ -33,6 +33,8 @@ final class LocationSpecialHoursMapper
      * The prefix every modified-hours key shares.
      */
     private const string PREFIX = 'location_hours_group_location_modified_hours';
+
+    private const string TELEMEDICINE_PREFIX = 'location_hours_group_location_telemed_modified_hours';
 
     /**
      * Makes each set's id.
@@ -57,7 +59,8 @@ final class LocationSpecialHoursMapper
         ?DateTimeImmutable $today = null
     ) {
         $this->rowId = $rowId ?? static fn (): string => Str::random(8);
-        $this->today = ($today ?? new DateTimeImmutable('today'))->format('Ymd');
+        // Find-a-Doc dates are Arkansas calendar dates, even when the importer runs in UTC.
+        $this->today = ($today ?? CarbonImmutable::today('America/Chicago'))->format('Ymd');
     }
 
     /**
@@ -69,73 +72,116 @@ final class LocationSpecialHoursMapper
     public function map(
         array $meta
     ): array {
-        $empty = ['sets' => [], 'descriptions' => [], 'unreadable' => [], 'notes' => []];
+        $result = ['sets' => [], 'descriptions' => [], 'unreadable' => [], 'notes' => []];
 
-        // Only a range the editor switched on applies
-        if (($meta[self::SWITCH] ?? '') !== '1') {
-            return $empty;
+        if (($meta[self::SWITCH] ?? '') === '1') {
+            $this->appendRange($meta, self::PREFIX, 'in_person', $result);
         }
 
-        // The range needs a start date
-        $start = $this->date($meta[self::PREFIX.'_start_date'] ?? '');
+        if (($meta[LocationRegularHoursMapper::TELEMEDICINE_QUERY] ?? '') === '1'
+            && ($meta[self::TELEMEDICINE_PREFIX.'_query'] ?? '') === '1') {
+            $this->appendRange($meta, self::TELEMEDICINE_PREFIX, 'telemedicine', $result);
+        }
+
+        return $result;
+    }
+
+    /**
+     * @param  array<string, string>  $meta  The location's postmeta
+     * @param  'in_person'|'telemedicine'  $mode  Which service this range applies to
+     * @param  array{sets: list<array<string, mixed>>, descriptions: array<int, string>, unreadable: list<string>, notes: list<string>}  $result  The location's accumulated changes, keyed by set position
+     */
+    private function appendRange(
+        array $meta,
+        string $prefix,
+        string $mode,
+        array &$result
+    ): void {
+        $isTelemedicine = $mode === 'telemedicine';
+        $label = $isTelemedicine ? 'telemedicine modified hours' : 'modified hours';
+        $startValue = $meta[$prefix.'_start_date'] ?? '';
+        $start = $this->date($startValue);
 
         if ($start === null) {
-            return [...$empty, 'unreadable' => ["modified hours: start date '".trim($meta[self::PREFIX.'_start_date'] ?? '')."' is not a date"]];
+            $result['unreadable'][] = "{$label}: start date '".trim($startValue)."' is not a date";
+
+            return;
         }
 
         // An end date applies only when the range is marked as ending
         $end = null;
 
-        if (($meta[self::PREFIX.'_end'] ?? '') === '1') {
-            $end = $this->date($meta[self::PREFIX.'_end_date'] ?? '');
+        if (($meta[$prefix.'_end'] ?? '') === '1') {
+            $endValue = $meta[$prefix.'_end_date'] ?? '';
+            $end = $this->date($endValue);
 
             if ($end === null) {
-                return [...$empty, 'unreadable' => ["modified hours: end date '".trim($meta[self::PREFIX.'_end_date'] ?? '')."' is not a date"]];
+                $result['unreadable'][] = "{$label}: end date '".trim($endValue)."' is not a date";
+
+                return;
+            }
+
+            if ($end < $start) {
+                $result['unreadable'][] = "{$label}: the range ends on ".$this->format($end).' before it starts on '.$this->format($start);
+
+                return;
             }
 
             // An expired range is not imported
             if ($end < $this->today) {
-                return [...$empty, 'unreadable' => ['modified hours: the range '.$this->format($start).' to '.$this->format($end).' ended before the import']];
+                $result['unreadable'][] = "{$label}: the range ".$this->format($start).' to '.$this->format($end).' ended before the import';
+
+                return;
             }
         }
 
-        // An end date far past the start is kept as written, for an editor to check
-        $notes = [];
-
-        if ($end !== null && (int) substr($end, 0, 4) - (int) substr($start, 0, 4) > 10) {
-            $notes[] = 'modified hours: the range '.$this->format($start).' to '.$this->format($end).' ends more than ten years after it starts; imported as written, and the end year may be mistyped';
-        }
-
-        // One set per group, each valid for the whole range
-        $reason = trim($meta[self::PREFIX.'_reason'] ?? '');
-        $groups = (int) ($meta[self::PREFIX.'_group'] ?? '0');
-        $sets = [];
-        $descriptions = [];
-        $unreadable = [];
+        // WordPress uses one flat schedule for telemedicine and a repeater of groups for in-person hours.
+        $reason = trim($meta[$prefix.'_reason'] ?? '');
+        $groups = $isTelemedicine ? 1 : (int) ($meta[$prefix.'_group'] ?? '0');
 
         // A range with no groups of hours says nothing that can be imported
         if ($groups < 1) {
-            return [...$empty, 'unreadable' => ['modified hours: the range from '.$this->format($start).' carries no groups of hours']];
+            $result['unreadable'][] = "{$label}: the range from ".$this->format($start).' carries no groups of hours';
+
+            return;
         }
 
+        $firstSet = \count($result['sets']);
         for ($group = 0; $group < $groups; $group++) {
-            $key = self::PREFIX."_group_{$group}_location_modified_hours";
+            $key = $isTelemedicine ? $prefix : $prefix."_group_{$group}_location_modified_hours";
+            $groupLabel = $isTelemedicine ? $label : "{$label} group {$group}";
             $week = $this->hoursMapper->mapWeek(
                 $meta,
                 "{$key}_times",
                 "{$key}_24_7",
-                'location_modified_hours',
-                "modified hours group {$group}"
+                $isTelemedicine ? 'location_telemed_modified_hours' : 'location_modified_hours',
+                $groupLabel,
+                $mode
             );
-            $unreadable = [...$unreadable, ...$week['unreadable']];
+            $result['unreadable'] = [...$result['unreadable'], ...$week['unreadable']];
+
+            $title = trim($meta["{$key}_title"] ?? '');
+            $information = trim($meta["{$key}_information"] ?? '');
+            $description = $information !== '' ? $information : $reason;
+
+            if ($week['rules'] === [] && $title === '' && $description === '') {
+                $result['unreadable'][] = "{$groupLabel}: no hours or notice text";
+
+                continue;
+            }
+
+            // The display determines the service mode from the rules, so a rule-free telemedicine change would be mislabeled.
+            if ($week['rules'] === [] && $isTelemedicine) {
+                $result['unreadable'][] = "{$groupLabel}: no valid telemedicine hours";
+
+                continue;
+            }
 
             $set = [
                 'id' => ($this->rowId)(),
                 'type' => 'temporary_change',
                 'enabled' => true,
             ];
-            $title = trim($meta["{$key}_title"] ?? '');
-
             if ($title !== '') {
                 $set['title'] = $title;
             }
@@ -148,18 +194,17 @@ final class LocationSpecialHoursMapper
 
             $set['rules'] = $week['rules'];
 
-            // The group's own information, or the range's reason
-            $information = trim($meta["{$key}_information"] ?? '');
-            $description = $information !== '' ? $information : $reason;
-
             if ($description !== '') {
-                $descriptions[\count($sets)] = $description;
+                $result['descriptions'][\count($result['sets'])] = $description;
             }
 
-            $sets[] = $set;
+            $result['sets'][] = $set;
         }
 
-        return ['sets' => $sets, 'descriptions' => $descriptions, 'unreadable' => $unreadable, 'notes' => $notes];
+        // An imported range far past its start is kept as written for an editor to check.
+        if (\count($result['sets']) > $firstSet && $end !== null && (int) substr($end, 0, 4) - (int) substr($start, 0, 4) > 10) {
+            $result['notes'][] = "{$label}: the range ".$this->format($start).' to '.$this->format($end).' ends more than ten years after it starts; imported as written, and the end year may be mistyped';
+        }
     }
 
     /**
