@@ -69,6 +69,7 @@ beforeEach(function (): void {
         'specialties_acgme' => ['internal-medicine' => 'Internal Medicine'],
         'residency_years' => ['pgy-2' => 'PGY-2'],
         'affiliations_hospital' => ['uams' => 'UAMS Medical Center'],
+        'certifications' => ['abim-im' => 'American Board of Internal Medicine — Internal Medicine'],
     ] as $handle => $titles) {
         $taxonomy = TaxonomyFacade::make($handle);
 
@@ -89,6 +90,13 @@ beforeEach(function (): void {
             $term->taxonomy($handle);
             $term->slug($slug);
             $term->set('title', $title);
+
+            // The one certification is a board certification
+            if ($handle === 'certifications') {
+                $term->set('board_certification_query', true);
+                $term->set('credential_kind', 'certification');
+            }
+
             $term->save();
         }
     }
@@ -98,6 +106,7 @@ beforeEach(function (): void {
         ['patient_types', 'pt-adults', 'adults', 'Adults', []],
         ['organizations', 'org-msk', 'musculoskeletal-service-line', 'Musculoskeletal Service Line', ['organization_role' => 'service_line']],
         ['organizations', 'org-im', 'internal-medicine', 'Department of Internal Medicine', ['organization_role' => 'department_academic']],
+        ['recognition_lists', 'list-soiree-2022', 'soiree-top-docs-2022', 'Soirée Top Docs 2022', []],
     ] as [$handle, $id, $slug, $title, $values]) {
         $collection = CollectionFacade::make($handle);
         $collection->sites(['default']);
@@ -239,6 +248,16 @@ it('maps the PubMed values and the contact information', function (): void {
         ->and(array_column((array) $mccoy->get('research_publication_select'), 'pmid'))->toBe(['31234567'])
         ->and($mccoy->get('telephone'))->toBe('+15016868000')
         ->and($mccoy->get('clinical_hospital_affiliation'))->toBe(['uams']);
+});
+
+it('maps the board certifications and recognition lists to existing terms and entries', function (): void {
+    providerImportRun();
+    $mccoy = providerEntry('leonard-mccoy');
+    $rows = $mccoy->get('certifications');
+
+    expect(is_array($rows) ? array_map(static fn (mixed $row): mixed => is_array($row) ? array_diff_key($row, ['id' => true]) : $row, $rows) : $rows)
+        ->toBe([['type' => 'board_certification', 'enabled' => true, 'activity' => 'abim-im']])
+        ->and($mccoy->get('recognition_lists'))->toBe(['list-soiree-2022']);
 });
 
 it('maps the resident profile group and medical school', function (): void {
@@ -419,6 +438,8 @@ function providerExport(): string
         'physician_schema_gmb_query' => '1',
         'physician_education' => '3',
         'physician_affiliation' => serialize(['740']),
+        'physician_boards' => serialize(['750']),
+        'physician_recognitions' => serialize(['760']),
         'physician_pubmed_author_id' => 'McCoy LH',
         'physician_author_number' => '3',
         'physician_select_publications' => '1',
@@ -486,6 +507,8 @@ function providerExport(): string
 <wp:term><wp:term_id>710</wp:term_id><wp:term_taxonomy>academic_department</wp:term_taxonomy><wp:term_slug>internal-medicine</wp:term_slug><wp:term_name><![CDATA[Department of Internal Medicine]]></wp:term_name></wp:term>
 <wp:term><wp:term_id>602</wp:term_id><wp:term_taxonomy>school</wp:term_taxonomy><wp:term_slug>university-of-arkansas-for-medical-sciences</wp:term_slug><wp:term_name><![CDATA[UAMS]]></wp:term_name></wp:term>
 <wp:term><wp:term_id>730</wp:term_id><wp:term_taxonomy>residency_year</wp:term_taxonomy><wp:term_slug>pgy-2</wp:term_slug><wp:term_name><![CDATA[PGY-2]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>750</wp:term_id><wp:term_taxonomy>board</wp:term_taxonomy><wp:term_slug>american-board-of-internal-medicine</wp:term_slug><wp:term_name><![CDATA[American Board of Internal Medicine — Internal Medicine]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>760</wp:term_id><wp:term_taxonomy>recognition</wp:term_taxonomy><wp:term_slug>top-doctors-2022</wp:term_slug><wp:term_name><![CDATA[Soirée Top Docs 2022]]></wp:term_name></wp:term>
 <wp:term><wp:term_id>740</wp:term_id><wp:term_taxonomy>affiliation</wp:term_taxonomy><wp:term_slug>uams</wp:term_slug><wp:term_name><![CDATA[UAMS Medical Center]]></wp:term_name></wp:term>
 <wp:term><wp:term_id>711</wp:term_id><wp:term_taxonomy>academic_department</wp:term_taxonomy><wp:term_slug>musculoskeletal-service-line</wp:term_slug><wp:term_name><![CDATA[Musculoskeletal Service Line]]></wp:term_name></wp:term>
 <wp:term><wp:term_id>720</wp:term_id><wp:term_taxonomy>academic_admin_title</wp:term_taxonomy><wp:term_slug>department-chair</wp:term_slug><wp:term_name><![CDATA[Department Chair]]></wp:term_name></wp:term>

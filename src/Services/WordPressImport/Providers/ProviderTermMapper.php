@@ -150,7 +150,7 @@ final class ProviderTermMapper
         // Languages, as BCP 47 codes
         $codes = [];
 
-        foreach ($this->resolve($meta, 'physician_languages', $terms('language'), $unreadable) as $term) {
+        foreach (self::resolve($meta, 'physician_languages', $terms('language'), $unreadable) as $term) {
             $code = LocationLanguageMapper::CODES[$term['slug']] ?? null;
 
             if ($code === null) {
@@ -165,7 +165,7 @@ final class ProviderTermMapper
         }
 
         // Credentials, in the provider's order, with the Ph.D. split decided
-        $degrees = $this->resolve($meta, 'physician_degree', $terms('degree'), $unreadable);
+        $degrees = self::resolve($meta, 'physician_degree', $terms('degree'), $unreadable);
         $doctorate = array_filter($degrees, static fn (array $term): bool => \in_array($term['slug'], self::DOCTORATES, true)) !== [];
         $credentials = [];
 
@@ -192,7 +192,7 @@ final class ProviderTermMapper
         $this->patientTypeIds ??= ($this->patientTypes)();
         $patientTypes = [];
 
-        foreach ($this->resolve($meta, 'physician_patient_types', $terms('patient_type'), $unreadable) as $term) {
+        foreach (self::resolve($meta, 'physician_patient_types', $terms('patient_type'), $unreadable) as $term) {
             $id = $this->patientTypeIds[$term['slug']] ?? null;
 
             if ($id === null) {
@@ -220,7 +220,7 @@ final class ProviderTermMapper
         }
 
         // The clinical specialization, by the taxonomy code its title term stores
-        $titles = $this->resolve($meta, 'physician_title', $terms('clinical_title'), $unreadable);
+        $titles = self::resolve($meta, 'physician_title', $terms('clinical_title'), $unreadable);
 
         if ($titles !== []) {
             $termCodes = $termMeta instanceof Closure ? $termMeta('clinical_title', 'clinical_specialization_code') : [];
@@ -249,7 +249,7 @@ final class ProviderTermMapper
         foreach (self::MATCHED as $key => $taxonomy) {
             $matched = $this->matched->map(array_map(
                 static fn (array $term): array => ['taxonomy' => $taxonomy, 'slug' => $term['slug'], 'name' => $term['name']],
-                $this->resolve($meta, $key, $terms($taxonomy), $unreadable)
+                self::resolve($meta, $key, $terms($taxonomy), $unreadable)
             ));
             $unreadable = [...$unreadable, ...$matched['unreadable']];
             $data = [...$data, ...$matched['data']];
@@ -307,7 +307,7 @@ final class ProviderTermMapper
      * @param  list<string>  $unreadable  Each value left out, added to
      * @return list<array{id: string, slug: string, name: string}> The terms, with their ids, in stored order
      */
-    private function resolve(array $meta, string $key, array $terms, array &$unreadable): array
+    public static function resolve(array $meta, string $key, array $terms, array &$unreadable): array
     {
         $value = trim($meta[$key] ?? '');
 
