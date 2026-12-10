@@ -101,7 +101,7 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
         $collection = CollectionFacade::findByHandle(self::COLLECTION);
 
         if (! $collection instanceof StatamicCollection) {
-            return new BuildingFacilityResult(collectionMissing: true);
+            return new BuildingFacilityResult(collectionMissing: true, treeSaved: false);
         }
 
         $this->parkingKnown = $parkingEntries !== null;
@@ -167,6 +167,7 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
 
         return new BuildingFacilityResult(
             collectionMissing: false,
+            treeSaved: $treeSaved,
             created: $result['created'],
             updated: $result['updated'],
             unchanged: $result['unchanged'],
@@ -177,7 +178,6 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
             photos: $photos,
             brandOrganizations: $brands,
             failed: $result['failed'],
-            treeSaved: $treeSaved,
             treeCycles: $cycles,
             unplacedParents: $unplaced,
             treeError: $treeError,
@@ -422,6 +422,8 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
             $chain = [];
             $id = $building;
 
+            // With `||` a null id never ends the walk, so a test can only time out on it, never fail
+            // @pest-mutate-ignore: BooleanAndToBooleanOr
             while ($id !== null && ! isset($chain[$id])) {
                 // Only the key is read, through isset(), so the value carries nothing
                 // @pest-mutate-ignore: TrueToFalse

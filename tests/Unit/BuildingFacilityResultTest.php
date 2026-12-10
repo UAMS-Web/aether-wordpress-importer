@@ -12,7 +12,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Facilities\Buildin
  * @command  php vendor/bin/pest tests/Unit/BuildingFacilityResultTest.php
  */
 it('reports nothing written, skipped, failed or placed by default', function (): void {
-    $result = new BuildingFacilityResult(collectionMissing: true);
+    $result = new BuildingFacilityResult(collectionMissing: true, treeSaved: false);
 
     expect([
         $result->created,
@@ -25,9 +25,8 @@ it('reports nothing written, skipped, failed or placed by default', function ():
         $result->photos,
         $result->brandOrganizations,
         $result->failed,
-        $result->treeSaved,
         $result->treeCycles,
         $result->unplacedParents,
         $result->treeError,
-    ])->toBe([0, 0, 0, 0, [], [], [], [], [], [], false, [], [], null]);
+    ])->toBe([0, 0, 0, 0, [], [], [], [], [], [], [], [], null]);
 });

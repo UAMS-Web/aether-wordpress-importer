@@ -736,7 +736,8 @@ it('counts a cleared or a one-item parking link as already written', function ()
 });
 
 it('writes the mapped values as they are when a writer adds none, past a value that clears an empty field', function (): void {
-    buildingCurated('annex', 'building', ['title' => 'Annex', 'name' => 'Annex']);
+    // An empty city is already clear; a switch stored as false is not, so null clears it
+    buildingCurated('annex', 'building', ['title' => 'Annex', 'name' => 'Annex', 'city' => '', 'parking_query' => false]);
 
     $writer = new class extends FacilityEntryWriter
     {
@@ -774,7 +775,7 @@ it('writes the mapped values as they are when a writer adds none, past a value t
     };
 
     $facility = BuildingFacilityMapper::map(buildingTerm(1, 'annex', 'Annex'));
-    $facility['values'] = ['title' => 'Annex', 'name' => 'Annex', 'city' => null, 'zip' => '72205'];
+    $facility['values'] = ['title' => 'Annex', 'name' => 'Annex', 'city' => null, 'zip' => '72205', 'parking_query' => null];
     $collection = CollectionFacade::findByHandle('facilities');
 
     if (! $collection instanceof StatamicCollection) {
@@ -783,5 +784,6 @@ it('writes the mapped values as they are when a writer adds none, past a value t
 
     expect($writer->run($collection, [$facility]))->toBe(['created' => 0, 'updated' => 1, 'unchanged' => 0])
         ->and(buildingEntry('annex')->get('zip'))->toBe('72205')
-        ->and(buildingEntry('annex')->get('city'))->toBeNull();
+        ->and(buildingEntry('annex')->get('city'))->toBe('')
+        ->and(buildingEntry('annex')->get('parking_query'))->toBeNull();
 });
