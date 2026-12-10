@@ -169,7 +169,22 @@ it('maps the languages, credentials, patient types, service line and clinical sp
         ->and($mccoy->get('clinical_specializations'))->toBe(['cs-internal-medicine'])
         ->and(ImportWarningManager::getWarnings('content', 'provider_values_to_check'))->toBe([
             ['site' => 'default', 'post_id' => '301', 'title' => 'Leonard H. McCoy, M.D.', 'detail' => 'physician_degree: Ph.D. imported as phd_nonclinical, beside another doctorate'],
+            ['site' => 'default', 'post_id' => '301', 'title' => 'Leonard H. McCoy, M.D.', 'detail' => "physician_awards: 'Teaching Award' has the years '2024-2025', imported as 2025"],
         ]);
+});
+
+it('maps the awards, reference pages and Google Business Profile switch', function (): void {
+    providerImportRun();
+    $mccoy = providerEntry('leonard-mccoy');
+    $awards = (array) $mccoy->get('awards');
+
+    expect(array_column($awards, 'type'))->toBe(['award'])
+        ->and(array_column($awards, 'title'))->toBe(['Teaching Award'])
+        ->and(array_column($awards, 'award_date'))->toBe(['2025'])
+        ->and(array_column($awards, 'notes'))->toBe(['College of Medicine'])
+        ->and(array_column((array) $mccoy->get('same_as'), 'url'))->toBe(['https://example.test/?a=1&b=2'])
+        ->and($mccoy->get('google_business_profile_clinical_query'))->toBeTrue()
+        ->and($mccoy->has('alternate_name'))->toBeFalse();
 });
 
 it('imports the headshot and the wide image into their containers', function (): void {
@@ -325,6 +340,13 @@ function providerExport(): string
         'physician_patient_types' => serialize(['10']),
         'physician_service_line' => '5286',
         'physician_title' => '400',
+        'physician_awards' => '1',
+        'physician_awards_0_title' => 'Teaching Award',
+        'physician_awards_0_year' => '2024-2025',
+        'physician_awards_0_information' => 'College of Medicine',
+        'schema_sameas' => '1',
+        'schema_sameas_0_schema_sameas_url' => 'https://example.test/?a=1&amp;b=2',
+        'physician_schema_gmb_query' => '1',
         'physician_clinical_bio' => '<p>Bio.</p>',
         'physician_clinical_focus' => '<p>Focus.</p>',
         '_thumbnail_id' => '8001',

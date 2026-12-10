@@ -13,6 +13,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Concerns\R
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\ContentStreamFactory;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderFieldMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderRepeaterMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderTermMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\FileProcessor;
@@ -28,8 +29,10 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  *
  * Each provider becomes an entry on the `person` blueprint, not in the retired
  * `providers` collection. Its plain values come from `ProviderFieldMapper`, its term
- * fields (languages, credentials, patient types and service line) from
- * `ProviderTermMapper`, and its rich text is converted to Bard. Its headshot (`_thumbnail_id`) is imported into the
+ * fields (languages, credentials, patient types, service line and clinical
+ * specialization) from `ProviderTermMapper`, its awards, alternate names, reference pages
+ * and Google Business Profile values from `ProviderRepeaterMapper`, and its rich text is
+ * converted to Bard. Its headshot (`_thumbnail_id`) is imported into the
  * `portraits` container and its wide image (`physician_image_wide`) into
  * `portraits_wide`. No published provider carries editor content, so the post body
  * is not read.
@@ -73,10 +76,12 @@ class ProviderEntryCreator extends BaseEntryCreator
      *
      * @param  ProviderFieldMapper  $fieldMapper  Maps the plain values
      * @param  ProviderTermMapper  $termMapper  Maps the term fields
+     * @param  ProviderRepeaterMapper  $repeaterMapper  Maps the repeaters and Google Business Profile values
      */
     public function __construct(
         private readonly ProviderFieldMapper $fieldMapper = new ProviderFieldMapper,
-        private readonly ProviderTermMapper $termMapper = new ProviderTermMapper
+        private readonly ProviderTermMapper $termMapper = new ProviderTermMapper,
+        private readonly ProviderRepeaterMapper $repeaterMapper = new ProviderRepeaterMapper
     ) {}
 
     /**
@@ -182,13 +187,14 @@ class ProviderEntryCreator extends BaseEntryCreator
 
         $output->writeln("Processing provider '$entrySlug'...");
 
-        // Map the plain values and the portraits
+        // Map the plain values, the term fields, the repeaters and the portraits
         $fields = $this->fieldMapper->map($meta);
         $terms = $this->termMapper->map(
             $meta,
             fn (string $taxonomy): array => $this->exportTerms($xmlParser, $taxonomy),
             fn (string $taxonomy, string $metaKey): array => $this->exportTermMeta($xmlParser, $taxonomy, $metaKey)
         );
+        $repeaters = $this->repeaterMapper->map($meta);
         $portraits = $this->portraits($meta, $site, $xmlParser, $assetImporter, $output, $link);
 
         $data = [
@@ -197,6 +203,7 @@ class ProviderEntryCreator extends BaseEntryCreator
             'title' => $title,
             ...$fields['data'],
             ...$terms['data'],
+            ...$repeaters['data'],
             ...$portraits['data'],
             'original_wordpress_url' => $link,
             // Loose keys the migration redirect generator reads (wordpress-importer-archive#446)
@@ -213,8 +220,8 @@ class ProviderEntryCreator extends BaseEntryCreator
         }
 
         // Report every value left out, and every value to check
-        $this->report('provider_values_not_imported', '; not imported', [...$fields['unreadable'], ...$terms['unreadable'], ...$portraits['unreadable']], $site, $postId, $title, $output);
-        $this->report('provider_values_to_check', '', [...$fields['notes'], ...$terms['notes']], $site, $postId, $title, $output);
+        $this->report('provider_values_not_imported', '; not imported', [...$fields['unreadable'], ...$terms['unreadable'], ...$repeaters['unreadable'], ...$portraits['unreadable']], $site, $postId, $title, $output);
+        $this->report('provider_values_to_check', '', [...$fields['notes'], ...$terms['notes'], ...$repeaters['notes']], $site, $postId, $title, $output);
 
         // Record when WordPress last modified the provider
         $this->addUpdatedAtField(
