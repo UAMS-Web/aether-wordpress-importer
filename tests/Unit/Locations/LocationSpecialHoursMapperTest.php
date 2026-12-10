@@ -1,0 +1,148 @@
+<?php
+
+declare(strict_types=1);
+
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationRegularHoursMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationSpecialHoursMapper;
+
+/**
+ * A special-hours mapper whose ids count up and whose import day is fixed.
+ *
+ * @param  string  $today  The import day
+ * @return LocationSpecialHoursMapper The mapper
+ */
+function specialHoursMapper(string $today = '2026-12-09'): LocationSpecialHoursMapper
+{
+    $ids = 0;
+    $rowId = static function () use (&$ids): string {
+        return 'id'.++$ids;
+    };
+
+    return new LocationSpecialHoursMapper(new LocationRegularHoursMapper($rowId), $rowId, new DateTimeImmutable($today));
+}
+
+/**
+ * Modified-hours meta for one range and one group of rows.
+ *
+ * @param  array<string, string>  $range  Overrides for the range keys, without the shared prefix
+ * @param  list<array{0: string, 1: string, 2?: string, 3?: string}>  $rows  Day, closed, open and close per row
+ * @param  array<string, string>  $group  Overrides for the group keys, after `_group_0_location_modified_hours`
+ * @return array<string, string> The postmeta
+ */
+function modifiedHours(array $range = [], array $rows = [], array $group = []): array
+{
+    $prefix = 'location_hours_group_location_modified_hours';
+    $meta = [
+        $prefix => '1',
+        "{$prefix}_start_date" => '20261224',
+        "{$prefix}_end" => '1',
+        "{$prefix}_end_date" => '20261226',
+        "{$prefix}_reason" => '<p>Closed for the holiday.</p>',
+        "{$prefix}_group" => '1',
+    ];
+
+    foreach ($range as $key => $value) {
+        $meta[$prefix.$key] = $value;
+    }
+
+    $key = "{$prefix}_group_0_location_modified_hours";
+    $meta["{$key}_title"] = 'Christmas Hours';
+    $meta["{$key}_24_7"] = '0';
+    $meta["{$key}_times"] = (string) count($rows);
+
+    foreach ($rows as $i => $row) {
+        $meta["{$key}_times_{$i}_location_modified_hours_day"] = $row[0];
+        $meta["{$key}_times_{$i}_location_modified_hours_closed"] = $row[1];
+        $meta["{$key}_times_{$i}_location_modified_hours_open"] = $row[2] ?? '';
+        $meta["{$key}_times_{$i}_location_modified_hours_close"] = $row[3] ?? '';
+    }
+
+    foreach ($group as $suffix => $value) {
+        $meta[$key.$suffix] = $value;
+    }
+
+    return $meta;
+}
+
+it('maps a current range to a temporary change with its rules and description', function (): void {
+    $result = specialHoursMapper()->map(modifiedHours(rows: [
+        ['Thursday', '1'],
+        ['Friday', '0', '09:00:00', '12:00:00'],
+    ]));
+
+    expect($result['sets'])->toBe([[
+        'id' => 'id4',
+        'type' => 'temporary_change',
+        'enabled' => true,
+        'title' => 'Christmas Hours',
+        'valid_from' => '2026-12-24',
+        'valid_through' => '2026-12-26',
+        'rules' => [
+            ['id' => 'id1', 'type' => 'custom', 'enabled' => true, 'days' => ['thursday'], 'service_mode' => 'in_person', 'status' => 'closed'],
+            [
+                'id' => 'id2', 'type' => 'custom', 'enabled' => true, 'days' => ['friday'], 'service_mode' => 'in_person', 'status' => 'open',
+                'time_span' => [['id' => 'id3', 'type' => 'new_set', 'enabled' => true, 'open' => '09:00', 'close' => '12:00']],
+            ],
+        ],
+    ]])->and($result['descriptions'])->toBe([0 => '<p>Closed for the holiday.</p>'])
+        ->and($result['unreadable'])->toBe([])
+        ->and($result['notes'])->toBe([]);
+});
+
+it('leaves out and reports a range that ended before the import', function (): void {
+    $result = specialHoursMapper()->map(modifiedHours(['_start_date' => '20201126', '_end_date' => '20201128'], [['Thursday', '1']]));
+
+    expect($result['sets'])->toBe([])
+        ->and($result['unreadable'])->toBe(['modified hours: the range 2020-11-26 to 2020-11-28 ended before the import'])
+        ->and($result['notes'])->toBe([]);
+});
+
+it('keeps a range ending on the import day', function (): void {
+    expect(specialHoursMapper('2026-12-26')->map(modifiedHours(rows: [['Friday', '1']]))['sets'])->toHaveCount(1);
+});
+
+it('imports a range far past its start as written, and notes it', function (): void {
+    $result = specialHoursMapper()->map(modifiedHours(['_start_date' => '20230703', '_end_date' => '21230703'], [['Monday', '1']]));
+
+    expect($result['sets'][0]['valid_through'] ?? null)->toBe('2123-07-03')
+        ->and($result['notes'])->toBe(['modified hours: the range 2023-07-03 to 2123-07-03 ends more than ten years after it starts; imported as written, and the end year may be mistyped']);
+});
+
+it('keeps a range with no end date open-ended', function (): void {
+    $result = specialHoursMapper()->map(modifiedHours(['_end' => '0', '_end_date' => '20200101'], [['Monday', '1']]));
+
+    expect($result['sets'][0])->toHaveKey('valid_from')->not->toHaveKey('valid_through');
+});
+
+it('prefers the group information over the range reason, and omits an empty title', function (): void {
+    $result = specialHoursMapper()->map(modifiedHours(rows: [['Monday', '1']], group: ['_title' => ' ', '_information' => '<p>Group note.</p>']));
+
+    expect($result['sets'][0])->not->toHaveKey('title')
+        ->and($result['descriptions'])->toBe([0 => '<p>Group note.</p>']);
+});
+
+it('reads nothing when the switch is off', function (): void {
+    expect(specialHoursMapper()->map(modifiedHours(['' => '0'], [['Monday', '1']])))
+        ->toBe(['sets' => [], 'descriptions' => [], 'unreadable' => [], 'notes' => []]);
+});
+
+it('reports a range whose dates are not dates', function (string $key, string $value, string $detail): void {
+    $result = specialHoursMapper()->map(modifiedHours([$key => $value], [['Monday', '1']]));
+
+    expect($result['sets'])->toBe([])->and($result['unreadable'])->toBe([$detail]);
+})->with([
+    'start' => ['_start_date', 'soon', "modified hours: start date 'soon' is not a date"],
+    'end' => ['_end_date', '20261340', "modified hours: end date '20261340' is not a date"],
+]);
+
+it('reports an unreadable row in a group', function (): void {
+    expect(specialHoursMapper()->map(modifiedHours(rows: [['Mon - Fri', '1']]))['unreadable'])
+        ->toBe(["modified hours group 0 row 0: day 'Mon - Fri' is not a weekday"]);
+});
+
+it('reports a current range that carries no groups of hours', function (): void {
+    $result = specialHoursMapper()->map(modifiedHours(['_end' => '0', '_group' => '']));
+
+    expect($result['sets'])->toBe([])
+        ->and($result['unreadable'])->toBe(['modified hours: the range from 2026-12-24 carries no groups of hours']);
+});

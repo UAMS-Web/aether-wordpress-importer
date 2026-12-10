@@ -150,6 +150,32 @@ final class LocationRegularHoursMapper
     }
 
     /**
+     * Map one in-person weekly repeater to rules, for a repeater other than the regular hours.
+     *
+     * The legacy modified hours carry the same rows under their own keys, with each
+     * subfield name prefixed (`..._times_0_location_modified_hours_day`).
+     *
+     * @param  array<string, string>  $meta  The location's postmeta
+     * @param  string  $prefix  The repeater's meta key prefix
+     * @param  string  $alwaysOpenKey  The meta key of the around-the-clock switch
+     * @param  string  $subfieldPrefix  The prefix before each row's subfield names
+     * @param  string  $label  What the rows are, for the description of a row left out
+     * @return array{rules: list<array<string, mixed>>, unreadable: list<string>} The replicator rows, and a description of each row left out
+     */
+    public function mapWeek(
+        array $meta,
+        string $prefix,
+        string $alwaysOpenKey,
+        string $subfieldPrefix,
+        string $label
+    ): array {
+        $unreadable = [];
+        $week = $this->readWeek($meta, $prefix, $alwaysOpenKey, $label, $unreadable, $subfieldPrefix);
+
+        return ['rules' => $this->rules($week, 'in_person'), 'unreadable' => $unreadable];
+    }
+
+    /**
      * Read one weekly repeater into a status and time spans per day.
      *
      * @param  array<string, string>  $meta  The location's postmeta
@@ -157,6 +183,7 @@ final class LocationRegularHoursMapper
      * @param  string  $alwaysOpenKey  The meta key of the around-the-clock switch
      * @param  string  $label  The service mode, for the description of a row left out
      * @param  list<string>  $unreadable  Collects a description of each row left out
+     * @param  string  $subfieldPrefix  The prefix ACF puts before each row's subfield names, when the repeater has one
      * @return array<string, array{status: string, spans: list<array{open: string, close: string, comment: string}>}> Each read day, keyed by its Statamic option key
      */
     private function readWeek(
@@ -164,7 +191,8 @@ final class LocationRegularHoursMapper
         string $prefix,
         string $alwaysOpenKey,
         string $label,
-        array &$unreadable
+        array &$unreadable,
+        string $subfieldPrefix = ''
     ): array {
         // Around the clock every day overrides the rows
         if (($meta[$alwaysOpenKey] ?? '') === '1') {
@@ -177,7 +205,7 @@ final class LocationRegularHoursMapper
         $closedRows = [];
 
         for ($row = 0; $row < $rows; $row++) {
-            $key = "{$prefix}_{$row}";
+            $key = $subfieldPrefix === '' ? "{$prefix}_{$row}" : "{$prefix}_{$row}_{$subfieldPrefix}";
             $dayName = trim($meta["{$key}_day"] ?? '');
             $day = self::DAYS[$dayName] ?? null;
 

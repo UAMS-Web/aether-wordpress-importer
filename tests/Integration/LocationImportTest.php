@@ -117,7 +117,8 @@ it('maps the plain values and converts the rich text', function (): void {
         // No WordPress key leaks through under its source name
         ->and($entry->get('location_phone'))->toBeNull()
         // Each rich-text value was converted once, and an empty one not at all
-        ->and($run['converted'])->toBe(['<p>About the clinic.</p>', '<p>Closed for renovation.</p>']);
+        ->and($run['converted'])->toBe(['<p>About the clinic.</p>', '<p>Closed for renovation.</p>', '<p>Renovation hours.</p>']);
+
 });
 
 it('writes the weekly hours as regular_hours rules, keeping open hours beside a closure note', function (): void {
@@ -165,6 +166,25 @@ it('writes the weekly hours as regular_hours rules, keeping open hours beside a 
     expect(locationEntry('pharmacy')->has('regular_hours'))->toBeFalse();
 });
 
+it('writes a current modified-hours range as a temporary change, and leaves an expired one out', function (): void {
+    locationImportRun();
+
+    $sets = locationEntry('main-clinic')->get('special_hours');
+
+    expect($sets)->toBeArray()->toHaveCount(1);
+
+    $set = is_array($sets) && is_array($sets[0] ?? null) ? $sets[0] : [];
+
+    expect($set['type'] ?? null)->toBe('temporary_change')
+        ->and($set['title'] ?? null)->toBe('Renovation Hours')
+        ->and($set['valid_from'] ?? null)->toBe(date('Y-m-d'))
+        ->and($set['valid_through'] ?? null)->toBe(date('Y-m-d', strtotime('+1 year')))
+        ->and($set['description'] ?? null)->toBe(locationBody())
+        ->and(is_array($set['rules'] ?? null) && is_array($set['rules'][0] ?? null) ? [$set['rules'][0]['days'] ?? null, $set['rules'][0]['status'] ?? null] : null)->toBe([['monday'], 'closed'])
+        ->and(locationEntry('pharmacy')->has('special_hours'))->toBeFalse()
+        ->and(ImportWarningManager::getWarnings('content', 'location_values_to_check'))->toBe([]);
+});
+
 it('places a child location under its parent, and a location whose parent switch is off at the root', function (): void {
     $pageData = locationImportRun()['pageData'];
 
@@ -181,6 +201,7 @@ it('reports each value it left out, naming the location', function (): void {
 
     expect($warnings)->toBe([
         ['site' => 'default', 'post_id' => '201', 'title' => 'Main Clinic', 'detail' => "in-person Thursday has open hours and a closed row; kept the open hours, not the closed row's note 'Closed the third Thursday of each month'"],
+        ['site' => 'default', 'post_id' => '202', 'title' => 'Pharmacy', 'detail' => 'modified hours: the range 2020-07-03 to 2020-07-04 ended before the import'],
         ['site' => 'default', 'post_id' => '203', 'title' => 'Old Annex', 'detail' => "location_hidden: 'maybe' is not 0 or 1"],
         ['site' => 'default', 'post_id' => '203', 'title' => 'Old Annex', 'detail' => "in-person row 0: day 'Funday' is not a weekday"],
     ])->and($output)->toContain("Location 203 'Old Annex': location_hidden: 'maybe' is not 0 or 1; not imported.")
@@ -337,6 +358,22 @@ function locationExport(): string
 
     $link = serialize(['title' => '', 'url' => 'https://example.org/', 'target' => '_blank']);
 
+    // A modified-hours range from today to a year out, closed on Mondays
+    $modified = 'location_hours_group_location_modified_hours';
+    $current = [
+        $modified => '1',
+        "{$modified}_start_date" => date('Ymd'),
+        "{$modified}_end" => '1',
+        "{$modified}_end_date" => date('Ymd', strtotime('+1 year')),
+        "{$modified}_reason" => '<p>Renovation hours.</p>',
+        "{$modified}_group" => '1',
+        "{$modified}_group_0_location_modified_hours_title" => 'Renovation Hours',
+        "{$modified}_group_0_location_modified_hours_24_7" => '0',
+        "{$modified}_group_0_location_modified_hours_times" => '1',
+        "{$modified}_group_0_location_modified_hours_times_0_location_modified_hours_day" => 'Monday',
+        "{$modified}_group_0_location_modified_hours_times_0_location_modified_hours_closed" => '1',
+    ];
+
     $main = $meta([
         'location_phone' => '501-555-0100',
         'location_hidden' => '0',
@@ -353,8 +390,15 @@ function locationExport(): string
         'location_closing_info' => '<p>Closed for renovation.</p>',
         'location_appointment' => '   ',
         ...$hours,
+        ...$current,
     ]);
-    $pharmacy = $meta(['location_parent' => '1', 'location_parent_id' => '201', 'location_phone' => '501-555-0101']);
+    $pharmacy = $meta([
+        'location_parent' => '1',
+        'location_parent_id' => '201',
+        'location_phone' => '501-555-0101',
+        // The shape of the 2020 Independence Day closure, long expired
+        ...[...$current, "{$modified}_start_date" => '20200703', "{$modified}_end_date" => '20200704'],
+    ]);
     $annex = $meta([
         'location_parent' => '0',
         'location_parent_id' => '201',

@@ -1671,3 +1671,15 @@ A title cannot take an entry another term holds by slug, or one a term already w
 **Rejected: the v2 groups only, as decision 24 was written.** It imports no hours for any location.
 
 **Rejected: leaving hours for editors to enter by hand.** That is 152 locations to re-enter.
+
+## 2026-12-09 Expired location special hours are not imported, and are reported (#7)
+
+**Decided 2026-12-09, on #7.** On uamshealth.com every legacy modified-hours range but one had ended, mostly the 2020 Independence Day and Thanksgiving closures and Veterans Day 2022, and every holiday-hours row was blank.
+
+**A range that ended before the day of the import is left out, and reported by location.** A range that has not ended becomes a `temporary_change` set in `special_hours`, one set per group of hours, valid for the range. Holiday hours import nothing.
+
+**A range ending more than ten years after it starts is imported as written, and reported for an editor to check.** The one live case ends `2123-07-03`, which reads as a mistyped 2023, but nobody has confirmed that, so the import does not correct it.
+
+**A range switched on with no groups of hours is reported, not dropped silently.** One live location has such a range, open-ended from 2026-09-09.
+
+**Rejected: importing every range as written.** It gives editors 86 expired entries to clear.

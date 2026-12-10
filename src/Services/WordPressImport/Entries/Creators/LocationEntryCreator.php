@@ -11,6 +11,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImport
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationFieldMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationRegularHoursMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationSpecialHoursMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\ContentStreamFactory;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
@@ -27,15 +28,17 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  *
  * Each location becomes an entry on the `location` blueprint. Its plain values come
  * from `LocationFieldMapper`, its rich text is converted to Bard, and its weekly
- * hours become `regular_hours` rules through `LocationRegularHoursMapper`. Each
+ * hours become `regular_hours` rules through `LocationRegularHoursMapper`, and its
+ * current modified hours `special_hours` sets through `LocationSpecialHoursMapper`. Each
  * location is placed under its WordPress parent location (`location_parent_id`,
  * when `location_parent` is on) in the collection's structure tree: the parent is
  * a structural one, so it is handed to `TreeBuilder` through the page data rather
  * than stored as a field.
  *
- * A value either mapper could not read is left out and recorded as a
- * `location_values_not_imported` content warning naming the site, the WordPress
- * post id and title, and the value, so the run's summary lists it.
+ * A value a mapper could not read, or chose not to import, is left out and recorded
+ * as a `location_values_not_imported` content warning naming the site, the WordPress
+ * post id and title, and the value, so the run's summary lists it. A value imported
+ * as written but worth an editor's check is recorded as `location_values_to_check`.
  */
 class LocationEntryCreator extends BaseEntryCreator
 {
@@ -54,10 +57,12 @@ class LocationEntryCreator extends BaseEntryCreator
      *
      * @param  LocationFieldMapper  $fieldMapper  Maps the plain values
      * @param  LocationRegularHoursMapper  $hoursMapper  Maps the weekly hours
+     * @param  LocationSpecialHoursMapper  $specialHoursMapper  Maps the modified hours
      */
     public function __construct(
         private readonly LocationFieldMapper $fieldMapper = new LocationFieldMapper,
-        private readonly LocationRegularHoursMapper $hoursMapper = new LocationRegularHoursMapper
+        private readonly LocationRegularHoursMapper $hoursMapper = new LocationRegularHoursMapper,
+        private readonly LocationSpecialHoursMapper $specialHoursMapper = new LocationSpecialHoursMapper
     ) {}
 
     /**
@@ -172,6 +177,7 @@ class LocationEntryCreator extends BaseEntryCreator
         // Map the plain values and the weekly hours
         $fields = $this->fieldMapper->map($meta);
         $hours = $this->hoursMapper->map($meta);
+        $special = $this->specialHoursMapper->map($meta);
 
         $data = [
             'blueprint' => self::BLUEPRINT,
@@ -188,39 +194,42 @@ class LocationEntryCreator extends BaseEntryCreator
         }
 
         // Convert each rich-text value to Bard
-        foreach ($fields['richText'] as $handle => $html) {
-            $parsed = $contentProcessor->process(
-                $html,
-                $site,
-                $assetImporter,
-                $output,
-                $xmlParser,
-                $title !== '' ? $title : 'Untitled Location',
-                $postId,
-                $link,
-                [],
-                $xmlParser->getTerms(),
-                [],
-                $data,
-                $collectionHandle,
-                $entrySlug,
-                $entryId
-            );
-            $content = $parsed['content'] ?? [];
+        $toBard = fn (string $html): ?array => $this->toBard($html, $site, $assetImporter, $output, $xmlParser, $title, $postId, $link, $data, $collectionHandle, $entrySlug, $entryId, $contentProcessor);
 
-            if (\is_array($content) && ! $this->isEmptyContent($content)) {
+        foreach ($fields['richText'] as $handle => $html) {
+            $content = $toBard($html);
+
+            if ($content !== null) {
                 $data[$handle] = $content;
             }
         }
 
-        // Report every value left out
-        $this->reportUnreadable(
-            [...$fields['unreadable'], ...$hours['unreadable']],
+        // Each current modified-hours set, its description converted to Bard
+        if ($special['sets'] !== []) {
+            $sets = $special['sets'];
+
+            foreach ($special['descriptions'] as $index => $html) {
+                $content = $toBard($html);
+
+                if ($content !== null) {
+                    $sets[$index]['description'] = $content;
+                }
+            }
+
+            $data['special_hours'] = $sets;
+        }
+
+        // Report every value left out, and every value to check
+        $this->report(
+            'location_values_not_imported',
+            '; not imported',
+            [...$fields['unreadable'], ...$hours['unreadable'], ...$special['unreadable']],
             $site,
             $postId,
             $title,
             $output
         );
+        $this->report('location_values_to_check', '', $special['notes'], $site, $postId, $title, $output);
 
         // Record when WordPress last modified the location
         $this->addUpdatedAtField(
@@ -280,25 +289,84 @@ class LocationEntryCreator extends BaseEntryCreator
     }
 
     /**
-     * Record each value left out of a location, for the run's summary.
+     * Convert a rich-text value to Bard.
      *
-     * @param  list<string>  $unreadable  A description of each value left out
+     * @param  string  $html  The HTML
+     * @param  string  $site  The Statamic site handle
+     * @param  AssetImporter  $assetImporter  Service for importing assets
+     * @param  OutputInterface  $output  Console output
+     * @param  XmlParser  $xmlParser  Parser instance for accessing WordPress XML data
+     * @param  string  $title  The location's title
+     * @param  string  $postId  The WordPress post id
+     * @param  string  $link  The location's URL
+     * @param  array<string, mixed>  $data  The entry data so far
+     * @param  string  $collectionHandle  The collection handle
+     * @param  string  $entrySlug  The entry slug
+     * @param  string  $entryId  The entry id
+     * @param  ContentProcessor  $contentProcessor  Converts rich text to Bard
+     * @return ?array<int|string, mixed> The Bard document, or null when the value converts to nothing
+     */
+    private function toBard(
+        string $html,
+        string $site,
+        AssetImporter $assetImporter,
+        OutputInterface $output,
+        XmlParser $xmlParser,
+        string $title,
+        string $postId,
+        string $link,
+        array $data,
+        string $collectionHandle,
+        string $entrySlug,
+        string $entryId,
+        ContentProcessor $contentProcessor
+    ): ?array {
+        $parsed = $contentProcessor->process(
+            $html,
+            $site,
+            $assetImporter,
+            $output,
+            $xmlParser,
+            $title !== '' ? $title : 'Untitled Location',
+            $postId,
+            $link,
+            [],
+            $xmlParser->getTerms(),
+            [],
+            $data,
+            $collectionHandle,
+            $entrySlug,
+            $entryId
+        );
+        $content = $parsed['content'] ?? [];
+
+        return \is_array($content) && ! $this->isEmptyContent($content) ? $content : null;
+    }
+
+    /**
+     * Record each value a mapper reported, for the run's summary.
+     *
+     * @param  string  $type  The content warning type
+     * @param  string  $suffix  What the console line adds after the description
+     * @param  list<string>  $details  A description of each value
      * @param  string  $site  The Statamic site handle
      * @param  string  $postId  The WordPress post id
      * @param  string  $title  The location's title
      * @param  OutputInterface  $output  Console output
      */
-    private function reportUnreadable(
-        array $unreadable,
+    private function report(
+        string $type,
+        string $suffix,
+        array $details,
         string $site,
         string $postId,
         string $title,
         OutputInterface $output
     ): void {
-        foreach ($unreadable as $detail) {
+        foreach ($details as $detail) {
             ImportWarningManager::addWarning(
                 'content',
-                'location_values_not_imported',
+                $type,
                 [
                     'site' => $site,
                     'post_id' => $postId,
@@ -306,7 +374,7 @@ class LocationEntryCreator extends BaseEntryCreator
                     'detail' => $detail,
                 ]
             );
-            $output->writeln("<comment>Location {$postId} '{$title}': {$detail}; not imported.</comment>");
+            $output->writeln("<comment>Location {$postId} '{$title}': {$detail}{$suffix}.</comment>");
         }
     }
 
