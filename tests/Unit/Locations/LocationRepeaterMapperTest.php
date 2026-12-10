@@ -1,0 +1,112 @@
+<?php
+
+declare(strict_types=1);
+
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationRepeaterMapper;
+
+/**
+ * A repeater mapper whose row ids count up.
+ *
+ * @return LocationRepeaterMapper The mapper
+ */
+function repeaterMapper(): LocationRepeaterMapper
+{
+    $ids = 0;
+
+    return new LocationRepeaterMapper(static function () use (&$ids): string {
+        return 'id'.++$ids;
+    });
+}
+
+it('maps each repeater row to a new_set row', function (): void {
+    $result = repeaterMapper()->map([
+        'location_phone_numbers' => '2',
+        'location_phone_numbers_0_location_appointments_text' => 'Billing',
+        'location_phone_numbers_0_location_appointments_phone' => '(501) 555-0102',
+        'location_phone_numbers_0_location_appointments_additional_text' => 'Weekdays only',
+        'location_phone_numbers_1_location_appointments_text' => 'Lab',
+        'location_phone_numbers_1_location_appointments_phone' => '(501) 555-0103',
+        'location_phone_numbers_1_location_appointments_additional_text' => '',
+        'location_npi' => '1',
+        'location_npi_0_location_npi_item' => '1234567890',
+        'location_epic_dep_ids' => '1',
+        'location_epic_dep_ids_0_location_epic_dep_id_item' => '101000123',
+        'location_scheduling_options' => '1',
+        'location_scheduling_options_0_location_scheduling_title' => 'Schedule online',
+        'location_scheduling_options_0_location_scheduling_vt' => '2345',
+        'location_scheduling_options_0_location_scheduling_dep' => '101000456',
+        'location_scheduling_options_0_location_scheduling_fallback' => '<p>Call us.</p>',
+    ]);
+
+    expect($result['data'])->toBe([
+        'phone_additional' => [
+            ['id' => 'id1', 'type' => 'new_set', 'enabled' => true, 'text' => 'Billing', 'phone' => '+15015550102', 'description' => 'Weekdays only'],
+            ['id' => 'id2', 'type' => 'new_set', 'enabled' => true, 'text' => 'Lab', 'phone' => '+15015550103'],
+        ],
+        'npi' => [['id' => 'id3', 'type' => 'new_set', 'enabled' => true, 'item' => '1234567890']],
+        'epic_dep_ids_query' => true,
+        'epic_dep_ids' => [['id' => 'id4', 'type' => 'new_set', 'enabled' => true, 'dep' => '101000123']],
+        'mychart_scheduling_options' => [[
+            'id' => 'id6', 'type' => 'new_set', 'enabled' => true, 'title' => 'Schedule online', 'vt' => '2345',
+            'dep' => [['id' => 'id5', 'type' => 'new_set', 'enabled' => true, 'dep' => '101000456']],
+        ]],
+    ])->and($result['fallbacks'])->toBe([0 => '<p>Call us.</p>'])
+        ->and($result['unreadable'])->toBe([]);
+});
+
+it('skips empty rows and writes nothing for empty repeaters', function (): void {
+    expect(repeaterMapper()->map([
+        'location_phone_numbers' => '1',
+        'location_phone_numbers_0_location_appointments_text' => ' ',
+        'location_npi' => '1',
+        'location_epic_dep_ids' => '0',
+        'location_scheduling_options' => '1',
+    ]))->toBe(['data' => [], 'fallbacks' => [], 'unreadable' => []]);
+});
+
+it('reports an NPI or DEP id it cannot use, keeping the rest of the row', function (): void {
+    $result = repeaterMapper()->map([
+        'location_npi' => '1',
+        'location_npi_0_location_npi_item' => '12345',
+        'location_epic_dep_ids' => '2',
+        'location_epic_dep_ids_0_location_epic_dep_id_item' => '101-000',
+        'location_epic_dep_ids_1_location_epic_dep_id_item' => '7',
+        'location_scheduling_options' => '1',
+        'location_scheduling_options_0_location_scheduling_title' => 'Online',
+        'location_scheduling_options_0_location_scheduling_dep' => 'abc',
+    ]);
+
+    expect($result['data'])->toBe([
+        'epic_dep_ids_query' => true,
+        'epic_dep_ids' => [['id' => 'id1', 'type' => 'new_set', 'enabled' => true, 'dep' => '7']],
+        'mychart_scheduling_options' => [['id' => 'id2', 'type' => 'new_set', 'enabled' => true, 'title' => 'Online']],
+    ])->and($result['unreadable'])->toBe([
+        "location_npi row 0: '12345' is not a ten-digit NPI",
+        "location_epic_dep_ids row 0: DEP id '101-000' is not digits",
+        "location_scheduling_options row 0: DEP id 'abc' is not digits",
+    ]);
+});
+
+it('reports a phone number it cannot convert, keeping the rest of the row', function (): void {
+    $result = repeaterMapper()->map([
+        'location_phone_numbers' => '1',
+        'location_phone_numbers_0_location_appointments_text' => 'Billing',
+        'location_phone_numbers_0_location_appointments_phone' => '501-686-8000 ext 12',
+    ]);
+
+    expect($result['data'])->toBe([
+        'phone_additional' => [['id' => 'id1', 'type' => 'new_set', 'enabled' => true, 'text' => 'Billing']],
+    ])->and($result['unreadable'])->toBe([
+        "location_phone_numbers row 0: '501-686-8000 ext 12' is not a U.S. phone number",
+    ]);
+});
+
+it('keeps a scheduling row that carries only a fallback', function (): void {
+    $result = repeaterMapper()->map([
+        'location_scheduling_options' => '1',
+        'location_scheduling_options_0_location_scheduling_fallback' => '<p>Call.</p>',
+    ]);
+
+    expect($result['data'])->toBe(['mychart_scheduling_options' => [['id' => 'id1', 'type' => 'new_set', 'enabled' => true]]])
+        ->and($result['fallbacks'])->toBe([0 => '<p>Call.</p>']);
+});
