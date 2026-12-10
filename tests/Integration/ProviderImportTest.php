@@ -68,6 +68,7 @@ beforeEach(function (): void {
         'education_organizations' => ['university-of-arkansas-for-medical-sciences' => 'University of Arkansas for Medical Sciences'],
         'specialties_acgme' => ['internal-medicine' => 'Internal Medicine'],
         'residency_years' => ['pgy-2' => 'PGY-2'],
+        'affiliations_hospital' => ['uams' => 'UAMS Medical Center'],
     ] as $handle => $titles) {
         $taxonomy = TaxonomyFacade::make($handle);
 
@@ -236,7 +237,8 @@ it('maps the PubMed values and the contact information', function (): void {
     expect($mccoy->get('pubmed_author_id'))->toBe('mccoy lh')
         ->and($mccoy->get('research_publication_display_count'))->toBe(3)
         ->and(array_column((array) $mccoy->get('research_publication_select'), 'pmid'))->toBe(['31234567'])
-        ->and($mccoy->get('telephone'))->toBe('+15016868000');
+        ->and($mccoy->get('telephone'))->toBe('+15016868000')
+        ->and($mccoy->get('clinical_hospital_affiliation'))->toBe(['uams']);
 });
 
 it('maps the resident profile group and medical school', function (): void {
@@ -416,6 +418,7 @@ function providerExport(): string
         'schema_sameas_0_schema_sameas_url' => 'https://example.test/?a=1&amp;b=2',
         'physician_schema_gmb_query' => '1',
         'physician_education' => '3',
+        'physician_affiliation' => serialize(['740']),
         'physician_pubmed_author_id' => 'McCoy LH',
         'physician_author_number' => '3',
         'physician_select_publications' => '1',
@@ -483,6 +486,7 @@ function providerExport(): string
 <wp:term><wp:term_id>710</wp:term_id><wp:term_taxonomy>academic_department</wp:term_taxonomy><wp:term_slug>internal-medicine</wp:term_slug><wp:term_name><![CDATA[Department of Internal Medicine]]></wp:term_name></wp:term>
 <wp:term><wp:term_id>602</wp:term_id><wp:term_taxonomy>school</wp:term_taxonomy><wp:term_slug>university-of-arkansas-for-medical-sciences</wp:term_slug><wp:term_name><![CDATA[UAMS]]></wp:term_name></wp:term>
 <wp:term><wp:term_id>730</wp:term_id><wp:term_taxonomy>residency_year</wp:term_taxonomy><wp:term_slug>pgy-2</wp:term_slug><wp:term_name><![CDATA[PGY-2]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>740</wp:term_id><wp:term_taxonomy>affiliation</wp:term_taxonomy><wp:term_slug>uams</wp:term_slug><wp:term_name><![CDATA[UAMS Medical Center]]></wp:term_name></wp:term>
 <wp:term><wp:term_id>711</wp:term_id><wp:term_taxonomy>academic_department</wp:term_taxonomy><wp:term_slug>musculoskeletal-service-line</wp:term_slug><wp:term_name><![CDATA[Musculoskeletal Service Line]]></wp:term_name></wp:term>
 <wp:term><wp:term_id>720</wp:term_id><wp:term_taxonomy>academic_admin_title</wp:term_taxonomy><wp:term_slug>department-chair</wp:term_slug><wp:term_name><![CDATA[Department Chair]]></wp:term_name></wp:term>
 <wp:term><wp:term_id>1474</wp:term_id><wp:term_taxonomy>educationtype</wp:term_taxonomy><wp:term_slug>internship</wp:term_slug><wp:term_name><![CDATA[Internship]]></wp:term_name></wp:term>

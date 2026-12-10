@@ -22,7 +22,15 @@ function providerTermMapper(): ProviderTermMapper
             ['id' => 'org-msk', 'slug' => 'musculoskeletal-service-line', 'title' => 'Musculoskeletal Service Line'],
         ]),
         static fn (): array => ['adults' => 'pt-adults', 'children-and-adolescents' => 'pt-children'],
-        static fn (): array => ['207R00000X' => 'cs-internal-medicine', '363LF0000X' => 'cs-family-np']
+        static fn (): array => ['207R00000X' => 'cs-internal-medicine', '363LF0000X' => 'cs-family-np'],
+        new LocationTermMatcher(
+            static fn (string $taxonomy): ?array => [
+                'membership_organizations' => ['american-medical-association' => 'American Medical Association'],
+                'affiliations_hospital' => ['uams' => 'UAMS Medical Center', 'ach' => "Arkansas Children's Hospital"],
+                'google_business_profile_categories' => array_combine(array_map(static fn (int $i): string => "cat-{$i}", range(1, 12)), array_map(static fn (int $i): string => "Category {$i}", range(1, 12))),
+            ][$taxonomy] ?? null,
+            ProviderTermMapper::MATCHED_TARGETS
+        )
     );
 }
 
@@ -38,6 +46,9 @@ function providerExportTerms(): Closure
         'degree' => ['1' => ['slug' => 'm-d', 'name' => 'M.D.'], '2' => ['slug' => 'ph-d', 'name' => 'Ph.D.'], '3' => ['slug' => 'cnp', 'name' => 'CNP'], '4' => ['slug' => 'mba', 'name' => 'MBA']],
         'patient_type' => ['10' => ['slug' => 'adults', 'name' => 'Adults'], '11' => ['slug' => 'children-and-adolescents', 'name' => 'Children and Adolescents'], '12' => ['slug' => 'seniors', 'name' => 'Seniors']],
         'service_line' => ['5286' => ['slug' => 'musculoskeletal', 'name' => 'Musculoskeletal'], '77' => ['slug' => 'college-of-medicine', 'name' => 'College of Medicine']],
+        'association' => ['40' => ['slug' => 'american-medical-association', 'name' => 'American Medical Association'], '41' => ['slug' => 'asthma', 'name' => 'Asthma']],
+        'affiliation' => ['50' => ['slug' => 'ach', 'name' => "Arkansas Children's Hospital"], '51' => ['slug' => 'uams', 'name' => 'UAMS Medical Center']],
+        'gmb_cat_provider' => array_combine(array_map(static fn (int $i): string => (string) (600 + $i), range(1, 12)), array_map(static fn (int $i): array => ['slug' => "cat-{$i}", 'name' => "Category {$i}"], range(1, 12))),
         'clinical_title' => ['300' => ['slug' => 'internist', 'name' => 'Internist'], '301' => ['slug' => 'dietitian', 'name' => 'Dietitian'], '302' => ['slug' => 'scholar', 'name' => 'Scholar'], '303' => ['slug' => 'np', 'name' => 'Nurse Practitioner']],
     ];
 
@@ -132,4 +143,27 @@ it('reports a clinical title whose code no entry carries, or that has none', fun
         ],
         'notes' => [],
     ])->and($unread['unreadable'])->toBe(["physician_title: clinical title 'internist' (Internist) has no taxonomy code"]);
+});
+
+it('matches memberships, hospital affiliations and categories to existing terms, in order', function (): void {
+    expect(providerTermMapper()->map([
+        'physician_associations' => serialize(['41', '40']),
+        'physician_affiliation' => serialize(['50', '51']),
+        'physician_gmb_cat' => serialize(['602', '601']),
+    ], providerExportTerms()))->toBe([
+        'data' => [
+            'member_of' => ['american-medical-association'],
+            'clinical_hospital_affiliation' => ['ach', 'uams'],
+            'google_business_profile_clinical_category' => ['cat-2', 'cat-1'],
+        ],
+        'unreadable' => ["association 'asthma' (Asthma) has no matching term in membership_organizations"],
+        'notes' => [],
+    ]);
+});
+
+it('keeps the first ten categories and reports the rest', function (): void {
+    $mapped = providerTermMapper()->map(['physician_gmb_cat' => serialize(array_map(static fn (int $i): string => (string) (600 + $i), range(1, 12)))], providerExportTerms());
+
+    expect($mapped['data'])->toBe(['google_business_profile_clinical_category' => array_map(static fn (int $i): string => "cat-{$i}", range(1, 10))])
+        ->and($mapped['unreadable'])->toBe(["physician_gmb_cat: kept the first 10 categories, and left out 'cat-11', 'cat-12'"]);
 });

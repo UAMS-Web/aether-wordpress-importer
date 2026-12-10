@@ -31,6 +31,10 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryQue
  * - `physician_title` becomes `clinical_specializations`, the entry carrying the NUCC
  *   taxonomy code the `clinical_title` term stores as `clinical_specialization_code`. No
  *   entry is created, so a code the host does not have is reported.
+ * - `physician_associations`, `physician_affiliation` and `physician_gmb_cat` become
+ *   `member_of`, `clinical_hospital_affiliation` and
+ *   `google_business_profile_clinical_category`, matched to existing terms by slug or
+ *   title; none is created. Only the first ten categories are kept, the field's limit.
  *
  * A term with no match, an id the export does not define, and a value that is not a
  * list of ids are reported.
@@ -53,6 +57,33 @@ final class ProviderTermMapper
      * @var list<string>
      */
     public const array DOCTORATES = ['m-d', 'd-o', 'pharm-d', 'psy-d', 'au-d', 'o-d', 'd-d-s', 'dpm', 'dpt', 'dc'];
+
+    /**
+     * The term fields matched to existing terms: each meta key, as its WordPress taxonomy.
+     *
+     * @var array<string, string>
+     */
+    public const array MATCHED = [
+        'physician_associations' => 'association',
+        'physician_affiliation' => 'affiliation',
+        'physician_gmb_cat' => 'gmb_cat_provider',
+    ];
+
+    /**
+     * Each `MATCHED` taxonomy's field and Statamic taxonomy.
+     *
+     * @var array<string, array{field: string, taxonomy: string, single: bool}>
+     */
+    public const array MATCHED_TARGETS = [
+        'association' => ['field' => 'member_of', 'taxonomy' => 'membership_organizations', 'single' => false],
+        'affiliation' => ['field' => 'clinical_hospital_affiliation', 'taxonomy' => 'affiliations_hospital', 'single' => false],
+        'gmb_cat_provider' => ['field' => 'google_business_profile_clinical_category', 'taxonomy' => 'google_business_profile_categories', 'single' => false],
+    ];
+
+    /**
+     * The most Google Business Profile categories the field holds.
+     */
+    public const int MAX_CATEGORIES = 10;
 
     /**
      * Lists the `patient_types` entries as slug to id.
@@ -89,12 +120,14 @@ final class ProviderTermMapper
      * @param  LocationServiceLineMatcher  $serviceLines  Matches service lines to `organizations` entries
      * @param  (Closure(): array<string, string>)|null  $patientTypes  Lists the `patient_types` entries as slug to id; reads Statamic when null
      * @param  (Closure(): array<string, string>)|null  $specializations  Lists the `clinical_specializations` entries as taxonomy code to id; reads Statamic when null
+     * @param  LocationTermMatcher  $matched  Matches the `MATCHED` taxonomies to existing terms
      */
     public function __construct(
         private readonly LocationTermMatcher $credentials = new LocationTermMatcher(null, ['degree' => ['field' => 'credentials', 'taxonomy' => 'credentials', 'single' => false]]),
         private readonly LocationServiceLineMatcher $serviceLines = new LocationServiceLineMatcher,
         ?Closure $patientTypes = null,
-        ?Closure $specializations = null
+        ?Closure $specializations = null,
+        private readonly LocationTermMatcher $matched = new LocationTermMatcher(null, self::MATCHED_TARGETS)
     ) {
         $this->patientTypes = $patientTypes ?? static fn (): array => self::entryIds('patient_types', static fn (Entry $entry): mixed => $entry->slug());
         $this->specializations = $specializations ?? static fn (): array => self::entryIds('clinical_specializations', static fn (Entry $entry): mixed => $entry->get('code'));
@@ -210,6 +243,24 @@ final class ProviderTermMapper
             if ($specializations !== []) {
                 $data['clinical_specializations'] = $specializations;
             }
+        }
+
+        // Memberships, hospital affiliations and Google Business Profile categories, matched to existing terms
+        foreach (self::MATCHED as $key => $taxonomy) {
+            $matched = $this->matched->map(array_map(
+                static fn (array $term): array => ['taxonomy' => $taxonomy, 'slug' => $term['slug'], 'name' => $term['name']],
+                $this->resolve($meta, $key, $terms($taxonomy), $unreadable)
+            ));
+            $unreadable = [...$unreadable, ...$matched['unreadable']];
+            $data = [...$data, ...$matched['data']];
+        }
+
+        // Google Business Profile allows ten categories, the first the primary
+        $categories = $data['google_business_profile_clinical_category'] ?? [];
+
+        if (\is_array($categories) && \count($categories) > self::MAX_CATEGORIES) {
+            $data['google_business_profile_clinical_category'] = \array_slice($categories, 0, self::MAX_CATEGORIES);
+            $unreadable[] = 'physician_gmb_cat: kept the first '.self::MAX_CATEGORIES." categories, and left out '".implode("', '", \array_slice($categories, self::MAX_CATEGORIES))."'";
         }
 
         return ['data' => $data, 'unreadable' => $unreadable, 'notes' => $notes];
