@@ -419,6 +419,7 @@ it('matches the migration API fixture taxonomy terms of #36 to #46, and reports 
         'education_organizations' => ['example-school-1', 'Example School 1'],
         'residency_years' => ['example-residency-year-1', 'Example Residency Year 1'],
         'certifications' => ['example-board-1', 'Example Board 1'],
+        'certification_organizations' => ['example-certifying-body-1', 'Example Certifying Body 1'],
     ] as $handle => [$slug, $title]) {
         $taxonomy = TaxonomyFacade::find($handle) ?? TaxonomyFacade::make($handle);
 
@@ -489,7 +490,7 @@ it('matches the migration API fixture taxonomy terms of #36 to #46, and reports 
 
     $terms = ['educationtype' => [MigrationApiFixtures::record('terms/educationtype', ['id' => 1480, 'slug' => 'medical-school', 'name' => 'Medical School'], 0)]];
 
-    foreach (['patient_type', 'clinical_title', 'affiliation', 'association', 'school', 'residency_year', 'board', 'recognition'] as $wordpress) {
+    foreach (['patient_type', 'clinical_title', 'affiliation', 'association', 'school', 'residency_year', 'board', 'recognition', 'certifying_body'] as $wordpress) {
         $terms[$wordpress] = [MigrationApiFixtures::record("terms/{$wordpress}", [], 0), MigrationApiFixtures::record("terms/{$wordpress}", [], 1)];
     }
 
@@ -522,6 +523,10 @@ it('matches the migration API fixture taxonomy terms of #36 to #46, and reports 
             "physician_resident_academic_year: 'example-residency-year-2' (Example Residency Year 2) has no residency_years term",
             "board 'example-board-2' (Example Board 2) has no matching term in certifications",
             "recognition 'example-recognition-2' (Example Recognition 2) has no matching term in recognition_lists",
+        ])
+        // The certifying bodies no provider field takes are reported once for the export (#42)
+        ->and(ImportWarningManager::getWarnings('content', 'certifying_bodies_not_matched'))->toBe([
+            ['site' => 'default', 'detail' => "certifying_body 'example-certifying-body-2' (Example Certifying Body 2) has no matching term in certification_organizations"],
         ]);
 
     // Nothing was created: the host holds only what was seeded
@@ -530,6 +535,7 @@ it('matches the migration API fixture taxonomy terms of #36 to #46, and reports 
         ->and(TermFacade::whereTaxonomy('education_organizations')->count())->toBe(2)
         ->and(TermFacade::whereTaxonomy('residency_years')->count())->toBe(2)
         ->and(TermFacade::whereTaxonomy('certifications')->count())->toBe(2)
+        ->and(TermFacade::whereTaxonomy('certification_organizations')->count())->toBe(1)
         ->and(EntryFacade::whereCollection('patient_types')->count())->toBe(2)
         ->and(EntryFacade::whereCollection('clinical_specializations')->count())->toBe(2)
         ->and(EntryFacade::whereCollection('recognition_lists')->count())->toBe(2);
