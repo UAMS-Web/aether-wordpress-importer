@@ -1132,11 +1132,12 @@ class EntryCreator
                     $this->collectionStructureManager
                 );
 
-                // Handle WordPress Adverts listings
-                // Find-a-Doc locations, into the `clinical_locations` structure (wordpress-importer#7)
+                // Handle Find-a-Doc locations, into the `clinical_locations` structure (wordpress-importer#7)
             case 'location':
+                // Return the location entry creator
                 return new LocationEntryCreator;
 
+                // Handle WordPress Adverts listings
             case 'advert':
                 // Return the classifieds entry creator
                 return new AdvertEntryCreator;
