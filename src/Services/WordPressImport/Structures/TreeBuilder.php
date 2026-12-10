@@ -62,8 +62,8 @@ class TreeBuilder
      *
      * Creates a nested tree, identifies the front page by matching its link to the
      * base blog URL, sets it as the root, and sorts remaining pages by wp:menu_order
-     * and title. Skips tree-building for collections without a structure or if
-     * already processed in the current session.
+     * and title. A location export that omits saved entries keeps their sibling
+     * order. Skips unstructured collections and collections already processed.
      *
      * @param  string  $site  The selected site handle (e.g., 'student_information_system')
      * @param  string  $contentType  The selected content type (e.g., 'page', 'post')
@@ -187,6 +187,19 @@ class TreeBuilder
             }
         }
 
+        // The validated tree adds entries with no saved placement to the root.
+        // Only positions written in the tree file can anchor a partial rerun.
+        $fileData = $tree->fileData();
+        $savedBranches = \is_array($fileData) ? ($fileData['tree'] ?? null) : null;
+        if (! \is_array($savedBranches)) {
+            throw new RuntimeException('Could not read the saved location order before rebuilding the tree.');
+        }
+
+        $savedParents = [];
+        $this->collectSavedLocationParents($savedBranches, null, $savedParents);
+        $savedParents = array_intersect_key($savedParents, $parents);
+        $partial = array_diff_key($savedParents, $keysByEntry) !== [];
+
         // Saved entries may have no WordPress post ID. Give omitted entries keys that cannot collide with one.
         foreach (array_keys($parents) as $id) {
             $keysByEntry[$id] ??= 'statamic:'.$id;
@@ -208,6 +221,20 @@ class TreeBuilder
             $target = \is_array($requested) ? ($requested['requested_parent_entry'] ?? null) : null;
             if (\is_array($requested) && \is_string($target) && isset($keysByEntry[$target])) {
                 $pageData[$postKey] = [...$requested, 'parent' => $keysByEntry[$target]];
+            }
+        }
+
+        if ($partial) {
+            foreach (array_keys($savedParents) as $position => $id) {
+                $key = $keysByEntry[$id];
+                $savedParent = $savedParents[$id];
+                $savedParentKey = $savedParent === null ? '0' : ($keysByEntry[$savedParent] ?? null);
+                $location = $pageData[$key] ?? null;
+
+                // A move to a different parent sorts with the new arrivals there.
+                if ($savedParentKey !== null && \is_array($location) && ($location['parent'] ?? null) === $savedParentKey) {
+                    $pageData[$key] = [...$location, 'saved_sibling_position' => $position];
+                }
             }
         }
 
@@ -572,7 +599,7 @@ class TreeBuilder
     }
 
     /**
-     * Sort a level of tree nodes by menu order and then title.
+     * Sort saved siblings first, then sort arrivals by menu order and title.
      *
      * @param  array<int|string, mixed>  $nodes  Array of nodes to sort
      * @return array<int|string, mixed> Sorted nodes
@@ -902,7 +929,7 @@ class TreeBuilder
     }
 
     /**
-     * Compare two tree nodes by menu order, then title.
+     * Compare saved sibling position, WordPress menu order, and title.
      *
      * @param  mixed  $firstNode  First node candidate
      * @param  mixed  $secondNode  Second node candidate
@@ -912,8 +939,13 @@ class TreeBuilder
         mixed $firstNode,
         mixed $secondNode
     ): int {
-        [$firstOrder, $firstTitle] = self::sortKey($firstNode);
-        [$secondOrder, $secondTitle] = self::sortKey($secondNode);
+        [$firstPosition, $firstOrder, $firstTitle] = self::sortKey($firstNode);
+        [$secondPosition, $secondOrder, $secondTitle] = self::sortKey($secondNode);
+
+        $byPosition = $firstPosition <=> $secondPosition;
+        if ($byPosition !== 0) {
+            return $byPosition;
+        }
 
         $byOrder = $firstOrder <=> $secondOrder;
 
@@ -921,17 +953,19 @@ class TreeBuilder
     }
 
     /**
-     * A node's menu order and title, for sorting.
+     * A node's saved position, menu order, and title, for sorting.
      *
      * @param  mixed  $node  The node candidate
-     * @return array{int, string} The menu order, 0 when absent, and the title, '' when absent
+     * @return array{int, int, string} Saved position (last when absent), menu order, and title
      */
     private static function sortKey(
         mixed $node
     ): array {
         $nodeArray = \is_array($node) ? $node : [];
+        $position = $nodeArray['saved_sibling_position'] ?? null;
 
         return [
+            \is_int($position) ? $position : PHP_INT_MAX,
             (int) self::extractScalarString($nodeArray['menu_order'] ?? null),
             self::extractScalarString($nodeArray['title'] ?? null),
         ];
