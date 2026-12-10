@@ -32,6 +32,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProc
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
+use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\TemporaryFileRegistry;
 
 uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
@@ -347,6 +348,92 @@ it('links a third-party brand to its organizations entry', function (): void {
     expect(locationEntry('pharmacy')->get('brand_organization'))->toBe('org-cavhs')
         ->and(locationEntry('main-clinic')->has('brand_organization'))->toBeFalse()
         ->and(locationEntry('old-annex')->has('brand_organization'))->toBeFalse();
+});
+
+it('matches the migration API fixture terms, and reports those the host lacks without creating them', function (): void {
+    // The host holds the first term of each fixture taxonomy, and portals and location types exist
+    foreach (['portals', 'location_types'] as $handle) {
+        $taxonomy = TaxonomyFacade::make($handle);
+
+        if (! $taxonomy instanceof Taxonomy) {
+            throw new RuntimeException("Could not make the {$handle} taxonomy.");
+        }
+
+        $taxonomy->sites(['default']);
+        $taxonomy->save();
+    }
+
+    $fixtures = ['portal' => 'portals', 'region' => 'regions', 'location_type' => 'location_types', 'gmb_cat_location' => 'google_business_profile_categories'];
+
+    foreach ($fixtures as $wordpress => $handle) {
+        $first = MigrationApiFixtures::record("terms/{$wordpress}");
+        $term = TermFacade::make();
+
+        if (! $term instanceof Term || ! is_string($first['slug']) || ! is_string($first['name'])) {
+            throw new RuntimeException('Could not make a term.');
+        }
+
+        $term->taxonomy($handle);
+        $term->slug($first['slug']);
+        $term->set('title', $first['name']);
+        $term->save();
+    }
+
+    // One location assigned both terms of each multi-valued taxonomy and the held portal and region,
+    // and another assigned the portal and region the host lacks
+    $assigned = static fn (string $taxonomy, int $index): array => array_intersect_key(
+        MigrationApiFixtures::record("terms/{$taxonomy}", [], $index),
+        array_flip(['name', 'slug', 'parent', 'description'])
+    ) + ['term_id' => MigrationApiFixtures::record("terms/{$taxonomy}", [], $index)['id']];
+
+    $first = MigrationApiFixtures::post('location', [
+        'id' => 401,
+        'slug' => 'fixture-clinic',
+        'title' => 'Fixture Clinic',
+        'meta' => [],
+        'terms' => [
+            'portal' => [$assigned('portal', 0)],
+            'region' => [$assigned('region', 0)],
+            'location_type' => [$assigned('location_type', 0), $assigned('location_type', 1)],
+            'gmb_cat_location' => [$assigned('gmb_cat_location', 0), $assigned('gmb_cat_location', 1)],
+        ],
+    ]);
+    $second = MigrationApiFixtures::post('location', [
+        'id' => 402,
+        'slug' => 'fixture-annex',
+        'title' => 'Fixture Annex',
+        'meta' => [],
+        'terms' => ['portal' => [$assigned('portal', 1)], 'region' => [$assigned('region', 1)]],
+    ]);
+
+    $terms = [];
+
+    foreach (array_keys($fixtures) as $wordpress) {
+        $terms[$wordpress] = [MigrationApiFixtures::record("terms/{$wordpress}", [], 0), MigrationApiFixtures::record("terms/{$wordpress}", [], 1)];
+    }
+
+    locationImportRun(path: MigrationApiFixtures::wxr(['location' => [$first, $second]], $terms));
+    $clinic = locationEntry('fixture-clinic');
+    $annex = locationEntry('fixture-annex');
+    $details = array_column(ImportWarningManager::getWarnings('content', 'location_values_not_imported'), 'detail');
+
+    expect($clinic->get('portals'))->toBe('example-portal-1')
+        ->and($clinic->get('regions'))->toBe('example-region-1')
+        ->and($clinic->get('location_types'))->toBe(['example-location-type-1'])
+        ->and($clinic->get('google_business_profile_categories'))->toBe(['example-gmb-cat-location-1'])
+        ->and($annex->has('portals'))->toBeFalse()
+        ->and($annex->has('regions'))->toBeFalse()
+        ->and($details)->toContain("location_type 'example-location-type-2' (Example Location Type 2) has no matching term in location_types")
+        ->and($details)->toContain("gmb_cat_location 'example-gmb-cat-location-2' (Example Gmb Cat Location 2) has no matching term in google_business_profile_categories")
+        ->and($details)->toContain("portal 'example-portal-2' (Example Portal 2) has no matching term in portals")
+        ->and($details)->toContain("region 'example-region-2' (Example Region 2) has no matching term in regions");
+
+    // Nothing was created: each taxonomy holds only the terms seeded for it, two in regions
+    foreach ($fixtures as $handle) {
+        $held = TermFacade::whereTaxonomy($handle)->count();
+
+        expect($held)->toBe($handle === 'regions' ? 2 : 1);
+    }
 });
 
 it('imports the featured image, the wayfinding photo and the gallery in stored order', function (): void {
