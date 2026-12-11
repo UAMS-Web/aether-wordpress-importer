@@ -165,12 +165,15 @@ final class LocationRepeaterMapper
         array $meta,
         string $repeater
     ): array {
-        // ACF stores a row count as digits, which the loop bound compares the same as the integer
+        // ACF stores a row count as digits, which the range compares the same as the integer
         // @pest-mutate-ignore: RemoveIntegerCast
         $count = (int) ($meta[$repeater] ?? '0');
         $rows = [];
 
-        for ($row = 0; $row < $count; $row++) {
+        // The rows by index, from 0; a hand-written loop bound could only be mutated into an endless loop
+        $indexes = $count > 0 ? range(0, $count - 1) : [];
+
+        foreach ($indexes as $row) {
             $rows[$row] = "{$repeater}_{$row}";
         }
 

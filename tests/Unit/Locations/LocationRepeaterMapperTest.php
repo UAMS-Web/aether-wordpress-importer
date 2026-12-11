@@ -188,3 +188,19 @@ it('gives each row a random eight-character id by default', function (): void {
         ->each->toBeString()->toHaveLength(8)
         ->and($ids[0] ?? null)->not->toBe($ids[1] ?? null);
 });
+
+it('reads no row for a count of zero, and only the counted rows otherwise', function (string $count, array $items): void {
+    $result = repeaterMapper()->map([
+        'location_npi' => $count,
+        'location_npi_-1_location_npi_item' => '1000000009',
+        'location_npi_0_location_npi_item' => '1000000000',
+        'location_npi_1_location_npi_item' => '1000000001',
+        'location_npi_2_location_npi_item' => '1000000002',
+    ]);
+
+    expect(array_column($result['data']['npi'] ?? [], 'item'))->toBe($items);
+})->with([
+    'zero' => ['0', []],
+    'one' => ['1', ['1000000000']],
+    'two' => ['2', ['1000000000', '1000000001']],
+]);
