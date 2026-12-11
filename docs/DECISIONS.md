@@ -1657,3 +1657,15 @@ A title cannot take an entry another term holds by slug, or one a term already w
 **Rejected: matching by title first.** Slugs are shared by all 14 live parking terms and their host entries, and a title is the field an editor is most likely to change.
 
 **Rejected: picking one of several entries that share a title.** It would overwrite whichever entry the query returned first.
+
+## 2026-12-11 The Find-a-Doc settings step imports the images its pages name itself (#692)
+
+**Decided 2026-12-11, on #692.** The 26 `*_featured_image_*` fields on the Find-a-Doc settings tabs store a WordPress attachment id. The settings step reads each id from the migration API's `posts/attachment` endpoint and imports it through the run's `AssetImporter`, the path the content import uses, and writes the asset path to the field. An id that cannot be imported, whether the read fails, the site does not serve it, or the import refuses it, is reported per field (`fad_setting_image_not_imported`) and leaves the field as it is. A value that is not an id is reported as unwritable. A run without the API copies no image field.
+
+**Why.** On an API run the attachments are read only for what the content references (`AttachmentReferenceCollector`), before the materializer writes the export and long before the settings step runs, so an image used only on a settings page is never among them. Reading each named id where it is needed costs at most 26 small requests per site, changes nothing about the attachment read the rest of the run depends on, and reports each failure against the field an editor would fix.
+
+**Rejected: collecting the settings pages' ids before the materializer runs.** It couples the settings step to the materializer and reorders the run, so every API run would read `/options` even when it imports no settings.
+
+**Rejected: matching only images some content item already imported, and reporting the rest.** The smallest change, but most settings images appear nowhere else, so most of these fields would stay empty.
+
+**Not yet measured: how many sites saved any of these images.** The corpus carries no options table, so whether the step reads 0 or 26 images per site is unknown until a run against the API.
