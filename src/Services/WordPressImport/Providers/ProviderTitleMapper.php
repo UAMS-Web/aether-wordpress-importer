@@ -161,6 +161,9 @@ final class ProviderTitleMapper
             // @pest-mutate-ignore: RemoveIntegerCast, DecrementInteger
             $rowCount = ctype_digit($count) ? (int) $count : 0;
 
+            // Counting the index down never reaches the count, so that mutant runs until it times
+            // out rather than surviving
+            // @pest-mutate-ignore: PostIncrementToPostDecrement
             for ($index = 0; $index < $rowCount; $index++) {
                 $titleId = trim($meta["{$repeater}_{$index}_{$titleKey}"] ?? '');
 

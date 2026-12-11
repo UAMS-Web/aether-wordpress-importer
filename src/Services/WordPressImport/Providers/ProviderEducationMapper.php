@@ -132,6 +132,9 @@ final class ProviderEducationMapper
         // @pest-mutate-ignore: RemoveIntegerCast, DecrementInteger
         $rowCount = ctype_digit($count) ? (int) $count : 0;
 
+        // Counting the index down never reaches the count, so that mutant runs until it times
+        // out rather than surviving
+        // @pest-mutate-ignore: PostIncrementToPostDecrement
         for ($index = 0; $index < $rowCount; $index++) {
             $typeId = trim($meta["physician_education_{$index}_education_type"] ?? '');
             $schoolId = trim($meta["physician_education_{$index}_school"] ?? '');
