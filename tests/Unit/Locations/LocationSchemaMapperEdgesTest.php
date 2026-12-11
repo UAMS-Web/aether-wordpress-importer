@@ -92,3 +92,20 @@ it('reports a lone member that is false, rather than reading it as none', functi
     expect(edgeSchemaMapper()->map(['schema_medicalspecialty_multiple' => serialize([false])]))
         ->toBe(['data' => [], 'unreadable' => ['schema_medicalspecialty_multiple: false is not a schema.org member name']]);
 });
+
+it('reads no row for a count of zero, and only the first for a count of one', function (string $count, array $urls): void {
+    $mapped = edgeSchemaMapper()->map([
+        'schema_sameas' => $count,
+        'schema_sameas_-1_schema_sameas_url' => 'https://before.test/',
+        'schema_sameas_0_schema_sameas_url' => 'https://zero.test/',
+        'schema_sameas_1_schema_sameas_url' => 'https://one.test/',
+        'schema_sameas_2_schema_sameas_url' => 'https://two.test/',
+    ])['data'];
+    /** @var list<array<string, mixed>> $rows */
+    $rows = $mapped['same_as'] ?? [];
+
+    expect(array_column($rows, 'url'))->toBe($urls);
+})->with([
+    'zero' => ['0', []],
+    'one' => ['1', ['https://zero.test/']],
+]);

@@ -126,7 +126,10 @@ final class LocationSchemaMapper
             // @pest-mutate-ignore: RemoveIntegerCast
             $total = (int) $count;
 
-            for ($row = 0; $row < $total; $row++) {
+            // The rows by index, from 0; a hand-written loop bound could only be mutated into an endless loop
+            $indexes = $total > 0 ? range(0, $total - 1) : [];
+
+            foreach ($indexes as $row) {
                 $value = trim($meta["{$repeater}_{$row}_{$field}"] ?? '');
 
                 if ($value !== '') {
