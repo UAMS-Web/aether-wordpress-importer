@@ -198,7 +198,9 @@ it('reads no row for a count of zero, and only the counted rows otherwise', func
         'location_npi_2_location_npi_item' => '1000000002',
     ]);
 
-    expect(array_column($result['data']['npi'] ?? [], 'item'))->toBe($items);
+    $rows = $result['data']['npi'] ?? [];
+
+    expect(array_column(is_array($rows) ? $rows : [], 'item'))->toBe($items);
 })->with([
     'zero' => ['0', []],
     'one' => ['1', ['1000000000']],
