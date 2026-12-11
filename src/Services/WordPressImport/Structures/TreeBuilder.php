@@ -219,8 +219,9 @@ class TreeBuilder
 
         foreach ($pageData as $postKey => $requested) {
             $target = \is_array($requested) ? ($requested['requested_parent_entry'] ?? null) : null;
-            if (\is_array($requested) && \is_string($target) && isset($keysByEntry[$target])) {
-                $pageData[$postKey] = [...$requested, 'parent' => $keysByEntry[$target]];
+            $parentKey = \is_string($target) ? ($keysByEntry[$target] ?? null) : null;
+            if ($parentKey !== null) {
+                $pageData[$postKey] = [...$requested, 'parent' => $parentKey];
             }
         }
 
@@ -232,7 +233,7 @@ class TreeBuilder
                 $location = $pageData[$key] ?? null;
 
                 // A move to a different parent sorts with the new arrivals there.
-                if ($savedParentKey !== null && \is_array($location) && ($location['parent'] ?? null) === $savedParentKey) {
+                if (\is_array($location) && self::extractScalarString($location['parent'] ?? null) === $savedParentKey) {
                     $pageData[$key] = [...$location, 'saved_sibling_position' => $position];
                 }
             }
