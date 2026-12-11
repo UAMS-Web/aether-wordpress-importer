@@ -124,9 +124,14 @@ final class ProviderEducationMapper
         $notes = [];
         $withoutDegree = 0;
         $withoutSpecialty = 0;
+        // A missing count reads as no rows, as a blank or non-numeric one does
+        // @pest-mutate-ignore: EmptyStringToNotEmpty
         $count = trim($meta['physician_education'] ?? '');
+        // A string of digits compares and counts as the number it spells
+        // @pest-mutate-ignore: RemoveIntegerCast
+        $rowCount = ctype_digit($count) ? (int) $count : 0;
 
-        foreach (ctype_digit($count) && (int) $count > 0 ? range(0, (int) $count - 1) : [] as $index) {
+        for ($index = 0; $index < $rowCount; $index++) {
             $typeId = trim($meta["physician_education_{$index}_education_type"] ?? '');
             $schoolId = trim($meta["physician_education_{$index}_school"] ?? '');
             $description = trim($meta["physician_education_{$index}_description"] ?? '');
@@ -152,6 +157,8 @@ final class ProviderEducationMapper
             $set = $medical ? $medicalSet : $otherSet;
             $row = ['id' => ($this->rowId)(), 'type' => $set, 'enabled' => true];
 
+            // Slugs are strings, which no loose comparison confuses with each other
+            // @pest-mutate-ignore: TrueToFalse
             if ($type['slug'] === 'diploma' || (! $medical && \in_array($type['slug'], self::GUESSED_WITHOUT_MD, true))) {
                 $notes[] = "physician_education: row {$index} ({$type['name']}) imported as {$set}";
             }
@@ -172,7 +179,7 @@ final class ProviderEducationMapper
             $matched = false;
 
             if ($set === 'post_secondary') {
-                $degree = $description === '' ? null : $this->match('credentials', '', $description);
+                $degree = $description === '' ? null : $this->match('credentials', null, $description);
                 $matched = $degree !== null;
 
                 if ($degree !== null) {
@@ -184,7 +191,7 @@ final class ProviderEducationMapper
                 $withoutDegree++;
             } elseif (isset(self::SPECIALTIES[$set])) {
                 foreach (self::SPECIALTIES[$set] as $taxonomy) {
-                    $specialty = $description === '' ? null : $this->match($taxonomy, '', $description);
+                    $specialty = $description === '' ? null : $this->match($taxonomy, null, $description);
 
                     if ($specialty !== null) {
                         $row['specialty'] = ["{$taxonomy}::{$specialty}"];
@@ -213,7 +220,11 @@ final class ProviderEducationMapper
         // A resident's medical school, unless an education row already names it
         $residentSchoolId = trim($meta[ProviderResidentMapper::PREFIX.'school'] ?? '');
 
-        if (trim($meta['physician_resident'] ?? '') === '1' && $residentSchoolId !== '') {
+        // A missing flag reads as not a resident, as any value but "1" does
+        // @pest-mutate-ignore: EmptyStringToNotEmpty
+        $resident = trim($meta['physician_resident'] ?? '');
+
+        if ($resident === '1' && $residentSchoolId !== '') {
             $school = $terms('school')[$residentSchoolId] ?? null;
             $organization = $school === null ? null : $this->match('education_organizations', $school['slug'], $school['name']);
 
@@ -221,9 +232,11 @@ final class ProviderEducationMapper
                 $unreadable[] = $school === null
                     ? "physician_resident_school: school {$residentSchoolId} is not in the export"
                     : "physician_resident_school: school '{$school['slug']}' ({$school['name']}) has no education_organizations term";
+                // Slugs are strings, which no loose comparison confuses with each other
+                // @pest-mutate-ignore: TrueToFalse
             } elseif (! \in_array($organization, array_column($data['education'] ?? [], 'organization'), true)) {
                 $row = ['id' => ($this->rowId)(), 'type' => 'post_secondary', 'enabled' => true, 'organization' => $organization];
-                $degree = $this->match('credentials', $osteopathic ? 'do' : 'md', '');
+                $degree = $this->match('credentials', $osteopathic ? 'do' : 'md', null);
 
                 if ($degree !== null) {
                     $row['activity'] = $degree;
@@ -250,11 +263,11 @@ final class ProviderEducationMapper
      * Find an existing term by slug or by title, ignoring case.
      *
      * @param  string  $taxonomy  The Statamic taxonomy
-     * @param  string  $slug  The slug to try first; none when empty
-     * @param  string  $title  The title to try
+     * @param  ?string  $slug  The slug to try first; none when null
+     * @param  ?string  $title  The title to try; none when null
      * @return ?string The term's slug, or null when none matches
      */
-    private function match(string $taxonomy, string $slug, string $title): ?string
+    private function match(string $taxonomy, ?string $slug, ?string $title): ?string
     {
         if (! isset($this->lookups[$taxonomy])) {
             $lookup = [];
@@ -267,7 +280,8 @@ final class ProviderEducationMapper
             $this->lookups[$taxonomy] = $lookup;
         }
 
-        return ($slug === '' ? null : $this->lookups[$taxonomy]['slug:'.$slug] ?? null)
-            ?? $this->lookups[$taxonomy]['title:'.mb_strtolower($title)] ?? null;
+        $bySlug = $slug === null ? null : ($this->lookups[$taxonomy]['slug:'.$slug] ?? null);
+
+        return $bySlug ?? ($title === null ? null : ($this->lookups[$taxonomy]['title:'.mb_strtolower($title)] ?? null));
     }
 }
