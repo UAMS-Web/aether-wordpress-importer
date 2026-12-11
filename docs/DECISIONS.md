@@ -1705,6 +1705,7 @@ A title cannot take an entry another term holds by slug, or one a term already w
 **Decided 2026-12-10 by the project owner, on #7; #8 deferred to the same answer.** The mapping criterion on both tickets is amended to title and editor content. On uamshealth.com the 170 published locations have 37 distinct authors and 3,049 revisions, but neither the `location` nor the `person` blueprint has an author field, and no importer in this package imports authors or revisions for any post type, so neither had a target.
 
 **Rejected: giving them a target.** It would make these two post types the only ones that carry either, for history the WordPress sites keep.
+
 ## 2026-12-11 The Find-a-Doc settings step imports the images its pages name itself (#692)
 
 **Decided 2026-12-11, on #692.** The 26 `*_featured_image_*` fields on the Find-a-Doc settings tabs store a WordPress attachment id. The settings step reads each id from the migration API's `posts/attachment` endpoint and imports it through the run's `AssetImporter`, the path the content import uses, and writes the asset path to the field. An id that cannot be imported, whether the read fails, the site does not serve it, or the import refuses it, is reported per field (`fad_setting_image_not_imported`) and leaves the field as it is. A value that is not an id is reported as a value the field cannot hold. A run without the API copies no image field.
