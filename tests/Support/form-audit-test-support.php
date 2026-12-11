@@ -2,10 +2,24 @@
 
 declare(strict_types=1);
 
+use Illuminate\Console\Command;
+use Illuminate\Console\OutputStyle;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Http;
+use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Output\BufferedOutput;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\Client;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\Loaders\MigrationApiFormLoader;
+
 /*
  * Shared fixtures-directory resolution for the notification-audit dumps
  * (GravityFormsNotificationAuditTest, FormidableNotificationAuditTest) and for
- * the Ninja Forms per-form import tests.
+ * the Ninja Forms per-form import tests, and the reader that serves a fixture
+ * through the plugin's migration API loader.
+ *
+ * The fixtures are in the shape the migration API serves, a JSON list of forms
+ * per plugin endpoint, not the plugins' own export formats (#690): the import
+ * reads only the API since #77.
  *
  * Both audits ship with a minimal synthetic corpus committed under
  * tests/Fixtures/form-audit/, which is what they run against by default. That
@@ -21,7 +35,7 @@ declare(strict_types=1);
  */
 
 /**
- * Resolve the directory holding the Gravity Forms JSON export fixtures.
+ * Resolve the directory holding the Gravity Forms fixtures, each a `/forms/gravity` page.
  *
  * @return string Absolute path to the Gravity Forms fixtures directory.
  */
@@ -93,4 +107,56 @@ function formAuditFixturesDir(string $configKey, string $committedSubdirectory):
 
     // Fall back to the synthetic corpus committed alongside these tests
     return \dirname(__DIR__).'/Fixtures/form-audit/'.$committedSubdirectory;
+}
+
+/**
+ * Read the forms an API-shaped fixture holds, through the loader the import runs.
+ *
+ * Each fixture is a page of the plugin's `/forms/<plugin>` endpoint: a JSON list of forms,
+ * with no envelope (#690). Serving it through the loader rather than decoding it here keeps
+ * the tests on the importer's own read path, including the per-plugin translation
+ * `MigrationApiFormLoader::translateApiForm()` applies, so a fixture that the loader would
+ * reshape is asserted on in the shape the mapping actually receives.
+ *
+ * Needs a booted container for `Http::fake()`, which every caller of this file has.
+ *
+ * @param  MigrationApiFormLoader  $loader  A fresh loader for the plugin the fixture belongs to
+ * @param  string  $path  Absolute path to the fixture
+ * @return list<array<array-key, mixed>> The forms, as the loader hands them to the mapping
+ */
+function formAuditApiForms(MigrationApiFormLoader $loader, string $path): array
+{
+    // Decode the page, failing loudly on malformed JSON or a page that is not a list
+    $page = \json_decode(File::get($path), true, 512, JSON_THROW_ON_ERROR);
+
+    if (! \is_array($page) || ! \array_is_list($page)) {
+        throw new RuntimeException("Form fixture {$path} is not a list of forms, the shape the migration API serves.");
+    }
+
+    // Serve the page as the endpoint would, with the total the client paginates by
+    Http::fake([
+        'https://form-audit.test/*' => Http::response($page, 200, ['X-WP-Total' => (string) \count($page)]),
+    ]);
+    $loader->setMigrationApiSource(new Client('https://form-audit.test', 'form-audit'));
+
+    // Run the load with a command whose output is discarded
+    $command = new class extends Command
+    {
+        /**
+         * The signature of this throwaway command.
+         *
+         * @var string
+         */
+        protected $signature = 'test:form-audit-api-forms';
+    };
+    $command->setOutput(new OutputStyle(new ArrayInput([]), new BufferedOutput));
+    $forms = $loader->load($command);
+
+    // A null read means the loader refused the page, which no fixture should provoke
+    if ($forms === null) {
+        throw new RuntimeException("The loader read nothing from {$path}.");
+    }
+
+    /** @var list<array<array-key, mixed>> $forms */
+    return \array_values($forms);
 }
