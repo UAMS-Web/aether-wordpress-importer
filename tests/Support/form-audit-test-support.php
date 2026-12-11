@@ -32,6 +32,8 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\Loaders\Mi
  * .env). That knob is host-side by construction — this package has no .env of
  * its own — and it is read through config() rather than env() so it survives a
  * cached config. An unset or non-string value falls back to the committed set.
+ * A repointed directory must hold pages in the same API shape: the reader
+ * refuses an export, naming the file.
  */
 
 /**
@@ -48,7 +50,12 @@ function formAuditGravityFormsFixturesDir(): string
 }
 
 /**
- * Resolve the directory holding the Formidable Forms XML export fixtures.
+ * Resolve the directory holding the Formidable Forms fixtures, each a `/forms/formidable` page.
+ *
+ * The committed `contact.json` is synthetic: one form (id 1) with one `email` action and
+ * one `on_submit` (confirmation) action, minimal but in the shape the endpoint serves, so
+ * the loader's action-to-view translation is exercised; it holds no real recipient data.
+ * #690 rewrote it from the export it replaced, `contact.xml`, keeping each value.
  *
  * @return string Absolute path to the Formidable Forms fixtures directory.
  */
@@ -166,5 +173,5 @@ function formAuditApiForms(MigrationApiFormLoader $loader, string $path): array
     }
 
     /** @var list<array<array-key, mixed>> $forms */
-    return \array_values($forms);
+    return $forms;
 }

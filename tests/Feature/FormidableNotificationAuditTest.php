@@ -10,6 +10,7 @@ use Symfony\Component\Yaml\Yaml;
 use Tests\TestCase;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\FormidableForms\FormConfigurationManager;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\Loaders\FormidableFormsLoader;
 
 // Shared formAuditFormidableFixturesDir() resolver — the committed corpus by
 // default, overridable host-side. See the file header for the full contract.
@@ -18,17 +19,12 @@ require_once __DIR__.'/../Support/form-audit-test-support.php';
 /**
  * One-shot dump test for the Formidable Forms notification import audit (issue wordpress-importer-archive#26).
  *
- * Walks every Formidable Forms WXR XML export in the fixtures directory, parses
- * each <form> together with its <view> (frm_form_actions) siblings - grouped by
- * <menu_order> = form id - into the shape FormConfigurationManager expects, runs
+ * Walks every Formidable Forms fixture in the fixtures directory, each a page of
+ * the `/forms/formidable` endpoint read through `FormidableFormsLoader` (#690), which
+ * translates each form's actions into the views FormConfigurationManager expects, runs
  * each form through FormConfigurationManager::configureFormEmailSettings(), and
  * dumps the resulting Statamic Form configuration (including the YAML actually
  * persisted to disk) to storage/app/audit/ for inspection.
- *
- * NOTE: when this audit was written, the importer's XML loader (Prompts\Loaders\XmlFileLoader,
- * removed with the file path in #77) did NOT extract <view> elements - it only parsed <form>/<field>. This test reconstructs the
- * `views` array the mapper expects so the mapper's coverage can be audited in
- * isolation; the missing-views loader gap is documented in the audit comment.
  *
  * This is NOT a regression test - the assertions only confirm a dump was
  * produced for every form-with-actions and that the email input/output counts
@@ -39,9 +35,9 @@ require_once __DIR__.'/../Support/form-audit-test-support.php';
  * tests/Fixtures/form-audit/formidable/ and used by default, so the audit runs
  * wherever this package is installed and needs no host-app wiring. The host may
  * repoint it through config testing.frm_audit_fixtures_dir (backed by
- * FRM_AUDIT_FIXTURES_DIR) at a local copy of the full wordpress-importer
- * exports to audit the real-world corpus instead - this audit discovers its
- * inputs by globbing *.xml, so any export directory works.
+ * FRM_AUDIT_FIXTURES_DIR) at any directory of pages in the same API shape - this
+ * audit discovers its inputs by globbing *.json. The exports corpus holds XML
+ * exports, which the API-only import never reads, so it is no longer such a directory.
  *
  * Host-bound for the OPTIONAL FIXTURE CORPUS, not for the host app — narrowed in wordpress-importer-archive#844.
  * The first half of the old reason ("drives real Statamic forms through the booted host
@@ -58,7 +54,7 @@ require_once __DIR__.'/../Support/form-audit-test-support.php';
 uses(TestCase::class)->group('serial');
 
 /**
- * Absolute path to the directory holding the Formidable Forms XML fixtures.
+ * Absolute path to the directory holding the Formidable Forms fixtures.
  *
  * Resolved by formAuditFormidableFixturesDir(): the host-side
  * testing.frm_audit_fixtures_dir override when set, else the committed corpus.
@@ -125,87 +121,27 @@ function formidableNotificationAuditDataToArray(mixed $data): array
 }
 
 /**
- * Parse a Formidable WXR export into [form-id => form-data] including views.
+ * Read a `/forms/formidable` page into [form-id => form-data], views included.
  *
- * Mirrors the importer's former XML loader (removed in #77) for <form>/<field> and additionally
- * attaches the <view> (frm_form_actions) siblings grouped by <menu_order>,
- * which that loader then omitted.
+ * The page is served through `FormidableFormsLoader`, so each form arrives as the
+ * import hands it to the mapper: its `actions` translated into the `views` the
+ * configuration manager reads (#690). Before #690 this parsed a WXR export by hand and
+ * rebuilt the views itself, because the XML loader it mirrored never extracted them.
  *
- * @param  string  $path  Absolute path to the XML export.
- * @return array<string, array<string, mixed>> Map of form id to form-data arrays.
+ * @param  string  $path  Absolute path to the page.
+ * @return array<int, array<string, mixed>> Map of form id to form-data arrays.
  */
-function formidableNotificationAuditParseExport(string $path): array
+function formidableNotificationAuditReadPage(string $path): array
 {
-    // Parse the export, failing loudly on malformed XML
-    $xml = simplexml_load_string((string) file_get_contents($path));
-    Assert::assertInstanceOf(
-        SimpleXMLElement::class,
-        $xml,
-        "Invalid XML: {$path}"
-    );
-
-    // Accumulate forms keyed by id so views can attach by menu_order
+    // Key each served form by its id, as the export reader did
     $forms = [];
 
-    // Build each form + its fields (faithful to XmlFileLoader::convertXmlToArray)
-    foreach ($xml->form as $form) {
-        // Capture the form-level attributes the mapper reads
-        $id = (string) $form->id;
-        $formData = [
-            'id' => (int) $form->id,
-            'form_key' => (string) $form->form_key,
-            'name' => (string) $form->name,
-            'description' => (string) $form->description,
-            'created_at' => (string) $form->created_at,
-            'logged_in' => (int) $form->logged_in,
-            'is_template' => (int) $form->is_template,
-            'editable' => (int) $form->editable,
-            'options' => (string) $form->options,
-            'status' => (string) $form->status,
-            'parent_form_id' => (int) $form->parent_form_id,
-            'fields' => [],
-            'views' => [],
-        ];
+    foreach (formAuditApiForms(new FormidableFormsLoader, $path) as $form) {
+        $id = $form['id'] ?? null;
+        Assert::assertTrue(\is_int($id), "A form in {$path} carries no integer id");
 
-        // Append each field with the same keys the loader produces
-        foreach ($form->field as $field) {
-            $formData['fields'][] = [
-                'id' => (int) $field->id,
-                'field_key' => (string) $field->field_key,
-                'name' => (string) $field->name,
-                'description' => (string) $field->description,
-                'type' => (string) $field->type,
-                'default_value' => (string) $field->default_value,
-                'field_order' => (int) $field->field_order,
-                'form_id' => (int) $field->form_id,
-                'required' => (int) $field->required,
-                'options' => (string) $field->options,
-                'field_options' => (string) $field->field_options,
-            ];
-        }
-
-        // Register the form for later view attachment
-        $forms[$id] = $formData;
-    }
-
-    // Attach views (frm_form_actions) to their parent form via <menu_order>
-    foreach ($xml->view as $view) {
-        // Skip any non-action view defensively
-        if ((string) $view->post_type !== 'frm_form_actions') {
-            continue;
-        }
-
-        // Capture every child node generically so the mapper sees all keys
-        $viewData = [];
-        foreach ($view->children() as $child) {
-            $viewData[$child->getName()] = (string) $child;
-        }
-
-        // Attach the view to its parent form when that form exists
-        $formId = (string) $view->menu_order;
-        if (isset($forms[$formId])) {
-            $forms[$formId]['views'][] = $viewData;
-        }
+        /** @var array<string, mixed> $form */
+        $forms[$id] = $form + ['views' => []];
     }
 
     return $forms;
@@ -237,7 +173,7 @@ function formidableNotificationAuditCountActionViews(array $views): array
 }
 
 /**
- * List every Formidable XML export in a fixtures directory.
+ * List every Formidable fixture page in a fixtures directory.
  *
  * A configured directory that exists but holds no exports - the state a
  * mistyped FRM_AUDIT_FIXTURES_DIR produces - used to fall through to a hard
@@ -246,12 +182,12 @@ function formidableNotificationAuditCountActionViews(array $views): array
  * defect class as the Gravity Forms sample guard (uams-statamic-archive#1724).
  *
  * @param  string  $fixturesDir  Absolute path to the configured fixtures directory.
- * @return list<string> Absolute paths to every *.xml export found, possibly empty.
+ * @return list<string> Absolute paths to every *.json page found, possibly empty.
  */
 function formidableNotificationAuditExportPaths(string $fixturesDir): array
 {
     // Glob the directory for exports, tolerating glob()'s false return
-    $files = glob(rtrim($fixturesDir, '/\\').'/*.xml');
+    $files = glob(rtrim($fixturesDir, '/\\').'/*.json');
 
     // Hand back a plain list so the caller can test it for emptiness
     return \is_array($files) ? $files : [];
@@ -263,12 +199,12 @@ it('dumps all form imports for audit', function () use (&$formidableNotification
         Assert::markTestSkipped("Formidable fixtures unavailable; set FRM_AUDIT_FIXTURES_DIR. Looked in: \"{$formidableNotificationAuditFixturesDir}\"");
     }
 
-    // Collect every XML export in the fixtures directory
+    // Collect every fixture page in the fixtures directory
     $files = formidableNotificationAuditExportPaths($formidableNotificationAuditFixturesDir);
 
     // Skip when the configured corpus carries no exports for this audit to walk
     if ($files === []) {
-        Assert::markTestSkipped("Formidable audit corpus at \"{$formidableNotificationAuditFixturesDir}\" holds no *.xml exports; skipping the audit dump.");
+        Assert::markTestSkipped("Formidable audit corpus at \"{$formidableNotificationAuditFixturesDir}\" holds no *.json pages; skipping the audit dump.");
     }
 
     // Build the configuration manager and asset importer under test
@@ -282,8 +218,8 @@ it('dumps all form imports for audit', function () use (&$formidableNotification
     // Walk each export file
     foreach ($files as $path) {
         // Derive a readable site label and parse the forms + views
-        $site = basename($path, '.xml');
-        $forms = formidableNotificationAuditParseExport($path);
+        $site = basename($path, '.json');
+        $forms = formidableNotificationAuditReadPage($path);
 
         // Process each form that carries notification/confirmation actions
         foreach ($forms as $formId => $formData) {
