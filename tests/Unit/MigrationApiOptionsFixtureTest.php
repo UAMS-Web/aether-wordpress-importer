@@ -20,6 +20,7 @@ declare(strict_types=1);
  */
 
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\FindADocRemovalRules;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\FindADocSettingsPages;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\PostsPageOption;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\MinervaKbSettings\Loader;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\NavigationMenuSelector;
@@ -173,8 +174,8 @@ it('has the shape /options serves', function (string $file): void {
     $payload = migrationApiOptionsJson($file);
 
     expect(array_keys($payload))->toEqualCanonicalizing(['options', 'acf', 'denylist', 'denied', 'plugins'])
-        // Options-page ACF only for the pages the importer reads: the Find-a-Doc removal rules (#71)
-        ->and($payload['acf'] === [] ? [] : array_keys((array) $payload['acf']))->toBeIn([[], [FindADocRemovalRules::OPTIONS_PAGE]])
+        // Options-page ACF only for the pages the importer reads: the Find-a-Doc removal rules (#71) and settings tabs (#692)
+        ->and(array_diff($payload['acf'] === [] ? [] : array_keys((array) $payload['acf']), [FindADocRemovalRules::OPTIONS_PAGE, ...array_values(FindADocSettingsPages::tabPages())]))->toBe([])
         ->and($payload['denied'])->toBeArray()->toHaveKeys(['total', 'by_name', 'by_shape'])
         ->and($payload['denylist'])->toBeArray()->toHaveKeys(['reviewed_against', 'current', 'stale', 'added', 'removed'])
         ->and($payload['plugins'])->toBeList();

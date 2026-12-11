@@ -873,7 +873,6 @@ class LocationEntryCreator extends BaseEntryCreator
     }
 
     /**
-    /**
      * Describe each export `portal` term by its `portal_url` and `portal_content`, so a
      * portal the host lacks can be added from its report (wordpress-importer#45).
      *

@@ -96,6 +96,8 @@ final class LocationLanguageMapper
                 continue;
             }
 
+            // The codes are letters only, so a loose comparison finds the same ones
+            // @pest-mutate-ignore: TrueToFalse
             if (! \in_array($code, $codes, true)) {
                 $codes[] = $code;
             }
