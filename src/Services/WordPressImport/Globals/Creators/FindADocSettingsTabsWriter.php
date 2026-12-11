@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Globals\Creators;
 
+use Closure;
 use Statamic\Facades\GlobalSet;
 use Statamic\Fields\Blueprint;
 use Statamic\Fields\Field;
@@ -34,7 +35,13 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WpAutoP;
  * would show it and parsed to Bard the way the other WordPress rich text is. Markup that parses
  * to nothing, such as an empty paragraph, leaves the field alone like an empty value. Three of
  * the location fields carry a longer host name (`location_afterhours_descr_system` fills
- * `location_after_hours_description`). Images and replicators are not copied yet.
+ * `location_after_hours_description`). Replicators are not copied yet.
+ *
+ * An `assets` field is an image: ACF stores the attachment id, and the field is filled with the
+ * path the image imports to, through the importer the caller passes (see
+ * {@see FindADocSettingsImages}). A value that is not an id is reported as unwritable, and an id
+ * whose image cannot be imported as unimported; either leaves the field alone. Without an importer,
+ * as on a run that reads no attachments, the image fields are not copied at all.
  *
  * **A value WordPress left empty is not written.** ACF answers null for a field the page was
  * never saved with, and an empty string for one saved blank; both leave the host field as it
@@ -58,7 +65,7 @@ final class FindADocSettingsTabsWriter
      *
      * @var list<string>
      */
-    public const array COPIED_TYPES = ['text', 'textarea', 'toggle', 'radio', 'entries', 'bard'];
+    public const array COPIED_TYPES = ['text', 'textarea', 'toggle', 'radio', 'entries', 'bard', 'assets'];
 
     /**
      * The WordPress names of the host fields whose name differs by more than the `_system` suffix.
@@ -98,11 +105,13 @@ final class FindADocSettingsTabsWriter
      *
      * @param  array<string, array<string, mixed>>  $pages  The settings pages the site serves, from {@see FindADocSettingsPages}
      * @param  array<string, string>  $brandTerms  The `brand_organization_uams` term names, keyed by slug
+     * @param  (Closure(string): ?string)|null  $images  Imports an attachment by id and gives its asset path, or null when it cannot; null copies no image field
      * @return FindADocSettingsTabsResult What happened, and what was left out
      */
     public function write(
         array $pages,
-        array $brandTerms = []
+        array $brandTerms = [],
+        ?Closure $images = null
     ): FindADocSettingsTabsResult {
         // Only the tabs whose page the site serves are touched
         $tabs = \array_keys(\array_filter(
@@ -136,11 +145,17 @@ final class FindADocSettingsTabsWriter
         $unchanged = 0;
         $unwritable = [];
         $unmatched = [];
+        $unimported = [];
 
         foreach ($carried as $tab) {
             $values = $pages[FindADocSettingsPages::tabPages()[$tab]];
 
             foreach ($this->copiedFields($blueprint, $tab) as $handle => [$field, $type]) {
+                // An image needs an importer, and a run without one leaves the field as it is
+                if ($type === 'assets' && ! $images instanceof Closure) {
+                    continue;
+                }
+
                 $raw = $this->wordPressValue($values, $handle);
 
                 // An empty or unsaved WordPress field leaves the host field alone
@@ -161,6 +176,23 @@ final class FindADocSettingsTabsWriter
                     }
 
                     $value = $references['value'];
+                } elseif ($type === 'assets') {
+                    $attachment = $this->attachmentId($raw);
+
+                    if ($attachment === null) {
+                        $unwritable[] = ['tab' => $tab, 'field' => $handle, 'type' => $type];
+
+                        continue;
+                    }
+
+                    $value = $images($attachment);
+
+                    // An image that could not be imported is reported, and the field left alone
+                    if ($value === null) {
+                        $unimported[] = ['tab' => $tab, 'field' => $handle, 'attachment' => $attachment];
+
+                        continue;
+                    }
                 } else {
                     $value = $this->hostValue($field, $type, $raw);
 
@@ -196,7 +228,7 @@ final class FindADocSettingsTabsWriter
         // Pages served but never saved hold no value, which is the common case and says nothing
         $outcome = match (true) {
             $written > 0 => FindADocSettingsOutcome::Written,
-            $unchanged > 0 || $unwritable !== [] || $unmatched !== [] => FindADocSettingsOutcome::Unchanged,
+            $unchanged > 0 || $unwritable !== [] || $unmatched !== [] || $unimported !== [] => FindADocSettingsOutcome::Unchanged,
             default => FindADocSettingsOutcome::NoOptionsPage,
         };
 
@@ -206,7 +238,8 @@ final class FindADocSettingsTabsWriter
             $written,
             $unchanged,
             $unwritable,
-            $unmatched
+            $unmatched,
+            $unimported
         );
     }
 
@@ -308,6 +341,22 @@ final class FindADocSettingsTabsWriter
         }
 
         return $value;
+    }
+
+    /**
+     * The attachment id an image field stores, in either form ACF answers it in.
+     *
+     * @param  mixed  $value  The WordPress value
+     * @return string|null The id, or null when the value is not one
+     */
+    private function attachmentId(
+        mixed $value
+    ): ?string {
+        if (\is_int($value)) {
+            return $value > 0 ? (string) $value : null;
+        }
+
+        return \is_string($value) && \preg_match('/^[1-9][0-9]*$/', $value) === 1 ? $value : null;
     }
 
     /**
