@@ -16,6 +16,12 @@ use SimpleXMLElement;
  * This is the parsing that path did, moved here, so those comparisons keep the baseline
  * they were written against.
  *
+ * #690 kept it on purpose, when the form-audit fixtures moved to the API shape. Its two
+ * readers need the export shape itself: `FormidableFormsSourcingTest` proves an API-sourced
+ * form reaches the mapping as the export did, the shape the Formidable mapping was written
+ * against, so converting `xml-form3.xml` would remove the side it compares against; and
+ * `FormidableRealImportSpotCheckTest` replays the private exports corpus, which holds XML.
+ *
  * It throws rather than returning null, because a fixture that does not read is a broken
  * test, not an input to report.
  */
