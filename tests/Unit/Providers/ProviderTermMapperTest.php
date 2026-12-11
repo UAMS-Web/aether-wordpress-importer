@@ -167,3 +167,96 @@ it('keeps the first ten categories and reports the rest', function (): void {
     expect($mapped['data'])->toBe(['google_business_profile_clinical_category' => array_map(static fn (int $i): string => "cat-{$i}", range(1, 10))])
         ->and($mapped['unreadable'])->toBe(["physician_gmb_cat: kept the first 10 categories, and left out 'cat-11', 'cat-12'"]);
 });
+
+it('makes a Ph.D. beside each doctorate non-clinical', function (string $doctorate): void {
+    $terms = ['degree' => ['1' => ['slug' => 'ph-d', 'name' => 'Ph.D.'], '2' => ['slug' => $doctorate, 'name' => $doctorate]]];
+    $mapped = providerTermMapper()->map(['physician_degree' => serialize(['1', '2'])], static fn (string $taxonomy): array => $terms[$taxonomy] ?? []);
+
+    expect($mapped['notes'])->toBe(['physician_degree: Ph.D. imported as phd_nonclinical, beside another doctorate']);
+})->with(['m-d', 'd-o', 'pharm-d', 'psy-d', 'au-d', 'o-d', 'd-d-s', 'dpm', 'dpt', 'dc']);
+
+it('reads the patient types and clinical specializations once per mapper', function (): void {
+    $reads = ['patient' => 0, 'specialization' => 0];
+    $mapper = new ProviderTermMapper(
+        new LocationTermMatcher(static fn (): array => [], ['degree' => ['field' => 'credentials', 'taxonomy' => 'credentials', 'single' => false]]),
+        new LocationServiceLineMatcher(static fn (): array => []),
+        static function () use (&$reads): array {
+            $reads['patient']++;
+
+            return ['adults' => 'pt-adults'];
+        },
+        static function () use (&$reads): array {
+            $reads['specialization']++;
+
+            return ['207R00000X' => 'cs-internal-medicine'];
+        },
+        new LocationTermMatcher(static fn (): array => [], ProviderTermMapper::MATCHED_TARGETS)
+    );
+    $meta = ['physician_patient_types' => '10', 'physician_title' => '300'];
+
+    expect($mapper->map($meta, providerExportTerms(), providerExportTermMeta())['data'])->toBe(['patient_types' => ['pt-adults'], 'clinical_specializations' => ['cs-internal-medicine']])
+        ->and($mapper->map($meta, providerExportTerms(), providerExportTermMeta())['data'])->toBe(['patient_types' => ['pt-adults'], 'clinical_specializations' => ['cs-internal-medicine']])
+        ->and($reads)->toBe(['patient' => 1, 'specialization' => 1]);
+});
+
+it('keeps the first of several service lines and reports the others', function (int $count, array $unreadable): void {
+    $mapper = new ProviderTermMapper(
+        serviceLines: new LocationServiceLineMatcher(static fn (): array => [
+            ['id' => 'org-a', 'slug' => 'heart-service-line', 'title' => 'Heart Service Line'],
+            ['id' => 'org-b', 'slug' => 'lung-service-line', 'title' => 'Lung Service Line'],
+            ['id' => 'org-c', 'slug' => 'skin-service-line', 'title' => 'Skin Service Line'],
+        ]),
+        patientTypes: static fn (): array => [],
+        specializations: static fn (): array => [],
+        matched: new LocationTermMatcher(static fn (): array => [], ProviderTermMapper::MATCHED_TARGETS)
+    );
+    $terms = ['service_line' => ['1' => ['slug' => 'heart', 'name' => 'Heart'], '2' => ['slug' => 'lung', 'name' => 'Lung'], '3' => ['slug' => 'skin', 'name' => 'Skin']]];
+
+    $mapped = $mapper->map(['physician_service_line' => serialize(array_map(strval(...), range(1, $count)))], static fn (string $taxonomy): array => $terms[$taxonomy] ?? []);
+
+    expect($mapped['data'])->toBe(['service_line' => 'org-a'])
+        ->and($mapped['unreadable'])->toBe($unreadable);
+})->with([
+    'one' => [1, []],
+    'two' => [2, ["physician_service_line: kept 'org-a', and left out 'org-b', because service_line holds one organization"]],
+    'three' => [3, ["physician_service_line: kept 'org-a', and left out 'org-b', 'org-c', because service_line holds one organization"]],
+]);
+
+it('names the provider collection when a category has no seeded term, and keeps exactly ten without a report', function (): void {
+    $terms = providerExportTerms();
+    $withMissing = static fn (string $taxonomy): array => $taxonomy === 'gmb_cat_provider' ? $terms($taxonomy) + ['699' => ['slug' => 'unseeded', 'name' => 'Unseeded']] : $terms($taxonomy);
+
+    expect(providerTermMapper()->map(['physician_gmb_cat' => '699'], $withMissing, null, 'providers')['unreadable'])
+        ->toBe(["gmb_cat_provider 'unseeded' (Unseeded) has no matching term in google_business_profile_categories; seed it with providers in its collections"])
+        ->and(providerTermMapper()->map(['physician_gmb_cat' => '699'], $withMissing)['unreadable'])
+        ->toBe(["gmb_cat_provider 'unseeded' (Unseeded) has no matching term in google_business_profile_categories; seed it with people in its collections"])
+        ->and(providerTermMapper()->map(['physician_gmb_cat' => serialize(array_map(static fn (int $i): string => (string) (600 + $i), range(1, 10)))], providerExportTerms()))
+        ->toBe(['data' => ['google_business_profile_clinical_category' => array_map(static fn (int $i): string => "cat-{$i}", range(1, 10))], 'unreadable' => [], 'notes' => []]);
+});
+
+it('resolves stored ids in order, as strings, past each one it cannot read', function (): void {
+    $unreadable = [];
+    $terms = ['5' => ['slug' => 'five', 'name' => 'Five'], '6' => ['slug' => 'six', 'name' => 'Six']];
+
+    expect(ProviderTermMapper::resolve(['k' => serialize([5, 'x', 9, '6', new stdClass])], 'k', $terms, $unreadable))
+        ->toBe([['id' => '5', 'slug' => 'five', 'name' => 'Five'], ['id' => '6', 'slug' => 'six', 'name' => 'Six']])
+        ->and($unreadable)->toBe([
+            "k: 'x' is not a term id",
+            'k: term 9 is not in the export',
+            'k: '.var_export(unserialize(serialize(new stdClass), ['allowed_classes' => false]), true).' is not a term id',
+        ])
+        ->and(ProviderTermMapper::resolve(['k' => ' 6 '], 'k', $terms, $unreadable))
+        ->toBe([['id' => '6', 'slug' => 'six', 'name' => 'Six']]);
+});
+
+it('keeps the first of each repeated language, patient type and specialization, as a list', function (): void {
+    expect(providerTermMapper()->map([
+        'physician_languages' => serialize(['491', '491', '24']),
+        'physician_patient_types' => serialize(['10', '10', '11']),
+        'physician_title' => serialize(['300', '300', '303']),
+    ], providerExportTerms(), providerExportTermMeta())['data'])->toBe([
+        'language' => ['es', 'ase'],
+        'patient_types' => ['pt-adults', 'pt-children'],
+        'clinical_specializations' => ['cs-internal-medicine', 'cs-family-np'],
+    ]);
+});
