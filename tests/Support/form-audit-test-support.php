@@ -61,22 +61,30 @@ function formAuditFormidableFixturesDir(): string
 }
 
 /**
- * Resolve the directory holding the Ninja Forms `.nff` export fixtures.
+ * Resolve the directory holding the Ninja Forms fixtures, each a `/forms/ninja` page.
  *
- * The committed Ninja corpus is derived from the four production exports rather than
+ * The committed Ninja corpus is derived from the production exports rather than
  * hand-written: each fixture is a real export with its eight staff email addresses
  * replaced, its per-option `settingModel` scaffolding dropped from all but the first
  * option of each list, and any list longer than eight entries truncated. Structure —
  * fieldtypes, keys, repeater nesting, action wiring — is untouched, so the fixtures
  * exercise the real shapes at a fraction of the 716 KB the originals occupy.
  *
+ * #690 put each in the shape the endpoint serves (`uamswp-migration-api`'s
+ * `NinjaPayload`): the export's `settings`, `fields` and `actions` unchanged, with the
+ * form's `id`, and its `key` and `title` lifted out of `settings`, at the top level, and
+ * an `id` on each field and action. The form ids are the real ones (1, 2 and 3, from the
+ * production file names); the field and action ids are their positions, from 1, because
+ * an export carries no row ids to copy.
+ *
  * The first option keeps its `settingModel` deliberately. That blob holds Ninja's
  * default template choice list (`One` / `Two` / `Three`), and sourcing choices from it
  * yields a blueprint of plausible placeholder options with no error raised — so the
  * corpus has to carry the trap for these tests to prove anything about surviving it.
  *
- * Point NF_AUDIT_FIXTURES_DIR at the `NinjaForms` directory of a local
- * wordpress-importer-exports checkout to run against the full untrimmed corpus.
+ * NF_AUDIT_FIXTURES_DIR repoints the tests at another directory of pages in this shape.
+ * The private exports corpus holds `.nff` exports, which the API-only import never reads,
+ * so it is no longer a directory to point this at.
  *
  * @return string Absolute path to the Ninja Forms fixtures directory.
  */
