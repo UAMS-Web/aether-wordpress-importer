@@ -423,10 +423,9 @@ class LocationEntryCreator extends BaseEntryCreator
 
         // Each scheduling option's fallback, converted to Bard. A fallback is read from a
         // scheduling row, so the options are always there when a fallback is
-        // @pest-mutate-ignore: BooleanAndToBooleanOr, CoalesceRemoveLeft
-        if ($repeaters['fallbacks'] !== [] && \is_array($data['mychart_scheduling_options'] ?? null)) {
-            $options = $data['mychart_scheduling_options'];
-
+        // @pest-mutate-ignore: CoalesceRemoveLeft
+        $options = $data['mychart_scheduling_options'] ?? null;
+        if (\is_array($options)) {
             foreach ($repeaters['fallbacks'] as $index => $html) {
                 $content = $toBard($html);
 
