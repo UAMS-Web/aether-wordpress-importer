@@ -1658,6 +1658,54 @@ A title cannot take an entry another term holds by slug, or one a term already w
 
 **Rejected: picking one of several entries that share a title.** It would overwrite whichever entry the query returned first.
 
+## 2026-12-09 Location hours are read from the v1 weekly repeaters (#7)
+
+**Decided 2026-12-09, on #7.** The field mapping's decision 24 fed the `regular_hours` rules model from the v2 per-day hour groups and ignored the v1 `location_hours` repeater. On uamshealth.com, 152 of 170 published locations carry v1 weekly hours and none carries a v2 group, so that transform would import no regular hours anywhere.
+
+**The import reads the v1 repeaters.** `location_hours` becomes the in-person rules and `location_telemed_hours` the telemedicine rules, the latter kept only for the days whose hours differ from in person. The rules model and its weekday, weekend and daily grouping are unchanged. A row with no day, or with a day range such as `Mon - Fri`, is reported with the location's id and title, never guessed.
+
+**2026-12-10 follow-up.** The public location page renders in-person and telemedicine schedules separately. Every explicitly listed telemedicine day is now carried over, including days with the same hours as in person.
+
+**A day with open hours and a closed row keeps the open hours.** On the live site the closed row on such a day is a monthly closure note ("closed the third Thursday"), not a closure of the whole day, so the note is reported rather than imported.
+
+**The v2 groups are not read.** The decision allowed reading them where a location carries them, but the Find-a-Doc plugin's location field group defines no v2 hour fields and no live location has one, so nothing can write them and a reader for them would have no input to be tested against.
+
+**Rejected: the v2 groups only, as decision 24 was written.** It imports no hours for any location.
+
+**Rejected: leaving hours for editors to enter by hand.** That is 152 locations to re-enter.
+
+## 2026-12-09 Expired location special hours are not imported, and are reported (#7)
+
+**Decided 2026-12-09, on #7.** On uamshealth.com every legacy modified-hours range but one had ended, mostly the 2020 Independence Day and Thanksgiving closures and Veterans Day 2022, and every holiday-hours row was blank.
+
+**A range that ended before the day of the import is left out, and reported by location.** A range that has not ended becomes a `temporary_change` set in `special_hours`, one set per group of hours, valid for the range. Holiday hours import nothing.
+
+**A range ending more than ten years after it starts is imported as written, and reported for an editor to check.** The one live case ends `2123-07-03`, which reads as a mistyped 2023, but nobody has confirmed that, so the import does not correct it.
+
+**A range switched on with no groups of hours is reported, not dropped silently.** One live location has such a range, open-ended from 2026-09-09.
+
+**2026-12-10 follow-up.** Expiry uses the Arkansas calendar day. An end date before the start date and a group with no hours or notice text are reported and left out. Legacy telemedicine changes retain their own dates and service mode when telemedicine is enabled; a range needs a valid rule so it can be labeled as telemedicine.
+
+**Rejected: importing every range as written.** It gives editors 86 expired entries to clear.
+
+## 2026-12-09 Facilities import before content, and location relationships move to #700 (#7)
+
+**Decided 2026-12-09, on #7.** Two forks surfaced while linking locations to the facilities collection.
+
+**The parking and building facilities are imported before the content types, not in the finalize step.** A location links to its building's `facilities` entry when the location is imported. On uamshealth.com 45 locations sit in 8 buildings that have no host entry until the building import creates it, so with the facilities imported last those 45 got no facility on a first run. Facilities are network-wide reference data with no dependency on content entries, so importing them first lets every building reference resolve in one pass. Each facilities import warns and returns on failure rather than throwing, so a failure there leaves the content import to run. `FacilitiesImportOrderTest` pins the order for the standalone gate; the run sequence itself is exercised only by the host-bound `ImportWordPressCommandTest`.
+
+**Rejected: leaving the order and re-running.** It makes a correct first import depend on the operator knowing to run twice. **Rejected: a deferred fix-up pass over locations.** It links everything too, with the most code of the three.
+
+**The links from a location to providers, expertise, conditions, treatments and clinical resources move to #700**, blocked by the importers of those post types (#3, #4, #5, #6, #8). None of those targets is imported yet, so #7 cannot resolve the links, and #7 closes on the location fields it can deliver. #700 records which side writes each link, since the target post types carry a location relationship of their own.
+
+**Rejected: keeping the links on #7 behind the same blockers.** #7 would then wait on five other importers.
+
+## 2026-12-10 Locations and providers import no author and no revisions (#7, #8)
+
+**Decided 2026-12-10 by the project owner, on #7; #8 deferred to the same answer.** The mapping criterion on both tickets is amended to title and editor content. On uamshealth.com the 170 published locations have 37 distinct authors and 3,049 revisions, but neither the `location` nor the `person` blueprint has an author field, and no importer in this package imports authors or revisions for any post type, so neither had a target.
+
+**Rejected: giving them a target.** It would make these two post types the only ones that carry either, for history the WordPress sites keep.
+
 ## 2026-12-11 The Find-a-Doc settings step imports the images its pages name itself (#692)
 
 **Decided 2026-12-11, on #692.** The 26 `*_featured_image_*` fields on the Find-a-Doc settings tabs store a WordPress attachment id. The settings step reads each id from the migration API's `posts/attachment` endpoint and imports it through the run's `AssetImporter`, the path the content import uses, and writes the asset path to the field. An id that cannot be imported, whether the read fails, the site does not serve it, or the import refuses it, is reported per field (`fad_setting_image_not_imported`) and leaves the field as it is. A value that is not an id is reported as a value the field cannot hold. A run without the API copies no image field.

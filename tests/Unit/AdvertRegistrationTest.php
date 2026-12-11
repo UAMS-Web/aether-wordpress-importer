@@ -20,7 +20,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Taxonomies\Taxonom
  * @command  php vendor/bin/pest tests/Unit/AdvertRegistrationTest.php
  */
 it('lists advert among the content types the command imports', function (): void {
-    $supported = (new ReflectionProperty(ImportWordPress::class, 'supportedContentTypes'))->getDefaultValue();
+    $supported = new ReflectionMethod(ImportWordPress::class, 'supportedContentTypes')->invoke(new ReflectionClass(ImportWordPress::class)->newInstanceWithoutConstructor());
 
     expect($supported)->toBeArray()->toContain('advert');
 });
@@ -43,7 +43,7 @@ it('hands an advert import to the advert creator', function (): void {
     // resolve outside the host app, so the instance is made without it. The `advert`
     // branch reads no property, which is what makes that safe here.
     // ---
-    $entryCreator = (new ReflectionClass(EntryCreator::class))->newInstanceWithoutConstructor();
+    $entryCreator = new ReflectionClass(EntryCreator::class)->newInstanceWithoutConstructor();
     $getCreator = new ReflectionMethod(EntryCreator::class, 'getCreator');
 
     expect($getCreator->invoke($entryCreator, 'advert'))->toBeInstanceOf(AdvertEntryCreator::class);
