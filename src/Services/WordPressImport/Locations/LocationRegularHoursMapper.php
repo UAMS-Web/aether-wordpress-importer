@@ -91,6 +91,9 @@ final class LocationRegularHoursMapper
      *
      * @var array{status: string, spans: list<array{open: string, close: string, comment: string}>}
      */
+    // PCOV records no line for a class constant, so the mutation plugin never runs a mutant of
+    // its items; removing either by hand fails LocationRegularHoursMapperTest
+    // @pest-mutate-ignore: RemoveArrayItem
     private const array OPEN_AROUND_THE_CLOCK = ['status' => 'open_24h', 'spans' => []];
 
     /**
@@ -98,6 +101,9 @@ final class LocationRegularHoursMapper
      *
      * @var array{status: string, spans: list<array{open: string, close: string, comment: string}>}
      */
+    // PCOV records no line for a class constant, so the mutation plugin never runs a mutant of
+    // its items; removing either by hand fails LocationRegularHoursMapperTest
+    // @pest-mutate-ignore: RemoveArrayItem
     private const array CLOSED_DAY = ['status' => 'closed', 'spans' => []];
 
     /**
