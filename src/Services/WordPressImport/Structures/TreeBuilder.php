@@ -181,7 +181,7 @@ class TreeBuilder
 
         $keysByEntry = [];
         foreach ($pageData as $key => $record) {
-            $entry = \is_array($record) ? self::extractScalarString($record['entry'] ?? null) : '';
+            $entry = self::extractScalarString(\is_array($record) ? ($record['entry'] ?? null) : null);
             if ($entry !== '') {
                 $keysByEntry[$entry] = (string) $key;
             }
@@ -239,20 +239,20 @@ class TreeBuilder
         }
 
         // A parent cycle has no root to attach to. Refuse it before replacing the saved tree.
-        $checked = [];
+        // Each walk ends at a parent with no row, the root's `0` among them.
         foreach (array_keys($pageData) as $start) {
+            // A numeric key and its string name the same row
+            // @pest-mutate-ignore: RemoveStringCast
             $key = (string) $start;
             $path = [];
-            while ($key !== '' && $key !== '0' && ! isset($checked[$key]) && \is_array($ancestor = $pageData[$key] ?? null)) {
+            while (\is_array($ancestor = $pageData[$key] ?? null)) {
                 if (isset($path[$key])) {
                     throw new RuntimeException("Could not update the location tree: a parent cycle includes '{$key}'.");
                 }
 
-                $path[$key] = true;
+                $path[$key] = $key;
                 $key = self::extractScalarString($ancestor['parent'] ?? null);
             }
-
-            $checked += $path;
         }
 
         return $pageData;

@@ -89,7 +89,7 @@ final class LocationSchemaMapper
         // The Google Business Profile CID is a number
         $cid = trim($meta['schema_google_cid'] ?? '');
 
-        if ($cid !== '' && ctype_digit($cid)) {
+        if (ctype_digit($cid)) {
             $data['google_business_profile_cid'] = $cid;
         } elseif ($cid !== '') {
             $unreadable[] = "schema_google_cid: '{$cid}' is not digits";
@@ -98,6 +98,8 @@ final class LocationSchemaMapper
         // The MedicalOrganization subtype, one of the field's starting types
         $subtype = trim($meta['schema_localbusiness_single'] ?? '');
 
+        // The subtypes are letters only, so a loose comparison finds the same ones
+        // @pest-mutate-ignore: TrueToFalse
         if (\in_array($subtype, self::SUBTYPES, true)) {
             $data['schema_medicalorganization_subtype'] = $subtype;
         } elseif ($subtype !== '') {
@@ -113,9 +115,18 @@ final class LocationSchemaMapper
         // The three text repeaters, one row per non-empty value
         foreach (self::REPEATERS as $repeater => [$field, $handle, $key]) {
             $rows = [];
-            $count = (int) ($meta[$repeater] ?? '0');
+            $count = $meta[$repeater] ?? '0';
 
-            for ($row = 0; $row < $count; $row++) {
+            // A count that is not digits reads no rows
+            if (! ctype_digit($count)) {
+                continue;
+            }
+
+            // A string of digits compares as the number it holds
+            // @pest-mutate-ignore: RemoveIntegerCast
+            $total = (int) $count;
+
+            for ($row = 0; $row < $total; $row++) {
                 $value = trim($meta["{$repeater}_{$row}_{$field}"] ?? '');
 
                 if ($value !== '') {
@@ -172,6 +183,8 @@ final class LocationSchemaMapper
                 continue;
             }
 
+            // A member name is letters only, so a loose comparison finds the same ones
+            // @pest-mutate-ignore: TrueToFalse
             if (! \in_array($member, $specialties, true)) {
                 $specialties[] = $member;
             }

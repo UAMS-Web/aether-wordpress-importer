@@ -166,7 +166,7 @@ trait ReadsFindADocItems
         foreach (XpathHelper::xpathElements($item, 'wp:postmeta') as $row) {
             $key = XpathHelper::getStringValue($row, 'wp:meta_key');
 
-            if ($key !== '' && ! \array_key_exists($key, $meta)) {
+            if (! \array_key_exists($key, $meta)) {
                 $value = XpathHelper::getStringValue($row, 'wp:meta_value');
                 $meta[$key] = Str::trim($value) === '' ? '' : $value;
             }
