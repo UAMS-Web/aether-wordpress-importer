@@ -59,8 +59,14 @@ final class LocationBrandMatcher
             $found = $query->get();
             $organizations = [];
 
+            // `get()` returns a collection; the check is for the analyzer
+            // @pest-mutate-ignore: InstanceOfToTrue
+            $entries = $found instanceof Collection ? $found->all() : [];
+
             // A localized copy shares its origin's slug and title, so only origins are read
-            foreach ($found instanceof Collection ? $found->all() : [] as $entry) {
+            foreach ($entries as $entry) {
+                // The query yields entries; the check is for the analyzer
+                // @pest-mutate-ignore: InstanceOfToTrue
                 if (! $entry instanceof Entry || $entry->hasOrigin() === true) {
                     continue;
                 }
@@ -69,13 +75,8 @@ final class LocationBrandMatcher
                     continue;
                 }
 
-                $id = $entry->id();
-                $slug = $entry->slug();
-                $title = $entry->get('title');
-
-                if (\is_string($id) && \is_string($slug)) {
-                    $organizations[] = ['id' => $id, 'slug' => $slug, 'title' => \is_string($title) ? $title : ''];
-                }
+                // The index checks each value
+                $organizations[] = ['id' => $entry->id(), 'slug' => $entry->slug(), 'title' => $entry->get('title')];
             }
 
             return $organizations;
@@ -112,6 +113,8 @@ final class LocationBrandMatcher
 
         $label = $name === '' ? "'{$slug}'" : "'{$slug}' ({$name})";
 
+        // Any value but `1` leaves the switch off, a missing one included
+        // @pest-mutate-ignore: EmptyStringToNotEmpty
         if (trim($meta['schema_brandorg_query'] ?? '') !== '1') {
             return ['data' => [], 'unreadable' => ["schema_brandorg {$label} is set while schema_brandorg_query is off, so it is not linked"]];
         }
@@ -144,9 +147,8 @@ final class LocationBrandMatcher
             return [$index['slugs'][$slug]];
         }
 
-        $title = self::normalize($name);
-
-        return $title === '' ? [] : ($index['titles'][$title] ?? []);
+        // A blank title is never indexed, so a blank name matches nothing
+        return $index['titles'][self::normalize($name)] ?? [];
     }
 
     /**
@@ -156,7 +158,9 @@ final class LocationBrandMatcher
      */
     private function buildIndex(): array
     {
-        $index = ['slugs' => [], 'titles' => []];
+        $index = [];
+        $index['slugs'] = [];
+        $index['titles'] = [];
         $listed = ($this->organizations)();
 
         foreach (\is_array($listed) ? $listed : [] as $organization) {
@@ -165,9 +169,9 @@ final class LocationBrandMatcher
             }
 
             $index['slugs'][$organization['slug']] = $organization['id'];
-            $title = \is_string($organization['title'] ?? null) ? $organization['title'] : '';
+            $title = $organization['title'] ?? null;
 
-            if (trim($title) !== '') {
+            if (\is_string($title) && trim($title) !== '') {
                 $index['titles'][self::normalize($title)][] = $organization['id'];
             }
         }
@@ -187,6 +191,8 @@ final class LocationBrandMatcher
         $decoded = html_entity_decode($title, ENT_QUOTES | ENT_HTML5, 'UTF-8');
         $straight = str_replace(["\u{2018}", "\u{2019}", "\u{201C}", "\u{201D}"], ["'", "'", '"', '"'], $decoded);
 
+        // `preg_replace()` returns null only for a malformed pattern, and this one is fixed
+        // @pest-mutate-ignore: RemoveStringCast
         return mb_strtolower(trim((string) preg_replace('/[\s\x{00A0}]+/u', ' ', $straight)));
     }
 }

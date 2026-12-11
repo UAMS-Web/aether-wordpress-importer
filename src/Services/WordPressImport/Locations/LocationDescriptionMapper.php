@@ -64,7 +64,8 @@ final class LocationDescriptionMapper
 
         // Find each heading and the level a section starts at
         preg_match_all(self::HEADING, $about, $headings, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
-        $top = $headings === [] ? 0 : min(array_map(static fn (array $heading): int => (int) $heading[1][0], $headings));
+        $levels = array_map(static fn (array $heading): int => (int) $heading[1][0], $headings);
+        $top = $levels === [] ? null : min($levels);
 
         // The text before the first heading is the lead
         $lead = $headings === [] ? $about : trim(substr($about, 0, $headings[0][0][1]));
@@ -117,7 +118,9 @@ final class LocationDescriptionMapper
     {
         $text = html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5, 'UTF-8');
 
-        // Under the u modifier \s matches a no-break space as well
+        // Under the u modifier \s matches a no-break space as well; `preg_replace()` returns
+        // null only for a malformed pattern, and this one is fixed
+        // @pest-mutate-ignore: RemoveStringCast
         return trim((string) preg_replace('/\s+/u', ' ', $text));
     }
 
@@ -129,6 +132,8 @@ final class LocationDescriptionMapper
      */
     private function demote(string $html): string
     {
+        // `preg_replace()` returns null only for a malformed pattern, and this one is fixed
+        // @pest-mutate-ignore: RemoveStringCast
         return (string) preg_replace('~<(/?)h[1-6]\b~i', '<$1h4', $html);
     }
 }

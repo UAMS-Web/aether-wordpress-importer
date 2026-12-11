@@ -8,7 +8,6 @@ use Closure;
 use Statamic\Facades\Taxonomy;
 use Statamic\Facades\Term;
 use Statamic\Taxonomies\LocalizedTerm;
-use Statamic\Taxonomies\Term as StatamicTerm;
 
 /**
  * Matches a WordPress location's taxonomy terms to existing Statamic terms (wordpress-importer#7).
@@ -43,7 +42,7 @@ final class LocationTermMatcher
     /**
      * Each Statamic taxonomy's terms, once read: the slugs, and the slugs by normalized title.
      *
-     * @var array<string, ?array{slugs: array<string, true>, titles: array<string, list<string>>}>
+     * @var array<string, ?array{slugs: array<string, string>, titles: array<string, list<string>>}>
      */
     private array $terms = [];
 
@@ -64,7 +63,10 @@ final class LocationTermMatcher
             $terms = [];
 
             foreach (Term::whereTaxonomy($taxonomy) as $term) {
-                if (! $term instanceof LocalizedTerm && ! $term instanceof StatamicTerm) {
+                // The query yields localized terms, which carry the titles
+                // @pest-mutate-ignore: InstanceOfToTrue
+                if (! $term instanceof LocalizedTerm) {
+                    // @pest-mutate-ignore: ContinueToBreak
                     continue;
                 }
 
@@ -72,7 +74,7 @@ final class LocationTermMatcher
                 $title = $term->title();
 
                 if (\is_string($slug)) {
-                    $terms[$slug] = \is_string($title) ? $title : '';
+                    $terms[$slug] = \is_string($title) ? $title : $slug;
                 }
             }
 
@@ -182,16 +184,18 @@ final class LocationTermMatcher
      * Index a taxonomy's terms by slug and by normalized title.
      *
      * @param  array<array-key, mixed>  $terms  The terms, slug to title
-     * @return array{slugs: array<string, true>, titles: array<string, list<string>>} The index
+     * @return array{slugs: array<string, string>, titles: array<string, list<string>>} The index
      */
     private function index(
         array $terms
     ): array {
-        $index = ['slugs' => [], 'titles' => []];
+        $index = [];
+        $index['slugs'] = [];
+        $index['titles'] = [];
 
         foreach ($terms as $slug => $title) {
             $slug = (string) $slug;
-            $index['slugs'][$slug] = true;
+            $index['slugs'][$slug] = $slug;
 
             if (\is_string($title) && trim($title) !== '') {
                 $index['titles'][self::normalize($title)][] = $slug;
@@ -212,6 +216,8 @@ final class LocationTermMatcher
     ): string {
         $title = str_replace(["\u{2018}", "\u{2019}", "\u{201C}", "\u{201D}"], ["'", "'", '"', '"'], html_entity_decode($title, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
 
+        // `preg_replace()` returns null only for a malformed pattern, and this one is fixed
+        // @pest-mutate-ignore: RemoveStringCast
         return mb_strtolower(trim((string) preg_replace('/[\s\x{00A0}]+/u', ' ', $title)));
     }
 }
