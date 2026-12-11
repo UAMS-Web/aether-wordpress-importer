@@ -887,7 +887,7 @@ class LocationEntryCreator extends BaseEntryCreator
 
         // A new parser is a new export, so the terms read from the last one are dropped
         if (! isset($this->exportTerms[$key])) {
-            $this->exportTerms = [$key => []];
+            $this->exportTerms = [];
         }
 
         if (isset($this->exportTerms[$key][$taxonomy])) {
@@ -1062,7 +1062,7 @@ class LocationEntryCreator extends BaseEntryCreator
         foreach (XpathHelper::xpathElements($location, 'wp:postmeta') as $row) {
             $key = XpathHelper::getStringValue($row, 'wp:meta_key');
 
-            if ($key !== '' && ! \array_key_exists($key, $meta)) {
+            if (! \array_key_exists($key, $meta)) {
                 $value = XpathHelper::getStringValue($row, 'wp:meta_value');
                 $meta[$key] = Str::trim($value) === '' ? '' : $value;
             }
