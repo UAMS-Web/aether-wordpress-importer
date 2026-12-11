@@ -13,10 +13,10 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\Fo
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\FormPluginFormCreationCoordinatorContract;
 
 /**
- * Coordinates Statamic form creation from Ninja Forms exports.
+ * Coordinates Statamic form creation from Ninja Forms definitions.
  *
  * This class is responsible for coordinating the creation of Statamic forms
- * from Ninja Forms `.nff` export data.
+ * from Ninja Forms form definitions.
  *
  * Follows the Single Responsibility Principle by focusing solely on
  * form creation coordination.
@@ -65,10 +65,10 @@ class FormCreationCoordinator implements FormPluginFormCreationCoordinatorContra
     }
 
     /**
-     * Create a Statamic form from a Ninja Forms export.
+     * Create a Statamic form from a Ninja Forms definition.
      *
      * @param  int  $formId  The Ninja Forms form ID
-     * @param  array<int|string, mixed>  $ninjaFormsData  The loaded Ninja Forms exports
+     * @param  array<int|string, mixed>  $ninjaFormsData  The bound Ninja Forms definitions
      * @param  string  $siteName  The Statamic site name
      * @param  string  $siteHandle  The Statamic site handle
      * @param  AssetImporter  $assetImporter  The asset importer instance
@@ -95,16 +95,15 @@ class FormCreationCoordinator implements FormPluginFormCreationCoordinatorContra
     }
 
     /**
-     * Find a Ninja Forms export by the form ID it was supplied for.
+     * Find a Ninja Forms definition by the form ID it was bound to.
      *
-     * A `.nff` holds one form per file and carries no ID of its own, so the store is
-     * keyed by the ID detection surfaced and the operator answered the prompt for — see
-     * NinjaForms\DataManager. That makes this a direct lookup rather than the scan the
-     * sibling importers need over a list of forms.
+     * The store is keyed by the referenced form ID each served form was bound to (see
+     * NinjaForms\DataManager), so this is a direct lookup rather than the scan the sibling
+     * importers need over a list of forms.
      *
      * @param  int  $formId  The Ninja Forms form ID
-     * @param  array<int|string, mixed>  $ninjaFormsData  The loaded Ninja Forms exports
-     * @return array<int|string, mixed>|null The export, or null when none was supplied
+     * @param  array<int|string, mixed>  $ninjaFormsData  The bound Ninja Forms definitions
+     * @return array<int|string, mixed>|null The definition, or null when none was bound
      */
     protected function findNinjaFormsFormById(
         int $formId,

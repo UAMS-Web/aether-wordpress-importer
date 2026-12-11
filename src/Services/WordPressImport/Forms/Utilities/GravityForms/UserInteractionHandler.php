@@ -49,7 +49,7 @@ class UserInteractionHandler implements FormPluginUserInteractionHandlerContract
     /**
      * Handle Gravity Forms detection and user interaction.
      *
-     * Detects Gravity Forms usage in XML and prompts user for export file if needed.
+     * Detects Gravity Forms usage in XML and reads the form definitions from the migration API.
      *
      * @param  XmlParser  $xmlParser  The XML parser instance
      * @param  InputInterface  $input  Console input interface

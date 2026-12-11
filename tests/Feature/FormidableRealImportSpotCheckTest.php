@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use Illuminate\Console\Command;
 use Statamic\Facades\Form as FormFacade;
 use Statamic\Facades\Site as SiteFacade;
 use Statamic\Forms\Form;
@@ -21,7 +20,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\Fo
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\FormidableForms\Selector;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\FormidableForms\Validator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\Loaders\FormidableFormsLoader;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\Loaders\FormidableXmlFileLoader;
+use UAMSWeb\Aether\WordPressImporter\Tests\Support\FormidableXmlExport;
 
 uses(TestCase::class);
 
@@ -55,12 +54,12 @@ afterEach(function (): void {
  *
  * The audit reproducer (host tests/Feature/FormidableNotificationAuditTest.php)
  * proves the mapper by reconstructing the views array with its own parseExport().
- * This spot-check instead drives the production path on a real-world export:
- * FormidableXmlFileLoader::load() feeds
- * FormCreationCoordinator::createStatamicFormFromFormidableForm().
+ * This spot-check instead drives the form-creation path on a real-world export:
+ * the test-support FormidableXmlExport reader (the parser the importer's file path
+ * used until #77) feeds FormCreationCoordinator::createStatamicFormFromFormidableForm().
  *
- * It confirms the production loader actually extracts the frm_form_actions views
- * from a real file, that the form-creation pipeline persists a Statamic form, and
+ * It confirms the frm_form_actions views are extracted from a real file, that the
+ * form-creation pipeline persists a Statamic form, and
  * that the persisted email configuration matches the reproducer's output for the
  * same form (aging-uams-edu form 1, "Contact Us").
  *
@@ -72,7 +71,7 @@ afterEach(function (): void {
  * @command  php artisan test vendor/uams-web/aether-wordpress-importer/tests/Feature/FormidableRealImportSpotCheckTest.php
  */
 it('persists an email config matching the audit reproducer from a real export', function (): void {
-    // The production loader extracts the email view from a real export and the
+    // The email view is extracted from a real export and the
     // persisted Statamic form's email config matches the audit reproducer output.
 
     // Resolve the fixtures directory from the configuration
@@ -102,21 +101,8 @@ it('persists an email config matching the audit reproducer from a real export', 
         TestCase::markTestSkipped("Sampled export not found at: \"{$path}\"");
     }
 
-    // Build the production loader
-    $loader = new FormidableXmlFileLoader('FormidableForms');
-
-    // Load the export from disk through the production loader
-    $forms = $loader->load(
-        $path,
-        formidableSpotCheckDummyCommand()
-    );
-
-    // Confirm the loader returned a usable forms array
-    expect($forms)->toBeArray();
-
-    if (! is_array($forms)) {
-        throw new RuntimeException('The production loader should return a forms array.');
-    }
+    // Read the export from disk
+    $forms = FormidableXmlExport::read($path);
 
     // Locate form 1 ("Contact Us") in the loaded data
     $form1 = formidableSpotCheckFindFormById(
@@ -141,7 +127,7 @@ it('persists an email config matching the audit reproducer from a real export', 
     expect($views)->toBeArray();
 
     if (! is_array($views)) {
-        throw new RuntimeException('The production loader must attach a views array.');
+        throw new RuntimeException('The export reader must attach a views array.');
     }
 
     expect($views)->toHaveCount(1);
@@ -338,21 +324,6 @@ function formidableSpotCheckCreatedHandles(mixed $handles): array
 }
 
 /**
- * Build a throwaway console command so the production loader has somewhere to
- * report errors (only exercised on failure paths, never on a valid file).
- *
- * @return Command A minimal, runnable command instance.
- */
-function formidableSpotCheckDummyCommand(): Command
-{
-    // Provide a signature so the command constructs without a registered name
-    return new class extends Command
-    {
-        protected $signature = 'test:formidable-spot-check';
-    };
-}
-
-/**
  * Build the production form-creation coordinator graph, mirroring the wiring
  * the import command performs.
  *
@@ -423,7 +394,7 @@ function formidableSpotCheckNormalizeFormArray(mixed $candidate): ?array
 /**
  * Locate a loaded form by its Formidable id.
  *
- * @param  array<int|string, mixed>  $forms  The forms array returned by the production loader.
+ * @param  array<int|string, mixed>  $forms  The forms array read from the export.
  * @param  int  $id  The Formidable form id to find.
  * @return array<string, mixed>|null The matching form data, or null when absent.
  */
