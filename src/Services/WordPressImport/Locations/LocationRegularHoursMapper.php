@@ -87,6 +87,20 @@ final class LocationRegularHoursMapper
     ];
 
     /**
+     * A day open around the clock, which carries no spans.
+     *
+     * @var array{status: string, spans: list<array{open: string, close: string, comment: string}>}
+     */
+    private const array OPEN_AROUND_THE_CLOCK = ['status' => 'open_24h', 'spans' => []];
+
+    /**
+     * A closed day, which carries no spans.
+     *
+     * @var array{status: string, spans: list<array{open: string, close: string, comment: string}>}
+     */
+    private const array CLOSED_DAY = ['status' => 'closed', 'spans' => []];
+
+    /**
      * Makes the id of each replicator row.
      *
      * @var Closure(): string
@@ -194,9 +208,7 @@ final class LocationRegularHoursMapper
         // Around the clock every day overrides the rows; a missing switch is off whatever stands in for it
         // @pest-mutate-ignore: EmptyStringToNotEmpty
         if (($meta[$alwaysOpenKey] ?? '') === '1') {
-            // An around-the-clock day writes no spans, so the empty list only states the shape
-            // @pest-mutate-ignore: RemoveArrayItem
-            return array_fill_keys(self::PRESETS['daily'], ['status' => 'open_24h', 'spans' => []]);
+            return array_fill_keys(self::PRESETS['daily'], self::OPEN_AROUND_THE_CLOCK);
         }
 
         // ACF stores a row count as digits, which the range compares the same as the integer
@@ -227,7 +239,9 @@ final class LocationRegularHoursMapper
 
             // A closed row closes the day, unless the day also has open rows; a missing switch is not closed
             // @pest-mutate-ignore: EmptyStringToNotEmpty
-            if (($meta["{$key}_closed"] ?? '') === '1') {
+            $closed = ($meta["{$key}_closed"] ?? '') === '1';
+
+            if ($closed) {
                 $closedRows[$day][] = trim($meta["{$key}_comment"] ?? '');
 
                 continue;
@@ -245,9 +259,7 @@ final class LocationRegularHoursMapper
                 continue;
             }
 
-            // The append below makes the span list, so the empty one only states the shape
-            // @pest-mutate-ignore: RemoveArrayItem
-            $week[$day] ??= ['status' => 'open', 'spans' => []];
+            $week[$day]['status'] = 'open';
             $week[$day]['spans'][] = [
                 'open' => $open,
                 'close' => $close,
@@ -258,9 +270,7 @@ final class LocationRegularHoursMapper
         // A closed day closes; beside open rows, the closed row is reported instead
         foreach ($closedRows as $day => $notes) {
             if (! isset($week[$day])) {
-                // A closed day writes no spans, so the empty list only states the shape
-                // @pest-mutate-ignore: RemoveArrayItem
-                $week[$day] = ['status' => 'closed', 'spans' => []];
+                $week[$day] = self::CLOSED_DAY;
 
                 continue;
             }
@@ -316,9 +326,7 @@ final class LocationRegularHoursMapper
             }
 
             $signature = serialize($week[$day]);
-            // The append below makes the day list, so the empty one only states the shape
-            // @pest-mutate-ignore: RemoveArrayItem
-            $groups[$signature] ??= ['slot' => $week[$day], 'days' => []];
+            $groups[$signature]['slot'] = $week[$day];
             $groups[$signature]['days'][] = $day;
         }
 
