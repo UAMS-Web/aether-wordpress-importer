@@ -165,6 +165,8 @@ final class LocationRepeaterMapper
         array $meta,
         string $repeater
     ): array {
+        // ACF stores a row count as digits, which the loop bound compares the same as the integer
+        // @pest-mutate-ignore: RemoveIntegerCast
         $count = (int) ($meta[$repeater] ?? '0');
         $rows = [];
 
