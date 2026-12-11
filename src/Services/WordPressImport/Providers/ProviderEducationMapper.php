@@ -227,14 +227,15 @@ final class ProviderEducationMapper
         if ($resident === '1' && $residentSchoolId !== '') {
             $school = $terms('school')[$residentSchoolId] ?? null;
             $organization = $school === null ? null : $this->match('education_organizations', $school['slug'], $school['name']);
+            // Slugs are strings, which no loose comparison confuses with each other
+            // @pest-mutate-ignore: TrueToFalse
+            $listed = \in_array($organization, array_column($data['education'] ?? [], 'organization'), true);
 
             if ($organization === null) {
                 $unreadable[] = $school === null
                     ? "physician_resident_school: school {$residentSchoolId} is not in the export"
                     : "physician_resident_school: school '{$school['slug']}' ({$school['name']}) has no education_organizations term";
-                // Slugs are strings, which no loose comparison confuses with each other
-                // @pest-mutate-ignore: TrueToFalse
-            } elseif (! \in_array($organization, array_column($data['education'] ?? [], 'organization'), true)) {
+            } elseif (! $listed) {
                 $row = ['id' => ($this->rowId)(), 'type' => 'post_secondary', 'enabled' => true, 'organization' => $organization];
                 $degree = $this->match('credentials', $osteopathic ? 'do' : 'md', null);
 
