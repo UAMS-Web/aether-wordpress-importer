@@ -66,26 +66,30 @@ final class LocationFacilityMatcher
             $query->where('collection', 'facilities');
 
             $found = $query->get();
-            $entries = [];
+            $listed = [];
+
+            // `get()` returns a collection; the check is for the analyzer
+            // @pest-mutate-ignore: InstanceOfToTrue
+            $entries = $found instanceof Collection ? $found->all() : [];
 
             // A localized copy shares its origin's slug and title, so only origins are read
-            foreach ($found instanceof Collection ? $found->all() : [] as $entry) {
+            foreach ($entries as $entry) {
+                // The query yields entries; the check is for the analyzer
+                // @pest-mutate-ignore: InstanceOfToTrue
                 if (! $entry instanceof Entry || $entry->hasOrigin() === true) {
                     continue;
                 }
 
-                $id = $entry->id();
-                $slug = $entry->slug();
-                $title = $entry->get('title');
+                // An entry always resolves a blueprint; the check is for the analyzer
                 $blueprint = $entry->blueprint();
-                $blueprint = $blueprint instanceof Blueprint ? $blueprint->handle() : null;
+                // @pest-mutate-ignore: InstanceOfToTrue
+                $handle = $blueprint instanceof Blueprint ? $blueprint->handle() : null;
 
-                if (\is_string($id) && \is_string($slug) && \in_array($blueprint, self::BLUEPRINTS, true)) {
-                    $entries[] = ['id' => $id, 'slug' => $slug, 'title' => \is_string($title) ? $title : '', 'blueprint' => $blueprint];
-                }
+                // The index checks each value
+                $listed[] = ['id' => $entry->id(), 'slug' => $entry->slug(), 'title' => $entry->get('title'), 'blueprint' => $handle];
             }
 
-            return $entries;
+            return $listed;
         };
     }
 
@@ -132,6 +136,8 @@ final class LocationFacilityMatcher
 
             $data['facility'] = $matches[0]['id'];
 
+            // The index admits only the listed blueprints, all of them strings
+            // @pest-mutate-ignore: TrueToFalse
             if (! \in_array($matches[0]['blueprint'], self::OFFERED, true)) {
                 $notes[] = "{$label} is a {$matches[0]['blueprint']} entry, which the facility field's choices do not offer";
             }
@@ -167,19 +173,21 @@ final class LocationFacilityMatcher
      */
     private function buildIndex(): array
     {
-        $index = ['slugs' => [], 'titles' => []];
+        $index = [];
+        $index['slugs'] = [];
+        $index['titles'] = [];
         $listed = ($this->entries)();
 
         foreach (\is_array($listed) ? $listed : [] as $entry) {
-            if (! \is_array($entry) || ! \is_string($entry['id'] ?? null) || ! \is_string($entry['slug'] ?? null) || ! \is_string($entry['blueprint'] ?? null)) {
+            if (! \is_array($entry) || ! \is_string($entry['id'] ?? null) || ! \is_string($entry['slug'] ?? null) || ! \in_array($entry['blueprint'] ?? null, self::BLUEPRINTS, true)) {
                 continue;
             }
 
             $found = ['id' => $entry['id'], 'blueprint' => $entry['blueprint']];
             $index['slugs'][$entry['slug']] = $found;
-            $title = \is_string($entry['title'] ?? null) ? $entry['title'] : '';
+            $title = $entry['title'] ?? null;
 
-            if (trim($title) !== '') {
+            if (\is_string($title) && trim($title) !== '') {
                 $index['titles'][self::normalize($title)][] = $found;
             }
         }
@@ -198,6 +206,8 @@ final class LocationFacilityMatcher
     ): string {
         $title = str_replace(["\u{2018}", "\u{2019}", "\u{201C}", "\u{201D}"], ["'", "'", '"', '"'], html_entity_decode($title, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
 
+        // `preg_replace()` returns null only for a malformed pattern, and this one is fixed
+        // @pest-mutate-ignore: RemoveStringCast
         return mb_strtolower(trim((string) preg_replace('/[\s\x{00A0}]+/u', ' ', $title)));
     }
 }

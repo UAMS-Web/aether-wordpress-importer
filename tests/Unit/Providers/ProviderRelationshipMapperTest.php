@@ -79,3 +79,30 @@ it('looks a resolved post up once, and a missing one again, as it can be importe
         'clinical_locations::default::99',
     ]);
 });
+
+it('keeps reading links after a blank or unreadable one, and reads a padded id', function (string $locations): void {
+    expect(providerRelationshipMapper()->map([
+        'physician_locations' => $locations,
+        'physician_expertise' => ' 20 ',
+    ], 'default')['data'])->toBe(['expertise' => ['exp-20']]);
+})->with(['blank' => [''], 'unreadable' => ['not a list']]);
+
+it('keeps reading a list after a value that is not a post id', function (): void {
+    expect(providerRelationshipMapper()->map(['physician_expertise' => serialize(['x', '20'])], 'default'))->toBe([
+        'data' => ['expertise' => ['exp-20']],
+        'unreadable' => ["physician_expertise: 'x' is not a post id"],
+    ]);
+});
+
+it('does not rebuild an object in a serialized list', function (): void {
+    $unreadable = providerRelationshipMapper()->map(['physician_expertise' => serialize([new ArrayObject([1])])], 'default')['unreadable'];
+
+    expect($unreadable)->toHaveCount(1)
+        ->and($unreadable[0])->toContain('__PHP_Incomplete_Class');
+});
+
+it('keeps two entries whose ids compare equal only loosely', function (): void {
+    $mapper = new ProviderRelationshipMapper(static fn (string $collection, string $site, string $postId): array => [$postId === '20' ? '7' : '07']);
+
+    expect($mapper->map(['physician_expertise' => serialize(['20', '21'])], 'default')['data'])->toBe(['expertise' => ['7', '07']]);
+});

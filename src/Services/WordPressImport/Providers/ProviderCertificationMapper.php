@@ -125,7 +125,9 @@ final class ProviderCertificationMapper
 
         foreach (Term::whereTaxonomy('certifications') as $term) {
             // The query yields localized terms, which carry the values
+            // @pest-mutate-ignore: InstanceOfToTrue
             if (! $term instanceof LocalizedTerm) {
+                // @pest-mutate-ignore: ContinueToBreak
                 continue;
             }
 

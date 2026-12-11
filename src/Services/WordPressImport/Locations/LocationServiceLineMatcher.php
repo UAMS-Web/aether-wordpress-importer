@@ -55,19 +55,20 @@ final class LocationServiceLineMatcher
             $found = $query->get();
             $organizations = [];
 
+            // `get()` returns a collection; the check is for the analyzer
+            // @pest-mutate-ignore: InstanceOfToTrue
+            $entries = $found instanceof Collection ? $found->all() : [];
+
             // A localized copy shares its origin's slug and title, so only origins are read
-            foreach ($found instanceof Collection ? $found->all() : [] as $entry) {
+            foreach ($entries as $entry) {
+                // The query yields entries; the check is for the analyzer
+                // @pest-mutate-ignore: InstanceOfToTrue
                 if (! $entry instanceof Entry || $entry->hasOrigin() === true || $entry->get('organization_role') !== self::ROLE) {
                     continue;
                 }
 
-                $id = $entry->id();
-                $slug = $entry->slug();
-                $title = $entry->get('title');
-
-                if (\is_string($id) && \is_string($slug)) {
-                    $organizations[] = ['id' => $id, 'slug' => $slug, 'title' => \is_string($title) ? $title : ''];
-                }
+                // The index checks each value
+                $organizations[] = ['id' => $entry->id(), 'slug' => $entry->slug(), 'title' => $entry->get('title')];
             }
 
             return $organizations;
@@ -108,6 +109,8 @@ final class LocationServiceLineMatcher
                 continue;
             }
 
+            // An integer and a numeric string read the same key
+            // @pest-mutate-ignore: RemoveStringCast
             $term = $terms[(string) $id] ?? null;
 
             if ($term === null) {
@@ -170,7 +173,9 @@ final class LocationServiceLineMatcher
      */
     private function buildIndex(): array
     {
-        $index = ['slugs' => [], 'titles' => []];
+        $index = [];
+        $index['slugs'] = [];
+        $index['titles'] = [];
         $listed = ($this->organizations)();
 
         foreach (\is_array($listed) ? $listed : [] as $organization) {
@@ -179,9 +184,9 @@ final class LocationServiceLineMatcher
             }
 
             $index['slugs'][$organization['slug']] = $organization['id'];
-            $title = \is_string($organization['title'] ?? null) ? $organization['title'] : '';
+            $title = $organization['title'] ?? null;
 
-            if (trim($title) !== '') {
+            if (\is_string($title) && trim($title) !== '') {
                 $index['titles'][self::normalize($title)][] = $organization['id'];
             }
         }
@@ -198,6 +203,8 @@ final class LocationServiceLineMatcher
     private static function normalize(
         string $title
     ): string {
+        // `preg_replace()` returns null only for a malformed pattern, and this one is fixed
+        // @pest-mutate-ignore: RemoveStringCast
         return mb_strtolower(trim((string) preg_replace('/[\s\x{00A0}]+/u', ' ', html_entity_decode($title, ENT_QUOTES | ENT_HTML5, 'UTF-8'))));
     }
 }

@@ -65,8 +65,8 @@ function providerTitleTerms(): Closure
  * A structured `role_title` value, every part not given left unset.
  *
  * @param  string  $configuration  The configuration
- * @param  array<string, mixed>  $parts  The parts that are set
- * @param  list<string>  $options  The title options that are on
+ * @param  array<array-key, mixed>  $parts  The parts that are set
+ * @param  array<array-key, mixed>  $options  The title options that are on
  * @param  string  $scope  The scope name
  * @return array<string, mixed> The value
  */
@@ -75,7 +75,8 @@ function providerRoleTitle(string $configuration, array $parts, array $options =
     return [
         'configuration' => $configuration,
         'mode' => 'structured',
-        'title_options' => array_combine(ProviderTitleMapper::TITLE_OPTIONS, array_map(static fn (string $option): bool => in_array($option, $options, true), ProviderTitleMapper::TITLE_OPTIONS)),
+        // Spelled out, so a mapped title pins the options rather than reading them back
+        'title_options' => array_combine(['interim', 'co_prefix', 'regional', 'senior', 'executive', 'visiting', 'distinguished', 'adjunct', 'emeritus', 'emerita'], array_map(static fn (string $option): bool => in_array($option, $options, true), ['interim', 'co_prefix', 'regional', 'senior', 'executive', 'visiting', 'distinguished', 'adjunct', 'emeritus', 'emerita'])),
         'scope_qualifier' => $parts['scope_qualifier'] ?? null,
         'hierarchical_modifier' => $parts['hierarchical_modifier'] ?? null,
         'object' => $parts['object'] ?? null,
@@ -154,4 +155,136 @@ it('maps every crosswalk title to an option its configuration offers', function 
             yield "{$configuration}: {$name}" => [$configuration, $name];
         }
     }
+});
+
+it('maps each WordPress title to its structured parts, whatever its case and spacing', function (string $configuration, string $name, array $parts, array $options, string $scope): void {
+    [$repeater, $titleKey, $taxonomy] = [
+        'faculty' => ['physician_academic_appointment', 'academic_title_tax', 'academic_title'],
+        'academic_leadership' => ['physician_academic_admin_title', 'academic_admin_title_tax', 'academic_admin_title'],
+        'clinical_leadership' => ['physician_clinical_admin_title', 'clinical_admin_title_tax', 'clinical_admin_title'],
+    ][$configuration];
+
+    $mapped = providerTitleMapper()->map(
+        [$repeater => '1', "{$repeater}_0_{$titleKey}" => '7'],
+        static fn (string $requested): array => $requested === $taxonomy ? ['7' => ['slug' => 't', 'name' => ' '.mb_strtoupper($name).' ']] : []
+    );
+
+    expect($mapped['data']['job_title'][0]['title'] ?? null)->toBe(providerRoleTitle($configuration, $parts, $options, $scope))
+        ->and($mapped['unreadable'])->toBe([]);
+})->with([
+    ['faculty', 'professor', ['role' => 'professor'], [], ''],
+    ['faculty', 'associate professor', ['hierarchical_modifier' => 'associate', 'role' => 'professor'], [], ''],
+    ['faculty', 'assistant professor', ['hierarchical_modifier' => 'assistant', 'role' => 'professor'], [], ''],
+    ['faculty', 'assistant clinical professor', ['hierarchical_modifier' => 'assistant', 'scope_qualifier' => 'clinical', 'role' => 'professor'], [], ''],
+    ['faculty', 'assistant research professor', ['hierarchical_modifier' => 'assistant', 'scope_qualifier' => 'research', 'role' => 'professor'], [], ''],
+    ['faculty', 'instructor', ['role' => 'instructor'], [], ''],
+    ['faculty', 'clinical instructor', ['scope_qualifier' => 'clinical', 'role' => 'instructor'], [], ''],
+    ['faculty', 'adjunct instructor', ['role' => 'instructor'], ['adjunct'], ''],
+    ['academic_leadership', 'department chair', ['object' => 'department', 'role' => 'chair'], [], ''],
+    ['academic_leadership', 'department vice chair', ['object' => 'department', 'positional_qualifier' => 'vice', 'role' => 'chair'], [], ''],
+    ['academic_leadership', 'department vice chair for education', ['object' => 'department', 'positional_qualifier' => 'vice', 'role' => 'chair'], [], 'education'],
+    ['academic_leadership', 'department vice chair for faculty development', ['object' => 'department', 'positional_qualifier' => 'vice', 'role' => 'chair'], [], 'faculty development'],
+    ['academic_leadership', 'director', ['role' => 'director'], [], ''],
+    ['academic_leadership', 'division director', ['object' => 'division', 'role' => 'director'], [], ''],
+    ['academic_leadership', 'fellowship program director', ['object' => 'fellowship_program', 'role' => 'director'], [], ''],
+    ['academic_leadership', 'residency program director', ['object' => 'residency_program', 'role' => 'director'], [], ''],
+    ['academic_leadership', 'medical student clerkship director', ['object' => 'medical_student_clerkship', 'role' => 'director'], [], ''],
+    ['academic_leadership', 'medical student clerkship co-director', ['object' => 'medical_student_clerkship', 'role' => 'director'], ['co_prefix'], ''],
+    ['academic_leadership', 'associate training director', ['hierarchical_modifier' => 'associate', 'object' => 'training', 'role' => 'director'], [], ''],
+    ['clinical_leadership', 'service line director', ['object' => 'service_line', 'role' => 'director'], [], ''],
+]);
+
+it('stores the title options, and finds academic units, under their field values', function (): void {
+    expect(ProviderTitleMapper::TITLE_OPTIONS)->toBe(['interim', 'co_prefix', 'regional', 'senior', 'executive', 'visiting', 'distinguished', 'adjunct', 'emeritus', 'emerita'])
+        ->and(ProviderTitleMapper::ACADEMIC_UNIT_ROLES)->toBe(['department_academic', 'division_academic', 'program_academic', 'program_academic_degree']);
+});
+
+it('reads only the rows its count names, and reports each unreadable row without stopping', function (): void {
+    $reads = 0;
+    $mapper = new ProviderTitleMapper(
+        new LocationServiceLineMatcher(static fn (): array => []),
+        static function () use (&$reads): array {
+            $reads++;
+
+            return ['pediatrics' => 'o-peds'];
+        },
+        static fn (): string => 'r'
+    );
+
+    $terms = providerTitleTerms();
+    $withNames = static fn (string $taxonomy): array => match ($taxonomy) {
+        'academic_title' => $terms($taxonomy) + ['13' => ['slug' => 'obrien', 'name' => 'Dr. O&#039;Brien Chair']],
+        'academic_department' => $terms($taxonomy) + ['43' => ['slug' => 'obriens', 'name' => 'O&#039;Brien Department']],
+        default => $terms($taxonomy),
+    };
+
+    expect($mapper->map([
+        'physician_academic_appointment' => ' 4 ',
+        'physician_academic_appointment_0_academic_title_tax' => '99',
+        'physician_academic_appointment_1_academic_title_tax' => ' 10 ',
+        'physician_academic_appointment_1_department' => ' 40 ',
+        'physician_academic_appointment_2_academic_title_tax' => '13',
+        'physician_academic_appointment_3_academic_title_tax' => '11',
+        'physician_academic_appointment_3_department' => '98',
+        'physician_academic_appointment_4_academic_title_tax' => '10',
+        'physician_academic_admin_title' => '1',
+        'physician_academic_admin_title_0_academic_admin_title_tax' => '20',
+        'physician_academic_admin_title_0_department' => '43',
+        'physician_academic_admin_title_1_academic_admin_title_tax' => '20',
+        'physician_clinical_admin_title' => '1x',
+        'physician_clinical_admin_title_0_clinical_admin_title_tax' => '30',
+    ], $withNames))->toBe([
+        'data' => ['job_title' => [
+            ['id' => 'r', 'type' => 'faculty_role_title', 'enabled' => true, 'title' => providerRoleTitle('faculty', ['hierarchical_modifier' => 'assistant', 'role' => 'professor']), 'department' => 'o-peds'],
+            ['id' => 'r', 'type' => 'faculty_role_title', 'enabled' => true, 'title' => providerRoleTitle('faculty', ['role' => 'instructor'], ['adjunct'])],
+            ['id' => 'r', 'type' => 'academic_leadership_role', 'enabled' => true, 'title' => providerRoleTitle('academic_leadership', ['object' => 'department', 'positional_qualifier' => 'vice', 'role' => 'chair'], [], 'education')],
+        ]],
+        'unreadable' => [
+            'physician_academic_appointment: row 0 has the title 99, which is not in the export',
+            "physician_academic_appointment: title 'Dr. O'Brien Chair' has no structured faculty title",
+            'physician_academic_appointment: department 98 is not in the export',
+            "physician_academic_admin_title: department 'obriens' (O'Brien Department) has no academic-unit organizations entry",
+        ],
+    ])->and($reads)->toBe(1);
+});
+
+it('reads nothing for a zero count, and reports nothing for a row with no values', function (): void {
+    expect(providerTitleMapper()->map([
+        'physician_academic_appointment' => '0',
+        'physician_academic_appointment_0_academic_title_tax' => '10',
+        'physician_academic_admin_title' => '1',
+        'physician_academic_admin_title_0_academic_admin_title_tax' => '20',
+        'physician_clinical_admin_title' => '2',
+        'physician_clinical_admin_title_1_clinical_admin_title_tax' => '30',
+    ], providerTitleTerms()))->toBe([
+        'data' => ['job_title' => [
+            ['id' => 'r1', 'type' => 'academic_leadership_role', 'enabled' => true, 'title' => providerRoleTitle('academic_leadership', ['object' => 'department', 'positional_qualifier' => 'vice', 'role' => 'chair'], [], 'education')],
+            ['id' => 'r2', 'type' => 'clinical_leadership_role', 'enabled' => true, 'title' => providerRoleTitle('clinical_leadership', ['object' => 'service_line', 'role' => 'director'])],
+        ]],
+        'unreadable' => [],
+    ]);
+});
+
+it('gives each row a random eight-character id by default', function (): void {
+    $mapped = new ProviderTitleMapper(new LocationServiceLineMatcher(static fn (): array => []), static fn (): array => [])
+        ->map(['physician_academic_appointment' => '1', 'physician_academic_appointment_0_academic_title_tax' => '10'], providerTitleTerms());
+
+    expect($mapped['data']['job_title'][0]['id'] ?? null)->toMatch('/^[A-Za-z0-9]{8}$/');
+});
+
+it('reports a clinical leadership unit that is not in the export', function (): void {
+    expect(providerTitleMapper()->map([
+        'physician_clinical_admin_title' => '1',
+        'physician_clinical_admin_title_0_clinical_admin_title_tax' => '30',
+        'physician_clinical_admin_title_0_physician_clinical_admin_area' => '59',
+    ], providerTitleTerms())['unreadable'])->toBe(['physician_clinical_admin_title_0_physician_clinical_admin_area: term 59 is not in the export']);
+});
+
+it('reads rows from the first, and none for a count that is not a number', function (): void {
+    expect(providerTitleMapper()->map([
+        'physician_clinical_admin_title' => '0',
+        'physician_clinical_admin_title_-1_clinical_admin_title_tax' => '30',
+        'physician_academic_admin_title' => 'two',
+        'physician_academic_admin_title_0_academic_admin_title_tax' => '22',
+    ], providerTitleTerms()))->toBe(['data' => [], 'unreadable' => []]);
 });

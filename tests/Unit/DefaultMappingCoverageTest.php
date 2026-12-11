@@ -9,7 +9,7 @@ use UAMSWeb\Aether\WordPressImporter\Console\Commands\ImportWordPress;
  * it imports needs one (#213).
  */
 it('maps every content type the command imports by default', function (): void {
-    $supported = (new ReflectionProperty(ImportWordPress::class, 'supportedContentTypes'))->getDefaultValue();
+    $supported = new ReflectionMethod(ImportWordPress::class, 'supportedContentTypes')->invoke(new ReflectionClass(ImportWordPress::class)->newInstanceWithoutConstructor());
 
     assert(is_array($supported) && $supported !== []);
 

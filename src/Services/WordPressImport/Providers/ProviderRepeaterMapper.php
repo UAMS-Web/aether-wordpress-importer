@@ -68,7 +68,7 @@ final class ProviderRepeaterMapper
         // Awards, each dated by its year where the year reads as one
         $awards = [];
 
-        foreach ($this->rows($meta, 'physician_awards') as $index) {
+        foreach (ProviderRepeaterRows::indexes($meta, 'physician_awards') as $index) {
             $title = trim($meta["physician_awards_{$index}_title"] ?? '');
             $year = trim($meta["physician_awards_{$index}_year"] ?? '');
             $information = trim($meta["physician_awards_{$index}_information"] ?? '');
@@ -173,20 +173,6 @@ final class ProviderRepeaterMapper
     }
 
     /**
-     * The row indexes of a repeater, by its row count.
-     *
-     * @param  array<string, string>  $meta  The provider's postmeta
-     * @param  string  $repeater  The repeater's meta key
-     * @return list<int> Each row's index
-     */
-    private function rows(array $meta, string $repeater): array
-    {
-        $count = trim($meta[$repeater] ?? '');
-
-        return ctype_digit($count) && (int) $count > 0 ? range(0, (int) $count - 1) : [];
-    }
-
-    /**
      * The non-empty values of a one-field repeater, in order.
      *
      * @param  array<string, string>  $meta  The provider's postmeta
@@ -198,7 +184,7 @@ final class ProviderRepeaterMapper
     {
         $values = [];
 
-        foreach ($this->rows($meta, $repeater) as $index) {
+        foreach (ProviderRepeaterRows::indexes($meta, $repeater) as $index) {
             $value = trim($meta["{$repeater}_{$index}_{$field}"] ?? '');
 
             if ($value !== '') {

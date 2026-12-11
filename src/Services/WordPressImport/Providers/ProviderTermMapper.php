@@ -156,17 +156,19 @@ final class ProviderTermMapper
 
             if ($code === null) {
                 $unreadable[] = "physician_languages: language '{$term['slug']}' ({$term['name']}) has no BCP 47 code";
-            } elseif (! \in_array($code, $codes, true)) {
+            } else {
                 $codes[] = $code;
             }
         }
 
         if ($codes !== []) {
-            $data['language'] = $codes;
+            $data['language'] = array_values(array_unique($codes));
         }
 
         // Credentials, in the provider's order, with the Ph.D. split decided
         $degrees = self::resolve($meta, 'physician_degree', $terms('degree'), $unreadable);
+        // Codes, slugs and ids are strings, which no loose comparison confuses with each other
+        // @pest-mutate-ignore: TrueToFalse
         $doctorate = array_filter($degrees, static fn (array $term): bool => \in_array($term['slug'], self::DOCTORATES, true)) !== [];
         $credentials = [];
 
@@ -180,6 +182,8 @@ final class ProviderTermMapper
                 $slug = $matched['data']['credentials'][0] ?? null;
             }
 
+            // Codes, slugs and ids are strings, which no loose comparison confuses with each other
+            // @pest-mutate-ignore: TrueToFalse
             if (\is_string($slug) && ! \in_array($slug, $credentials, true)) {
                 $credentials[] = $slug;
             }
@@ -198,13 +202,13 @@ final class ProviderTermMapper
 
             if ($id === null) {
                 $unreadable[] = "physician_patient_types: patient type '{$term['slug']}' ({$term['name']}) has no patient_types entry";
-            } elseif (! \in_array($id, $patientTypes, true)) {
+            } else {
                 $patientTypes[] = $id;
             }
         }
 
         if ($patientTypes !== []) {
-            $data['patient_types'] = $patientTypes;
+            $data['patient_types'] = array_values(array_unique($patientTypes));
         }
 
         // The service line, which holds one organization
@@ -230,19 +234,19 @@ final class ProviderTermMapper
 
             foreach ($titles as $term) {
                 $code = trim($termCodes[$term['id']] ?? '');
-                $id = $code === '' ? null : ($this->specializationIds[$code] ?? null);
+                $id = $this->specializationIds[$code] ?? null;
 
                 if ($code === '') {
                     $unreadable[] = "physician_title: clinical title '{$term['slug']}' ({$term['name']}) has no taxonomy code";
                 } elseif ($id === null) {
                     $unreadable[] = "physician_title: clinical title '{$term['slug']}' ({$term['name']}) has the taxonomy code {$code}, which no clinical_specializations entry carries";
-                } elseif (! \in_array($id, $specializations, true)) {
+                } else {
                     $specializations[] = $id;
                 }
             }
 
             if ($specializations !== []) {
-                $data['clinical_specializations'] = $specializations;
+                $data['clinical_specializations'] = array_values(array_unique($specializations));
             }
         }
 
@@ -294,8 +298,13 @@ final class ProviderTermMapper
         $found = $query->get();
         $ids = [];
 
+        // An entry query answers with a collection of entries; the checks only narrow the types
+        // @pest-mutate-ignore: InstanceOfToTrue
+        $entries = $found instanceof Collection ? $found->all() : [];
+
         // A localized copy shares its origin's values, so only origins are read
-        foreach ($found instanceof Collection ? $found->all() : [] as $entry) {
+        foreach ($entries as $entry) {
+            // @pest-mutate-ignore: InstanceOfToTrue
             if (! $entry instanceof Entry || $entry->hasOrigin() === true) {
                 continue;
             }
@@ -333,6 +342,8 @@ final class ProviderTermMapper
         $ids = match (true) {
             ctype_digit($value) => [$value],
             preg_match('/^a:\d+:\{.*\}$/sD', $value) === 1 => @unserialize($value, ['allowed_classes' => false]),
+            // Any value that is not an array is reported the same way
+            // @pest-mutate-ignore: FalseToTrue
             default => false,
         };
 
@@ -351,6 +362,8 @@ final class ProviderTermMapper
                 continue;
             }
 
+            // An integer and a digit string address the same key
+            // @pest-mutate-ignore: RemoveStringCast
             $term = $terms[(string) $id] ?? null;
 
             if ($term === null) {

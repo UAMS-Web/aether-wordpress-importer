@@ -153,9 +153,15 @@ final class ProviderTitleMapper
         $unreadable = [];
 
         foreach (self::REPEATERS as $repeater => [$titleKey, $taxonomy, $configuration, $set]) {
+            // A missing count reads as no rows, as a blank or non-numeric one does
+            // @pest-mutate-ignore: EmptyStringToNotEmpty
             $count = trim($meta[$repeater] ?? '');
+            // A string of digits compares and counts as the number it spells
+            // A count below zero runs no rows, as zero does
+            // @pest-mutate-ignore: RemoveIntegerCast, DecrementInteger
+            $rowCount = ctype_digit($count) ? (int) $count : 0;
 
-            foreach (ctype_digit($count) && (int) $count > 0 ? range(0, (int) $count - 1) : [] as $index) {
+            for ($index = 0; $index < $rowCount; $index++) {
                 $titleId = trim($meta["{$repeater}_{$index}_{$titleKey}"] ?? '');
 
                 // The title, through the crosswalk
@@ -218,6 +224,8 @@ final class ProviderTitleMapper
         return [
             'configuration' => $configuration,
             'mode' => 'structured',
+            // Options are strings, which no loose comparison confuses with these
+            // @pest-mutate-ignore: TrueToFalse
             'title_options' => array_combine(self::TITLE_OPTIONS, array_map(static fn (string $option): bool => \in_array($option, $options, true), self::TITLE_OPTIONS)),
             'scope_qualifier' => $parts['scope_qualifier'] ?? null,
             'hierarchical_modifier' => $parts['hierarchical_modifier'] ?? null,

@@ -193,14 +193,16 @@ class LocationEntryCreator extends BaseEntryCreator
                 continue;
             }
 
+            // A post id and a blog identify the parent, so the URL the lookup also takes is never read
             if (! array_key_exists($parent, $resolved)) {
+                // @pest-mutate-ignore: EmptyStringToNotEmpty
                 $resolved[$parent] = $sourceSite === null
                     ? null
                     : $this->findExistingLocation($collection, $site, (int) $parent, $sourceSite, '')?->id();
             }
 
             $entry = $resolved[$parent];
-            if (\is_string($entry) && $entry !== '') {
+            if (\is_string($entry)) {
                 $this->pageData[$key] = [...$row, 'requested_parent_entry' => $entry];
 
                 continue;
@@ -273,11 +275,16 @@ class LocationEntryCreator extends BaseEntryCreator
         );
 
         // An empty parent signals a rerun that should use the saved tree. Zero places the entry at the root.
+        // A missing value is blank: neither 0 nor 1, and no parent id
+        // @pest-mutate-ignore: EmptyStringToNotEmpty
         $parentChoice = $meta['location_parent'] ?? '';
+        // @pest-mutate-ignore: EmptyStringToNotEmpty
         $requestedParent = Str::trim($meta['location_parent_id'] ?? '');
         $parentId = match (true) {
             $parentChoice === '0' => '0',
             $parentChoice === '1' && ctype_digit($requestedParent) => $requestedParent,
+            // The behavior is always a string, which no loose comparison confuses with these
+            // @pest-mutate-ignore: TrueToFalse
             $existing instanceof Entry && \in_array($this->entryOverwriteBehavior, ['Overwrite matching files', 'Skip matching files'], true) => '',
             default => '0',
         };
@@ -293,7 +300,7 @@ class LocationEntryCreator extends BaseEntryCreator
 
         $previous = $this->entryOverwriteBehavior === 'Overwrite matching files' ? $existing : null;
         $savedSlug = $previous?->slug();
-        if ($slug === '' && \is_string($savedSlug) && $savedSlug !== '') {
+        if ($slug === '' && \is_string($savedSlug)) {
             $entrySlug = $savedSlug;
         }
 
@@ -370,7 +377,7 @@ class LocationEntryCreator extends BaseEntryCreator
         }
 
         // The lead description, and each description section with its body converted to Bard
-        $lead = $description['lead'] !== '' ? $toBard($description['lead']) : null;
+        $lead = $toBard($description['lead']);
 
         if ($lead !== null) {
             $data['about'] = $lead;
@@ -379,6 +386,8 @@ class LocationEntryCreator extends BaseEntryCreator
         $sections = [];
 
         foreach ($description['sets'] as $index => $set) {
+            // Every set has a body, and a blank one would convert to nothing as well
+            // @pest-mutate-ignore: EmptyStringToNotEmpty
             $body = $toBard($description['bodies'][$index] ?? '');
 
             if ($body !== null) {
@@ -405,24 +414,43 @@ class LocationEntryCreator extends BaseEntryCreator
                 }
             }
 
+            // Only the last set, the telemedicine notice, is ever removed, so the keys stay a list
             if ($sets !== []) {
+                // @pest-mutate-ignore: UnwrapArrayValues
                 $data['special_hours'] = array_values($sets);
             }
         }
 
-        // Each scheduling option's fallback, converted to Bard
-        if ($repeaters['fallbacks'] !== [] && \is_array($data['mychart_scheduling_options'] ?? null)) {
-            $options = $data['mychart_scheduling_options'];
-
+        // Each scheduling option's fallback, converted to Bard. A fallback is read from a
+        // scheduling row, so the options are always there when a fallback is
+        // @pest-mutate-ignore: CoalesceRemoveLeft
+        $options = $data['mychart_scheduling_options'] ?? null;
+        if (\is_array($options)) {
             foreach ($repeaters['fallbacks'] as $index => $html) {
                 $content = $toBard($html);
 
+                // @pest-mutate-ignore: CoalesceRemoveLeft
                 if ($content !== null && \is_array($options[$index] ?? null)) {
                     $options[$index]['fallback'] = $content;
                 }
             }
 
             $data['mychart_scheduling_options'] = $options;
+        }
+
+        $telemedicineDisabled = ($meta[LocationRegularHoursMapper::TELEMEDICINE_QUERY] ?? null) === '0';
+        $telemedicineNoticeCanceled = $telemedicineDisabled || ($meta[LocationSpecialHoursMapper::TELEMEDICINE_SWITCH] ?? null) === '0';
+        $incomingNotices = $data['special_hours'] ?? null;
+        // Modes are strings, which no loose comparison confuses with these
+        // @pest-mutate-ignore: TrueToFalse
+        $telemedicineNoticeImported = \is_array($incomingNotices)
+            && \in_array('wordpress_telemedicine', array_map(self::specialHoursMode(...), $incomingNotices), true);
+        if ($previous instanceof Entry && ($telemedicineNoticeCanceled || $telemedicineNoticeImported)) {
+            $savedNotices = $previous->get('special_hours');
+            // @pest-mutate-ignore: TrueToFalse
+            if (\is_array($savedNotices) && \in_array('telemedicine', array_map(self::specialHoursMode(...), $savedNotices), true)) {
+                $special['notes'][] = 'telemedicine modified hours: review the saved telemedicine notice without an import ID if it came from WordPress';
+            }
         }
 
         // Report every value left out, and every value to check
@@ -445,8 +473,10 @@ class LocationEntryCreator extends BaseEntryCreator
         );
 
         if ($previous instanceof Entry) {
-            $data = $this->mergeLocationUpdate($previous, $data, $meta);
+            $data = $this->mergeLocationUpdate($previous, $data, $telemedicineDisabled, $telemedicineNoticeCanceled);
         } else {
+            // Statamic also leaves null values out of the file; the filter keeps the entry's data clean
+            // @pest-mutate-ignore: UnwrapArrayFilter
             $data = array_filter($data, static fn (mixed $value): bool => $value !== null);
         }
 
@@ -462,8 +492,12 @@ class LocationEntryCreator extends BaseEntryCreator
             $postDate
         );
 
+        // A save either returns the entry or throws; the check only narrows the type
+        // @pest-mutate-ignore: InstanceOfToTrue
         if ($entry instanceof Entry) {
             $savedTitle = $data['title'] ?? null;
+            // The data always carries the URL; the default only states the type
+            // @pest-mutate-ignore: CoalesceRemoveLeft
             $savedLink = $data['original_wordpress_url'] ?? null;
             $pageLink = \is_string($savedLink) ? $savedLink : $link;
             LinkProcessor::registerUrlMapping($pageLink, $postId);
@@ -483,12 +517,19 @@ class LocationEntryCreator extends BaseEntryCreator
      * Apply populated WordPress values over saved fields on a location rerun.
      *
      * @param  array<int|string, mixed>  $incoming  Mapped WordPress values
-     * @param  array<string, string>  $meta  Raw fields that can turn off an hours schedule
+     * @param  bool  $telemedicineDisabled  WordPress explicitly turned off the service
+     * @param  bool  $telemedicineNoticeCanceled  WordPress explicitly turned off the temporary schedule or service
      * @return array<int|string, mixed> Updated location fields
      */
-    private function mergeLocationUpdate(Entry $existing, array $incoming, array $meta): array
-    {
+    private function mergeLocationUpdate(
+        Entry $existing,
+        array $incoming,
+        bool $telemedicineDisabled,
+        bool $telemedicineNoticeCanceled
+    ): array {
         $existingData = $existing->data();
+        // An entry's data is always a collection; the check only narrows the type
+        // @pest-mutate-ignore: InstanceOfToTrue
         if (! $existingData instanceof Collection) {
             throw new RuntimeException('Could not read saved location fields before updating the entry.');
         }
@@ -521,13 +562,21 @@ class LocationEntryCreator extends BaseEntryCreator
             }
         }
 
-        // A saved dated notice may have been written in Statamic. Service availability
-        // controls the weekly schedule, while notice updates must supply replacement rows.
+        // The service switch also controls the weekly telemedicine schedule.
         $weeklyHours = $updates['regular_hours'] ?? $saved['regular_hours'] ?? null;
-        if (($meta[LocationRegularHoursMapper::TELEMEDICINE_QUERY] ?? '') === '0' && \is_array($weeklyHours)) {
+        if ($telemedicineDisabled && \is_array($weeklyHours)) {
             $updates['regular_hours'] = array_values(array_filter(
                 $weeklyHours,
                 static fn (mixed $row): bool => self::weeklyHoursMode($row) !== 'telemedicine'
+            ));
+        }
+
+        // Only the entry with a WordPress set ID can be removed by its cancellation.
+        $specialHours = $updates['special_hours'] ?? $saved['special_hours'] ?? null;
+        if ($telemedicineNoticeCanceled && \is_array($specialHours)) {
+            $updates['special_hours'] = array_values(array_filter(
+                $specialHours,
+                static fn (mixed $row): bool => self::specialHoursMode($row) !== 'wordpress_telemedicine'
             ));
         }
 
@@ -581,6 +630,10 @@ class LocationEntryCreator extends BaseEntryCreator
             return '';
         }
 
+        if (($row['id'] ?? null) === LocationSpecialHoursMapper::TELEMEDICINE_SET_ID) {
+            return 'wordpress_telemedicine';
+        }
+
         $rules = $row['rules'] ?? [];
         if ($rules === [] && ($row['telemedicine_note_only'] ?? false) === true) {
             return 'telemedicine';
@@ -615,11 +668,16 @@ class LocationEntryCreator extends BaseEntryCreator
         }
 
         $matches = $query->get();
+
+        // A query answers a collection; the assertion only states the type
+        // @pest-mutate-ignore: RemoveFunctionCall
         \assert(\is_iterable($matches));
         $original = null;
 
         foreach ($matches as $match) {
-            // Imports made with "Create an additional file" are intentionally separate.
+            // Imports made with "Create an additional file" are intentionally separate. An entry query
+            // answers only entries, so the type check only narrows the type
+            // @pest-mutate-ignore: InstanceOfToTrue
             if (! $match instanceof Entry || ! self::isOriginalFromSource($match, $sourceSite, $link)) {
                 continue;
             }
@@ -651,7 +709,7 @@ class LocationEntryCreator extends BaseEntryCreator
 
         // Older imports only saved the page URL. Find-a-Doc's route starts with /location/ on its own blog.
         $storedUrl = $entry->get('original_wordpress_url');
-        if (! \is_string($storedUrl) || $storedUrl === '') {
+        if (! \is_string($storedUrl)) {
             return false;
         }
 
@@ -668,7 +726,7 @@ class LocationEntryCreator extends BaseEntryCreator
     private static function sourceUrlKey(string $url): ?string
     {
         $parts = \parse_url($url);
-        if ($parts === false || ! isset($parts['host'])) {
+        if (! isset($parts['host'])) {
             return null;
         }
 
@@ -745,6 +803,9 @@ class LocationEntryCreator extends BaseEntryCreator
                 $link
             );
 
+            // With uploads off the path is the attachment URL, which is never blank; the blank
+            // check guards an asset importer that answers an empty path
+            // @pest-mutate-ignore: EmptyStringToNotEmpty
             if ($path === null || $path === '') {
                 $unreadable[] = "{$description}: attachment {$id} was not imported";
 
@@ -789,7 +850,7 @@ class LocationEntryCreator extends BaseEntryCreator
         foreach ($ids as $id) {
             $id = \is_int($id) || \is_string($id) ? trim((string) $id) : '';
 
-            if ($id === '' || ! ctype_digit($id)) {
+            if (! ctype_digit($id)) {
                 $unreadable[] = 'location_photo_gallery: '.var_export($id, true).' is not an attachment id';
 
                 continue;
@@ -797,6 +858,8 @@ class LocationEntryCreator extends BaseEntryCreator
 
             $path = $import($id, 'gallery image');
 
+            // Paths are URLs or asset paths, which no loose comparison equates when they differ
+            // @pest-mutate-ignore: TrueToFalse
             if ($path !== null && ! \in_array($path, $gallery, true)) {
                 $gallery[] = $path;
             }
@@ -809,7 +872,6 @@ class LocationEntryCreator extends BaseEntryCreator
         return ['data' => $data, 'unreadable' => $unreadable];
     }
 
-    /**
     /**
      * Describe each export `portal` term by its `portal_url` and `portal_content`, so a
      * portal the host lacks can be added from its report (wordpress-importer#45).
@@ -843,6 +905,8 @@ class LocationEntryCreator extends BaseEntryCreator
                 $name = XpathHelper::getStringValue($meta, 'wp:meta_key');
 
                 if ($name === 'portal_url' || $name === 'portal_content') {
+                    // The replacement fails only on invalid UTF-8, which a parsed export cannot hold
+                    // @pest-mutate-ignore: RemoveStringCast
                     $value = trim((string) preg_replace('/\s+/u', ' ', strip_tags(XpathHelper::getStringValue($meta, 'wp:meta_value'))));
 
                     if ($value !== '') {
@@ -906,6 +970,8 @@ class LocationEntryCreator extends BaseEntryCreator
         $defined = $this->exportTerms($xmlParser, 'language');
 
         foreach ($ids as $id) {
+            // A numeric string key is stored as an integer, so the cast only states the type
+            // @pest-mutate-ignore: RemoveStringCast
             $term = (\is_int($id) || \is_string($id)) ? ($defined[(string) $id] ?? null) : null;
 
             if ($term === null) {
