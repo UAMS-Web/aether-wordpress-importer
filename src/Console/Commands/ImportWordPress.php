@@ -93,6 +93,7 @@ use function Laravel\Prompts\select;
  *   - 'kb' -> Knowledge Base Articles Collection ('knowledge_bases')
  *   - 'logo-list-item' -> Logo List Items Collection ('logo_list_items')
  *   - 'advert' -> Classifieds Collection ('classifieds')
+ *   - 'location' -> Clinical Locations Collection ('clinical_locations')
  *
  * After selecting a content type, it prompts to confirm the default destination
  * if applicable, auto-setting subsequent responses. If declined or unmapped, it
@@ -822,7 +823,7 @@ class ImportWordPress extends Command
             $allContentTypes,
             fn (array $type): bool => \in_array(
                 $type[0],
-                $this->supportedContentTypes,
+                $this->supportedContentTypes(),
                 true
             )
         );
@@ -895,7 +896,7 @@ class ImportWordPress extends Command
         // Find content types that are not in the supported list
         $unsupportedTypes = array_diff(
             $xmlTypes,
-            $this->supportedContentTypes
+            $this->supportedContentTypes()
         );
 
         // Check if unsupported types were found
@@ -981,6 +982,18 @@ class ImportWordPress extends Command
         // clean success — a 39-page import that wrote nothing exited 0 (wordpress-importer-archive#704).
         /** @var list<string> $skippedAtGate */
         $skippedAtGate = [];
+
+        // Import the Find-a-Doc parking facilities (#56), then the buildings that link to them
+        // (#55). They are a network-wide list kept by one WordPress site, so every API-sourced
+        // run asks, whatever content types it selected. They come before the content types so
+        // that a location's building finds its facility on the first run (#7); each import
+        // warns rather than throws, so a failure here leaves the content import to run. Only
+        // the host-bound ImportWordPressCommandTest runs the sequence these calls sit in;
+        // ParkingFacilitiesCommandTest and BuildingFacilitiesCommandTest cover the methods they call
+        $parking = $this->importParkingFacilities($site);
+
+        // @pest-mutate-ignore: RemoveMethodCall, CoalesceRemoveLeft
+        $this->importBuildingFacilities($site, $parking['terms'] ?? [], $parking === null ? null : $parking['entries']);
 
         // ---
         // Loop to process multiple content types. Each pass selects a type not yet
@@ -1910,16 +1923,6 @@ class ImportWordPress extends Command
             $site,
             $importedContentTypes
         );
-
-        // Import the Find-a-Doc parking facilities (#56), then the buildings that link to them
-        // (#55). They are a network-wide list kept by one WordPress site, so every API-sourced
-        // run asks, whatever content types it selected. Only the host-bound
-        // ImportWordPressCommandTest runs the finalize sequence these calls sit in;
-        // ParkingFacilitiesCommandTest and BuildingFacilitiesCommandTest cover the methods they call
-        $parking = $this->importParkingFacilities($site);
-
-        // @pest-mutate-ignore: RemoveMethodCall, CoalesceRemoveLeft
-        $this->importBuildingFacilities($site, $parking['terms'] ?? [], $parking === null ? null : $parking['entries']);
 
         // Import the Find-a-Doc ontology removal rules (#71). They are network-wide and kept by
         // one WordPress site, so every API-sourced run asks, whatever content types it selected.

@@ -1,0 +1,326 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Tests that the location entry writer saves an entry, verifies the file it wrote,
+ * and puts the previous file back when a resave fails (#7).
+ *
+ * @command  php vendor/bin/pest tests/Integration/LocationEntryWriterTest.php
+ */
+
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\File as LocalFile;
+use Statamic\Entries\Entry;
+use Statamic\Events\EntrySaving;
+use Statamic\Facades\Blueprint as BlueprintFacade;
+use Statamic\Facades\Collection as CollectionFacade;
+use Statamic\Facades\Entry as EntryFacade;
+use Statamic\Facades\File;
+use Statamic\Facades\Site;
+use Statamic\Fields\Blueprint;
+use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationEntryWriter;
+use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
+
+uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
+
+beforeEach(function (): void {
+    config(['statamic.search.indexes' => []]);
+    Site::setSites(['default' => ['name' => 'Default', 'locale' => 'en_US', 'url' => '/']]);
+
+    $collection = CollectionFacade::make('clinical_locations');
+    $collection->sites(['default']);
+    $collection->save();
+
+    $blueprint = BlueprintFacade::make('location');
+    $blueprint->setNamespace('collections.clinical_locations');
+    $blueprint->setContents(['fields' => [['handle' => 'title', 'field' => ['type' => 'text']]]]);
+    $blueprint->save();
+});
+
+afterEach(function (): void {
+    // Blueprints are not Stache items, so their YAML outlives the process unless deleted
+    $blueprint = BlueprintFacade::find('collections.clinical_locations.location');
+
+    if ($blueprint instanceof Blueprint) {
+        $blueprint->delete();
+    }
+});
+
+/**
+ * A location entry, not yet saved.
+ *
+ * @param  string  $slug  The slug
+ * @param  string  $phone  The phone number
+ * @return Entry The entry
+ */
+function writerEntry(string $slug, string $phone = '+15015550100'): Entry
+{
+    $entry = EntryFacade::make();
+
+    if (! $entry instanceof Entry) {
+        throw new RuntimeException('Could not make an entry.');
+    }
+
+    $entry->collection('clinical_locations');
+    $entry->blueprint('location');
+    $entry->locale('default');
+    $entry->id("id-{$slug}");
+    $entry->slug($slug);
+    $entry->data(['title' => 'Main Clinic', 'phone' => $phone]);
+
+    return $entry;
+}
+
+/**
+ * An entry saved through the writer, with its file's path and contents.
+ *
+ * @param  string  $slug  The slug
+ * @return array{entry: Entry, path: string, contents: string} The entry, its path and its contents
+ */
+function writerSaved(string $slug = 'main-clinic'): array
+{
+    $entry = writerEntry($slug);
+    LocationEntryWriter::save($entry);
+
+    // The writer is handed an entry as the import finds it: one read back from the Stache
+    $found = EntryFacade::find("id-{$slug}");
+
+    if (! $found instanceof Entry) {
+        throw new RuntimeException('Could not read the entry back.');
+    }
+
+    $path = $found->path();
+    \assert(\is_string($path));
+
+    return ['entry' => $found, 'path' => $path, 'contents' => LocalFile::get($path)];
+}
+
+/**
+ * The writer's backups left beside an entry file: every file there but an entry. Windows
+ * keeps only three characters of the backup's name prefix, so a pattern on it finds none.
+ *
+ * @param  string  $path  The entry file
+ * @return list<string> The backups
+ */
+function writerBackups(string $path): array
+{
+    $directory = \dirname($path);
+    $listing = scandir($directory);
+    $names = array_filter($listing === false ? [] : $listing, static fn (string $name): bool => ! in_array($name, ['.', '..'], true) && ! str_ends_with($name, '.md'));
+
+    return array_values(array_map(static fn (string $name): string => "{$directory}/{$name}", $names));
+}
+
+it('saves a new entry and verifies its file', function (): void {
+    $saved = writerSaved();
+
+    expect($saved['contents'])->toContain('+15015550100')
+        ->and(writerBackups($saved['path']))->toBe([]);
+});
+
+it('reports a new entry whose save is refused', function (): void {
+    Event::listen(EntrySaving::class, static fn (): bool => false);
+
+    expect(fn () => LocationEntryWriter::save(writerEntry('main-clinic')))
+        ->toThrow(RuntimeException::class, "Could not save location 'main-clinic' in Statamic.");
+});
+
+it('reports a new entry whose file the save never wrote', function (): void {
+    File::partialMock()->shouldReceive('put')
+        ->with(Mockery::pattern('/main-clinic\.md$/'), Mockery::type('string'))
+        ->once()
+        ->andReturnTrue();
+
+    expect(fn () => LocationEntryWriter::save(writerEntry('main-clinic')))
+        ->toThrow(RuntimeException::class, "Could not save location 'main-clinic' in Statamic.");
+});
+
+it('resaves an entry in place and leaves no backup', function (): void {
+    $saved = writerSaved();
+    $saved['entry']->set('phone', '+15015550109');
+
+    LocationEntryWriter::save($saved['entry']);
+
+    expect(LocalFile::get($saved['path']))->toContain('+15015550109')
+        ->and(writerBackups($saved['path']))->toBe([]);
+});
+
+it('moves a renamed entry to its new file, and leaves no backup', function (): void {
+    $saved = writerSaved();
+    $saved['entry']->slug('renamed-clinic');
+
+    LocationEntryWriter::save($saved['entry']);
+
+    $path = $saved['entry']->path();
+    \assert(\is_string($path));
+
+    expect($path)->not->toBe($saved['path'])
+        ->and(LocalFile::exists($saved['path']))->toBeFalse()
+        ->and(LocalFile::get($path))->toContain('+15015550100')
+        ->and(writerBackups($path))->toBe([]);
+});
+
+it('refuses to move an entry onto a file that already exists', function (): void {
+    $saved = writerSaved();
+    $other = \dirname($saved['path']).'/renamed-clinic.md';
+    LocalFile::put($other, 'someone else');
+    $saved['entry']->slug('renamed-clinic');
+
+    expect(fn () => LocationEntryWriter::save($saved['entry']))
+        ->toThrow(RuntimeException::class, "Could not move location 'renamed-clinic'. '{$other}' already exists.");
+
+    expect(LocalFile::get($saved['path']))->toBe($saved['contents'])
+        ->and(LocalFile::get($other))->toBe('someone else')
+        ->and(writerBackups($saved['path']))->toBe([]);
+});
+
+it('puts the previous file back when a resave is refused', function (string $slug): void {
+    $saved = writerSaved();
+    $saved['entry']->slug($slug);
+    $saved['entry']->set('phone', '+15015550109');
+    Event::listen(EntrySaving::class, static fn (): bool => false);
+
+    expect(fn () => LocationEntryWriter::save($saved['entry']))
+        ->toThrow(RuntimeException::class, "Could not save location '{$slug}' in Statamic.");
+
+    expect(LocalFile::get($saved['path']))->toBe($saved['contents'])
+        ->and(LocalFile::exists(\dirname($saved['path'])."/{$slug}.md"))->toBe($slug === 'main-clinic')
+        ->and(writerBackups($saved['path']))->toBe([]);
+})->with(['same path' => 'main-clinic', 'new path' => 'renamed-clinic']);
+
+it('puts the previous file back when the saved file does not match the entry', function (string $slug): void {
+    $saved = writerSaved();
+    $replacement = \dirname($saved['path'])."/{$slug}.md";
+    $saved['entry']->slug($slug);
+    $saved['entry']->set('phone', '+15015550109');
+
+    File::partialMock()->shouldReceive('put')
+        ->with($replacement, Mockery::type('string'))
+        ->once()
+        ->andReturnUsing(static function (string $path, string $contents): bool {
+            LocalFile::put($path, \substr($contents, 0, 30));
+
+            return true;
+        });
+
+    expect(fn () => LocationEntryWriter::save($saved['entry']))
+        ->toThrow(RuntimeException::class, "Could not save location '{$slug}' in Statamic.");
+
+    expect(LocalFile::get($saved['path']))->toBe($saved['contents'])
+        ->and(LocalFile::exists($replacement))->toBe($slug === 'main-clinic')
+        ->and(writerBackups($saved['path']))->toBe([]);
+})->with(['same path' => 'main-clinic', 'new path' => 'renamed-clinic']);
+
+it('keeps the backup and says where it is when the previous file cannot be put back', function (): void {
+    $saved = writerSaved();
+    $saved['entry']->set('phone', '+15015550109');
+    $path = $saved['path'];
+
+    // A save that damages the previous file before it is refused, so the file needs putting back
+    Event::listen(EntrySaving::class, static function () use ($path): bool {
+        LocalFile::put($path, 'damaged');
+
+        return false;
+    });
+    LocalFile::partialMock()->shouldReceive('move')->once()->andReturnFalse();
+
+    expect(fn () => LocationEntryWriter::save($saved['entry']))
+        ->toThrow(RuntimeException::class, "Could not restore '{$saved['path']}'. The original file is backed up at '");
+
+    $backups = writerBackups($saved['path']);
+
+    expect($backups)->toHaveCount(1)
+        ->and(LocalFile::get($backups[0] ?? ''))->toBe($saved['contents']);
+
+    array_map(unlink(...), $backups);
+});
+
+it('reports a previous file it cannot remove after a move, and puts it back', function (): void {
+    $saved = writerSaved();
+    $saved['entry']->slug('renamed-clinic');
+    LocalFile::partialMock()->shouldReceive('delete')->with($saved['path'])->once()->andReturnFalse();
+
+    expect(fn () => LocationEntryWriter::save($saved['entry']))
+        ->toThrow(RuntimeException::class, "Could not remove the previous file for location 'renamed-clinic'.");
+
+    expect(LocalFile::get($saved['path']))->toBe($saved['contents'])
+        ->and(LocalFile::exists(\dirname($saved['path']).'/renamed-clinic.md'))->toBeFalse()
+        ->and(writerBackups($saved['path']))->toBe([]);
+});
+
+it('reports a new file it cannot remove after putting the previous one back', function (): void {
+    $saved = writerSaved();
+    $replacement = \dirname($saved['path']).'/renamed-clinic.md';
+    $saved['entry']->slug('renamed-clinic');
+    Event::listen(EntrySaving::class, static function () use ($replacement): bool {
+        LocalFile::put($replacement, 'partial');
+
+        return false;
+    });
+    LocalFile::partialMock()->shouldReceive('delete')->with($replacement)->once()->andReturnFalse();
+
+    expect(fn () => LocationEntryWriter::save($saved['entry']))
+        ->toThrow(RuntimeException::class, "Restored '{$saved['path']}', but could not remove '{$replacement}'.");
+
+    expect(LocalFile::get($saved['path']))->toBe($saved['contents'])
+        ->and(writerBackups($saved['path']))->toBe([]);
+
+    unlink($replacement);
+});
+
+it('keeps the previous file mode on the restored file', function (): void {
+    $saved = writerSaved();
+    chmod($saved['path'], 0755);
+    $saved['entry']->set('phone', '+15015550109');
+    $path = $saved['path'];
+    Event::listen(EntrySaving::class, static function () use ($path): bool {
+        LocalFile::put($path, 'damaged');
+
+        return false;
+    });
+
+    expect(fn () => LocationEntryWriter::save($saved['entry']))->toThrow(RuntimeException::class);
+
+    clearstatcache();
+
+    expect(LocalFile::get($saved['path']))->toBe($saved['contents'])
+        ->and(fileperms($saved['path']) & 0777)->toBe(0755);
+})->skipOnWindows();
+
+it('puts back a previous file the failed save removed', function (): void {
+    $saved = writerSaved();
+    $saved['entry']->set('phone', '+15015550109');
+    $path = $saved['path'];
+    Event::listen(EntrySaving::class, static function () use ($path): bool {
+        unlink($path);
+
+        return false;
+    });
+
+    expect(fn () => LocationEntryWriter::save($saved['entry']))
+        ->toThrow(RuntimeException::class, "Could not save location 'main-clinic' in Statamic.");
+
+    expect(LocalFile::get($saved['path']))->toBe($saved['contents'])
+        ->and(writerBackups($saved['path']))->toBe([]);
+});
+
+it('reads the entry from its restored file after a failed resave', function (string $slug): void {
+    $saved = writerSaved();
+    $saved['entry']->slug($slug);
+    $saved['entry']->set('phone', '+15015550109');
+    $replacement = \dirname($saved['path'])."/{$slug}.md";
+    Event::listen(EntrySaving::class, static function () use ($replacement): bool {
+        LocalFile::put($replacement, 'partial');
+
+        return false;
+    });
+
+    expect(fn () => LocationEntryWriter::save($saved['entry']))->toThrow(RuntimeException::class);
+
+    $found = EntryFacade::find('id-main-clinic');
+
+    expect($found instanceof Entry ? [$found->slug(), $found->path(), $found->get('phone')] : null)
+        ->toBe(['main-clinic', $saved['path'], '+15015550100']);
+})->with(['same path' => 'main-clinic', 'new path' => 'renamed-clinic']);

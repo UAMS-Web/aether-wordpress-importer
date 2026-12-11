@@ -6,11 +6,13 @@ namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Structures;
 
 use Illuminate\Support\Facades\File as IlluminateFileFacade;
 use Illuminate\Support\Facades\Log;
+use RuntimeException;
 use Statamic\Facades\Collection;
 use Statamic\Facades\Path;
 use Statamic\Facades\Stache as StacheFacade;
 use Statamic\Stache\Repositories\CollectionTreeRepository;
 use Statamic\Structures\CollectionStructure;
+use Statamic\Structures\CollectionTree;
 use Statamic\Yaml\Yaml;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentRoot;
@@ -60,8 +62,8 @@ class TreeBuilder
      *
      * Creates a nested tree, identifies the front page by matching its link to the
      * base blog URL, sets it as the root, and sorts remaining pages by wp:menu_order
-     * and title. Skips tree-building for collections without a structure or if
-     * already processed in the current session.
+     * and title. A location export that omits saved entries keeps their sibling
+     * order. Skips unstructured collections and collections already processed.
      *
      * @param  string  $site  The selected site handle (e.g., 'student_information_system')
      * @param  string  $contentType  The selected content type (e.g., 'page', 'post')
@@ -105,11 +107,6 @@ class TreeBuilder
             return;
         }
 
-        $tree = $this->buildTree(
-            $pageData,
-            $baseBlogUrl
-        );
-
         // A collection that has a structure always answers one, made from its contents when
         // none is held, so anything but a CollectionStructure here is refused rather than built
         $structure = $collection->structure();
@@ -126,6 +123,12 @@ class TreeBuilder
                 []
             );
         }
+
+        if ($contentType === 'location' && $collectionTree instanceof CollectionTree) {
+            $pageData = $this->mergeSavedLocationTree($pageData, $collectionTree);
+        }
+
+        $tree = $this->buildTree($pageData, $baseBlogUrl);
 
         // ---
         // Clear the paths cache for the entries store to ensure paths are
@@ -158,6 +161,128 @@ class TreeBuilder
 
         // Mark this collection and site as processed
         self::$processedCollections[] = $key;
+    }
+
+    /**
+     * Carry saved location placements into a partial rebuild unless the export supplies a move.
+     *
+     * @param  array<int|string, mixed>  $pageData  The locations in this run
+     * @return array<int|string, mixed> Input for the tree rebuild
+     */
+    private function mergeSavedLocationTree(array $pageData, CollectionTree $tree): array
+    {
+        $branches = $tree->tree();
+        if (! \is_array($branches)) {
+            throw new RuntimeException('Could not read the saved location tree before rebuilding it.');
+        }
+
+        $parents = [];
+        $this->collectSavedLocationParents($branches, null, $parents);
+
+        $keysByEntry = [];
+        foreach ($pageData as $key => $record) {
+            $entry = self::extractScalarString(\is_array($record) ? ($record['entry'] ?? null) : null);
+            if ($entry !== '') {
+                $keysByEntry[$entry] = (string) $key;
+            }
+        }
+
+        // The validated tree adds entries with no saved placement to the root.
+        // Only positions written in the tree file can anchor a partial rerun.
+        $fileData = $tree->fileData();
+        $savedBranches = \is_array($fileData) ? ($fileData['tree'] ?? null) : null;
+        if (! \is_array($savedBranches)) {
+            throw new RuntimeException('Could not read the saved location order before rebuilding the tree.');
+        }
+
+        $savedParents = [];
+        $this->collectSavedLocationParents($savedBranches, null, $savedParents);
+        $savedParents = array_intersect_key($savedParents, $parents);
+        $partial = array_diff_key($savedParents, $keysByEntry) !== [];
+
+        // Saved entries may have no WordPress post ID. Give omitted entries keys that cannot collide with one.
+        foreach (array_keys($parents) as $id) {
+            $keysByEntry[$id] ??= 'statamic:'.$id;
+        }
+
+        foreach ($parents as $savedId => $parentEntry) {
+            $key = $keysByEntry[$savedId];
+            $parentKey = $parentEntry === null ? '0' : ($keysByEntry[$parentEntry] ?? '0');
+            $row = $pageData[$key] ?? null;
+
+            if ($row === null) {
+                $pageData[$key] = ['entry' => (string) $savedId, 'parent' => $parentKey];
+            } elseif (\is_array($row) && ($row['parent'] ?? null) === '') {
+                $pageData[$key] = [...$row, 'parent' => $parentKey];
+            }
+        }
+
+        foreach ($pageData as $postKey => $requested) {
+            $target = \is_array($requested) ? ($requested['requested_parent_entry'] ?? null) : null;
+            $parentKey = \is_string($target) ? ($keysByEntry[$target] ?? null) : null;
+            if ($parentKey !== null) {
+                $pageData[$postKey] = [...$requested, 'parent' => $parentKey];
+            }
+        }
+
+        if ($partial) {
+            foreach (array_keys($savedParents) as $position => $id) {
+                $key = $keysByEntry[$id];
+                $savedParent = $savedParents[$id];
+                $savedParentKey = $savedParent === null ? '0' : ($keysByEntry[$savedParent] ?? null);
+                $location = $pageData[$key] ?? null;
+
+                // A move to a different parent sorts with the new arrivals there.
+                if (\is_array($location) && self::extractScalarString($location['parent'] ?? null) === $savedParentKey) {
+                    $pageData[$key] = [...$location, 'saved_sibling_position' => $position];
+                }
+            }
+        }
+
+        // A parent cycle has no root to attach to. Refuse it before replacing the saved tree.
+        // Each walk ends at a parent with no row, the root's `0` among them.
+        foreach (array_keys($pageData) as $start) {
+            // A numeric key and its string name the same row
+            // @pest-mutate-ignore: RemoveStringCast
+            $key = (string) $start;
+            $path = [];
+            while (\is_array($ancestor = $pageData[$key] ?? null)) {
+                if (isset($path[$key])) {
+                    throw new RuntimeException("Could not update the location tree: a parent cycle includes '{$key}'.");
+                }
+
+                $path[$key] = $key;
+                $key = self::extractScalarString($ancestor['parent'] ?? null);
+            }
+        }
+
+        return $pageData;
+    }
+
+    /**
+     * Index the saved parent links by Statamic entry ID in tree order.
+     *
+     * @param  array<mixed>  $branches  A level of the saved tree
+     * @param  array<int|string, ?string>  $parents  Parent entry IDs, with null for roots
+     */
+    private function collectSavedLocationParents(array $branches, ?string $parent, array &$parents): void
+    {
+        foreach ($branches as $branch) {
+            if (! \is_array($branch)) {
+                continue;
+            }
+
+            $id = self::extractScalarString($branch['entry'] ?? null);
+            if ($id === '') {
+                continue;
+            }
+
+            $parents[$id] = $parent;
+            $children = $branch['children'] ?? null;
+            if (\is_array($children)) {
+                $this->collectSavedLocationParents($children, $id, $parents);
+            }
+        }
     }
 
     /**
@@ -475,7 +600,7 @@ class TreeBuilder
     }
 
     /**
-     * Sort a level of tree nodes by menu order and then title.
+     * Sort saved siblings first, then sort arrivals by menu order and title.
      *
      * @param  array<int|string, mixed>  $nodes  Array of nodes to sort
      * @return array<int|string, mixed> Sorted nodes
@@ -805,7 +930,7 @@ class TreeBuilder
     }
 
     /**
-     * Compare two tree nodes by menu order, then title.
+     * Compare saved sibling position, WordPress menu order, and title.
      *
      * @param  mixed  $firstNode  First node candidate
      * @param  mixed  $secondNode  Second node candidate
@@ -815,8 +940,13 @@ class TreeBuilder
         mixed $firstNode,
         mixed $secondNode
     ): int {
-        [$firstOrder, $firstTitle] = self::sortKey($firstNode);
-        [$secondOrder, $secondTitle] = self::sortKey($secondNode);
+        [$firstPosition, $firstOrder, $firstTitle] = self::sortKey($firstNode);
+        [$secondPosition, $secondOrder, $secondTitle] = self::sortKey($secondNode);
+
+        $byPosition = $firstPosition <=> $secondPosition;
+        if ($byPosition !== 0) {
+            return $byPosition;
+        }
 
         $byOrder = $firstOrder <=> $secondOrder;
 
@@ -824,17 +954,19 @@ class TreeBuilder
     }
 
     /**
-     * A node's menu order and title, for sorting.
+     * A node's saved position, menu order, and title, for sorting.
      *
      * @param  mixed  $node  The node candidate
-     * @return array{int, string} The menu order, 0 when absent, and the title, '' when absent
+     * @return array{int, int, string} Saved position (last when absent), menu order, and title
      */
     private static function sortKey(
         mixed $node
     ): array {
         $nodeArray = \is_array($node) ? $node : [];
+        $position = $nodeArray['saved_sibling_position'] ?? null;
 
         return [
+            \is_int($position) ? $position : PHP_INT_MAX,
             (int) self::extractScalarString($nodeArray['menu_order'] ?? null),
             self::extractScalarString($nodeArray['title'] ?? null),
         ];
