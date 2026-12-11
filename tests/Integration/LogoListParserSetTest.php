@@ -8,6 +8,7 @@ use Symfony\Component\Console\Output\BufferedOutput;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\LogoListParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Taxonomies\TermDestinationRegistry;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 
@@ -27,13 +28,14 @@ require_once __DIR__.'/../Support/logo-list-test-support.php';
 
 uses(StatamicTestCase::class);
 
-// The parser writes three process-statics; clear all of them on both sides so
+// The parser writes three process-statics and reports to a fourth; clear all of them on both sides so
 // no case reads residue from another.
 beforeEach(function (): void {
     LogoListParser::resetTermsUsed();
     BaseEntryCreator::clearDeferredTermQueue();
     TermDestinationRegistry::clear();
     ProcessingContext::clearWordPressPageLink();
+    ImportWarningManager::clearWarnings();
 });
 
 afterEach(function (): void {
@@ -41,6 +43,7 @@ afterEach(function (): void {
     BaseEntryCreator::clearDeferredTermQueue();
     TermDestinationRegistry::clear();
     ProcessingContext::clearWordPressPageLink();
+    ImportWarningManager::clearWarnings();
 });
 
 /**
@@ -269,6 +272,99 @@ it('maps every sort key in order and skips unusable entries', function (): void 
         ['type' => 'sort_option', 'enabled' => true, 'sort_by' => 'title', 'sort_order' => 'desc'],
         ['type' => 'sort_option', 'enabled' => true, 'sort_by' => 'order_values', 'sort_key' => 'default-general', 'sort_order' => 'asc'],
         ['type' => 'sort_option', 'enabled' => true, 'sort_by' => 'random'],
+    ]);
+})->group('blocks', 'logo-list');
+
+const LOGO_LIST_SORT_DEFAULTED = 'The sort order carries no direction, so it was imported as ascending, which is how WordPress sorts it.';
+const LOGO_LIST_SORT_DROPPED = 'The sort order is not one the import can map, so it was left out of the logo list block.';
+
+/**
+ * The sort order warnings recorded so far, as value and reason pairs.
+ *
+ * @return list<array{mixed, mixed}>
+ */
+function logoListSortWarnings(): array
+{
+    $pairs = [];
+
+    /** @var array<string, mixed> $warning */
+    foreach (ImportWarningManager::getWarnings('content', 'logo_list_sort_order') as $warning) {
+        $pairs[] = [$warning['value'] ?? null, $warning['reason'] ?? null];
+    }
+
+    return $pairs;
+}
+
+it('sorts ascending when a sort value carries no direction', function (string $value, array $expected): void {
+    $set = logoListSet(['block_logo_list_order' => [$value]]);
+
+    expect(logoListSetWithoutIds($set)['logo_list_sort'] ?? null)->toBe([
+        ['type' => 'sort_option', 'enabled' => true, ...$expected],
+    ])->and(logoListSortWarnings())->toBe([[$value, LOGO_LIST_SORT_DEFAULTED]]);
+})->with([
+    'organization title' => ['meta_value', ['sort_by' => 'logo_title', 'sort_order' => 'asc']],
+    'post title' => ['title', ['sort_by' => 'title', 'sort_order' => 'asc']],
+    'menu order' => ['menu_order', ['sort_by' => 'order_values', 'sort_key' => 'default-general', 'sort_order' => 'asc']],
+])->group('blocks', 'logo-list');
+
+it('reports nothing for random order without a direction, which loses nothing', function (): void {
+    $set = logoListSet(['block_logo_list_order' => ['rand']]);
+
+    expect(logoListSetWithoutIds($set)['logo_list_sort'] ?? null)->toBe([
+        ['type' => 'sort_option', 'enabled' => true, 'sort_by' => 'random'],
+    ])->and(ImportWarningManager::getAllWarnings())->toBe([]);
+})->group('blocks', 'logo-list');
+
+it('maps a mix of values with and without a direction, and the rest of the block', function (): void {
+    $set = logoListSet(['block_logo_list_order' => ['menu_order|DESC', 'meta_value', 'title|ASC']]);
+
+    expect(logoListSetWithoutIds($set)['logo_list_sort'] ?? null)->toBe([
+        ['type' => 'sort_option', 'enabled' => true, 'sort_by' => 'order_values', 'sort_key' => 'default-general', 'sort_order' => 'desc'],
+        ['type' => 'sort_option', 'enabled' => true, 'sort_by' => 'logo_title', 'sort_order' => 'asc'],
+        ['type' => 'sort_option', 'enabled' => true, 'sort_by' => 'title', 'sort_order' => 'asc'],
+    ])
+        ->and($set['block_heading'] ?? null)->toBe('Valid Heading')
+        ->and($set['logo_list_filter_category'] ?? null)->toBe(['default_2024-best-of-northwest-arkansas'])
+        ->and(logoListSortWarnings())->toBe([['meta_value', LOGO_LIST_SORT_DEFAULTED]]);
+})->group('blocks', 'logo-list');
+
+it('reports nothing when every sort value carries a direction', function (): void {
+    logoListSet(['block_logo_list_order' => ['meta_value|ASC', 'menu_order|DESC', 'title|ASC', 'rand|ASC']]);
+
+    expect(ImportWarningManager::getAllWarnings())->toBe([]);
+})->group('blocks', 'logo-list');
+
+it('names the site, the page and the value of a sort order it defaulted', function (): void {
+    ProcessingContext::setWordPressPageLink('https://uamshealth.com/about-us/');
+
+    (new LogoListParser)->parse(
+        logoListAttributes(['block_logo_list_order' => ['meta_value']]),
+        'patient_care',
+        logoListAssetImporter(),
+        new BufferedOutput,
+        logoListFixtureTerms(),
+        'about-us',
+    );
+
+    expect(ImportWarningManager::getAllWarnings())->toBe(['content' => ['logo_list_sort_order' => [[
+        'site' => 'patient_care',
+        'page_slug' => 'about-us',
+        'page_url' => 'https://uamshealth.com/about-us/',
+        'value' => 'meta_value',
+        'reason' => LOGO_LIST_SORT_DEFAULTED,
+    ]]]]);
+})->group('blocks', 'logo-list');
+
+it('reports every sort value it leaves out, and nothing for an empty one', function (): void {
+    $set = logoListSet(['block_logo_list_order' => ['bogus|ASC', 'bogus', 7, ['title|ASC'], '', null, 'title|DESC']]);
+
+    expect(logoListSetWithoutIds($set)['logo_list_sort'] ?? null)->toBe([
+        ['type' => 'sort_option', 'enabled' => true, 'sort_by' => 'title', 'sort_order' => 'desc'],
+    ])->and(logoListSortWarnings())->toBe([
+        ['bogus|ASC', LOGO_LIST_SORT_DROPPED],
+        ['bogus', LOGO_LIST_SORT_DROPPED],
+        ['7', LOGO_LIST_SORT_DROPPED],
+        ['array', LOGO_LIST_SORT_DROPPED],
     ]);
 })->group('blocks', 'logo-list');
 
