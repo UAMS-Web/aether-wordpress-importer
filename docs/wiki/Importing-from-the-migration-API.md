@@ -132,6 +132,17 @@ A WXR export carries no WordPress options, so the Find-a-Doc rules that remove t
 - **A term with no single match is reported, never written.** A term no record is titled with, a title two records share, and a value that is not a WordPress term are all treated the same way. The run prints it and adds it to the warning summary, and the rows that name it are left out, because writing a row without its region would remove the ontology from that service line everywhere. Add any such rule in the Control Panel.
 - **The rules replace what the global holds.** A re-run that reads the same rules writes nothing; a re-run after the rules changed in WordPress replaces the rows. Rows added, changed or disabled in the Control Panel are replaced too, on any run that reads this site's rules.
 
+### The other Find-a-Doc settings
+
+The same API read fills the global's other tabs from the Find-a-Doc settings pages in WordPress (**Find-a-Doc > Settings**, and the providers, locations, areas of expertise, clinical resources, taxonomies and MyChart pages). For now the run copies text, textarea, on/off and single-choice fields, matched by name, and the default brand organizations. Rich text and images are not copied yet.
+
+- **An empty WordPress field is not copied.** A field WordPress left blank, or that its page was never saved with, leaves the global's value as it is, so the default or an editor's value stands.
+- **A tab whose page the site does not have is left alone.**
+- **A value the field cannot hold is reported, never written.** The run prints it and adds it to the warning summary.
+- **A default brand organization becomes an organization.** WordPress stores each one as a UAMS brand term. It is matched to the `organizations` entry with first-party provenance and the brand role that has the term's slug, or else the term's name as its title. A term with no single match is reported and left out, and the terms that do match are written.
+- **A re-run writes nothing it already wrote.** The global is saved only when a value changed.
+- **The UAMS Health Talk podcast tab has no WordPress page.** WordPress builds the podcast section from fixed values, which the global already carries as its defaults.
+
 ## Rules for the credential
 
 - **Never commit it**, and never paste it into a ticket, pull request, commit message or chat. A token's **identifier** is the safe thing to quote: it names which credential without being one.
