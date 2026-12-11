@@ -121,6 +121,26 @@ php artisan statamic:import:wordpress storage/app/imports/example-site --source=
 
 With `--source=api` the `file` argument is the directory the run writes the WXR it reads into. `--site` picks a site within the network and `--modified-after` reads only recently changed posts; both are on [Command reference](Command-reference.md#options). From here the run asks the same questions as [Your first import](Your-first-import.md).
 
+### The Find-a-Doc removal rules
+
+A WXR export carries no WordPress options, so the Find-a-Doc rules that remove the medical ontology from provider and location pages (**Find-a-Doc > Remove Medical Ontology** in WordPress) reach the `uams_fad_settings` global only from an API run. Every API run reads them after its content, whatever content types it imported. WordPress serves that options page on every site where Find-a-Doc is active, so a site that never saved it leaves the global as it is. A site that saved it with no rules clears the global, and the run warns that it did.
+
+- **A service line becomes an organization.** Each WordPress service line is matched to the `organizations` entry whose role is `service_line` and whose title is the service line's name, with or without ` Service Line` after it. A region is matched to the `regions` term with the same title.
+- **One rule can become several rows.** A WordPress rule can name several service lines and regions; the global holds one of each per row, so the rule is written as one row per pair.
+- **A term with no single match is reported, never written.** A term no record is titled with, a title two records share, and a value that is not a WordPress term are all treated the same way. The run prints it and adds it to the warning summary, and the rows that name it are left out, because writing a row without its region would remove the ontology from that service line everywhere. Add any such rule in the Control Panel.
+- **The rules replace what the global holds.** A re-run that reads the same rules writes nothing; a re-run after the rules changed in WordPress replaces the rows. Rows added, changed or disabled in the Control Panel are replaced too, on any run that reads this site's rules.
+
+### The other Find-a-Doc settings
+
+The same API read fills the global's other tabs from the Find-a-Doc settings pages in WordPress (**Find-a-Doc > Settings**, and the providers, locations, areas of expertise, clinical resources, taxonomies and MyChart pages). For now the run copies text, textarea, on/off and single-choice fields, matched by name, and the default brand organizations. Rich text and images are not copied yet.
+
+- **An empty WordPress field is not copied.** A field WordPress left blank, or that its page was never saved with, leaves the global's value as it is, so the default or an editor's value stands.
+- **A tab whose page the site does not have is left alone.**
+- **A value the field cannot hold is reported, never written.** The run prints it and adds it to the warning summary.
+- **A default brand organization becomes an organization.** WordPress stores each one as a UAMS brand term. It is matched to the `organizations` entry with first-party provenance and the brand role that has the term's slug, or else the term's name as its title. A term with no single match is reported and left out, and the terms that do match are written.
+- **A re-run writes nothing it already wrote.** The global is saved only when a value changed.
+- **The UAMS Health Talk podcast tab has no WordPress page.** WordPress builds the podcast section from fixed values, which the global already carries as its defaults.
+
 ## Rules for the credential
 
 - **Never commit it**, and never paste it into a ticket, pull request, commit message or chat. A token's **identifier** is the safe thing to quote: it names which credential without being one.

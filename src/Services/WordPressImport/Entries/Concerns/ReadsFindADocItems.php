@@ -23,6 +23,14 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
 trait ReadsFindADocItems
 {
     /**
+     * Check if content is empty or the default empty message.
+     *
+     * @param  array<int|string, mixed>  $content  The parsed content
+     * @return bool True if empty or default message, false otherwise
+     */
+    abstract protected function isEmptyContent(array $content): bool;
+
+    /**
      * The export's terms, by parser, taxonomy and term id, so each list is read once.
      *
      * @var array<int, array<string, array<array-key, array{slug: string, name: string}>>>
@@ -51,7 +59,7 @@ trait ReadsFindADocItems
 
         // A new parser is a new export, so the terms read from the last one are dropped
         if (! isset($this->exportTerms[$key])) {
-            $this->exportTerms = [$key => []];
+            $this->exportTerms = [];
         }
 
         if (isset($this->exportTerms[$key][$taxonomy])) {
@@ -93,7 +101,7 @@ trait ReadsFindADocItems
 
         // A new parser is a new export, so the values read from the last one are dropped
         if (! isset($this->exportTermMeta[$key])) {
-            $this->exportTermMeta = [$key => []];
+            $this->exportTermMeta = [];
         }
 
         if (isset($this->exportTermMeta[$key][$taxonomy][$metaKey])) {
@@ -158,7 +166,7 @@ trait ReadsFindADocItems
         foreach (XpathHelper::xpathElements($item, 'wp:postmeta') as $row) {
             $key = XpathHelper::getStringValue($row, 'wp:meta_key');
 
-            if ($key !== '' && ! \array_key_exists($key, $meta)) {
+            if (! \array_key_exists($key, $meta)) {
                 $value = XpathHelper::getStringValue($row, 'wp:meta_value');
                 $meta[$key] = Str::trim($value) === '' ? '' : $value;
             }

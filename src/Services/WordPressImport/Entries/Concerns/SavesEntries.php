@@ -521,16 +521,18 @@ trait SavesEntries
                         || $entrySlugBase === $baseSlugClean
                     );
             }
-        ) : null;
+        ) : new Collection;
 
         // ---
         // An additional copy carries the post ID of the entry it copies, so the entry
         // on the slug itself goes first, or a later run would take the copy for it
         // ---
         $storedSlug = $this->storedEntrySlug($entrySlug, $site);
-        $matchingEntry = $sameEntries?->first(
-            static fn (mixed $entry): bool => $entry instanceof Entry && $entry->slug() === $storedSlug
-        ) ?? $sameEntries?->first();
+
+        // The filtered entries are all entries; the check only narrows the type
+        // @pest-mutate-ignore: InstanceOfToTrue
+        $onStoredSlug = static fn (mixed $entry): bool => $entry instanceof Entry && $entry->slug() === $storedSlug;
+        $matchingEntry = $sameEntries->first($onStoredSlug) ?? $sameEntries->first();
 
         // ---
         // Return the found existing entry or null if none exists. A collection's

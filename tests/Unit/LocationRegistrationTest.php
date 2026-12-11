@@ -16,7 +16,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\EntryCreat
  * @command  php vendor/bin/pest tests/Unit/LocationRegistrationTest.php
  */
 it('lists location among the content types the command imports', function (): void {
-    $supported = new ReflectionProperty(ImportWordPress::class, 'supportedContentTypes')->getDefaultValue();
+    $supported = new ReflectionMethod(ImportWordPress::class, 'supportedContentTypes')->invoke(new ReflectionClass(ImportWordPress::class)->newInstanceWithoutConstructor());
 
     expect($supported)->toBeArray()->toContain('location');
 });

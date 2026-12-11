@@ -460,6 +460,13 @@ it('materializes the site into the named directory, pointing every loader at the
     expect($parkingClient)->toBeInstanceOf(Client::class)
         ->and(iwasBaseUrl($parkingClient))->toBe('https://network.test')
         ->and((new ReflectionProperty(ImportWordPress::class, 'parkingFacilitiesSite'))->getValue($command))->toBe(12);
+
+    // And the Find-a-Doc ontology removal rules (#71)
+    $settingsClient = (new ReflectionProperty(ImportWordPress::class, 'findADocSettingsClient'))->getValue($command);
+
+    expect($settingsClient)->toBeInstanceOf(Client::class)
+        ->and(iwasBaseUrl($settingsClient))->toBe('https://network.test')
+        ->and((new ReflectionProperty(ImportWordPress::class, 'findADocSettingsSite'))->getValue($command))->toBe(12);
 });
 
 it('reads the whole site, unbounded, into a new temporary directory when nothing narrows it', function (array $more): void {

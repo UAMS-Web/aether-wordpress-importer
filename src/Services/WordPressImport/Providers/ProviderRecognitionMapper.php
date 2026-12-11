@@ -113,8 +113,13 @@ final class ProviderRecognitionMapper
         $found = $query->get();
         $lists = ['titles' => [], 'ids' => []];
 
+        // An entry query answers with a collection of entries; the checks only narrow the types
+        // @pest-mutate-ignore: InstanceOfToTrue
+        $entries = $found instanceof Collection ? $found->all() : [];
+
         // A localized copy shares its origin's slug, so only origins are read
-        foreach ($found instanceof Collection ? $found->all() : [] as $entry) {
+        foreach ($entries as $entry) {
+            // @pest-mutate-ignore: InstanceOfToTrue
             if (! $entry instanceof Entry || $entry->hasOrigin() === true) {
                 continue;
             }
@@ -123,7 +128,7 @@ final class ProviderRecognitionMapper
             $slug = $entry->slug();
             $title = $entry->get('title');
 
-            if (\is_string($id) && \is_string($slug) && $slug !== '') {
+            if (\is_string($id) && \is_string($slug)) {
                 $lists['ids'][$slug] = $id;
                 $lists['titles'][$slug] = \is_string($title) ? $title : '';
             }

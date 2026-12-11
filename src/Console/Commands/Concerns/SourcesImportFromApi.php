@@ -189,6 +189,12 @@ trait SourcesImportFromApi
                 $siteId
             );
 
+            // And the Find-a-Doc ontology removal rules (#71), an ACF options page.
+            $this->setFindADocSettingsSource(
+                $client,
+                $siteId
+            );
+
             $this->info('Reading the migration API...');
 
             // The destination is currently the only sign a run is alive, and with no
