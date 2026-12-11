@@ -25,8 +25,8 @@ require_once __DIR__.'/../Support/form-audit-test-support.php';
  * dumps the resulting Statamic Form configuration (including the YAML actually
  * persisted to disk) to storage/app/audit/ for inspection.
  *
- * NOTE: the production loader (Prompts\Loaders\XmlFileLoader) does NOT extract
- * <view> elements - it only parses <form>/<field>. This test reconstructs the
+ * NOTE: when this audit was written, the importer's XML loader (Prompts\Loaders\XmlFileLoader,
+ * removed with the file path in #77) did NOT extract <view> elements - it only parsed <form>/<field>. This test reconstructs the
  * `views` array the mapper expects so the mapper's coverage can be audited in
  * isolation; the missing-views loader gap is documented in the audit comment.
  *
@@ -127,9 +127,9 @@ function formidableNotificationAuditDataToArray(mixed $data): array
 /**
  * Parse a Formidable WXR export into [form-id => form-data] including views.
  *
- * Mirrors Prompts\Loaders\XmlFileLoader for <form>/<field> and additionally
+ * Mirrors the importer's former XML loader (removed in #77) for <form>/<field> and additionally
  * attaches the <view> (frm_form_actions) siblings grouped by <menu_order>,
- * which the production loader omits.
+ * which that loader then omitted.
  *
  * @param  string  $path  Absolute path to the XML export.
  * @return array<string, array<string, mixed>> Map of form id to form-data arrays.

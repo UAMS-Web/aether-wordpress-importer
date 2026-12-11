@@ -22,7 +22,7 @@ declare(strict_types=1);
  * The check is by reflection rather than by parsing, so an inherited method or
  * one supplied by a trait counts as declared: `FormCreationCoordinator`'s
  * `createStatamicFormFromWordPressForm()` lives on a trait, and
- * `Selector::loadAndValidateFile()` on a base class. A regex over declarations
+ * `Selector::select()` on a base class. A regex over declarations
  * would report both as missing.
  *
  * @command  php vendor/bin/pest tests/Unit/LogContextLiteralGuardTest.php

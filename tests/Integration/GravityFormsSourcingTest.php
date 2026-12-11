@@ -16,10 +16,9 @@ use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
 /**
  * The form-plugin sourcing seam (wordpress-importer-archive#809).
  *
- * The claim these gate is the epic's whole premise: the migration API serves
- * `GFAPI::get_form()` output, which is *the same native form array the committed export
- * contains*, so the mapping sees identical input from either source. Asserting that the two
- * paths agree is what makes it a claim rather than an assumption.
+ * The migration API serves `GFAPI::get_form()` output, the native form array the mapping
+ * consumes, so the loader hands it on as a plain list of forms. Since #77 it is the only
+ * source: with none configured the loader reads nothing.
  *
  * @command  php vendor/bin/pest tests/Integration/GravityFormsSourcingTest.php
  */
@@ -63,9 +62,9 @@ function gravitySampleForm(): array
 }
 
 /**
- * A loader with no API source, i.e. the committed-export path.
+ * A Gravity Forms loader with no API source configured yet.
  */
-function fileSourcedLoader(): GravityFormsLoader
+function gravityLoader(): GravityFormsLoader
 {
     return new GravityFormsLoader;
 }
@@ -88,52 +87,19 @@ function loaderCommand(): Command
     return $command;
 }
 
-beforeEach(function (): void {
-    $this->exportPath = \sys_get_temp_dir()
-        .\DIRECTORY_SEPARATOR
-        .\uniqid('gf_export_', true).'.json';
-});
-
-afterEach(function (): void {
-    if (\file_exists($this->exportPath)) {
-        \unlink($this->exportPath);
-    }
-});
-
-it('yields the same form definitions from the API as from the committed export', function (): void {
+it('reads the form definitions the API serves, as a plain list', function (): void {
     $form = gravitySampleForm();
-
-    // The committed export shape: numeric string keys plus a `version` element.
-    \file_put_contents(
-        $this->exportPath,
-        (string) \json_encode(['0' => $form, 'version' => '2.7.4'])
-    );
 
     Http::fake([
         '*/forms/gravity*' => Http::response([$form], 200, ['X-WP-Total' => '1']),
     ]);
 
-    $command = loaderCommand();
+    $loader = gravityLoader();
+    $loader->setMigrationApiSource(new Client('https://example.test', 'shhh'));
+    $fromApi = $loader->load(loaderCommand());
 
-    $fromFile = fileSourcedLoader()->load($this->exportPath, $command);
-
-    $apiLoader = fileSourcedLoader();
-    $apiLoader->setMigrationApiSource(new Client('https://example.test', 'shhh'));
-    $fromApi = $apiLoader->load('', $command);
-
-    expect($fromFile)->not->toBeNull()
-        ->and($fromApi)->not->toBeNull();
-
-    // Compare the FORM DEFINITIONS, not the envelopes. The export's `version` element is the
-    // envelope the API does not send, and it is read nowhere in `src/` — 0 occurrences of
-    // `['version']` against 43 of `['title']` as a control. Unwrapping it at this boundary is
-    // the point of the seam, so asserting the raw arrays match would assert the opposite.
-    $fileForms = \array_values(\array_filter(
-        (array) $fromFile,
-        static fn (mixed $entry): bool => \is_array($entry)
-    ));
-
-    expect($fromApi)->toBe($fileForms);
+    // The native `GFAPI::get_form()` arrays, untranslated
+    expect($fromApi)->toBe([$form]);
 
     /** @var array<string, mixed> $first */
     $first = ((array) $fromApi)[0];
@@ -144,32 +110,27 @@ it('yields the same form definitions from the API as from the committed export',
         ->and($first['notifications'])->toHaveKey('5e8c');
 });
 
-it('reads a file when no API source is configured', function (): void {
-    \file_put_contents(
-        $this->exportPath,
-        (string) \json_encode(['0' => gravitySampleForm(), 'version' => '2.7.4'])
-    );
-
-    // The control for the arm above: without this, a loader that ALWAYS read the API would
-    // satisfy the agreement test and break every run that has not adopted the API.
+it('reads nothing when no API source is configured', function (): void {
+    // The control for the arm above: a loader that read the API with no source configured
+    // would satisfy it too. With the file path gone (#77) there is nothing else to read.
     Http::fake([
         '*' => Http::response('should not be called', 500),
     ]);
 
-    $loader = fileSourcedLoader();
+    $loader = gravityLoader();
 
-    expect($loader->hasMigrationApiSource())->toBeFalse();
-
-    $forms = $loader->load($this->exportPath, loaderCommand());
-
-    expect($forms)->not->toBeNull()
-        ->and($forms)->toHaveKey('version');
+    expect($loader->hasMigrationApiSource())->toBeFalse()
+        ->and($loader->load(loaderCommand()))->toBeNull();
 
     Http::assertNothingSent();
 });
 
-it('returns to the file path when the API source is cleared', function (): void {
-    $loader = fileSourcedLoader();
+it('reads nothing once the API source is cleared', function (): void {
+    Http::fake([
+        '*' => Http::response('should not be called', 500),
+    ]);
+
+    $loader = gravityLoader();
 
     $loader->setMigrationApiSource(new Client('https://example.test', 'shhh'));
     expect($loader->hasMigrationApiSource())->toBeTrue();
@@ -179,7 +140,10 @@ it('returns to the file path when the API source is cleared', function (): void 
     // source unless the command clears it on both branches.
     $loader->clearMigrationApiSource();
 
-    expect($loader->hasMigrationApiSource())->toBeFalse();
+    expect($loader->hasMigrationApiSource())->toBeFalse()
+        ->and($loader->load(loaderCommand()))->toBeNull();
+
+    Http::assertNothingSent();
 });
 
 it('keeps only form definitions when the API response carries a scalar alongside them', function (): void {
@@ -195,10 +159,10 @@ it('keeps only form definitions when the API response carries a scalar alongside
         ),
     ]);
 
-    $loader = fileSourcedLoader();
+    $loader = gravityLoader();
     $loader->setMigrationApiSource(new Client('https://example.test', 'shhh'));
 
-    $forms = $loader->load('', loaderCommand());
+    $forms = $loader->load(loaderCommand());
 
     expect($forms)->not->toBeNull()
         ->and($forms)->toHaveCount(2)
@@ -224,10 +188,10 @@ it('sends the site id the run was scoped to, so definitions come from that site'
         '*/forms/gravity*' => Http::response([gravitySampleForm()], 200, ['X-WP-Total' => '1']),
     ]);
 
-    $loader = fileSourcedLoader();
+    $loader = gravityLoader();
     $loader->setMigrationApiSource(new Client('https://example.test', 'shhh'), 7);
 
-    $loader->load('', loaderCommand());
+    $loader->load(loaderCommand());
 
     $urls = [];
 
@@ -249,10 +213,10 @@ it('sends no site parameter when the run was not scoped to one', function (): vo
         '*/forms/gravity*' => Http::response([gravitySampleForm()], 200, ['X-WP-Total' => '1']),
     ]);
 
-    $loader = fileSourcedLoader();
+    $loader = gravityLoader();
     $loader->setMigrationApiSource(new Client('https://example.test', 'shhh'));
 
-    $loader->load('', loaderCommand());
+    $loader->load(loaderCommand());
 
     $urls = [];
 
