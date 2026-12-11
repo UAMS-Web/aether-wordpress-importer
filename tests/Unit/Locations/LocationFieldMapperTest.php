@@ -389,6 +389,16 @@ final class LocationFieldMapperWakeupProbe
     {
         self::$woke = true;
     }
+
+    /**
+     * Whether PHP has built an instance from a serialized string since the flag was cleared.
+     *
+     * @return bool True once an instance woke
+     */
+    public static function woke(): bool
+    {
+        return self::$woke;
+    }
 }
 
 it('builds no object from a serialized map or link, even of a class that exists', function (string $key, string $value): void {
@@ -396,7 +406,7 @@ it('builds no object from a serialized map or link, even of a class that exists'
 
     new LocationFieldMapper()->map([$key => $value]);
 
-    expect(LocationFieldMapperWakeupProbe::$woke)->toBeFalse();
+    expect(LocationFieldMapperWakeupProbe::woke())->toBeFalse();
 })->with([
     'a map' => ['location_map', serialize(['lat' => new LocationFieldMapperWakeupProbe, 'lng' => '-92.3'])],
     'a link' => ['location_url', serialize(['title' => '', 'url' => new LocationFieldMapperWakeupProbe])],

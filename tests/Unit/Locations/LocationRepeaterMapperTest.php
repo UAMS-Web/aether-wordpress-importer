@@ -182,7 +182,9 @@ it('goes on to the next scheduling row after an empty one, keying each fallback 
 it('gives each row a random eight-character id by default', function (): void {
     $rows = new LocationRepeaterMapper()->map(['location_npi' => '2', 'location_npi_0_location_npi_item' => '1234567890', 'location_npi_1_location_npi_item' => '1234567891'])['data']['npi'];
 
-    expect($rows[0]['id'])->toBeString()->toHaveLength(8)
-        ->and($rows[1]['id'])->toHaveLength(8)
-        ->and($rows[0]['id'])->not->toBe($rows[1]['id']);
+    $ids = array_column(is_array($rows) ? $rows : [], 'id');
+
+    expect($ids)->toHaveCount(2)
+        ->each->toBeString()->toHaveLength(8)
+        ->and($ids[0] ?? null)->not->toBe($ids[1] ?? null);
 });
