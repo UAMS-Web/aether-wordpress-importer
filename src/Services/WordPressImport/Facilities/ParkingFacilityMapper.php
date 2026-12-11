@@ -28,7 +28,7 @@ final class ParkingFacilityMapper
      */
     public static function isSentinel(array $term): bool
     {
-        return self::string($term['slug'] ?? null) === self::SENTINEL_SLUG;
+        return AcfValues::string($term['slug'] ?? null) === self::SENTINEL_SLUG;
     }
 
     /**
@@ -43,9 +43,9 @@ final class ParkingFacilityMapper
         $names = \is_array($acf) && \is_array($acf['names'] ?? null) ? $acf['names'] : [];
 
         // WordPress stores a term name HTML-escaped, so "&" arrives as "&amp;"
-        $termName = self::decode(self::string($term['name'] ?? null));
-        $slug = self::string($term['slug'] ?? null);
-        $name = self::decode(self::string($names['parking_name'] ?? null));
+        $termName = AcfValues::decode(AcfValues::string($term['name'] ?? null));
+        $slug = AcfValues::string($term['slug'] ?? null);
+        $name = AcfValues::decode(AcfValues::string($names['parking_name'] ?? null));
 
         // An entry is never titled with nothing: the term name, then the slug, stand in
         $title = $name !== '' ? $name : ($termName !== '' ? $termName : $slug);
@@ -60,20 +60,20 @@ final class ParkingFacilityMapper
             'parking_state' => 'state',
             'parking_zip' => 'zip',
         ] as $source => $handle) {
-            $value = self::string($names[$source] ?? null);
+            $value = AcfValues::string($names[$source] ?? null);
 
             if ($value !== '') {
                 $values[$handle] = $value;
             }
         }
 
-        $alternateNames = self::rows($names['parking_alternatename'] ?? null, 'schema_alternatename', 'schema_alternatename_text');
+        $alternateNames = AcfValues::rows($names['parking_alternatename'] ?? null, 'schema_alternatename', 'schema_alternatename_text');
 
         if ($alternateNames !== []) {
             $values['alternate_name'] = $alternateNames;
         }
 
-        $map = self::coordinates($names['parking_map'] ?? null);
+        $map = AcfValues::coordinates($names['parking_map'] ?? null);
 
         if ($map !== null) {
             $values['map'] = $map;
@@ -83,28 +83,28 @@ final class ParkingFacilityMapper
         $query = $names['parking_google_cid_query'] ?? null;
 
         if ($query !== null && $query !== '') {
-            $values['google_business_profile_cid_query'] = self::truthy($query);
+            $values['google_business_profile_cid_query'] = AcfValues::truthy($query);
         }
 
-        $cid = self::grouped($names['parking_google_cid'] ?? null, 'schema_google_cid');
+        $cid = AcfValues::grouped($names['parking_google_cid'] ?? null, 'schema_google_cid');
 
         if ($cid !== '') {
             $values['google_business_profile_cid'] = $cid;
         }
 
-        $gln = self::grouped($names['parking_globallocationnumber'] ?? null, 'schema_globallocationnumber');
+        $gln = AcfValues::grouped($names['parking_globallocationnumber'] ?? null, 'schema_globallocationnumber');
 
         if ($gln !== '') {
             $values['globallocationnumber'] = $gln;
         }
 
-        $sameAs = self::rows($names['parking_sameas'] ?? null, 'schema_sameas', 'schema_sameas_url');
+        $sameAs = AcfValues::rows($names['parking_sameas'] ?? null, 'schema_sameas', 'schema_sameas_url');
 
         if ($sameAs !== []) {
             $values['same_as'] = $sameAs;
         }
 
-        $additionalType = self::rows($names['parking_additionaltype'] ?? null, 'schema_additionalType', 'schema_additionalType_uri');
+        $additionalType = AcfValues::rows($names['parking_additionaltype'] ?? null, 'schema_additionalType', 'schema_additionalType_uri');
 
         if ($additionalType !== []) {
             $values['additional_type'] = $additionalType;
@@ -113,155 +113,14 @@ final class ParkingFacilityMapper
         $region = $names['parking_region'] ?? null;
 
         return [
-            'id' => self::integer($term['id'] ?? null),
+            'id' => AcfValues::integer($term['id'] ?? null),
             'slug' => $slug,
             'title' => $title,
             'termName' => $termName,
-            'regionId' => self::integer(\is_array($region) ? ($region[0] ?? null) : $region),
-            'instructions' => self::string($names['parking_instructions'] ?? null),
-            'photo' => self::truthy($names['parking_photo'] ?? null),
+            'regionId' => AcfValues::integer(\is_array($region) ? ($region[0] ?? null) : $region),
+            'instructions' => AcfValues::string($names['parking_instructions'] ?? null),
+            'photo' => AcfValues::truthy($names['parking_photo'] ?? null),
             'values' => $values,
         ];
-    }
-
-    /**
-     * Read the latitude and longitude of an ACF Google Map as the GPS field stores them.
-     *
-     * @param  mixed  $map  The map value, an array with `lat` and `lng`
-     * @return string|null `"lat, lng"`, or null when either coordinate is missing
-     */
-    private static function coordinates(mixed $map): ?string
-    {
-        // Reading an offset through ?? answers null on a non-array too, so this only narrows the type
-        // @pest-mutate-ignore: RemoveEarlyReturn
-        if (! \is_array($map)) {
-            return null;
-        }
-
-        $lat = self::number($map['lat'] ?? null);
-        $lng = self::number($map['lng'] ?? null);
-
-        return $lat === null || $lng === null ? null : "{$lat}, {$lng}";
-    }
-
-    /**
-     * Render a coordinate without losing precision, from a number or a numeric string.
-     *
-     * @param  mixed  $value  The coordinate
-     * @return string|null The coordinate, or null when it is not a number
-     */
-    private static function number(mixed $value): ?string
-    {
-        if (\is_string($value) && \is_numeric($value)) {
-            return \trim($value);
-        }
-
-        // `json_encode()` follows `serialize_precision`, so a float keeps every digit
-        if (\is_int($value) || \is_float($value)) {
-            $encoded = \json_encode($value);
-
-            return \is_string($encoded) ? $encoded : null;
-        }
-
-        return null;
-    }
-
-    /**
-     * Read the text of each row of an ACF clone group's repeater.
-     *
-     * @param  mixed  $group  The group, keyed by the repeater's name
-     * @param  string  $repeater  The repeater's name inside the group
-     * @param  string  $column  The sub-field holding each row's text
-     * @return list<string> The non-blank texts, in order
-     */
-    private static function rows(mixed $group, string $repeater, string $column): array
-    {
-        $rows = \is_array($group) ? ($group[$repeater] ?? null) : null;
-
-        if (! \is_array($rows)) {
-            return [];
-        }
-
-        $texts = [];
-
-        foreach ($rows as $row) {
-            $text = \is_array($row) ? self::decode(self::string($row[$column] ?? null)) : '';
-
-            if ($text !== '') {
-                $texts[] = $text;
-            }
-        }
-
-        return $texts;
-    }
-
-    /**
-     * Read the one value of an ACF clone group that wraps a single field.
-     *
-     * @param  mixed  $group  The group
-     * @param  string  $field  The wrapped field's name
-     * @return string The value, or '' when there is none
-     */
-    private static function grouped(mixed $group, string $field): string
-    {
-        return \is_array($group) ? self::string($group[$field] ?? null) : '';
-    }
-
-    /**
-     * Whether an ACF true/false or file value is set.
-     *
-     * @param  mixed  $value  The value
-     */
-    private static function truthy(mixed $value): bool
-    {
-        if (\is_bool($value)) {
-            return $value;
-        }
-
-        // An integer reads as its digits, so 0 is "0"
-        $string = self::string($value);
-
-        return $string !== '' && $string !== '0';
-    }
-
-    /**
-     * Read a scalar as a trimmed string.
-     *
-     * @param  mixed  $value  The value
-     * @return string The string, or '' for anything that is not a string or a number
-     */
-    private static function string(mixed $value): string
-    {
-        if (\is_string($value)) {
-            return \trim($value);
-        }
-
-        return \is_int($value) || \is_float($value) ? (string) $value : '';
-    }
-
-    /**
-     * Read a positive whole number, from an integer or a numeric string.
-     *
-     * @param  mixed  $value  The value
-     * @return int|null The number, or null when it is not a positive whole number
-     */
-    private static function integer(mixed $value): ?int
-    {
-        if (\is_string($value) && \ctype_digit($value)) {
-            $value = (int) $value;
-        }
-
-        return \is_int($value) && $value > 0 ? $value : null;
-    }
-
-    /**
-     * Decode the HTML entities WordPress escapes text with.
-     *
-     * @param  string  $value  The text
-     * @return string The decoded text
-     */
-    private static function decode(string $value): string
-    {
-        return \html_entity_decode($value, ENT_QUOTES | ENT_HTML5, 'UTF-8');
     }
 }

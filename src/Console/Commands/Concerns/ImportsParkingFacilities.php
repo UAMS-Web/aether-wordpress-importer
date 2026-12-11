@@ -84,22 +84,34 @@ trait ImportsParkingFacilities
             throw $migrationApiException;
         }
 
+        // Region names are read only when a term names a region to match
+        return ['terms' => $terms, 'regions' => $terms === [] ? [] : $this->readFacilityRegionNames($client, $site)];
+    }
+
+    /**
+     * Read the WordPress `region` term names a facility term refers to by id.
+     *
+     * @param  MigrationApiClient  $client  The client
+     * @param  int|null  $site  The network site id
+     * @return array<int, string> The names, keyed by term id
+     *
+     * @throws MigrationApiException When the endpoint cannot be read
+     */
+    private function readFacilityRegionNames(MigrationApiClient $client, ?int $site): array
+    {
         $regions = [];
 
-        // Region names are read only when a term names a region to match
-        if ($terms !== []) {
-            foreach ($client->paginate('terms/region', $site) as $record) {
-                $id = \is_array($record) ? ($record['id'] ?? null) : null;
-                $name = \is_array($record) ? ($record['name'] ?? null) : null;
+        foreach ($client->paginate('terms/region', $site) as $record) {
+            $id = \is_array($record) ? ($record['id'] ?? null) : null;
+            $name = \is_array($record) ? ($record['name'] ?? null) : null;
 
-                if (\is_int($id) && \is_string($name)) {
-                    // WordPress stores a term name HTML-escaped, so "&" arrives as "&amp;"
-                    $regions[$id] = \html_entity_decode($name, ENT_QUOTES | ENT_HTML5, 'UTF-8');
-                }
+            if (\is_int($id) && \is_string($name)) {
+                // WordPress stores a term name HTML-escaped, so "&" arrives as "&amp;"
+                $regions[$id] = \html_entity_decode($name, ENT_QUOTES | ENT_HTML5, 'UTF-8');
             }
         }
 
-        return ['terms' => $terms, 'regions' => $regions];
+        return $regions;
     }
 
     /**
@@ -111,15 +123,16 @@ trait ImportsParkingFacilities
      * and is left to stop the run.
      *
      * @param  string  $site  The Statamic site the run imports into
+     * @return array{terms: list<array<array-key, mixed>>, entries: array<int, string>}|null The parking terms read and the entry written for each, for the building import, or null when none were imported
      */
-    private function importParkingFacilities(string $site): void
+    private function importParkingFacilities(string $site): ?array
     {
         try {
             $read = $this->readParkingFacilities();
 
             // A file-sourced run, or a site that does not serve the taxonomy, has no parking to import
             if ($read === null) {
-                return;
+                return null;
             }
 
             $result = new ParkingFacilityImporter()->import(
@@ -144,10 +157,12 @@ trait ImportsParkingFacilities
                 'error' => $exception->getMessage(),
             ]);
 
-            return;
+            return null;
         }
 
         $this->reportParkingFacilities($site, $result);
+
+        return ['terms' => $read['terms'], 'entries' => $result->entries];
     }
 
     /**
