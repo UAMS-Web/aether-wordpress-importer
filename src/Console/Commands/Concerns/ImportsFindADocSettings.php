@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns;
 
 use Illuminate\Support\Facades\Log;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Globals\Creators\FindADocBrandOrganizationMatcher;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Globals\Creators\FindADocSettingsGlobalCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Globals\Creators\FindADocSettingsTabsWriter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Globals\FindADocSettingsOutcome;
@@ -68,9 +69,10 @@ trait ImportsFindADocSettings
      * Read the rules, the term names they are resolved by, and the other tabs' pages.
      *
      * Protected so a test can stand in for the migration API. The rules and the pages come from
-     * one options read, and the terms are read only when a rule names one.
+     * one options read; the taxonomy terms are read only when a rule names one, and the brand
+     * organization terms only when a default brand organization is saved.
      *
-     * @return array{rules: list<array{service_lines: list<string>, regions: list<string>}>|null, service_lines: array<int|string, string>, regions: array<int|string, string>, pages: array<string, array<string, mixed>>}
+     * @return array{rules: list<array{service_lines: list<string>, regions: list<string>}>|null, service_lines: array<int|string, string>, regions: array<int|string, string>, pages: array<string, array<string, mixed>>, brand_terms: array<string, string>}
      *
      * @throws MigrationApiException When an endpoint cannot be read
      */
@@ -78,7 +80,7 @@ trait ImportsFindADocSettings
     {
         // A file-sourced run has nothing to read
         if (! $this->findADocSettingsClient instanceof MigrationApiClient) {
-            return ['rules' => null, 'service_lines' => [], 'regions' => [], 'pages' => []];
+            return ['rules' => null, 'service_lines' => [], 'regions' => [], 'pages' => [], 'brand_terms' => []];
         }
 
         $client = $this->findADocSettingsClient;
@@ -92,11 +94,23 @@ trait ImportsFindADocSettings
             static fn (array $rule): bool => $rule['service_lines'] !== [] || $rule['regions'] !== []
         ) !== [];
 
+        $pages = FindADocSettingsPages::fromPayload($payload);
+        $main = $pages[FindADocSettingsPages::tabPages()['main']] ?? [];
+
+        // The brand terms matter only when a default brand organization is saved
+        $branded = \array_filter(
+            FindADocSettingsTabsWriter::NAME_ALIASES,
+            static fn (string $name): bool => ! \in_array($main[$name] ?? null, [null, '', []], true)
+        ) !== [];
+
         return [
             'rules' => $rules,
             'service_lines' => $named ? FindADocRemovalRules::termNames($client, 'service_line', $site) : [],
             'regions' => $named ? FindADocRemovalRules::termNames($client, 'region', $site) : [],
-            'pages' => FindADocSettingsPages::fromPayload($payload),
+            'pages' => $pages,
+            'brand_terms' => $branded
+                ? FindADocBrandOrganizationMatcher::termsFromRecords($client->paginate('terms/'.FindADocBrandOrganizationMatcher::TAXONOMY, $site))
+                : [],
         ];
     }
 
@@ -154,7 +168,7 @@ trait ImportsFindADocSettings
         }
 
         $this->reportFindADocSettings($site, $result);
-        $this->importFindADocSettingsTabs($site, $read['pages']);
+        $this->importFindADocSettingsTabs($site, $read['pages'], $read['brand_terms']);
     }
 
     /**
@@ -164,13 +178,15 @@ trait ImportsFindADocSettings
      *
      * @param  string  $site  The Statamic site handle
      * @param  array<string, array<string, mixed>>  $pages  The settings pages the site serves
+     * @param  array<string, string>  $brandTerms  The `brand_organization_uams` term names, keyed by slug
      */
     private function importFindADocSettingsTabs(
         string $site,
-        array $pages
+        array $pages,
+        array $brandTerms
     ): void {
         try {
-            $result = new FindADocSettingsTabsWriter()->write($pages);
+            $result = new FindADocSettingsTabsWriter()->write($pages, $brandTerms);
         } catch (\Exception $exception) {
             $this->warn("Find-a-Doc settings for site '$site' not imported, uams_fad_settings left as it is - could not be written: {$exception->getMessage()}");
 
@@ -238,6 +254,29 @@ trait ImportsFindADocSettings
                     'tab' => $field['tab'],
                     'field' => $field['field'],
                     'type' => $field['type'],
+                ]
+            );
+        }
+
+        // Each reference with no single match is left out, so an editor picks the entry by hand
+        foreach ($result->unmatched as $reference) {
+            $label = $reference['name'] === null ? "'{$reference['slug']}'" : "'{$reference['slug']}' ({$reference['name']})";
+            $why = $reference['reason'] === FindADocBrandOrganizationMatcher::AMBIGUOUS
+                ? 'more than one organization is titled with its name'
+                : 'no UAMS brand organization has its slug or its name';
+
+            $this->warn("Find-a-Doc setting '{$reference['field']}' on tab '{$reference['tab']}' left out brand organization {$label}: {$why}. Select it in the Control Panel if it is still wanted.");
+
+            ImportWarningManager::addWarning(
+                'content',
+                'fad_setting_unmatched',
+                [
+                    'site' => $site,
+                    'tab' => $reference['tab'],
+                    'field' => $reference['field'],
+                    'slug' => $reference['slug'],
+                    'name' => $reference['name'],
+                    'reason' => $reference['reason'],
                 ]
             );
         }
