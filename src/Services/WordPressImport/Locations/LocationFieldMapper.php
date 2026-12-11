@@ -316,6 +316,8 @@ final class LocationFieldMapper
         foreach (self::CHOICES as $key => [$handle, $options]) {
             $value = trim($meta[$key] ?? '');
 
+            // Every option is a non-numeric string, which a loose comparison matches only by equality too
+            // @pest-mutate-ignore: TrueToFalse
             if (\in_array($value, $options, true)) {
                 $data[$handle] = $value;
             } elseif ($value !== '') {

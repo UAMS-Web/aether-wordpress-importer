@@ -197,3 +197,236 @@ it('reports a parking override that is not 0 or 1', function (): void {
     expect(new LocationFieldMapper()->map(['location_parking_override_parent_parking' => 'yes'])['unreadable'])
         ->toBe(["location_parking_override_parent_parking: 'yes' is not 0 or 1"]);
 });
+
+// Each table row is pinned by name, so a row dropped or renamed fails here rather than leaving a field unmapped
+it('maps every switch to its handle', function (): void {
+    $result = new LocationFieldMapper()->map([
+        'location_prepend_the' => '1',
+        'location_hidden' => '1',
+        'location_address_override_parent' => '1',
+        'location_address_override_parent_street' => '1',
+        'location_address_override_parent_facility' => '1',
+        'location_address_override_parent_unit' => '1',
+        'location_address_override_parent_map' => '1',
+        'location_building_query' => '1',
+        'location_parking_override_parent' => '1',
+        'location_prescription_query' => '1',
+        'location_appointments_query' => '1',
+        'location_ac_appointments_query' => '1',
+        'location_clinic_phone_query' => '1',
+        'location_appointment_phone_query' => '1',
+        'location_image_override_parent' => '1',
+        'location_image_override_parent_featured' => '1',
+        'location_image_override_parent_wayfinding' => '1',
+        'location_image_override_parent_gallery' => '1',
+        'location_hours_group_location_hours_variable' => '1',
+        'location_hours_group_location_telemed_query' => '1',
+        'location_scheduling_query' => '1',
+        'location_closing' => '1',
+        'location_closing_telemed' => '1',
+        'location_schema_gmb_query' => '1',
+        'location_gmb_exclude' => '1',
+        'location_gmb_exclude_providers' => '1',
+        'location_gmb_prefix' => '1',
+        'location_npi_query' => '1',
+    ]);
+
+    expect($result['data'])->toBe([
+        'prepend_the' => true,
+        'hidden_query' => true,
+        'parent_address_override_query' => true,
+        'parent_address_override_street_query' => true,
+        'parent_address_override_facility_query' => true,
+        'parent_address_override_unit_query' => true,
+        'parent_address_override_map_query' => true,
+        'facility_query' => true,
+        'parent_parking_override_query' => true,
+        'prescription_query' => true,
+        'appointments_schedule_query' => true,
+        'ac_appointments_query' => true,
+        'phone_appointment_query' => true,
+        'phone_appointment_return_query' => true,
+        'image_parent_override_query' => true,
+        'featured_image_parent_override_query' => true,
+        'wayfinding_image_parent_override_query' => true,
+        'gallery_image_parent_override_query' => true,
+        'hours_variable_query' => true,
+        'telemed_query' => true,
+        'mychart_scheduling_query' => true,
+        'closing_query' => true,
+        'closing_telemed_available_query' => true,
+        'google_business_profile_query' => true,
+        'google_business_profile_exclude_query' => true,
+        'google_business_profile_exclude_providers_query' => true,
+        'google_business_profile_prefix_query' => true,
+        'npi_query' => true,
+    ])->and($result['unreadable'])->toBe([]);
+});
+
+it('maps every text to its handle, trimmed', function (): void {
+    $result = new LocationFieldMapper()->map([
+        'location_suite' => ' location_suite ',
+        'location_short_desc' => ' location_short_desc ',
+        'location_youtube_link' => ' location_youtube_link ',
+        'location_scheduling_title_general' => ' location_scheduling_title_general ',
+        'location_scheduling_intro_general' => ' location_scheduling_intro_general ',
+        'location_web_name' => ' location_web_name ',
+        'location_alert_heading' => ' location_alert_heading ',
+        'location_va_station_id' => ' location_va_station_id ',
+        'location_hospital_aha_id' => ' location_hospital_aha_id ',
+        'location_hospital_aha_name' => ' location_hospital_aha_name ',
+        'location_hospital_ccn_id' => ' location_hospital_ccn_id ',
+        'location_hospital_ccn_name' => ' location_hospital_ccn_name ',
+    ]);
+
+    expect($result['data'])->toBe([
+        'suite' => 'location_suite',
+        'short_desc' => 'location_short_desc',
+        'video_url' => 'location_youtube_link',
+        'mychart_scheduling_title_general' => 'location_scheduling_title_general',
+        'mychart_scheduling_intro_general' => 'location_scheduling_intro_general',
+        'external_website_label' => 'location_web_name',
+        'alert_heading' => 'location_alert_heading',
+        'va_substation_id' => 'location_va_station_id',
+        'ahaid' => 'location_hospital_aha_id',
+        'hospital_aha_name' => 'location_hospital_aha_name',
+        'hospital_ccn_id' => 'location_hospital_ccn_id',
+        'hospital_ccn_name' => 'location_hospital_ccn_name',
+    ]);
+});
+
+it('returns every rich text value under its Bard handle, trimmed', function (): void {
+    $result = new LocationFieldMapper()->map([
+        'location_parking' => ' <p>location_parking</p> ',
+        'location_direction' => ' <p>location_direction</p> ',
+        'location_prescription' => ' <p>location_prescription</p> ',
+        'location_appointment' => ' <p>location_appointment</p> ',
+        'location_appointment_bring' => ' <p>location_appointment_bring</p> ',
+        'location_appointment_expect' => ' <p>location_appointment_expect</p> ',
+        'location_alert_body' => ' <p>location_alert_body</p> ',
+        'location_closing_info' => ' <p>location_closing_info</p> ',
+        'location_hours_group_location_hours_variable_info' => ' <p>location_hours_group_location_hours_variable_info</p> ',
+        'location_hours_group_location_after_hours' => ' <p>location_hours_group_location_after_hours</p> ',
+    ]);
+
+    expect($result['richText'])->toBe([
+        'parking_instructions' => '<p>location_parking</p>',
+        'directions_from_parking' => '<p>location_direction</p>',
+        'prescription' => '<p>location_prescription</p>',
+        'setting_up_appointment_info' => '<p>location_appointment</p>',
+        'bring_to_appointment_info' => '<p>location_appointment_bring</p>',
+        'expect_at_appointment_info' => '<p>location_appointment_expect</p>',
+        'alert_body' => '<p>location_alert_body</p>',
+        'closing_info' => '<p>location_closing_info</p>',
+        'variable_hours_description' => '<p>location_hours_group_location_hours_variable_info</p>',
+        'after_hours_description' => '<p>location_hours_group_location_after_hours</p>',
+    ])->and($result['data'])->toBe(['parking_instructions_inherit_query' => false, 'directions_from_parking_inherit_query' => false]);
+});
+
+it('maps every building floor the facility level offers, trimmed', function (string $floor, string $level): void {
+    expect(new LocationFieldMapper()->map(['location_building_floor' => " {$floor} "])['data'])->toBe(['facility_level' => $level]);
+})->with([
+    'floor 0' => ['0', 'false'],
+    'floor B' => ['B', 'B'],
+    'floor G' => ['G', 'G'],
+    'floor 1' => ['1', '1'],
+    'floor 2' => ['2', '2'],
+    'floor 3' => ['3', '3'],
+    'floor 4' => ['4', '4'],
+    'floor 5' => ['5', '5'],
+    'floor 6' => ['6', '6'],
+    'floor 7' => ['7', '7'],
+    'floor 8' => ['8', '8'],
+    'floor 9' => ['9', '9'],
+    'floor 10' => ['10', '10'],
+    'floor 11' => ['11', '11'],
+    'floor 12' => ['12', '12'],
+    'floor 13' => ['13', '13'],
+    'floor 14' => ['14', '14'],
+    'floor 15' => ['15', '15'],
+    'floor 16' => ['16', '16'],
+    'floor 17' => ['17', '17'],
+    'floor 18' => ['18', '18'],
+    'floor 19' => ['19', '19'],
+    'floor 20' => ['20', '20'],
+]);
+
+it('accepts every option of each choice', function (string $key, string $handle, string $option): void {
+    expect(new LocationFieldMapper()->map([$key => $option])['data'])->toBe([$handle => $option]);
+})->with([
+    'location_alert_modification nothing' => ['location_alert_modification', 'alert_modification', 'nothing'],
+    'location_alert_modification suppress' => ['location_alert_modification', 'alert_modification', 'suppress'],
+    'location_alert_modification override' => ['location_alert_modification', 'alert_modification', 'override'],
+    'location_alert_modification prepend' => ['location_alert_modification', 'alert_modification', 'prepend'],
+    'location_alert_modification append' => ['location_alert_modification', 'alert_modification', 'append'],
+    'location_alert_color inherit' => ['location_alert_color', 'alert_color', 'inherit'],
+    'location_alert_color alert-success' => ['location_alert_color', 'alert_color', 'alert-success'],
+    'location_alert_color alert-danger' => ['location_alert_color', 'alert_color', 'alert-danger'],
+    'location_alert_color alert-warning' => ['location_alert_color', 'alert_color', 'alert-warning'],
+    'location_alert_color alert-info' => ['location_alert_color', 'alert_color', 'alert-info'],
+    'location_prescription_type pharm' => ['location_prescription_type', 'prescription_type', 'pharm'],
+    'location_prescription_type clinic' => ['location_prescription_type', 'prescription_type', 'clinic'],
+    'location_prescription_type custom' => ['location_prescription_type', 'prescription_type', 'custom'],
+    'location_hours_group_location_telemed_patients all' => ['location_hours_group_location_telemed_patients', 'telemed_patients', 'all'],
+    'location_hours_group_location_telemed_patients existing' => ['location_hours_group_location_telemed_patients', 'telemed_patients', 'existing'],
+    'location_hours_group_location_telemed_patients new' => ['location_hours_group_location_telemed_patients', 'telemed_patients', 'new'],
+]);
+
+/**
+ * A class whose unserializing is observable, to show a stored value never builds an object.
+ */
+final class LocationFieldMapperWakeupProbe
+{
+    /**
+     * Whether any instance was unserialized.
+     */
+    public static bool $woke = false;
+
+    /**
+     * Record that PHP built an instance from a serialized string.
+     */
+    public function __wakeup(): void
+    {
+        self::$woke = true;
+    }
+}
+
+it('builds no object from a serialized map or link, even of a class that exists', function (string $key, string $value): void {
+    LocationFieldMapperWakeupProbe::$woke = false;
+
+    new LocationFieldMapper()->map([$key => $value]);
+
+    expect(LocationFieldMapperWakeupProbe::$woke)->toBeFalse();
+})->with([
+    'a map' => ['location_map', serialize(['lat' => new LocationFieldMapperWakeupProbe, 'lng' => '-92.3'])],
+    'a link' => ['location_url', serialize(['title' => '', 'url' => new LocationFieldMapperWakeupProbe])],
+]);
+
+it('reads a serialized map with whitespace around it', function (): void {
+    $map = ' '.serialize(['lat' => '34.7', 'lng' => '-92.3']).' ';
+
+    expect(new LocationFieldMapper()->map(['location_map' => $map])['data'])->toBe(['map' => '34.7, -92.3']);
+});
+
+it('trims the URL of a serialized link', function (): void {
+    $link = serialize(['title' => '', 'url' => ' https://example.org/b ', 'target' => '']);
+
+    expect(new LocationFieldMapper()->map(['location_url' => $link])['data'])->toBe(['external_website_url' => 'https://example.org/b']);
+});
+
+it('reports a phone number it cannot convert without the whitespace around it', function (): void {
+    expect(new LocationFieldMapper()->map(['location_fax' => ' none '])['unreadable'])
+        ->toBe(["location_fax: 'none' is not a U.S. phone number"]);
+});
+
+it('reads a parking override with whitespace around it', function (): void {
+    expect(new LocationFieldMapper()->map(['location_parking_override_parent_parking' => ' 0 '])['data'])
+        ->toBe(['parking_instructions_inherit_query' => true]);
+});
+
+it('checks a date against its own year, so a leap day stands only in a leap year', function (): void {
+    $mapper = new LocationFieldMapper;
+
+    expect($mapper->map(['location_closing_date' => '20240229'])['data'])->toBe(['closing_date' => '2024-02-29'])
+        ->and($mapper->map(['location_closing_date' => '20250229'])['unreadable'])->toBe(["location_closing_date: '20250229' is not a date"]);
+});
