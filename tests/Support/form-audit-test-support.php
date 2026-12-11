@@ -148,11 +148,14 @@ function formAuditApiForms(MigrationApiFormLoader $loader, string $path): array
         throw new RuntimeException("Form fixture {$path} is not a list of forms, the shape the migration API serves.");
     }
 
-    // Serve the page as the endpoint would, with the total the client paginates by
+    // Serve the page as the endpoint would, with the total the client paginates by. Each
+    // fixture gets a host of its own: Laravel answers from the first fake whose pattern
+    // matches, so a second fixture faked on a shared host would be served the first one's page
+    $host = 'https://form-audit-'.\md5($path).'.test';
     Http::fake([
-        'https://form-audit.test/*' => Http::response($page, 200, ['X-WP-Total' => (string) \count($page)]),
+        $host.'/*' => Http::response($page, 200, ['X-WP-Total' => (string) \count($page)]),
     ]);
-    $loader->setMigrationApiSource(new Client('https://form-audit.test', 'form-audit'));
+    $loader->setMigrationApiSource(new Client($host, 'form-audit'));
 
     // Run the load with a command whose output is discarded
     $command = new class extends Command
