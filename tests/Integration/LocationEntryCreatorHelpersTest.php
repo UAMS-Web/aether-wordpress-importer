@@ -28,7 +28,7 @@ uses(StatamicTestCase::class);
  * @param  mixed  ...$arguments  Its arguments
  * @return mixed What it returned
  */
-function locationHelper(LocationEntryCreator $creator, string $method, mixed ...$arguments): mixed
+function locationCreatorCall(LocationEntryCreator $creator, string $method, mixed ...$arguments): mixed
 {
     return new ReflectionMethod(LocationEntryCreator::class, $method)->invoke($creator, ...$arguments);
 }
@@ -178,7 +178,7 @@ final class LocationHelperConverter extends ContentProcessor
  */
 function locationHelperBard(LocationHelperConverter $converter, string $html, string $title = 'Main Clinic'): mixed
 {
-    return locationHelper(
+    return locationCreatorCall(
         new LocationEntryCreator,
         'toBard',
         $html,
@@ -205,9 +205,9 @@ it('reads the export terms of a taxonomy once per parser', function (): void {
         locationHelperTerm('service_line', '9', 'ortho', 'Orthopaedics'),
     ]);
 
-    $first = locationHelper($creator, 'exportTerms', $parser, 'brand_organization');
-    $again = locationHelper($creator, 'exportTerms', $parser, 'brand_organization');
-    $other = locationHelper($creator, 'exportTerms', $parser, 'service_line');
+    $first = locationCreatorCall($creator, 'exportTerms', $parser, 'brand_organization');
+    $again = locationCreatorCall($creator, 'exportTerms', $parser, 'brand_organization');
+    $other = locationCreatorCall($creator, 'exportTerms', $parser, 'service_line');
 
     expect($first)->toBe(['7' => ['slug' => 'uams-health', 'name' => 'UAMS Health']])
         ->and($again)->toBe($first)
@@ -220,17 +220,17 @@ it("reads a new parser's terms afresh", function (): void {
     $old = new LocationHelperParser([locationHelperTerm('brand_organization', '7', 'old', 'Old')]);
     $new = new LocationHelperParser([locationHelperTerm('brand_organization', '7', 'new', 'New')]);
 
-    locationHelper($creator, 'exportTerms', $old, 'brand_organization');
+    locationCreatorCall($creator, 'exportTerms', $old, 'brand_organization');
 
-    expect(locationHelper($creator, 'exportTerms', $new, 'brand_organization'))->toBe(['7' => ['slug' => 'new', 'name' => 'New']])
-        ->and(locationHelper($creator, 'exportTerms', $old, 'brand_organization'))->toBe(['7' => ['slug' => 'old', 'name' => 'Old']])
+    expect(locationCreatorCall($creator, 'exportTerms', $new, 'brand_organization'))->toBe(['7' => ['slug' => 'new', 'name' => 'New']])
+        ->and(locationCreatorCall($creator, 'exportTerms', $old, 'brand_organization'))->toBe(['7' => ['slug' => 'old', 'name' => 'Old']])
         ->and($old->reads)->toBe(2);
 });
 
 it('trims the name of a category', function (): void {
     $item = locationHelperItem('<category domain="building" nicename="campus"><![CDATA[  Campus  ]]></category>');
 
-    expect(locationHelper(new LocationEntryCreator, 'categories', $item))
+    expect(locationCreatorCall(new LocationEntryCreator, 'categories', $item))
         ->toBe([['taxonomy' => 'building', 'slug' => 'campus', 'name' => 'Campus']]);
 });
 
@@ -241,7 +241,7 @@ it('keeps the first value of a repeated meta key', function (): void {
         .'<wp:postmeta><wp:meta_key>fax</wp:meta_key><wp:meta_value>   </wp:meta_value></wp:postmeta>'
     );
 
-    expect(locationHelper(new LocationEntryCreator, 'postMeta', $item))->toBe(['phone' => 'first', 'fax' => '']);
+    expect(locationCreatorCall(new LocationEntryCreator, 'postMeta', $item))->toBe(['phone' => 'first', 'fax' => '']);
 });
 
 it('treats a body of HTML5 whitespace entities as empty', function (string $html): void {
