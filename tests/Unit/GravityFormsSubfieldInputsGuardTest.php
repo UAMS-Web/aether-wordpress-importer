@@ -13,7 +13,7 @@ declare(strict_types=1);
  * silently skipping the whole form blueprint during import (wordpress-importer-archive#410).
  *
  * Extends the minimal LaravelHttpTestCase so the guard is exercised without the
- * host app, mirroring the promoted-warning approach in FormidableXmlFileLoaderTest.
+ * host app, mirroring the promoted-warning approach in FormidableXmlExportTest.
  *
  * @command  php vendor/bin/pest tests/Unit/GravityFormsSubfieldInputsGuardTest.php
  */

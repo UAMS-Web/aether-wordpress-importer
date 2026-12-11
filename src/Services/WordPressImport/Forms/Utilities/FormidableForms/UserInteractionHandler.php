@@ -49,8 +49,7 @@ class UserInteractionHandler implements FormPluginUserInteractionHandlerContract
     /**
      * Handle Formidable Forms detection and user interaction.
      *
-     * Detects Formidable Forms usage in XML and prompts user for export file if
-     * needed.
+     * Detects Formidable Forms usage in XML and reads the form definitions from the migration API.
      *
      * @param  XmlParser  $xmlParser  The XML parser instance
      * @param  InputInterface  $input  Console input interface
