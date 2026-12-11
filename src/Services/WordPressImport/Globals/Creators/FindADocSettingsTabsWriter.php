@@ -36,12 +36,12 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WpAutoP;
  * to nothing, such as an empty paragraph, leaves the field alone like an empty value. Three of
  * the location fields carry a longer host name (`location_afterhours_descr_system` fills
  * `location_after_hours_description`). Replicators are not copied yet.
-
-An `assets` field is an image: ACF stores the attachment id, and the field is filled with the
-path the image imports to, through the importer the caller passes (see
-{@see FindADocSettingsImages}). A value that is not an id is reported as unwritable, and an id
-whose image cannot be imported as unimported; either leaves the field alone. Without an importer,
-as on a run that reads no attachments, the image fields are not copied at all.
+ *
+ * An `assets` field is an image: ACF stores the attachment id, and the field is filled with the
+ * path the image imports to, through the importer the caller passes (see
+ * {@see FindADocSettingsImages}). A value that is not an id is reported as unwritable, and an id
+ * whose image cannot be imported as unimported; either leaves the field alone. Without an importer,
+ * as on a run that reads no attachments, the image fields are not copied at all.
  *
  * **A value WordPress left empty is not written.** ACF answers null for a field the page was
  * never saved with, and an empty string for one saved blank; both leave the host field as it

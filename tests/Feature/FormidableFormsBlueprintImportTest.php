@@ -310,10 +310,11 @@ it('maps Formidable Forms field attributes onto Statamic blueprint fields', func
     // Assert every provider case in a single test so all cases share one app
     // boot rather than one boot per case (wordpress-importer-archive#391). The provider remains the data
     // source.
-    foreach (formidableAttributeMappingProvider() as $case) {
+    foreach (formidableAttributeMappingProvider() as $name => $case) {
         formidableAssertAttributeMappingCase(
             $case['source'],
-            $case['statamic_blueprint']
+            $case['statamic_blueprint'],
+            $name
         );
     }
 })->group('field-attributes', 'field-options-mapping');
@@ -1464,8 +1465,9 @@ function formidableAssertFieldtypeMappingCase(
  *
  * @param  list<array<string, mixed>>  $source
  * @param  list<array<string, mixed>>  $statamic_blueprint
+ * @param  string  $case  The provider case's name, so a failure names the case it came from
  */
-function formidableAssertAttributeMappingCase(array $source, array $statamic_blueprint): void
+function formidableAssertAttributeMappingCase(array $source, array $statamic_blueprint, string $case): void
 {
     $normalizedSource = formidableNormalizeStringKeyedRows($source);
     $normalizedBlueprint = formidableNormalizeStringKeyedRows($statamic_blueprint);
@@ -1636,7 +1638,8 @@ function formidableAssertAttributeMappingCase(array $source, array $statamic_blu
             );
         }
 
-        expect($unexpectedKeys)->toBeEmpty();
+        // Name the case, the field and the keys, since every case runs in one test
+        expect($unexpectedKeys)->toBe([], "Case '{$case}', field {$index}: unexpected keys ".json_encode(array_values($unexpectedKeys)));
     }
 }
 
