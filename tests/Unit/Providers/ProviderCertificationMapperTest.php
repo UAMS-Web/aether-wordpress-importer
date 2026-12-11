@@ -66,3 +66,29 @@ it('reports a board with no certification and an id the export does not define',
 it('writes nothing without boards', function (): void {
     expect(providerCertificationMapper()->map([], providerBoardTerms()))->toBe(['data' => [], 'unreadable' => []]);
 });
+
+it('reads the board flags once, makes a certification with no flag another certification, and an 8-character id by default', function (): void {
+    $reads = 0;
+    $mapper = new ProviderCertificationMapper(
+        new LocationTermMatcher(
+            static fn (string $taxonomy): ?array => $taxonomy === 'certifications' ? ['american-red-cross-basic-life-support' => "American Red Cross\u{00A0}\u{2014} Basic Life Support"] : null,
+            ['board' => ['field' => 'certifications', 'taxonomy' => 'certifications', 'single' => false]]
+        ),
+        static function () use (&$reads): array {
+            $reads++;
+
+            return [];
+        }
+    );
+
+    $mapper->map(['physician_boards' => '2'], providerBoardTerms());
+
+    $mapped = $mapper->map(['physician_boards' => '2'], providerBoardTerms());
+    /** @var list<array<string, mixed>> $rows */
+    $rows = $mapped['data']['certifications'] ?? [];
+    $row = $rows[0] ?? [];
+
+    expect($row['type'] ?? null)->toBe('other_certification')
+        ->and($row['id'] ?? null)->toBeString()->toHaveLength(8)
+        ->and($reads)->toBe(1);
+});
