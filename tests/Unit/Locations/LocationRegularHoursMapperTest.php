@@ -317,7 +317,37 @@ it('reads a row that leaves out keys as carrying nothing for them', function ():
     expect($result['unreadable'])->toBe([
         "in-person row 0: day '' is not a weekday",
         'in-person Friday has open hours and a closed row; kept the open hours',
-    ])->and(array_column($result['rules'], 'days'))->toBe([['friday']]);
+    ])->and(withoutIds($result['rules']))->toBe([
+        ['type' => 'custom', 'enabled' => true, 'days' => ['friday'], 'service_mode' => 'in_person', 'status' => 'open', 'time_span' => [
+            ['type' => 'new_set', 'enabled' => true, 'open' => '08:00', 'close' => '12:00'],
+        ]],
+    ]);
+});
+
+it('maps another weekly repeater, reading the subfields under their prefix', function (): void {
+    $p = 'location_hours_group_location_modified_hours_group_0_location_modified_hours_times';
+    $result = hoursMapper()->mapWeek(
+        [
+            $p => '2',
+            "{$p}_0_location_modified_hours_day" => 'Monday',
+            "{$p}_0_location_modified_hours_open" => '09:00:00',
+            "{$p}_0_location_modified_hours_close" => '13:00:00',
+            "{$p}_1_location_modified_hours_day" => 'Someday',
+        ],
+        $p,
+        'location_hours_group_location_modified_hours_group_0_location_modified_hours_24_7',
+        'location_modified_hours',
+        'modified hours group 0',
+        'telemedicine'
+    );
+
+    expect($result)->toBe([
+        'rules' => [[
+            'id' => 'id1', 'type' => 'custom', 'enabled' => true, 'days' => ['monday'], 'service_mode' => 'telemedicine', 'status' => 'open',
+            'time_span' => [['id' => 'id2', 'type' => 'new_set', 'enabled' => true, 'open' => '09:00', 'close' => '13:00']],
+        ]],
+        'unreadable' => ["modified hours group 0 row 1: day 'Someday' is not a weekday"],
+    ]);
 });
 
 it('treats a row carrying only one field as a row, and a row of whitespace as blank', function (string $field): void {
