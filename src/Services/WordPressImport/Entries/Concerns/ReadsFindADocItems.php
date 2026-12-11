@@ -23,6 +23,14 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
 trait ReadsFindADocItems
 {
     /**
+     * Check if content is empty or the default empty message.
+     *
+     * @param  array<int|string, mixed>  $content  The parsed content
+     * @return bool True if empty or default message, false otherwise
+     */
+    abstract protected function isEmptyContent(array $content): bool;
+
+    /**
      * The export's terms, by parser, taxonomy and term id, so each list is read once.
      *
      * @var array<int, array<string, array<array-key, array{slug: string, name: string}>>>

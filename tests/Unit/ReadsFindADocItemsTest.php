@@ -120,7 +120,7 @@ final class ReadsFindADocItemsHost
      *
      * @param  array<array-key, mixed>  $content  The content
      */
-    protected function isEmptyContent(array $content): bool
+    private function isEmptyContent(array $content): bool
     {
         return $content === [];
     }
@@ -268,7 +268,7 @@ afterEach(function (): void {
     ImportWarningManager::clearWarnings();
 });
 
-it('reads a taxonomy\'s terms by id, skipping other taxonomies and non-elements', function (): void {
+it("reads a taxonomy's terms by id, skipping other taxonomies and non-elements", function (): void {
     $parser = readsFadParser([
         'not an element',
         readsFadTerm('4', 'service_line', 'heart'),
@@ -282,7 +282,7 @@ it('reads a taxonomy\'s terms by id, skipping other taxonomies and non-elements'
     ]);
 });
 
-it('reads an export\'s terms once per taxonomy, and again for a new export', function (): void {
+it("reads an export's terms once per taxonomy, and again for a new export", function (): void {
     $host = new ReadsFindADocItemsHost;
     $first = readsFadParser([readsFadTerm('4', 'service_line', 'heart')]);
     $second = readsFadParser([readsFadTerm('9', 'service_line', 'skin')]);
@@ -324,7 +324,7 @@ it('reads term meta once per taxonomy and key, and again for a new export', func
         ->and($first->reads)->toBe(3);
 });
 
-it('reads an item\'s categories, with each name trimmed', function (): void {
+it("reads an item's categories, with each name trimmed", function (): void {
     $item = readsFadXml('<item><category domain="service_line" nicename="heart"><![CDATA[  Heart  ]]></category><category>No domain</category></item>');
 
     expect(new ReadsFindADocItemsHost()->itemCategories($item))->toBe([
@@ -353,7 +353,7 @@ it('converts nothing for formatting with no text, a tab entity included', functi
     'an HTML5 tab entity' => ['<p>&Tab;</p>'],
 ]);
 
-it('converts text under the item\'s title, or an untitled label', function (string $title, string $expected): void {
+it("converts text under the item's title, or an untitled label", function (string $title, string $expected): void {
     $converter = readsFadConverter([['type' => 'paragraph']]);
 
     expect(new ReadsFindADocItemsHost()->bard('<p>Open late</p>', $title, $converter))->toBe([['type' => 'paragraph']])
