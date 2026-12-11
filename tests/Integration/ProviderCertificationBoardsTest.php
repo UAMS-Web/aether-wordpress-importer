@@ -69,11 +69,12 @@ it('flags a board certification unless its kind is not a board one', function ()
     providerCertificationTerm('assessment', 'Assessment', ['board_certification_query' => true, 'credential_kind' => 'assessment_based_certificate']);
     providerCertificationTerm('other', 'Other', ['board_certification_query' => false]);
     providerCertificationTerm('unset', 'Unset');
+    providerCertificationTerm('flagged', 'Flagged', ['board_certification_query' => true, 'credential_kind' => true]);
 
     $boards = ProviderCertificationMapper::hostBoards();
     ksort($boards);
 
-    expect($boards)->toBe(['assessment' => false, 'board' => true, 'focused' => false, 'other' => false, 'unset' => false]);
+    expect($boards)->toBe(['assessment' => false, 'board' => true, 'flagged' => true, 'focused' => false, 'other' => false, 'unset' => false]);
 });
 
 it('reads nothing when the host has no certifications taxonomy', function (): void {

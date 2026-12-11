@@ -117,7 +117,7 @@ final class ProviderEducationMapper
      * @param  bool  $osteopathic  Whether the provider holds a D.O.
      * @return array{data: array<string, list<array<string, mixed>>>, unreadable: list<string>, notes: list<string>} The replicators, each value left out, and each value to check
      */
-    public function map(array $meta, Closure $terms, bool $medical, bool $osteopathic = false): array
+    public function map(array $meta, Closure $terms, bool $medical, bool $osteopathic): array
     {
         $data = [];
         $unreadable = [];
@@ -128,7 +128,8 @@ final class ProviderEducationMapper
         // @pest-mutate-ignore: EmptyStringToNotEmpty
         $count = trim($meta['physician_education'] ?? '');
         // A string of digits compares and counts as the number it spells
-        // @pest-mutate-ignore: RemoveIntegerCast
+        // A count below zero runs no rows, as zero does
+        // @pest-mutate-ignore: RemoveIntegerCast, DecrementInteger
         $rowCount = ctype_digit($count) ? (int) $count : 0;
 
         for ($index = 0; $index < $rowCount; $index++) {

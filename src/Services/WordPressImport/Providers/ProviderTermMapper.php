@@ -234,7 +234,7 @@ final class ProviderTermMapper
 
             foreach ($titles as $term) {
                 $code = trim($termCodes[$term['id']] ?? '');
-                $id = $code === '' ? null : ($this->specializationIds[$code] ?? null);
+                $id = $this->specializationIds[$code] ?? null;
 
                 if ($code === '') {
                     $unreadable[] = "physician_title: clinical title '{$term['slug']}' ({$term['name']}) has no taxonomy code";

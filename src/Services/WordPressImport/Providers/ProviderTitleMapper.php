@@ -157,7 +157,8 @@ final class ProviderTitleMapper
             // @pest-mutate-ignore: EmptyStringToNotEmpty
             $count = trim($meta[$repeater] ?? '');
             // A string of digits compares and counts as the number it spells
-            // @pest-mutate-ignore: RemoveIntegerCast
+            // A count below zero runs no rows, as zero does
+            // @pest-mutate-ignore: RemoveIntegerCast, DecrementInteger
             $rowCount = ctype_digit($count) ? (int) $count : 0;
 
             for ($index = 0; $index < $rowCount; $index++) {

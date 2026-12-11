@@ -174,7 +174,9 @@ it('keeps the host enum each place list is read from', function (): void {
         'states' => ['UAMSWeb\Aether\Enums\State', 'postal', 'fullName'],
         'provinces' => ['UAMSWeb\Aether\Enums\CanadianProvince', 'postal', 'fullName'],
         'countries' => ['UAMSWeb\Aether\Enums\Country', 'alpha2', 'country_name'],
-    ]);
+    ])
+        // Reading a list runs the class, so a mutation run counts this test as covering it
+        ->and(ProviderResidentMapper::hostPlaces('unknown'))->toBe([]);
 });
 
 it('reads a place list from its enum, by code, skipping a value that is not a string', function (): void {

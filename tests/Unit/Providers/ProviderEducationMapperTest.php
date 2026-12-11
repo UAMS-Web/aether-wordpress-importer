@@ -83,7 +83,7 @@ it("routes a physician's rows to the medical sets, matching the school, degree a
         ['7541', '21', 'Internal Medicine'],
         ['1476', '20', 'Cardiology'],
         ['1474', '20', 'Transitional Year'],
-    ]), providerEducationTerms(), true))->toBe([
+    ]), providerEducationTerms(), true, false))->toBe([
         'data' => [
             'education' => [
                 ['id' => 'r1', 'type' => 'post_secondary', 'enabled' => true, 'organization' => 'university-of-arkansas-for-medical-sciences', 'activity' => 'md'],
@@ -106,7 +106,7 @@ it('routes anyone else to the non-medical sets, noting each guessed placement', 
         ['1476', '20', 'Nurse Practitioner Fellowship'],
         ['1475', '20', 'Psychology'],
         ['1494', '20', ''],
-    ]), providerEducationTerms(), false);
+    ]), providerEducationTerms(), false, false);
 
     expect(array_column($mapped['data']['training'] ?? [], 'type'))->toBe(['internship', 'postdoctoral_fellowship', 'medical_residency'])
         ->and(array_column($mapped['data']['education'] ?? [], 'type'))->toBe(['secondary'])
@@ -127,7 +127,7 @@ it('reports a school with no term, and a row whose type is unknown or missing', 
         ['9', '20', 'Course'],
         ['77', '20', ''],
         ['', '', ''],
-    ]), providerEducationTerms(), true);
+    ]), providerEducationTerms(), true, false);
 
     expect($mapped['data'])->toBe(['education' => [
         ['id' => 'r1', 'type' => 'post_secondary', 'enabled' => true, 'notes' => 'M.D.'],
@@ -143,7 +143,7 @@ it('reports a school with no term, and a row whose type is unknown or missing', 
 });
 
 it('writes nothing for no rows', function (string $count): void {
-    expect(providerEducationMapper()->map(['physician_education' => $count], providerEducationTerms(), true))
+    expect(providerEducationMapper()->map(['physician_education' => $count], providerEducationTerms(), true, false))
         ->toBe(['data' => [], 'unreadable' => [], 'notes' => []]);
 })->with(['zero' => '0', 'empty' => '', 'not a count' => 'x']);
 
@@ -163,13 +163,13 @@ it("adds a resident's medical school, with an M.D. or a D.O.", function (bool $o
 it('adds no resident school row for a school already listed, one with no term, or a non-resident', function (): void {
     $listed = [...providerEducationMeta([['1480', '20', 'Doctor of Medicine']]), 'physician_resident' => '1', 'physician_resident_profile_group_physician_resident_school' => '20'];
 
-    expect(array_column(providerEducationMapper()->map($listed, providerEducationTerms(), true)['data']['education'], 'organization'))
+    expect(array_column(providerEducationMapper()->map($listed, providerEducationTerms(), true, false)['data']['education'], 'organization'))
         ->toBe(['university-of-arkansas-for-medical-sciences'])
-        ->and(providerEducationMapper()->map(['physician_resident' => '1', 'physician_resident_profile_group_physician_resident_school' => '22'], providerEducationTerms(), true))
+        ->and(providerEducationMapper()->map(['physician_resident' => '1', 'physician_resident_profile_group_physician_resident_school' => '22'], providerEducationTerms(), true, false))
         ->toBe(['data' => [], 'unreadable' => ["physician_resident_school: school 'elsewhere' (Elsewhere College) has no education_organizations term"], 'notes' => []])
-        ->and(providerEducationMapper()->map(['physician_resident' => '1', 'physician_resident_profile_group_physician_resident_school' => '99'], providerEducationTerms(), true)['unreadable'])
+        ->and(providerEducationMapper()->map(['physician_resident' => '1', 'physician_resident_profile_group_physician_resident_school' => '99'], providerEducationTerms(), true, false)['unreadable'])
         ->toBe(['physician_resident_school: school 99 is not in the export'])
-        ->and(providerEducationMapper()->map(['physician_resident' => '0', 'physician_resident_profile_group_physician_resident_school' => '21'], providerEducationTerms(), true))
+        ->and(providerEducationMapper()->map(['physician_resident' => '0', 'physician_resident_profile_group_physician_resident_school' => '21'], providerEducationTerms(), true, false))
         ->toBe(['data' => [], 'unreadable' => [], 'notes' => []]);
 });
 
@@ -212,7 +212,7 @@ function providerEducationTypes(): Closure
 }
 
 it('places each education type in its replicator and set', function (string $type, bool $medical, string $field, string $set): void {
-    $mapped = providerEducationMapper()->map(providerEducationMeta([[$type, '', '']]), providerEducationTypes(), $medical);
+    $mapped = providerEducationMapper()->map(providerEducationMeta([[$type, '', '']]), providerEducationTypes(), $medical, false);
 
     expect(array_keys($mapped['data']))->toBe([$field])
         ->and($mapped['data'][$field][0]['type'] ?? null)->toBe($set);
@@ -240,7 +240,7 @@ it('places each education type in its replicator and set', function (string $typ
 ]);
 
 it('notes a guessed placement for each type that has one without an M.D. or D.O.', function (string $type, bool $noted): void {
-    $mapped = providerEducationMapper()->map(providerEducationMeta([[$type, '', '']]), providerEducationTypes(), false);
+    $mapped = providerEducationMapper()->map(providerEducationMeta([[$type, '', '']]), providerEducationTypes(), false, false);
 
     expect(array_values(array_filter($mapped['notes'], static fn (string $note): bool => str_contains($note, 'imported as'))))
         ->toHaveCount($noted ? 1 : 0);
@@ -257,7 +257,7 @@ it("searches each training set's specialty taxonomies, in order", function (stri
     $terms = array_fill_keys($all, []);
     $terms[$taxonomy] = ['found' => 'Found'];
 
-    $mapped = providerEducationMapperOver($terms)->map(providerEducationMeta([[$type, '', 'Found']]), providerEducationTypes(), true);
+    $mapped = providerEducationMapperOver($terms)->map(providerEducationMeta([[$type, '', 'Found']]), providerEducationTypes(), true, false);
 
     expect($mapped['data']['training'][0]['specialty'] ?? null)->toBe(["{$taxonomy}::found"]);
 })->with([
@@ -278,7 +278,7 @@ it("searches each training set's specialty taxonomies, in order", function (stri
 it('takes a specialty from the first taxonomy that has it', function (): void {
     $mapper = providerEducationMapperOver(['specialties_acgme' => ['acgme-cardiology' => 'Cardiology'], 'specialties_aoa' => ['aoa-cardiology' => 'Cardiology']]);
 
-    expect($mapper->map(providerEducationMeta([['residency', '', 'Cardiology']]), providerEducationTypes(), true)['data']['training'][0]['specialty'] ?? null)
+    expect($mapper->map(providerEducationMeta([['residency', '', 'Cardiology']]), providerEducationTypes(), true, false)['data']['training'][0]['specialty'] ?? null)
         ->toBe(['specialties_acgme::acgme-cardiology']);
 });
 
@@ -289,11 +289,12 @@ it('reads only the counted rows, from the first', function (string $count, array
         $meta["physician_education_{$index}_education_type"] = $index === 0 ? 'undergraduate' : 'diploma';
     }
 
-    $mapped = providerEducationMapper()->map($meta, providerEducationTypes(), true);
+    $mapped = providerEducationMapper()->map($meta, providerEducationTypes(), true, false);
 
     expect(array_column($mapped['data']['education'] ?? [], 'type'))->toBe($types);
 })->with([
     'none' => ['0', []],
+    'not a count' => ['', []],
     'one' => ['1', ['post_secondary']],
     'two, padded' => [' 2 ', ['post_secondary', 'secondary']],
 ]);
@@ -306,7 +307,7 @@ it('reads padded ids, and a row with no school or description, past a row it can
         'physician_education_1_school' => ' 21 ',
         'physician_education_1_description' => ' Bachelor of Science ',
         'physician_education_2_education_type' => '1494',
-    ], providerEducationTerms(), true);
+    ], providerEducationTerms(), true, false);
 
     expect($mapped['data'])->toBe(['education' => [
         ['id' => 'r1', 'type' => 'post_secondary', 'enabled' => true, 'organization' => 'harding', 'activity' => 'bs'],
@@ -320,7 +321,7 @@ it('reports a row with only a type id or only a description', function (): void 
         'physician_education' => '2',
         'physician_education_0_description' => 'Something',
         'physician_education_1_education_type' => '404',
-    ], providerEducationTerms(), true)['unreadable'])->toBe([
+    ], providerEducationTerms(), true, false)['unreadable'])->toBe([
         "physician_education: row 0 has the type '', which is not in the export",
         "physician_education: row 1 has the type '404', which is not in the export",
     ]);
@@ -328,7 +329,7 @@ it('reports a row with only a type id or only a description', function (): void 
 
 it('matches no term by an empty description, even a term with a blank title', function (string $type, string $set): void {
     $mapper = providerEducationMapperOver(['credentials' => ['blank' => ' '], 'specialties_acgme' => ['blank' => ''], 'specialties_aoa' => [], 'specialties_non_accredited' => []]);
-    $mapped = $mapper->map(providerEducationMeta([[$type, '', '']]), providerEducationTypes(), true);
+    $mapped = $mapper->map(providerEducationMeta([[$type, '', '']]), providerEducationTypes(), true, false);
 
     expect($mapped['data'])->toBe([$set === 'post_secondary' ? 'education' : 'training' => [['id' => 'r1', 'type' => $set, 'enabled' => true, ...($set === 'medical_residency' ? ['chief_resident' => false] : [])]]]);
 })->with([
@@ -347,23 +348,23 @@ it('matches a term by its trimmed title, the first of two sharing it, and a nume
         default => [],
     };
 
-    expect($mapper->map(providerEducationMeta([['1', '5', 'Bachelor of Science'], ['1', '6', '']]), $terms, true)['data']['education'])->toBe([
+    expect($mapper->map(providerEducationMeta([['1', '5', 'Bachelor of Science'], ['1', '6', '']]), $terms, true, false)['data']['education'])->toBe([
         ['id' => 'r1', 'type' => 'post_secondary', 'enabled' => true, 'organization' => '2024', 'activity' => 'bs'],
         ['id' => 'r2', 'type' => 'post_secondary', 'enabled' => true, 'organization' => '2024'],
     ]);
 });
 
 it('reads a padded resident flag and school, and adds nothing for a resident with no school', function (): void {
-    expect(providerEducationMapper()->map(['physician_resident' => ' 1 ', 'physician_resident_profile_group_physician_resident_school' => ' 21 '], providerEducationTerms(), true)['data'])
+    expect(providerEducationMapper()->map(['physician_resident' => ' 1 ', 'physician_resident_profile_group_physician_resident_school' => ' 21 '], providerEducationTerms(), true, false)['data'])
         ->toBe(['education' => [['id' => 'r1', 'type' => 'post_secondary', 'enabled' => true, 'organization' => 'harding', 'activity' => 'md']]])
-        ->and(providerEducationMapper()->map(['physician_resident' => '1'], providerEducationTerms(), true))
+        ->and(providerEducationMapper()->map(['physician_resident' => '1'], providerEducationTerms(), true, false))
         ->toBe(['data' => [], 'unreadable' => [], 'notes' => []])
-        ->and(providerEducationMapper()->map(['physician_resident' => '1', 'physician_resident_profile_group_physician_resident_school' => ''], providerEducationTerms(), true))
+        ->and(providerEducationMapper()->map(['physician_resident' => '1', 'physician_resident_profile_group_physician_resident_school' => ''], providerEducationTerms(), true, false))
         ->toBe(['data' => [], 'unreadable' => [], 'notes' => []]);
 });
 
 it('makes an 8-character row id by default', function (): void {
-    $mapped = new ProviderEducationMapper(static fn (): array => [])->map(providerEducationMeta([['1480', '', '']]), providerEducationTerms(), true);
+    $mapped = new ProviderEducationMapper(static fn (): array => [])->map(providerEducationMeta([['1480', '', '']]), providerEducationTerms(), true, false);
 
     expect($mapped['data']['education'][0]['id'] ?? null)->toBeString()->toHaveLength(8);
 });

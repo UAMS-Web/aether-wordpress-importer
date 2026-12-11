@@ -75,7 +75,8 @@ function providerRoleTitle(string $configuration, array $parts, array $options =
     return [
         'configuration' => $configuration,
         'mode' => 'structured',
-        'title_options' => array_combine(ProviderTitleMapper::TITLE_OPTIONS, array_map(static fn (string $option): bool => in_array($option, $options, true), ProviderTitleMapper::TITLE_OPTIONS)),
+        // Spelled out, so a mapped title pins the options rather than reading them back
+        'title_options' => array_combine(['interim', 'co_prefix', 'regional', 'senior', 'executive', 'visiting', 'distinguished', 'adjunct', 'emeritus', 'emerita'], array_map(static fn (string $option): bool => in_array($option, $options, true), ['interim', 'co_prefix', 'regional', 'senior', 'executive', 'visiting', 'distinguished', 'adjunct', 'emeritus', 'emerita'])),
         'scope_qualifier' => $parts['scope_qualifier'] ?? null,
         'hierarchical_modifier' => $parts['hierarchical_modifier'] ?? null,
         'object' => $parts['object'] ?? null,
@@ -269,4 +270,21 @@ it('gives each row a random eight-character id by default', function (): void {
         ->map(['physician_academic_appointment' => '1', 'physician_academic_appointment_0_academic_title_tax' => '10'], providerTitleTerms());
 
     expect($mapped['data']['job_title'][0]['id'] ?? null)->toMatch('/^[A-Za-z0-9]{8}$/');
+});
+
+it('reports a clinical leadership unit that is not in the export', function (): void {
+    expect(providerTitleMapper()->map([
+        'physician_clinical_admin_title' => '1',
+        'physician_clinical_admin_title_0_clinical_admin_title_tax' => '30',
+        'physician_clinical_admin_title_0_physician_clinical_admin_area' => '59',
+    ], providerTitleTerms())['unreadable'])->toBe(['physician_clinical_admin_title_0_physician_clinical_admin_area: term 59 is not in the export']);
+});
+
+it('reads rows from the first, and none for a count that is not a number', function (): void {
+    expect(providerTitleMapper()->map([
+        'physician_clinical_admin_title' => '0',
+        'physician_clinical_admin_title_-1_clinical_admin_title_tax' => '30',
+        'physician_academic_admin_title' => 'two',
+        'physician_academic_admin_title_0_academic_admin_title_tax' => '22',
+    ], providerTitleTerms()))->toBe(['data' => [], 'unreadable' => []]);
 });
