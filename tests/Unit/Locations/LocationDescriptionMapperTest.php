@@ -82,7 +82,7 @@ it('adds the affiliation as its own set after the sections', function (): void {
 
 it('writes nothing for an empty description and affiliation', function (): void {
     expect(ldmMapper()->map(['location_about' => '  ', 'location_affiliation' => '']))->toBe(['lead' => '', 'sets' => [], 'bodies' => [], 'unreadable' => []])
-        ->and(new LocationDescriptionMapper()->map([])['sets'])->toBe([]);
+        ->and(new LocationDescriptionMapper()->map([]))->toBe(['lead' => '', 'sets' => [], 'bodies' => [], 'unreadable' => []]);
 });
 
 it('gives each set a random 8-character id by default', function (): void {

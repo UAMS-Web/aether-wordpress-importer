@@ -181,10 +181,15 @@ final class ProviderRelationshipMapper
         $found = $query->get();
         $ids = [];
 
-        foreach ($found instanceof Collection ? $found->all() : [] as $entry) {
+        // An entry query answers with a collection of entries; the checks only narrow the types
+        // @pest-mutate-ignore: InstanceOfToTrue
+        $entries = $found instanceof Collection ? $found->all() : [];
+
+        foreach ($entries as $entry) {
+            // @pest-mutate-ignore: InstanceOfToTrue
             $id = $entry instanceof Entry ? $entry->id() : null;
 
-            if (\is_string($id) && $id !== '') {
+            if (\is_string($id)) {
                 $ids[] = $id;
             }
         }

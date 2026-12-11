@@ -89,7 +89,9 @@ it('marks an absent middle name and suffix, and reads a stored 0 as no identifie
         'physician_eligible_appointments' => '0',
     ]))['data'];
 
-    expect($data['person_name'])->toMatchArray(['no_middle_name' => true, 'no_generational_suffix' => true, 'generational_suffix' => null])
+    expect($data['person_name'])->toMatchArray(['no_middle_name' => true, 'no_generational_suffix' => true])
+        ->and($data['person_name'])->toHaveKey('generational_suffix')
+        ->and(is_array($data['person_name']) ? $data['person_name']['generational_suffix'] : 'not a name')->toBeNull()
         ->and($data)->toMatchArray(['npi_query' => false, 'epic_ser_id_query' => false, 'appointments_query' => false])
         ->and($data)->not->toHaveKeys(['npi', 'epic_ser_id', 'clinical_role_query', 'direct_patient_care_query', 'appointments_individual_query']);
 });
@@ -197,7 +199,7 @@ it('keeps every generational suffix the name field offers', function (string $su
 
     expect(data_get($mapped['data'], 'person_name.generational_suffix'))->toBe($suffix)
         ->and($mapped['unreadable'])->toBe([]);
-})->with(ProviderFieldMapper::GENERATIONAL_SUFFIXES);
+})->with(['Jr.', 'Sr.', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'X']);
 
 it('reads each gender in any casing, and an unset gender as absent', function (string $stored, ?string $gender): void {
     $mapped = (new ProviderFieldMapper)->map(providerMeta(['physician_gender' => $stored]));
@@ -257,9 +259,9 @@ it('counts the clinical focus as decoded, trimmed text', function (string $focus
 
     expect($mapped['notes'] !== [])->toBe($over);
 })->with([
-    'an apostrophe entity counts once' => ['<p>'.str_repeat('&apos;', ProviderFieldMapper::CLINICAL_FOCUS_LIMIT).'</p>', false],
-    'one over the limit' => [str_repeat('a', ProviderFieldMapper::CLINICAL_FOCUS_LIMIT + 1), true],
-    'surrounding spaces do not count' => ['<p> '.str_repeat('a', ProviderFieldMapper::CLINICAL_FOCUS_LIMIT).' </p>', false],
+    'an apostrophe entity counts once' => ['<p>'.str_repeat('&apos;', 344).'</p>', false],
+    'one over the limit' => [str_repeat('a', 345), true],
+    'surrounding spaces do not count' => ['<p> '.str_repeat('a', 344).' </p>', false],
 ]);
 
 it('counts a clinical focus that is not valid UTF-8 as empty', function (): void {

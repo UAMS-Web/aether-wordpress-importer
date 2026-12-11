@@ -48,3 +48,24 @@ it('reports a recognition with no list or more than one', function (): void {
         ],
     ]);
 });
+
+it('reports an id the export does not define before a recognition with no list, and reads the lists once', function (): void {
+    $reads = 0;
+    $mapper = new ProviderRecognitionMapper(static function () use (&$reads): array {
+        $reads++;
+
+        return ['titles' => ['soiree-top-docs-2022' => 'Soirée Top Docs 2022'], 'ids' => ['soiree-top-docs-2022' => 'list-1']];
+    });
+
+    $mapper->map(['physician_recognitions' => '1'], providerRecognitionTerms());
+
+    $mapped = $mapper->map(['physician_recognitions' => serialize(['9', '4', '1'])], providerRecognitionTerms());
+
+    expect($mapped)->toBe([
+        'data' => ['recognition_lists' => ['list-1']],
+        'unreadable' => [
+            'physician_recognitions: term 9 is not in the export',
+            "recognition 'best-doctors-2018' (Best Doctors 2018) has no matching term in recognition_lists",
+        ],
+    ])->and($reads)->toBe(1);
+});

@@ -77,7 +77,7 @@ it('reports a count that is not an option, and leaves a blank one unset', functi
 it('keeps each display count the field offers', function (int $count): void {
     expect(providerPublicationMapper()->map(['physician_pubmed_author_id' => 'mccoy lh', 'physician_author_number' => (string) $count])['data'])
         ->toBe(['pubmed_author_id' => 'mccoy lh', 'research_publication_display_count' => $count]);
-})->with(ProviderPublicationMapper::DISPLAY_COUNTS);
+})->with([1, 3, 5, 9]);
 
 it('decodes an apostrophe entity in the author name', function (): void {
     expect(providerPublicationMapper()->map(['physician_pubmed_author_id' => 'O&apos;Brien, John'])['data'])
@@ -101,4 +101,9 @@ it('gives each row a random 8-character id by default', function (): void {
 
     expect($rows)->toHaveCount(1)
         ->and(data_get($rows, '0.id'))->toMatch('/^[A-Za-z0-9]{8}$/');
+});
+
+it('reads an author id and a display count written with spaces around them', function (): void {
+    expect(providerPublicationMapper()->map(['physician_pubmed_author_id' => ' McCoy LH ', 'physician_author_number' => ' 5 ']))
+        ->toBe(['data' => ['pubmed_author_id' => 'mccoy lh', 'research_publication_display_count' => 5], 'unreadable' => []]);
 });

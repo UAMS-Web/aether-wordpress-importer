@@ -26,6 +26,8 @@ final class ProviderRepeaterRows
         // @pest-mutate-ignore: EmptyStringToNotEmpty
         $count = trim($meta[$repeater] ?? '');
 
+        // A count below zero has no indexes, as zero does
+        // @pest-mutate-ignore: DecrementInteger
         return self::upTo(ctype_digit($count) ? (int) $count : 0);
     }
 
