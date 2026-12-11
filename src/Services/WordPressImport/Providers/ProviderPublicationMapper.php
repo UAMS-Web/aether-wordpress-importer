@@ -93,7 +93,11 @@ final class ProviderPublicationMapper
         // The number of latest articles to show
         $display = trim($meta['physician_author_number'] ?? '');
 
-        if (ctype_digit($display) && \in_array((int) $display, self::DISPLAY_COUNTS, true)) {
+        // Both sides are integers, so a loose comparison finds the same counts
+        // @pest-mutate-ignore: TrueToFalse
+        $listed = \in_array((int) $display, self::DISPLAY_COUNTS, true);
+
+        if (ctype_digit($display) && $listed) {
             $data['research_publication_display_count'] = (int) $display;
         } elseif ($display !== '') {
             $unreadable[] = "physician_author_number: '{$display}' is not 1, 3, 5 or 9";

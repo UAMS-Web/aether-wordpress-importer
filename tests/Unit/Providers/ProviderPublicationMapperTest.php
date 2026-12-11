@@ -102,3 +102,8 @@ it('gives each row a random 8-character id by default', function (): void {
     expect($rows)->toHaveCount(1)
         ->and(data_get($rows, '0.id'))->toMatch('/^[A-Za-z0-9]{8}$/');
 });
+
+it('reads an author id and a display count written with spaces around them', function (): void {
+    expect(providerPublicationMapper()->map(['physician_pubmed_author_id' => ' McCoy LH ', 'physician_author_number' => ' 5 ']))
+        ->toBe(['data' => ['pubmed_author_id' => 'mccoy lh', 'research_publication_display_count' => 5], 'unreadable' => []]);
+});

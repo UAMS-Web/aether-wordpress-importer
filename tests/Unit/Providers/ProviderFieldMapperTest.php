@@ -89,7 +89,9 @@ it('marks an absent middle name and suffix, and reads a stored 0 as no identifie
         'physician_eligible_appointments' => '0',
     ]))['data'];
 
-    expect($data['person_name'])->toMatchArray(['no_middle_name' => true, 'no_generational_suffix' => true, 'generational_suffix' => null])
+    expect($data['person_name'])->toMatchArray(['no_middle_name' => true, 'no_generational_suffix' => true])
+        ->and($data['person_name'])->toHaveKey('generational_suffix')
+        ->and(is_array($data['person_name']) ? $data['person_name']['generational_suffix'] : 'not a name')->toBeNull()
         ->and($data)->toMatchArray(['npi_query' => false, 'epic_ser_id_query' => false, 'appointments_query' => false])
         ->and($data)->not->toHaveKeys(['npi', 'epic_ser_id', 'clinical_role_query', 'direct_patient_care_query', 'appointments_individual_query']);
 });
