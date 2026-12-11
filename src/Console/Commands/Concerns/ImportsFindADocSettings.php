@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns;
 
+use Closure;
 use Illuminate\Support\Facades\Log;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Globals\Creators\FindADocBrandOrganizationMatcher;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Globals\Creators\FindADocSettingsGlobalCreator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Globals\Creators\FindADocSettingsImages;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Globals\Creators\FindADocSettingsTabsWriter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Globals\FindADocSettingsOutcome;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Globals\FindADocSettingsResult;
@@ -27,7 +29,9 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWa
  * is every site where the plugin is active but the rules are kept elsewhere, leaves the global as
  * it is; a site that saved it with no rules clears the global, and says so in a warning. The other
  * tabs are read from the same `/options` response, and a tab whose page the site does not serve
- * is left as it is.
+ * is left as it is. An image those pages name is read from the API by its attachment id and
+ * imported through the run's asset importer, since the run read its attachments for its content
+ * before this step and an image used only here is not among them.
  */
 trait ImportsFindADocSettings
 {
@@ -186,7 +190,7 @@ trait ImportsFindADocSettings
         array $brandTerms
     ): void {
         try {
-            $result = new FindADocSettingsTabsWriter()->write($pages, $brandTerms);
+            $result = new FindADocSettingsTabsWriter()->write($pages, $brandTerms, $this->findADocSettingsImages($site));
         } catch (\Exception $exception) {
             $this->warn("Find-a-Doc settings for site '$site' not imported, uams_fad_settings left as it is - could not be written: {$exception->getMessage()}");
 
@@ -204,6 +208,32 @@ trait ImportsFindADocSettings
         }
 
         $this->reportFindADocSettingsTabs($site, $result);
+    }
+
+    /**
+     * The importer the settings pages' images go through, or null on a run without the API.
+     *
+     * Protected so a test can stand in for the migration API and the asset importer.
+     *
+     * @param  string  $site  The Statamic site handle
+     * @return (Closure(string): ?string)|null Imports an attachment by id and gives its asset path
+     */
+    protected function findADocSettingsImages(
+        string $site
+    ): ?Closure {
+        if (! $this->findADocSettingsClient instanceof MigrationApiClient) {
+            return null;
+        }
+
+        $images = new FindADocSettingsImages(
+            $this->findADocSettingsClient,
+            $this->findADocSettingsSite,
+            $this->assetImporter,
+            $site,
+            $this->output
+        );
+
+        return $images->import(...);
     }
 
     /**
@@ -254,6 +284,22 @@ trait ImportsFindADocSettings
                     'tab' => $field['tab'],
                     'field' => $field['field'],
                     'type' => $field['type'],
+                ]
+            );
+        }
+
+        // Each image that could not be imported is left out, so an editor uploads it by hand
+        foreach ($result->unimported as $image) {
+            $this->warn("Find-a-Doc setting '{$image['field']}' on tab '{$image['tab']}' was left out: its image, WordPress attachment {$image['attachment']}, could not be imported. Upload it in the Control Panel if it is still wanted.");
+
+            ImportWarningManager::addWarning(
+                'content',
+                'fad_setting_image_not_imported',
+                [
+                    'site' => $site,
+                    'tab' => $image['tab'],
+                    'field' => $image['field'],
+                    'attachment' => $image['attachment'],
                 ]
             );
         }
