@@ -97,6 +97,8 @@ function fadTabsBlueprint(): void
                 ]]],
                 ['handle' => 'location_alert_body', 'field' => ['type' => 'bard']],
                 ['handle' => 'location_after_hours_description', 'field' => ['type' => 'bard']],
+                ['handle' => 'location_telemed_description', 'field' => ['type' => 'bard']],
+                ['handle' => 'location_prescription_pharmacy', 'field' => ['type' => 'bard']],
                 ['handle' => 'location_bring_to_appointment_info', 'field' => ['type' => 'bard']],
             ]]]],
             'mychart_open_scheduling' => ['sections' => [['fields' => [
@@ -549,25 +551,33 @@ it('paragraphs rich text WordPress kept as plain lines', function (): void {
     ]);
 });
 
-it('fills a location rich text field from the shorter WordPress name', function (): void {
+it('fills a location rich text field from the shorter WordPress name', function (string $handle, string $name): void {
     fadTabsWrite(['uamswp-fad-locations' => [
-        'location_afterhours_descr_system' => '<p>Call the after-hours line.</p>',
-        'location_after_hours_description' => '<p>Not this one.</p>',
+        $name => '<p>From the shorter name.</p>',
+        $handle => '<p>Not this one.</p>',
     ]]);
 
-    expect(fadTabsVariables()->get('location_after_hours_description'))->toBe([
-        ['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'Call the after-hours line.']]],
+    expect(fadTabsVariables()->get($handle))->toBe([
+        ['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'From the shorter name.']]],
     ]);
-});
+})->with([
+    'after hours' => ['location_after_hours_description', 'location_afterhours_descr_system'],
+    'telemedicine' => ['location_telemed_description', 'location_telemed_descr_system'],
+    'prescription pharmacy' => ['location_prescription_pharmacy', 'location_prescription_pharm_system'],
+]);
 
-it('leaves a Bard field alone when the rich text parses to nothing', function (string $value): void {
+it('leaves a Bard field alone when the rich text parses to nothing, and goes on to the next field', function (string $value): void {
     fadTabsStore('location_alert_body', [['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'Kept']]]]);
 
-    $result = fadTabsWrite(['uamswp-fad-locations' => ['location_alert_body_system' => $value]]);
+    $result = fadTabsWrite(['uamswp-fad-locations' => [
+        'location_alert_body_system' => $value,
+        'location_afterhours_descr_system' => '<p>After it.</p>',
+    ]]);
 
     expect(fadTabsVariables()->get('location_alert_body'))->toBe([['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'Kept']]]])
+        ->and(fadTabsVariables()->get('location_after_hours_description'))->toBe([['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'After it.']]]])
         ->and($result->unwritable)->toBe([])
-        ->and($result->written)->toBe(5);
+        ->and($result->written)->toBe(6);
 })->with([
     'an empty paragraph' => ['<p></p>'],
     'whitespace' => [' '],
