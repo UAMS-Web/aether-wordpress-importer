@@ -87,26 +87,6 @@ final class LocationRegularHoursMapper
     ];
 
     /**
-     * A day open around the clock, which carries no spans.
-     *
-     * @var array{status: string, spans: list<array{open: string, close: string, comment: string}>}
-     */
-    // PCOV records no line for a class constant, so the mutation plugin never runs a mutant of
-    // its items; removing either by hand fails LocationRegularHoursMapperTest
-    // @pest-mutate-ignore: RemoveArrayItem
-    private const array OPEN_AROUND_THE_CLOCK = ['status' => 'open_24h', 'spans' => []];
-
-    /**
-     * A closed day, which carries no spans.
-     *
-     * @var array{status: string, spans: list<array{open: string, close: string, comment: string}>}
-     */
-    // PCOV records no line for a class constant, so the mutation plugin never runs a mutant of
-    // its items; removing either by hand fails LocationRegularHoursMapperTest
-    // @pest-mutate-ignore: RemoveArrayItem
-    private const array CLOSED_DAY = ['status' => 'closed', 'spans' => []];
-
-    /**
      * Makes the id of each replicator row.
      *
      * @var Closure(): string
@@ -193,7 +173,7 @@ final class LocationRegularHoursMapper
     }
 
     /**
-     * Read one weekly repeater into a status and time spans per day.
+     * Read one weekly repeater into a status per day, and the time spans of each open day.
      *
      * @param  array<string, string>  $meta  The location's postmeta
      * @param  string  $prefix  The repeater's meta key prefix
@@ -201,7 +181,7 @@ final class LocationRegularHoursMapper
      * @param  string  $label  The service mode, for the description of a row left out
      * @param  list<string>  $unreadable  Collects a description of each row left out
      * @param  string  $subfieldPrefix  The prefix ACF puts before each row's subfield names, when the repeater has one
-     * @return array<string, array{status: string, spans: list<array{open: string, close: string, comment: string}>}> Each read day, keyed by its Statamic option key
+     * @return array<string, array{status: string, spans?: list<array{open: string, close: string, comment: string}>}> Each read day, keyed by its Statamic option key
      */
     private function readWeek(
         array $meta,
@@ -214,7 +194,7 @@ final class LocationRegularHoursMapper
         // Around the clock every day overrides the rows; a missing switch is off whatever stands in for it
         // @pest-mutate-ignore: EmptyStringToNotEmpty
         if (($meta[$alwaysOpenKey] ?? '') === '1') {
-            return array_fill_keys(self::PRESETS['daily'], self::OPEN_AROUND_THE_CLOCK);
+            return array_fill_keys(self::PRESETS['daily'], ['status' => 'open_24h']);
         }
 
         // ACF stores a row count as digits, which the range compares the same as the integer
@@ -276,7 +256,7 @@ final class LocationRegularHoursMapper
         // A closed day closes; beside open rows, the closed row is reported instead
         foreach ($closedRows as $day => $notes) {
             if (! isset($week[$day])) {
-                $week[$day] = self::CLOSED_DAY;
+                $week[$day] = ['status' => 'closed'];
 
                 continue;
             }
@@ -315,7 +295,7 @@ final class LocationRegularHoursMapper
     /**
      * Group days that share a status and time spans into rules, in week order.
      *
-     * @param  array<string, array{status: string, spans: list<array{open: string, close: string, comment: string}>}>  $week  Each day's status and spans
+     * @param  array<string, array{status: string, spans?: list<array{open: string, close: string, comment: string}>}>  $week  Each day's status and spans
      * @param  string  $serviceMode  `in_person` or `telemedicine`
      * @return list<array<string, mixed>> The replicator rows
      */
@@ -357,7 +337,7 @@ final class LocationRegularHoursMapper
                         'enabled' => true,
                         ...array_filter($span, static fn (string $value): bool => $value !== ''),
                     ],
-                    $group['slot']['spans']
+                    $group['slot']['spans'] ?? []
                 );
             }
 
