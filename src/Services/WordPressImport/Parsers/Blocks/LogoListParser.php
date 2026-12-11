@@ -191,17 +191,14 @@ class LogoListParser
         $data = $this->resolveDataAttributes($attributes);
 
         // ---
-        // Build the term map over both logo list taxonomies, as the item
-        // creator does, so both sides work from one map. A parent slug resolves
-        // within its child's taxonomy, so a label never enters a category's full
-        // slug. The category filter below accepts only category terms from it.
+        // Build the term map over the category taxonomy only: the category
+        // filter is its one reader, and labels resolve through the term pass's
+        // recorded destinations instead. A label id among the filter ids is then
+        // absent from the map and skipped as unknown.
         // ---
         $termMap = TermMapBuilder::buildTermMap(
             $terms,
-            [
-                'logo-list-category',
-                'logo-list-label',
-            ]
+            ['logo-list-category']
         );
 
         // Map basic fields
@@ -398,11 +395,8 @@ class LogoListParser
             // Normalize term ID to string for map lookups and deferred queues.
             $termId = (string) $id;
 
-            // Skip unknown term IDs, and label terms, which are not categories.
-            if (
-                ! isset($termMap[$termId])
-                || $termMap[$termId]['term_taxonomy'] !== 'logo-list-category'
-            ) {
+            // Skip term IDs outside the category map, label terms included.
+            if (! isset($termMap[$termId])) {
                 continue;
             }
 
