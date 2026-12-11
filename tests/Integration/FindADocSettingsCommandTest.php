@@ -11,7 +11,10 @@ declare(strict_types=1);
  */
 
 use Illuminate\Console\OutputStyle;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
+use Statamic\Events\GlobalVariablesSaving;
+use Statamic\Facades\Blueprint as BlueprintFacade;
 use Statamic\Facades\Collection as CollectionFacade;
 use Statamic\Facades\GlobalSet;
 use Statamic\Facades\Site;
@@ -48,7 +51,7 @@ final class FindADocSettingsCommand extends ImportWordPress
     /**
      * What the read answers, or null to fail it.
      *
-     * @var array{rules: list<array{service_lines: list<string>, regions: list<string>}>|null, service_lines: array<int|string, string>, regions: array<int|string, string>}|null
+     * @var array{rules: list<array{service_lines: list<string>, regions: list<string>}>|null, service_lines: array<int|string, string>, regions: array<int|string, string>, pages?: array<string, array<string, mixed>>}|null
      */
     public ?array $served = null;
 
@@ -65,7 +68,7 @@ final class FindADocSettingsCommand extends ImportWordPress
     /**
      * Build the command without its constructor, which builds the whole import.
      *
-     * @param  array{rules: list<array{service_lines: list<string>, regions: list<string>}>|null, service_lines: array<int|string, string>, regions: array<int|string, string>}|null  $served  What the read answers, or null to fail it
+     * @param  array{rules: list<array{service_lines: list<string>, regions: list<string>}>|null, service_lines: array<int|string, string>, regions: array<int|string, string>, pages?: array<string, array<string, mixed>>}|null  $served  What the read answers, or null to fail it
      * @param  bool  $sourced  Whether the run reads the migration API
      */
     public static function serving(?array $served, bool $sourced = true): self
@@ -92,7 +95,10 @@ final class FindADocSettingsCommand extends ImportWordPress
     {
         $this->read = true;
 
-        return $this->served ?? throw $this->failure ?? new MigrationApiException('The options endpoint answered 503.');
+        $served = $this->served ?? throw $this->failure ?? new MigrationApiException('The options endpoint answered 503.');
+
+        // A test about the removal rules serves no settings pages
+        return [...$served, 'pages' => $served['pages'] ?? []];
     }
 }
 
@@ -323,6 +329,7 @@ it('reads the rules and both taxonomies for the site the run reads', function ()
         'rules' => [['service_lines' => ['5286'], 'regions' => ['5629']]],
         'service_lines' => [5286 => 'Musculoskeletal'],
         'regions' => [5629 => 'Northwest Arkansas'],
+        'pages' => [],
     ])->and($client->paths)->toBe(['options@50', 'terms/service_line@50', 'terms/region@50']);
 });
 
@@ -340,7 +347,7 @@ it('reads no terms when no rule names one', function (array $options): void {
 ]);
 
 it('reads nothing on a file-sourced run', function (): void {
-    expect(fadCommandRead(null))->toBe(['rules' => null, 'service_lines' => [], 'regions' => []]);
+    expect(fadCommandRead(null))->toBe(['rules' => null, 'service_lines' => [], 'regions' => [], 'pages' => []]);
 });
 
 it('has a source only when the run reads the migration API', function (?Client $client, bool $sourced): void {
@@ -402,3 +409,115 @@ it('warns of cleared rules only when a write removed rows the global held', func
     'a write that keeps rows' => [fn (): FindADocSettingsOutcome => FindADocSettingsOutcome::Written, 1, 2],
     'a global already holding no rows' => [fn (): FindADocSettingsOutcome => FindADocSettingsOutcome::Unchanged, 0, 1],
 ]);
+
+/**
+ * Save the global's blueprint with one text field and one toggle, on two tabs.
+ */
+function fadCommandBlueprint(): void
+{
+    $blueprint = BlueprintFacade::make(FindADocSettingsGlobalCreator::GLOBAL_HANDLE);
+    $blueprint->setNamespace('globals');
+    $blueprint->setContents(['tabs' => [
+        'clinical_providers' => ['sections' => [['fields' => [['handle' => 'provider_single_name', 'field' => ['type' => 'text']]]]]],
+        'mychart_open_scheduling' => ['sections' => [['fields' => [['handle' => 'mychart_scheduling_query', 'field' => ['type' => 'toggle']]]]]],
+    ]]);
+    $blueprint->save();
+}
+
+/**
+ * A read serving no removal rules and the given settings pages.
+ *
+ * @param  array<string, array<string, mixed>>  $pages  The settings pages
+ */
+function fadCommandPages(array $pages): FindADocSettingsCommand
+{
+    return FindADocSettingsCommand::serving(['rules' => null, 'service_lines' => [], 'regions' => [], 'pages' => $pages]);
+}
+
+it('reads the settings pages from the same options response as the rules', function (): void {
+    $client = new FindADocSettingsClient(['options' => [], 'acf' => ['uamswp-fad-providers' => ['names' => ['provider_single_name' => 'Example Clinician']]]]);
+
+    expect(fadCommandRead($client)['pages'])->toBe(['uamswp-fad-providers' => ['provider_single_name' => 'Example Clinician']])
+        ->and($client->paths)->toBe(['options@50']);
+});
+
+it('says how many settings it wrote, and on which tabs', function (): void {
+    fadCommandBlueprint();
+
+    $output = fadCommandRun(fadCommandPages([
+        'uamswp-fad-providers' => ['provider_single_name' => 'Example Clinician'],
+        'uamswp-fad-mychart' => ['mychart_scheduling_query_system' => '1'],
+    ]));
+
+    expect($output)->toContain("Wrote 2 Find-a-Doc setting(s) from site 'default' to uams_fad_settings (clinical_providers, mychart_open_scheduling); 0 already matched.")
+        ->and(ImportWarningManager::getAllWarnings())->toBe([]);
+});
+
+it('says the global already holds the settings on a re-run', function (): void {
+    fadCommandBlueprint();
+    $pages = ['uamswp-fad-providers' => ['provider_single_name' => 'Example Clinician']];
+    fadCommandRun(fadCommandPages($pages));
+
+    $output = fadCommandRun(fadCommandPages($pages));
+
+    expect($output)->toContain("uams_fad_settings already holds the 1 Find-a-Doc setting(s) from site 'default' (clinical_providers).")
+        ->and($output)->not->toContain('Wrote');
+});
+
+it('reports a value the host field cannot hold on screen and in the warning summary', function (): void {
+    fadCommandBlueprint();
+
+    $output = fadCommandRun(fadCommandPages(['uamswp-fad-mychart' => ['mychart_scheduling_query_system' => 'maybe']]));
+
+    expect($output)->toContain("Find-a-Doc setting 'mychart_scheduling_query' on tab 'mychart_open_scheduling' was left out: its WordPress value is not one a toggle field holds.")
+        ->and(ImportWarningManager::getWarnings('content', 'fad_setting_unwritable'))->toBe([[
+            'site' => 'default',
+            'tab' => 'mychart_open_scheduling',
+            'field' => 'mychart_scheduling_query',
+            'type' => 'toggle',
+        ]]);
+});
+
+it('says nothing about the tabs when the site serves none of their pages, or never saved them', function (bool $served): void {
+    fadCommandBlueprint();
+
+    $output = fadCommandRun(fadCommandPages($served ? ['uamswp-fad-providers' => ['provider_single_name' => null]] : []));
+
+    expect($output)->toBe('')
+        ->and(ImportWarningManager::getAllWarnings())->toBe([]);
+})->with([
+    'no page' => [false],
+    'a page never saved' => [true],
+]);
+
+it('reports a missing global for the tabs in the warning summary', function (): void {
+    $global = GlobalSet::findByHandle(FindADocSettingsGlobalCreator::GLOBAL_HANDLE);
+
+    if ($global instanceof ConcreteGlobalSet) {
+        $global->delete();
+    }
+
+    $output = fadCommandRun(fadCommandPages(['uamswp-fad-providers' => ['provider_single_name' => 'Example Clinician']]));
+
+    expect($output)->toContain('uams_fad_settings Global or its blueprint not found - skipping the Find-a-Doc settings tabs')
+        ->and(ImportWarningManager::getWarnings('content', 'fad_settings_not_imported'))->toBe([[
+            'site' => 'default',
+            'reason' => 'global_missing',
+        ]]);
+});
+
+it('reports a failed tabs write and goes on', function (): void {
+    fadCommandBlueprint();
+    Event::listen(GlobalVariablesSaving::class, static function (): never {
+        throw new RuntimeException('The disk is full.');
+    });
+
+    $output = fadCommandRun(fadCommandPages(['uamswp-fad-providers' => ['provider_single_name' => 'Example Clinician']]));
+
+    expect($output)->toContain("Find-a-Doc settings for site 'default' not imported, uams_fad_settings left as it is - could not be written: The disk is full.")
+        ->and(ImportWarningManager::getWarnings('content', 'fad_settings_not_imported'))->toBe([[
+            'site' => 'default',
+            'reason' => 'error',
+            'error' => 'The disk is full.',
+        ]]);
+});

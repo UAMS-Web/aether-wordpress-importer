@@ -1,0 +1,220 @@
+<?php
+
+declare(strict_types=1);
+
+namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Globals\Creators;
+
+use Statamic\Facades\GlobalSet;
+use Statamic\Fields\Blueprint;
+use Statamic\Fields\Field;
+use Statamic\Fields\Tab;
+use Statamic\Globals\Variables as StatamicVariables;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Globals\FindADocSettingsOutcome;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Globals\FindADocSettingsTabsResult;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\FindADocSettingsPages;
+
+/**
+ * Writes the Find-a-Doc settings options pages to the tabs of `uams_fad_settings` (#692).
+ *
+ * The fields are read off the global's blueprint, tab by tab, so a field the host adds or drops
+ * is followed without a change here. A field is copied when the blueprint makes it a `text`,
+ * `textarea` or `toggle` field and its tab's options page carries a value under the same name,
+ * or under the same name with ACF's `_system` suffix (`location_alert_heading_system` fills
+ * `location_alert_heading`). The other field types (rich text, images, choices, entry and term
+ * references, replicators) are not copied yet.
+ *
+ * **A value WordPress left empty is not written.** ACF answers null for a field the page was
+ * never saved with, and an empty string for one saved blank; both leave the host field as it
+ * is, so the blueprint default or an editor's value stands. A text value that is not a string,
+ * or a toggle value that is not one of ACF's stored forms, is reported rather than written.
+ *
+ * **A re-run writes nothing it already wrote.** A field already holding the value is not set
+ * again, and the global is saved only when a field changed. A tab whose options page the site
+ * does not serve leaves its fields as they are. A run whose pages hold no value at all, which is
+ * every site where the plugin is active but its settings were never saved, reads as having no
+ * options page and says nothing; a blueprint carrying none of the served tabs is reported as a
+ * missing global.
+ *
+ * The global is network-wide and WordPress keeps these settings per site, so the last site
+ * imported with saved settings is the one the global holds, as with the removal rules.
+ */
+final class FindADocSettingsTabsWriter
+{
+    /**
+     * The blueprint field types this copies, by the value each one stores.
+     *
+     * @var list<string>
+     */
+    public const array COPIED_TYPES = ['text', 'textarea', 'toggle'];
+
+    /**
+     * The suffix ACF's Find-a-Doc pages give a few field names the host blueprint drops.
+     */
+    public const string SYSTEM_SUFFIX = '_system';
+
+    /**
+     * Write the pages to the global.
+     *
+     * @param  array<string, array<string, mixed>>  $pages  The settings pages the site serves, from {@see FindADocSettingsPages}
+     * @return FindADocSettingsTabsResult What happened, and what was left out
+     */
+    public function write(
+        array $pages
+    ): FindADocSettingsTabsResult {
+        // Only the tabs whose page the site serves are touched
+        $tabs = \array_keys(\array_filter(
+            FindADocSettingsPages::tabPages(),
+            static fn (string $page): bool => isset($pages[$page])
+        ));
+
+        // A site with none of the pages leaves the global alone
+        if ($tabs === []) {
+            return new FindADocSettingsTabsResult(FindADocSettingsOutcome::NoOptionsPage);
+        }
+
+        // Take the global's default-site variables, which its fields are not localized from
+        $variables = GlobalSet::findByHandle(FindADocSettingsGlobalCreator::GLOBAL_HANDLE)?->inDefaultSite();
+
+        if (! $variables instanceof StatamicVariables) {
+            return new FindADocSettingsTabsResult(FindADocSettingsOutcome::GlobalMissing, $tabs);
+        }
+
+        // Variables fall back to an empty blueprint when the global set has none, so there is always one
+        /** @var Blueprint $blueprint */
+        $blueprint = $variables->blueprint();
+        $carried = \array_values(\array_filter($tabs, static fn (string $tab): bool => $blueprint->tabs()->get($tab) instanceof Tab));
+
+        // A blueprint carrying none of the served tabs has nowhere to put them, so it is reported
+        if ($carried === []) {
+            return new FindADocSettingsTabsResult(FindADocSettingsOutcome::GlobalMissing, $tabs);
+        }
+
+        $written = 0;
+        $unchanged = 0;
+        $unwritable = [];
+
+        foreach ($carried as $tab) {
+            $values = $pages[FindADocSettingsPages::tabPages()[$tab]];
+
+            foreach ($this->copiedFields($blueprint, $tab) as $handle => $type) {
+                $raw = $this->wordPressValue($values, $handle);
+
+                // An empty or unsaved WordPress field leaves the host field alone
+                if ($raw === null || $raw === '') {
+                    continue;
+                }
+
+                $value = $this->hostValue($type, $raw);
+
+                // A value the host field cannot hold is reported, and the field left alone
+                if ($value === null) {
+                    $unwritable[] = ['tab' => $tab, 'field' => $handle, 'type' => $type];
+
+                    continue;
+                }
+
+                if ($variables->get($handle) === $value) {
+                    $unchanged++;
+
+                    continue;
+                }
+
+                $variables->set($handle, $value);
+                $written++;
+            }
+        }
+
+        // Saving an unchanged global would rewrite the file for nothing
+        if ($written > 0) {
+            $variables->save();
+        }
+
+        // Pages served but never saved hold no value, which is the common case and says nothing
+        $outcome = match (true) {
+            $written > 0 => FindADocSettingsOutcome::Written,
+            $unchanged > 0 || $unwritable !== [] => FindADocSettingsOutcome::Unchanged,
+            default => FindADocSettingsOutcome::NoOptionsPage,
+        };
+
+        return new FindADocSettingsTabsResult(
+            $outcome,
+            $carried,
+            $written,
+            $unchanged,
+            $unwritable
+        );
+    }
+
+    /**
+     * The fields of one tab this copies, with their types.
+     *
+     * @param  Blueprint  $blueprint  The global's blueprint
+     * @param  string  $tab  The tab handle
+     * @return array<string, string> The field types, keyed by handle
+     */
+    private function copiedFields(
+        Blueprint $blueprint,
+        string $tab
+    ): array {
+        $found = $blueprint->tabs()->get($tab);
+        $fields = [];
+
+        // Only tabs the blueprint carries reach here, so the check only narrows the type
+        // @pest-mutate-ignore: InstanceOfToTrue
+        $all = $found instanceof Tab ? $found->fields()->all() : [];
+
+        foreach ($all as $handle => $field) {
+            // A tab's fields are always Field objects; the check only narrows the type
+            // @pest-mutate-ignore: InstanceOfToTrue
+            $type = $field instanceof Field ? $field->type() : null;
+
+            // A type is a string or null, which no copied type equals loosely either
+            // @pest-mutate-ignore: TrueToFalse
+            if (\in_array($type, self::COPIED_TYPES, true)) {
+                // A field handle is always a string key; the cast only states the type
+                // @pest-mutate-ignore: RemoveStringCast
+                $fields[(string) $handle] = $type;
+            }
+        }
+
+        return $fields;
+    }
+
+    /**
+     * The WordPress value for a host field, under its own name or the `_system` one.
+     *
+     * @param  array<string, mixed>  $values  The options page's values, keyed by field name
+     * @param  string  $handle  The host field handle
+     */
+    private function wordPressValue(
+        array $values,
+        string $handle
+    ): mixed {
+        return \array_key_exists($handle, $values)
+            ? $values[$handle]
+            : ($values[$handle.self::SYSTEM_SUFFIX] ?? null);
+    }
+
+    /**
+     * The value a host field stores for a non-empty WordPress value.
+     *
+     * @param  string  $type  The host field type
+     * @param  mixed  $value  The WordPress value
+     * @return string|bool|null The host value, or null when the host field cannot hold it
+     */
+    private function hostValue(
+        string $type,
+        mixed $value
+    ): string|bool|null {
+        // ACF stores a true_false field as 1 or 0, and its read can answer either form
+        if ($type === 'toggle') {
+            return match ($value) {
+                true, 1, '1' => true,
+                false, 0, '0' => false,
+                default => null,
+            };
+        }
+
+        return \is_string($value) ? $value : null;
+    }
+}
