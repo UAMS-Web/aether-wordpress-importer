@@ -44,9 +44,7 @@ final class ApiAttachmentElements
     ): array {
         $writer = new XMLWriter;
         $writer->openMemory();
-        $writer->startDocument('1.0', 'UTF-8');
         $writer->startElement('rss');
-        $writer->writeAttribute('version', '2.0');
 
         foreach (self::NAMESPACES as $attribute => $uri) {
             $writer->writeAttribute($attribute, $uri);

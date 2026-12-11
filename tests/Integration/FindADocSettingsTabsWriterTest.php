@@ -87,6 +87,8 @@ function fadTabsBlueprint(): void
                 ['handle' => 'provider_plural_name', 'field' => ['type' => 'text']],
                 ['handle' => 'provider_fpage_intro_general', 'field' => ['type' => 'textarea']],
                 ['handle' => 'provider_archive_image', 'field' => ['type' => 'assets']],
+                ['handle' => 'provider_archive_headline', 'field' => ['type' => 'text']],
+                ['handle' => 'provider_archive_columns', 'field' => ['type' => 'integer']],
             ]]]],
             'clinical_locations' => ['sections' => [['fields' => [
                 ['handle' => 'location_alert_heading', 'field' => ['type' => 'text']],
@@ -179,10 +181,18 @@ it('leaves a field alone when WordPress left it empty or never saved it', functi
     'saved as an empty list' => [[]],
 ]);
 
-it('leaves an image field alone when the run has no image importer', function (): void {
-    fadTabsWrite(['uamswp-fad-providers' => ['provider_archive_image' => '4521']]);
+it('leaves an image field alone when the run has no image importer, and goes on to the next field', function (): void {
+    fadTabsWrite(['uamswp-fad-providers' => ['provider_archive_image' => '4521', 'provider_archive_headline' => 'Find a clinician']]);
 
-    expect(fadTabsVariables()->get('provider_archive_image'))->toBeNull();
+    expect(fadTabsVariables()->get('provider_archive_image'))->toBeNull()
+        ->and(fadTabsVariables()->get('provider_archive_headline'))->toBe('Find a clinician');
+});
+
+it('copies no field of a type it does not handle, and reports none', function (): void {
+    $result = fadTabsWrite(['uamswp-fad-providers' => ['provider_archive_columns' => '3']]);
+
+    expect(fadTabsVariables()->get('provider_archive_columns'))->toBeNull()
+        ->and($result->unwritable)->toBe([]);
 });
 
 it('writes a toggle WordPress saved off as false', function (mixed $value): void {
@@ -647,22 +657,34 @@ it('fills an image field with the path its attachment imports to', function (mix
     'an id ACF answers as an integer' => [4521],
 ]);
 
+it('imports the attachment with the smallest id there is', function (mixed $id): void {
+    $asked = [];
+    fadTabsWriteImages(['uamswp-fad-providers' => ['provider_archive_image' => $id]], ['1' => 'fad/first.jpg'], $asked);
+
+    expect(fadTabsVariables()->get('provider_archive_image'))->toBe('fad/first.jpg')
+        ->and($asked)->toBe(['1']);
+})->with([
+    'as a string' => ['1'],
+    'as an integer' => [1],
+]);
+
 it('reports an image that could not be imported, leaves its field alone, and goes on', function (): void {
     fadTabsStore('provider_archive_image', 'fad/kept.jpg');
 
-    $result = fadTabsWriteImages(['uamswp-fad-providers' => ['provider_archive_image' => '77', 'provider_single_name' => 'Example Clinician']], []);
+    $result = fadTabsWriteImages(['uamswp-fad-providers' => ['provider_archive_image' => '77', 'provider_archive_headline' => 'Find a clinician']], []);
 
     expect(fadTabsVariables()->get('provider_archive_image'))->toBe('fad/kept.jpg')
-        ->and(fadTabsVariables()->get('provider_single_name'))->toBe('Example Clinician')
+        ->and(fadTabsVariables()->get('provider_archive_headline'))->toBe('Find a clinician')
         ->and($result->unimported)->toBe([['tab' => 'clinical_providers', 'field' => 'provider_archive_image', 'attachment' => '77']])
         ->and($result->unwritable)->toBe([]);
 });
 
-it('reports an image value that is not an attachment id, and asks the importer for nothing', function (mixed $value): void {
+it('reports an image value that is not an attachment id, asks the importer for nothing, and goes on', function (mixed $value): void {
     $asked = [];
-    $result = fadTabsWriteImages(['uamswp-fad-providers' => ['provider_archive_image' => $value]], ['4521' => 'fad/provider-archive.jpg'], $asked);
+    $result = fadTabsWriteImages(['uamswp-fad-providers' => ['provider_archive_image' => $value, 'provider_archive_headline' => 'Find a clinician']], ['4521' => 'fad/provider-archive.jpg'], $asked);
 
     expect(fadTabsVariables()->get('provider_archive_image'))->toBeNull()
+        ->and(fadTabsVariables()->get('provider_archive_headline'))->toBe('Find a clinician')
         ->and($asked)->toBe([])
         ->and($result->unwritable)->toBe([['tab' => 'clinical_providers', 'field' => 'provider_archive_image', 'type' => 'assets']])
         ->and($result->unimported)->toBe([]);
