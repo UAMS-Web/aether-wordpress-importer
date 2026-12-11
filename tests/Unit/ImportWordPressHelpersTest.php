@@ -23,7 +23,7 @@ use UAMSWeb\Aether\WordPressImporter\Console\Commands\ImportWordPress;
  */
 function iwhCommand(): ImportWordPress
 {
-    return (new ReflectionClass(ImportWordPress::class))->newInstanceWithoutConstructor();
+    return new ReflectionClass(ImportWordPress::class)->newInstanceWithoutConstructor();
 }
 
 /**
@@ -31,7 +31,7 @@ function iwhCommand(): ImportWordPress
  */
 function iwhCall(ImportWordPress $command, string $method, mixed ...$arguments): mixed
 {
-    return (new ReflectionMethod(ImportWordPress::class, $method))->invoke($command, ...$arguments);
+    return new ReflectionMethod(ImportWordPress::class, $method)->invoke($command, ...$arguments);
 }
 
 /**
@@ -45,8 +45,8 @@ function iwhOutput(ImportWordPress $command): BufferedOutput
     return $buffer;
 }
 
-it('imports pages, posts, people, redirects, knowledge bases, logo items, classifieds and menus', function (): void {
-    expect((new ReflectionProperty(ImportWordPress::class, 'supportedContentTypes'))->getDefaultValue())->toBe([
+it('imports pages, posts, people, redirects, knowledge bases, logo items, classifieds, locations and menus', function (): void {
+    expect(new ReflectionMethod(ImportWordPress::class, 'supportedContentTypes')->invoke(new ReflectionClass(ImportWordPress::class)->newInstanceWithoutConstructor()))->toBe([
         'page',
         'post',
         'uamspeople',
@@ -55,6 +55,7 @@ it('imports pages, posts, people, redirects, knowledge bases, logo items, classi
         'kb',
         'logo-list-item',
         'advert',
+        'location',
         'nav_menu_item',
     ]);
 });
@@ -70,6 +71,7 @@ it('maps each content type it imports to its destination', function (): void {
         'kb' => ['type' => 'collection', 'handle' => 'knowledge_bases', 'name' => 'Knowledge Base Articles'],
         'logo-list-item' => ['type' => 'collection', 'handle' => 'logo_list_items', 'name' => 'Logo List Items'],
         'advert' => ['type' => 'collection', 'handle' => 'classifieds', 'name' => 'Classifieds'],
+        'location' => ['type' => 'collection', 'handle' => 'clinical_locations', 'name' => 'Clinical Locations'],
         'wp_block' => ['type' => 'collection', 'handle' => 'reusable_content', 'name' => 'Reusable Blocks'],
         'nav_menu_item' => ['type' => 'navigation', 'handle' => 'primary_navigation', 'name' => 'Navigation Menu Items'],
     ]);
@@ -101,7 +103,7 @@ it('looks a WordPress handle up among the mappings of its kind', function (strin
 ]);
 
 it('refuses a kind of mapping it does not hold', function (): void {
-    expect(fn () => ImportWordPress::mapWordPressToStatamicHandle('page', 'global'))
+    expect(fn (): ?string => ImportWordPress::mapWordPressToStatamicHandle('page', 'global'))
         ->toThrow(InvalidArgumentException::class, "Unsupported mapping type 'global'. Supported types are: taxonomy, collection");
 });
 
@@ -164,7 +166,7 @@ it('measures a directory that does not exist as empty', function (): void {
 
 it('reports how much the import grew the app, in each unit', function (): void {
     $command = iwhCommand();
-    (new ReflectionProperty(ImportWordPress::class, 'initialFilesize'))->setValue($command, 1000);
+    new ReflectionProperty(ImportWordPress::class, 'initialFilesize')->setValue($command, 1000);
     $buffer = iwhOutput($command);
 
     iwhCall($command, 'displayFilesizeDifference', 2501000);

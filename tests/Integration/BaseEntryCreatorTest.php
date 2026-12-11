@@ -589,7 +589,7 @@ describe('dates', function (): void {
         expect($data)->toBe($expected)
             ->and(\array_map(static fn (array $warning): mixed => $warning[0], baseEntryLogged($warnings)))->toBe($warned ? ['Probe::create: Failed to parse post modified date string for updated_at field'] : []);
     })->with([
-        'a date' => ['2025-02-01 00:00:00', ['kept' => 1, 'updated_at' => (new DateTime('2025-02-01 00:00:00'))->getTimestamp()], false],
+        'a date' => ['2025-02-01 00:00:00', ['kept' => 1, 'updated_at' => new DateTime('2025-02-01 00:00:00')->getTimestamp()], false],
         'none' => ['', ['kept' => 1], false],
         'unreadable' => ['not a date', ['kept' => 1], true],
     ]);
@@ -683,6 +683,7 @@ describe('saving an entry', function (): void {
         $existing = baseEntryMake('thing-7-AAAAAAAAAAAAAAAA', 'thing');
         $creator = baseEntryProbe();
         $creator->setEntryOverwriteBehavior('Skip matching files');
+
         $output = new BufferedOutput;
 
         $result = $creator->call('saveEntry', 'things', 'default', 'thing', ['title' => 'New', 'id' => 'thing-7-AAAAAAAAAAAAAAAA'], $output);
@@ -711,6 +712,7 @@ describe('saving an entry', function (): void {
         baseEntryMake('other-1', 'thing1');
         $creator = baseEntryProbe();
         $creator->setEntryOverwriteBehavior('Create an additional file');
+
         $output = new BufferedOutput;
 
         $result = $creator->call('saveEntry', 'things', 'default', 'thing', ['title' => 'New', 'id' => 'thing-7-BBBBBBBBBBBBBBBB'], $output);
@@ -758,6 +760,13 @@ describe('saving an entry', function (): void {
             'thueng-7-BBBBBBBBBBBBBBBB' => 'thueng_copy-1',
             'thueng-7-CCCCCCCCCCCCCCCC' => 'thueng_copy-2',
         ]);
+    });
+
+    it('slugs without a language for a site that is not configured', function (): void {
+        Site::setSites(['default' => ['name' => 'Default', 'locale' => 'de_DE', 'url' => '/']]);
+
+        expect(baseEntryProbe()->call('storedEntrySlug', 'thüng', 'default'))->toBe('thueng')
+            ->and(baseEntryProbe()->call('storedEntrySlug', 'thüng', 'nowhere'))->toBe('thüng');
     });
 
     it('writes the slug of an additional entry into data that carries one', function (): void {
@@ -812,7 +821,7 @@ describe('saving an entry', function (): void {
         $result = $creator->call('saveEntry', 'things', 'default', 'thing', $data, new BufferedOutput);
         $copyId = $result instanceof Entry ? $result->id() : null;
 
-        expect($copyId)->toBeString()->not->toBe($id)->toStartWith('thing_copy-1-')
+        expect($copyId)->toBeString()->not->toBe($id)->toMatch('/^thing_copy-1-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/')
             ->and($result instanceof Entry ? \array_key_exists('id', baseEntryData($result)) : null)->toBeFalse()
             ->and(baseEntrySlugs())->toHaveCount(2)->toHaveKey($id, 'thing');
     })->with([
@@ -1064,6 +1073,7 @@ describe('the entry half, more closely', function (): void {
         $others = CollectionFacade::make('others');
         $others->sites(['default', 'other']);
         $others->save();
+
         $entry = EntryFacade::make();
 
         if (! $entry instanceof Entry) {

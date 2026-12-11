@@ -74,6 +74,12 @@ trait ImportWordPressMappings
                 'handle' => 'classifieds',
                 'name' => 'Classifieds',
             ],
+            // Find-a-Doc locations (wordpress-importer#7)
+            'location' => [
+                'type' => 'collection',
+                'handle' => 'clinical_locations',
+                'name' => 'Clinical Locations',
+            ],
             'wp_block' => [
                 'type' => 'collection',
                 'handle' => 'reusable_content',
@@ -180,24 +186,38 @@ trait ImportWordPressMappings
     }
 
     /**
+     * Supported content types for direct import, filled by `supportedContentTypes()` on
+     * first read. A test may set it first to stand in another list.
+     *
+     * @var list<string>
+     */
+    protected array $supportedContentTypes;
+
+    /**
      * Supported content types for direct import.
      *
      * The 'wp_navigation' post type will not be supported. Added in WordPress 5.9,
      * this was the post type used to save the Navigation block's "items" (i.e., data).
+     * The list is built here rather than as the property's default so that its lines
+     * run, and a test can see each one.
      *
-     * @var list<string>
+     * @return list<string> The content types
      */
-    protected array $supportedContentTypes = [
-        'page',
-        'post',
-        'uamspeople',
-        'tshowcase',
-        'redirect_rule',
-        'kb',
-        'logo-list-item',
-        'advert',
-        'nav_menu_item',
-    ];
+    protected function supportedContentTypes(): array
+    {
+        return $this->supportedContentTypes ??= [
+            'page',
+            'post',
+            'uamspeople',
+            'tshowcase',
+            'redirect_rule',
+            'kb',
+            'logo-list-item',
+            'advert',
+            'location',
+            'nav_menu_item',
+        ];
+    }
 
     /**
      * The Bard content sanitizer service instance.
