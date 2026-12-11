@@ -215,11 +215,23 @@ it('dumps all form imports for audit', function () use (&$formidableNotification
     // Accumulate a per-form summary for the trailing assertions and summary file
     $summary = [];
 
+    // The forms each earlier page served, so a page answered with another's forms fails
+    $servedPages = [];
+
     // Walk each export file
     foreach ($files as $path) {
         // Derive a readable site label and parse the forms + views
         $site = basename($path, '.json');
         $forms = formidableNotificationAuditReadPage($path);
+
+        // Each page must arrive as its own forms, not as the forms an earlier page was served
+        $servedPage = implode(',', array_map(
+            static fn (int $id, array $form): string => $id.' '.(\is_string($form['name'] ?? null) ? $form['name'] : ''),
+            array_keys($forms),
+            $forms
+        ));
+        Assert::assertNotContains($servedPage, $servedPages, "{$site} was served the forms an earlier page read: {$servedPage}");
+        $servedPages[] = $servedPage;
 
         // Process each form that carries notification/confirmation actions
         foreach ($forms as $formId => $formData) {

@@ -197,6 +197,9 @@ it('dumps each form import for audit', function () use (&$gfNotificationAuditFix
     // Accumulate a per-bucket summary for the trailing assertions and summary file
     $summary = [];
 
+    // The forms each earlier sample served, so a sample answered with another's page fails
+    $servedForms = [];
+
     // Walk each representative sample bucket
     foreach (GF_NOTIFICATION_AUDIT_SAMPLES as [$bucket, $fixture, $formIndex]) {
         // Resolve the fixture file path against the configured corpus
@@ -217,6 +220,11 @@ it('dumps each form import for audit', function () use (&$gfNotificationAuditFix
         $titleString = \is_string($title) ? $title : 'untitled';
         $formId = $formData['id'] ?? 'x';
         $formIdString = \is_scalar($formId) ? (string) $formId : 'x';
+
+        // Each sample must arrive as its own form, not as a page an earlier sample was served
+        $servedForm = "{$formIdString} {$titleString}";
+        Assert::assertNotContains($servedForm, $servedForms, "{$fixture} was served the form an earlier sample read: {$servedForm}");
+        $servedForms[] = $servedForm;
         $handle = \sprintf(
             '%s_audit_%s_%s',
             $bucket,
