@@ -217,7 +217,9 @@ final class FindADocSettingsTabsWriter
             // @pest-mutate-ignore: InstanceOfToTrue
             $type = $field instanceof Field ? $field->type() : null;
 
-            // A reference is copied only where this knows the field it comes from
+            // A reference is copied only where this knows the field it comes from; a handle is a
+            // string key, so the cast only narrows the type
+            // @pest-mutate-ignore: RemoveStringCast
             if ($type === 'entries' && ! isset(self::NAME_ALIASES[(string) $handle])) {
                 continue;
             }
@@ -349,6 +351,8 @@ final class FindADocSettingsTabsWriter
             $match = $this->brands->match($slug, $brandTerms);
 
             if ($match['id'] === null) {
+                // An unmatched slug always carries its reason; the cast only narrows the type
+                // @pest-mutate-ignore: RemoveStringCast
                 $unmatched[] = ['slug' => $slug, 'name' => $match['name'], 'reason' => (string) $match['reason']];
 
                 continue;

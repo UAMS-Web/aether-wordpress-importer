@@ -538,6 +538,7 @@ it('reads the brand organization terms only when a default brand organization is
     'a saved radio slug' => ['uams', ['options@50', 'terms/brand_organization_uams@50'], ['uams' => 'University of Arkansas for Medical Sciences']],
     'an empty checkbox' => [[], ['options@50'], []],
     'a blank radio' => ['', ['options@50'], []],
+    'a value saved as the number zero' => [0, ['options@50', 'terms/brand_organization_uams@50'], ['uams' => 'University of Arkansas for Medical Sciences']],
     'never saved' => [null, ['options@50'], []],
 ]);
 

@@ -171,6 +171,7 @@ it('leaves a field alone when WordPress left it empty or never saved it', functi
 })->with([
     'saved blank' => [''],
     'never saved' => [null],
+    'saved as an empty list' => [[]],
 ]);
 
 it('does not copy a field type it does not handle', function (): void {
@@ -464,4 +465,62 @@ it('writes nothing on a re-run of the brand organizations', function (): void {
 
     expect($result->outcome)->toBe(FindADocSettingsOutcome::Unchanged)
         ->and($result->unchanged)->toBe(2);
+});
+
+it('fills each brand organization field from its WordPress name', function (string $field, string $name): void {
+    $blueprint = BlueprintFacade::find('globals.'.FindADocSettingsGlobalCreator::GLOBAL_HANDLE) ?? throw new RuntimeException('No blueprint.');
+    $blueprint->setContents(['tabs' => ['main' => ['sections' => [['fields' => [
+        ['handle' => $field, 'field' => ['type' => 'entries', 'collections' => ['organizations']]],
+    ]]]]]]);
+    $blueprint->save();
+
+    fadTabsBrandWriter()->write(['fad-settings' => [$name => ['uams-health']]], fadTabsBrandTerms());
+
+    expect(fadTabsVariables()->get($field))->toBe(['org-health']);
+})->with([
+    ['fad_default_brand_organization_clinical', 'fad_default_brandorg_clinical'],
+    ['fad_default_brand_organization_affiliation', 'fad_default_brandorg_affiliation'],
+    ['fad_default_brand_organization_credit', 'fad_default_brandorg_credit'],
+    ['fad_default_brand_organization_locationcreated', 'fad_default_brandorg_locationcreated'],
+    ['fad_default_brand_organization_copyright', 'fad_default_brandorg_copyright'],
+]);
+
+it('goes on to the next brand organization field after one none of whose slugs match', function (): void {
+    fadTabsBrandWriter()->write(['fad-settings' => ['fad_default_brandorg_clinical' => 'example-brand', 'fad_default_brandorg_affiliation' => ['uams']]], fadTabsBrandTerms());
+
+    expect(fadTabsVariables()->get('fad_default_brand_organization_affiliation'))->toBe(['org-uams']);
+});
+
+it('goes on to the next field after an entries field it has no source for', function (): void {
+    $blueprint = BlueprintFacade::find('globals.'.FindADocSettingsGlobalCreator::GLOBAL_HANDLE) ?? throw new RuntimeException('No blueprint.');
+    $blueprint->setContents(['tabs' => ['clinical_providers' => ['sections' => [['fields' => [
+        ['handle' => 'provider_unknown_entries', 'field' => ['type' => 'entries', 'collections' => ['organizations']]],
+        ['handle' => 'provider_single_name', 'field' => ['type' => 'text']],
+    ]]]]]]);
+    $blueprint->save();
+
+    new FindADocSettingsTabsWriter()->write(['uamswp-fad-providers' => ['provider_unknown_entries' => ['uams'], 'provider_single_name' => 'Doctor']]);
+
+    expect(fadTabsVariables()->get('provider_single_name'))->toBe('Doctor');
+});
+
+it('compares a radio value with numeric option keys exactly', function (string $value, ?string $written): void {
+    $blueprint = BlueprintFacade::find('globals.'.FindADocSettingsGlobalCreator::GLOBAL_HANDLE) ?? throw new RuntimeException('No blueprint.');
+    $blueprint->setContents(['tabs' => ['clinical_locations' => ['sections' => [['fields' => [
+        ['handle' => 'location_alert_color', 'field' => ['type' => 'radio', 'options' => [1 => 'One', 2 => 'Two']]],
+    ]]]]]]);
+    $blueprint->save();
+
+    new FindADocSettingsTabsWriter()->write(['uamswp-fad-locations' => ['location_alert_color_system' => $value]]);
+
+    expect(fadTabsVariables()->get('location_alert_color'))->toBe($written);
+})->with([
+    'a key' => ['2', '2'],
+    'a key spelled another way' => ['02', null],
+]);
+
+it('writes each brand organization once, as a list, when a slug repeats before another', function (): void {
+    fadTabsBrandWriter()->write(['fad-settings' => ['fad_default_brandorg_affiliation' => ['uams-health', 'uams-health', 'uams']]], fadTabsBrandTerms());
+
+    expect(fadTabsVariables()->get('fad_default_brand_organization_affiliation'))->toBe(['org-health', 'org-uams']);
 });

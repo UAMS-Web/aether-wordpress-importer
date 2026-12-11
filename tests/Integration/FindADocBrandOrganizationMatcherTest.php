@@ -158,3 +158,52 @@ it('reads the organizations once for several matches', function (): void {
 
     expect($reads)->toBe(1);
 });
+
+it('reads only the organizations collection', function (): void {
+    $collection = CollectionFacade::make('things');
+    $collection->sites(['default']);
+    $collection->save();
+
+    $entry = EntryFacade::make();
+
+    if (! $entry instanceof ConcreteEntry) {
+        throw new RuntimeException('Entry::make() did not return a concrete entry.');
+    }
+
+    $entry->id('thing');
+    $entry->collection('things');
+    $entry->locale('default');
+    $entry->slug('uams-health');
+    $entry->data(['title' => 'UAMS Health', 'provenance' => 'first_party', 'organization_role' => 'brand']);
+    $entry->save();
+
+    expect(new FindADocBrandOrganizationMatcher()->match('uams-health', ['uams-health' => 'UAMS Health'])['reason'])->toBe('no_match');
+});
+
+it('reads every origin past the copies and other organizations it skips', function (): void {
+    fadBrandOrganization('a-third', 'Third', ['provenance' => 'third_party', 'organization_role' => 'brand']);
+    $origin = fadBrandOrganization('m-origin', 'Origin');
+    $copy = $origin->makeLocalization('second');
+
+    if (! $copy instanceof ConcreteEntry) {
+        throw new RuntimeException('makeLocalization() did not return a concrete entry.');
+    }
+
+    $copy->id('b-copy');
+    $copy->slug('copy-slug');
+    $copy->data(['title' => 'Copy', 'provenance' => 'first_party', 'organization_role' => 'brand']);
+    $copy->save();
+    fadBrandOrganization('c-third', 'Third Again', ['provenance' => 'first_party', 'organization_role' => 'service_line']);
+    fadBrandOrganization('z-other', 'Other');
+
+    $matcher = new FindADocBrandOrganizationMatcher;
+
+    expect($matcher->match('m-origin', [])['id'])->toBe('m-origin')
+        ->and($matcher->match('z-other', [])['id'])->toBe('z-other')
+        ->and($matcher->match('copy-slug', ['copy-slug' => 'Copy'])['reason'])->toBe('no_match');
+});
+
+it('decodes a quote escaped in a term name', function (): void {
+    expect(FindADocBrandOrganizationMatcher::termsFromRecords([['slug' => 'childrens', 'name' => 'Children&#039;s &quot;Care&quot;']]))
+        ->toBe(['childrens' => 'Children\'s "Care"']);
+});

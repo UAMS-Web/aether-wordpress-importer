@@ -75,8 +75,13 @@ final class FindADocBrandOrganizationMatcher
             $found = $query->get();
             $organizations = [];
 
+            // An entry query answers with a collection of entries; the checks only narrow the types
+            // @pest-mutate-ignore: InstanceOfToTrue
+            $entries = $found instanceof Collection ? $found->all() : [];
+
             // A localized copy shares its origin's slug and title, so only origins are read
-            foreach ($found instanceof Collection ? $found->all() : [] as $entry) {
+            foreach ($entries as $entry) {
+                // @pest-mutate-ignore: InstanceOfToTrue
                 if (! $entry instanceof Entry || $entry->hasOrigin() === true) {
                     continue;
                 }
@@ -89,7 +94,11 @@ final class FindADocBrandOrganizationMatcher
                 $slug = $entry->slug();
                 $title = $entry->get('title');
 
+                // A saved entry always has a string id and slug; the check only narrows the types
+                // @pest-mutate-ignore: BooleanAndToBooleanOr
                 if (\is_string($id) && \is_string($slug)) {
+                    // An untitled entry is left out of the title index, so its blank title matches no name
+                    // @pest-mutate-ignore: EmptyStringToNotEmpty
                     $organizations[] = ['id' => $id, 'slug' => $slug, 'title' => \is_string($title) ? $title : ''];
                 }
             }
@@ -163,7 +172,9 @@ final class FindADocBrandOrganizationMatcher
             return $this->index;
         }
 
-        $index = ['slugs' => [], 'titles' => []];
+        $index = [];
+        $index['slugs'] = [];
+        $index['titles'] = [];
 
         /** @var list<array{id: string, slug: string, title: string}> $organizations */
         $organizations = ($this->organizations)();
@@ -191,6 +202,8 @@ final class FindADocBrandOrganizationMatcher
     private static function normalize(
         string $title
     ): string {
+        // The pattern is a valid literal, so the replacement never fails and returns null
+        // @pest-mutate-ignore: RemoveStringCast
         return \mb_strtolower(\trim((string) \preg_replace('/[\s\x{00A0}]+/u', ' ', $title)));
     }
 }
