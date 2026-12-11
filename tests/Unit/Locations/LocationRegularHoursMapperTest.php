@@ -267,3 +267,74 @@ it('gives every rule and time span its own row id', function (): void {
 it('reads nothing from a location with no hours', function (): void {
     expect(new LocationRegularHoursMapper()->map([]))->toBe(['rules' => [], 'unreadable' => []]);
 });
+
+it('reads no row for a count of zero, and only the counted rows for a count of one', function (string $count, array $days): void {
+    $p = LocationRegularHoursMapper::IN_PERSON_PREFIX;
+    $meta = [
+        $p => $count,
+        "{$p}_0_day" => 'Monday', "{$p}_0_open" => '08:00', "{$p}_0_close" => '17:00',
+        "{$p}_1_day" => 'Tuesday', "{$p}_1_open" => '09:00', "{$p}_1_close" => '17:00',
+        "{$p}_-1_day" => 'Sunday', "{$p}_-1_open" => '10:00', "{$p}_-1_close" => '12:00',
+    ];
+
+    expect(array_column(hoursMapper()->map($meta)['rules'], 'days'))->toBe($days);
+})->with([
+    'zero' => ['0', []],
+    'one' => ['1', [['monday']]],
+    'two' => ['2', [['monday'], ['tuesday']]],
+]);
+
+it('trims the day, the times and the notes it reads', function (): void {
+    $meta = weeklyRows(LocationRegularHoursMapper::IN_PERSON_PREFIX, [
+        [' Monday ', ' 08:00 ', ' 17:00 ', '0', ' Walk-ins welcome '],
+        [' Tuesday ', '', '', '1', ' Staff training '],
+        [' Tuesday ', '09:00', '12:00'],
+    ]);
+
+    $result = hoursMapper()->map($meta);
+
+    expect(withoutIds($result['rules']))->toBe([
+        ['type' => 'custom', 'enabled' => true, 'days' => ['monday'], 'service_mode' => 'in_person', 'status' => 'open', 'time_span' => [
+            ['type' => 'new_set', 'enabled' => true, 'open' => '08:00', 'close' => '17:00', 'comment' => 'Walk-ins welcome'],
+        ]],
+        ['type' => 'custom', 'enabled' => true, 'days' => ['tuesday'], 'service_mode' => 'in_person', 'status' => 'open', 'time_span' => [
+            ['type' => 'new_set', 'enabled' => true, 'open' => '09:00', 'close' => '12:00'],
+        ]],
+    ])->and($result['unreadable'])->toBe([
+        "in-person Tuesday has open hours and a closed row; kept the open hours, not the closed row's note 'Staff training'",
+    ]);
+});
+
+it('reads a row that leaves out keys as carrying nothing for them', function (): void {
+    $p = LocationRegularHoursMapper::IN_PERSON_PREFIX;
+    $result = hoursMapper()->map([
+        $p => '4',
+        "{$p}_0_open" => '08:00',
+        "{$p}_1_day" => 'Friday', "{$p}_1_closed" => '1',
+        "{$p}_2_day" => 'Friday', "{$p}_2_open" => '08:00', "{$p}_2_close" => '12:00',
+    ]);
+
+    expect($result['unreadable'])->toBe([
+        "in-person row 0: day '' is not a weekday",
+        'in-person Friday has open hours and a closed row; kept the open hours',
+    ])->and(array_column($result['rules'], 'days'))->toBe([['friday']]);
+});
+
+it('treats a row carrying only one field as a row, and a row of whitespace as blank', function (string $field): void {
+    $p = LocationRegularHoursMapper::IN_PERSON_PREFIX;
+    $one = hoursMapper()->map([$p => '1', "{$p}_0_{$field}" => '08:00']);
+    $blank = hoursMapper()->map([$p => '1', "{$p}_0_{$field}" => ' ']);
+
+    expect($one['unreadable'])->toHaveCount(1)
+        ->and($blank)->toBe(['rules' => [], 'unreadable' => []]);
+})->with(['day', 'open', 'close', 'comment']);
+
+it('gives each rule a random eight-character id by default', function (): void {
+    $rules = new LocationRegularHoursMapper()->map(weeklyRows(LocationRegularHoursMapper::IN_PERSON_PREFIX, [
+        ['Monday', '', '', '1'],
+        ['Saturday', '', '', '1'],
+    ]))['rules'];
+
+    expect($rules)->toHaveCount(1)
+        ->and($rules[0]['id'])->toBeString()->toHaveLength(8);
+});

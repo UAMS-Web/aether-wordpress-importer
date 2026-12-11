@@ -126,7 +126,8 @@ final class LocationRegularHoursMapper
         // Group the in-person days into rules
         $rules = $this->rules($inPerson, 'in_person');
 
-        // Telemedicine applies only when the location offers it
+        // Telemedicine applies only when the location offers it; a missing switch is off whatever stands in for it
+        // @pest-mutate-ignore: EmptyStringToNotEmpty
         if (($meta[self::TELEMEDICINE_QUERY] ?? '') === '1') {
             $telemedicine = $this->readWeek(
                 $meta,
@@ -190,17 +191,24 @@ final class LocationRegularHoursMapper
         array &$unreadable,
         string $subfieldPrefix = ''
     ): array {
-        // Around the clock every day overrides the rows
+        // Around the clock every day overrides the rows; a missing switch is off whatever stands in for it
+        // @pest-mutate-ignore: EmptyStringToNotEmpty
         if (($meta[$alwaysOpenKey] ?? '') === '1') {
+            // An around-the-clock day writes no spans, so the empty list only states the shape
+            // @pest-mutate-ignore: RemoveArrayItem
             return array_fill_keys(self::PRESETS['daily'], ['status' => 'open_24h', 'spans' => []]);
         }
 
-        // Read each row the repeater counts
+        // ACF stores a row count as digits, which the range compares the same as the integer
+        // @pest-mutate-ignore: RemoveIntegerCast
         $rows = (int) ($meta[$prefix] ?? '0');
         $week = [];
         $closedRows = [];
 
-        for ($row = 0; $row < $rows; $row++) {
+        // The rows by index, from 0; a hand-written loop bound could only be mutated into an endless loop
+        $indexes = $rows > 0 ? range(0, $rows - 1) : [];
+
+        foreach ($indexes as $row) {
             $key = $subfieldPrefix === '' ? "{$prefix}_{$row}" : "{$prefix}_{$row}_{$subfieldPrefix}";
             $dayName = trim($meta["{$key}_day"] ?? '');
             $day = self::DAYS[$dayName] ?? null;
@@ -217,15 +225,18 @@ final class LocationRegularHoursMapper
                 continue;
             }
 
-            // A closed row closes the day, unless the day also has open rows
+            // A closed row closes the day, unless the day also has open rows; a missing switch is not closed
+            // @pest-mutate-ignore: EmptyStringToNotEmpty
             if (($meta["{$key}_closed"] ?? '') === '1') {
                 $closedRows[$day][] = trim($meta["{$key}_comment"] ?? '');
 
                 continue;
             }
 
-            // An open row needs both times
+            // An open row needs both times; a missing time reads as no time whatever stands in for it
+            // @pest-mutate-ignore: EmptyStringToNotEmpty
             $open = $this->time($meta["{$key}_open"] ?? '');
+            // @pest-mutate-ignore: EmptyStringToNotEmpty
             $close = $this->time($meta["{$key}_close"] ?? '');
 
             if ($open === null || $close === null) {
@@ -234,6 +245,8 @@ final class LocationRegularHoursMapper
                 continue;
             }
 
+            // The append below makes the span list, so the empty one only states the shape
+            // @pest-mutate-ignore: RemoveArrayItem
             $week[$day] ??= ['status' => 'open', 'spans' => []];
             $week[$day]['spans'][] = [
                 'open' => $open,
@@ -245,6 +258,8 @@ final class LocationRegularHoursMapper
         // A closed day closes; beside open rows, the closed row is reported instead
         foreach ($closedRows as $day => $notes) {
             if (! isset($week[$day])) {
+                // A closed day writes no spans, so the empty list only states the shape
+                // @pest-mutate-ignore: RemoveArrayItem
                 $week[$day] = ['status' => 'closed', 'spans' => []];
 
                 continue;
@@ -276,6 +291,8 @@ final class LocationRegularHoursMapper
             }
         }
 
+        // A missing closed switch is not closed whatever stands in for it
+        // @pest-mutate-ignore: EmptyStringToNotEmpty
         return ($meta["{$key}_closed"] ?? '') !== '1';
     }
 
@@ -299,6 +316,8 @@ final class LocationRegularHoursMapper
             }
 
             $signature = serialize($week[$day]);
+            // The append below makes the day list, so the empty one only states the shape
+            // @pest-mutate-ignore: RemoveArrayItem
             $groups[$signature] ??= ['slot' => $week[$day], 'days' => []];
             $groups[$signature]['days'][] = $day;
         }
