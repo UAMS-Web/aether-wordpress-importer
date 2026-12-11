@@ -101,6 +101,8 @@ final class ProviderResidentMapper
         $data = [];
         $unreadable = [];
 
+        // A missing flag reads as not a resident, as any value but "1" does
+        // @pest-mutate-ignore: EmptyStringToNotEmpty
         if (trim($meta['physician_resident'] ?? '') !== '1') {
             return ['data' => $data, 'unreadable' => $unreadable];
         }
@@ -138,7 +140,7 @@ final class ProviderResidentMapper
         }
 
         $yearId = $value('academic_year');
-        $year = $yearId === '' ? null : $terms('residency_year')[$yearId] ?? null;
+        $year = $terms('residency_year')[$yearId] ?? null;
 
         if ($yearId !== '' && $year === null) {
             $unreadable[] = "physician_resident_academic_year: {$yearId} is not in the export";
@@ -184,7 +186,7 @@ final class ProviderResidentMapper
         $address = $city === '' ? [] : ['city' => $city];
 
         if ($query === 'us') {
-            $code = $state === '' ? null : $this->code('states', $state);
+            $code = $this->code('states', $state);
             $data['hometown_us'] = ['preset' => 'american', ...$address, ...($code === null ? [] : ['state_province_region_american' => $code])];
 
             if ($state !== '' && $code === null) {
@@ -198,14 +200,15 @@ final class ProviderResidentMapper
             $code = $this->code('provinces', $place);
             $data['hometown_canada'] = ['preset' => 'canadian', ...$address, ...($code === null ? [] : ['state_province_region_canadian' => $code])];
 
-            if ($code === null && $country !== '') {
+            // A Canadian hometown always names Canada or a province, so its country is never blank
+            if ($code === null) {
                 $unreadable[] = $this->unknown('provinces', 'physician_resident_hometown_country', $country, 'names no Canadian province or territory');
             }
 
             return;
         }
 
-        $code = $countryName === '' ? null : $this->code('countries', $countryName);
+        $code = $this->code('countries', $countryName);
         $region = \count($parts) > 1 ? ['state_province_region_international' => $place] : [];
 
         if ($address === [] && $code === null && $region === []) {
@@ -290,14 +293,20 @@ final class ProviderResidentMapper
      * does not provide the enum.
      *
      * @param  string  $list  The `PLACES` list
+     * @param  array<string, array{string, string, string}>  $lists  The lists to read from; `PLACES` unless a test gives others
      * @return array<string, string> The names, by code
      */
-    public static function hostPlaces(string $list): array
+    public static function hostPlaces(string $list, array $lists = self::PLACES): array
     {
-        [$class, $codeMethod, $nameMethod] = self::PLACES[$list] ?? ['', '', ''];
         $places = [];
 
-        if ($class === '' || ! enum_exists($class)) {
+        if (! isset($lists[$list])) {
+            return $places;
+        }
+
+        [$class, $codeMethod, $nameMethod] = $lists[$list];
+
+        if (! enum_exists($class)) {
             return $places;
         }
 

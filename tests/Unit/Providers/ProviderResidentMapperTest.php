@@ -54,7 +54,7 @@ function providerResidentTerms(): Closure
     ][$taxonomy] ?? [];
 }
 
-it('maps a resident\'s U.S. hometown, department, chief switch and year', function (): void {
+it("maps a resident's U.S. hometown, department, chief switch and year", function (): void {
     expect(providerResidentMapper()->map(providerResidentMeta([
         'hometown_international' => '0',
         'hometown_city' => 'Little Rock',
@@ -79,7 +79,7 @@ it('reads nothing for a provider who is not a resident', function (string $resid
         ->toBe(['data' => [], 'unreadable' => []]);
 })->with(['not a resident' => '0', 'unset' => '']);
 
-it('leaves out a state with no city, the select\'s default', function (): void {
+it("leaves out a state with no city, the select's default", function (): void {
     expect(providerResidentMapper()->map(providerResidentMeta(['hometown_international' => '0', 'hometown_state' => 'Alabama']), providerResidentTerms()))
         ->toBe(['data' => ['home_country_query' => 'us'], 'unreadable' => []]);
 });
@@ -105,7 +105,7 @@ it('treats a country naming the U.S. as a U.S. hometown', function (string $coun
         ->toBe(['home_country_query' => 'us', 'hometown_us' => ['preset' => 'american', 'city' => 'Conway', 'state_province_region_american' => 'AR']]);
 })->with(['USA', 'U.S.', 'United States', 'united states of america']);
 
-it('reports a state with no code, and says when the host\'s list could not be read', function (bool $places, string $message): void {
+it("reports a state with no code, and says when the host's list could not be read", function (bool $places, string $message): void {
     expect(providerResidentMapper($places)->map(providerResidentMeta(['hometown_city' => 'Conway', 'hometown_state' => 'Narnia']), providerResidentTerms()))
         ->toBe(['data' => ['home_country_query' => 'us', 'hometown_us' => ['preset' => 'american', 'city' => 'Conway']], 'unreadable' => [$message]]);
 })->with([
@@ -135,3 +135,101 @@ it('reads the host enums only when the host provides them', function (): void {
     expect(ProviderResidentMapper::hostPlaces('states'))->toBe([])
         ->and(ProviderResidentMapper::hostPlaces('unknown'))->toBe([]);
 });
+
+/**
+ * A place list the host would provide, for reading through `hostPlaces()`.
+ */
+enum ProviderResidentTestPlace: string
+{
+    case Arkansas = 'AR';
+    case Oklahoma = 'OK';
+
+    /**
+     * The postal code.
+     */
+    public function postal(): string
+    {
+        return $this->value;
+    }
+
+    /**
+     * The full name.
+     */
+    public function fullName(): string
+    {
+        return $this->name;
+    }
+
+    /**
+     * A value that is not a name.
+     */
+    public function rank(): int
+    {
+        return 1;
+    }
+}
+
+it('keeps the host enum each place list is read from', function (): void {
+    expect(ProviderResidentMapper::PLACES)->toBe([
+        'states' => ['UAMSWeb\Aether\Enums\State', 'postal', 'fullName'],
+        'provinces' => ['UAMSWeb\Aether\Enums\CanadianProvince', 'postal', 'fullName'],
+        'countries' => ['UAMSWeb\Aether\Enums\Country', 'alpha2', 'country_name'],
+    ]);
+});
+
+it('reads a place list from its enum, by code, skipping a value that is not a string', function (): void {
+    $lists = [
+        'states' => [ProviderResidentTestPlace::class, 'postal', 'fullName'],
+        'ranked' => [ProviderResidentTestPlace::class, 'postal', 'rank'],
+        'missing' => [ProviderResidentTestPlace::class, 'postal', 'nope'],
+        'plain' => [stdClass::class, 'postal', 'fullName'],
+    ];
+
+    expect(ProviderResidentMapper::hostPlaces('states', $lists))->toBe(['AR' => 'Arkansas', 'OK' => 'Oklahoma'])
+        ->and(ProviderResidentMapper::hostPlaces('ranked', $lists))->toBe([])
+        ->and(ProviderResidentMapper::hostPlaces('missing', $lists))->toBe([])
+        ->and(ProviderResidentMapper::hostPlaces('plain', $lists))->toBe([])
+        ->and(ProviderResidentMapper::hostPlaces('unknown', $lists))->toBe([]);
+});
+
+it('reads padded and escaped values, a padded flag, and a state by its code', function (): void {
+    expect(providerResidentMapper()->map([...providerResidentMeta(['hometown_city' => ' O&#039;Fallon ', 'hometown_state' => 'ar']), 'physician_resident' => ' 1 '], providerResidentTerms())['data'])
+        ->toBe(['home_country_query' => 'us', 'hometown_us' => ['preset' => 'american', 'city' => "O'Fallon", 'state_province_region_american' => 'AR']]);
+});
+
+it('reports nothing for a U.S. hometown with a city and no state', function (): void {
+    expect(providerResidentMapper()->map(providerResidentMeta(['hometown_city' => 'Conway']), providerResidentTerms()))
+        ->toBe(['data' => ['home_country_query' => 'us', 'hometown_us' => ['preset' => 'american', 'city' => 'Conway']], 'unreadable' => []]);
+});
+
+it('reads the academic units once per mapper', function (): void {
+    $reads = 0;
+    $mapper = new ProviderResidentMapper(
+        static fn (): array => [],
+        static fn (): ?array => null,
+        static function () use (&$reads): array {
+            $reads++;
+
+            return ['family-and-preventive-medicine' => 'org-fpm'];
+        }
+    );
+
+    $mapper->map(providerResidentMeta(['academic_department' => '10']), providerResidentTerms());
+
+    $mapped = $mapper->map(providerResidentMeta(['academic_department' => '10']), providerResidentTerms());
+
+    expect($mapped['data']['resident_academic_department'] ?? null)->toBe('org-fpm')
+        ->and($reads)->toBe(1);
+});
+
+it('matches a year by slug whatever its title, by a padded title, and by a numeric slug', function (string $yearId, array $years, string $slug): void {
+    /** @var array<array-key, string> $years */
+    $mapper = new ProviderResidentMapper(static fn (): array => [], static fn (string $taxonomy): ?array => $taxonomy === 'residency_years' ? $years : null, static fn (): array => []);
+    $terms = static fn (string $taxonomy): array => $taxonomy === 'residency_year' ? ['1' => ['slug' => 'pgy-1', 'name' => 'First Year'], '2' => ['slug' => 'other', 'name' => '2024']] : [];
+
+    expect($mapper->map(providerResidentMeta(['academic_year' => $yearId]), $terms)['data']['resident_academic_year'] ?? null)->toBe($slug);
+})->with([
+    'by slug' => ['1', ['pgy-1' => 'Something Else'], 'pgy-1'],
+    'by padded title' => ['1', ['year-one' => ' first year '], 'year-one'],
+    'by a numeric slug' => ['2', [2024 => '2024'], '2024'],
+]);
