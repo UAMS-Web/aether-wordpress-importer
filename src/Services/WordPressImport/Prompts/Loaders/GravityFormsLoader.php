@@ -21,8 +21,7 @@ class GravityFormsLoader extends MigrationApiFormLoader
     {
         parent::__construct(
             'GravityForms',
-            'gravity',
-            new JsonFileLoader('GravityForms')
+            'gravity'
         );
     }
 }

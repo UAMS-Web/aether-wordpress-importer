@@ -10,9 +10,9 @@ use Symfony\Component\Console\Output\BufferedOutput;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\FormidableForms\FormConfigurationManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\Client;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\Loaders\FormidableFormsLoader;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\Loaders\FormidableXmlFileLoader;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\Loaders\GravityFormsLoader;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
+use UAMSWeb\Aether\WordPressImporter\Tests\Support\FormidableXmlExport;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
 
 /**
@@ -177,7 +177,7 @@ function formidableApiLoader(array $forms): FormidableFormsLoader
  */
 function loadFormidableApiForms(array $forms, ?BufferedOutput $output = null): array
 {
-    $loaded = formidableApiLoader($forms)->load('', formidableLoaderCommand($output));
+    $loaded = formidableApiLoader($forms)->load(formidableLoaderCommand($output));
 
     expect($loaded)->not->toBeNull();
 
@@ -423,19 +423,13 @@ function formidableFixtureDir(): string
 }
 
 /**
- * Form 3 as the XML export path hands it to the mapping.
+ * Form 3 as its XML export carries it, read the way the deleted file path read it (#77).
  *
  * @return array<string, mixed>
  */
 function xmlSourcedForm3(): array
 {
-    $forms = (new FormidableXmlFileLoader('FormidableForms'))
-        ->load(formidableFixtureDir().'/xml-form3.xml', formidableLoaderCommand());
-
-    expect($forms)->not->toBeNull();
-
-    /** @var list<array<string, mixed>> $forms */
-    return $forms[0];
+    return FormidableXmlExport::read(formidableFixtureDir().'/xml-form3.xml')[0];
 }
 
 /**
@@ -537,19 +531,15 @@ it('resolves the same view title from the API and from the export file (wordpres
     /** @var list<array<string, mixed>> $apiViews */
     $apiViews = $apiForms[0]['views'];
 
-    // File path: the same action, as the XML loader reads it from an export.
-    $loader = new FormidableXmlFileLoader('FormidableForms');
-    $convert = new ReflectionMethod($loader, 'convertXmlToArray');
-    $xmlForms = $convert->invoke($loader, new SimpleXMLElement(
+    // The same action, as an XML export carries it.
+    $xmlForms = FormidableXmlExport::parse(
         '<?xml version="1.0" encoding="UTF-8"?><formidable>'
         .'<form><id>7</id><name>Contact</name><field><id>70</id><type>text</type></field></form>'
         .'<view><title>Confirmation</title><content><![CDATA[{}]]></content><excerpt><![CDATA[on_submit]]></excerpt>'
         .'<post_id>900</post_id><post_name>7_on_submit_1</post_name><status>publish</status>'
         .'<menu_order>7</menu_order><post_type>frm_form_actions</post_type></view>'
         .'</formidable>'
-    ));
-    expect($xmlForms)->toBeArray();
-    /** @var list<array<string, mixed>> $xmlForms */
+    );
     $xmlViews = $xmlForms[0]['views'] ?? [];
     expect($xmlViews)->toBeArray()->toHaveCount(1);
     /** @var list<array<string, mixed>> $xmlViews */
