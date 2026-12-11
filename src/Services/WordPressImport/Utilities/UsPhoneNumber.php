@@ -18,9 +18,10 @@ final class UsPhoneNumber
      */
     public static function toE164(string $value): ?string
     {
+        $digits = preg_replace('/\D/', '', $value);
         // `preg_replace()` returns null only for a malformed pattern, and this one is fixed
         // @pest-mutate-ignore: EmptyStringToNotEmpty
-        $digits = preg_replace('/\D/', '', $value) ?? '';
+        $digits ??= '';
 
         // A leading country code is dropped, so it is not counted twice
         if (\strlen($digits) === 11 && str_starts_with($digits, '1')) {
