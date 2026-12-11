@@ -95,6 +95,11 @@ function fadTabsBlueprint(): void
                     ['key' => 'alert-success', 'value' => 'Success'],
                     ['key' => 'alert-warning', 'value' => 'Warning'],
                 ]]],
+                ['handle' => 'location_alert_body', 'field' => ['type' => 'bard']],
+                ['handle' => 'location_after_hours_description', 'field' => ['type' => 'bard']],
+                ['handle' => 'location_telemed_description', 'field' => ['type' => 'bard']],
+                ['handle' => 'location_prescription_pharmacy', 'field' => ['type' => 'bard']],
+                ['handle' => 'location_bring_to_appointment_info', 'field' => ['type' => 'bard']],
             ]]]],
             'mychart_open_scheduling' => ['sections' => [['fields' => [
                 ['handle' => 'mychart_scheduling_query', 'field' => ['type' => 'toggle']],
@@ -523,4 +528,86 @@ it('writes each brand organization once, as a list, when a slug repeats before a
     fadTabsBrandWriter()->write(['fad-settings' => ['fad_default_brandorg_affiliation' => ['uams-health', 'uams-health', 'uams']]], fadTabsBrandTerms());
 
     expect(fadTabsVariables()->get('fad_default_brand_organization_affiliation'))->toBe(['org-health', 'org-uams']);
+});
+
+it('writes rich text WordPress kept as HTML to a Bard field', function (): void {
+    $result = fadTabsWrite(['uamswp-fad-locations' => ['location_alert_body_system' => '<p>Closed <strong>today</strong>.</p>']]);
+
+    expect(fadTabsVariables()->get('location_alert_body'))->toBe([
+        ['type' => 'paragraph', 'content' => [
+            ['type' => 'text', 'text' => 'Closed '],
+            ['type' => 'text', 'text' => 'today', 'marks' => [['type' => 'bold']]],
+            ['type' => 'text', 'text' => '.'],
+        ]],
+    ])->and($result->unwritable)->toBe([]);
+});
+
+it('paragraphs rich text WordPress kept as plain lines', function (): void {
+    fadTabsWrite(['uamswp-fad-locations' => ['location_alert_body_system' => "Line one\n\nLine two"]]);
+
+    expect(fadTabsVariables()->get('location_alert_body'))->toBe([
+        ['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'Line one']]],
+        ['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'Line two']]],
+    ]);
+});
+
+it('fills a location rich text field from the shorter WordPress name', function (string $handle, string $name): void {
+    fadTabsWrite(['uamswp-fad-locations' => [
+        $name => '<p>From the shorter name.</p>',
+        $handle => '<p>Not this one.</p>',
+    ]]);
+
+    expect(fadTabsVariables()->get($handle))->toBe([
+        ['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'From the shorter name.']]],
+    ]);
+})->with([
+    'after hours' => ['location_after_hours_description', 'location_afterhours_descr_system'],
+    'telemedicine' => ['location_telemed_description', 'location_telemed_descr_system'],
+    'prescription pharmacy' => ['location_prescription_pharmacy', 'location_prescription_pharm_system'],
+]);
+
+it('leaves a Bard field alone when the rich text parses to nothing, and goes on to the next field', function (string $value): void {
+    fadTabsStore('location_alert_body', [['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'Kept']]]]);
+
+    $result = fadTabsWrite(['uamswp-fad-locations' => [
+        'location_alert_body_system' => $value,
+        'location_afterhours_descr_system' => '<p>After it.</p>',
+    ]]);
+
+    expect(fadTabsVariables()->get('location_alert_body'))->toBe([['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'Kept']]]])
+        ->and(fadTabsVariables()->get('location_after_hours_description'))->toBe([['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'After it.']]]])
+        ->and($result->unwritable)->toBe([])
+        ->and($result->written)->toBe(6);
+})->with([
+    'an empty paragraph' => ['<p></p>'],
+    'whitespace' => [' '],
+]);
+
+it('reports rich text that is not a string, and leaves the field alone', function (): void {
+    $result = fadTabsWrite(['uamswp-fad-locations' => ['location_alert_body_system' => ['<p>Closed</p>']]]);
+
+    expect(fadTabsVariables()->get('location_alert_body'))->toBeNull()
+        ->and($result->unwritable)->toBe([['tab' => 'clinical_locations', 'field' => 'location_alert_body', 'type' => 'bard']]);
+});
+
+it('copies no Bard field it has no WordPress value for', function (): void {
+    fadTabsWrite(['uamswp-fad-locations' => ['location_alert_body_system' => '<p>Closed</p>']]);
+
+    expect(fadTabsVariables()->get('location_bring_to_appointment_info'))->toBeNull();
+});
+
+it('writes nothing on a re-run of the rich text', function (): void {
+    $pages = ['uamswp-fad-locations' => ['location_alert_body_system' => '<p>Closed <em>today</em>.</p>']];
+
+    fadTabsWrite($pages);
+
+    Event::fake([GlobalVariablesSaved::class]);
+
+    $result = fadTabsWrite($pages);
+
+    expect($result->written)->toBe(0)
+        ->and($result->unchanged)->toBe(6)
+        ->and($result->outcome)->toBe(FindADocSettingsOutcome::Unchanged);
+
+    Event::assertNotDispatched(GlobalVariablesSaved::class);
 });
