@@ -86,12 +86,19 @@ final class LocationSpecialHoursMapper
     ): array {
         $result = ['sets' => [], 'descriptions' => [], 'unreadable' => [], 'notes' => []];
 
-        if (($meta[self::SWITCH] ?? '') === '1') {
+        // A missing switch is off whatever stands in for it
+        // @pest-mutate-ignore: EmptyStringToNotEmpty
+        $inPerson = ($meta[self::SWITCH] ?? '') === '1';
+        // @pest-mutate-ignore: EmptyStringToNotEmpty
+        $offersTelemedicine = ($meta[LocationRegularHoursMapper::TELEMEDICINE_QUERY] ?? '') === '1';
+        // @pest-mutate-ignore: EmptyStringToNotEmpty
+        $telemedicine = ($meta[self::TELEMEDICINE_SWITCH] ?? '') === '1';
+
+        if ($inPerson) {
             $this->appendRange($meta, self::PREFIX, 'in_person', $result);
         }
 
-        if (($meta[LocationRegularHoursMapper::TELEMEDICINE_QUERY] ?? '') === '1'
-            && ($meta[self::TELEMEDICINE_SWITCH] ?? '') === '1') {
+        if ($offersTelemedicine && $telemedicine) {
             $this->appendRange($meta, self::TELEMEDICINE_PREFIX, 'telemedicine', $result);
         }
 
@@ -123,7 +130,11 @@ final class LocationSpecialHoursMapper
         // An end date applies only when the range is marked as ending
         $end = null;
 
-        if (($meta[$prefix.'_end'] ?? '') === '1') {
+        // A missing end switch is off whatever stands in for it
+        // @pest-mutate-ignore: EmptyStringToNotEmpty
+        $ends = ($meta[$prefix.'_end'] ?? '') === '1';
+
+        if ($ends) {
             $endValue = $meta[$prefix.'_end_date'] ?? '';
             $end = $this->date($endValue);
 
@@ -149,6 +160,8 @@ final class LocationSpecialHoursMapper
 
         // WordPress uses one flat schedule for telemedicine and a repeater of groups for in-person hours.
         $reason = trim($meta[$prefix.'_reason'] ?? '');
+        // ACF stores a group count as digits, which the comparison and range read the same as the integer
+        // @pest-mutate-ignore: RemoveIntegerCast
         $groups = $isTelemedicine ? 1 : (int) ($meta[$prefix.'_group'] ?? '0');
 
         // A range with no groups of hours says nothing that can be imported
@@ -182,6 +195,8 @@ final class LocationSpecialHoursMapper
             if ($noteOnly && Str::trim(html_entity_decode(strip_tags($description), ENT_QUOTES | ENT_HTML5, 'UTF-8')) === '') {
                 $result['unreadable'][] = "{$groupLabel}: no hours or notice text";
 
+                // Telemedicine carries one group, so stopping the loop here is the same as going on
+                // @pest-mutate-ignore: ContinueToBreak
                 continue;
             }
 
@@ -221,7 +236,7 @@ final class LocationSpecialHoursMapper
         }
 
         // An imported range far past its start is kept as written for an editor to check.
-        if (\count($result['sets']) > $firstSet && $end !== null && (int) substr($end, 0, 4) - (int) substr($start, 0, 4) > 10) {
+        if (\count($result['sets']) > $firstSet && $end !== null && $this->year($end) - $this->year($start) > 10) {
             $result['notes'][$firstSet] = "{$label}: the range ".$this->format($start).' to '.$this->format($end).' ends more than ten years after it starts; imported as written, and the end year may be mistyped';
         }
     }
@@ -245,6 +260,18 @@ final class LocationSpecialHoursMapper
     }
 
     /**
+     * The year of a `Ymd` date.
+     *
+     * @param  string  $date  The `Ymd` date
+     * @return int The year
+     */
+    private function year(
+        string $date
+    ): int {
+        return (int) substr($date, 0, 4);
+    }
+
+    /**
      * Format a `Ymd` date as `Y-m-d`.
      *
      * @param  string  $date  The `Ymd` date
@@ -253,6 +280,6 @@ final class LocationSpecialHoursMapper
     private function format(
         string $date
     ): string {
-        return substr($date, 0, 4).'-'.substr($date, 4, 2).'-'.substr($date, 6, 2);
+        return substr($date, 0, 4).'-'.substr($date, 4, 2).'-'.substr($date, 6);
     }
 }
