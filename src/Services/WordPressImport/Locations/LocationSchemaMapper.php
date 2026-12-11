@@ -116,9 +116,15 @@ final class LocationSchemaMapper
         foreach (self::REPEATERS as $repeater => [$field, $handle, $key]) {
             $rows = [];
             $count = $meta[$repeater] ?? '0';
+
+            // A count that is not digits reads no rows
+            if (! ctype_digit($count)) {
+                continue;
+            }
+
             // A string of digits compares as the number it holds
             // @pest-mutate-ignore: RemoveIntegerCast
-            $total = ctype_digit($count) ? (int) $count : 0;
+            $total = (int) $count;
 
             for ($row = 0; $row < $total; $row++) {
                 $value = trim($meta["{$repeater}_{$row}_{$field}"] ?? '');

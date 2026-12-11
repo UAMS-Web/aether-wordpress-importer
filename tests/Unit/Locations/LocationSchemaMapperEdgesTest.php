@@ -49,9 +49,21 @@ it('reads only the rows the count covers, and skips a missing one', function ():
     ]]);
 });
 
-it('reads no rows for a count that is not digits', function (): void {
-    expect(edgeSchemaMapper()->map(['schema_sameas' => 'x', 'schema_sameas_0_schema_sameas_url' => 'https://zero.test/']))
+it('reads no rows for a count that is not digits', function (string $count): void {
+    expect(edgeSchemaMapper()->map(['schema_sameas' => $count, 'schema_sameas_0_schema_sameas_url' => 'https://zero.test/']))
         ->toBe(['data' => [], 'unreadable' => []]);
+})->with(['letters' => ['x'], 'digits then letters' => ['2x']]);
+
+it('reads the next repeater after one whose count is not digits', function (): void {
+    expect(edgeSchemaMapper()->map([
+        'schema_additionalType' => 'x',
+        'schema_additionalType_0_schema_additionalType_uri' => 'https://type.test/',
+        'schema_sameas' => '1',
+        'schema_sameas_0_schema_sameas_url' => 'https://zero.test/',
+    ]))->toBe([
+        'data' => ['same_as' => [['id' => 'row', 'type' => 'new_set', 'enabled' => true, 'url' => 'https://zero.test/']]],
+        'unreadable' => [],
+    ]);
 });
 
 it('reads a blank specialty value as no value', function (): void {
