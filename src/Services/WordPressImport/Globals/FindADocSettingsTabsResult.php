@@ -17,12 +17,14 @@ final readonly class FindADocSettingsTabsResult
      * @param  int  $written  The fields whose value changed
      * @param  int  $unchanged  The fields already holding the WordPress value
      * @param  list<array{tab: string, field: string, type: string}>  $unwritable  The fields whose WordPress value the host field cannot hold
+     * @param  list<array{tab: string, field: string, slug: string, name: string|null, reason: string}>  $unmatched  The references with no single host match, left out
      */
     public function __construct(
         public FindADocSettingsOutcome $outcome,
         public array $tabs = [],
         public int $written = 0,
         public int $unchanged = 0,
-        public array $unwritable = []
+        public array $unwritable = [],
+        public array $unmatched = []
     ) {}
 }

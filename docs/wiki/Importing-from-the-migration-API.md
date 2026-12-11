@@ -132,11 +132,12 @@ A WXR export carries no WordPress options, so the Find-a-Doc rules that remove t
 
 ### The other Find-a-Doc settings
 
-The same API read fills the global's other tabs from the Find-a-Doc settings pages in WordPress (**Find-a-Doc > Settings**, and the providers, locations, areas of expertise, clinical resources, taxonomies and MyChart pages). For now the run copies text, textarea and on/off fields, matched by name. Rich text, images, choices and references to entries or terms are not copied yet.
+The same API read fills the global's other tabs from the Find-a-Doc settings pages in WordPress (**Find-a-Doc > Settings**, and the providers, locations, areas of expertise, clinical resources, taxonomies and MyChart pages). For now the run copies text, textarea, on/off and single-choice fields, matched by name, and the default brand organizations. Rich text and images are not copied yet.
 
 - **An empty WordPress field is not copied.** A field WordPress left blank, or that its page was never saved with, leaves the global's value as it is, so the default or an editor's value stands.
 - **A tab whose page the site does not have is left alone.**
 - **A value the field cannot hold is reported, never written.** The run prints it and adds it to the warning summary.
+- **A default brand organization becomes an organization.** WordPress stores each one as a UAMS brand term. It is matched to the `organizations` entry with first-party provenance and the brand role that has the term's slug, or else the term's name as its title. A term with no single match is reported and left out, and the terms that do match are written.
 - **A re-run writes nothing it already wrote.** The global is saved only when a value changed.
 - **The UAMS Health Talk podcast tab has no WordPress page.** WordPress builds the podcast section from fixed values, which the global already carries as its defaults.
 

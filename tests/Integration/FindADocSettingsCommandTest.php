@@ -31,6 +31,7 @@ use UAMSWeb\Aether\WordPressImporter\Console\Commands\ImportWordPress;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Globals\Creators\FindADocSettingsGlobalCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Globals\FindADocSettingsOutcome;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Globals\FindADocSettingsResult;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Globals\FindADocSettingsTabsResult;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\Client;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\MigrationApiException;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
@@ -51,7 +52,7 @@ final class FindADocSettingsCommand extends ImportWordPress
     /**
      * What the read answers, or null to fail it.
      *
-     * @var array{rules: list<array{service_lines: list<string>, regions: list<string>}>|null, service_lines: array<int|string, string>, regions: array<int|string, string>, pages?: array<string, array<string, mixed>>}|null
+     * @var array{rules: list<array{service_lines: list<string>, regions: list<string>}>|null, service_lines: array<int|string, string>, regions: array<int|string, string>, pages?: array<string, array<string, mixed>>, brand_terms?: array<string, string>}|null
      */
     public ?array $served = null;
 
@@ -68,7 +69,7 @@ final class FindADocSettingsCommand extends ImportWordPress
     /**
      * Build the command without its constructor, which builds the whole import.
      *
-     * @param  array{rules: list<array{service_lines: list<string>, regions: list<string>}>|null, service_lines: array<int|string, string>, regions: array<int|string, string>, pages?: array<string, array<string, mixed>>}|null  $served  What the read answers, or null to fail it
+     * @param  array{rules: list<array{service_lines: list<string>, regions: list<string>}>|null, service_lines: array<int|string, string>, regions: array<int|string, string>, pages?: array<string, array<string, mixed>>, brand_terms?: array<string, string>}|null  $served  What the read answers, or null to fail it
      * @param  bool  $sourced  Whether the run reads the migration API
      */
     public static function serving(?array $served, bool $sourced = true): self
@@ -98,7 +99,7 @@ final class FindADocSettingsCommand extends ImportWordPress
         $served = $this->served ?? throw $this->failure ?? new MigrationApiException('The options endpoint answered 503.');
 
         // A test about the removal rules serves no settings pages
-        return [...$served, 'pages' => $served['pages'] ?? []];
+        return [...$served, 'pages' => $served['pages'] ?? [], 'brand_terms' => $served['brand_terms'] ?? []];
     }
 }
 
@@ -300,9 +301,11 @@ final class FindADocSettingsClient extends Client
     {
         $this->paths[] = "{$path}@{$site}";
 
-        return $path === 'terms/region'
-            ? [['id' => 5629, 'name' => 'Northwest Arkansas']]
-            : [['id' => 5286, 'name' => 'Musculoskeletal']];
+        return match ($path) {
+            'terms/region' => [['id' => 5629, 'name' => 'Northwest Arkansas']],
+            'terms/brand_organization_uams' => [['id' => 7, 'slug' => 'uams', 'name' => 'University of Arkansas for Medical Sciences']],
+            default => [['id' => 5286, 'name' => 'Musculoskeletal']],
+        };
     }
 }
 
@@ -330,6 +333,7 @@ it('reads the rules and both taxonomies for the site the run reads', function ()
         'service_lines' => [5286 => 'Musculoskeletal'],
         'regions' => [5629 => 'Northwest Arkansas'],
         'pages' => [],
+        'brand_terms' => [],
     ])->and($client->paths)->toBe(['options@50', 'terms/service_line@50', 'terms/region@50']);
 });
 
@@ -347,7 +351,7 @@ it('reads no terms when no rule names one', function (array $options): void {
 ]);
 
 it('reads nothing on a file-sourced run', function (): void {
-    expect(fadCommandRead(null))->toBe(['rules' => null, 'service_lines' => [], 'regions' => [], 'pages' => []]);
+    expect(fadCommandRead(null))->toBe(['rules' => null, 'service_lines' => [], 'regions' => [], 'pages' => [], 'brand_terms' => []]);
 });
 
 it('has a source only when the run reads the migration API', function (?Client $client, bool $sourced): void {
@@ -520,4 +524,62 @@ it('reports a failed tabs write and goes on', function (): void {
             'reason' => 'error',
             'error' => 'The disk is full.',
         ]]);
+});
+
+it('reads the brand organization terms only when a default brand organization is saved', function (mixed $saved, array $paths, array $terms): void {
+    $client = new FindADocSettingsClient(['options' => [], 'acf' => ['fad-settings' => ['names' => ['fad_default_brandorg_affiliation' => $saved]]]]);
+
+    $read = fadCommandRead($client);
+
+    expect($client->paths)->toBe($paths)
+        ->and($read['brand_terms'])->toBe($terms);
+})->with([
+    'a saved slug' => [['uams'], ['options@50', 'terms/brand_organization_uams@50'], ['uams' => 'University of Arkansas for Medical Sciences']],
+    'a saved radio slug' => ['uams', ['options@50', 'terms/brand_organization_uams@50'], ['uams' => 'University of Arkansas for Medical Sciences']],
+    'an empty checkbox' => [[], ['options@50'], []],
+    'a blank radio' => ['', ['options@50'], []],
+    'a value saved as the number zero' => [0, ['options@50', 'terms/brand_organization_uams@50'], ['uams' => 'University of Arkansas for Medical Sciences']],
+    'never saved' => [null, ['options@50'], []],
+]);
+
+it('reports a brand organization with no match on screen and in the warning summary', function (): void {
+    $blueprint = BlueprintFacade::make(FindADocSettingsGlobalCreator::GLOBAL_HANDLE);
+    $blueprint->setNamespace('globals');
+    $blueprint->setContents(['tabs' => ['main' => ['sections' => [['fields' => [
+        ['handle' => 'fad_default_brand_organization_affiliation', 'field' => ['type' => 'entries', 'collections' => ['organizations']]],
+    ]]]]]]);
+    $blueprint->save();
+
+    $output = fadCommandRun(FindADocSettingsCommand::serving([
+        'rules' => null,
+        'service_lines' => [],
+        'regions' => [],
+        'pages' => ['fad-settings' => ['fad_default_brandorg_affiliation' => ['example-brand']]],
+        'brand_terms' => ['example-brand' => 'Example Brand'],
+    ]));
+
+    expect($output)->toContain("Find-a-Doc setting 'fad_default_brand_organization_affiliation' on tab 'main' left out brand organization 'example-brand' (Example Brand): no UAMS brand organization has its slug or its name.")
+        ->and(ImportWarningManager::getWarnings('content', 'fad_setting_unmatched'))->toBe([[
+            'site' => 'default',
+            'tab' => 'main',
+            'field' => 'fad_default_brand_organization_affiliation',
+            'slug' => 'example-brand',
+            'name' => 'Example Brand',
+            'reason' => 'no_match',
+        ]]);
+});
+
+it('says a title two organizations share when it reports an unmatched brand organization', function (): void {
+    $input = new ArrayInput([]);
+    $buffer = new BufferedOutput;
+    $command = FindADocSettingsCommand::serving(null);
+    $command->setInput($input);
+    $command->setOutput(new OutputStyle($input, $buffer));
+
+    new ReflectionMethod(ImportWordPress::class, 'reportFindADocSettingsTabs')
+        ->invoke($command, 'default', new FindADocSettingsTabsResult(FindADocSettingsOutcome::Unchanged, ['main'], 0, 0, [], [
+            ['tab' => 'main', 'field' => 'fad_default_brand_organization_clinical', 'slug' => 'uams', 'name' => null, 'reason' => 'ambiguous'],
+        ]));
+
+    expect($buffer->fetch())->toContain("left out brand organization 'uams': more than one organization is titled with its name.");
 });
