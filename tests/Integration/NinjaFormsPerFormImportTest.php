@@ -10,6 +10,7 @@ use Statamic\Forms\Form;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\NinjaForms\DataManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\NinjaForms\NinjaFormsCoordinator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\Loaders\NinjaFormsLoader;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 
 require_once __DIR__.'/../Support/form-audit-test-support.php';
@@ -41,61 +42,46 @@ function ninjaFormsHandle(Form $form): string
  * Fixtures are derived from the real exports rather than hand-written, so they carry the
  * structures that actually occur — a repeater wrapping an entire form body, a select whose
  * options each carry a calculation value, a state list opening with a prompt option, and
- * notification actions that are switched off. See formAuditNinjaFormsFixturesDir() for
- * what was trimmed and what was deliberately kept.
- *
- * Point NF_AUDIT_FIXTURES_DIR at a wordpress-importer-exports checkout to run the same
- * assertions against the full untrimmed corpus.
+ * notification actions that are switched off. Each is a page of the `/forms/ninja`
+ * endpoint, read through `NinjaFormsLoader` (#690). See formAuditNinjaFormsFixturesDir()
+ * for how they were derived and what was deliberately kept.
  *
  * @command  php vendor/bin/pest tests/Integration/NinjaFormsPerFormImportTest.php
  */
 uses(StatamicTestCase::class);
 
 /**
- * Import one fixture export and return the created Statamic form.
+ * Import the form a fixture page serves under the given id, and return the created form.
  *
- * Takes a list of candidate file names rather than one, so the same assertions run
- * against either corpus: the trimmed fixture committed here, or the production export it
- * was derived from when NF_AUDIT_FIXTURES_DIR points at a wordpress-importer-exports
- * checkout. Pinning a single name would make that override decorative — the sibling
- * Gravity Forms audit does pin one, and pointing it at the real corpus skips every
- * assertion with "sample not present" while still reporting a pass.
+ * The page is read through `NinjaFormsLoader` as the import reads `/forms/ninja`, and the
+ * form is found by the `id` the endpoint serves, the way the import keys the forms it
+ * matches against the ids post content references (#690).
  *
- * @param  array<int, string>  $candidates  Accepted file names, most specific first
- * @param  int  $formId  The form ID the export is bound to
+ * A missing fixture or a page without the form is a failure, not a reason to skip: a skip
+ * would report green while proving nothing about any form importing.
+ *
+ * @param  string  $fixture  The fixture file name
+ * @param  int  $formId  The id the form is served under
  * @param  AssetImporter  $assetImporter  Asset importer for any referenced media
  * @return ?Form The created form, or null when creation failed
  */
-function importNinjaFormsFixture(array $candidates, int $formId, AssetImporter $assetImporter): ?Form
+function importNinjaFormsFixture(string $fixture, int $formId, AssetImporter $assetImporter): ?Form
 {
-    $directory = formAuditNinjaFormsFixturesDir();
-    $path = null;
+    $path = formAuditNinjaFormsFixturesDir().'/'.$fixture;
 
-    foreach ($candidates as $candidate) {
-        $attempt = $directory.'/'.$candidate;
+    expect(\is_file($path))->toBeTrue("no fixture at {$path}");
 
-        if (\is_file($attempt)) {
-            $path = $attempt;
+    // Find the served form by its id, as the import does
+    $served = \array_values(\array_filter(
+        formAuditApiForms(new NinjaFormsLoader, $path),
+        static fn (array $form): bool => ($form['id'] ?? null) === $formId
+    ));
 
-            break;
-        }
-    }
-
-    // No candidate present is a real failure, not a reason to skip: a skip here would
-    // report green while proving nothing about any form importing.
-    expect($path)->not->toBeNull(
-        'no fixture found in '.$directory.' among: '.\implode(', ', $candidates)
-    );
-
-    $path = (string) $path;
-
-    $decoded = \json_decode((string) \file_get_contents($path), true);
-
-    expect($decoded)->toBeArray();
+    expect($served)->toHaveCount(1, "{$fixture} serves no single form with id {$formId}");
 
     $dataManager = app(DataManager::class);
     $dataManager->clearNinjaFormsData();
-    $dataManager->addNinjaForm($formId, \is_array($decoded) ? $decoded : []);
+    $dataManager->addNinjaForm($formId, $served[0]);
 
     return app(NinjaFormsCoordinator::class)->createNinjaFormsFormIfNeeded(
         $formId,
@@ -159,10 +145,7 @@ afterEach(function (): void {
 });
 
 it('imports the waiver form, preserving the repeater that wraps its body', function (): void {
-    $form = importNinjaFormsFixture([
-        'waiver-with-repeater.nff',
-        'ninja-forms-export_cancer-uams-edu_cure_03_waiver-and-photo-release-agreement.nff',
-    ], 3, $this::createStub(AssetImporter::class));
+    $form = importNinjaFormsFixture('waiver-with-repeater.json', 3, $this::createStub(AssetImporter::class));
 
     expect($form)->toBeInstanceOf(Form::class);
 
@@ -198,10 +181,7 @@ it('imports the waiver form, preserving the repeater that wraps its body', funct
 });
 
 it('imports the choice-heavy form with real options rather than the settingModel template', function (): void {
-    $form = importNinjaFormsFixture([
-        'choices-and-calc.nff',
-        'ninja-forms-export_cancer-uams-edu_get-involved_02_miracle-stars.nff',
-    ], 2, $this::createStub(AssetImporter::class));
+    $form = importNinjaFormsFixture('choices-and-calc.json', 2, $this::createStub(AssetImporter::class));
 
     expect($form)->toBeInstanceOf(Form::class);
 
@@ -260,10 +240,7 @@ it('imports the choice-heavy form with real options rather than the settingModel
 });
 
 it('imports the notification form with its email actions configured and recipients resolved', function (): void {
-    $form = importNinjaFormsFixture([
-        'numbers-and-notifications.nff',
-        'ninja-forms-export_cancer-uams-edu_cure_01_t-shirt-reservation.nff',
-    ], 1, $this::createStub(AssetImporter::class));
+    $form = importNinjaFormsFixture('numbers-and-notifications.json', 1, $this::createStub(AssetImporter::class));
 
     expect($form)->toBeInstanceOf(Form::class);
 
@@ -292,7 +269,7 @@ it('imports the notification form with its email actions configured and recipien
     }
 });
 
-it('creates no form when the export carries no title', function (): void {
+it('creates no form when the served form carries no title', function (): void {
     $dataManager = app(DataManager::class);
     $dataManager->clearNinjaFormsData();
 

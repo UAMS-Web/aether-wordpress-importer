@@ -4,23 +4,21 @@ declare(strict_types=1);
 
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
-use Laravel\Prompts\Key;
-use Laravel\Prompts\Prompt;
-use PHPUnit\Framework\Assert;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\Client;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\MigrationApiException;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\BaseFormPluginSelector;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\BaseFormPluginValidator;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\Contracts\FileLoaderInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\Loaders\MigrationApiFormLoader;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 
 /**
- * `BaseFormPluginSelector`, through a minimal plugin: the API path, both prompt paths, and
- * the load and validation every path ends in (#100).
+ * `BaseFormPluginSelector`, through a minimal plugin: the migration API read, its
+ * validation, and the run with no API source, which imports no forms and says so (#77).
  */
 uses(StatamicTestCase::class);
 
@@ -39,102 +37,77 @@ final class BaseFormPluginSelectorTestValidator extends BaseFormPluginValidator
 }
 
 /**
- * A file loader that records the paths it is asked for and returns the forms it is given.
+ * A migration API client serving the forms it is given, and counting its reads.
+ *
+ * The real loader reads through it, so the test does not override the loader's `load()`, whose
+ * signature this change moved.
  */
-final class BaseFormPluginSelectorTestLoader implements FileLoaderInterface
+final class BaseFormPluginSelectorTestClient extends Client
 {
-    /** @var list<string> */
-    public array $paths = [];
+    public int $reads = 0;
 
     /**
-     * @param  array<int|string, mixed>|null  $forms  What load() returns
-     */
-    public function __construct(private readonly ?array $forms, private readonly string $format = 'JSON file') {}
-
-    /** @return array<int|string, mixed>|null */
-    public function load(string $filePath, Command $command): ?array
-    {
-        $this->paths[] = $filePath;
-
-        return $this->forms;
-    }
-
-    public function getFileExtension(): string
-    {
-        return 'json';
-    }
-
-    public function getFormatDescription(): string
-    {
-        return $this->format;
-    }
-}
-
-/**
- * A migration API loader whose read returns the forms it is given, and records its path.
- */
-final class BaseFormPluginSelectorTestApiLoader extends MigrationApiFormLoader
-{
-    /** @var list<string> */
-    public array $paths = [];
-
-    /**
-     * @param  array<int|string, mixed>|null  $forms  What load() returns
+     * @param  array<int, mixed>|null  $forms  What a read serves, or null to fail it
      */
     public function __construct(private readonly ?array $forms)
     {
-        parent::__construct('TestForms', 'test', new BaseFormPluginSelectorTestLoader(null));
+        parent::__construct('https://example.test', 'shhh');
     }
 
-    /** @return array<int|string, mixed>|null */
-    public function load(string $filePath, Command $command): ?array
+    /**
+     * {@inheritDoc}
+     */
+    public function paginate(string $path, ?int $site = null, array $query = []): array
     {
-        $this->paths[] = $filePath;
+        $this->reads++;
 
-        return $this->forms;
+        return $this->forms ?? throw new MigrationApiException('The forms endpoint answered 503.');
     }
 }
 
 /**
- * The selector under test, with its protected parts exposed.
+ * The plugin's migration API loader, reading through the given client, or with no source.
+ */
+function baseFormPluginSelectorLoader(?BaseFormPluginSelectorTestClient $client): MigrationApiFormLoader
+{
+    $loader = new MigrationApiFormLoader('TestForms', 'test');
+
+    if ($client instanceof BaseFormPluginSelectorTestClient) {
+        $loader->setMigrationApiSource($client);
+    }
+
+    return $loader;
+}
+
+/**
+ * The selector under test.
  */
 final class BaseFormPluginSelectorTestSelector extends BaseFormPluginSelector
 {
-    public bool $promptsSupported = true;
-
-    public function __construct(FileLoaderInterface $loader)
+    public function __construct(MigrationApiFormLoader $loader)
     {
         parent::__construct(new BaseFormPluginSelectorTestValidator('TestForms'), 'TestForms', $loader);
     }
 
+    /**
+     * The slug `origin/main`'s selector still declares abstract, so this file loads when the
+     * changed-tests job runs it against base. This branch's selector no longer calls it.
+     *
+     * @return string The plugin slug
+     */
     protected function getPluginSlug(): string
     {
-        return 'test_forms';
-    }
-
-    protected function isPromptsSupported(): bool
-    {
-        return $this->promptsSupported;
-    }
-
-    /** @return array<int|string, mixed>|null */
-    public function viaSymfony(InputInterface $input, OutputInterface $output, Command $command): ?array
-    {
-        return $this->selectWithSymfonyConsole($input, $output, $command);
-    }
-
-    /** @return array<int|string, mixed>|null */
-    public function loadAndValidate(string $filePath, Command $command): ?array
-    {
-        return $this->loadAndValidateFile($filePath, $command);
-    }
-
-    /** @return array{string, string, string, string} */
-    public function messages(): array
-    {
-        return [$this->getPromptMessage(), $this->getHelpText(), $this->getSkipMessage(), $this->getSuccessMessage()];
+        return 'testforms';
     }
 }
+
+beforeEach(function (): void {
+    ImportWarningManager::clearWarnings();
+});
+
+afterEach(function (): void {
+    ImportWarningManager::clearWarnings();
+});
 
 /**
  * Two forms the validator accepts.
@@ -197,52 +170,14 @@ function baseFormPluginSelectorRun(Closure $body, ?string $answers = null): arra
     return [$command->forms, $buffer->fetch()];
 }
 
-/**
- * Run a body with the real Laravel Prompts answering the given keys, instead of the
- * fallback a test run uses, which trims each answer before a prompt sees it.
- *
- * fallbackWhen() only ever turns the fallback on, so it is turned off directly and turned
- * back on after, for the tests that rely on it.
- *
- * @param  list<string>  $keys  The keys pressed, in order
- * @param  Closure(): (array<int|string, mixed>|null)  $body  What to run
- * @return array<int|string, mixed>|null What the body returned
- */
-function baseFormPluginSelectorWithRealPrompts(array $keys, Closure $body): ?array
-{
-    // Laravel Prompts throws on Windows before it reads a key, and the command falls back
-    // there. With no keys to press the body never reaches a prompt, so it still runs.
-    if (\PHP_OS_FAMILY === 'Windows' && $keys !== []) {
-        Assert::markTestSkipped('Laravel Prompts does not run on Windows.');
-    }
-
-    $fallback = new ReflectionProperty(Prompt::class, 'shouldFallback');
-    $fallback->setValue(null, false);
-    Prompt::fake($keys);
-
-    try {
-        return $body();
-    } finally {
-        $fallback->setValue(null, true);
-    }
-}
-
 it('reads from the migration API only when its loader has an API source', function (): void {
-    $api = new BaseFormPluginSelectorTestApiLoader(baseFormPluginSelectorForms());
-    $withoutSource = new BaseFormPluginSelectorTestSelector($api);
-    $file = new BaseFormPluginSelectorTestSelector(new BaseFormPluginSelectorTestLoader(baseFormPluginSelectorForms()));
-
-    expect($file->hasMigrationApiSource())->toBeFalse()
-        ->and($withoutSource->hasMigrationApiSource())->toBeFalse();
-
-    $api->setMigrationApiSource(new Client('https://example.test', 'shhh'));
-
-    expect((new BaseFormPluginSelectorTestSelector($api))->hasMigrationApiSource())->toBeTrue();
+    expect((new BaseFormPluginSelectorTestSelector(baseFormPluginSelectorLoader(null)))->hasMigrationApiSource())->toBeFalse()
+        ->and((new BaseFormPluginSelectorTestSelector(baseFormPluginSelectorLoader(new BaseFormPluginSelectorTestClient([]))))->hasMigrationApiSource())->toBeTrue();
 });
 
-it('reads the definitions from the migration API without asking for a file', function (): void {
-    $api = new BaseFormPluginSelectorTestApiLoader(baseFormPluginSelectorForms());
-    $api->setMigrationApiSource(new Client('https://example.test', 'shhh'));
+it('reads the definitions from the migration API without asking anything', function (): void {
+    $client = new BaseFormPluginSelectorTestClient(baseFormPluginSelectorForms());
+    $api = baseFormPluginSelectorLoader($client);
 
     [$forms, $out] = baseFormPluginSelectorRun(
         fn (InputInterface $input, OutputInterface $output, Command $command): ?array => (new BaseFormPluginSelectorTestSelector($api))->select($input, $output, $command),
@@ -250,184 +185,88 @@ it('reads the definitions from the migration API without asking for a file', fun
     );
 
     expect($forms)->toBe(baseFormPluginSelectorForms())
-        ->and($api->paths)->toBe([''])
-        ->and($out)->not->toContain('Would you like to provide');
+        ->and($client->reads)->toBe(1)
+        // The loader says how many it read; nothing is asked
+        ->and(trim($out))->toBe('Read 2 TestForms form definition(s) from the migration API.')
+        ->and(ImportWarningManager::getAllWarnings())->toBe([]);
 });
 
 it('returns nothing when the migration API read fails, or serves no usable forms', function (?array $served, string $said): void {
-    $api = new BaseFormPluginSelectorTestApiLoader($served);
-    $api->setMigrationApiSource(new Client('https://example.test', 'shhh'));
+    $logged = [];
+    Log::shouldReceive('error')->andReturnUsing(function (string $message, array $context = []) use (&$logged): void {
+        $logged[] = [$message, $context];
+    });
+
+    $client = new BaseFormPluginSelectorTestClient($served === null ? null : array_values($served));
+    $api = baseFormPluginSelectorLoader($client);
 
     [$forms, $out] = baseFormPluginSelectorRun(
         fn (InputInterface $input, OutputInterface $output, Command $command): ?array => (new BaseFormPluginSelectorTestSelector($api))->select($input, $output, $command)
     );
 
     expect($forms)->toBeNull()
-        ->and($said === '' ? $out : $out)->toContain($said);
+        ->and($client->reads)->toBe(1);
 
+    // A failed read is reported by the loader alone; the selector adds nothing to it
     if ($said === '') {
-        expect($out)->not->toContain('no usable');
+        expect(trim($out))->toBe('Could not read TestForms definitions from the migration API: The forms endpoint answered 503.')
+            ->and(ImportWarningManager::getAllWarnings())->toBe([])
+            ->and($logged)->toBe([[
+                'MigrationApiFormLoader::loadFromApi: TestForms read failed',
+                ['endpoint' => 'forms/test', 'site' => null, 'message' => 'The forms endpoint answered 503.'],
+            ]]);
+    } else {
+        expect($out)->toContain($said)
+            ->and(ImportWarningManager::getWarnings('forms', 'definitions_unusable'))->toBe([['plugin' => 'TestForms', 'definitions' => 1]]);
+
+        expect($logged)->toBe([[
+            'TestForms\\Selector::select: The migration API returned no usable TestForms form definitions',
+            ['plugin' => 'TestForms', 'definitions' => 1],
+        ]]);
     }
 })->with([
     'the read failed' => [null, ''],
     'no form has a title' => [[['name' => 'untitled']], 'The migration API returned no usable TestForms form definitions.'],
 ]);
 
-it('asks for an export through Laravel Prompts, and loads the one named', function (string $answers): void {
-    $loader = new BaseFormPluginSelectorTestLoader(baseFormPluginSelectorForms());
+it('imports no forms on a run with no API source, and says so on screen and in the summary', function (?string $answers): void {
+    $api = baseFormPluginSelectorLoader(null);
 
     [$forms, $out] = baseFormPluginSelectorRun(
-        fn (InputInterface $input, OutputInterface $output, Command $command): ?array => (new BaseFormPluginSelectorTestSelector($loader))->select($input, $output, $command),
+        fn (InputInterface $input, OutputInterface $output, Command $command): ?array => (new BaseFormPluginSelectorTestSelector($api))->select($input, $output, $command),
         $answers
     );
 
-    expect($forms)->toBe(baseFormPluginSelectorForms())
-        ->and($loader->paths)->toBe(['/exports/forms.json'])
-        ->and($out)->toContain('Would you like to provide a TestForms export file to create Statamic forms?')
-        ->and($out)->toContain('Enter the path to your TestForms export file:')
-        ->and($out)->toContain('Successfully loaded TestForms export file with 2 forms.');
+    // Nothing is read and nothing is asked: the definitions exist only behind the API
+    expect($forms)->toBeNull()
+        ->and($out)->toContain('TestForms form definitions are read from the migration API, so this run imports none. Run the import with --source=api to import them.')
+        ->and(ImportWarningManager::getWarnings('forms', 'definitions_not_sourced'))->toBe([['plugin' => 'TestForms']]);
 })->with([
-    'a yes' => ["yes\n/exports/forms.json\n"],
-    'the default, by an empty answer' => ["\n/exports/forms.json\n"],
+    'an interactive run' => ["forms.json\n"],
+    'a run that is not interactive' => [null],
 ]);
 
-it('loads nothing when the Laravel Prompts answer declines, or names a blank path', function (string $answers): void {
-    $loader = new BaseFormPluginSelectorTestLoader(baseFormPluginSelectorForms());
+it('reads nothing on a run with no API source, even through a loader that would serve forms', function (): void {
+    // A loader whose own check says it has no source, but which would serve forms if asked
+    $client = new BaseFormPluginSelectorTestClient(baseFormPluginSelectorForms());
+    $loader = new class($client) extends MigrationApiFormLoader
+    {
+        public function __construct(private readonly BaseFormPluginSelectorTestClient $served)
+        {
+            parent::__construct('TestForms', 'test');
+            $this->setMigrationApiSource($served);
+        }
+
+        public function hasMigrationApiSource(): bool
+        {
+            return false;
+        }
+    };
 
     [$forms] = baseFormPluginSelectorRun(
-        fn (InputInterface $input, OutputInterface $output, Command $command): ?array => (new BaseFormPluginSelectorTestSelector($loader))->select($input, $output, $command),
-        $answers
+        fn (InputInterface $input, OutputInterface $output, Command $command): ?array => (new BaseFormPluginSelectorTestSelector($loader))->select($input, $output, $command)
     );
 
     expect($forms)->toBeNull()
-        ->and($loader->paths)->toBe([]);
-})->with([
-    'declined' => ["no\n"],
-]);
-
-it('loads nothing when the path typed into Laravel Prompts is only spaces', function (): void {
-    $loader = new BaseFormPluginSelectorTestLoader(baseFormPluginSelectorForms());
-
-    // The fallback a test run uses trims the answer, which a required prompt then refuses,
-    // so the real prompts are driven here: they pass spaces through to the selector
-    [$forms] = baseFormPluginSelectorRun(fn (InputInterface $input, OutputInterface $output, Command $command): ?array => baseFormPluginSelectorWithRealPrompts(
-        [Key::ENTER, ' ', ' ', ' ', Key::ENTER],
-        fn (): ?array => (new BaseFormPluginSelectorTestSelector($loader))->select($input, $output, $command)
-    ), '');
-
-    expect($forms)->toBeNull()
-        ->and($loader->paths)->toBe([]);
+        ->and($client->reads)->toBe(0);
 });
-
-it('asks again through Laravel Prompts when the path is left empty', function (): void {
-    $loader = new BaseFormPluginSelectorTestLoader(baseFormPluginSelectorForms());
-
-    [$forms] = baseFormPluginSelectorRun(fn (InputInterface $input, OutputInterface $output, Command $command): ?array => baseFormPluginSelectorWithRealPrompts(
-        [Key::ENTER, Key::ENTER, ...str_split('/exports/forms.json'), Key::ENTER],
-        fn (): ?array => (new BaseFormPluginSelectorTestSelector($loader))->select($input, $output, $command)
-    ), '');
-
-    expect($forms)->toBe(baseFormPluginSelectorForms())
-        ->and($loader->paths)->toBe(['/exports/forms.json']);
-});
-
-it('refuses a path of only spaces in the Symfony questions\' validator', function (): void {
-    $loader = new BaseFormPluginSelectorTestLoader(baseFormPluginSelectorForms());
-
-    // The validator sees spaces only from a prompt that does not trim them, which is what
-    // the real text prompt does when this method is reached interactively
-    [$forms, $out] = baseFormPluginSelectorRun(fn (InputInterface $input, OutputInterface $output, Command $command): ?array => baseFormPluginSelectorWithRealPrompts(
-        [Key::ENTER, ' ', ' ', Key::ENTER, ...str_split('/exports/forms.json'), Key::ENTER],
-        fn (): ?array => (new BaseFormPluginSelectorTestSelector($loader))->viaSymfony($input, $output, $command)
-    ), '');
-
-    expect($forms)->toBe(baseFormPluginSelectorForms())
-        ->and($loader->paths)->toBe(['/exports/forms.json'])
-        ->and($out)->toContain('File path cannot be empty.');
-});
-
-it('asks through Symfony questions where Laravel Prompts is not supported, and loads the one named', function (string $answers): void {
-    $loader = new BaseFormPluginSelectorTestLoader(baseFormPluginSelectorForms());
-    $selector = new BaseFormPluginSelectorTestSelector($loader);
-    $selector->promptsSupported = false;
-
-    [$forms, $out] = baseFormPluginSelectorRun(
-        fn (InputInterface $input, OutputInterface $output, Command $command): ?array => $selector->select($input, $output, $command),
-        $answers
-    );
-
-    expect($forms)->toBe(baseFormPluginSelectorForms())
-        ->and($loader->paths)->toBe(['/exports/forms.json'])
-        ->and($out)->toContain('Would you like to provide a TestForms export file to create Statamic forms?');
-})->with([
-    'a yes' => ["yes\n/exports/forms.json\n"],
-    'the default, by an empty answer' => ["\n/exports/forms.json\n"],
-]);
-
-it('asks again through Symfony questions when the path is left blank', function (): void {
-    $loader = new BaseFormPluginSelectorTestLoader(baseFormPluginSelectorForms());
-
-    [$forms, $out] = baseFormPluginSelectorRun(
-        fn (InputInterface $input, OutputInterface $output, Command $command): ?array => (new BaseFormPluginSelectorTestSelector($loader))->viaSymfony($input, $output, $command),
-        "yes\n   \n/exports/forms.json\n"
-    );
-
-    expect($forms)->toBe(baseFormPluginSelectorForms())
-        ->and($out)->toContain('File path cannot be empty.');
-});
-
-it('loads nothing when the Symfony answer declines, or the run is not interactive', function (?string $answers): void {
-    $loader = new BaseFormPluginSelectorTestLoader(baseFormPluginSelectorForms());
-
-    [$forms] = baseFormPluginSelectorRun(
-        fn (InputInterface $input, OutputInterface $output, Command $command): ?array => (new BaseFormPluginSelectorTestSelector($loader))->viaSymfony($input, $output, $command),
-        $answers
-    );
-
-    expect($forms)->toBeNull()
-        ->and($loader->paths)->toBe([]);
-})->with([
-    'declined' => ["no\n"],
-    'not interactive' => [null],
-]);
-
-it('says the export is invalid, and logs it, when no form in it has a title', function (): void {
-    $logged = [];
-    Log::shouldReceive('error')->andReturnUsing(function (string $message, array $context = []) use (&$logged): void {
-        $logged[] = [$message, $context];
-    });
-    $loader = new BaseFormPluginSelectorTestLoader([['name' => 'untitled']]);
-
-    [$forms, $out] = baseFormPluginSelectorRun(
-        fn (InputInterface $input, OutputInterface $output, Command $command): ?array => (new BaseFormPluginSelectorTestSelector($loader))->loadAndValidate('/exports/bad.json', $command)
-    );
-
-    expect($forms)->toBeNull()
-        ->and($out)->toContain('Invalid TestForms data structure in file: /exports/bad.json')
-        ->and($out)->not->toContain('Successfully loaded')
-        ->and($logged)->toBe([['TestForms\\Selector::loadAndValidateFile: Invalid TestForms data structure', ['file_path' => '/exports/bad.json']]]);
-});
-
-it('returns nothing, and says nothing, when the export does not load', function (): void {
-    $loader = new BaseFormPluginSelectorTestLoader(null);
-
-    [$forms, $out] = baseFormPluginSelectorRun(
-        fn (InputInterface $input, OutputInterface $output, Command $command): ?array => (new BaseFormPluginSelectorTestSelector($loader))->loadAndValidate('/exports/missing.json', $command)
-    );
-
-    expect($forms)->toBeNull()
-        ->and($out)->not->toContain('Invalid')
-        ->and($out)->not->toContain('Successfully loaded');
-});
-
-it('words its messages for the plugin and its export format', function (string $format, string $help): void {
-    [$prompt, $helpText, $skip, $success] = (new BaseFormPluginSelectorTestSelector(new BaseFormPluginSelectorTestLoader(null, $format)))->messages();
-
-    expect($prompt)->toBe("TestForms blocks or shortcodes detected. Please provide the path to your TestForms forms export {$format} (or press Enter to skip):")
-        ->and($helpText)->toBe($help)
-        ->and($skip)->toBe('Skipping TestForms forms import.')
-        ->and($success)->toBe('TestForms forms data loaded successfully.');
-})->with([
-    'an XML file' => ['XML file', 'This should be an XML file exported from TestForms containing all your forms data.'],
-    'a JSON file' => ['JSON file', 'This should be a JSON file exported from TestForms containing all your forms data.'],
-]);

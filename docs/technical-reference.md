@@ -618,7 +618,7 @@ The following classes in `src/Services/WordPressImport/Parsers/Blocks` handle sp
   - `parse()`: Parses a Logo List block into a Statamic replicator set, mapping fields and processing taxonomy terms.
   - `buildTermMap()`: Builds a map of term IDs to their slugs and parent IDs from XML terms.
   - `getFullTermSlug()`: Constructs the full slug path for a term, recursively prepending ancestor slugs.
-  - `mapSortOrders()`: Maps WordPress sort order values to Statamic sort_option replicator sets.
+  - `mapSortOrders()`: Maps WordPress sort order values to Statamic sort_option replicator sets. A value with no direction sorts ascending, as in WordPress; that value and any value it cannot map are reported through `ImportWarningManager`.
   - `getTermsUsed()`: Returns the taxonomy terms used by Logo List blocks with their page slugs.
   - `resetTermsUsed()`: Resets the terms used array for testing or cleanup.
 

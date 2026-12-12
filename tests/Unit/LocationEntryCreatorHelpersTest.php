@@ -25,12 +25,15 @@ function locationHelper(string $method, mixed ...$arguments): mixed
 }
 
 it('reads the mode of a set of special hours', function (mixed $row, string $mode): void {
+    $row = $row instanceof Closure ? $row() : $row;
+
     expect(locationHelper('specialHoursMode', $row))->toBe($mode);
 })->with([
     'not a set' => ['none', ''],
     'a holiday set' => [['type' => 'holiday', 'rules' => []], ''],
     'a set with no type' => [['rules' => []], ''],
-    'the WordPress telemedicine set' => [['type' => 'temporary_change', 'id' => LocationSpecialHoursMapper::TELEMEDICINE_SET_ID, 'rules' => []], 'wordpress_telemedicine'],
+    // Built when the case runs, so the other cases still load where the mapper does not exist
+    'the WordPress telemedicine set' => [fn (): array => ['type' => 'temporary_change', 'id' => LocationSpecialHoursMapper::TELEMEDICINE_SET_ID, 'rules' => []], 'wordpress_telemedicine'],
     'a telemedicine note with no hours' => [['type' => 'temporary_change', 'rules' => [], 'telemedicine_note_only' => true], 'telemedicine'],
     'no hours and no note' => [['type' => 'temporary_change', 'rules' => []], 'in_person'],
     'no rules at all' => [['type' => 'temporary_change'], 'in_person'],

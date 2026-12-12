@@ -11,6 +11,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImport
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Taxonomies\TermDestinationRegistry;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagStripper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogContextHelper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
@@ -32,6 +33,18 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\TermMapB
 class LogoListParser
 {
     /**
+     * The reason reported for a sort order value that carries no direction.
+     */
+    private const string SORT_ORDER_DEFAULTED = 'The sort order carries no direction, so it was imported as ascending, '
+        .'which is how WordPress sorts it.';
+
+    /**
+     * The reason reported for a sort order value that cannot be mapped.
+     */
+    private const string SORT_ORDER_DROPPED = 'The sort order is not one the import can map, so it was left out of the '
+        .'logo list block.';
+
+    /**
      * Array to store taxonomy terms and their associated page slugs for validation.
      *
      * @var array<string, array<string, array<string>>>
@@ -42,57 +55,112 @@ class LogoListParser
      * Maps WordPress block_logo_list_order values to Statamic logo_list_sort
      * replicator sets.
      *
+     * A value is a sort key and a direction joined by `|`. The Logo List plugin's
+     * template sorts a key that carries no direction in ascending order, so the
+     * import does the same and reports the value (#724). A value that cannot be
+     * mapped is reported and left out.
+     *
      * @param  array<int|string, mixed>  $orders  Array of sort order strings (e.g., ['title|ASC', 'rand|ASC'])
      * @param  string  $site  The Statamic site handle
+     * @param  ?string  $pageSlug  The page slug, for the warnings
      * @return array<int|string, mixed> Array of Statamic sort_option replicator sets
      */
     private function mapSortOrders(
         array $orders,
-        string $site
+        string $site,
+        ?string $pageSlug
     ): array {
         $result = [];
         foreach ($orders as $order) {
-            // Skip invalid sort configuration values.
-            if (! \is_string($order) || $order === '') {
+            // Skip entries that hold no value, since there is nothing to report
+            if ($order === null || $order === '') {
                 continue;
             }
 
-            [$sortBy, $sortOrder] = \explode(
-                '|',
-                $order
-            );
-            $set = [
+            // Leave out a value that is not a string
+            if (! \is_string($order)) {
+                $this->reportSortOrder(
+                    $order,
+                    $site,
+                    $pageSlug,
+                    self::SORT_ORDER_DROPPED
+                );
+
+                continue;
+            }
+
+            // Split the sort key from its direction, which may be absent
+            $parts = \explode('|', $order);
+            $sortBy = $parts[0];
+            $sortOrder = \strtolower($parts[1] ?? 'ASC');
+
+            // Map the sort key to its fields; random order takes no direction
+            $fields = match ($sortBy) {
+                'meta_value' => ['sort_by' => 'logo_title', 'sort_order' => $sortOrder],
+                'title' => ['sort_by' => 'title', 'sort_order' => $sortOrder],
+                'menu_order' => ['sort_by' => 'order_values', 'sort_key' => "{$site}-general", 'sort_order' => $sortOrder],
+                'rand' => ['sort_by' => 'random'],
+                default => null,
+            };
+
+            // Leave out a value whose sort key is unknown
+            if ($fields === null) {
+                $this->reportSortOrder(
+                    $order,
+                    $site,
+                    $pageSlug,
+                    self::SORT_ORDER_DROPPED
+                );
+
+                continue;
+            }
+
+            // Report a direction the block did not state, where it has one
+            if (! isset($parts[1]) && isset($fields['sort_order'])) {
+                $this->reportSortOrder(
+                    $order,
+                    $site,
+                    $pageSlug,
+                    self::SORT_ORDER_DEFAULTED
+                );
+            }
+
+            $result[] = [
                 'id' => (new RowId)->generate(),
                 'type' => 'sort_option',
                 'enabled' => true,
+                ...$fields,
             ];
-
-            switch ($sortBy) {
-                case 'meta_value':
-                    $set['sort_by'] = 'logo_title';
-                    $set['sort_order'] = \strtolower($sortOrder);
-                    break;
-                case 'title':
-                    $set['sort_by'] = 'title';
-                    $set['sort_order'] = \strtolower($sortOrder);
-                    break;
-                case 'menu_order':
-                    $set['sort_by'] = 'order_values';
-                    $set['sort_key'] = "{$site}-general";
-                    $set['sort_order'] = \strtolower($sortOrder);
-                    break;
-                case 'rand':
-                    $set['sort_by'] = 'random';
-                    // No sort_order for random
-                    break;
-                default:
-                    continue 2; // Skip invalid orders and continue outer loop
-            }
-
-            $result[] = $set;
         }
 
         return $result;
+    }
+
+    /**
+     * Report a sort order value that was defaulted or left out (#724).
+     *
+     * @param  mixed  $order  The block_logo_list_order value
+     * @param  string  $site  The Statamic site handle
+     * @param  ?string  $pageSlug  The slug of the page the block is on
+     * @param  string  $reason  What happened to the value
+     */
+    private function reportSortOrder(
+        mixed $order,
+        string $site,
+        ?string $pageSlug,
+        string $reason
+    ): void {
+        ImportWarningManager::addWarning(
+            'content',
+            'logo_list_sort_order',
+            [
+                'site' => $site,
+                'page_slug' => $pageSlug,
+                'page_url' => ProcessingContext::getWordPressPageLink(),
+                'value' => \is_scalar($order) ? (string) $order : \gettype($order),
+                'reason' => $reason,
+            ]
+        );
     }
 
     /**
@@ -123,17 +191,14 @@ class LogoListParser
         $data = $this->resolveDataAttributes($attributes);
 
         // ---
-        // Build the term map over both logo list taxonomies, as the item
-        // creator does, so both sides work from one map. A parent slug resolves
-        // within its child's taxonomy, so a label never enters a category's full
-        // slug. The category filter below accepts only category terms from it.
+        // Build the term map over the category taxonomy only: the category
+        // filter is its one reader, and labels resolve through the term pass's
+        // recorded destinations instead. A label id among the filter ids is then
+        // absent from the map and skipped as unknown.
         // ---
         $termMap = TermMapBuilder::buildTermMap(
             $terms,
-            [
-                'logo-list-category',
-                'logo-list-label',
-            ]
+            ['logo-list-category']
         );
 
         // Map basic fields
@@ -330,11 +395,8 @@ class LogoListParser
             // Normalize term ID to string for map lookups and deferred queues.
             $termId = (string) $id;
 
-            // Skip unknown term IDs, and label terms, which are not categories.
-            if (
-                ! isset($termMap[$termId])
-                || $termMap[$termId]['term_taxonomy'] !== 'logo-list-category'
-            ) {
+            // Skip term IDs outside the category map, label terms included.
+            if (! isset($termMap[$termId])) {
                 continue;
             }
 
@@ -476,7 +538,8 @@ class LogoListParser
         // Map sort orders
         $sortOptions = $this->mapSortOrders(
             $order,
-            $site
+            $site,
+            $pageSlug
         );
         if ($sortOptions === []) {
             // Enhance log context with entry information

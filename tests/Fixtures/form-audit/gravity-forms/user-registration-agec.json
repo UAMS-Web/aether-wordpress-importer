@@ -1,5 +1,5 @@
-{
-    "0": {
+[
+    {
         "title": "User Registration - First Responder Dementia Training",
         "description": "",
         "labelPlacement": "top_label",
@@ -408,6 +408,5 @@
                 "message": "{all_fields}"
             }
         ]
-    },
-    "version": "2.10.5"
-}
+    }
+]
