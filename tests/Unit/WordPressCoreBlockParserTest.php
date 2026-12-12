@@ -242,3 +242,76 @@ it('processes an embedded form block with no form address without a set', functi
 
     expect($result)->toBe(['processed' => true, 'skipCount' => 1, 'set' => null]);
 });
+
+/**
+ * Parse the node at the given index of a run of sibling nodes, each given as comment
+ * text or as `<p>` followed by the element's text, with a real core block parser.
+ *
+ * @param  list<string>  $nodes  Comment text, or `<p>` and the element's text
+ * @param  int  $index  The index of the node to parse
+ * @return array{processed: bool, skipCount: int, set: array<mixed>|null} The parse result
+ */
+function coreBlockParseRunAt(array $nodes, int $index): array
+{
+    $document = new DOMDocument;
+    $parent = $document->appendChild($document->createElement('div'));
+
+    foreach ($nodes as $node) {
+        $parent->appendChild(str_starts_with($node, '<p>')
+            ? $document->createElement('p', substr($node, 3) === '' ? 'x' : substr($node, 3))
+            : $document->createComment($node));
+    }
+
+    $target = $parent->childNodes->item($index);
+    assert($target instanceof DOMNode);
+
+    $assetImporter = new ReflectionClass(AssetImporter::class)->newInstanceWithoutConstructor();
+
+    return new WordPressCoreBlockParser()->parseNode($target, $index, $parent->childNodes, 'default', $assetImporter, new BufferedOutput, ['a' => 1], [], 'about');
+}
+
+it('spans a self-closing embedded form block as its comment alone, though a closing comment of its name follows', function (): void {
+    $result = coreBlockParseRunAt([' wp:uamswp/embedded-form {"url":"https://a.example.org"} /', '<p>', ' /wp:uamswp/embedded-form '], 0);
+
+    expect($result['skipCount'])->toBe(1);
+});
+
+it('counts a paired embedded form block from its own place in the run', function (): void {
+    $result = coreBlockParseRunAt([
+        ' wp:paragraph ',
+        '<p>',
+        ' wp:uamswp/embedded-form {"url":"https://a.example.org"} ',
+        '<p>',
+        ' /wp:uamswp/embedded-form ',
+        '<p>',
+    ], 2);
+
+    expect($result['skipCount'])->toBe(3);
+});
+
+it('spans a paired embedded form block whose closing comment follows it directly', function (): void {
+    $result = coreBlockParseRunAt([' wp:uamswp/embedded-form {"url":"https://a.example.org"} ', ' /wp:uamswp/embedded-form ', '<p>'], 0);
+
+    expect($result['skipCount'])->toBe(2);
+});
+
+it('looks for a paired block\'s closing comment only after its opening comment', function (): void {
+    $result = coreBlockParseRunAt([
+        ' /wp:uamswp/embedded-form ',
+        ' wp:uamswp/embedded-form {"url":"https://a.example.org"} ',
+        '<p>',
+        ' /wp:uamswp/embedded-form ',
+    ], 1);
+
+    expect($result['skipCount'])->toBe(3);
+});
+
+it('closes a paired block only at a comment, not at an element whose text reads like the closing comment', function (): void {
+    $result = coreBlockParseRunAt([
+        ' wp:uamswp/embedded-form {"url":"https://a.example.org"} ',
+        '<p>/wp:uamswp/embedded-form',
+        ' /wp:uamswp/embedded-form ',
+    ], 0);
+
+    expect($result['skipCount'])->toBe(3);
+});

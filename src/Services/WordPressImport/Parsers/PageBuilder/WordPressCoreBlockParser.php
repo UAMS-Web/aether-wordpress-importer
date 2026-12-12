@@ -215,10 +215,21 @@ class WordPressCoreBlockParser
         int $index,
         string $blockName
     ): int {
-        for ($i = $index + 1; $i < $nodes->length; $i++) {
+        // Start after the opening comment. Starting at the opening comment itself
+        // finds nothing more, since it is never a closing comment.
+        // @pest-mutate-ignore: DecrementInteger
+        $i = $index + 1;
+
+        // Reading one index past the last node finds nothing more either, since
+        // item() gives null past the end.
+        // @pest-mutate-ignore: SmallerToSmallerOrEqual
+        while ($i < $nodes->length) {
             $node = $nodes->item($i);
 
-            // Stop at the comment that closes exactly this block
+            // Stop at the comment that closes exactly this block. Inside the loop's
+            // bound item() never gives null and a comment's value is never null, so
+            // the type check and the cast only narrow the types for PHPStan.
+            // @pest-mutate-ignore: InstanceOfToTrue, RemoveStringCast
             if (
                 $node instanceof DOMNode
                 && $node->nodeType === XML_COMMENT_NODE
@@ -226,6 +237,8 @@ class WordPressCoreBlockParser
             ) {
                 return $i - $index + 1;
             }
+
+            $i++;
         }
 
         return 1;

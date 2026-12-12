@@ -387,3 +387,16 @@ it('reports an unmapped attribute of a block with no form address without one', 
 
     expect(array_column(embeddedFormWarnings('embedded_form_unmapped_attributes'), 'form_url'))->toBe([null]);
 });
+
+it('takes a block saved inside a paired block out with it, and goes on to the block after', function (): void {
+    $html = '<!-- wp:uamswp/embedded-form-module {"url":"https://a.example.org"} -->'
+        .'<!-- wp:uamswp/embedded-form {"url":"https://nested.example.org"} /-->'
+        .'<!-- /wp:uamswp/embedded-form-module -->'
+        .'<p>Kept</p>'
+        .'<!-- wp:uamswp/embedded-form {"url":"https://b.example.org"} /-->';
+
+    $result = new EmbeddedFormParser()->extractFromHtml($html, 'x');
+
+    expect($result['html'])->toBe('<p>Kept</p>')
+        ->and(array_column($result['sets'], 'form_url'))->toBe(['https://a.example.org', 'https://b.example.org']);
+});
