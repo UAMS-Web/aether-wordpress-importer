@@ -164,6 +164,34 @@ it('de-duplicates a type only within its own category', function (): void {
         ->and(ImportWarningManager::getWarnings('forms', 'unaddressed_shortcodes'))->toHaveCount(2);
 });
 
+it('records an identical embedded form report once, and keeps one that differs', function (): void {
+    $report = ['block' => 'uamswp/embedded-form', 'page_slug' => 'forms', 'form_url' => 'https://a.example.org'];
+
+    ImportWarningManager::addWarning('content', 'embedded_form_moved', $report);
+    ImportWarningManager::addWarning('content', 'embedded_form_moved', ['form_url' => 'https://b.example.org'] + $report);
+    ImportWarningManager::addWarning('content', 'embedded_form_moved', $report);
+
+    expect(ImportWarningManager::getWarnings('content', 'embedded_form_moved'))
+        ->toBe([$report, ['form_url' => 'https://b.example.org'] + $report]);
+});
+
+it('compares embedded form reports strictly', function (): void {
+    ImportWarningManager::addWarning('content', 'embedded_form_without_address', ['startingHeight' => 1]);
+    ImportWarningManager::addWarning('content', 'embedded_form_without_address', ['startingHeight' => '1']);
+
+    expect(ImportWarningManager::getWarnings('content', 'embedded_form_without_address'))->toHaveCount(2);
+});
+
+it('keeps repeats of an embedded form type outside the content category, or of a type that only contains the prefix', function (string $category, string $type): void {
+    ImportWarningManager::addWarning($category, $type, ['block' => 'a']);
+    ImportWarningManager::addWarning($category, $type, ['block' => 'a']);
+
+    expect(ImportWarningManager::getWarnings($category, $type))->toHaveCount(2);
+})->with([
+    'forms category' => ['forms', 'embedded_form_moved'],
+    'prefix not at the start' => ['content', 'not_embedded_form_moved'],
+]);
+
 it('clears one category, leaving the others', function (): void {
     ImportWarningManager::addWarning('content', 'a', ['n' => 1]);
     ImportWarningManager::addWarning('forms', 'b', ['n' => 2]);
