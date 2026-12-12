@@ -98,8 +98,8 @@ class ContentProcessor
     /**
      * Checks if the content string contains ACF blocks.
      *
-     * Scans the raw HTML content string for wp:acf/*, wp:minervakb/*, or wp:rss block
-     * comments to determine if the content should be processed as a landing_page
+     * Scans the raw HTML content string for wp:acf/*, wp:minervakb/*, wp:rss or
+     * wp:uamswp/embedded-form(-module) block comments to determine if the content should be processed as a landing_page
      * blueprint. This is more reliable than checking the DOM because comments inside
      * elements (e.g., inside wp:group divs) may not be preserved correctly when
      * loaded into a DOMDocument.
@@ -114,8 +114,9 @@ class ContentProcessor
      * blocks, regardless of nesting within group blocks.
      *
      * @param  string  $content  The raw HTML content string
-     * @return bool True if wp:acf/* blocks, wp:minervakb/* blocks, wp:rss blocks, or div.lwcw
-     *              LiveWhale widget HTML are present, false otherwise
+     * @return bool True if wp:acf/* blocks, wp:minervakb/* blocks, wp:rss blocks, either
+     *              embedded form block, or div.lwcw LiveWhale widget HTML are present,
+     *              false otherwise
      */
     private function hasAcfBlocksInContent(
         string $content
@@ -159,6 +160,17 @@ class ContentProcessor
         // Check if wp:rss blocks were found
         if ($matches === 1) {
             // Return true if wp:rss blocks were found
+            return true;
+        }
+
+        // Check if content contains either embedded form block, which the page builder
+        // holds only as a page builder set
+        if (
+            \preg_match(
+                '/<!--\s*wp:uamswp\/embedded-form/',
+                $content
+            ) === 1
+        ) {
             return true;
         }
 
@@ -1049,11 +1061,11 @@ class ContentProcessor
                 // Also check if it's a non-ACF block that would be processed and return
                 // skipCount > 0
                 //
-                // Include wp:block, wp:minervakb/*, and wp:rss to prevent reprocessing when it's
-                // the last node.
+                // Include wp:block, wp:minervakb/*, wp:rss and the embedded form blocks to
+                // prevent reprocessing when it's the last node.
                 // ---
                 $isLastNodeProcessedBlock = \preg_match(
-                    '/^wp:(tablepress\/table|gravityforms\/form|formidable\/simple-form|shortcode|block|minervakb\/|rss)/',
+                    '/^wp:(tablepress\/table|gravityforms\/form|formidable\/simple-form|shortcode|block|minervakb\/|rss|uamswp\/embedded-form)/',
                     $comment
                 ) === 1;
             }
