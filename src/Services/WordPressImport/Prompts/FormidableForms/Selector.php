@@ -9,20 +9,14 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\Formidable
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\Loaders\FormidableFormsLoader;
 
 /**
- * Handles user interaction for Formidable Forms export file selection.
- *
- * This class extends BaseFormPluginSelector to provide Formidable Forms-specific
- * user interaction functionality.
- *
- * Follows the Single Responsibility Principle by focusing solely on
- * user interaction for Formidable Forms export file selection.
+ * Supplies Formidable Forms definitions from the migration API.
  */
 class Selector extends BaseFormPluginSelector
 {
     /**
      * Create a new Selector instance.
      *
-     * @param  FormidableFormsValidator  $validator  Service for validating Formidable Forms export files
+     * @param  FormidableFormsValidator  $validator  Service for validating Formidable Forms definitions
      * @param  FormidableFormsLoader  $loader  The sourcing seam, shared with the command
      */
     public function __construct(
@@ -38,15 +32,5 @@ class Selector extends BaseFormPluginSelector
             'FormidableForms',
             $loader
         );
-    }
-
-    /**
-     * Get the plugin slug for file path suggestions.
-     *
-     * @return string The plugin slug
-     */
-    protected function getPluginSlug(): string
-    {
-        return 'formidable_forms';
     }
 }

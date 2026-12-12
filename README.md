@@ -47,6 +47,8 @@ php artisan statamic:import:wordpress /path/to/export.xml
 
 Reading a site directly through the migration API (`--source=api`) needs a credential issued on the WordPress side first: see [Importing from the migration API](https://github.com/UAMS-Web/aether-wordpress-importer/wiki/Importing-from-the-migration-API). Every option is on the [command reference](https://github.com/UAMS-Web/aether-wordpress-importer/wiki/Command-reference), and what each content type imports and where it lands is on [Content types and destinations](https://github.com/UAMS-Web/aether-wordpress-importer/wiki/Content-types-and-destinations).
 
+**Form definitions come only from the migration API.** On a `--source=api` run the Gravity Forms, Formidable Forms and Ninja Forms definitions are read from the site itself; there is no form export file to supply. A `--source=wxr` run still imports the pages that embed forms, imports no form definitions, and says so on screen and in the run's warning summary.
+
 ## Development
 
 Run tests with:

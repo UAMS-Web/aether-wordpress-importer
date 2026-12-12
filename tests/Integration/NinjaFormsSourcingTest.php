@@ -9,7 +9,6 @@ use Illuminate\Support\Facades\Http;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\BufferedOutput;
-use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\NinjaForms\ContentDetector;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\NinjaForms\DataManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\NinjaForms\FormIdExtractor;
@@ -25,12 +24,10 @@ use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
 /**
  * Ninja Forms sourced from the migration API (wordpress-importer-archive#810).
  *
- * Ninja Forms is the one plugin whose file path **cannot** be a straight sourcing swap. A
- * `.nff` carries no form ID at any level, while content references `[ninja_form id=N]`, so
- * the file path asks the operator to answer for each referenced ID in turn. The endpoint
- * serves every form with its own `id`, which is exactly the field the file lacks — so the
- * substance of this ticket is that the prompt loop is retired, not merely that a different
- * reader is called.
+ * Content references `[ninja_form id=N]`, and the endpoint serves every form with its own
+ * `id`, so each reference is bound to the served form carrying it. A `.nff` export carries
+ * no id at all, which is why the file path the API replaced (#77) asked the operator once
+ * per referenced form.
  *
  * @command  php vendor/bin/pest tests/Integration/NinjaFormsSourcingTest.php
  */
@@ -96,113 +93,6 @@ function ninjaSourcingCommand(BufferedOutput $buffer, ?InputInterface $input = n
     $command->setOutput(new OutputStyle($input ?? new ArrayInput([]), $buffer));
 
     return $command;
-}
-
-/**
- * An interactive input whose answers come from a stream rather than a terminal (wordpress-importer-archive#1104).
- *
- * The input stays INTERACTIVE, so the production short-circuit in `askWithValidation()` —
- * non-interactive returns the default without asking — does not fire. What makes the
- * stream get READ instead of the real STDIN is not this helper but the one below: the
- * selector has to run inside `Command::run()`, which under `runningUnitTests()` routes
- * every Laravel Prompt to a Symfony question on the command's own input.
- *
- * @param  string  $answers  The answers, one per line, in the order the questions are asked
- */
-function ninjaSourcingScriptedInput(string $answers): ArrayInput
-{
-    $stream = \fopen('php://memory', 'r+');
-
-    \assert(\is_resource($stream));
-
-    \fwrite($stream, $answers);
-    \rewind($stream);
-
-    $input = new ArrayInput([]);
-    $input->setStream($stream);
-
-    return $input;
-}
-
-/**
- * A Ninja selector with both dispatch targets exposed (wordpress-importer-archive#1104).
- *
- * `select()` picks one branch per platform — Laravel Prompts on macOS and Linux, Symfony
- * questions on Windows — so a test that only calls `select()` exercises one branch here
- * and the other there, and a regression in either is invisible on the platform that does
- * not take it. Naming each lets one file cover both everywhere. A named class rather than
- * an anonymous one, so the extra methods exist on a type the analyser can see.
- */
-final class NinjaSourcingBranchSelector extends NinjaFormsSelector
-{
-    /** @return array<int|string, mixed>|null */
-    public function viaLaravelPrompts(Command $command): ?array
-    {
-        return $this->selectWithLaravelPrompts($command);
-    }
-
-    /** @return array<int|string, mixed>|null */
-    public function viaSymfonyConsole(InputInterface $input, OutputInterface $output, Command $command): ?array
-    {
-        return $this->selectWithSymfonyConsole($input, $output, $command);
-    }
-}
-
-function ninjaSourcingBranchSelector(NinjaFormsLoader $loader): NinjaSourcingBranchSelector
-{
-    return new NinjaSourcingBranchSelector(new NinjaFormsValidator, $loader);
-}
-
-/**
- * Run the selector the way production reaches it: inside a real `Command::run()` (wordpress-importer-archive#1104).
- *
- * This is the route a test takes through the file-path prompt, and it needs no seam in the
- * code under test. `Command::run()` calls `configurePrompts()`, which under
- * `runningUnitTests()` turns `Prompt::fallbackWhen()` on and registers a fallback for every
- * prompt class that reads through `$this->components` — so `confirm()` and `text()` become
- * Symfony questions on the command's input stream, and the Symfony branch beside them was
- * already reading it. A hand-built command that never runs skips that call, which is why
- * driving `select()` directly reached the real STDIN on macOS and hung. Platform does not
- * enter into it: on Windows the selector takes the Symfony branch outright and reads the
- * same stream.
- *
- * `run()` binds `$input` to the command's (empty) definition first, which is why the
- * scripted input is an `ArrayInput` with no arguments rather than a bare stream.
- *
- * @param  Closure(InputInterface, OutputInterface, Command): (array<int|string, mixed>|null)  $body  What to run inside the command
- * @param  ArrayInput  $input  The scripted input, from ninjaSourcingScriptedInput()
- * @param  BufferedOutput  $buffer  Where the run's output goes
- * @return array<int|string, mixed>|null What the body returned inside the run
- */
-function ninjaSourcingSelectThroughCommand(Closure $body, ArrayInput $input, BufferedOutput $buffer): ?array
-{
-    $command = new class($body) extends Command
-    {
-        protected $signature = 'test:ninja-sourcing-select';
-
-        /** @var array<int|string, mixed>|null */
-        public ?array $forms = null;
-
-        /**
-         * @param  Closure(InputInterface, OutputInterface, Command): (array<int|string, mixed>|null)  $body
-         */
-        public function __construct(private readonly Closure $body)
-        {
-            parent::__construct();
-        }
-
-        public function handle(): int
-        {
-            $this->forms = ($this->body)($this->input, $this->output, $this);
-
-            return self::SUCCESS;
-        }
-    };
-
-    $command->setLaravel(app());
-    $command->run($input, $buffer);
-
-    return $command->forms;
 }
 
 /**
@@ -280,8 +170,7 @@ function ninjaSourcingHandler(): array
         new ContentDetector,
         $dataManager,
         new NinjaFormsSelector(new NinjaFormsValidator, $loader),
-        new FormIdExtractor,
-        new NinjaFormsValidator
+        new FormIdExtractor
     );
 
     return [$handler, $dataManager, $loader];
@@ -306,9 +195,8 @@ afterEach(function (): void {
 });
 
 it('binds every referenced form from the endpoint without prompting for one', function (): void {
-    // The claim the ticket rests on. On the file path each of these two IDs costs the
-    // operator a prompt and a file; here both are resolved from ids the endpoint itself
-    // reports, and the run is non-interactive end to end.
+    // Both referenced ids are resolved from ids the endpoint itself reports, and the run is
+    // non-interactive end to end.
     Http::fake([
         '*/forms/ninja*' => Http::response(
             [ninjaSampleForm(3, 'Contact Us'), ninjaSampleForm(7, 'Refer a Patient')],
@@ -323,8 +211,7 @@ it('binds every referenced form from the endpoint without prompting for one', fu
     $buffer = new BufferedOutput;
     $command = ninjaSourcingCommand($buffer);
 
-    // Non-interactive deliberately: the file path must be able to decline rather than block,
-    // so that disabling the short-circuit produces a FAILURE rather than a hung run.
+    // Non-interactive deliberately, so a question would decline rather than block the run
     $input = new ArrayInput([]);
     $input->setInteractive(false);
 
@@ -337,11 +224,8 @@ it('binds every referenced form from the endpoint without prompting for one', fu
 
     expect($loaded)->toBeTrue();
 
-    // The prompt the API path exists to retire, asserted BEFORE the content below. Ordering
-    // matters: measured, a build with the short-circuit disabled still binds a stub for each
-    // referenced ID, so the content assertions fail first with `Undefined array key "title"`
-    // and the claim this ticket actually makes is never the thing that reports.
-    expect($buffer->fetch())->not->toContain('Supply the Ninja Forms');
+    // Nothing is asked: both ids come from what the endpoint reports
+    expect($buffer->fetch())->not->toContain('?');
 
     // Each form is keyed by the ID the CONTENT referenced, which is what the downstream
     // availability filter intersects against.
@@ -357,156 +241,33 @@ it('binds every referenced form from the endpoint without prompting for one', fu
 
 });
 
-it('still prompts per referenced form when no API source is configured', function (): void {
-    // The control for the arm above. Without it, a handler that ALWAYS read the API would
-    // satisfy that test and break every run still supplying `.nff` files.
+it('binds nothing when no API source is configured, and says why', function (): void {
+    // A `--source=wxr` run: the content references the forms, and with the file path gone
+    // (#77) there is nowhere to read their definitions from
     Http::fake([
         '*' => Http::response('should not be called', 500),
     ]);
 
-    [$handler, , $loader] = ninjaSourcingHandler();
-
-    expect($loader->hasMigrationApiSource())->toBeFalse();
+    [$handler, $dataManager] = ninjaSourcingHandler();
 
     $buffer = new BufferedOutput;
 
-    // Non-interactive input, so the file prompt declines rather than blocking — and the
-    // COMMAND is given the same input. Built with its own interactive input, as it was
-    // until wordpress-importer-archive#1104, `$command->confirm()` read that one instead: no stream, so it fell
-    // through to the real STDIN. That passed in the gate only because pest's STDIN yields
-    // EOF there; under an open pipe this test blocked until killed.
     $input = new ArrayInput([]);
     $input->setInteractive(false);
 
-    $command = ninjaSourcingCommand($buffer, $input);
-
-    $handler->handleFormPluginDetection(
-        ninjaSourcingParser($this->workingDirectory, [3]),
+    $loaded = $handler->handleFormPluginDetection(
+        ninjaSourcingParser($this->workingDirectory, [3, 7]),
         $input,
         $buffer,
-        $command
+        ninjaSourcingCommand($buffer)
     );
 
-    expect($buffer->fetch())->toContain('Supply the Ninja Forms');
+    expect($loaded)->toBeFalse()
+        ->and($buffer->fetch())->toContain('NinjaForms form definitions are read from the migration API, so this run imports none.')
+        ->and($dataManager->getNinjaForm(3))->toBeNull()
+        ->and($dataManager->getNinjaForm(7))->toBeNull();
 
     Http::assertNothingSent();
-});
-
-it('loads a real export from disk through the selector when the answers come from a stream', function (): void {
-    // wordpress-importer-archive#1104. The file branch of `select()` — confirmation, path, `loadAndValidateFile()` —
-    // had no integration coverage: the path question returned null on non-interactive
-    // input, and interactive input reached the real STDIN. Both answers now come from a
-    // stream, and what is asserted is the LOADED form, not the prompt.
-    Http::fake([
-        '*' => Http::response('should not be called', 500),
-    ]);
-
-    $exportPath = $this->workingDirectory.\DIRECTORY_SEPARATOR.'contact.nff';
-    ninjaWriteNffExport($exportPath, 3, 'Contact Us');
-
-    $loader = new NinjaFormsLoader;
-    $selector = new NinjaFormsSelector(new NinjaFormsValidator, $loader);
-
-    $input = ninjaSourcingScriptedInput("yes\n{$exportPath}\n");
-    $buffer = new BufferedOutput;
-
-    $forms = ninjaSourcingSelectThroughCommand(
-        fn (InputInterface $i, OutputInterface $o, Command $c): ?array => $selector->select($i, $o, $c),
-        $input,
-        $buffer
-    );
-
-    // Both answers were consumed: the stream sits at its end, which is what distinguishes
-    // "the path was asked and answered" from "the confirmation alone was read".
-    $stream = $input->getStream();
-
-    \assert(\is_resource($stream));
-
-    expect(\ftell($stream))->toBe(\strlen("yes\n{$exportPath}\n"));
-
-    // And the thing loaded is the file's form, byte-for-byte what the loader reads directly.
-    expect($forms)->not->toBeNull()
-        ->and($forms)->toBe($loader->load($exportPath, ninjaSourcingCommand(new BufferedOutput)))
-        ->and(\json_encode($forms))->toContain('Contact Us');
-
-    Http::assertNothingSent();
-});
-
-it('still declines on non-interactive input without reading a stream that has answers', function (): void {
-    // The production short-circuit is unchanged: a run that cannot ask must not block. The
-    // stream carries both answers, so a decline that READ it would be the wrong kind of
-    // decline — this asserts the question was never put, not merely that null came back.
-    $exportPath = $this->workingDirectory.\DIRECTORY_SEPARATOR.'contact.nff';
-    ninjaWriteNffExport($exportPath, 3, 'Contact Us');
-
-    $selector = new NinjaFormsSelector(new NinjaFormsValidator, new NinjaFormsLoader);
-
-    $input = ninjaSourcingScriptedInput("yes\n{$exportPath}\n");
-    $input->setInteractive(false);
-
-    $forms = ninjaSourcingSelectThroughCommand(
-        fn (InputInterface $i, OutputInterface $o, Command $c): ?array => $selector->select($i, $o, $c),
-        $input,
-        new BufferedOutput
-    );
-
-    $stream = $input->getStream();
-
-    \assert(\is_resource($stream));
-
-    expect($forms)->toBeNull()
-        ->and(\ftell($stream))->toBe(0);
-});
-
-it('loads the export through the Symfony branch, whatever platform dispatched it', function (): void {
-    // On macOS `select()` never reaches this branch, so its `askWithValidation()` path —
-    // the one the ticket measured — would otherwise be tested only on Windows.
-    $exportPath = $this->workingDirectory.\DIRECTORY_SEPARATOR.'contact.nff';
-    ninjaWriteNffExport($exportPath, 3, 'Contact Us');
-
-    $loader = new NinjaFormsLoader;
-    $selector = ninjaSourcingBranchSelector($loader);
-
-    $input = ninjaSourcingScriptedInput("yes\n{$exportPath}\n");
-
-    $forms = ninjaSourcingSelectThroughCommand(
-        fn (InputInterface $i, OutputInterface $o, Command $c): ?array => $selector->viaSymfonyConsole($i, $o, $c),
-        $input,
-        new BufferedOutput
-    );
-
-    $stream = $input->getStream();
-
-    \assert(\is_resource($stream));
-
-    expect(\ftell($stream))->toBe(\strlen("yes\n{$exportPath}\n"))
-        ->and($forms)->toBe($loader->load($exportPath, ninjaSourcingCommand(new BufferedOutput)));
-});
-
-it('loads the export through the Laravel Prompts branch, whatever platform dispatched it', function (): void {
-    // The mirror of the test above: on Windows `select()` never reaches this branch. Inside
-    // `run()` under `runningUnitTests()` the prompts fall back to Symfony questions on the
-    // same stream, which is what makes it drivable here at all.
-    $exportPath = $this->workingDirectory.\DIRECTORY_SEPARATOR.'contact.nff';
-    ninjaWriteNffExport($exportPath, 3, 'Contact Us');
-
-    $loader = new NinjaFormsLoader;
-    $selector = ninjaSourcingBranchSelector($loader);
-
-    $input = ninjaSourcingScriptedInput("yes\n{$exportPath}\n");
-
-    $forms = ninjaSourcingSelectThroughCommand(
-        fn (InputInterface $i, OutputInterface $o, Command $c): ?array => $selector->viaLaravelPrompts($c),
-        $input,
-        new BufferedOutput
-    );
-
-    $stream = $input->getStream();
-
-    \assert(\is_resource($stream));
-
-    expect(\ftell($stream))->toBe(\strlen("yes\n{$exportPath}\n"))
-        ->and($forms)->toBe($loader->load($exportPath, ninjaSourcingCommand(new BufferedOutput)));
 });
 
 it('reports a referenced form the endpoint does not serve rather than dropping it', function (): void {
@@ -610,11 +371,8 @@ it('yields the same bound form from the endpoint as from the .nff for that form'
     // does, so asserting the raw payloads matched would assert the opposite of the thing that
     // makes this slice worth building.
     //
-    // Driven through the loader rather than through the handler's prompt, because
-    // `askWithValidation()` returns its default the moment input is non-interactive — so the
-    // file path cannot be given a path in a test without driving Laravel Prompts' key stream.
-    // The handler binds with the same `addNinjaForm($formId, $formData)` call on both paths,
-    // so the loader output is the only thing that differs and the only thing worth comparing.
+    // The `.nff` arm is the export decoded as the deleted file path decoded it (#77): it is
+    // the shape the Ninja mapping was written against, so the bound form must not differ.
     $exportPath = $this->workingDirectory.\DIRECTORY_SEPARATOR.'contact.nff';
     ninjaWriteNffExport($exportPath, 3, 'Contact Us');
 
@@ -624,12 +382,11 @@ it('yields the same bound form from the endpoint as from the .nff for that form'
 
     $command = ninjaSourcingCommand(new BufferedOutput);
 
-    $fileLoader = new NinjaFormsLoader;
-    $fromFile = $fileLoader->load($exportPath, $command);
+    $fromFile = \json_decode((string) \file_get_contents($exportPath), true);
 
     $apiLoader = new NinjaFormsLoader;
     $apiLoader->setMigrationApiSource(new Client('https://example.test', 'shhh'));
-    $fromApi = $apiLoader->load('', $command);
+    $fromApi = $apiLoader->load($command);
 
     expect($fromFile)->not->toBeNull()
         ->and($fromApi)->not->toBeNull();
@@ -672,93 +429,6 @@ it('yields the same bound form from the endpoint as from the .nff for that form'
     \ksort($boundFromApi);
 
     expect($boundFromApi)->toBe($boundFromFile);
-});
-
-it('still warns when a supplied export advertises a different form id', function (): void {
-    // AC 5's third clause. The warning sits BELOW the new short-circuit, inside the file-path
-    // loop, so a short-circuit placed one line too high would silence it — and nothing else
-    // in this file would notice, because every other file-path arm declines before reaching
-    // it.
-    //
-    // The selector is stubbed rather than driven, for the reason given above: the real one
-    // cannot be handed a path non-interactively. What is under test here is the HANDLER's
-    // loop, which is the part this ticket changed.
-    Http::fake([
-        '*' => Http::response('should not be called', 500),
-    ]);
-
-    $advertising = ninjaSampleForm(3, 'Contact Us');
-    unset($advertising['id']);
-    $advertisingSettings = $advertising['settings'];
-    $advertising['settings'] = \is_array($advertisingSettings)
-        ? \array_merge($advertisingSettings, ['embed_form' => '[ninja_form id=41]'])
-        : ['embed_form' => '[ninja_form id=41]'];
-
-    $dataManager = new DataManager;
-
-    $selector = new class(new NinjaFormsValidator, new NinjaFormsLoader) extends NinjaFormsSelector
-    {
-        /**
-         * The export this stub hands back, standing in for one the operator supplied.
-         *
-         * @var array<int|string, mixed>
-         */
-        public array $supplied = [];
-
-        /**
-         * Return the supplied export without prompting.
-         *
-         * @param  InputInterface  $input  Console input interface
-         * @param  OutputInterface  $output  Console output interface
-         * @param  Command  $command  Command instance
-         * @return array<int|string, mixed>|null The supplied export
-         */
-        public function select(
-            InputInterface $input,
-            OutputInterface $output,
-            Command $command
-        ): ?array {
-            // Returned through a nullable local so the signature stays compatible with the
-            // parent without level max reporting the null arm as unreachable.
-            $supplied = $this->supplied === [] ? null : $this->supplied;
-
-            return $supplied;
-        }
-    };
-
-    $selector->supplied = $advertising;
-
-    $handler = new UserInteractionHandler(
-        new ContentDetector,
-        $dataManager,
-        $selector,
-        new FormIdExtractor,
-        new NinjaFormsValidator
-    );
-
-    $buffer = new BufferedOutput;
-
-    $input = new ArrayInput([]);
-    $input->setInteractive(false);
-
-    $loaded = $handler->handleFormPluginDetection(
-        ninjaSourcingParser($this->workingDirectory, [3]),
-        $input,
-        $buffer,
-        ninjaSourcingCommand($buffer)
-    );
-
-    $written = $buffer->fetch();
-
-    // Reported, and imported as SUPPLIED rather than as advertised — the importer cannot know
-    // which of the two the operator meant, so it says so and does not silently re-file it.
-    expect($loaded)->toBeTrue()
-        ->and($written)->toContain('advertises')
-        ->and($written)->toContain('41')
-        ->and($dataManager->getNinjaForm(3))->not->toBeNull()
-        ->and($dataManager->getNinjaForm(41))->toBeNull();
-
-    Http::assertNothingSent();
 });
 
 it('accepts a numeric-string id and files a non-numeric one nowhere', function (): void {

@@ -1,0 +1,94 @@
+[
+    {
+        "id": 1,
+        "form_key": "contact",
+        "name": "Contact",
+        "description": "",
+        "created_at": "2025-08-15 09:00:00",
+        "logged_in": 0,
+        "is_template": 0,
+        "editable": 0,
+        "options": {},
+        "status": "published",
+        "parent_form_id": 0,
+        "fields": [
+            {
+                "id": 10,
+                "field_key": "name",
+                "name": "Name",
+                "description": "",
+                "type": "text",
+                "default_value": "",
+                "field_order": 0,
+                "form_id": 1,
+                "required": 1,
+                "options": [],
+                "field_options": {}
+            },
+            {
+                "id": 11,
+                "field_key": "email",
+                "name": "Email",
+                "description": "",
+                "type": "email",
+                "default_value": "",
+                "field_order": 1,
+                "form_id": 1,
+                "required": 1,
+                "options": [],
+                "field_options": {}
+            }
+        ],
+        "actions": [
+            {
+                "id": 100,
+                "form_id": 1,
+                "name": "1_email_100",
+                "title": "Email Notification",
+                "type": "email",
+                "status": "publish",
+                "created_at": "2025-08-15 09:00:00",
+                "settings": {
+                    "email_to": "[admin_email]",
+                    "cc": "",
+                    "bcc": "",
+                    "from": "[admin_email]",
+                    "reply_to": "",
+                    "email_subject": "New Contact submission",
+                    "email_message": "[default-message]",
+                    "inc_user_info": "",
+                    "plain_text": "",
+                    "email_attachment_id": "",
+                    "event": [
+                        "create"
+                    ],
+                    "conditions": {
+                        "send_stop": "",
+                        "any_all": ""
+                    }
+                }
+            },
+            {
+                "id": 101,
+                "form_id": 1,
+                "name": "1_on_submit_101",
+                "title": "Confirmation",
+                "type": "on_submit",
+                "status": "publish",
+                "created_at": "2025-08-15 09:00:00",
+                "settings": {
+                    "success_action": "message",
+                    "success_msg": "Your response was submitted. Thank you!",
+                    "show_form": "",
+                    "event": [
+                        "create"
+                    ],
+                    "conditions": {
+                        "send_stop": "",
+                        "any_all": ""
+                    }
+                }
+            }
+        ]
+    }
+]
