@@ -50,36 +50,47 @@ final class LocationTermMatcher
      * Create the matcher.
      *
      * @param  ?Closure  $termsFor  Lists a taxonomy's terms as slug to title, or returns null when it does not exist; reads Statamic when null
+     * @param  array<string, array{field: string, taxonomy: string, single: bool}>  $taxonomies  The WordPress taxonomies read, each with its field, its Statamic taxonomy and whether the field holds one term
      */
     public function __construct(
-        ?Closure $termsFor = null
+        ?Closure $termsFor = null,
+        private readonly array $taxonomies = self::TAXONOMIES
     ) {
-        $this->termsFor = $termsFor ?? static function (string $taxonomy): ?array {
-            // `whereTaxonomy()` throws for a missing taxonomy; report it instead
-            if (Taxonomy::find($taxonomy) === null) {
-                return null;
+        $this->termsFor = $termsFor ?? self::hostTerms(...);
+    }
+
+    /**
+     * A Statamic taxonomy's terms, as slug to title.
+     *
+     * @param  string  $taxonomy  The taxonomy handle
+     * @return ?array<string, string> The terms, or null when the taxonomy does not exist
+     */
+    public static function hostTerms(string $taxonomy): ?array
+    {
+        // `whereTaxonomy()` throws for a missing taxonomy; report it instead
+        if (Taxonomy::find($taxonomy) === null) {
+            return null;
+        }
+
+        $terms = [];
+
+        foreach (Term::whereTaxonomy($taxonomy) as $term) {
+            // The query yields localized terms, which carry the titles
+            // @pest-mutate-ignore: InstanceOfToTrue
+            if (! $term instanceof LocalizedTerm) {
+                // @pest-mutate-ignore: ContinueToBreak
+                continue;
             }
 
-            $terms = [];
+            $slug = $term->slug();
+            $title = $term->title();
 
-            foreach (Term::whereTaxonomy($taxonomy) as $term) {
-                // The query yields localized terms, which carry the titles
-                // @pest-mutate-ignore: InstanceOfToTrue
-                if (! $term instanceof LocalizedTerm) {
-                    // @pest-mutate-ignore: ContinueToBreak
-                    continue;
-                }
-
-                $slug = $term->slug();
-                $title = $term->title();
-
-                if (\is_string($slug)) {
-                    $terms[$slug] = \is_string($title) ? $title : $slug;
-                }
+            if (\is_string($slug)) {
+                $terms[$slug] = \is_string($title) ? $title : $slug;
             }
+        }
 
-            return $terms;
-        };
+        return $terms;
     }
 
     /**
@@ -98,7 +109,7 @@ final class LocationTermMatcher
 
         // Match each term in a taxonomy this matcher reads
         foreach ($categories as $category) {
-            $target = self::TAXONOMIES[$category['taxonomy']] ?? null;
+            $target = $this->taxonomies[$category['taxonomy']] ?? null;
 
             if ($target === null) {
                 continue;
@@ -129,7 +140,7 @@ final class LocationTermMatcher
         $data = [];
 
         foreach ($matched as $taxonomy => $slugs) {
-            $target = self::TAXONOMIES[$taxonomy];
+            $target = $this->taxonomies[$taxonomy];
 
             if (! $target['single']) {
                 $data[$target['field']] = $slugs;

@@ -80,11 +80,13 @@ final class LocationServiceLineMatcher
      *
      * @param  string  $value  The stored `location_service_line` value
      * @param  array<array-key, array{slug: string, name: string}>  $terms  The export's `service_line` terms, by term id
+     * @param  string  $key  The meta key the value was read from, for the report
      * @return array{data: array<string, bool|list<string>>, unreadable: list<string>} The fields, and a description of each value left out
      */
     public function map(
         string $value,
-        array $terms
+        array $terms,
+        string $key = 'location_service_line'
     ): array {
         if (trim($value) === '') {
             return ['data' => [], 'unreadable' => []];
@@ -94,7 +96,7 @@ final class LocationServiceLineMatcher
         $ids = ctype_digit(trim($value)) ? [trim($value)] : @unserialize($value, ['allowed_classes' => false]);
 
         if (! \is_array($ids)) {
-            return ['data' => [], 'unreadable' => ["location_service_line: '{$value}' is not a list of term ids"]];
+            return ['data' => [], 'unreadable' => ["{$key}: '{$value}' is not a list of term ids"]];
         }
 
         $matched = [];
@@ -102,7 +104,7 @@ final class LocationServiceLineMatcher
 
         foreach ($ids as $id) {
             if (! \is_int($id) && (! \is_string($id) || ! ctype_digit($id))) {
-                $unreadable[] = 'location_service_line: '.var_export($id, true).' is not a term id';
+                $unreadable[] = "{$key}: ".var_export($id, true).' is not a term id';
 
                 continue;
             }
@@ -112,7 +114,7 @@ final class LocationServiceLineMatcher
             $term = $terms[(string) $id] ?? null;
 
             if ($term === null) {
-                $unreadable[] = "location_service_line: term {$id} is not in the export";
+                $unreadable[] = "{$key}: term {$id} is not in the export";
 
                 continue;
             }
