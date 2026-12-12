@@ -238,6 +238,9 @@ class WordPressCoreBlockParser
                 return $i - $index + 1;
             }
 
+            // Counting down instead never reaches the loop's bound, so the run can only
+            // hang rather than give a wrong count, which a test cannot assert.
+            // @pest-mutate-ignore: PostIncrementToPostDecrement
             $i++;
         }
 
