@@ -294,9 +294,6 @@ class TablePressEntryCreator extends BaseEntryCreator
                 'original_wordpress_url' => $originalWordPressUrl,
             ];
 
-            // Read the WP-Members gate once, for the status mapping and the published flag
-            $wpmemBlock = $this->readWpMembersBlock($table);
-
             // Map WordPress status and visibility to Statamic fields
             $isScheduledPost = $this->mapStatusAndVisibility(
                 $status,
@@ -305,7 +302,7 @@ class TablePressEntryCreator extends BaseEntryCreator
                 $data,
                 $collectionHandle,
                 $output,
-                wpmemBlock: $wpmemBlock
+                wpmemBlock: $this->readWpMembersBlock($table)
             );
 
             // ---
@@ -319,7 +316,7 @@ class TablePressEntryCreator extends BaseEntryCreator
                 ? null
                 : $this->publishUnlessWpMembersGated(
                     $status === 'publish',
-                    $wpmemBlock,
+                    $this->readWpMembersBlock($table),
                     'TablePressEntryCreator::createEntries',
                     $output
                 );
