@@ -308,7 +308,7 @@ trait MapsEntryStatusAndDates
         ?EntryCollection $collection,
         string $postDate
     ): bool {
-        return $collection !== null
+        return $collection instanceof EntryCollection
             && $collection->dated() === true
             && $collection->futureDateBehavior() === 'private'
             && $this->formatPublishAt($postDate, new DateTimeZone('UTC')) !== null;
