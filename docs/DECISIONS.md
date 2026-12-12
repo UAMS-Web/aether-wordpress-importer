@@ -73,6 +73,8 @@ The fix is host-side first: hash on save in `uams-statamic` and correct the inst
 
 Recorded for `#5`.
 
+**Moved (2026-12-12).** `PasswordVerifier` no longer lives in this package: it moved to `aether-shared` (`UAMS-Web/aether-shared#116`), the site reads it from there (`UAMS-Web/uams-statamic#2011`), and #735 removed this copy (decided on `UAMS-Web/uams-statamic#2002`).
+
 ## 2026-08-03 `statamic/cms` constraint — pinned exactly to the host's build
 
 This package pins `statamic/cms` **exactly** to the version `uams-statamic` pins (`6.26.0` when this was decided, `6.35.0` since #1290, `6.35.1` since `wordpress-importer-archive#1376`, and `6.37.0` since `wordpress-importer-archive#1429`; `composer.json` holds the current one), replacing a floating `^6.0`, so both CIs resolve the same Statamic build — the first requirement for both exercising the same `ueberdosis/tiptap-php`, the parser whose schema allowlist is what strips `<script>`, `<iframe>`, and `javascript:` out of imported WordPress content. Drift had reached sixteen Statamic minors when this was filed (`v6.10.0`/tiptap `2.1.0` here versus `v6.26.0`/tiptap `2.1.1` in the host), meaning package CI exercised a parser no UAMS content ever runs through.

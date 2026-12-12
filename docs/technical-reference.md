@@ -1350,16 +1350,6 @@ The `src/Services/WordPressImport/Utilities` directory contains classes that pro
 - **Methods**:
   - `parse()`: Parses WordPress postmeta nodes into an associative array of meta keys and values.
 
-### PasswordVerifier
-
-- **Purpose**: Verifies and processes WordPress passwords.
-- **File Path**: `src/Services/WordPressImport/Utilities/PasswordVerifier.php`
-- **Key Functionality**:
-  - Validates WordPress password hashes.
-  - Handles password migration to Statamic.
-- **Methods**:
-  - `verify()`: Verifies a user-entered password against the entry's stored password, supporting both hashed and plain-text passwords.
-
 ### SiteResolver
 
 - **Purpose**: Resolves site handles during import.
