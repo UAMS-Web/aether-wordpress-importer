@@ -118,7 +118,7 @@ class EmbeddedFormParser
         if (! \is_array($attributes) || ($attributes !== [] && \array_is_list($attributes))) {
             $this->warn('embedded_form_undecodable_attributes', $blockName, $pageSlug, null, [
                 'attributes' => \mb_substr($json, 0, 200, 'UTF-8'),
-                'reason' => 'The block\'s attributes could not be decoded, so the block was not imported.',
+                'reason' => "The block's attributes could not be decoded, so the block was not imported.",
             ]);
 
             return null;

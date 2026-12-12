@@ -54,7 +54,7 @@ function embeddedFormWarnings(string $type): array
 }
 
 it('maps the inline block onto an embedded form set', function (): void {
-    $set = new EmbeddedFormParser()->parse(EmbeddedFormParser::INLINE_BLOCK, [
+    $set = new EmbeddedFormParser()->parse('uamswp/embedded-form', [
         'url' => ' https://forms.example.org/refer ',
         'showFallbackLink' => true,
     ], 'about');
@@ -69,7 +69,7 @@ it('maps the inline block onto an embedded form set', function (): void {
 });
 
 it('leaves the fallback link off unless the block turns it on', function (mixed $value): void {
-    $set = new EmbeddedFormParser()->parse(EmbeddedFormParser::INLINE_BLOCK, ['url' => 'https://f.example.org', 'showFallbackLink' => $value]);
+    $set = new EmbeddedFormParser()->parse('uamswp/embedded-form', ['url' => 'https://f.example.org', 'showFallbackLink' => $value]);
 
     expect($set['show_fallback_link'] ?? null)->toBeFalse();
 })->with([
@@ -80,7 +80,7 @@ it('leaves the fallback link off unless the block turns it on', function (mixed 
 ]);
 
 it('maps the module block onto a UAMS embedded form set', function (string $background): void {
-    $set = new EmbeddedFormParser()->parse(EmbeddedFormParser::MODULE_BLOCK, [
+    $set = new EmbeddedFormParser()->parse('uamswp/embedded-form-module', [
         'heading' => ' Request an appointment ',
         'hideHeading' => true,
         'description' => ' Tell us how to reach you. ',
@@ -103,7 +103,7 @@ it('maps the module block onto a UAMS embedded form set', function (string $back
 })->with(['bg-auto', 'bg-white', 'bg-gray']);
 
 it('gives the module block its defaults for what the block leaves out', function (): void {
-    $set = new EmbeddedFormParser()->parse(EmbeddedFormParser::MODULE_BLOCK, ['url' => 'https://f.example.org']);
+    $set = new EmbeddedFormParser()->parse('uamswp/embedded-form-module', ['url' => 'https://f.example.org']);
 
     expect(embeddedFormWithoutId($set))->toBe([
         'type' => 'uamsweb_block_embedded_form_module',
@@ -117,9 +117,9 @@ it('gives the module block its defaults for what the block leaves out', function
 });
 
 it('imports a description over the field limit whole and reports it', function (): void {
-    $description = str_repeat('é', EmbeddedFormParser::DESCRIPTION_LIMIT + 1);
+    $description = str_repeat('é', 291);
 
-    $set = new EmbeddedFormParser()->parse(EmbeddedFormParser::MODULE_BLOCK, ['url' => 'https://f.example.org', 'description' => $description], 'about');
+    $set = new EmbeddedFormParser()->parse('uamswp/embedded-form-module', ['url' => 'https://f.example.org', 'description' => $description], 'about');
 
     expect($set['block_description'] ?? null)->toBe($description)
         ->and(embeddedFormWarnings('embedded_form_over_character_limit'))->toBe([[
@@ -135,13 +135,13 @@ it('imports a description over the field limit whole and reports it', function (
 });
 
 it('reports nothing for a description at the field limit', function (): void {
-    new EmbeddedFormParser()->parse(EmbeddedFormParser::MODULE_BLOCK, ['url' => 'https://f.example.org', 'description' => str_repeat('é', 290)]);
+    new EmbeddedFormParser()->parse('uamswp/embedded-form-module', ['url' => 'https://f.example.org', 'description' => str_repeat('é', 290)]);
 
     expect(ImportWarningManager::getAllWarnings())->toBe([]);
 });
 
 it('imports a background the page builder has no option for as bg-auto, and reports it', function (mixed $background, string $reported): void {
-    $set = new EmbeddedFormParser()->parse(EmbeddedFormParser::MODULE_BLOCK, ['url' => 'https://f.example.org', 'background' => $background], 'about');
+    $set = new EmbeddedFormParser()->parse('uamswp/embedded-form-module', ['url' => 'https://f.example.org', 'background' => $background], 'about');
 
     expect($set['background_color'] ?? null)->toBe('bg-auto')
         ->and(embeddedFormWarnings('embedded_form_unmapped_attributes'))->toBe([[
@@ -181,10 +181,10 @@ it('reports each attribute the page builder has no field for, and imports the bl
         ])
         ->and(embeddedFormWarnings('embedded_form_unmapped_attributes')[0]['reason'] ?? null)
         ->toBe('The page builder has no field for this attribute, so the block was imported without it.');
-})->with([EmbeddedFormParser::INLINE_BLOCK, EmbeddedFormParser::MODULE_BLOCK]);
+})->with(['uamswp/embedded-form', 'uamswp/embedded-form-module']);
 
 it('reports an unmapped attribute whose value is not scalar as JSON', function (): void {
-    new EmbeddedFormParser()->parse(EmbeddedFormParser::INLINE_BLOCK, ['url' => 'https://f.example.org', 'anchor' => ['a' => 1]]);
+    new EmbeddedFormParser()->parse('uamswp/embedded-form', ['url' => 'https://f.example.org', 'anchor' => ['a' => 1]]);
 
     expect(embeddedFormWarnings('embedded_form_unmapped_attributes')[0]['value'] ?? null)->toBe('{"a":1}');
 });
@@ -201,9 +201,9 @@ it('skips and reports a block with no form address', function (string $block, ar
             'reason' => 'The block has no form address, and the page builder requires one, so the block was not imported.',
         ]]);
 })->with([
-    'inline, no url' => [EmbeddedFormParser::INLINE_BLOCK, []],
-    'inline, blank url' => [EmbeddedFormParser::INLINE_BLOCK, ['url' => '   ']],
-    'module, url not a string' => [EmbeddedFormParser::MODULE_BLOCK, ['url' => ['https://f.example.org']]],
+    'inline, no url' => ['uamswp/embedded-form', []],
+    'inline, blank url' => ['uamswp/embedded-form', ['url' => '   ']],
+    'module, url not a string' => ['uamswp/embedded-form-module', ['url' => ['https://f.example.org']]],
 ]);
 
 it('names the block a comment opens, telling the two apart', function (string $comment, ?string $expected): void {
@@ -267,9 +267,9 @@ it('leaves a fragment that names neither block unchanged', function (string $htm
 it('reports the same block once when a later pass reads it again', function (): void {
     $parser = new EmbeddedFormParser;
 
-    $parser->parse(EmbeddedFormParser::INLINE_BLOCK, ['anchor' => 'x'], 'about');
-    $parser->parse(EmbeddedFormParser::INLINE_BLOCK, ['anchor' => 'x'], 'about');
-    $parser->parse(EmbeddedFormParser::INLINE_BLOCK, ['anchor' => 'y'], 'about');
+    $parser->parse('uamswp/embedded-form', ['anchor' => 'x'], 'about');
+    $parser->parse('uamswp/embedded-form', ['anchor' => 'x'], 'about');
+    $parser->parse('uamswp/embedded-form', ['anchor' => 'y'], 'about');
 
     expect(array_column(embeddedFormWarnings('embedded_form_unmapped_attributes'), 'value'))->toBe(['x', 'y'])
         ->and(embeddedFormWarnings('embedded_form_without_address'))->toHaveCount(1);
@@ -278,8 +278,8 @@ it('reports the same block once when a later pass reads it again', function (): 
 it('parses a block from its comment JSON, reporting JSON that does not decode instead of a missing address', function (): void {
     $parser = new EmbeddedFormParser;
 
-    expect($parser->parseComment(EmbeddedFormParser::INLINE_BLOCK, '{"url":"https://a.example.org"}')['form_url'] ?? null)->toBe('https://a.example.org')
-        ->and($parser->parseComment(EmbeddedFormParser::INLINE_BLOCK, '{"url":"https://a.example.org",}', 'about'))->toBeNull()
+    expect($parser->parseComment('uamswp/embedded-form', '{"url":"https://a.example.org"}')['form_url'] ?? null)->toBe('https://a.example.org')
+        ->and($parser->parseComment('uamswp/embedded-form', '{"url":"https://a.example.org",}', 'about'))->toBeNull()
         ->and(embeddedFormWarnings('embedded_form_undecodable_attributes'))->toBe([[
             'block' => 'uamswp/embedded-form',
             'page_slug' => 'about',
@@ -292,7 +292,7 @@ it('parses a block from its comment JSON, reporting JSON that does not decode in
 });
 
 it('reads a comment with no JSON as a block with every attribute at its default', function (?string $json): void {
-    expect(new EmbeddedFormParser()->parseComment(EmbeddedFormParser::INLINE_BLOCK, $json))->toBeNull()
+    expect(new EmbeddedFormParser()->parseComment('uamswp/embedded-form', $json))->toBeNull()
         ->and(embeddedFormWarnings('embedded_form_without_address'))->toHaveCount(1)
         ->and(embeddedFormWarnings('embedded_form_undecodable_attributes'))->toBe([]);
 })->with([
@@ -301,7 +301,7 @@ it('reads a comment with no JSON as a block with every attribute at its default'
 ]);
 
 it('reports JSON that is a list rather than an object as undecodable', function (): void {
-    new EmbeddedFormParser()->parseComment(EmbeddedFormParser::INLINE_BLOCK, '["https://a.example.org"]');
+    new EmbeddedFormParser()->parseComment('uamswp/embedded-form', '["https://a.example.org"]');
 
     expect(embeddedFormWarnings('embedded_form_undecodable_attributes'))->toHaveCount(1);
 });
