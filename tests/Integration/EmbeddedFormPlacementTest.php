@@ -5,13 +5,19 @@ declare(strict_types=1);
 /**
  * Tests where the two `uamswp-embedded-forms` blocks land when a whole page is
  * parsed by the real page builder parsers: a block in page content becomes a page
- * builder set in its place (#731).
+ * builder set in its place, and one inside a section or a content block is taken
+ * out of that block's Bard body and placed directly after it (#731).
+ *
+ * Each placement test has a control without the embedded form, so a test fails
+ * when the mapping it names is removed rather than passing over a page that
+ * never carried the block.
  *
  * @command  php vendor/bin/pest tests/Integration/EmbeddedFormPlacementTest.php
  */
 
 use Illuminate\Support\Facades\Http;
 use Symfony\Component\Console\Output\NullOutput;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\PageBuilder\AcfBlockParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\PageBuilder\PageBuilderParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
@@ -90,6 +96,19 @@ function embeddedFormOutline(array $sets): array
     }, $sets);
 }
 
+/**
+ * A uams-section block around the given inner content.
+ *
+ * @param  string  $inner  The section's inner content
+ * @return string The block markup
+ */
+function embeddedFormSection(string $inner): string
+{
+    return '<!-- wp:acf/uams-section {"name":"acf/uams-section","data":{"section_heading":"Contact us"},"mode":"preview"} -->'
+        .$inner
+        .'<!-- /wp:acf/uams-section -->';
+}
+
 it('makes a page builder set of each block in page content, in its place', function (): void {
     $sets = embeddedFormPage(
         '<!-- wp:paragraph --><p>Intro</p><!-- /wp:paragraph -->'
@@ -121,4 +140,126 @@ it('makes exactly one set of a block that is the last node of the page', functio
         'uamsweb_block_content',
         'uamsweb_block_embedded_form https://a.example.org',
     ]);
+});
+
+it('places a block from inside a section directly after the section, out of its body', function (): void {
+    $sets = embeddedFormPage(
+        embeddedFormSection(
+            '<!-- wp:paragraph --><p>Call or write.</p><!-- /wp:paragraph -->'
+            .'<!-- wp:uamswp/embedded-form {"url":"https://a.example.org"} /-->'
+        )
+        .'<!-- wp:paragraph --><p>After</p><!-- /wp:paragraph -->'
+    );
+
+    expect(embeddedFormOutline($sets))->toBe([
+        'uamsweb_block_content',
+        'uamsweb_block_embedded_form https://a.example.org',
+        'uamsweb_block_content',
+    ])
+        ->and($sets[0]['block_heading'] ?? null)->toBe('Contact us')
+        ->and(array_column(ImportWarningManager::getWarnings('content', 'embedded_form_moved'), 'container'))->toBe(['acf/uams-section']);
+});
+
+it('makes nothing extra for a section without the block', function (): void {
+    $sets = embeddedFormPage(
+        embeddedFormSection('<!-- wp:paragraph --><p>Call or write.</p><!-- /wp:paragraph -->')
+        .'<!-- wp:paragraph --><p>After</p><!-- /wp:paragraph -->'
+    );
+
+    expect(embeddedFormOutline($sets))->toBe(['uamsweb_block_content', 'uamsweb_block_content'])
+        ->and(ImportWarningManager::getAllWarnings())->toBe([]);
+});
+
+it('keeps the block of a section that holds nothing else, though the section itself is dropped for an empty body', function (): void {
+    $sets = embeddedFormPage(
+        embeddedFormSection('<!-- wp:uamswp/embedded-form {"url":"https://a.example.org"} /-->')
+        .'<!-- wp:paragraph --><p>After</p><!-- /wp:paragraph -->'
+    );
+
+    expect(embeddedFormOutline($sets))->toBe([
+        'uamsweb_block_embedded_form https://a.example.org',
+        'uamsweb_block_content',
+    ])
+        ->and(array_column(ImportWarningManager::getWarnings('content', 'embedded_form_container_dropped'), 'container'))->toBe(['acf/uams-section']);
+});
+
+it('places a block from inside a section inside a group directly after the section', function (): void {
+    $page = static fn (string $form): array => embeddedFormPage(
+        '<!-- wp:group --><div class="wp-block-group">'
+        .embeddedFormSection('<!-- wp:paragraph --><p>Call or write.</p><!-- /wp:paragraph -->'.$form)
+        .'</div><!-- /wp:group -->'
+        .'<!-- wp:acf/uams-section {"name":"acf/uams-section","data":{"section_heading":"Next"}} --><!-- wp:paragraph --><p>Next</p><!-- /wp:paragraph --><!-- /wp:acf/uams-section -->'
+    );
+
+    // The same page without the form is the control: the group path's own sets are
+    // whatever it makes today, and the form adds exactly one set after its section
+    $baseline = $page('');
+    $sets = $page('<!-- wp:uamswp/embedded-form {"url":"https://a.example.org"} /-->');
+    $section = array_search('Contact us', array_map(static fn (array $set): mixed => $set['block_heading'] ?? null, $baseline), true);
+    assert(is_int($section));
+    $expected = embeddedFormOutline($baseline);
+    array_splice($expected, $section + 1, 0, ['uamsweb_block_embedded_form https://a.example.org']);
+
+    expect(embeddedFormOutline($sets))->toBe($expected)
+        ->and(array_column($sets, 'block_heading'))->toContain('Contact us', 'Next');
+});
+
+it('places a block from inside a content block directly after it', function (): void {
+    $sets = embeddedFormPage(
+        '<!-- wp:acf/uams-content {"name":"acf/uams-content","data":{"content_heading":"Write to us","content_content":"<p>Write.</p>"}} -->'
+        .'<!-- wp:paragraph --><p>Write.</p><!-- /wp:paragraph -->'
+        .'<!-- wp:uamswp/embedded-form-module {"url":"https://b.example.org","heading":"Form"} /-->'
+        .'<!-- /wp:acf/uams-content -->'
+        .'<!-- wp:paragraph --><p>After</p><!-- /wp:paragraph -->'
+    );
+
+    expect(embeddedFormOutline($sets))->toBe([
+        'uamsweb_block_content',
+        'uamsweb_block_embedded_form_module https://b.example.org',
+        'uamsweb_block_content',
+    ])
+        ->and(array_column(ImportWarningManager::getWarnings('content', 'embedded_form_moved'), 'container'))->toBe(['acf/uams-content']);
+});
+
+it('reports a block with no form address in a dropped section inside a group once', function (): void {
+    embeddedFormPage(
+        '<!-- wp:group --><div class="wp-block-group">'
+        .'<!-- wp:acf/uams-section {"name":"acf/uams-section","data":{}} --><!-- wp:uamswp/embedded-form {"anchor":"x"} /--><!-- /wp:acf/uams-section -->'
+        .'<p>Grouped</p></div><!-- /wp:group -->'
+    );
+
+    expect(ImportWarningManager::getWarnings('content', 'embedded_form_without_address'))->toHaveCount(1)
+        ->and(ImportWarningManager::getWarnings('content', 'embedded_form_unmapped_attributes'))->toHaveCount(1);
+});
+
+it('drops a set a previous page left undrained when the parser is reset for the next page', function (): void {
+    $parser = new PageBuilderParser;
+    $acfParser = new ReflectionProperty(PageBuilderParser::class, 'acfParser')->getValue($parser);
+    assert($acfParser instanceof AcfBlockParser);
+    $followingSets = new ReflectionProperty(AcfBlockParser::class, 'followingSets');
+    $followingSets->setValue($acfParser, [['type' => 'uamsweb_block_embedded_form', 'form_url' => 'https://a.example.org']]);
+
+    $parser->resetStaticVariables();
+
+    expect($acfParser->takeFollowingSets())->toBe([]);
+});
+
+it('reports no dropped section for a section that keeps its body, nor for an empty section with no form', function (): void {
+    embeddedFormPage(
+        embeddedFormSection('<!-- wp:paragraph --><p>Body</p><!-- /wp:paragraph --><!-- wp:uamswp/embedded-form {"url":"https://a.example.org"} /-->')
+        .'<!-- wp:acf/uams-section {"name":"acf/uams-section","data":{"section_heading":"Empty"}} --><!-- /wp:acf/uams-section -->'
+    );
+
+    expect(ImportWarningManager::getWarnings('content', 'embedded_form_container_dropped'))->toBe([])
+        ->and(ImportWarningManager::getWarnings('content', 'embedded_form_moved'))->toHaveCount(1);
+});
+
+it('reads a section inside a group whose markup libxml warns about without raising the warning', function (): void {
+    $sets = embeddedFormPage(
+        '<!-- wp:group --><div class="wp-block-group">'
+        .embeddedFormSection('<!-- wp:html --><custom-widget>Call</custom-widget><p>Write</div><!-- /wp:html --><!-- wp:uamswp/embedded-form {"url":"https://a.example.org"} /-->')
+        .'</div><!-- /wp:group -->'
+    );
+
+    expect(embeddedFormOutline($sets))->toContain('uamsweb_block_embedded_form https://a.example.org');
 });
