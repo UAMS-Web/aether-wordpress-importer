@@ -89,7 +89,6 @@ trait SavesEntries
                     [
                         'published',
                         'private',
-                        'scheduled',
                     ],
                     true
                 );

@@ -730,7 +730,7 @@ class TablePressEntryCreator extends BaseEntryCreator
             // @pest-mutate-ignore: TrueToFalse
             $published = isset($data['status_and_visibility']) && \in_array(
                 $data['status_and_visibility'],
-                ['published', 'private', 'scheduled'],
+                ['published', 'private'],
                 true
             );
             if (! isset($data['status_and_visibility'])) {
