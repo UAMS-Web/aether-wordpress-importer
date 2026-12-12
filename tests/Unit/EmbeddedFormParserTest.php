@@ -46,11 +46,11 @@ function embeddedFormWithoutId(?array $set): array
  * The content warnings of one type, without the keys every warning carries.
  *
  * @param  string  $type  The warning type
- * @return list<array<int|string, mixed>> The warnings
+ * @return list<array<mixed>> The warnings
  */
 function embeddedFormWarnings(string $type): array
 {
-    return array_values(ImportWarningManager::getWarnings('content', $type));
+    return array_values(array_filter(ImportWarningManager::getWarnings('content', $type), is_array(...)));
 }
 
 it('maps the inline block onto an embedded form set', function (): void {
@@ -126,6 +126,7 @@ it('imports a description over the field limit whole and reports it', function (
             'block' => 'uamswp/embedded-form-module',
             'page_slug' => 'about',
             'page_url' => 'https://example.test/forms/',
+            'form_url' => 'https://f.example.org',
             'handle' => 'block_description',
             'limit' => 290,
             'length' => 291,
@@ -147,6 +148,7 @@ it('imports a background the page builder has no option for as bg-auto, and repo
             'block' => 'uamswp/embedded-form-module',
             'page_slug' => 'about',
             'page_url' => 'https://example.test/forms/',
+            'form_url' => 'https://f.example.org',
             'attribute' => 'background',
             'value' => $reported,
             'reason' => 'The page builder has no such background, so the block was imported with bg-auto.',
@@ -157,16 +159,25 @@ it('imports a background the page builder has no option for as bg-auto, and repo
 ]);
 
 it('reports each attribute the page builder has no field for, and imports the block without it', function (string $block): void {
-    $set = new EmbeddedFormParser()->parse($block, ['url' => 'https://f.example.org', 'startingHeight' => 800, 'align' => 'wide', 'anchor' => 'refer'], 'about');
+    $set = new EmbeddedFormParser()->parse($block, [
+        'url' => 'https://f.example.org',
+        'startingHeight' => 800,
+        'align' => 'wide',
+        'anchor' => 'refer',
+        'className' => 'is-style-x',
+        'style' => ['spacing' => ['margin' => ['top' => '2rem']]],
+    ], 'about');
 
-    expect($set)->not->toHaveKeys(['startingHeight', 'align', 'anchor', 'starting_height'])
+    expect($set)->not->toHaveKeys(['startingHeight', 'align', 'anchor', 'className', 'style', 'starting_height'])
         ->and(array_map(
-            static fn (array $warning): array => [$warning['block'] ?? null, $warning['attribute'] ?? null, $warning['value'] ?? null, $warning['page_slug'] ?? null, $warning['page_url'] ?? null],
+            static fn (array $warning): array => [$warning['block'] ?? null, $warning['attribute'] ?? null, $warning['value'] ?? null, $warning['page_slug'] ?? null, $warning['page_url'] ?? null, $warning['form_url'] ?? null],
             embeddedFormWarnings('embedded_form_unmapped_attributes')
         ))->toBe([
-            [$block, 'startingHeight', '800', 'about', 'https://example.test/forms/'],
-            [$block, 'align', 'wide', 'about', 'https://example.test/forms/'],
-            [$block, 'anchor', 'refer', 'about', 'https://example.test/forms/'],
+            [$block, 'startingHeight', '800', 'about', 'https://example.test/forms/', 'https://f.example.org'],
+            [$block, 'align', 'wide', 'about', 'https://example.test/forms/', 'https://f.example.org'],
+            [$block, 'anchor', 'refer', 'about', 'https://example.test/forms/', 'https://f.example.org'],
+            [$block, 'className', 'is-style-x', 'about', 'https://example.test/forms/', 'https://f.example.org'],
+            [$block, 'style', '{"spacing":{"margin":{"top":"2rem"}}}', 'about', 'https://example.test/forms/', 'https://f.example.org'],
         ])
         ->and(embeddedFormWarnings('embedded_form_unmapped_attributes')[0]['reason'] ?? null)
         ->toBe('The page builder has no field for this attribute, so the block was imported without it.');
@@ -186,6 +197,7 @@ it('skips and reports a block with no form address', function (string $block, ar
             'block' => $block,
             'page_slug' => 'about',
             'page_url' => 'https://example.test/forms/',
+            'form_url' => null,
             'reason' => 'The block has no form address, and the page builder requires one, so the block was not imported.',
         ]]);
 })->with([
@@ -251,3 +263,56 @@ it('leaves a fragment that names neither block unchanged', function (string $htm
     'plain content' => ['<p>A</p><!-- wp:paragraph --><p>B</p><!-- /wp:paragraph -->'],
     'a longer block name' => ['<!-- wp:uamswp/embedded-forms {"url":"x"} /-->'],
 ]);
+
+it('reports the same block once when a later pass reads it again', function (): void {
+    $parser = new EmbeddedFormParser;
+
+    $parser->parse(EmbeddedFormParser::INLINE_BLOCK, ['anchor' => 'x'], 'about');
+    $parser->parse(EmbeddedFormParser::INLINE_BLOCK, ['anchor' => 'x'], 'about');
+    $parser->parse(EmbeddedFormParser::INLINE_BLOCK, ['anchor' => 'y'], 'about');
+
+    expect(array_column(embeddedFormWarnings('embedded_form_unmapped_attributes'), 'value'))->toBe(['x', 'y'])
+        ->and(embeddedFormWarnings('embedded_form_without_address'))->toHaveCount(1);
+});
+
+it('parses a block from its comment JSON, reporting JSON that does not decode instead of a missing address', function (): void {
+    $parser = new EmbeddedFormParser;
+
+    expect($parser->parseComment(EmbeddedFormParser::INLINE_BLOCK, '{"url":"https://a.example.org"}')['form_url'] ?? null)->toBe('https://a.example.org')
+        ->and($parser->parseComment(EmbeddedFormParser::INLINE_BLOCK, '{"url":"https://a.example.org",}', 'about'))->toBeNull()
+        ->and(embeddedFormWarnings('embedded_form_undecodable_attributes'))->toBe([[
+            'block' => 'uamswp/embedded-form',
+            'page_slug' => 'about',
+            'page_url' => 'https://example.test/forms/',
+            'form_url' => null,
+            'attributes' => '{"url":"https://a.example.org",}',
+            'reason' => 'The block\'s attributes could not be decoded, so the block was not imported.',
+        ]])
+        ->and(embeddedFormWarnings('embedded_form_without_address'))->toBe([]);
+});
+
+it('reads a comment with no JSON as a block with every attribute at its default', function (?string $json): void {
+    expect(new EmbeddedFormParser()->parseComment(EmbeddedFormParser::INLINE_BLOCK, $json))->toBeNull()
+        ->and(embeddedFormWarnings('embedded_form_without_address'))->toHaveCount(1)
+        ->and(embeddedFormWarnings('embedded_form_undecodable_attributes'))->toBe([]);
+})->with([
+    'none' => [null],
+    'blank' => ['  '],
+]);
+
+it('reports JSON that is a list rather than an object as undecodable', function (): void {
+    new EmbeddedFormParser()->parseComment(EmbeddedFormParser::INLINE_BLOCK, '["https://a.example.org"]');
+
+    expect(embeddedFormWarnings('embedded_form_undecodable_attributes'))->toHaveCount(1);
+});
+
+it('reports a container dropped once its form was taken out', function (): void {
+    new EmbeddedFormParser()->reportContainerDropped('acf/uams-section', 'about');
+
+    expect(embeddedFormWarnings('embedded_form_container_dropped'))->toBe([[
+        'container' => 'acf/uams-section',
+        'page_slug' => 'about',
+        'page_url' => 'https://example.test/forms/',
+        'reason' => 'The block held only an embedded form, which was placed after it, so the block itself, with its heading, was not imported.',
+    ]]);
+});

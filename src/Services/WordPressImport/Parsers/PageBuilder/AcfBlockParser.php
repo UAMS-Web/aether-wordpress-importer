@@ -522,7 +522,7 @@ class AcfBlockParser
                 $pageSlug
             );
 
-        return match ($type) {
+        $set = match ($type) {
             'action-bar' => $this->actionBarParser->parse($attributes, $site, $assetImporter, $output),
             'uams-section' => $this->sectionParser->parse($attributes, $innerContent(), $site, $assetImporter, $output, $attachments, $terms, $pageSlug),
             'uams-content' => $this->contentParser->parse($attributes, $innerContent(), $site, $assetImporter, $output, $attachments, $terms),
@@ -540,6 +540,13 @@ class AcfBlockParser
             'fad-providers' => $this->findADocProvidersParser->parse($attributes, $site, $assetImporter, $output, $terms, $items, $pageSlug),
             'fad-locations' => $this->findADocLocationsParser->parse($attributes, $site, $assetImporter, $output, $terms, $items, $pageSlug),
         };
+
+        // Report a section dropped for an empty body once its embedded form was taken out
+        if ($set === null && $type === 'uams-section' && $this->followingSets !== []) {
+            $this->embeddedFormParser->reportContainerDropped('acf/'.$type, $pageSlug);
+        }
+
+        return $set;
     }
 
     /**

@@ -130,6 +130,9 @@ class PageBuilderParser
 
         // Reset non-ACF parser static variables
         $this->nonAcfParser->resetStaticVariables();
+
+        // Drop any set a previous page's ACF block left undrained
+        $this->acfParser->takeFollowingSets();
     }
 
     /**

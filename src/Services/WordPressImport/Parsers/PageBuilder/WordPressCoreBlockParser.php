@@ -105,6 +105,9 @@ class WordPressCoreBlockParser
             // Initialize attributes array
             $attributes = [];
 
+            // Initialize the attribute JSON, which a comment may not carry
+            $completeJson = null;
+
             // ---
             // Check if comment contains JSON attributes
             // ---
@@ -170,14 +173,15 @@ class WordPressCoreBlockParser
 
             // ---
             // Parse either uamswp-embedded-forms block into its page builder set. A block
-            // with no form address is processed without a set, and reported.
+            // with no form address, or attributes that do not decode, is processed
+            // without a set, and reported.
             // ---
             $embeddedFormBlock = EmbeddedFormParser::blockNameOf($comment);
 
             if ($embeddedFormBlock !== null) {
-                $set = $this->embeddedFormParser->parse(
+                $set = $this->embeddedFormParser->parseComment(
                     $embeddedFormBlock,
-                    $attributes,
+                    $completeJson,
                     $pageSlug
                 );
 

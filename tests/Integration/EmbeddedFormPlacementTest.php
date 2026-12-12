@@ -17,6 +17,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Http;
 use Symfony\Component\Console\Output\NullOutput;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\PageBuilder\AcfBlockParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\PageBuilder\PageBuilderParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
@@ -40,7 +41,7 @@ afterEach(function (): void {
  * Parse a page's content into page builder sets, node by node, as ContentProcessor does.
  *
  * @param  string  $html  The page's content
- * @return list<array<string, mixed>> The page builder sets
+ * @return list<array<mixed>> The page builder sets
  */
 function embeddedFormPage(string $html): array
 {
@@ -70,14 +71,14 @@ function embeddedFormPage(string $html): array
 
     $parser->forceFinalization($content, 'default', $assetImporter, $output);
 
-    /** @var list<array<string, mixed>> $content */
-    return array_values($content);
+    // Keep the sets, which are every entry the parser writes
+    return array_values(array_filter($content, is_array(...)));
 }
 
 /**
  * The type of each set, with a section's or content block's body text beside it.
  *
- * @param  list<array<string, mixed>>  $sets  The page builder sets
+ * @param  list<array<mixed>>  $sets  The page builder sets
  * @return list<string> One line per set
  */
 function embeddedFormOutline(array $sets): array
@@ -178,7 +179,8 @@ it('keeps the block of a section that holds nothing else, though the section its
     expect(embeddedFormOutline($sets))->toBe([
         'uamsweb_block_embedded_form https://a.example.org',
         'uamsweb_block_content',
-    ]);
+    ])
+        ->and(array_column(ImportWarningManager::getWarnings('content', 'embedded_form_container_dropped'), 'container'))->toBe(['acf/uams-section']);
 });
 
 it('places a block from inside a group directly after the group content', function (): void {
@@ -196,4 +198,65 @@ it('places a block from inside a group directly after the group content', functi
         'uamsweb_block_content',
     ])
         ->and(array_column(ImportWarningManager::getWarnings('content', 'embedded_form_moved'), 'container'))->toBe(['the content around it']);
+});
+
+it('places a block from inside a section inside a group directly after the section', function (): void {
+    $page = static fn (string $form): array => embeddedFormPage(
+        '<!-- wp:group --><div class="wp-block-group">'
+        .embeddedFormSection('<!-- wp:paragraph --><p>Call or write.</p><!-- /wp:paragraph -->'.$form)
+        .'</div><!-- /wp:group -->'
+        .'<!-- wp:acf/uams-section {"name":"acf/uams-section","data":{"section_heading":"Next"}} --><!-- wp:paragraph --><p>Next</p><!-- /wp:paragraph --><!-- /wp:acf/uams-section -->'
+    );
+
+    // The same page without the form is the control: the group path's own sets are
+    // whatever it makes today, and the form adds exactly one set after its section
+    $baseline = $page('');
+    $sets = $page('<!-- wp:uamswp/embedded-form {"url":"https://a.example.org"} /-->');
+    $section = array_search('Contact us', array_map(static fn (array $set): mixed => $set['block_heading'] ?? null, $baseline), true);
+    assert(is_int($section));
+    $expected = embeddedFormOutline($baseline);
+    array_splice($expected, $section + 1, 0, ['uamsweb_block_embedded_form https://a.example.org']);
+
+    expect(embeddedFormOutline($sets))->toBe($expected)
+        ->and(array_column($sets, 'block_heading'))->toContain('Contact us', 'Next');
+});
+
+it('places a block from inside a content block directly after it', function (): void {
+    $sets = embeddedFormPage(
+        '<!-- wp:acf/uams-content {"name":"acf/uams-content","data":{"content_heading":"Write to us","content_content":"<p>Write.</p>"}} -->'
+        .'<!-- wp:paragraph --><p>Write.</p><!-- /wp:paragraph -->'
+        .'<!-- wp:uamswp/embedded-form-module {"url":"https://b.example.org","heading":"Form"} /-->'
+        .'<!-- /wp:acf/uams-content -->'
+        .'<!-- wp:paragraph --><p>After</p><!-- /wp:paragraph -->'
+    );
+
+    expect(embeddedFormOutline($sets))->toBe([
+        'uamsweb_block_content',
+        'uamsweb_block_embedded_form_module https://b.example.org',
+        'uamsweb_block_content',
+    ])
+        ->and(array_column(ImportWarningManager::getWarnings('content', 'embedded_form_moved'), 'container'))->toBe(['acf/uams-content']);
+});
+
+it('reports a block with no form address in a dropped section inside a group once', function (): void {
+    embeddedFormPage(
+        '<!-- wp:group --><div class="wp-block-group">'
+        .'<!-- wp:acf/uams-section {"name":"acf/uams-section","data":{}} --><!-- wp:uamswp/embedded-form {"anchor":"x"} /--><!-- /wp:acf/uams-section -->'
+        .'<p>Grouped</p></div><!-- /wp:group -->'
+    );
+
+    expect(ImportWarningManager::getWarnings('content', 'embedded_form_without_address'))->toHaveCount(1)
+        ->and(ImportWarningManager::getWarnings('content', 'embedded_form_unmapped_attributes'))->toHaveCount(1);
+});
+
+it('drops a set a previous page left undrained when the parser is reset for the next page', function (): void {
+    $parser = new PageBuilderParser;
+    $acfParser = new ReflectionProperty(PageBuilderParser::class, 'acfParser')->getValue($parser);
+    assert($acfParser instanceof AcfBlockParser);
+    $followingSets = new ReflectionProperty(AcfBlockParser::class, 'followingSets');
+    $followingSets->setValue($acfParser, [['type' => 'uamsweb_block_embedded_form', 'form_url' => 'https://a.example.org']]);
+
+    $parser->resetStaticVariables();
+
+    expect($acfParser->takeFollowingSets())->toBe([]);
 });
