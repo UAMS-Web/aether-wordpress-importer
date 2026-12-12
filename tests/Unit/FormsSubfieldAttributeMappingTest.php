@@ -218,7 +218,7 @@ it('maps a Gravity Forms State or ZIP subfield whose label came from decoded JSO
     string $addressType,
     array $expected
 ): void {
-    // Decode the label the way JsonFileLoader and the migration API client do, so an
+    // Decode the label the way the migration API client does, so an
     // escaped slash reintroduced into a mapping key no longer matches it
     $decoded = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
     $label = is_array($decoded) ? $decoded['label'] : null;

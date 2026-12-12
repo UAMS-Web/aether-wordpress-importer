@@ -1,5 +1,5 @@
-{
-    "0": {
+[
+    {
         "title": "Registration",
         "description": "",
         "labelPlacement": "top_label",
@@ -292,7 +292,7 @@
             }
         ]
     },
-    "1": {
+    {
         "title": "Profile Update",
         "description": "",
         "labelPlacement": "top_label",
@@ -563,7 +563,7 @@
         "requireLogin": false,
         "requireLoginMessage": ""
     },
-    "2": {
+    {
         "title": "User and Password",
         "description": "",
         "labelPlacement": "top_label",
@@ -729,6 +729,5 @@
                 "message": "{all_fields}"
             }
         ]
-    },
-    "version": "2.10.5"
-}
+    }
+]

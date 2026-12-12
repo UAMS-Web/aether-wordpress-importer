@@ -3,12 +3,13 @@
 declare(strict_types=1);
 
 /**
- * The Ninja Forms prompt handler's per-form loop and its migration API branch (#98).
+ * The Ninja Forms handler's binding of referenced forms from the migration API (#98, #77).
  *
  * `NinjaFormsSourcingTest` drives the handler through real selectors and loaders. This file
  * replaces the detector, the ID extractor and the selector with test doubles, so each decision can
- * be pinned on its own: what is written to the console, which form IDs are prompted for, and
- * which exports are bound. The data manager and validator are the real classes.
+ * be pinned on its own: what is written to the console, and which served forms are bound. The data
+ * manager is the real class. The per-form prompt for a `.nff` export was removed with the file
+ * path (#77).
  *
  * @command  php vendor/bin/pest tests/Unit/NinjaFormsUserInteractionHandlerTest.php
  */
@@ -22,7 +23,6 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\Ni
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\NinjaForms\UserInteractionHandler;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\NinjaForms\Selector;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\NinjaForms\Validator;
 
 beforeEach(function (): void {
     $this->detector = $this::createStub(ContentDetector::class);
@@ -34,7 +34,7 @@ beforeEach(function (): void {
     $this->output = new BufferedOutput;
     $this->command = $this::createStub(Command::class);
 
-    $this->handler = new UserInteractionHandler($this->detector, $this->store, $this->selector, $this->extractor, new Validator);
+    $this->handler = new UserInteractionHandler($this->detector, $this->store, $this->selector, $this->extractor);
 });
 
 /**
@@ -51,21 +51,9 @@ function ninjaHandlerText(BufferedOutput $output): string
     return \str_replace(\PHP_EOL, "\n", $output->fetch());
 }
 
-/**
- * A `.nff`-shaped export, optionally advertising a form ID through `settings.embed_form`.
- *
- * @param  string  $title  The form title
- * @param  ?int  $advertises  The form ID the export's embed shortcode names, if any
- * @return array<string, mixed> The export
- */
-function ninjaHandlerExport(string $title, ?int $advertises = null): array
-{
-    return ['settings' => ['title' => $title, 'embed_form' => $advertises === null ? '' : "[ninja_form id='{$advertises}']"], 'fields' => []];
-}
-
 it('does nothing when the content holds no Ninja Forms reference', function (): void {
     $extractor = $this->createMock(FormIdExtractor::class);
-    $this->handler = new UserInteractionHandler($this->detector, $this->store, $this->selector, $extractor, new Validator);
+    $this->handler = new UserInteractionHandler($this->detector, $this->store, $this->selector, $extractor);
 
     $this->detector->method('hasFormPluginContent')->willReturn(false);
     $extractor->expects($this->never())->method('getFormIdsUsedWithPageSlugs');
@@ -76,7 +64,7 @@ it('does nothing when the content holds no Ninja Forms reference', function (): 
 
 it('skips with a note when no form ID can be read from the references', function (): void {
     $selector = $this->createMock(Selector::class);
-    $this->handler = new UserInteractionHandler($this->detector, $this->store, $selector, $this->extractor, new Validator);
+    $this->handler = new UserInteractionHandler($this->detector, $this->store, $selector, $this->extractor);
 
     $this->detector->method('hasFormPluginContent')->willReturn(true);
     // A non-numeric key is not a form ID, so nothing remains to prompt for.
@@ -92,73 +80,9 @@ it('skips with a note when no form ID can be read from the references', function
         );
 });
 
-it('prompts once per distinct form ID and binds each supplied export', function (): void {
-    $selector = $this->createMock(Selector::class);
-    $this->handler = new UserInteractionHandler($this->detector, $this->store, $selector, $this->extractor, new Validator);
-
-    $this->detector->method('hasFormPluginContent')->willReturn(true);
-    // '07' is a distinct array key from 7 but names the same form, so it is prompted for once.
-    $this->extractor->method('getFormIdsUsedWithPageSlugs')->willReturn([7 => ['a'], '07' => ['b'], '9' => ['c']]);
-    $selector->method('hasMigrationApiSource')->willReturn(false);
-    $selector->expects($this->exactly(2))->method('select')->willReturnOnConsecutiveCalls(ninjaHandlerExport('Contact'), ninjaHandlerExport('Apply'));
-
-    expect($this->handler->handleFormPluginDetection($this->parser, $this->input, $this->output, $this->command))->toBeTrue()
-        ->and(\array_keys($this->store->getNinjaFormsData() ?? []))->toBe([7, 9])
-        ->and($this->store->getNinjaForm(9)['title'] ?? null)->toBe('Apply')
-        ->and(ninjaHandlerText($this->output))->toBe(
-            "Ninja Forms blocks or shortcodes detected in the XML.\n"
-            ."Supply the Ninja Forms .nff export for form ID 7.\n"
-            ."Supply the Ninja Forms .nff export for form ID 9.\n"
-        );
-});
-
-it('reports a declined export and carries on to the next form ID', function (): void {
-    $selector = $this->createMock(Selector::class);
-    $this->handler = new UserInteractionHandler($this->detector, $this->store, $selector, $this->extractor, new Validator);
-
-    $this->detector->method('hasFormPluginContent')->willReturn(true);
-    $this->extractor->method('getFormIdsUsedWithPageSlugs')->willReturn([7 => ['a'], 9 => ['b']]);
-    $selector->method('hasMigrationApiSource')->willReturn(false);
-    $selector->expects($this->exactly(2))->method('select')->willReturnOnConsecutiveCalls(null, ninjaHandlerExport('Apply'));
-
-    expect($this->handler->handleFormPluginDetection($this->parser, $this->input, $this->output, $this->command))->toBeTrue()
-        ->and(\array_keys($this->store->getNinjaFormsData() ?? []))->toBe([9])
-        ->and(ninjaHandlerText($this->output))->toContain("No export supplied for Ninja Forms form ID 7; it will not be imported.\nSupply the Ninja Forms .nff export for form ID 9.\n");
-});
-
-it('reports nothing loaded when every export is declined', function (): void {
-    $this->detector->method('hasFormPluginContent')->willReturn(true);
-    $this->extractor->method('getFormIdsUsedWithPageSlugs')->willReturn([7 => ['a']]);
-    $this->selector->method('hasMigrationApiSource')->willReturn(false);
-    $this->selector->method('select')->willReturn(null);
-
-    expect($this->handler->handleFormPluginDetection($this->parser, $this->input, $this->output, $this->command))->toBeFalse()
-        ->and($this->store->getNinjaFormsData())->toBeNull();
-});
-
-it('warns only when an export advertises a different form ID', function (?int $advertises, bool $warns): void {
-    $this->detector->method('hasFormPluginContent')->willReturn(true);
-    $this->extractor->method('getFormIdsUsedWithPageSlugs')->willReturn([7 => ['a']]);
-    $this->selector->method('hasMigrationApiSource')->willReturn(false);
-    $this->selector->method('select')->willReturn(ninjaHandlerExport('Contact', $advertises));
-
-    $this->handler->handleFormPluginDetection($this->parser, $this->input, $this->output, $this->command);
-
-    $warning = "Warning: the export supplied for Ninja Forms form ID 7 advertises form ID 3. Importing it as form ID 7 as supplied.\n";
-    $printed = ninjaHandlerText($this->output);
-
-    expect($warns ? \str_contains($printed, $warning) : ! \str_contains($printed, 'Warning:'))->toBeTrue()
-        // The export is bound to the ID it was supplied for either way.
-        ->and($this->store->getNinjaForm(7)['id'] ?? null)->toBe(7);
-})->with([
-    'a different ID' => [3, true],
-    'the same ID' => [7, false],
-    'no ID' => [null, false],
-]);
-
 it('binds served forms from the migration API without a per-form prompt', function (): void {
     $selector = $this->createMock(Selector::class);
-    $this->handler = new UserInteractionHandler($this->detector, $this->store, $selector, $this->extractor, new Validator);
+    $this->handler = new UserInteractionHandler($this->detector, $this->store, $selector, $this->extractor);
 
     $this->detector->method('hasFormPluginContent')->willReturn(true);
     $this->extractor->method('getFormIdsUsedWithPageSlugs')->willReturn([7 => ['a'], 12 => ['b'], 30 => ['c'], 40 => ['d']]);
@@ -198,3 +122,20 @@ it('reports nothing loaded when the migration API serves none of the referenced 
     'nothing read' => [null],
     'other forms only' => [[['id' => 3, 'title' => 'Other']]],
 ]);
+
+it('names a referenced form once, whether its id is an integer key or a digit string with a leading zero', function (): void {
+    $this->detector->method('hasFormPluginContent')->willReturn(true);
+    // An array key "05" stays a string, so it reaches the cast and then repeats the integer 5
+    $this->extractor->method('getFormIdsUsedWithPageSlugs')->willReturn([5 => ['a'], '05' => ['b']]);
+    $this->selector->method('hasMigrationApiSource')->willReturn(true);
+    $this->selector->method('select')->willReturn([['id' => 3, 'title' => 'Other']]);
+
+    $this->handler->handleFormPluginDetection($this->parser, $this->input, $this->output, $this->command);
+
+    expect(ninjaHandlerText($this->output))->toBe(
+        'Ninja Forms blocks or shortcodes detected in the XML.
+'
+        .'Ninja Forms form ID 5 is referenced by the content but the migration API does not serve it; it will not be imported.
+'
+    );
+});
