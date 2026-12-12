@@ -260,3 +260,23 @@ it('drops a set a previous page left undrained when the parser is reset for the 
 
     expect($acfParser->takeFollowingSets())->toBe([]);
 });
+
+it('reports no dropped section for a section that keeps its body, nor for an empty section with no form', function (): void {
+    embeddedFormPage(
+        embeddedFormSection('<!-- wp:paragraph --><p>Body</p><!-- /wp:paragraph --><!-- wp:uamswp/embedded-form {"url":"https://a.example.org"} /-->')
+        .'<!-- wp:acf/uams-section {"name":"acf/uams-section","data":{"section_heading":"Empty"}} --><!-- /wp:acf/uams-section -->'
+    );
+
+    expect(ImportWarningManager::getWarnings('content', 'embedded_form_container_dropped'))->toBe([])
+        ->and(ImportWarningManager::getWarnings('content', 'embedded_form_moved'))->toHaveCount(1);
+});
+
+it('reads a section inside a group whose markup libxml warns about without raising the warning', function (): void {
+    $sets = embeddedFormPage(
+        '<!-- wp:group --><div class="wp-block-group">'
+        .embeddedFormSection('<!-- wp:html --><custom-widget>Call</custom-widget><p>Write</div><!-- /wp:html --><!-- wp:uamswp/embedded-form {"url":"https://a.example.org"} /-->')
+        .'</div><!-- /wp:group -->'
+    );
+
+    expect(embeddedFormOutline($sets))->toContain('uamsweb_block_embedded_form https://a.example.org');
+});

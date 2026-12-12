@@ -232,13 +232,53 @@ it('takes every block out of a fragment, in order, and reports each one moved', 
     expect($result['html'])->toBe('<p>Before</p><p>Between</p><p>After</p>')
         ->and(array_column($result['sets'], 'type'))->toBe(['uamsweb_block_embedded_form', 'uamsweb_block_embedded_form_module'])
         ->and(array_column($result['sets'], 'form_url'))->toBe(['https://a.example.org', 'https://b.example.org'])
-        ->and(array_map(
-            static fn (array $warning): array => [$warning['block'] ?? null, $warning['container'] ?? null, $warning['page_slug'] ?? null],
-            embeddedFormWarnings('embedded_form_moved')
-        ))->toBe([
-            ['uamswp/embedded-form', 'acf/uams-section', 'about'],
-            ['uamswp/embedded-form-module', 'acf/uams-section', 'about'],
+        ->and(embeddedFormWarnings('embedded_form_moved'))->toBe([
+            [
+                'block' => 'uamswp/embedded-form',
+                'page_slug' => 'about',
+                'page_url' => 'https://example.test/forms/',
+                'form_url' => 'https://a.example.org',
+                'container' => 'acf/uams-section',
+                'reason' => 'The page builder cannot hold an embedded form inside this block, so the form was placed directly after it.',
+            ],
+            [
+                'block' => 'uamswp/embedded-form-module',
+                'page_slug' => 'about',
+                'page_url' => 'https://example.test/forms/',
+                'form_url' => 'https://b.example.org',
+                'container' => 'acf/uams-section',
+                'reason' => 'The page builder cannot hold an embedded form inside this block, so the form was placed directly after it.',
+            ],
         ]);
+});
+
+it('ends a self-closing block at its own comment, though a later block of the same name has a closing comment', function (): void {
+    $html = '<!-- wp:uamswp/embedded-form {"url":"https://a.example.org"} /-->'
+        .'<p>Kept</p>'
+        .'<!-- wp:uamswp/embedded-form {"url":"https://b.example.org"} --><!-- /wp:uamswp/embedded-form -->';
+
+    $result = new EmbeddedFormParser()->extractFromHtml($html, 'x');
+
+    expect($result['html'])->toBe('<p>Kept</p>')
+        ->and(array_column($result['sets'], 'form_url'))->toBe(['https://a.example.org', 'https://b.example.org']);
+});
+
+it('reads a self-closing block with no attribute JSON as a block with no form address', function (): void {
+    $result = new EmbeddedFormParser()->extractFromHtml('<!-- wp:uamswp/embedded-form-module /--><p>Kept</p>', 'x');
+
+    expect($result)->toBe(['sets' => [], 'html' => '<p>Kept</p>'])
+        ->and(embeddedFormWarnings('embedded_form_without_address'))->toHaveCount(1)
+        ->and(embeddedFormWarnings('embedded_form_undecodable_attributes'))->toBe([]);
+});
+
+it('goes on to the next block in a fragment after one with no form address', function (): void {
+    $result = new EmbeddedFormParser()->extractFromHtml(
+        '<!-- wp:uamswp/embedded-form /--><p>A</p><!-- wp:uamswp/embedded-form {"url":"https://a.example.org"} /-->',
+        'x'
+    );
+
+    expect($result['html'])->toBe('<p>A</p>')
+        ->and(array_column($result['sets'], 'form_url'))->toBe(['https://a.example.org']);
 });
 
 it('removes a block with no form address from a fragment, reporting it as skipped rather than moved', function (): void {
@@ -315,4 +355,35 @@ it('reports a container dropped once its form was taken out', function (): void 
         'page_url' => 'https://example.test/forms/',
         'reason' => 'The block held only an embedded form, which was placed after it, so the block itself, with its heading, was not imported.',
     ]]);
+});
+
+it('quotes at most the first 200 characters of attribute JSON that does not decode', function (): void {
+    $json = '{"url":"'.str_repeat('a', 250).'",}';
+
+    new EmbeddedFormParser()->parseComment('uamswp/embedded-form', $json);
+
+    expect(array_column(embeddedFormWarnings('embedded_form_undecodable_attributes'), 'attributes'))->toBe([substr($json, 0, 200)]);
+});
+
+it('gives a module block an empty heading and no description when either is not text', function (): void {
+    $set = new EmbeddedFormParser()->parse('uamswp/embedded-form-module', ['url' => 'https://f.example.org', 'heading' => 5, 'description' => ['x']]);
+
+    expect($set['block_heading'] ?? null)->toBe('')
+        ->and($set)->not->toHaveKey('block_description');
+});
+
+it('matches the background exactly, reporting a value that only loosely equals an option', function (mixed $background, string $reported): void {
+    $set = new EmbeddedFormParser()->parse('uamswp/embedded-form-module', ['url' => 'https://f.example.org', 'background' => $background]);
+
+    expect($set['background_color'] ?? null)->toBe('bg-auto')
+        ->and(array_column(embeddedFormWarnings('embedded_form_unmapped_attributes'), 'value'))->toBe([$reported]);
+})->with([
+    'true' => [true, '1'],
+    'a number' => [5, '5'],
+]);
+
+it('reports an unmapped attribute of a block with no form address without one', function (): void {
+    new EmbeddedFormParser()->parse('uamswp/embedded-form', ['anchor' => 'x']);
+
+    expect(array_column(embeddedFormWarnings('embedded_form_unmapped_attributes'), 'form_url'))->toBe([null]);
 });

@@ -221,7 +221,7 @@ class EmbeddedFormParser
         // Map the background, reporting a value the destination has no option for
         $background = $attributes['background'] ?? 'bg-auto';
 
-        if (\is_string($background) && \in_array($background, self::BACKGROUNDS, true)) {
+        if (\in_array($background, self::BACKGROUNDS, true)) {
             $set['background_color'] = $background;
         } else {
             $set['background_color'] = 'bg-auto';
@@ -254,8 +254,10 @@ class EmbeddedFormParser
         string $container,
         ?string $pageSlug = null
     ): array {
-        // Leave a fragment that names neither block untouched
+        // Leave a fragment that names neither block untouched. The pattern below finds
+        // nothing in it either, so this only saves the match.
         if (! \str_contains($html, 'wp:uamswp/embedded-form')) {
+            // @pest-mutate-ignore: RemoveEarlyReturn
             return ['sets' => [], 'html' => $html];
         }
 
@@ -277,9 +279,10 @@ class EmbeddedFormParser
             $remaining .= \substr($html, $lastPosition, $position - $lastPosition);
             $end = $position + \strlen($comment);
 
-            // Take a paired block through its closing comment, where it has one
+            // Take a paired block through its closing comment, where it has one. The
+            // self-closing slash is the last group, so PHP leaves it out when unmatched.
             if (
-                ($match[3][0] ?? '') !== '/'
+                ! isset($match[3])
                 && \preg_match('/<!--\s*\/wp:'.\preg_quote($blockName, '/').'\s*-->/', $html, $closing, PREG_OFFSET_CAPTURE, $end) === 1
             ) {
                 $end = $closing[0][1] + \strlen($closing[0][0]);
@@ -287,12 +290,9 @@ class EmbeddedFormParser
 
             $lastPosition = $end;
 
-            // Parse the block from its attribute JSON, which may be absent
-            $set = $this->parseComment(
-                $blockName,
-                isset($match[2]) && $match[2][1] >= 0 ? $match[2][0] : null,
-                $pageSlug
-            );
+            // Parse the block from its attribute JSON; an absent group reads as empty,
+            // which parseComment() takes as a block with every attribute at its default
+            $set = $this->parseComment($blockName, $match[2][0] ?? null, $pageSlug);
 
             if ($set === null) {
                 continue;

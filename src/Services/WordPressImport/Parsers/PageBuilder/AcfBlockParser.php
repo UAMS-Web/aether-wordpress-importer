@@ -191,7 +191,6 @@ class AcfBlockParser
      * @param  ?LogoListParser  $logoListParser  Optional parser for Logo List blocks
      * @param  ?FindADocProvidersParser  $findADocProvidersParser  Optional parser for Find-a-Doc Providers blocks
      * @param  ?FindADocLocationsParser  $findADocLocationsParser  Optional parser for Find-a-Doc Locations blocks
-     * @param  ?EmbeddedFormParser  $embeddedFormParser  Optional parser for embedded form blocks in inner content
      */
     public function __construct(
         ?SectionParser $sectionParser = null,
@@ -212,10 +211,9 @@ class AcfBlockParser
         ?GalleryParser $galleryParser = null,
         ?LogoListParser $logoListParser = null,
         ?FindADocProvidersParser $findADocProvidersParser = null,
-        ?FindADocLocationsParser $findADocLocationsParser = null,
-        ?EmbeddedFormParser $embeddedFormParser = null
+        ?FindADocLocationsParser $findADocLocationsParser = null
     ) {
-        $this->embeddedFormParser = $embeddedFormParser ?? new EmbeddedFormParser;
+        $this->embeddedFormParser = new EmbeddedFormParser;
         $this->sectionParser = $sectionParser ?? new SectionParser;
         $this->contentParser = $contentParser ?? new ContentParser;
         $this->actionBarParser = $actionBarParser ?? new ActionBarParser;
@@ -452,12 +450,14 @@ class AcfBlockParser
     ): array {
         foreach ($innerContent as $key => $fragment) {
             // Only a fragment's HTML can carry a block comment
-            if (! \is_array($fragment) || ! \is_string($fragment['html'] ?? null)) {
+            $html = \is_array($fragment) ? ($fragment['html'] ?? null) : null;
+
+            if (! \is_string($html)) {
                 continue;
             }
 
             $extracted = $this->embeddedFormParser->extractFromHtml(
-                $fragment['html'],
+                $html,
                 'acf/'.$type,
                 $pageSlug
             );

@@ -40,17 +40,14 @@ class WordPressCoreBlockParser
      * accepts custom instances for dependency injection, defaulting to new instances.
      *
      * @param  ?RssBlockParser  $rssBlockParser  Optional parser for wp:rss blocks
-     * @param  ?EmbeddedFormParser  $embeddedFormParser  Optional parser for the uamswp-embedded-forms blocks
      */
-    public function __construct(
-        ?RssBlockParser $rssBlockParser = null,
-        ?EmbeddedFormParser $embeddedFormParser = null
-    ) {
+    public function __construct(?RssBlockParser $rssBlockParser = null)
+    {
         // Initialize rssBlockParser with provided instance or create new one
         $this->rssBlockParser = $rssBlockParser ?? new RssBlockParser;
 
-        // Initialize embeddedFormParser with provided instance or create new one
-        $this->embeddedFormParser = $embeddedFormParser ?? new EmbeddedFormParser;
+        // Initialize the parser for the uamswp-embedded-forms blocks
+        $this->embeddedFormParser = new EmbeddedFormParser;
     }
 
     /**
