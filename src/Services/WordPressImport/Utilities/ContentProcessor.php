@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Log;
 use Statamic\Entries\Entry as StatamicEntry;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\EmbeddedFormParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\PageBuilder\PageBuilderParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\ShortcodeProcessor;
@@ -1160,6 +1161,9 @@ class ContentProcessor
             ! $hasAcfBlocks
             || $collectionHandle !== 'page'
         ) {
+            // Name each embedded form block, which Bard content cannot hold (#734)
+            new EmbeddedFormParser()->reportInBard($content, $pageSlug);
+
             $bardContent = TextProcessor::processForBard(
                 $content,
                 $site,
