@@ -9,6 +9,7 @@ use DOMNodeList;
 use Illuminate\Support\Facades\Log;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\EmbeddedFormParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\BardParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HeadingDemoter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
@@ -47,6 +48,11 @@ class PageBuilderParser
      * Instance of WordPressCoreBlockParser for WordPress core block parsing.
      */
     private WordPressCoreBlockParser $wordPressCoreBlockParser;
+
+    /**
+     * Instance of EmbeddedFormParser for embedded form blocks nested in other content.
+     */
+    private EmbeddedFormParser $embeddedFormParser;
 
     /**
      * Static variables for accumulating content across parseNode calls.
@@ -103,6 +109,9 @@ class PageBuilderParser
 
         // Initialize WordPress core block parser with provided instance or create new one
         $this->wordPressCoreBlockParser = $wordPressCoreBlockParser ?? new WordPressCoreBlockParser;
+
+        // Initialize the parser for embedded form blocks nested in other content
+        $this->embeddedFormParser = new EmbeddedFormParser;
     }
 
     /**
@@ -220,6 +229,59 @@ class PageBuilderParser
             // Clear non-ACF accumulator
             self::$nonAcfAccumulator = [];
         }
+    }
+
+    /**
+     * Takes embedded form blocks out of the last accumulated non-ACF content.
+     *
+     * The content becomes a Bard body, which cannot hold an embedded form set, so
+     * each block is parsed into its set and placed after the content it was in.
+     *
+     * @param  array<int|string, mixed>  &$content  The page_builder content array (passed by reference)
+     * @param  string  $site  The Statamic site handle
+     * @param  AssetImporter  $assetImporter  Instance for importing assets
+     * @param  OutputInterface  $output  Console output for logging
+     * @param  ?string  $pageSlug  The page slug
+     */
+    private function takeEmbeddedFormsFromAccumulator(
+        array &$content,
+        string $site,
+        AssetImporter $assetImporter,
+        OutputInterface $output,
+        ?string $pageSlug
+    ): void {
+        // Read the HTML of the last accumulated item, if it has any
+        $lastKey = \array_key_last(self::$nonAcfAccumulator);
+        $lastItem = $lastKey === null ? null : self::$nonAcfAccumulator[$lastKey];
+        $html = \is_array($lastItem) ? ($lastItem['html'] ?? null) : null;
+
+        if (! \is_string($html)) {
+            return;
+        }
+
+        $extracted = $this->embeddedFormParser->extractFromHtml(
+            $html,
+            'the content around it',
+            $pageSlug
+        );
+
+        // Keep the content without the blocks, so a later pass does not report them again
+        $lastItem['html'] = $extracted['html'];
+        self::$nonAcfAccumulator[$lastKey] = $lastItem;
+
+        if ($extracted['sets'] === []) {
+            return;
+        }
+
+        // Finalize the content ahead of the sets, so they land after it
+        $this->finalizeNonAcfContentIfNeeded(
+            $content,
+            $site,
+            $assetImporter,
+            $output
+        );
+
+        \array_push(self::$orderedSets, ...$extracted['sets']);
     }
 
     /**
@@ -540,6 +602,9 @@ class PageBuilderParser
                 );
             }
 
+            // Place any embedded form taken out of the block's body directly after it
+            \array_push(self::$orderedSets, ...$this->acfParser->takeFollowingSets());
+
             // Mark node as processed
             $processed = true;
 
@@ -682,6 +747,16 @@ class PageBuilderParser
                         }
                     }
                 }
+
+                // Take any embedded form block out of the content just added, such as one
+                // inside a wp:group, and place it after that content
+                $this->takeEmbeddedFormsFromAccumulator(
+                    $content,
+                    $site,
+                    $assetImporter,
+                    $output,
+                    $pageSlug
+                );
             }
         }
 

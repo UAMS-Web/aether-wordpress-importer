@@ -17,6 +17,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\Cal
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\ContentParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\CounterListParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\CtaParser;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\EmbeddedFormParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\FindADocLocationsParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\FindADocProvidersParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\GalleryParser;
@@ -151,6 +152,19 @@ class AcfBlockParser
     private FindADocLocationsParser $findADocLocationsParser;
 
     /**
+     * Instance of EmbeddedFormParser for embedded form blocks inside a section or content block.
+     */
+    private EmbeddedFormParser $embeddedFormParser;
+
+    /**
+     * Sets taken out of the last section or content block's inner content, to be
+     * placed after it, since the block's Bard body cannot hold them.
+     *
+     * @var list<array<string, mixed>>
+     */
+    private array $followingSets = [];
+
+    /**
      * Constructs a new AcfBlockParser instance with its dependencies.
      *
      * Initializes parsers for each supported ACF block type. Optionally accepts
@@ -177,6 +191,7 @@ class AcfBlockParser
      * @param  ?LogoListParser  $logoListParser  Optional parser for Logo List blocks
      * @param  ?FindADocProvidersParser  $findADocProvidersParser  Optional parser for Find-a-Doc Providers blocks
      * @param  ?FindADocLocationsParser  $findADocLocationsParser  Optional parser for Find-a-Doc Locations blocks
+     * @param  ?EmbeddedFormParser  $embeddedFormParser  Optional parser for embedded form blocks in inner content
      */
     public function __construct(
         ?SectionParser $sectionParser = null,
@@ -197,8 +212,10 @@ class AcfBlockParser
         ?GalleryParser $galleryParser = null,
         ?LogoListParser $logoListParser = null,
         ?FindADocProvidersParser $findADocProvidersParser = null,
-        ?FindADocLocationsParser $findADocLocationsParser = null
+        ?FindADocLocationsParser $findADocLocationsParser = null,
+        ?EmbeddedFormParser $embeddedFormParser = null
     ) {
+        $this->embeddedFormParser = $embeddedFormParser ?? new EmbeddedFormParser;
         $this->sectionParser = $sectionParser ?? new SectionParser;
         $this->contentParser = $contentParser ?? new ContentParser;
         $this->actionBarParser = $actionBarParser ?? new ActionBarParser;
@@ -404,6 +421,56 @@ class AcfBlockParser
     }
 
     /**
+     * Returns, and forgets, the sets taken out of the last parsed block's inner content.
+     *
+     * A section or content block's body is Bard, which cannot hold an embedded form
+     * set, so those blocks are taken out of it while it is parsed. The caller places
+     * these sets directly after the block's own set, or where it would have been.
+     *
+     * @return list<array<string, mixed>> The sets, in the order their blocks appeared
+     */
+    public function takeFollowingSets(): array
+    {
+        $sets = $this->followingSets;
+        $this->followingSets = [];
+
+        return $sets;
+    }
+
+    /**
+     * Takes every embedded form block out of a block's inner content fragments.
+     *
+     * @param  array<int|string, mixed>  $innerContent  The inner content fragments
+     * @param  string  $type  The containing ACF block type, for the report
+     * @param  ?string  $pageSlug  The page slug
+     * @return array<int|string, mixed> The fragments without the embedded form blocks
+     */
+    private function takeEmbeddedForms(
+        array $innerContent,
+        string $type,
+        ?string $pageSlug
+    ): array {
+        foreach ($innerContent as $key => $fragment) {
+            // Only a fragment's HTML can carry a block comment
+            if (! \is_array($fragment) || ! \is_string($fragment['html'] ?? null)) {
+                continue;
+            }
+
+            $extracted = $this->embeddedFormParser->extractFromHtml(
+                $fragment['html'],
+                'acf/'.$type,
+                $pageSlug
+            );
+
+            $fragment['html'] = $extracted['html'];
+            $innerContent[$key] = $fragment;
+            \array_push($this->followingSets, ...$extracted['sets']);
+        }
+
+        return $innerContent;
+    }
+
+    /**
      * Hands an ACF block's attributes to the parser for its block type.
      *
      * @param  key-of<self::BLOCK_TYPES>  $type  The block type
@@ -434,17 +501,24 @@ class AcfBlockParser
         array $items,
         ?string $pageSlug
     ): ?array {
-        // Collect a paired section or content block's inner content only when it is needed
+        // ---
+        // Collect a paired section or content block's inner content only when it is
+        // needed, taking out any embedded form block for the caller to place after it
+        // ---
         $innerContent = fn (): array => $selfClosing
             ? []
-            : $this->parseInnerContent(
-                $nodes,
-                $index,
-                $site,
-                $assetImporter,
-                $output,
-                $attachments,
-                $terms,
+            : $this->takeEmbeddedForms(
+                $this->parseInnerContent(
+                    $nodes,
+                    $index,
+                    $site,
+                    $assetImporter,
+                    $output,
+                    $attachments,
+                    $terms,
+                    $pageSlug
+                ),
+                $type,
                 $pageSlug
             );
 
@@ -944,6 +1018,9 @@ class AcfBlockParser
             if ($set !== null) {
                 $acfSets[] = $set;
             }
+
+            // Place any embedded form taken out of the block directly after it
+            \array_push($acfSets, ...$this->takeFollowingSets());
         }
 
         // Keep the HTML after the last block
