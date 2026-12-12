@@ -94,6 +94,7 @@ use function Laravel\Prompts\select;
  *   - 'logo-list-item' -> Logo List Items Collection ('logo_list_items')
  *   - 'advert' -> Classifieds Collection ('classifieds')
  *   - 'location' -> Clinical Locations Collection ('clinical_locations')
+ *   - 'provider' -> People Collection ('people')
  *
  * After selecting a content type, it prompts to confirm the default destination
  * if applicable, auto-setting subsequent responses. If declined or unmapped, it

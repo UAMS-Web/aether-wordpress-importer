@@ -74,6 +74,12 @@ trait ImportWordPressMappings
                 'handle' => 'classifieds',
                 'name' => 'Classifieds',
             ],
+            // Find-a-Doc providers, into `people` rather than the retired `providers` (wordpress-importer#8)
+            'provider' => [
+                'type' => 'collection',
+                'handle' => 'people',
+                'name' => 'People',
+            ],
             // Find-a-Doc locations (wordpress-importer#7)
             'location' => [
                 'type' => 'collection',
@@ -215,6 +221,7 @@ trait ImportWordPressMappings
             'logo-list-item',
             'advert',
             'location',
+            'provider',
             'nav_menu_item',
         ];
     }

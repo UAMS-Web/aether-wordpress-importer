@@ -1,0 +1,1164 @@
+<?php
+
+declare(strict_types=1);
+
+use Statamic\Entries\Entry;
+use Statamic\Facades\Blueprint as BlueprintFacade;
+use Statamic\Facades\Collection as CollectionFacade;
+use Statamic\Facades\Entry as EntryFacade;
+use Statamic\Facades\Site;
+use Statamic\Facades\Taxonomy as TaxonomyFacade;
+use Statamic\Facades\Term as TermFacade;
+use Statamic\Fields\Blueprint;
+use Statamic\Taxonomies\Taxonomy;
+use Statamic\Taxonomies\Term;
+use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
+use Symfony\Component\Console\Output\BufferedOutput;
+use Symfony\Component\Console\Output\OutputInterface;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\SameSitePolicy;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\ProviderEntryCreator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderFieldMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentRoot;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
+use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
+use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
+use UAMSWeb\Aether\WordPressImporter\Tests\Support\TemporaryFileRegistry;
+
+uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
+
+/**
+ * Imports Find-a-Doc providers into `people` through the production creator (wordpress-importer#8).
+ *
+ * The export is synthetic. Its published provider reproduces the shape read from
+ * uamshealth.com on 2026-12-09: name parts, the clinical switches, an NPI, an Epic SER
+ * id, Workday ids, a headshot and a wide image. Its draft carries values the fields do
+ * not accept and a headshot whose attachment is not in the export.
+ *
+ * Base class: `StatamicTestCase` (`tests/Integration`). A real collection and
+ * blueprint are reachable under Testbench, so this runs in the standalone gate.
+ *
+ * @command  php vendor/bin/pest tests/Integration/ProviderImportTest.php
+ */
+beforeEach(function (): void {
+    config(['statamic.search.indexes' => []]);
+
+    Site::setSites([
+        'default' => ['name' => 'Default', 'locale' => 'en_US', 'url' => '/'],
+    ]);
+
+    $collection = CollectionFacade::make('people');
+    $collection->sites(['default']);
+    $collection->save();
+
+    // `another` sorts first, so an entry saved without naming `person` lands on it
+    foreach (['another', 'person'] as $handle) {
+        $blueprint = BlueprintFacade::make($handle);
+        $blueprint->setNamespace('collections.people');
+        $blueprint->setContents(['fields' => [['handle' => 'title', 'field' => ['type' => 'text']]]]);
+        $blueprint->save();
+    }
+
+    // The host's credentials, patient types and service lines, which the import matches and never creates
+    foreach ([
+        'credentials' => ['md' => 'M.D.', 'phd_nonclinical' => 'Ph.D. (Non-Clinical)'],
+        'education_organizations' => ['university-of-arkansas-for-medical-sciences' => 'University of Arkansas for Medical Sciences'],
+        'specialties_acgme' => ['internal-medicine' => 'Internal Medicine'],
+        'residency_years' => ['pgy-2' => 'PGY-2'],
+        'affiliations_hospital' => ['uams' => 'UAMS Medical Center'],
+        'certifications' => ['abim-im' => 'American Board of Internal Medicine — Internal Medicine'],
+    ] as $handle => $titles) {
+        $taxonomy = TaxonomyFacade::make($handle);
+
+        if (! $taxonomy instanceof Taxonomy) {
+            throw new RuntimeException("Could not make the {$handle} taxonomy.");
+        }
+
+        $taxonomy->sites(['default']);
+        $taxonomy->save();
+
+        foreach ($titles as $slug => $title) {
+            $term = TermFacade::make();
+
+            if (! $term instanceof Term) {
+                throw new RuntimeException('Could not make a term.');
+            }
+
+            $term->taxonomy($handle);
+            $term->slug($slug);
+            $term->set('title', $title);
+
+            // The one certification is a board certification
+            if ($handle === 'certifications') {
+                $term->set('board_certification_query', true);
+                $term->set('credential_kind', 'certification');
+            }
+
+            $term->save();
+        }
+    }
+
+    foreach ([
+        ['clinical_specializations', 'cs-internal-medicine', 'internal-medicine', 'Internal Medicine', ['code' => '207R00000X']],
+        ['patient_types', 'pt-adults', 'adults', 'Adults', []],
+        ['organizations', 'org-msk', 'musculoskeletal-service-line', 'Musculoskeletal Service Line', ['organization_role' => 'service_line']],
+        ['organizations', 'org-im', 'internal-medicine', 'Department of Internal Medicine', ['organization_role' => 'department_academic']],
+        ['recognition_lists', 'list-soiree-2022', 'soiree-top-docs-2022', 'Soirée Top Docs 2022', []],
+        ['clinical_locations', 'loc-900', 'uams-medical-center', 'UAMS Medical Center', ['wordpress_post_id' => 900]],
+    ] as [$handle, $id, $slug, $title, $values]) {
+        $collection = CollectionFacade::make($handle);
+        $collection->sites(['default']);
+        $collection->save();
+
+        $entry = EntryFacade::make();
+
+        if (! $entry instanceof Entry) {
+            throw new RuntimeException('Could not make an entry.');
+        }
+
+        $entry->collection($handle);
+        $entry->locale('default');
+        $entry->id($id);
+        $entry->slug($slug);
+        $entry->data(['title' => $title, ...$values]);
+        $entry->save();
+    }
+
+    // Image uploads are off, so an image resolves to its attachment URL without a download
+    config(['wordpress-import.upload_images' => false, 'wordpress-import.upload_files' => false]);
+
+    ImportWarningManager::clearWarnings();
+});
+
+afterEach(function (): void {
+    LinkProcessor::clearDeferredData();
+    BaseEntryCreator::clearTaxonomyCaches();
+    ImportWarningManager::clearWarnings();
+    ProcessingContext::clearXmlPath();
+    ProcessingContext::clearWordPressPageLink();
+
+    foreach (['collections.people.another', 'collections.people.person'] as $handle) {
+        $blueprint = BlueprintFacade::find($handle);
+
+        if ($blueprint instanceof Blueprint) {
+            $blueprint->delete();
+        }
+    }
+
+    TemporaryFileRegistry::sweep();
+    providerRemoveTree(ContentRoot::collections().'/people');
+    providerRemoveTree(ContentRoot::collections().'/people.yaml');
+});
+
+it('imports every provider on the person blueprint, publishing only the published one', function (): void {
+    $run = providerImportRun();
+    $blueprint = providerEntry('leonard-mccoy')->blueprint();
+
+    expect($blueprint instanceof Blueprint ? $blueprint->handle() : null)->toBe('person')
+        ->and(providerEntry('leonard-mccoy')->published())->toBeTrue()
+        ->and(providerEntry('christine-chapel')->published())->toBeFalse()
+        ->and(providerEntry('leonard-mccoy')->get('title'))->toBe('Leonard H. McCoy, M.D.')
+        ->and(providerEntry('leonard-mccoy')->get('original_wordpress_url'))->toBe('https://example.test/provider/leonard-mccoy/')
+        ->and(array_keys($run['pageData']))->toEqualCanonicalizing([301, 302]);
+});
+
+it('maps the plain values and converts the clinical bio and focus', function (): void {
+    $run = providerImportRun();
+    $mccoy = providerEntry('leonard-mccoy');
+
+    expect($mccoy->get('person_name'))->toMatchArray(['first_name' => ['text' => 'Leonard', 'phonetic_text' => ''], 'generational_suffix' => 'Jr.'])
+        ->and($mccoy->get('gender'))->toBe('Male')
+        ->and($mccoy->get('appointments_query'))->toBeTrue()
+        ->and($mccoy->get('clinical_role_query'))->toBeTrue()
+        ->and($mccoy->get('npi'))->toBe('1234567890')
+        ->and($mccoy->get('epic_ser_id'))->toBe('98765')
+        ->and($mccoy->get('uams_workday_id'))->toBe(['workday_universal_id' => '111', 'workday_employee_id' => '222'])
+        ->and($mccoy->get('bio_clinical'))->toBe(providerBody())
+        ->and($mccoy->get('clinical_focus'))->toBe(providerBody())
+        ->and($run['converted'])->toBe(['<p>Bio.</p>', '<p>Focus.</p>']);
+});
+
+it('maps the languages, credentials, patient types, service line and clinical specialization from their term ids', function (): void {
+    providerImportRun();
+    $mccoy = providerEntry('leonard-mccoy');
+
+    expect($mccoy->get('language'))->toBe(['es', 'en'])
+        ->and($mccoy->get('credentials'))->toBe(['md', 'phd_nonclinical'])
+        ->and($mccoy->get('patient_types'))->toBe(['pt-adults'])
+        ->and($mccoy->get('service_line'))->toBe('org-msk')
+        ->and($mccoy->get('clinical_specializations'))->toBe(['cs-internal-medicine'])
+        ->and(ImportWarningManager::getWarnings('content', 'provider_values_to_check'))->toBe([
+            ['site' => 'default', 'post_id' => '301', 'title' => 'Leonard H. McCoy, M.D.', 'detail' => 'physician_degree: Ph.D. imported as phd_nonclinical, beside another doctorate'],
+            ['site' => 'default', 'post_id' => '301', 'title' => 'Leonard H. McCoy, M.D.', 'detail' => "physician_awards: 'Teaching Award' has the years '2024-2025', imported as 2025"],
+            ['site' => 'default', 'post_id' => '301', 'title' => 'Leonard H. McCoy, M.D.', 'detail' => 'physician_education: 1 education row imported without the degree the set requires'],
+            ['site' => 'default', 'post_id' => '301', 'title' => 'Leonard H. McCoy, M.D.', 'detail' => 'physician_education: 1 training row imported without the specialty the set requires'],
+        ]);
+});
+
+it('maps the awards, reference pages and Google Business Profile switch', function (): void {
+    providerImportRun();
+    $mccoy = providerEntry('leonard-mccoy');
+    $awards = (array) $mccoy->get('awards');
+
+    expect(array_column($awards, 'type'))->toBe(['award'])
+        ->and(array_column($awards, 'title'))->toBe(['Teaching Award'])
+        ->and(array_column($awards, 'award_date'))->toBe(['2025'])
+        ->and(array_column($awards, 'notes'))->toBe(['College of Medicine'])
+        ->and(array_column((array) $mccoy->get('same_as'), 'url'))->toBe(['https://example.test/?a=1&b=2'])
+        ->and($mccoy->get('google_business_profile_clinical_query'))->toBeTrue()
+        ->and($mccoy->has('alternate_name'))->toBeFalse();
+});
+
+it('routes the education rows to their sets, matching the school and specialty', function (): void {
+    providerImportRun();
+    $mccoy = providerEntry('leonard-mccoy');
+    $training = (array) $mccoy->get('training');
+    $education = (array) $mccoy->get('education');
+
+    expect(array_column($training, 'type'))->toBe(['medical_residency', 'medical_internship'])
+        ->and(array_column($training, 'specialty'))->toBe([['specialties_acgme::internal-medicine']])
+        ->and(array_column($training, 'organization'))->toBe([['university-of-arkansas-for-medical-sciences'], ['university-of-arkansas-for-medical-sciences']])
+        ->and(array_column($training, 'notes'))->toBe(['Transitional Year'])
+        ->and(array_column($training, 'chief_resident'))->toBe([false])
+        ->and(array_column($education, 'type'))->toBe(['post_secondary'])
+        ->and(array_column($education, 'organization'))->toBe([])
+        ->and(ImportWarningManager::getWarnings('content', 'provider_values_not_imported'))->toContain(
+            ['site' => 'default', 'post_id' => '301', 'title' => 'Leonard H. McCoy, M.D.', 'detail' => "physician_education: school 'starfleet-medical' (Starfleet Medical) has no education_organizations term"],
+        );
+});
+
+it('maps the faculty and leadership titles, matching the department to an academic unit', function (): void {
+    providerImportRun();
+    $titles = (array) providerEntry('leonard-mccoy')->get('job_title');
+
+    expect(array_column($titles, 'type'))->toBe(['faculty_role_title', 'academic_leadership_role'])
+        ->and(array_column(array_column($titles, 'title'), 'role'))->toBe(['professor', 'chair'])
+        ->and(array_column(array_column($titles, 'title'), 'configuration'))->toBe(['faculty', 'academic_leadership'])
+        ->and(array_column($titles, 'department'))->toBe(['org-im']);
+});
+
+it('maps the PubMed values and the contact information', function (): void {
+    providerImportRun();
+    $mccoy = providerEntry('leonard-mccoy');
+
+    expect($mccoy->get('pubmed_author_id'))->toBe('mccoy lh')
+        ->and($mccoy->get('research_publication_display_count'))->toBe(3)
+        ->and(array_column((array) $mccoy->get('research_publication_select'), 'pmid'))->toBe(['31234567'])
+        ->and($mccoy->get('telephone'))->toBe('+15016868000')
+        ->and($mccoy->get('clinical_hospital_affiliation'))->toBe(['uams']);
+});
+
+it('maps the board certifications and recognition lists to existing terms and entries', function (): void {
+    providerImportRun();
+    $mccoy = providerEntry('leonard-mccoy');
+    $rows = $mccoy->get('certifications');
+
+    expect(is_array($rows) ? array_map(static fn (mixed $row): mixed => is_array($row) ? array_diff_key($row, ['id' => true]) : $row, $rows) : $rows)
+        ->toBe([['type' => 'board_certification', 'enabled' => true, 'activity' => 'abim-im']])
+        ->and($mccoy->get('recognition_lists'))->toBe(['list-soiree-2022']);
+});
+
+it('links a provider to the imported location carrying its post id', function (): void {
+    providerImportRun();
+
+    expect(providerEntry('leonard-mccoy')->get('clinical_locations'))->toBe(['loc-900']);
+});
+
+it('maps the resident profile group and medical school', function (): void {
+    providerImportRun();
+    $chapel = providerEntry('christine-chapel');
+
+    expect($chapel->get('home_country_query'))->toBe('us')
+        ->and($chapel->get('hometown_us'))->toBe(['preset' => 'american', 'city' => 'Conway'])
+        ->and($chapel->get('resident_academic_department'))->toBe('org-im')
+        ->and($chapel->get('resident_chief_query'))->toBeFalse()
+        ->and($chapel->get('resident_academic_year'))->toBe('pgy-2')
+        ->and(array_map(static fn (mixed $row): mixed => \is_array($row) ? array_diff_key($row, ['id' => true]) : $row, (array) $chapel->get('education')))
+        ->toBe([['type' => 'post_secondary', 'enabled' => true, 'organization' => 'university-of-arkansas-for-medical-sciences', 'activity' => 'md']]);
+});
+
+it('imports the headshot and the wide image into their containers', function (): void {
+    providerImportRun();
+    $mccoy = providerEntry('leonard-mccoy');
+
+    expect($mccoy->get('portrait'))->toBe('https://example.test/wp-content/uploads/headshot-8001.jpg')
+        ->and($mccoy->get('portrait_wide'))->toBe('https://example.test/wp-content/uploads/wide-8002.jpg')
+        ->and(providerEntry('christine-chapel')->has('portrait'))->toBeFalse();
+});
+
+it('reports each value it left out, naming the provider', function (): void {
+    providerImportRun();
+
+    expect(ImportWarningManager::getWarnings('content', 'provider_values_not_imported'))->toBe([
+        ['site' => 'default', 'post_id' => '301', 'title' => 'Leonard H. McCoy, M.D.', 'detail' => "physician_education: school 'starfleet-medical' (Starfleet Medical) has no education_organizations term"],
+        ['site' => 'default', 'post_id' => '301', 'title' => 'Leonard H. McCoy, M.D.', 'detail' => "physician_academic_admin_title: department 'musculoskeletal-service-line' (Musculoskeletal Service Line) has no academic-unit organizations entry"],
+        ['site' => 'default', 'post_id' => '301', 'title' => 'Leonard H. McCoy, M.D.', 'detail' => 'physician_locations: post 901 has no clinical_locations entry'],
+        ['site' => 'default', 'post_id' => '302', 'title' => 'Christine Chapel', 'detail' => "physician_gender: 'unknown' is not female, male or other"],
+        ['site' => 'default', 'post_id' => '302', 'title' => 'Christine Chapel', 'detail' => "physician_npi: '12345' is not a 10-digit NPI"],
+        ['site' => 'default', 'post_id' => '302', 'title' => 'Christine Chapel', 'detail' => "degree 'cnp' (CNP) has no matching term in credentials"],
+        ['site' => 'default', 'post_id' => '302', 'title' => 'Christine Chapel', 'detail' => "physician_title: clinical title 'dietitian' (Dietitian) has the taxonomy code 133V00000X, which no clinical_specializations entry carries"],
+        ['site' => 'default', 'post_id' => '302', 'title' => 'Christine Chapel', 'detail' => "physician_resident_hometown_state: 'Arkansas' left out, as the host's list of states could not be read"],
+        ['site' => 'default', 'post_id' => '302', 'title' => 'Christine Chapel', 'detail' => 'portrait: attachment 8999 was not imported'],
+    ])
+        ->and(providerEntry('christine-chapel')->has('npi'))->toBeFalse();
+});
+
+it('leaves an existing provider alone under "Skip matching files"', function (): void {
+    providerImportRun();
+    $before = providerEntry('leonard-mccoy')->get('npi');
+
+    $second = providerImportRun(entryBehavior: 'Skip matching files');
+
+    expect(providerEntry('leonard-mccoy')->get('npi'))->toBe($before)
+        ->and($second['output'])->toContain('already exists')
+        ->and($second['converted'])->toBe([]);
+});
+
+it('imports a provider under "Skip matching files" when none exists yet', function (): void {
+    $run = providerImportRun(entryBehavior: 'Skip matching files');
+
+    expect(providerEntry('leonard-mccoy')->get('npi'))->toBe('1234567890')
+        ->and($run['output'])->not->toContain('already exists')
+        ->and($run['converted'])->toBe(['<p>Bio.</p>', '<p>Focus.</p>']);
+});
+
+it('registers each skipped provider\'s URL and page data', function (): void {
+    providerImportRun();
+    LinkProcessor::clearDeferredData();
+
+    $second = providerImportRun(entryBehavior: 'Skip matching files');
+
+    expect(array_keys($second['pageData']))->toEqualCanonicalizing([301, 302])
+        ->and(array_column($second['pageData'], 'title'))->toEqualCanonicalizing(['Leonard H. McCoy, M.D.', 'Christine Chapel'])
+        ->and((new ReflectionProperty(LinkProcessor::class, 'urlToPostIdMap'))->getValue())->toMatchArray([
+            'https://example.test/provider/leonard-mccoy/' => '301',
+            'https://example.test/provider/christine-chapel/' => '302',
+        ]);
+});
+
+it('imports an existing provider again under "Overwrite matching files"', function (): void {
+    providerImportRun();
+
+    $second = providerImportRun();
+
+    expect($second['output'])->not->toContain('already exists')
+        ->and($second['converted'])->toBe(['<p>Bio.</p>', '<p>Focus.</p>']);
+});
+
+it('registers each provider\'s URL and page link, and prints each provider it processes', function (): void {
+    $run = providerImportRun();
+
+    expect((new ReflectionProperty(LinkProcessor::class, 'urlToPostIdMap'))->getValue())->toMatchArray([
+        'https://example.test/provider/leonard-mccoy/' => '301',
+        'https://example.test/provider/christine-chapel/' => '302',
+    ])
+        ->and(ProcessingContext::getWordPressPageLink())->toBe('https://example.test/provider/christine-chapel/')
+        ->and($run['output'])->toContain("Processing provider 'leonard-mccoy")
+        ->and($run['output'])->toContain("Processing provider 'christine-chapel");
+});
+
+it('reports a portrait whose import returns an empty path', function (): void {
+    providerImportRun(assetImporter: new ProviderEmptyPathImporter(['https://example.test/wp-content/uploads/headshot-8001.jpg']));
+    $mccoy = providerEntry('leonard-mccoy');
+
+    expect($mccoy->has('portrait'))->toBeFalse()
+        ->and($mccoy->get('portrait_wide'))->toBe('https://example.test/wp-content/uploads/wide-8002.jpg')
+        ->and(ImportWarningManager::getWarnings('content', 'provider_values_not_imported'))->toContain(
+            ['site' => 'default', 'post_id' => '301', 'title' => 'Leonard H. McCoy, M.D.', 'detail' => 'portrait: attachment 8001 was not imported'],
+        );
+});
+
+it('sets a D.O. or M.D. provider\'s training rows to the medical sets, and any other provider\'s to the general ones', function (): void {
+    providerSeedTerm('credentials', 'do', 'D.O.');
+
+    providerImportRun(path: providerEdgeExport());
+
+    expect(providerEntry('benjamin-sisko')->get('credentials'))->toBe(['do'])
+        ->and(array_column((array) providerEntry('benjamin-sisko')->get('training'), 'type'))->toBe(['medical_externship'])
+        ->and(array_column((array) providerEntry('no-title')->get('training'), 'type'))->toBe(['externship']);
+});
+
+it('titles an untitled provider\'s page, and records when WordPress last modified it', function (): void {
+    $run = providerImportRun(path: providerEdgeExport());
+    $titles = array_map(static fn (mixed $page): mixed => \is_array($page) ? $page['title'] ?? null : null, $run['pageData']);
+
+    expect($titles)->toMatchArray([311 => 'Benjamin Sisko, D.O.', 312 => 'Untitled Provider'])
+        ->and(providerEntry('benjamin-sisko')->get('updated_at'))->toBe((new DateTime('2025-06-07 08:09:10'))->getTimestamp());
+});
+
+it('imports each portrait it can read, whatever the image before it', function (): void {
+    providerImportRun(path: providerEdgeExport());
+
+    expect(providerEntry('benjamin-sisko')->get('portrait'))->toBe('https://example.test/wp-content/uploads/headshot-8001.jpg')
+        ->and(providerEntry('no-title')->has('portrait'))->toBeFalse()
+        ->and(providerEntry('no-title')->get('portrait_wide'))->toBe('https://example.test/wp-content/uploads/wide-8002.jpg')
+        ->and(providerEntry('kira-nerys')->has('portrait'))->toBeFalse()
+        ->and(providerEntry('kira-nerys')->get('portrait_wide'))->toBe('https://example.test/wp-content/uploads/wide-8002.jpg');
+});
+
+it('reports the award, publication and contact values it left out, and the values to check, in the summary and the output', function (): void {
+    $run = providerImportRun(path: providerEdgeExport());
+    $sisko = ['site' => 'default', 'post_id' => '311', 'title' => 'Benjamin Sisko, D.O.'];
+
+    expect(ImportWarningManager::getWarnings('content', 'provider_values_not_imported'))->toContain(
+        [...$sisko, 'detail' => 'physician_awards: row 0 has no title'],
+        [...$sisko, 'detail' => 'physician_select_publications: 1 selected publication, shown only with a PubMed author name'],
+        [...$sisko, 'detail' => "physician_contact_information: '555' has the type 'pager', which has no field"],
+    )
+        ->and(ImportWarningManager::getWarnings('content', 'provider_values_to_check'))->toContain(
+            [...$sisko, 'detail' => 'clinical focus is 345 characters, over the 344-character limit'],
+        )
+        ->and($run['output'])->toContain("Provider 311 'Benjamin Sisko, D.O.': physician_select_publications: 1 selected publication, shown only with a PubMed author name; not imported.")
+        ->and($run['output'])->toContain("Provider 311 'Benjamin Sisko, D.O.': clinical focus is 345 characters, over the 344-character limit.");
+});
+
+it('carries no ShowPeople shortcodes, categories or tags', function (): void {
+    $creator = new ProviderEntryCreator;
+
+    expect($creator->hasShowPeople())->toBeFalse()
+        ->and($creator->getPostCategories())->toBe([])
+        ->and($creator->getPostTags())->toBe([]);
+});
+
+it('matches the migration API fixture degree, service line, category and department, and reports those the host lacks', function (): void {
+    // The host holds the first fixture term of each, and none of the second
+    $taxonomy = TaxonomyFacade::make('google_business_profile_categories');
+
+    if (! $taxonomy instanceof Taxonomy) {
+        throw new RuntimeException('Could not make the google_business_profile_categories taxonomy.');
+    }
+
+    $taxonomy->sites(['default']);
+    $taxonomy->save();
+
+    foreach (['credentials' => ['example-degree-1', 'Example Degree 1'], 'google_business_profile_categories' => ['example-gmb-cat-provider-1', 'Example Gmb Cat Provider 1']] as $handle => [$slug, $title]) {
+        $term = TermFacade::make();
+
+        if (! $term instanceof Term) {
+            throw new RuntimeException('Could not make a term.');
+        }
+
+        $term->taxonomy($handle);
+        $term->slug($slug);
+        $term->set('title', $title);
+        $term->save();
+    }
+
+    foreach ([
+        ['org-fixture-line', 'example-service-line-1', 'Example Service Line 1', 'service_line'],
+        ['org-fixture-department', 'example-academic-department-1', 'Example Academic Department 1', 'department_academic'],
+    ] as [$id, $slug, $title, $role]) {
+        $entry = EntryFacade::make();
+
+        if (! $entry instanceof Entry) {
+            throw new RuntimeException('Could not make an entry.');
+        }
+
+        $entry->collection('organizations');
+        $entry->locale('default');
+        $entry->id($id);
+        $entry->slug($slug);
+        $entry->data(['title' => $title, 'organization_role' => $role]);
+        $entry->save();
+    }
+
+    // Two providers, each naming the fixture terms with its own index by term id
+    $providers = [];
+
+    foreach ([1 => 'fixture-provider-one', 2 => 'fixture-provider-two'] as $n => $slug) {
+        $providers[] = MigrationApiFixtures::record('posts/provider', [
+            'slug' => $slug,
+            'title' => "Fixture Provider {$n}",
+            'terms' => [],
+            'meta' => [
+                'physician_degree' => [serialize([(string) (1000 + $n)])],
+                'physician_service_line' => [(string) (1000 + $n)],
+                'physician_gmb_cat' => [serialize([(string) (1000 + $n)])],
+                'physician_academic_appointment' => ['1'],
+                'physician_academic_appointment_0_academic_title_tax' => ['1001'],
+                'physician_academic_appointment_0_department' => [(string) (1000 + $n)],
+            ],
+        ], $n - 1);
+    }
+
+    $terms = ['academic_title' => [MigrationApiFixtures::record('terms/academic_title', ['name' => 'Professor', 'slug' => 'professor'], 0)]];
+
+    foreach (['degree', 'service_line', 'gmb_cat_provider', 'academic_department'] as $wordpress) {
+        $terms[$wordpress] = [MigrationApiFixtures::record("terms/{$wordpress}", [], 0), MigrationApiFixtures::record("terms/{$wordpress}", [], 1)];
+    }
+
+    providerImportRun(path: MigrationApiFixtures::wxr(['provider' => $providers], $terms));
+    $one = providerEntry('fixture-provider-one');
+    $two = providerEntry('fixture-provider-two');
+    $details = array_column(ImportWarningManager::getWarnings('content', 'provider_values_not_imported'), 'detail');
+
+    expect($one->get('credentials'))->toBe(['example-degree-1'])
+        ->and($one->get('service_line'))->toBe('org-fixture-line')
+        ->and($one->get('google_business_profile_clinical_category'))->toBe(['example-gmb-cat-provider-1'])
+        ->and(array_column((array) $one->get('job_title'), 'department'))->toBe(['org-fixture-department'])
+        ->and($two->has('credentials'))->toBeFalse()
+        ->and($two->has('service_line'))->toBeFalse()
+        ->and($two->has('google_business_profile_clinical_category'))->toBeFalse()
+        ->and(array_column((array) $two->get('job_title'), 'department'))->toBe([])
+        ->and($details)->toBe([
+            "degree 'example-degree-2' (Example Degree 2) has no matching term in credentials",
+            "service_line 'example-service-line-2' (Example Service Line 2) has no service-line organization",
+            "gmb_cat_provider 'example-gmb-cat-provider-2' (Example Gmb Cat Provider 2) has no matching term in google_business_profile_categories; seed it with people in its collections",
+            "physician_academic_appointment: department 'example-academic-department-2' (Example Academic Department 2) has no academic-unit organizations entry",
+        ]);
+
+    // Nothing was created: the host holds only what was seeded
+    expect(TermFacade::whereTaxonomy('credentials')->count())->toBe(3)
+        ->and(TermFacade::whereTaxonomy('google_business_profile_categories')->count())->toBe(1)
+        ->and(EntryFacade::whereCollection('organizations')->count())->toBe(4);
+});
+
+it('matches the migration API fixture taxonomy terms of #36 to #46, and reports those the host lacks', function (): void {
+    // The host holds the first fixture term of each taxonomy, and none of the second
+    foreach ([
+        'affiliations_hospital' => ['example-affiliation-1', 'Example Affiliation 1'],
+        'membership_organizations' => ['example-association-1', 'Example Association 1'],
+        'education_organizations' => ['example-school-1', 'Example School 1'],
+        'residency_years' => ['example-residency-year-1', 'Example Residency Year 1'],
+        'certifications' => ['example-board-1', 'Example Board 1'],
+    ] as $handle => [$slug, $title]) {
+        $taxonomy = TaxonomyFacade::find($handle) ?? TaxonomyFacade::make($handle);
+
+        if (! $taxonomy instanceof Taxonomy) {
+            throw new RuntimeException("Could not make the {$handle} taxonomy.");
+        }
+
+        $taxonomy->sites(['default']);
+        $taxonomy->save();
+
+        $term = TermFacade::make();
+
+        if (! $term instanceof Term) {
+            throw new RuntimeException('Could not make a term.');
+        }
+
+        $term->taxonomy($handle);
+        $term->slug($slug);
+        $term->set('title', $title);
+        $term->save();
+    }
+
+    foreach ([
+        ['patient_types', 'pt-fixture', 'example-patient-type-1', 'Example Patient Type 1', []],
+        ['clinical_specializations', 'cs-fixture', 'example-clinical-title-1', 'Example Clinical Title 1', ['code' => 'example clinical_specialization_code 1']],
+        ['recognition_lists', 'list-fixture', 'example-recognition-1', 'Example Recognition 1', []],
+    ] as [$handle, $id, $slug, $title, $values]) {
+        $entry = EntryFacade::make();
+
+        if (! $entry instanceof Entry) {
+            throw new RuntimeException('Could not make an entry.');
+        }
+
+        $entry->collection($handle);
+        $entry->locale('default');
+        $entry->id($id);
+        $entry->slug($slug);
+        $entry->data(['title' => $title, ...$values]);
+        $entry->save();
+    }
+
+    // Two residents, each naming the fixture terms with its own index by term id
+    $providers = [];
+
+    foreach ([1 => 'fixture-provider-one', 2 => 'fixture-provider-two'] as $n => $slug) {
+        $id = (string) (1000 + $n);
+        $providers[] = MigrationApiFixtures::record('posts/provider', [
+            'slug' => $slug,
+            'title' => "Fixture Provider {$n}",
+            'terms' => [],
+            'meta' => [
+                'physician_patient_types' => [serialize([$id])],
+                'physician_title' => [$id],
+                'physician_affiliation' => [serialize([$id])],
+                'physician_associations' => [serialize([$id])],
+                'physician_boards' => [serialize([$id])],
+                'physician_recognitions' => [serialize([$id])],
+                'physician_education' => ['1'],
+                'physician_education_0_education_type' => ['1480'],
+                'physician_education_0_school' => [$id],
+                'physician_education_0_description' => [''],
+                'physician_resident' => ['1'],
+                'physician_resident_profile_group_physician_resident_academic_chief' => ['0'],
+                'physician_resident_profile_group_physician_resident_academic_year' => [$id],
+            ],
+        ], $n - 1);
+    }
+
+    $terms = ['educationtype' => [MigrationApiFixtures::record('terms/educationtype', ['id' => 1480, 'slug' => 'medical-school', 'name' => 'Medical School'], 0)]];
+
+    foreach (['patient_type', 'clinical_title', 'affiliation', 'association', 'school', 'residency_year', 'board', 'recognition'] as $wordpress) {
+        $terms[$wordpress] = [MigrationApiFixtures::record("terms/{$wordpress}", [], 0), MigrationApiFixtures::record("terms/{$wordpress}", [], 1)];
+    }
+
+    providerImportRun(path: MigrationApiFixtures::wxr(['provider' => $providers], $terms));
+    $one = providerEntry('fixture-provider-one');
+    $two = providerEntry('fixture-provider-two');
+    $details = array_column(ImportWarningManager::getWarnings('content', 'provider_values_not_imported'), 'detail');
+
+    expect($one->get('patient_types'))->toBe(['pt-fixture'])
+        ->and($one->get('clinical_specializations'))->toBe(['cs-fixture'])
+        ->and($one->get('clinical_hospital_affiliation'))->toBe(['example-affiliation-1'])
+        ->and($one->get('member_of'))->toBe(['example-association-1'])
+        ->and(array_column((array) $one->get('education'), 'organization'))->toBe(['example-school-1'])
+        ->and($one->get('resident_academic_year'))->toBe('example-residency-year-1')
+        ->and(array_column((array) $one->get('certifications'), 'activity'))->toBe(['example-board-1'])
+        ->and($one->get('recognition_lists'))->toBe(['list-fixture'])
+        ->and($two->has('patient_types'))->toBeFalse()
+        ->and($two->has('clinical_specializations'))->toBeFalse()
+        ->and($two->has('clinical_hospital_affiliation'))->toBeFalse()
+        ->and($two->has('member_of'))->toBeFalse()
+        ->and($two->has('resident_academic_year'))->toBeFalse()
+        ->and($two->has('certifications'))->toBeFalse()
+        ->and($two->has('recognition_lists'))->toBeFalse()
+        ->and($details)->toBe([
+            "physician_patient_types: patient type 'example-patient-type-2' (Example Patient Type 2) has no patient_types entry",
+            "physician_title: clinical title 'example-clinical-title-2' (Example Clinical Title 2) has the taxonomy code example clinical_specialization_code 2, which no clinical_specializations entry carries",
+            "association 'example-association-2' (Example Association 2) has no matching term in membership_organizations",
+            "affiliation 'example-affiliation-2' (Example Affiliation 2) has no matching term in affiliations_hospital",
+            "physician_education: school 'example-school-2' (Example School 2) has no education_organizations term",
+            "physician_resident_academic_year: 'example-residency-year-2' (Example Residency Year 2) has no residency_years term",
+            "board 'example-board-2' (Example Board 2) has no matching term in certifications",
+            "recognition 'example-recognition-2' (Example Recognition 2) has no matching term in recognition_lists",
+        ]);
+
+    // Nothing was created: the host holds only what was seeded
+    expect(TermFacade::whereTaxonomy('affiliations_hospital')->count())->toBe(2)
+        ->and(TermFacade::whereTaxonomy('membership_organizations')->count())->toBe(1)
+        ->and(TermFacade::whereTaxonomy('education_organizations')->count())->toBe(2)
+        ->and(TermFacade::whereTaxonomy('residency_years')->count())->toBe(2)
+        ->and(TermFacade::whereTaxonomy('certifications')->count())->toBe(2)
+        ->and(EntryFacade::whereCollection('patient_types')->count())->toBe(2)
+        ->and(EntryFacade::whereCollection('clinical_specializations')->count())->toBe(2)
+        ->and(EntryFacade::whereCollection('recognition_lists')->count())->toBe(2);
+});
+
+it('imports the migration API fixture providers as captured, reporting each value a field refuses', function (): void {
+    $run = providerImportRun(path: MigrationApiFixtures::wxr(['provider' => [MigrationApiFixtures::record('posts/provider', [], 0), MigrationApiFixtures::record('posts/provider', [], 1)]]));
+
+    // Both records import; the research bio is the one value a field accepts
+    expect(array_keys($run['pageData']))->toBe([1001, 1002])
+        ->and(providerEntry('example-provider-1')->get('title'))->toBe('Example Provider 1')
+        ->and(providerEntry('example-provider-1')->get('bio_research'))->not->toBeNull()
+        ->and(providerEntry('example-provider-2')->get('wordpress_post_id'))->toBe(1002)
+        ->and(ImportWarningManager::getWarnings('content', 'provider_values_to_check'))->toBe([])
+        // The portrait, an attachment the fixture does not carry, is reported
+        ->and(array_column(ImportWarningManager::getWarnings('content', 'provider_values_not_imported'), 'detail'))->toBe([
+            'portrait: attachment example _thumbnail_id 1 was not imported',
+            'portrait: attachment example _thumbnail_id 2 was not imported',
+        ]);
+});
+
+/**
+ * Run the creator over the fixture export.
+ *
+ * @param  string  $entryBehavior  The entry overwrite behavior
+ * @param  string|null  $path  The export to read, or null for the hand-written one
+ * @param  AssetImporter|null  $assetImporter  The asset importer, or null for the default
+ * @return array{output: string, pageData: array<int|string, mixed>, converted: list<string>} What the run printed, returned and converted
+ */
+function providerImportRun(string $entryBehavior = 'Overwrite matching files', ?string $path = null, ?AssetImporter $assetImporter = null): array
+{
+    $parser = new XmlParser;
+    $parser->parse($path ?? providerExport());
+
+    $converter = ProviderBodyConverter::make();
+    $output = new BufferedOutput;
+
+    $creator = new ProviderEntryCreator;
+    $creator->setEntryOverwriteBehavior($entryBehavior);
+
+    $pageData = $creator->createEntries('default', 'people', $parser, $assetImporter ?? new AssetImporter, $output, new MetadataMapper, $converter);
+
+    return ['output' => $output->fetch(), 'pageData' => $pageData, 'converted' => $converter->converted];
+}
+
+/**
+ * The Bard body the converter returns.
+ *
+ * @return list<array<string, mixed>> A one-paragraph Bard document
+ */
+function providerBody(): array
+{
+    return [['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'Converted.']]]];
+}
+
+/**
+ * The one `people` entry whose slug starts with the given slug.
+ *
+ * @param  string  $slug  The WordPress post name
+ * @return Entry The entry
+ */
+function providerEntry(string $slug): Entry
+{
+    $matches = [];
+
+    foreach (EntryFacade::all() as $entry) {
+        if ($entry instanceof Entry && $entry->collectionHandle() === 'people' && is_string($entry->slug()) && str_starts_with($entry->slug(), $slug)) {
+            $matches[] = $entry;
+        }
+    }
+
+    expect($matches)->toHaveCount(1);
+
+    $entry = $matches[0] ?? null;
+
+    if (! $entry instanceof Entry) {
+        throw new RuntimeException("No people entry for '{$slug}'.");
+    }
+
+    return $entry;
+}
+
+/**
+ * Remove a file or a directory tree.
+ *
+ * @param  string  $path  The path
+ */
+function providerRemoveTree(string $path): void
+{
+    if (is_file($path) || is_link($path)) {
+        unlink($path);
+
+        return;
+    }
+
+    if (! is_dir($path)) {
+        return;
+    }
+
+    $children = scandir($path);
+
+    foreach (is_array($children) ? $children : [] as $child) {
+        if ($child !== '.' && $child !== '..') {
+            providerRemoveTree($path.'/'.$child);
+        }
+    }
+
+    rmdir($path);
+}
+
+/**
+ * Write the fixture export.
+ *
+ * @return string The export path
+ */
+function providerExport(): string
+{
+    $meta = static function (array $values): string {
+        $xml = '';
+
+        foreach ($values as $key => $value) {
+            $xml .= "  <wp:postmeta><wp:meta_key>{$key}</wp:meta_key><wp:meta_value><![CDATA[{$value}]]></wp:meta_value></wp:postmeta>\n";
+        }
+
+        return $xml;
+    };
+
+    $mccoy = $meta([
+        'physician_first_name' => 'Leonard',
+        'physician_middle_name' => 'H.',
+        'physician_last_name' => 'McCoy',
+        'physician_pedigree' => 'Jr.',
+        'physician_gender' => 'male',
+        'physician_eligible_appointments' => '1',
+        'physician_npi' => '1234567890',
+        'physician_pid' => '98765',
+        'physician_workday_universal_id' => '111',
+        'physician_workday_employee_id' => '222',
+        'physician_languages' => serialize(['491', '30']),
+        'physician_degree' => serialize(['1', '2']),
+        'physician_patient_types' => serialize(['10']),
+        'physician_service_line' => '5286',
+        'physician_title' => '400',
+        'physician_awards' => '1',
+        'physician_awards_0_title' => 'Teaching Award',
+        'physician_awards_0_year' => '2024-2025',
+        'physician_awards_0_information' => 'College of Medicine',
+        'schema_sameas' => '1',
+        'schema_sameas_0_schema_sameas_url' => 'https://example.test/?a=1&amp;b=2',
+        'physician_schema_gmb_query' => '1',
+        'physician_education' => '3',
+        'physician_affiliation' => serialize(['740']),
+        'physician_boards' => serialize(['750']),
+        'physician_locations' => serialize(['901', '900']),
+        'physician_recognitions' => serialize(['760']),
+        'physician_pubmed_author_id' => 'McCoy LH',
+        'physician_author_number' => '3',
+        'physician_select_publications' => '1',
+        'physician_select_publications_0_pubmed_id_pmid' => '31234567',
+        'physician_contact_information' => '1',
+        'physician_contact_information_0_type' => 'phone',
+        'physician_contact_information_0_information' => '501-686-8000',
+        'physician_academic_appointment' => '1',
+        'physician_academic_appointment_0_academic_title_tax' => '700',
+        'physician_academic_appointment_0_department' => '710',
+        'physician_academic_admin_title' => '1',
+        'physician_academic_admin_title_0_academic_admin_title_tax' => '720',
+        'physician_academic_admin_title_0_department' => '711',
+        'physician_education_0_education_type' => '1475',
+        'physician_education_0_school' => '600',
+        'physician_education_0_description' => 'Internal Medicine',
+        'physician_education_1_education_type' => '1480',
+        'physician_education_1_school' => '601',
+        'physician_education_1_description' => '',
+        'physician_education_2_education_type' => '1474',
+        'physician_education_2_school' => '600',
+        'physician_education_2_description' => 'Transitional Year',
+        'physician_clinical_bio' => '<p>Bio.</p>',
+        'physician_clinical_focus' => '<p>Focus.</p>',
+        '_thumbnail_id' => '8001',
+        'physician_image_wide' => '8002',
+    ]);
+    $chapel = $meta([
+        'physician_first_name' => 'Christine',
+        'physician_last_name' => 'Chapel',
+        'physician_gender' => 'unknown',
+        'physician_npi' => '12345',
+        'physician_degree' => serialize(['3']),
+        'physician_title' => '401',
+        '_thumbnail_id' => '8999',
+        'physician_resident' => '1',
+        'physician_resident_profile_group_physician_resident_hometown_international' => '0',
+        'physician_resident_profile_group_physician_resident_hometown_city' => 'Conway',
+        'physician_resident_profile_group_physician_resident_hometown_state' => 'Arkansas',
+        'physician_resident_profile_group_physician_resident_school' => '602',
+        'physician_resident_profile_group_physician_resident_academic_department' => '710',
+        'physician_resident_profile_group_physician_resident_academic_chief' => '0',
+        'physician_resident_profile_group_physician_resident_academic_year' => '730',
+    ]);
+
+    $path = TemporaryFileRegistry::create('provider-import');
+
+    file_put_contents($path, <<<XML
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:wp="http://wordpress.org/export/1.2/">
+<channel>
+<title>UAMS Health</title>
+<link>https://example.test</link>
+<wp:base_blog_url>https://example.test</wp:base_blog_url>
+<wp:term><wp:term_id>491</wp:term_id><wp:term_taxonomy>language</wp:term_taxonomy><wp:term_slug>spanish</wp:term_slug><wp:term_name><![CDATA[Spanish]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>30</wp:term_id><wp:term_taxonomy>language</wp:term_taxonomy><wp:term_slug>english</wp:term_slug><wp:term_name><![CDATA[English]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>1</wp:term_id><wp:term_taxonomy>degree</wp:term_taxonomy><wp:term_slug>m-d</wp:term_slug><wp:term_name><![CDATA[M.D.]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>2</wp:term_id><wp:term_taxonomy>degree</wp:term_taxonomy><wp:term_slug>ph-d</wp:term_slug><wp:term_name><![CDATA[Ph.D.]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>3</wp:term_id><wp:term_taxonomy>degree</wp:term_taxonomy><wp:term_slug>cnp</wp:term_slug><wp:term_name><![CDATA[CNP]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>10</wp:term_id><wp:term_taxonomy>patient_type</wp:term_taxonomy><wp:term_slug>adults</wp:term_slug><wp:term_name><![CDATA[Adults]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>400</wp:term_id><wp:term_taxonomy>clinical_title</wp:term_taxonomy><wp:term_slug>internist</wp:term_slug><wp:term_name><![CDATA[Internist]]></wp:term_name><wp:termmeta><wp:meta_key>clinical_specialty_name</wp:meta_key><wp:meta_value><![CDATA[Internal Medicine]]></wp:meta_value></wp:termmeta><wp:termmeta><wp:meta_key>clinical_specialization_code</wp:meta_key><wp:meta_value><![CDATA[207R00000X]]></wp:meta_value></wp:termmeta></wp:term>
+<wp:term><wp:term_id>401</wp:term_id><wp:term_taxonomy>clinical_title</wp:term_taxonomy><wp:term_slug>dietitian</wp:term_slug><wp:term_name><![CDATA[Dietitian]]></wp:term_name><wp:termmeta><wp:meta_key>clinical_specialization_code</wp:meta_key><wp:meta_value><![CDATA[133V00000X]]></wp:meta_value></wp:termmeta></wp:term>
+<wp:term><wp:term_id>1475</wp:term_id><wp:term_taxonomy>educationtype</wp:term_taxonomy><wp:term_slug>residency</wp:term_slug><wp:term_name><![CDATA[Residency]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>700</wp:term_id><wp:term_taxonomy>academic_title</wp:term_taxonomy><wp:term_slug>professor</wp:term_slug><wp:term_name><![CDATA[Professor]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>710</wp:term_id><wp:term_taxonomy>academic_department</wp:term_taxonomy><wp:term_slug>internal-medicine</wp:term_slug><wp:term_name><![CDATA[Department of Internal Medicine]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>602</wp:term_id><wp:term_taxonomy>school</wp:term_taxonomy><wp:term_slug>university-of-arkansas-for-medical-sciences</wp:term_slug><wp:term_name><![CDATA[UAMS]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>730</wp:term_id><wp:term_taxonomy>residency_year</wp:term_taxonomy><wp:term_slug>pgy-2</wp:term_slug><wp:term_name><![CDATA[PGY-2]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>750</wp:term_id><wp:term_taxonomy>board</wp:term_taxonomy><wp:term_slug>american-board-of-internal-medicine</wp:term_slug><wp:term_name><![CDATA[American Board of Internal Medicine — Internal Medicine]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>760</wp:term_id><wp:term_taxonomy>recognition</wp:term_taxonomy><wp:term_slug>top-doctors-2022</wp:term_slug><wp:term_name><![CDATA[Soirée Top Docs 2022]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>740</wp:term_id><wp:term_taxonomy>affiliation</wp:term_taxonomy><wp:term_slug>uams</wp:term_slug><wp:term_name><![CDATA[UAMS Medical Center]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>711</wp:term_id><wp:term_taxonomy>academic_department</wp:term_taxonomy><wp:term_slug>musculoskeletal-service-line</wp:term_slug><wp:term_name><![CDATA[Musculoskeletal Service Line]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>720</wp:term_id><wp:term_taxonomy>academic_admin_title</wp:term_taxonomy><wp:term_slug>department-chair</wp:term_slug><wp:term_name><![CDATA[Department Chair]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>1474</wp:term_id><wp:term_taxonomy>educationtype</wp:term_taxonomy><wp:term_slug>internship</wp:term_slug><wp:term_name><![CDATA[Internship]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>1480</wp:term_id><wp:term_taxonomy>educationtype</wp:term_taxonomy><wp:term_slug>medical-school</wp:term_slug><wp:term_name><![CDATA[Medical School]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>600</wp:term_id><wp:term_taxonomy>school</wp:term_taxonomy><wp:term_slug>university-of-arkansas-for-medical-sciences</wp:term_slug><wp:term_name><![CDATA[University of Arkansas for Medical Sciences]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>601</wp:term_id><wp:term_taxonomy>school</wp:term_taxonomy><wp:term_slug>starfleet-medical</wp:term_slug><wp:term_name><![CDATA[Starfleet Medical]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>5286</wp:term_id><wp:term_taxonomy>service_line</wp:term_taxonomy><wp:term_slug>musculoskeletal</wp:term_slug><wp:term_name><![CDATA[Musculoskeletal]]></wp:term_name></wp:term>
+<item>
+  <title>headshot-8001</title>
+  <link>https://example.test/headshot-8001/</link>
+  <wp:post_id>8001</wp:post_id>
+  <wp:status>inherit</wp:status>
+  <wp:post_type>attachment</wp:post_type>
+  <wp:attachment_url>https://example.test/wp-content/uploads/headshot-8001.jpg</wp:attachment_url>
+</item>
+<item>
+  <title>wide-8002</title>
+  <link>https://example.test/wide-8002/</link>
+  <wp:post_id>8002</wp:post_id>
+  <wp:status>inherit</wp:status>
+  <wp:post_type>attachment</wp:post_type>
+  <wp:attachment_url>https://example.test/wp-content/uploads/wide-8002.jpg</wp:attachment_url>
+</item>
+<item>
+  <title>Leonard H. McCoy, M.D.</title>
+  <link>https://example.test/provider/leonard-mccoy/</link>
+  <wp:post_id>301</wp:post_id>
+  <wp:post_name>leonard-mccoy</wp:post_name>
+  <wp:status>publish</wp:status>
+  <wp:post_type>provider</wp:post_type>
+  <wp:post_date>2024-01-02 03:04:05</wp:post_date>
+{$mccoy}</item>
+<item>
+  <title>Christine Chapel</title>
+  <link>https://example.test/provider/christine-chapel/</link>
+  <wp:post_id>302</wp:post_id>
+  <wp:post_name>christine-chapel</wp:post_name>
+  <wp:status>draft</wp:status>
+  <wp:post_type>provider</wp:post_type>
+  <wp:post_date>2024-01-02 03:04:05</wp:post_date>
+{$chapel}</item>
+</channel>
+</rss>
+XML);
+
+    return $path;
+}
+
+/**
+ * A `ContentProcessor` that records the HTML it is given and returns a fixed body.
+ */
+final class ProviderBodyConverter extends ContentProcessor
+{
+    /**
+     * The HTML each call was made with, in order.
+     *
+     * @var list<string>
+     */
+    public array $converted = [];
+
+    /**
+     * Build the converter without `ContentProcessor`'s constructor, which needs the host app.
+     *
+     * @return self The converter
+     */
+    public static function make(): self
+    {
+        return new ReflectionClass(self::class)->newInstanceWithoutConstructor();
+    }
+
+    /**
+     * Record the HTML and return the fixed body.
+     *
+     * @param  string  $content  The HTML
+     * @param  string  $site  The site handle
+     * @param  AssetImporter  $assetImporter  The asset importer
+     * @param  OutputInterface  $output  Console output
+     * @param  XmlParser  $xmlParser  The parser
+     * @param  string  $pageTitle  The provider title
+     * @param  string  $pageId  The WordPress post id
+     * @param  string  $pageLink  The provider URL
+     * @param  array<int|string, mixed>  $attachments  Attachment elements
+     * @param  array<int|string, mixed>  $terms  Term elements
+     * @param  array<int|string, mixed>  $items  Items
+     * @param  array<int|string, mixed>  $data  The entry data so far
+     * @param  string  $collectionHandle  The collection handle
+     * @param  ?string  $pageSlug  The entry slug
+     * @param  ?string  $statamicEntryId  The entry id
+     * @return array{content: mixed, page_builder: array<int|string, mixed>} The fixed body
+     */
+    public function process(
+        string $content,
+        string $site,
+        AssetImporter $assetImporter,
+        OutputInterface $output,
+        XmlParser $xmlParser,
+        string $pageTitle = '',
+        string $pageId = '',
+        string $pageLink = '',
+        array $attachments = [],
+        array $terms = [],
+        array $items = [],
+        array $data = [],
+        string $collectionHandle = '',
+        ?string $pageSlug = null,
+        ?string $statamicEntryId = null
+    ): array {
+        $this->converted[] = $content;
+
+        return ['content' => providerBody(), 'page_builder' => []];
+    }
+}
+
+/**
+ * Add a term to a taxonomy the setup made.
+ *
+ * @param  string  $handle  The taxonomy handle
+ * @param  string  $slug  The term slug
+ * @param  string  $title  The term title
+ */
+function providerSeedTerm(string $handle, string $slug, string $title): void
+{
+    $term = TermFacade::make();
+
+    if (! $term instanceof Term) {
+        throw new RuntimeException('Could not make a term.');
+    }
+
+    $term->taxonomy($handle);
+    $term->slug($slug);
+    $term->set('title', $title);
+    $term->save();
+}
+
+/**
+ * Write an export of providers at the edges: a D.O., an untitled Ph.D., padded and
+ * missing image ids, and award, publication and contact values the fields refuse.
+ *
+ * @return string The export path
+ */
+function providerEdgeExport(): string
+{
+    $meta = static function (array $values): string {
+        $xml = '';
+
+        foreach ($values as $key => $value) {
+            $xml .= "  <wp:postmeta><wp:meta_key>{$key}</wp:meta_key><wp:meta_value><![CDATA[{$value}]]></wp:meta_value></wp:postmeta>\n";
+        }
+
+        return $xml;
+    };
+
+    $externship = [
+        'physician_education' => '1',
+        'physician_education_0_education_type' => '1477',
+        'physician_education_0_school' => '600',
+        'physician_education_0_description' => '',
+    ];
+    $sisko = $meta([
+        'physician_first_name' => 'Benjamin',
+        'physician_last_name' => 'Sisko',
+        'physician_degree' => serialize(['4']),
+        ...$externship,
+        'physician_awards' => '1',
+        'physician_awards_0_title' => '',
+        'physician_awards_0_year' => '2024',
+        'physician_select_publications' => '1',
+        'physician_select_publications_0_pubmed_id_pmid' => '31234567',
+        'physician_contact_information' => '1',
+        'physician_contact_information_0_type' => 'pager',
+        'physician_contact_information_0_information' => '555',
+        'physician_clinical_focus' => str_repeat('a', ProviderFieldMapper::CLINICAL_FOCUS_LIMIT + 1),
+        '_thumbnail_id' => ' 8001 ',
+    ]);
+    $untitled = $meta([
+        'physician_degree' => serialize(['2']),
+        ...$externship,
+        '_thumbnail_id' => '',
+        'physician_image_wide' => '8002',
+    ]);
+    $kira = $meta([
+        'physician_first_name' => 'Kira',
+        'physician_last_name' => 'Nerys',
+        '_thumbnail_id' => '8999',
+        'physician_image_wide' => '8002',
+    ]);
+
+    $path = TemporaryFileRegistry::create('provider-edge-import');
+
+    file_put_contents($path, <<<XML
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:wp="http://wordpress.org/export/1.2/">
+<channel>
+<title>UAMS Health</title>
+<link>https://example.test</link>
+<wp:base_blog_url>https://example.test</wp:base_blog_url>
+<wp:term><wp:term_id>2</wp:term_id><wp:term_taxonomy>degree</wp:term_taxonomy><wp:term_slug>ph-d</wp:term_slug><wp:term_name><![CDATA[Ph.D.]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>4</wp:term_id><wp:term_taxonomy>degree</wp:term_taxonomy><wp:term_slug>d-o</wp:term_slug><wp:term_name><![CDATA[D.O.]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>1477</wp:term_id><wp:term_taxonomy>educationtype</wp:term_taxonomy><wp:term_slug>externship</wp:term_slug><wp:term_name><![CDATA[Externship]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>600</wp:term_id><wp:term_taxonomy>school</wp:term_taxonomy><wp:term_slug>university-of-arkansas-for-medical-sciences</wp:term_slug><wp:term_name><![CDATA[University of Arkansas for Medical Sciences]]></wp:term_name></wp:term>
+<item>
+  <title>headshot-8001</title>
+  <link>https://example.test/headshot-8001/</link>
+  <wp:post_id>8001</wp:post_id>
+  <wp:status>inherit</wp:status>
+  <wp:post_type>attachment</wp:post_type>
+  <wp:attachment_url>https://example.test/wp-content/uploads/headshot-8001.jpg</wp:attachment_url>
+</item>
+<item>
+  <title>wide-8002</title>
+  <link>https://example.test/wide-8002/</link>
+  <wp:post_id>8002</wp:post_id>
+  <wp:status>inherit</wp:status>
+  <wp:post_type>attachment</wp:post_type>
+  <wp:attachment_url>https://example.test/wp-content/uploads/wide-8002.jpg</wp:attachment_url>
+</item>
+<item>
+  <title>Benjamin Sisko, D.O.</title>
+  <link>https://example.test/provider/benjamin-sisko/</link>
+  <wp:post_id>311</wp:post_id>
+  <wp:post_name>benjamin-sisko</wp:post_name>
+  <wp:status>publish</wp:status>
+  <wp:post_type>provider</wp:post_type>
+  <wp:post_date>2024-01-02 03:04:05</wp:post_date>
+  <wp:post_modified>2025-06-07 08:09:10</wp:post_modified>
+{$sisko}</item>
+<item>
+  <title></title>
+  <link>https://example.test/provider/no-title/</link>
+  <wp:post_id>312</wp:post_id>
+  <wp:post_name>no-title</wp:post_name>
+  <wp:status>publish</wp:status>
+  <wp:post_type>provider</wp:post_type>
+  <wp:post_date>2024-01-02 03:04:05</wp:post_date>
+{$untitled}</item>
+<item>
+  <title>Kira Nerys</title>
+  <link>https://example.test/provider/kira-nerys/</link>
+  <wp:post_id>313</wp:post_id>
+  <wp:post_name>kira-nerys</wp:post_name>
+  <wp:status>publish</wp:status>
+  <wp:post_type>provider</wp:post_type>
+  <wp:post_date>2024-01-02 03:04:05</wp:post_date>
+{$kira}</item>
+</channel>
+</rss>
+XML);
+
+    return $path;
+}
+
+/**
+ * An asset importer with uploads enabled that returns an empty path for chosen URLs.
+ *
+ * Every other URL comes back unchanged, as the uploads-disabled path would return it.
+ */
+final class ProviderEmptyPathImporter extends AssetImporter
+{
+    /**
+     * Create the importer.
+     *
+     * @param  list<string>  $emptyFor  The URLs to return an empty path for
+     */
+    public function __construct(
+        private readonly array $emptyFor
+    ) {
+        config(['wordpress-import.upload_images' => true, 'wordpress-import.upload_files' => true]);
+
+        parent::__construct();
+    }
+
+    /**
+     * Return an empty path for a chosen URL, and the URL itself otherwise.
+     *
+     * @param  string  $url  The file URL
+     * @param  string  $site  The site handle
+     * @param  OutputInterface  $output  Console output
+     * @param  string  $container  The asset container
+     * @param  SameSitePolicy  $sameSitePolicy  The same-site policy
+     * @param  ?string  $pageUrl  The page URL
+     * @param  ?string  $title  The file title
+     * @param  ?array<int|string, mixed>  $additionalFileMetadata  Extra metadata
+     * @param  ?string  $attachmentPageUrl  The attachment page URL
+     * @return string The path
+     */
+    public function importFile(
+        string $url,
+        string $site,
+        OutputInterface $output,
+        string $container = 'files',
+        SameSitePolicy $sameSitePolicy = SameSitePolicy::SKIP_DIFFERENT_SITE,
+        ?string $pageUrl = null,
+        ?string $title = null,
+        ?array $additionalFileMetadata = null,
+        ?string $attachmentPageUrl = null
+    ): string {
+        return \in_array($url, $this->emptyFor, true) ? '' : $url;
+    }
+}
