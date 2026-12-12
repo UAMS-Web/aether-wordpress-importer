@@ -165,6 +165,12 @@ class ImportWarningManager
                     return;
                 }
             }
+        } elseif ($category === 'content' && \str_starts_with($type, 'embedded_form_')) {
+            // An embedded form block can be read by more than one pass over the same
+            // content, so the same report about the same block is recorded once (#731)
+            if (\in_array($data, $existingWarnings, true)) {
+                return;
+            }
         } elseif ($category === 'content' && $type === 'images_in_table_cells') {
             // For images_in_table_cells, check for duplicates before adding
             // Content reaches more than one processing pass, so the same table on
