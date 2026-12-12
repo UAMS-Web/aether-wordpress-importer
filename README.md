@@ -105,7 +105,6 @@ Classes are listed relative to `UAMSWeb\Aether\WordPressImporter\Services\WordPr
 | `Utilities\ContentProcessor` | tests |
 | `Utilities\FieldDefaultHelper` | runtime |
 | `Utilities\MetadataMapper` | tests |
-| `Utilities\PasswordVerifier` | runtime |
 | `Utilities\SearchIndexUpdates` | tests |
 | `Utilities\SiteManager` | tests |
 | `Utilities\TextProcessor` | tests |
