@@ -641,6 +641,29 @@ describe('saving a table', function (): void {
         'pending' => ['pending', false],
     ]);
 
+    it('publishes a table by its WordPress status alone when the blueprint carries none', function (string $status, bool $published): void {
+        tablePressRun(tablePressExport([['status' => $status, 'meta' => tablePressMeta()]]));
+
+        expect(tablePressEntry('default_tablepress-12')->published())->toBe($published);
+    })->with([
+        'published' => ['publish', true],
+        'draft' => ['draft', false],
+        'pending' => ['pending', false],
+        'private' => ['private', false],
+        'future' => ['future', false],
+    ]);
+
+    it('imports a published table that WP-Members gates unpublished, and names it', function (string $block, bool $published, bool $reported): void {
+        $run = tablePressRun(tablePressExport([['id' => '630', 'meta' => tablePressMeta(['_wpmem_block' => $block])]]));
+
+        expect(tablePressEntry('default_tablepress-12')->published())->toBe($published)
+            ->and(\str_contains($run['output'], 'Imported as unpublished: WP-Members gates https://example.test/tables/630/ (_wpmem_block='.$block.').'))->toBe($reported);
+    })->with([
+        'blocked' => ['1', false, true],
+        'hidden' => ['2', false, true],
+        'open' => ['0', true, false],
+    ]);
+
     it('skips a table that already exists when told to', function (): void {
         $export = tablePressExport([['meta' => tablePressMeta()]]);
         tablePressRun($export);

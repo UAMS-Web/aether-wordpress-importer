@@ -1125,6 +1125,7 @@ The following classes in `src/Services/WordPressImport/Entries/Creators` extend 
 - **File Path**: `src/Services/WordPressImport/Entries/Creators/TablePressEntryCreator.php`
 - **Key Functionality**:
   - Maps WordPress TablePress content to Statamic entries.
+  - Publishes a table only when its `wp:status` is `publish` and WP-Members does not gate it, because the `table` blueprint has no `status_and_visibility` to carry any other state (#747). A `draft`, `pending`, `private` or `future` table imports unpublished, as knowledge-base articles, adverts and reusable blocks do (wordpress-importer-archive#1241). Where a blueprint does carry the status field, the status mapping decides instead.
   - Handles table-specific fields and metadata.
   - Manages table data and formatting.
   - Processes table content and shortcodes.

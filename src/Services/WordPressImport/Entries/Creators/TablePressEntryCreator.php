@@ -294,6 +294,9 @@ class TablePressEntryCreator extends BaseEntryCreator
                 'original_wordpress_url' => $originalWordPressUrl,
             ];
 
+            // Read the WP-Members gate once, for the status mapping and the published flag
+            $wpmemBlock = $this->readWpMembersBlock($table);
+
             // Map WordPress status and visibility to Statamic fields
             $isScheduledPost = $this->mapStatusAndVisibility(
                 $status,
@@ -302,8 +305,24 @@ class TablePressEntryCreator extends BaseEntryCreator
                 $data,
                 $collectionHandle,
                 $output,
-                wpmemBlock: $this->readWpMembersBlock($table)
+                wpmemBlock: $wpmemBlock
             );
+
+            // ---
+            // A blueprint without status_and_visibility, as the tables blueprint is, has
+            // no status to carry, so publish from wp:status alone, unless WP-Members
+            // gates the table, as knowledge-base articles, adverts and reusable blocks do
+            // (wordpress-importer-archive#1241, #747). A blueprint with the field leaves
+            // the decision to saveEntry().
+            // ---
+            $published = isset($data['status_and_visibility'])
+                ? null
+                : $this->publishUnlessWpMembersGated(
+                    $status === 'publish',
+                    $wpmemBlock,
+                    'TablePressEntryCreator::createEntries',
+                    $output
+                );
 
             // Generate unique slug and ID for the entry
             [$entrySlug, $entryId] = $this->generateSlugAndId(
@@ -605,7 +624,7 @@ class TablePressEntryCreator extends BaseEntryCreator
                 $data,
                 $output,
                 $entryDate,
-                null,
+                $published,
                 $postDate
             );
             if ($entry instanceof Entry) {
