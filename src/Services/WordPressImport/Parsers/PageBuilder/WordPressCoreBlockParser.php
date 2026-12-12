@@ -8,14 +8,16 @@ use DOMNode;
 use DOMNodeList;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\EmbeddedFormParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\RssBlockParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\TextProcessor;
 
 /**
  * Parses WordPress core blocks into Statamic page_builder replicator sets.
  *
- * Handles WordPress core blocks (wp:rss, etc.) in mixed content scenarios where
- * WordPress pages/posts contain core blocks. Delegates parsing to specialized
+ * Handles WordPress core blocks (wp:rss, etc.), and the native blocks of plugins
+ * that map to a page builder set (the two uamswp-embedded-forms blocks), in mixed
+ * content scenarios. Delegates parsing to specialized
  * block parsers and supports single-line and multi-line JSON attributes in XML
  * comments. Returns parsed sets for PageBuilderParser to order.
  */
@@ -27,18 +29,28 @@ class WordPressCoreBlockParser
     private RssBlockParser $rssBlockParser;
 
     /**
+     * Instance of EmbeddedFormParser for parsing the uamswp-embedded-forms blocks.
+     */
+    private EmbeddedFormParser $embeddedFormParser;
+
+    /**
      * Constructs a new WordPressCoreBlockParser instance with its dependencies.
      *
      * Initializes parsers for each supported WordPress core block type. Optionally
      * accepts custom instances for dependency injection, defaulting to new instances.
      *
      * @param  ?RssBlockParser  $rssBlockParser  Optional parser for wp:rss blocks
+     * @param  ?EmbeddedFormParser  $embeddedFormParser  Optional parser for the uamswp-embedded-forms blocks
      */
     public function __construct(
-        ?RssBlockParser $rssBlockParser = null
+        ?RssBlockParser $rssBlockParser = null,
+        ?EmbeddedFormParser $embeddedFormParser = null
     ) {
         // Initialize rssBlockParser with provided instance or create new one
         $this->rssBlockParser = $rssBlockParser ?? new RssBlockParser;
+
+        // Initialize embeddedFormParser with provided instance or create new one
+        $this->embeddedFormParser = $embeddedFormParser ?? new EmbeddedFormParser;
     }
 
     /**
@@ -92,6 +104,9 @@ class WordPressCoreBlockParser
 
             // Initialize attributes array
             $attributes = [];
+
+            // Initialize the attribute JSON, which a comment may not carry
+            $completeJson = null;
 
             // ---
             // Check if comment contains JSON attributes
@@ -155,6 +170,28 @@ class WordPressCoreBlockParser
                 // Set skip count to 1 for self-closing block
                 $skipCount = 1;
             }
+
+            // ---
+            // Parse either uamswp-embedded-forms block into its page builder set. A block
+            // with no form address, or attributes that do not decode, is processed
+            // without a set, and reported.
+            // ---
+            $embeddedFormBlock = EmbeddedFormParser::blockNameOf($comment);
+
+            if ($embeddedFormBlock !== null) {
+                $set = $this->embeddedFormParser->parseComment(
+                    $embeddedFormBlock,
+                    $completeJson,
+                    $pageSlug
+                );
+
+                $processed = true;
+
+                // A self-closing block spans its comment; a paired one runs through its closing comment
+                $skipCount = \str_ends_with($comment, '/')
+                    ? 1
+                    : $this->countThroughClosingComment($nodes, $index, $embeddedFormBlock);
+            }
         }
 
         // Return result array with processed status, skip count, and set
@@ -163,5 +200,37 @@ class WordPressCoreBlockParser
             'skipCount' => $skipCount,
             'set' => $set,
         ];
+    }
+
+    /**
+     * Counts the nodes from a paired block's opening comment through its closing one.
+     *
+     * A block whose closing comment is missing spans its opening comment alone, so
+     * the content after it is still parsed.
+     *
+     * @param  DOMNodeList<DOMNode>  $nodes  The full list of nodes
+     * @param  int  $index  The index of the opening comment
+     * @param  string  $blockName  The block's name, such as uamswp/embedded-form
+     * @return int The number of nodes the block spans
+     */
+    private function countThroughClosingComment(
+        DOMNodeList $nodes,
+        int $index,
+        string $blockName
+    ): int {
+        for ($i = $index + 1; $i < $nodes->length; $i++) {
+            $node = $nodes->item($i);
+
+            // Stop at the comment that closes exactly this block
+            if (
+                $node instanceof DOMNode
+                && $node->nodeType === XML_COMMENT_NODE
+                && \trim((string) $node->nodeValue) === '/wp:'.$blockName
+            ) {
+                return $i - $index + 1;
+            }
+        }
+
+        return 1;
     }
 }

@@ -460,6 +460,36 @@ The following classes in `src/Services/WordPressImport/Parsers/Blocks` handle sp
   - `parse()`: Parses a uams-content block into a Statamic replicator set, mapping fields and processing WYSIWYG content. Uses AcfFieldNormalizer for consistent field mapping.
   - `parseModule()`: Parses modules template uams_content data into Statamic page_builder format with consistent field normalization.
 
+#### EmbeddedFormParser
+
+- **Purpose**: Parses the two native blocks of the `UAMS-Web/uamswp-embedded-forms` plugin into the page builder's embedded form sets (#731).
+- **File Path**: `src/Services/WordPressImport/Parsers/Blocks/EmbeddedFormParser.php`
+- **Mapping**:
+
+  | WordPress block | Statamic set | Attributes |
+  | --- | --- | --- |
+  | `uamswp/embedded-form` (UAMS Embedded Form (Inline)) | `uamsweb_block_embedded_form` | `url` to `form_url`, `showFallbackLink` to `show_fallback_link` |
+  | `uamswp/embedded-form-module` (UAMS Embedded Form (Block)) | `uamsweb_block_embedded_form_module` | the two above, plus `heading` to `block_heading`, `hideHeading` to `hide_block_heading`, `description` to `block_description`, `background` to `background_color` |
+
+- **Where each lands**: the page builder offers both sets only as page builder blocks, never inside a Bard body, so either block makes a page a landing page (`ContentProcessor::hasAcfBlocksInContent()`, `PageEntryCreator::hasPageBuilderBlocks()`).
+  - In page content, `WordPressCoreBlockParser` makes the set in the block's place.
+  - Inside a `uams-section` or `uams-content` block, `AcfBlockParser` takes the block out of the inner content before it becomes the Bard body and places the set directly after that block's set. If the block was all the section held, the section is dropped for its empty body and the set still lands.
+  - Inside other wrapped content, such as a `wp:group`, `PageBuilderParser` takes it out of the accumulated content and places the set after that content.
+  - In a collection whose content is Bard, such as `posts`, neither set can be held. The block is not imported, and it is not yet reported either (#734).
+- **Reported in the warning summary** (category `content`, each warning naming the block, the page slug, the page URL and the block's form address where it has one; the same report about the same block is recorded once, however many passes read it):
+  - `embedded_form_unmapped_attributes`: each of `startingHeight`, `align`, `anchor`, `className` and `style` (the margin block support) the block sets, since the page builder has no field for them, and a `background` it has no option for, imported as `bg-auto`. A block that sets none reports nothing. The block's own defaults are not written into its comment, so the module's default `align` of `full` is not reported.
+  - `embedded_form_over_character_limit`: a module description longer than the 290 characters `block_description` allows. It is imported whole, for an editor to shorten before the entry can be saved.
+  - `embedded_form_without_address`: a block with no `url`. `form_url` is required in both sets, so the block is not imported.
+  - `embedded_form_undecodable_attributes`: a block whose attribute JSON does not decode to an object. The block is not imported, and the warning quotes the start of the JSON.
+  - `embedded_form_moved`: a block taken out of a section, content block or other wrapper, with the `container` it was in.
+  - `embedded_form_container_dropped`: a section that held only an embedded form, so it was not imported, heading included, once the form was placed after it. A section inside a group still imports its body twice (#736), a fault older than these blocks.
+- **Methods**:
+  - `parseComment()`: Parses a block from its comment's attribute JSON, reporting JSON that does not decode.
+  - `parse()`: Maps one block's attributes onto its set, or returns null for a block with no form address.
+  - `reportContainerDropped()`: Reports a section dropped once its form was taken out.
+  - `blockNameOf()`: Names the block a comment opens, or null.
+  - `extractFromHtml()`: Takes every embedded form block out of an HTML fragment, returning the sets and the fragment without them.
+
 #### CounterListParser
 
 - **Purpose**: Parses WordPress ACF counter-list blocks into Statamic `uamsweb_block_counter` replicator sets.
@@ -2065,7 +2095,7 @@ The WordPress import system now provides enhanced support for processing pages t
 
 When a WordPress page contains both ACF blocks (e.g., `<!-- wp:acf/cta -->`) and standard WordPress content (e.g., paragraphs, headings, lists), the system:
 
-1. **Detects ACF presence**: Uses `ContentProcessor::hasAcfBlocksInContent()` (and `PageEntryCreator::hasPageBuilderBlocks()` for blueprint selection) to identify pages with ACF block comments (`wp:acf/*`, `wp:minervakb/*`, `wp:rss`), LiveWhale widget HTML (`div.lwcw` with `data-options` containing `id=`), or blogroll shortcode (`[blogroll ...]`), triggering landing_page blueprint and page_builder processing.
+1. **Detects ACF presence**: Uses `ContentProcessor::hasAcfBlocksInContent()` (and `PageEntryCreator::hasPageBuilderBlocks()` for blueprint selection) to identify pages with ACF block comments (`wp:acf/*`, `wp:minervakb/*`, `wp:rss`, `wp:uamswp/embedded-form` and `wp:uamswp/embedded-form-module`), LiveWhale widget HTML (`div.lwcw` with `data-options` containing `id=`), or blogroll shortcode (`[blogroll ...]`), triggering landing_page blueprint and page_builder processing.
 
 2. **Preserves content order**: Maintains the original sequence of ACF and non-ACF content as it appears in the XML, ensuring the final page_builder array reflects the intended layout.
 

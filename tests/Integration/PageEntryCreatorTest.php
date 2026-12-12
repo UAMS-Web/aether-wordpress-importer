@@ -703,6 +703,8 @@ describe('choosing the blueprint', function (): void {
         'a spaced ACF block' => ['<!--   wp:acf/text {"data":{}} /-->'],
         'a MinervaKB block' => ['<!-- wp:minervakb/search /-->'],
         'an RSS block' => ['<!-- wp:rss {"feedURL":"x"} /-->'],
+        'an inline embedded form block' => ['<!-- wp:uamswp/embedded-form {"url":"https://a.example.org"} /-->'],
+        'an embedded form module block' => ['<!-- wp:uamswp/embedded-form-module {"url":"https://a.example.org"} /-->'],
         'a LiveWhale widget' => ['<div class="lwcw" data-options="id=12&amp;format=x"></div>'],
         'a blogroll shortcode' => ['[blogroll category="x"]'],
     ]);

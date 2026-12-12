@@ -183,3 +183,62 @@ it('parses with a real RSS block parser by default', function (): void {
         ->and(\is_array($set) ? $set['type'] ?? null : null)->toBe('uamsweb_block_rss')
         ->and(\is_array($set) ? $set['feed_url'] ?? null : null)->toBe('https://example.org/feed');
 });
+
+/**
+ * Parse the first node of a run of sibling nodes, each given as comment text or as
+ * an element's tag, with a real core block parser (#731).
+ *
+ * @param  list<string>  $nodes  Comment text, or `<p>` for an element
+ * @return array{processed: bool, skipCount: int, set: array<mixed>|null} The parse result
+ */
+function coreBlockParseRun(array $nodes): array
+{
+    $document = new DOMDocument;
+    $parent = $document->appendChild($document->createElement('div'));
+
+    foreach ($nodes as $node) {
+        $parent->appendChild($node === '<p>' ? $document->createElement('p', 'x') : $document->createComment($node));
+    }
+
+    $first = $parent->firstChild;
+    assert($first instanceof DOMNode);
+
+    return coreBlockParseNode(new WordPressCoreBlockParser, $first);
+}
+
+it('makes the set of an embedded form block, spanning a self-closing block\'s comment alone', function (string $comment, string $type): void {
+    $result = coreBlockParseRun([$comment, '<p>']);
+
+    expect($result['processed'])->toBeTrue()
+        ->and($result['skipCount'])->toBe(1)
+        ->and($result['set']['type'] ?? null)->toBe($type)
+        ->and($result['set']['form_url'] ?? null)->toBe('https://a.example.org');
+})->with([
+    'inline' => [' wp:uamswp/embedded-form {"url":"https://a.example.org"} /', 'uamsweb_block_embedded_form'],
+    'module' => [' wp:uamswp/embedded-form-module {"url":"https://a.example.org"} /', 'uamsweb_block_embedded_form_module'],
+]);
+
+it('spans a paired embedded form block through its own closing comment', function (): void {
+    $result = coreBlockParseRun([
+        ' wp:uamswp/embedded-form {"url":"https://a.example.org"} ',
+        '<p>',
+        ' /wp:uamswp/embedded-form-module ',
+        ' /wp:uamswp/embedded-form ',
+        '<p>',
+    ]);
+
+    expect($result['skipCount'])->toBe(4)
+        ->and($result['set']['type'] ?? null)->toBe('uamsweb_block_embedded_form');
+});
+
+it('spans a paired embedded form block with no closing comment as its opening comment alone', function (): void {
+    $result = coreBlockParseRun([' wp:uamswp/embedded-form-module {"url":"https://a.example.org"} ', '<p>', '<p>']);
+
+    expect($result['skipCount'])->toBe(1);
+});
+
+it('processes an embedded form block with no form address without a set', function (): void {
+    $result = coreBlockParseRun([' wp:uamswp/embedded-form /']);
+
+    expect($result)->toBe(['processed' => true, 'skipCount' => 1, 'set' => null]);
+});
