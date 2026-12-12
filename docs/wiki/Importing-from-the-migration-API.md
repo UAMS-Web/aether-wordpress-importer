@@ -1,4 +1,4 @@
-You want to import content a WXR export cannot carry, such as site settings and current Find-a-Doc values, by reading a WordPress site directly through the [UAMS migration API plugin](https://github.com/UAMS-Web/uamswp-migration-api). **Skip this page if you are importing an export file**; [Your first import](Your-first-import.md) covers that.
+You want to import content a WXR export cannot carry, such as site settings, current Find-a-Doc values and form definitions, by reading a WordPress site directly through the [UAMS migration API plugin](https://github.com/UAMS-Web/uamswp-migration-api). **Skip this page if you are importing an export file**; [Your first import](Your-first-import.md) covers that.
 
 You need the plugin active on the WordPress side, a credential issued there, and that credential pasted into the import when it runs. **Nothing is stored in this application** (step 3).
 
@@ -120,6 +120,8 @@ php artisan statamic:import:wordpress storage/app/imports/example-site --source=
 ```
 
 With `--source=api` the `file` argument is the directory the run writes the WXR it reads into. `--site` picks a site within the network and `--modified-after` reads only recently changed posts; both are on [Command reference](Command-reference.md#options). From here the run asks the same questions as [Your first import](Your-first-import.md).
+
+**This is the only run that imports forms.** The Gravity Forms, Formidable Forms and Ninja Forms definitions the content references are read through the API, with no question asked. A `--source=wxr` run imports no form definitions.
 
 ### The Find-a-Doc removal rules
 

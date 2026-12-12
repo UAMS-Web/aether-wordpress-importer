@@ -7,7 +7,7 @@ namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\Form
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\BaseFormPluginValidator;
 
 /**
- * Validates Formidable Forms export file content.
+ * Validates the Formidable Forms definitions the migration API serves.
  *
  * This class extends BaseFormPluginValidator to provide Formidable Forms-specific
  * validation functionality.

@@ -126,7 +126,8 @@ final class LocationRegularHoursMapper
         // Group the in-person days into rules
         $rules = $this->rules($inPerson, 'in_person');
 
-        // Telemedicine applies only when the location offers it
+        // Telemedicine applies only when the location offers it; a missing switch is off whatever stands in for it
+        // @pest-mutate-ignore: EmptyStringToNotEmpty
         if (($meta[self::TELEMEDICINE_QUERY] ?? '') === '1') {
             $telemedicine = $this->readWeek(
                 $meta,
@@ -172,7 +173,7 @@ final class LocationRegularHoursMapper
     }
 
     /**
-     * Read one weekly repeater into a status and time spans per day.
+     * Read one weekly repeater into a status per day, and the time spans of each open day.
      *
      * @param  array<string, string>  $meta  The location's postmeta
      * @param  string  $prefix  The repeater's meta key prefix
@@ -180,7 +181,7 @@ final class LocationRegularHoursMapper
      * @param  string  $label  The service mode, for the description of a row left out
      * @param  list<string>  $unreadable  Collects a description of each row left out
      * @param  string  $subfieldPrefix  The prefix ACF puts before each row's subfield names, when the repeater has one
-     * @return array<string, array{status: string, spans: list<array{open: string, close: string, comment: string}>}> Each read day, keyed by its Statamic option key
+     * @return array<string, array{status: string, spans?: list<array{open: string, close: string, comment: string}>}> Each read day, keyed by its Statamic option key
      */
     private function readWeek(
         array $meta,
@@ -190,17 +191,22 @@ final class LocationRegularHoursMapper
         array &$unreadable,
         string $subfieldPrefix = ''
     ): array {
-        // Around the clock every day overrides the rows
+        // Around the clock every day overrides the rows; a missing switch is off whatever stands in for it
+        // @pest-mutate-ignore: EmptyStringToNotEmpty
         if (($meta[$alwaysOpenKey] ?? '') === '1') {
-            return array_fill_keys(self::PRESETS['daily'], ['status' => 'open_24h', 'spans' => []]);
+            return array_fill_keys(self::PRESETS['daily'], ['status' => 'open_24h']);
         }
 
-        // Read each row the repeater counts
+        // ACF stores a row count as digits, which the range compares the same as the integer
+        // @pest-mutate-ignore: RemoveIntegerCast
         $rows = (int) ($meta[$prefix] ?? '0');
         $week = [];
         $closedRows = [];
 
-        for ($row = 0; $row < $rows; $row++) {
+        // The rows by index, from 0; a hand-written loop bound could only be mutated into an endless loop
+        $indexes = $rows > 0 ? range(0, $rows - 1) : [];
+
+        foreach ($indexes as $row) {
             $key = $subfieldPrefix === '' ? "{$prefix}_{$row}" : "{$prefix}_{$row}_{$subfieldPrefix}";
             $dayName = trim($meta["{$key}_day"] ?? '');
             $day = self::DAYS[$dayName] ?? null;
@@ -217,15 +223,20 @@ final class LocationRegularHoursMapper
                 continue;
             }
 
-            // A closed row closes the day, unless the day also has open rows
-            if (($meta["{$key}_closed"] ?? '') === '1') {
+            // A closed row closes the day, unless the day also has open rows; a missing switch is not closed
+            // @pest-mutate-ignore: EmptyStringToNotEmpty
+            $closed = ($meta["{$key}_closed"] ?? '') === '1';
+
+            if ($closed) {
                 $closedRows[$day][] = trim($meta["{$key}_comment"] ?? '');
 
                 continue;
             }
 
-            // An open row needs both times
+            // An open row needs both times; a missing time reads as no time whatever stands in for it
+            // @pest-mutate-ignore: EmptyStringToNotEmpty
             $open = $this->time($meta["{$key}_open"] ?? '');
+            // @pest-mutate-ignore: EmptyStringToNotEmpty
             $close = $this->time($meta["{$key}_close"] ?? '');
 
             if ($open === null || $close === null) {
@@ -234,7 +245,7 @@ final class LocationRegularHoursMapper
                 continue;
             }
 
-            $week[$day] ??= ['status' => 'open', 'spans' => []];
+            $week[$day]['status'] = 'open';
             $week[$day]['spans'][] = [
                 'open' => $open,
                 'close' => $close,
@@ -245,7 +256,7 @@ final class LocationRegularHoursMapper
         // A closed day closes; beside open rows, the closed row is reported instead
         foreach ($closedRows as $day => $notes) {
             if (! isset($week[$day])) {
-                $week[$day] = ['status' => 'closed', 'spans' => []];
+                $week[$day] = ['status' => 'closed'];
 
                 continue;
             }
@@ -276,13 +287,15 @@ final class LocationRegularHoursMapper
             }
         }
 
+        // A missing closed switch is not closed whatever stands in for it
+        // @pest-mutate-ignore: EmptyStringToNotEmpty
         return ($meta["{$key}_closed"] ?? '') !== '1';
     }
 
     /**
      * Group days that share a status and time spans into rules, in week order.
      *
-     * @param  array<string, array{status: string, spans: list<array{open: string, close: string, comment: string}>}>  $week  Each day's status and spans
+     * @param  array<string, array{status: string, spans?: list<array{open: string, close: string, comment: string}>}>  $week  Each day's status and spans
      * @param  string  $serviceMode  `in_person` or `telemedicine`
      * @return list<array<string, mixed>> The replicator rows
      */
@@ -299,7 +312,7 @@ final class LocationRegularHoursMapper
             }
 
             $signature = serialize($week[$day]);
-            $groups[$signature] ??= ['slot' => $week[$day], 'days' => []];
+            $groups[$signature]['slot'] = $week[$day];
             $groups[$signature]['days'][] = $day;
         }
 
@@ -324,7 +337,7 @@ final class LocationRegularHoursMapper
                         'enabled' => true,
                         ...array_filter($span, static fn (string $value): bool => $value !== ''),
                     ],
-                    $group['slot']['spans']
+                    $group['slot']['spans'] ?? []
                 );
             }
 
