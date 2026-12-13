@@ -26,6 +26,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\P
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\ProviderEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\ReusableBlockEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\TablePressEntryCreator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\TreatmentEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\FormPluginCoordinator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\ReusableBlocks\ReusableBlockCoordinator;
@@ -1143,6 +1144,10 @@ class EntryCreator
             case 'provider':
                 // Return the provider entry creator
                 return new ProviderEntryCreator;
+                // Handle Find-a-Doc treatments, into the `clinical_services` collection (wordpress-importer#4)
+            case 'treatment':
+                // Return the treatment entry creator
+                return new TreatmentEntryCreator;
 
                 // Handle Find-a-Doc areas of expertise, into the `clinical_expertise` structure (wordpress-importer#6)
             case 'expertise':

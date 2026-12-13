@@ -92,6 +92,12 @@ trait ImportWordPressMappings
                 'handle' => 'clinical_expertise',
                 'name' => 'Clinical Expertise',
             ],
+            // Find-a-Doc treatments and procedures (wordpress-importer#4)
+            'treatment' => [
+                'type' => 'collection',
+                'handle' => 'clinical_services',
+                'name' => 'Clinical Services',
+            ],
             'wp_block' => [
                 'type' => 'collection',
                 'handle' => 'reusable_content',
@@ -229,6 +235,7 @@ trait ImportWordPressMappings
             'location',
             'provider',
             'expertise',
+            'treatment',
             'nav_menu_item',
         ];
     }
