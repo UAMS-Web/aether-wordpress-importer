@@ -752,6 +752,149 @@ it('keeps a parking inheritance choice when the location has no parking body', f
     expect(locationEntry('main-clinic')->get('parking_instructions_inherit_query'))->toBe($inherit);
 })->with(['inherit' => ['0', true], 'override' => ['1', false]]);
 
+/**
+ * The pharmacy's own address and parking values, as WordPress stores them under switches that may hide them.
+ *
+ * @param  array<string, string>  $switches  The pharmacy's override switches
+ * @return string The export path
+ */
+function locationOverrideExport(array $switches): string
+{
+    return locationExport(
+        pharmacyMeta: [
+            'location_address_1' => '1 Stale Street',
+            'location_city' => 'Stale City',
+            'location_state' => 'AR',
+            'location_zip' => '72000',
+            'location_building_query' => '1',
+            'location_building_floor' => '2',
+            'location_suite' => 'Suite 210',
+            'location_map' => serialize(['address' => '1 Stale Street', 'lat' => '34.7', 'lng' => -92.3, 'zoom' => 16]),
+            'location_parking' => '<p>Park in deck 2.</p>',
+            'location_direction' => '<p>Take elevator B.</p>',
+            ...$switches,
+        ],
+        pharmacyCategories: '  <category domain="region" nicename="central"><![CDATA[Central Arkansas]]></category>'."\n",
+    );
+}
+
+/**
+ * The address and parking fields a saved location holds, by handle.
+ *
+ * @param  Entry  $entry  The saved location
+ * @return array<string, mixed> The fields present
+ */
+function locationOverrideFields(Entry $entry): array
+{
+    $fields = [];
+
+    foreach (['parent_address_override_query', 'parent_address_override_street_query', 'parent_address_override_facility_query', 'parent_address_override_unit_query', 'parent_address_override_map_query', 'address', 'regions', 'facility_query', 'facility_level', 'suite', 'map', 'parent_parking_override_query', 'parking_facility_inherit_query', 'parking_instructions_inherit_query', 'parking_instructions', 'directions_from_parking_inherit_query', 'directions_from_parking'] as $handle) {
+        if ($entry->has($handle) === true) {
+            $fields[$handle] = $entry->get($handle);
+        }
+    }
+
+    return $fields;
+}
+
+it('imports a child with every override off with the overrides off and none of its stored address or parking', function (array $switches): void {
+    /** @var array<string, string> $switches */
+    locationImportRun(path: locationOverrideExport($switches));
+
+    expect(locationOverrideFields(locationEntry('pharmacy')))->toBe([
+        'parent_address_override_query' => false,
+        'parent_parking_override_query' => false,
+    ]);
+})->with([
+    'no switches stored' => [[]],
+    'masters off, stale parts on' => [[
+        'location_address_override_parent' => '0',
+        'location_address_override_parent_street' => '1',
+        'location_address_override_parent_unit' => '1',
+        'location_parking_override_parent' => '0',
+        'location_parking_override_parent_parking' => '1',
+        'location_parking_override_parent_directions' => '1',
+    ]],
+]);
+
+it('imports only the address parts a child overrides, with every part switch written', function (array $parts, array $kept): void {
+    /** @var list<string> $parts */
+    $switches = ['location_address_override_parent' => '1'];
+
+    foreach ($parts as $part) {
+        $switches["location_address_override_parent_{$part}"] = '1';
+    }
+
+    locationImportRun(path: locationOverrideExport($switches));
+    $fields = locationOverrideFields(locationEntry('pharmacy'));
+
+    expect(array_slice($fields, 0, 5))->toBe([
+        'parent_address_override_query' => true,
+        'parent_address_override_street_query' => in_array('street', $parts, true),
+        'parent_address_override_facility_query' => in_array('facility', $parts, true),
+        'parent_address_override_unit_query' => in_array('unit', $parts, true),
+        'parent_address_override_map_query' => in_array('map', $parts, true),
+    ])->and(array_keys(array_intersect_key($fields, array_flip(['address', 'regions', 'facility_query', 'facility_level', 'suite', 'map']))))->toBe($kept);
+})->with([
+    'unit only' => [['unit'], ['facility_level', 'suite']],
+    'street only, with its region' => [['street'], ['address', 'regions']],
+    'facility only' => [['facility'], ['facility_query']],
+    'map only' => [['map'], ['map']],
+]);
+
+it('imports the street, region, floor, suite and map a child overrides as written', function (): void {
+    locationImportRun(path: locationOverrideExport([
+        'location_address_override_parent' => '1',
+        'location_address_override_parent_street' => '1',
+        'location_address_override_parent_unit' => '1',
+        'location_address_override_parent_map' => '1',
+    ]));
+    $pharmacy = locationEntry('pharmacy');
+
+    expect(locationFieldArray($pharmacy->get('address'))['street_address'] ?? null)->toBe('1 Stale Street')
+        ->and($pharmacy->get('regions'))->toBe('central-arkansas')
+        ->and($pharmacy->get('facility_level'))->toBe('2')
+        ->and($pharmacy->get('suite'))->toBe('Suite 210')
+        ->and($pharmacy->get('map'))->toBe('34.7, -92.3');
+});
+
+it('imports exactly the parking part a child overrides and inherits the rest', function (array $switches, array $inherit, array $bodies): void {
+    /** @var array<string, string> $switches */
+    locationImportRun(path: locationOverrideExport(['location_parking_override_parent' => '1', ...$switches]));
+    $fields = locationOverrideFields(locationEntry('pharmacy'));
+
+    expect($fields['parent_parking_override_query'] ?? null)->toBeTrue()
+        ->and(array_intersect_key($fields, $inherit))->toBe($inherit)
+        ->and(array_keys(array_intersect_key($fields, array_flip(['parking_instructions', 'directions_from_parking']))))->toBe($bodies);
+})->with([
+    'parking only' => [
+        ['location_parking_override_parent_parking' => '1', 'location_parking_override_parent_directions' => '0'],
+        ['parking_facility_inherit_query' => false, 'parking_instructions_inherit_query' => false, 'directions_from_parking_inherit_query' => true],
+        ['parking_instructions'],
+    ],
+    'directions only' => [
+        ['location_parking_override_parent_directions' => '1'],
+        ['parking_facility_inherit_query' => true, 'parking_instructions_inherit_query' => true, 'directions_from_parking_inherit_query' => false],
+        ['directions_from_parking'],
+    ],
+]);
+
+it('imports a top-level location\'s address and parking as before and writes no override switch', function (): void {
+    locationImportRun();
+    $before = locationOverrideFields(locationEntry('main-clinic'));
+
+    locationImportRun(path: locationExport(extraMeta: [
+        'location_address_override_parent' => '1',
+        'location_address_override_parent_street' => '0',
+        'location_parking_override_parent' => '1',
+    ]));
+    $after = locationOverrideFields(locationEntry('main-clinic'));
+
+    expect($after)->toBe($before)
+        ->and($after)->toHaveKeys(['address', 'regions'])
+        ->and($after)->not->toHaveKeys(['parent_address_override_query', 'parent_address_override_street_query', 'parent_parking_override_query']);
+});
+
 it('cancels a telemedicine notice on a rerun when none was saved', function (): void {
     locationImportRun(path: locationExport(extraMeta: ['location_hours_group_location_modified_hours' => '0']));
     expect(locationEntry('main-clinic')->has('special_hours'))->toBeFalse();
@@ -1840,6 +1983,7 @@ function locationRemoveTree(string $path): void
  * @param  array<string, ?string>  $pharmacyMeta  Overrides for the pharmacy; null leaves a field out
  * @param  array<string, ?string>  $annexMeta  Overrides for the annex; null leaves a field out
  * @param  array<int, int>  $menuOrders  WordPress menu order overrides by post ID
+ * @param  string  $pharmacyCategories  Category elements for the pharmacy, a child of the main clinic
  * @return string The export path
  */
 function locationExport(
@@ -1849,7 +1993,8 @@ function locationExport(
     array $extraMeta = [],
     array $pharmacyMeta = [],
     array $annexMeta = [],
-    array $menuOrders = []
+    array $menuOrders = [],
+    string $pharmacyCategories = ''
 ): string {
     $clinicOrder = $menuOrders[201] ?? 0;
     $pharmacyOrder = $menuOrders[202] ?? 1;
@@ -2026,7 +2171,7 @@ function locationExport(
   <wp:status>publish</wp:status>
   <wp:menu_order>{$pharmacyOrder}</wp:menu_order>
   <wp:post_type>location</wp:post_type>
-{$pharmacy}</item>
+{$pharmacyCategories}{$pharmacy}</item>
 <item>
   <title>Old Annex</title>
   <link>{$blogUrl}/location/old-annex/</link>
