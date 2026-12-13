@@ -1210,7 +1210,10 @@ class ContentProcessor
     ): int {
         $skipCount = $result['skipCount'] ?? null;
 
-        // A parser that consumed several nodes steps past all of them
+        // A parser that consumed several nodes steps past all of them. Comparing with
+        // -1 instead lets a skip count of 0 through as a step of 0, which re-reads the
+        // same node forever, so that mutant exhausts memory rather than failing a test
+        // @pest-mutate-ignore: DecrementInteger
         if (\is_int($skipCount) && $skipCount !== 0) {
             return $skipCount;
         }
