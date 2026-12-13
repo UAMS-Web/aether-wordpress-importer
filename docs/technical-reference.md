@@ -1198,6 +1198,30 @@ Shared by the Find-a-Doc post types whose entries live in the clinical collectio
   - `map()`: Maps a post's links, given its postmeta and site, to entry fields and a list of what was left out.
   - `hostEntries()`: Finds the entries carrying a post id in a collection on a site, sorted by id.
 
+#### TreatmentFieldMapper
+
+- **Purpose**: Maps a Find-a-Doc treatment's plain and schema values to `clinical_service` fields.
+- **File Path**: `src/Services/WordPressImport/Clinical/TreatmentFieldMapper.php`
+- **Key Functionality**:
+  - The alternate names, the excerpt, the chained `schema_type`, the relevant specialties and medicine systems, the additional types, reference pages and tissue samples, the imaging technique and the procedure type.
+  - An excerpt over the field's 160 characters is imported whole and noted for an editor.
+  - WordPress's `0` in the imaging technique or procedure type radio is the field's "None", stored as false. A "None" in the specialty or medicine system list leaves the field empty and is noted, as neither field offers one.
+  - The drug, device and medical code repeaters nest further repeaters and clones and are not mapped yet; a treatment with a row in one is reported.
+- **Methods**:
+  - `map()`: Maps a treatment's postmeta to entry fields, a list of what was left out, and a list of values to check.
+
+#### TreatmentEntryCreator
+
+- **Purpose**: Creates `clinical_services` entries for Find-a-Doc `treatment` posts (`--content-type=treatment`).
+- **File Path**: `src/Services/WordPressImport/Entries/Creators/TreatmentEntryCreator.php`
+- **Key Functionality**:
+  - Every entry is saved on the `clinical_service` blueprint, published only when the post is published.
+  - Its links to conditions, expertise, locations, providers (in `people`), clinical resources and other treatments go through a `ClinicalRelationshipMapper`. A link to a treatment imported later in the run is reported on the first run and made on a rerun.
+  - The post body and the fields the #4 field mapping drops are not read: the collection has no body field.
+  - Values left out are reported as `treatment_values_not_imported`, and values to check as `treatment_values_to_check`, each naming the site, post id and title.
+- **Methods**:
+  - `createEntries()`: Streams the export's treatments and imports each.
+
 ## Structure Classes
 
 The `src/Services/WordPressImport/Structures` directory contains classes that handle the organization and structure of imported content in Statamic. These classes are responsible for creating and managing hierarchical relationships between content items, particularly for collections that support tree structures.

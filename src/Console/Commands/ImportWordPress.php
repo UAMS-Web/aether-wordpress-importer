@@ -96,6 +96,7 @@ use function Laravel\Prompts\select;
  *   - 'location' -> Clinical Locations Collection ('clinical_locations')
  *   - 'provider' -> People Collection ('people')
  *   - 'clinical-resource' -> Clinical Resources Collection ('clinical_resources')
+ *   - 'treatment' -> Clinical Services Collection ('clinical_services')
  *
  * After selecting a content type, it prompts to confirm the default destination
  * if applicable, auto-setting subsequent responses. If declined or unmapped, it
