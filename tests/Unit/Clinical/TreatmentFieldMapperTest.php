@@ -239,9 +239,11 @@ it('keeps every report from the radios, codes, devices and drugs together, in th
         'schema_medicalcode_0_schema_medicalcode_codevalue' => 'C1',
         'schema_medicalcode_0_schema_medicalcode_name' => 'Code',
         'schema_medicaldevice' => '1',
-        'schema_medicaldevice_0_schema_medicaldevice_name' => 'Scanner',
-        'schema_medicaldevice_0_schema_medicaldevice_code_schema_medicalcode' => '1',
+        'schema_medicaldevice_0_schema_medicaldevice_code_schema_medicalcode' => '2',
         'schema_medicaldevice_0_schema_medicaldevice_code_schema_medicalcode_0_schema_medicalcode_codingsystem' => 'MeSH',
+        'schema_medicaldevice_0_schema_medicaldevice_code_schema_medicalcode_1_schema_medicalcode_codingsystem' => 'MeSH',
+        'schema_medicaldevice_0_schema_medicaldevice_code_schema_medicalcode_1_schema_medicalcode_codevalue' => 'D2',
+        'schema_medicaldevice_0_schema_medicaldevice_code_schema_medicalcode_1_schema_medicalcode_name' => 'Kept',
         'schema_drug' => '1',
         'schema_drug_0_schema_drug_rxcui' => 'RX',
         'schema_drug_0_schema_drug_prescriptionstatus' => 'OTC',
@@ -255,6 +257,7 @@ it('keeps every report from the radios, codes, devices and drugs together, in th
     ])
         ->and($result['notes'])->toBe([
             "treatment_procedure_short_desc: 161 characters, over the excerpt's 160",
+            'schema_medicaldevice_0: imported without name, which the field requires',
             'schema_drug_0: imported without proprietaryname, which the field requires',
             'schema_drug_0: imported without nonproprietaryname, which the field requires',
             'schema_drug_0: imported without rxcui, which the field requires',

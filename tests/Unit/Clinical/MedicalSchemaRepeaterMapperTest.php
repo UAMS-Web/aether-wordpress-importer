@@ -132,6 +132,11 @@ describe('medical codes', function (): void {
     it('reads no rows from a count that is not digits', function (string $count): void {
         expect(medicalRepeaters()->codes([
             'schema_medicalcode' => $count,
+            'schema_medicalcode_-1_schema_medicalcode_codingsystem' => 'MeSH',
+            'schema_medicalcode_-1_schema_medicalcode_codevalue' => 'D1',
+            'schema_medicalcode_-1_schema_medicalcode_name' => 'Unread',
+            'schema_medicalcode_0_schema_medicalcode_codingsystem' => 'MeSH',
+            'schema_medicalcode_0_schema_medicalcode_codevalue' => 'D1',
             'schema_medicalcode_0_schema_medicalcode_name' => 'Unread',
         ], 'schema_medicalcode')['rows'])->toBe([]);
     })->with(['', 'x', '-1', '0']);
@@ -182,6 +187,21 @@ describe('medical devices', function (): void {
             'rows' => [['id' => 'row2', 'type' => 'new_set', 'enabled' => true, 'medical_code' => [['id' => 'row1', 'type' => 'new_set', 'enabled' => true, 'codingsystem' => 'MeSH-descriptor-ID', 'codevalue' => 'D2', 'name' => 'Kept']]]],
             'unreadable' => ["schema_medicaldevice_1_schema_medicaldevice_code_schema_medicalcode_0_schema_medicalcode_codingsystem: 'Other' is not one of DiseasesDB, ICD-10-CM, ICD-10-PCS, ICD-11, ICHI, ICPC-3, MeSH, SNOMED-CT, RxNorm, so the row is not imported"],
             'notes' => ['schema_medicaldevice_1: imported without name, which the field requires'],
+        ]);
+    });
+});
+
+describe('every row\'s notes', function (): void {
+    it('keeps the note for each device without a name, not only the last one\'s', function (): void {
+        expect(medicalRepeaters()->devices([
+            'schema_medicaldevice' => '2',
+            'schema_medicaldevice_0_schema_medicaldevice_alternatename_schema_alternatename' => '1',
+            'schema_medicaldevice_0_schema_medicaldevice_alternatename_schema_alternatename_0_schema_alternatename_text' => 'One',
+            'schema_medicaldevice_1_schema_medicaldevice_alternatename_schema_alternatename' => '1',
+            'schema_medicaldevice_1_schema_medicaldevice_alternatename_schema_alternatename_0_schema_alternatename_text' => 'Two',
+        ], 'schema_medicaldevice')['notes'])->toBe([
+            'schema_medicaldevice_0: imported without name, which the field requires',
+            'schema_medicaldevice_1: imported without name, which the field requires',
         ]);
     });
 });
