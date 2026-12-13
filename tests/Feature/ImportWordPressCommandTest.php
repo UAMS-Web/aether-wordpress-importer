@@ -1307,7 +1307,7 @@ it('still asks for the network address when --network is absent', function (): v
 //
 // The seams are container singletons the command configures once the network is known, and
 // the selectors read them by injection — so a seam the command forgets to configure sees no
-// source and falls back to prompting for an export file, on a run that has no file. Nothing
+// source and imports no form definitions at all (since #77 there is no file to fall back to). Nothing
 // in the standalone gate can see that: the wiring lives in this command, which only boots
 // here. Formidable's seam shipped without this line once, with a green gate behind it.
 // ---

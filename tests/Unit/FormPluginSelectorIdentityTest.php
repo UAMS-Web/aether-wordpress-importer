@@ -4,8 +4,7 @@ declare(strict_types=1);
 
 /**
  * Tests that the Gravity Forms and Formidable Forms selectors hand their own name,
- * validator and loader to the shared selector, and name the slug their file path
- * suggestion is built from (#1314).
+ * validator and loader to the shared selector (#1314).
  *
  * @command  php vendor/bin/pest tests/Unit/FormPluginSelectorIdentityTest.php
  */
@@ -39,8 +38,7 @@ it('builds the Gravity Forms selector from its own parts', function (): void {
 
     expect(formPluginSelectorIdentity($selector, 'pluginName'))->toBe('GravityForms')
         ->and(formPluginSelectorIdentity($selector, 'validator'))->toBe($validator)
-        ->and(formPluginSelectorIdentity($selector, 'fileLoader'))->toBe($loader)
-        ->and(formPluginSelectorIdentity($selector, 'getPluginSlug'))->toBe('gravity_forms');
+        ->and(formPluginSelectorIdentity($selector, 'loader'))->toBe($loader);
 });
 
 it('builds the Formidable Forms selector from its own parts', function (): void {
@@ -50,6 +48,5 @@ it('builds the Formidable Forms selector from its own parts', function (): void 
 
     expect(formPluginSelectorIdentity($selector, 'pluginName'))->toBe('FormidableForms')
         ->and(formPluginSelectorIdentity($selector, 'validator'))->toBe($validator)
-        ->and(formPluginSelectorIdentity($selector, 'fileLoader'))->toBe($loader)
-        ->and(formPluginSelectorIdentity($selector, 'getPluginSlug'))->toBe('formidable_forms');
+        ->and(formPluginSelectorIdentity($selector, 'loader'))->toBe($loader);
 });

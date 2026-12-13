@@ -142,23 +142,22 @@ _Refs: wordpress-importer-archive#614 (this rule), wordpress-importer-archive#49
 
 ## Rule — drive a prompt from a stream inside `Command::run()`, never from STDIN
 
-A form-plugin selector asks two questions — a confirmation, then a file path — and which
-mechanism asks them depends on the platform: Laravel Prompts on macOS and Linux, Symfony
-questions on Windows. Neither can be answered from a test by handing `select()` a hand-built
-command, and the two failures look nothing alike. Non-interactive input makes the path
-question return its default without asking, so the file branch is never reached. Interactive
-input reaches Laravel Prompts, which reads the **real STDIN** and blocks — a run that hangs
-rather than fails (wordpress-importer-archive#1104).
+A prompt is asked by Laravel Prompts on macOS and Linux and by a Symfony question on
+Windows. Neither can be answered from a test by handing the prompting class a hand-built
+command, and the two failures look nothing alike. Non-interactive input makes a question
+return its default without asking, so the branch behind it is never reached. Interactive
+input reaches Laravel Prompts, which reads the **real STDIN** and blocks: a run that hangs
+rather than fails (wordpress-importer-archive#1104, found on the form-plugin file prompt that
+#77 later removed).
 
 **The route is Laravel's own, and it is one call the hand-built command was skipping.**
 `Command::run()` calls `configurePrompts()`, which under `runningUnitTests()` routes every
 Laravel Prompt to a Symfony question on the command's input stream. So: put the answers on
 an interactive `ArrayInput`'s stream, give that input to a command whose `handle()` invokes
-the selector, and `run()` it. Both platforms then read the same stream. The helpers are in
-[`tests/Integration/NinjaFormsSourcingTest.php`](Integration/NinjaFormsSourcingTest.php) —
-`ninjaSourcingScriptedInput()`, `ninjaSourcingSelectThroughCommand()`, and a subclass
-exposing each dispatch target so both branches are covered on every platform, not one per
-platform.
+the class under test, and `run()` it. Both platforms then read the same stream. The helper
+is `baseFormPluginSelectorRun()` in
+[`tests/Integration/BaseFormPluginSelectorTest.php`](Integration/BaseFormPluginSelectorTest.php),
+which also asserts that the selector asks nothing when answers are waiting on the stream.
 
 **The same STDIN read hides in a test that never means to prompt.** `$command->confirm()` and
 `$command->ask()` read the input *inside the command's `OutputStyle`*, not the one passed to

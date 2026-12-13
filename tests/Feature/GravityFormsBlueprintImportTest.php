@@ -597,9 +597,8 @@ it('imports Gravity Forms blocks', function (
             ->expectsOutput('Starting WordPress import from: '.$xmlPath)
             ->expectsOutput('Content types found in the XML:')
             ->expectsOutput('All content types in XML are supported.')
-            ->expectsQuestion(
-                'Would you like to provide a GravityForms export file to create Statamic forms?',
-                false
+            ->expectsOutputToContain(
+                'GravityForms form definitions are read from the migration API, so this run imports none.'
             )
             ->expectsQuestion(
                 'Which site would you like to import the content into?',
@@ -650,9 +649,8 @@ it('imports Gravity Forms shortcodes', function (
             ->expectsOutput('Starting WordPress import from: '.$xmlPath)
             ->expectsOutput('Content types found in the XML:')
             ->expectsOutput('All content types in XML are supported.')
-            ->expectsQuestion(
-                'Would you like to provide a GravityForms export file to create Statamic forms?',
-                false
+            ->expectsOutputToContain(
+                'GravityForms form definitions are read from the migration API, so this run imports none.'
             )
             ->expectsQuestion(
                 'Which site would you like to import the content into?',
@@ -689,70 +687,7 @@ it('imports Gravity Forms shortcodes', function (
     }
 })->with(gravityFormsShortcodeImportProvider());
 
-it('imports Gravity Forms with an export file provided', function (): void {
-    // Create XML content with Gravity Forms block
-    $xmlContent = $this->buildXmlWithGravityFormsBlock(
-        '1',
-        '{"formId":"1","title":false,"description":false}'
-    );
-    $xmlPath = $this->createTemporaryXmlFile($xmlContent);
-
-    // Create Gravity Forms JSON export file
-    $gravityFormsJsonPath = $this->createGravityFormsJsonFile();
-
-    try {
-        // Test that the import process can handle Gravity Forms with export file
-        gravityWordpressImportCommand($this, $xmlPath)
-            ->expectsOutput('Starting WordPress import from: '.$xmlPath)
-            ->expectsOutput('Content types found in the XML:')
-            ->expectsOutput('All content types in XML are supported.')
-            ->expectsQuestion(
-                'Would you like to provide a GravityForms export file to create Statamic forms?',
-                true
-            )
-            ->expectsQuestion(
-                'Enter the path to your GravityForms export file:',
-                $gravityFormsJsonPath
-            )
-            ->expectsQuestion(
-                'Which site would you like to import the content into?',
-                'default'
-            )
-            ->expectsOutput("Selected site 'default' is valid.")
-            ->expectsQuestion(
-                'Which content type would you like to import?',
-                'page (1)'
-            )
-            ->expectsOutput("Selected content type: 'page'")
-            ->expectsQuestion(
-                'How should existing entries in the \'pages\' collection with matching IDs be handled?',
-                'Overwrite matching files'
-            )
-            ->expectsQuestion(
-                'How should existing assets in the relevant container be handled?',
-                'Overwrite matching files'
-            )
-            ->expectsQuestion(
-                'Would you like to import more content?',
-                false
-            )
-            ->expectsOutput('Laravel cache cleared.')
-            ->expectsOutput('Import process complete.')
-            ->assertExitCode(0);
-
-        // Command exit code assertion above confirms import completed successfully.
-    } finally {
-        // Clean up the temporary files
-        if (\file_exists($xmlPath)) {
-            unlink($xmlPath);
-        }
-        if (\file_exists($gravityFormsJsonPath)) {
-            unlink($gravityFormsJsonPath);
-        }
-    }
-});
-
-it('creates landing page entries for form variants without an export file', function (
+it('creates landing page entries for form variants when no form definitions are sourced', function (
     string $variant,
     string $formId,
     ?string $blockAttributes,
@@ -780,14 +715,13 @@ it('creates landing page entries for form variants without an export file', func
 
         // Check if the expected slug is for the form-shortcode-text-direct-page variant
         if ($expectedSlug === 'form-shortcode-text-direct-page') {
-            // Run the import command without export file
+            // Run the import command; a WXR run sources no form definitions
             gravityWordpressImportCommand($this, $pageXmlPath)
                 ->expectsOutput('Starting WordPress import from: '.$pageXmlPath)
                 ->expectsOutput('Content types found in the XML:')
                 ->expectsOutput('All content types in XML are supported.')
-                ->expectsQuestion(
-                    'Would you like to provide a GravityForms export file to create Statamic forms?',
-                    false
+                ->expectsOutputToContain(
+                    'GravityForms form definitions are read from the migration API, so this run imports none.'
                 )
                 ->expectsQuestion(
                     'Which site would you like to import the content into?',
@@ -817,14 +751,13 @@ it('creates landing page entries for form variants without an export file', func
                 )
                 ->assertExitCode(0);
         } else { // Otherwise
-            // Run the import command without export file
+            // Run the import command; a WXR run sources no form definitions
             gravityWordpressImportCommand($this, $pageXmlPath)
                 ->expectsOutput('Starting WordPress import from: '.$pageXmlPath)
                 ->expectsOutput('Content types found in the XML:')
                 ->expectsOutput('All content types in XML are supported.')
-                ->expectsQuestion(
-                    'Would you like to provide a GravityForms export file to create Statamic forms?',
-                    false
+                ->expectsOutputToContain(
+                    'GravityForms form definitions are read from the migration API, so this run imports none.'
                 )
                 ->expectsQuestion(
                     'Which site would you like to import the content into?',
@@ -892,146 +825,7 @@ it('creates landing page entries for form variants without an export file', func
     ->group('pages', 'pages-without-export', 'landing-pages', 'landing-pages-without-export')
     ->with(gravityLandingPageFormVariantsProvider());
 
-it('creates landing page entries for form variants with an export file', function (
-    string $variant,
-    string $formId,
-    ?string $blockAttributes,
-    string $expectedSlug
-): void {
-    $this->setupLandingPageTestMocks();
-
-    $pageItem = $this->getLandingPageItemWithFormVariant(
-        $variant,
-        $formId,
-        $blockAttributes,
-        'gravityforms'
-    );
-
-    $xmlContent = $this->buildXmlContent([$pageItem]);
-
-    $pageXmlPath = $this->createTemporaryXmlFile($xmlContent);
-
-    try {
-        // Create Gravity Forms JSON export file
-        $gravityFormsJsonPath = $this->createGravityFormsJsonFile();
-
-        try {
-            if ($expectedSlug === 'form-shortcode-text-direct-page') {
-                gravityWordpressImportCommand($this, $pageXmlPath)
-                    ->expectsOutput('Starting WordPress import from: '.$pageXmlPath)
-                    ->expectsOutput('Content types found in the XML:')
-                    ->expectsOutput('All content types in XML are supported.')
-                    ->expectsQuestion(
-                        'Would you like to provide a GravityForms export file to create Statamic forms?',
-                        true
-                    )
-                    ->expectsQuestion(
-                        'Enter the path to your GravityForms export file:',
-                        $gravityFormsJsonPath
-                    )
-                    ->expectsQuestion(
-                        'Which site would you like to import the content into?',
-                        'default'
-                    )
-                    ->expectsOutput("Selected site 'default' is valid.")
-                    ->expectsQuestion(
-                        'Which content type would you like to import?',
-                        'page (1)'
-                    )
-                    ->expectsOutput("Selected content type: 'page'")
-                    ->expectsQuestion(
-                        'Would you like to continue importing \'page\' content?',
-                        true
-                    )
-                    ->expectsQuestion(
-                        'How should existing entries in the \'pages\' collection with matching IDs be handled?',
-                        'Overwrite matching files'
-                    )
-                    ->expectsQuestion(
-                        'How should existing assets in the relevant container be handled?',
-                        'Overwrite matching files'
-                    )
-                    ->expectsQuestion(
-                        'Would you like to import more content?',
-                        false
-                    )
-                    ->assertExitCode(0);
-            } else { // Otherwise
-                gravityWordpressImportCommand($this, $pageXmlPath)
-                    ->expectsOutput('Starting WordPress import from: '.$pageXmlPath)
-                    ->expectsOutput('Content types found in the XML:')
-                    ->expectsOutput('All content types in XML are supported.')
-                    ->expectsQuestion(
-                        'Would you like to provide a GravityForms export file to create Statamic forms?',
-                        true
-                    )
-                    ->expectsQuestion(
-                        'Enter the path to your GravityForms export file:',
-                        $gravityFormsJsonPath
-                    )
-                    ->expectsQuestion(
-                        'Which site would you like to import the content into?',
-                        'default'
-                    )
-                    ->expectsOutput("Selected site 'default' is valid.")
-                    ->expectsQuestion(
-                        'Which content type would you like to import?',
-                        'page (1)'
-                    )
-                    ->expectsOutput("Selected content type: 'page'")
-                    ->expectsQuestion(
-                        'How should existing entries in the \'pages\' collection with matching IDs be handled?',
-                        'Overwrite matching files'
-                    )
-                    ->expectsQuestion(
-                        'How should existing assets in the relevant container be handled?',
-                        'Overwrite matching files'
-                    )
-                    ->expectsQuestion(
-                        'Would you like to import more content?',
-                        false
-                    )
-                    ->assertExitCode(0);
-            }
-
-            $entry = gravityRequirePagesEntryBySlug(
-                $expectedSlug
-            );
-
-            if ($expectedSlug === 'form-shortcode-text-direct-page') {
-                expect(['basic_page', 'landing_page'])->toContain($entry->get('blueprint'));
-                if ($entry->get('blueprint') === 'landing_page') {
-                    expect($entry->get('template'))->toEqual('pages/page_landing');
-                    expect($entry->get('title_options'))->toEqual('graphic');
-                }
-                $this->assertEntryContainsClassicBlockNote($entry);
-            } else { // Otherwise
-                expect($entry->get('blueprint'))->toEqual('landing_page');
-                expect($entry->get('template'))->toEqual('pages/page_landing');
-                expect($entry->get('title_options'))->toEqual('graphic');
-                $this->assertEntryContainsFormBardSet(
-                    $entry,
-                    '1',
-                    'Gravity Forms',
-                    true
-                );
-            }
-        } finally {
-            if (\file_exists($gravityFormsJsonPath)) {
-                unlink($gravityFormsJsonPath);
-            }
-        }
-    } finally {
-        // Clean up temporary files
-        if (\file_exists($pageXmlPath)) {
-            unlink($pageXmlPath);
-        }
-    }
-})
-    ->group('pages', 'pages-with-export', 'landing-pages', 'landing-pages-with-export')
-    ->with(gravityLandingPageFormVariantsProvider());
-
-it('creates basic page entries for form variants without an export file', function (
+it('creates basic page entries for form variants when no form definitions are sourced', function (
     string $variant,
     string $formId,
     ?string $blockAttributes,
@@ -1051,14 +845,13 @@ it('creates basic page entries for form variants without an export file', functi
     $pageXmlPath = $this->createTemporaryXmlFile($xmlContent);
 
     try {
-        // Run the import command without export file
+        // Run the import command; a WXR run sources no form definitions
         gravityWordpressImportCommand($this, $pageXmlPath)
             ->expectsOutput('Starting WordPress import from: '.$pageXmlPath)
             ->expectsOutput('Content types found in the XML:')
             ->expectsOutput('All content types in XML are supported.')
-            ->expectsQuestion(
-                'Would you like to provide a GravityForms export file to create Statamic forms?',
-                false
+            ->expectsOutputToContain(
+                'GravityForms form definitions are read from the migration API, so this run imports none.'
             )
             ->expectsQuestion(
                 'Which site would you like to import the content into?',
@@ -1109,98 +902,4 @@ it('creates basic page entries for form variants without an export file', functi
     }
 })
     ->group('pages', 'pages-without-export', 'basic-pages', 'basic-pages-without-export')
-    ->with(gravityBasicPageFormVariantsProvider());
-
-it('creates basic page entries for form variants with an export file', function (
-    string $variant,
-    string $formId,
-    ?string $blockAttributes,
-    string $expectedSlug
-): void {
-    $this->setupBasicPageTestMocks();
-
-    $pageItem = $this->getBasicPageItemWithFormVariant(
-        $variant,
-        $formId,
-        $blockAttributes,
-        'gravityforms'
-    );
-
-    $xmlContent = $this->buildXmlContent([$pageItem]);
-
-    $pageXmlPath = $this->createTemporaryXmlFile($xmlContent);
-
-    try {
-        // Create Gravity Forms JSON export file
-        $gravityFormsJsonPath = $this->createGravityFormsJsonFile();
-
-        // Attempt to run the import command with export file
-        try {
-            // Run the import command with export file
-            gravityWordpressImportCommand($this, $pageXmlPath)
-                ->expectsOutput('Starting WordPress import from: '.$pageXmlPath)
-                ->expectsOutput('Content types found in the XML:')
-                ->expectsOutput('All content types in XML are supported.')
-                ->expectsQuestion(
-                    'Would you like to provide a GravityForms export file to create Statamic forms?',
-                    true
-                )
-                ->expectsQuestion(
-                    'Enter the path to your GravityForms export file:',
-                    $gravityFormsJsonPath
-                )
-                ->expectsQuestion(
-                    'Which site would you like to import the content into?',
-                    'default'
-                )
-                ->expectsOutput("Selected site 'default' is valid.")
-                ->expectsQuestion(
-                    'Which content type would you like to import?',
-                    'page (1)'
-                )
-                ->expectsOutput("Selected content type: 'page'")
-                ->expectsQuestion(
-                    'How should existing entries in the \'pages\' collection with matching IDs be handled?',
-                    'Overwrite matching files'
-                )
-                ->expectsQuestion(
-                    'How should existing assets in the relevant container be handled?',
-                    'Overwrite matching files'
-                )
-                ->expectsQuestion(
-                    'Would you like to import more content?',
-                    false
-                )
-                ->assertExitCode(0);
-
-            // Get the entry
-            $entry = gravityRequirePagesEntryBySlug(
-                $expectedSlug
-            );
-
-            expect($entry->get('blueprint'))->toEqual('basic_page');
-
-            if ($expectedSlug !== 'form-shortcode-text-direct-page') {
-                expect($entry->get('template'))->toEqual('pages/default');
-            }
-
-            $this->assertEntryContainsFormBardSet(
-                $entry,
-                '1',
-                'Gravity Forms',
-                true
-            );
-        } finally {
-            if (\file_exists($gravityFormsJsonPath)) {
-                unlink($gravityFormsJsonPath);
-            }
-        }
-    } finally {
-        // Clean up temporary files
-        if (\file_exists($pageXmlPath)) {
-            unlink($pageXmlPath);
-        }
-    }
-})
-    ->group('pages', 'pages-with-export', 'basic-pages', 'basic-pages-with-export')
     ->with(gravityBasicPageFormVariantsProvider());

@@ -73,6 +73,8 @@ The fix is host-side first: hash on save in `uams-statamic` and correct the inst
 
 Recorded for `#5`.
 
+**Moved (2026-12-12).** `PasswordVerifier` no longer lives in this package: it moved to `aether-shared` (`UAMS-Web/aether-shared#116`), the site reads it from there (`UAMS-Web/uams-statamic#2011`), and #735 removed this copy (decided on `UAMS-Web/uams-statamic#2002`).
+
 ## 2026-08-03 `statamic/cms` constraint — pinned exactly to the host's build
 
 This package pins `statamic/cms` **exactly** to the version `uams-statamic` pins (`6.26.0` when this was decided, `6.35.0` since #1290, `6.35.1` since `wordpress-importer-archive#1376`, and `6.37.0` since `wordpress-importer-archive#1429`; `composer.json` holds the current one), replacing a floating `^6.0`, so both CIs resolve the same Statamic build — the first requirement for both exercising the same `ueberdosis/tiptap-php`, the parser whose schema allowlist is what strips `<script>`, `<iframe>`, and `javascript:` out of imported WordPress content. Drift had reached sixteen Statamic minors when this was filed (`v6.10.0`/tiptap `2.1.0` here versus `v6.26.0`/tiptap `2.1.1` in the host), meaning package CI exercised a parser no UAMS content ever runs through.
@@ -1705,3 +1707,15 @@ A title cannot take an entry another term holds by slug, or one a term already w
 **Decided 2026-12-10 by the project owner, on #7; #8 deferred to the same answer.** The mapping criterion on both tickets is amended to title and editor content. On uamshealth.com the 170 published locations have 37 distinct authors and 3,049 revisions, but neither the `location` nor the `person` blueprint has an author field, and no importer in this package imports authors or revisions for any post type, so neither had a target.
 
 **Rejected: giving them a target.** It would make these two post types the only ones that carry either, for history the WordPress sites keep.
+
+## 2026-12-11 The Find-a-Doc settings step imports the images its pages name itself (#692)
+
+**Decided 2026-12-11, on #692.** The 26 `*_featured_image_*` fields on the Find-a-Doc settings tabs store a WordPress attachment id. The settings step reads each id from the migration API's `posts/attachment` endpoint and imports it through the run's `AssetImporter`, the path the content import uses, and writes the asset path to the field. An id that cannot be imported, whether the read fails, the site does not serve it, or the import refuses it, is reported per field (`fad_setting_image_not_imported`) and leaves the field as it is. A value that is not an id is reported as a value the field cannot hold. A run without the API copies no image field.
+
+**Why.** On an API run the attachments are read only for what the content references (`AttachmentReferenceCollector`), before the materializer writes the export and long before the settings step runs, so an image used only on a settings page is never among them. Reading each named id where it is needed costs at most 26 small requests per site, changes nothing about the attachment read the rest of the run depends on, and reports each failure against the field an editor would fix.
+
+**Rejected: collecting the settings pages' ids before the materializer runs.** It couples the settings step to the materializer and reorders the run, so every API run would read `/options` even when it imports no settings.
+
+**Rejected: matching only images some content item already imported, and reporting the rest.** The smallest change, but most settings images appear nowhere else, so most of these fields would stay empty.
+
+**Not yet measured: how many sites saved any of these images.** The corpus carries no options table, so whether the step reads 0 or 26 images per site is unknown until a run against the API.

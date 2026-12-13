@@ -3,16 +3,16 @@
 declare(strict_types=1);
 
 /**
- * Tests the Formidable Forms XML loader's `<view>` extraction (issue wordpress-importer-archive#37) and
+ * Tests the `<view>` extraction a Formidable Forms XML export needs (issue wordpress-importer-archive#37) and
  * the unmapped-excerpt guard folded in from issue wordpress-importer-archive#40.
  *
- * Issue wordpress-importer-archive#37: the base `XmlFileLoader` parsed only `<form>`/`<field>` nodes and
- * never the `<view>` (`frm_form_actions`) siblings that carry a form's email
- * notifications and on-submit confirmations. Every form therefore arrived with
- * no `views` key and `FormConfigurationManager` early-returned, so zero
- * notifications/confirmations imported. `FormidableXmlFileLoader` overrides
- * `convertXmlToArray()` to attach each action view to its parent form by
- * `<menu_order>` == form `id`.
+ * Issue wordpress-importer-archive#37: the importer's XML loader of the time parsed only `<form>`/`<field>`
+ * nodes and never the `<view>` (`frm_form_actions`) siblings that carry a form's email
+ * notifications and on-submit confirmations, so zero notifications/confirmations imported.
+ * Each action view is attached to its parent form by `<menu_order>` == form `id`. That
+ * loader was deleted with the file path (#77); its parser lives on as the test-support
+ * `FormidableXmlExport`, which the corpus audits and the sourcing tests read exports with,
+ * and the mapping cases below exercise the view shape the migration API is translated to.
  *
  * Issue wordpress-importer-archive#40: `FormConfigurationManager::mapNotificationsToEmailConfigurations()`
  * read `FORM_CONFIGURATION_VIEW_MAPPING[$excerpt]` without a `?? null` default,
@@ -20,43 +20,21 @@ declare(strict_types=1);
  * (`api`, `wppost`) raised an "Undefined array key" warning. The guard now
  * coalesces to null so unmapped actions are simply skipped.
  *
- * @command  php vendor/bin/pest tests/Unit/FormidableXmlFileLoaderTest.php
+ * @command  php vendor/bin/pest tests/Unit/FormidableXmlExportTest.php
  */
 
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\FormidableForms\FormConfigurationManager;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\Loaders\FormidableXmlFileLoader;
+use UAMSWeb\Aether\WordPressImporter\Tests\Support\FormidableXmlExport;
 
 /**
- * Invoke the loader's protected `convertXmlToArray()` against an XML string.
+ * Parse a Formidable export's XML with the test-support reader.
  *
  * @param  string  $xml  The Formidable export XML to parse
  * @return array<int, array<mixed>> The converted forms array (with attached views)
  */
 function formidableXmlConvert(string $xml): array
 {
-    $loader = new FormidableXmlFileLoader('FormidableForms');
-
-    $method = new ReflectionMethod($loader, 'convertXmlToArray');
-
-    $forms = $method->invoke($loader, new SimpleXMLElement($xml));
-    expect($forms)->toBeArray();
-
-    if (! is_array($forms)) {
-        return [];
-    }
-
-    $validatedForms = [];
-    foreach ($forms as $form) {
-        expect($form)->toBeArray();
-
-        if (! is_array($form)) {
-            continue;
-        }
-
-        $validatedForms[] = $form;
-    }
-
-    return $validatedForms;
+    return FormidableXmlExport::parse($xml);
 }
 
 /**

@@ -47,7 +47,7 @@ it('reports how many definitions it read from the migration API', function (): v
     $loader = new GravityFormsLoader;
     $loader->setMigrationApiSource(new Client('https://example.test', 'shhh'));
 
-    expect($loader->load('', $command))->toHaveCount(2)
+    expect($loader->load($command))->toHaveCount(2)
         ->and($buffer->fetch())->toContain('  Read 2 GravityForms form definition(s) from the migration API.');
 });
 
@@ -64,7 +64,7 @@ it('says and logs why it could not read the definitions, and returns null', func
     $loader = new GravityFormsLoader;
     $loader->setMigrationApiSource(new Client('https://example.test', 'shhh'), 7);
 
-    expect($loader->load('', $command))->toBeNull()
+    expect($loader->load($command))->toBeNull()
         ->and($logged)->toHaveCount(1);
 
     [$message, $context] = $logged[0];

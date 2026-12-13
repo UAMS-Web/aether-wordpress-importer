@@ -5,7 +5,11 @@ declare(strict_types=1);
 use Statamic\Fields\Blueprint;
 use Statamic\Fields\Field;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\GravityForms\FormBlueprintCreator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\Loaders\GravityFormsLoader;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
+
+// The shared reader that serves an API-shaped fixture through the plugin's loader
+require_once __DIR__.'/../Support/form-audit-test-support.php';
 
 uses(StatamicTestCase::class);
 
@@ -22,7 +26,9 @@ uses(StatamicTestCase::class);
  * real User Registration form survives a blueprint import with its field semantics
  * intact. That gap is what this file closes.
  *
- * **The fixtures are the real forms, carried whole.** Every field is preserved rather
+ * **The fixtures are the real forms, carried whole,** each file a page of the
+ * `/forms/gravity` endpoint and read through `GravityFormsLoader` as the import reads it
+ * (#690). Every field is preserved rather
  * than trimmed to the two under test, because the acceptance criterion is that *no
  * other field regresses* — a fixture cut down to `username` and `password` could not
  * detect that. Between them the six forms carry nine `username`/`password` instances
@@ -127,25 +133,22 @@ function gfUserRegistrationExpectedTypes(): array
 }
 
 /**
- * Read one form out of a fixture export.
+ * Read one form out of a fixture page, through the loader the import runs.
  *
  * @param  string  $fixture  The fixture file name
- * @param  string  $formKey  The numeric-string key the form sits under
+ * @param  string  $formKey  The form's position in the page, as a numeric string
  * @return array<string, mixed> The Gravity Forms form definition
  */
 function gfUserRegistrationForm(
     string $fixture,
     string $formKey
 ): array {
-    $raw = file_get_contents(GF_USERREG_FIXTURES.'/'.$fixture);
+    $forms = formAuditApiForms(new GravityFormsLoader, GF_USERREG_FIXTURES.'/'.$fixture);
 
-    expect($raw)->not->toBeFalse();
-
-    /** @var array<string, mixed> $decoded */
-    $decoded = json_decode((string) $raw, true, 512, JSON_THROW_ON_ERROR);
+    expect($forms)->toHaveKey((int) $formKey);
 
     /** @var array<string, mixed> $form */
-    $form = $decoded[$formKey];
+    $form = $forms[(int) $formKey];
 
     return $form;
 }

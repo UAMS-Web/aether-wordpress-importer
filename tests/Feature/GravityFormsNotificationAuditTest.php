@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Assert;
 use Statamic\Facades\Form as FormFacade;
@@ -11,6 +10,7 @@ use Symfony\Component\Yaml\Yaml;
 use Tests\TestCase;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\GravityForms\FormConfigurationManager;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\Loaders\GravityFormsLoader;
 
 // Shared formAuditGravityFormsFixturesDir() resolver — the committed corpus by
 // default, overridable host-side. See that file's header for the full contract.
@@ -21,7 +21,8 @@ uses(TestCase::class)->group('serial');
 /**
  * One-shot dump test for the Gravity Forms notification import audit (issue wordpress-importer-archive#25).
  *
- * Loads the committed Gravity Forms export fixtures, runs each through
+ * Loads the committed Gravity Forms fixtures, each a page of the `/forms/gravity`
+ * endpoint read through `GravityFormsLoader` as the import reads it (#690), runs each through
  * FormConfigurationManager::configureFormEmailSettings(), and dumps the resulting
  * Statamic Form configuration to storage/app/audit/ for inspection.
  *
@@ -34,13 +35,14 @@ uses(TestCase::class)->group('serial');
  * runs wherever this package is installed and needs no host-app wiring. The
  * host may repoint it through config testing.gf_audit_fixtures_dir (backed by
  * GF_AUDIT_FIXTURES_DIR) at any other directory carrying the
- * GF_NOTIFICATION_AUDIT_SAMPLES filenames; a directory that does not carry them
- * skips the audit rather than failing it.
+ * GF_NOTIFICATION_AUDIT_SAMPLES filenames in the same API shape; a directory that does
+ * not carry them skips the audit rather than failing it.
  *
  * The override is NOT a way to audit the full wordpress-importer exports
- * corpus. Every file there is named gravityforms-export_<site>.json, so no
- * sample name resolves and the audit skips in full - the samples below are the
- * unit of this audit, not the directory (uams-statamic-archive#1724).
+ * corpus. Every file there is a plugin export named gravityforms-export_<site>.json,
+ * so no sample name resolves and the audit skips in full - the samples below are
+ * the unit of this audit, not the directory (uams-statamic-archive#1724). Since #690
+ * the samples are API pages, so an export could not be read as one even if renamed.
  *
  * Host-bound for the FIXTURE CORPUS, not for the host app — the reason was corrected
  * in wordpress-importer-archive#844. It previously read "it drives real Statamic forms through the booted host
@@ -69,12 +71,12 @@ const GF_NOTIFICATION_AUDIT_SAMPLES = [
 ];
 
 /**
- * Absolute path to the directory holding the Gravity Forms JSON export fixtures.
+ * Absolute path to the directory holding the Gravity Forms fixtures.
  *
  * Resolved by formAuditGravityFormsFixturesDir(): the host-side
  * testing.gf_audit_fixtures_dir override when set, else the committed corpus.
  *
- * @var string Filesystem path to the source Gravity Forms exports.
+ * @var string Filesystem path to the source Gravity Forms pages.
  */
 $gfNotificationAuditFixturesDir = '';
 
@@ -119,20 +121,20 @@ function gfNotificationAuditDataToArray(mixed $data): array
 }
 
 /**
- * Extract one form payload from a decoded Gravity Forms export.
+ * Extract one form payload from a loaded `/forms/gravity` page.
  *
  * Reading the offset here rather than inline keeps the index a plain string
  * parameter instead of the sample list's literal, which is what lets both this
  * repo's and the importer package's static analysis see the access as total.
  *
- * @param  array<array-key, mixed>  $exportData  Decoded export, keyed by form index.
- * @param  string  $formIndex  Index of the form to extract.
+ * @param  array<array-key, mixed>  $forms  The page's forms, in the order served.
+ * @param  string  $formIndex  Position of the form to extract, as a numeric string.
  * @return array<array-key, mixed> The form payload, or an empty array when absent.
  */
-function gfNotificationAuditFormPayload(array $exportData, string $formIndex): array
+function gfNotificationAuditFormPayload(array $forms, string $formIndex): array
 {
-    // Read the requested form payload out of the decoded export
-    $formData = $exportData[$formIndex] ?? null;
+    // Read the requested form payload out of the page
+    $formData = $forms[(int) $formIndex] ?? null;
 
     // Hand back an empty payload when the index holds anything but an array
     return \is_array($formData) ? $formData : [];
@@ -195,6 +197,9 @@ it('dumps each form import for audit', function () use (&$gfNotificationAuditFix
     // Accumulate a per-bucket summary for the trailing assertions and summary file
     $summary = [];
 
+    // The forms each earlier sample served, so a sample answered with another's page fails
+    $servedForms = [];
+
     // Walk each representative sample bucket
     foreach (GF_NOTIFICATION_AUDIT_SAMPLES as [$bucket, $fixture, $formIndex]) {
         // Resolve the fixture file path against the configured corpus
@@ -205,22 +210,21 @@ it('dumps each form import for audit', function () use (&$gfNotificationAuditFix
             Assert::markTestSkipped("Gravity Forms audit sample \"{$fixture}\" is not present in \"{$gfNotificationAuditFixturesDir}\"; skipping the audit dump.");
         }
 
-        // Decode the Gravity Forms export, failing loudly on malformed JSON
-        /** @var array<string, mixed> $exportData */
-        $exportData = json_decode(
-            File::get($fixturePath),
-            true,
-            512,
-            JSON_THROW_ON_ERROR
-        );
-        Assert::assertArrayHasKey($formIndex, $exportData, "Form index {$formIndex} missing in {$fixture}");
+        // Read the page through the loader the import runs, failing loudly on malformed JSON
+        $forms = formAuditApiForms(new GravityFormsLoader, $fixturePath);
+        Assert::assertArrayHasKey((int) $formIndex, $forms, "Form index {$formIndex} missing in {$fixture}");
 
         // Extract the target form payload and derive a unique audit handle
-        $formData = gfNotificationAuditFormPayload($exportData, $formIndex);
+        $formData = gfNotificationAuditFormPayload($forms, $formIndex);
         $title = $formData['title'] ?? 'untitled';
         $titleString = \is_string($title) ? $title : 'untitled';
         $formId = $formData['id'] ?? 'x';
         $formIdString = \is_scalar($formId) ? (string) $formId : 'x';
+
+        // Each sample must arrive as its own form, not as a page an earlier sample was served
+        $servedForm = "{$formIdString} {$titleString}";
+        Assert::assertNotContains($servedForm, $servedForms, "{$fixture} was served the form an earlier sample read: {$servedForm}");
+        $servedForms[] = $servedForm;
         $handle = \sprintf(
             '%s_audit_%s_%s',
             $bucket,

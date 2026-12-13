@@ -11,7 +11,6 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\Fo
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\UserInteractionHandlerTrait;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\NinjaForms\Selector as NinjaFormsSelector;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\NinjaForms\Validator as NinjaFormsValidator;
 
 /**
  * Handles user interaction for Ninja Forms operations.
@@ -40,14 +39,12 @@ class UserInteractionHandler implements FormPluginUserInteractionHandlerContract
      * @param  DataManager  $dataManager  Service for managing Ninja Forms data
      * @param  NinjaFormsSelector  $ninjaFormsSelector  Service for Ninja Forms user interaction
      * @param  FormIdExtractor  $formIdExtractor  Service for extracting referenced form IDs
-     * @param  NinjaFormsValidator  $validator  Service for reading an export's advertised form ID
      */
     public function __construct(
         ContentDetector $contentDetector,
         DataManager $dataManager,
         NinjaFormsSelector $ninjaFormsSelector,
-        private FormIdExtractor $formIdExtractor,
-        private NinjaFormsValidator $validator
+        private FormIdExtractor $formIdExtractor
     ) {
         $this->initializeUserInteractionHandler(
             $contentDetector,
@@ -60,25 +57,10 @@ class UserInteractionHandler implements FormPluginUserInteractionHandlerContract
     /**
      * Handle Ninja Forms detection and user interaction.
      *
-     * Deliberately does NOT delegate to the shared single-prompt routine. That routine
-     * prompts once and stores the decoded export verbatim, which works for Gravity Forms
-     * and Formidable Forms because each of those exports is a **list of forms that carry
-     * their own `id`**. A `.nff` is one form per file and carries no `id` at all, so an
-     * export stored verbatim is unattributable: the downstream availability filter reads
-     * `$form['id']` off each entry, finds nothing, and intersects the referenced IDs down
-     * to an empty set — importing zero forms without reporting an error.
-     *
-     * So the binding ID is the one **detection surfaced and the operator answered for**,
-     * not one read out of the file. Only two of the four production exports advertise an
-     * ID at all (via `settings.embed_form`); the other two are anonymous. Where a file
-     * does advertise one, it is used as a cross-check and a mismatch is reported rather
-     * than silently trusted in either direction.
-     *
-     * **That reasoning is about the FILE path, and the migration API dissolves it** (wordpress-importer-archive#810).
-     * The endpoint returns every form the site has, each carrying its own `id` — the field a
-     * `.nff` lacks — so on an API-sourced run the binding ID comes from the source and the
-     * per-form prompt is skipped entirely. The file path below is untouched: its prompt, its
-     * `settings.embed_form` cross-check and its mismatch warning all still run.
+     * Deliberately does NOT delegate to the shared single-select routine, which stores the
+     * served forms as one list. Ninja Forms data is keyed by form ID, so each form the
+     * content references is bound to the served form carrying that ID, and a referenced ID
+     * the endpoint does not serve is reported rather than dropped (wordpress-importer-archive#810).
      *
      * @param  XmlParser  $xmlParser  The XML parser instance
      * @param  InputInterface  $input  Console input interface
@@ -102,7 +84,7 @@ class UserInteractionHandler implements FormPluginUserInteractionHandlerContract
         // Collect the form IDs actually referenced by the content being imported.
         $formIds = $this->referencedFormIds($xmlParser);
 
-        // Detection fired but no ID could be read, so there is nothing to prompt for.
+        // Detection fired but no ID could be read, so there is nothing to bind.
         if ($formIds === []) {
             $output->writeln(
                 '<comment>No Ninja Forms form ID could be read from the detected references; skipping.</comment>'
@@ -111,58 +93,12 @@ class UserInteractionHandler implements FormPluginUserInteractionHandlerContract
             return false;
         }
 
-        // On an API-sourced run the endpoint serves every form WITH its id, which is the one
-        // thing a `.nff` cannot supply — so the ids come from the source rather than from an
-        // operator, and the per-form prompt below is skipped entirely (wordpress-importer-archive#810).
-        if ($this->formSelector->hasMigrationApiSource()) {
-            return $this->bindFromMigrationApi(
-                $formIds,
-                $input,
-                $output,
-                $command
-            );
-        }
-
-        $anyLoaded = false;
-
-        // A `.nff` holds one form per file, so prompt once per referenced form ID.
-        foreach ($formIds as $formId) {
-            $output->writeln(
-                "Supply the Ninja Forms <info>.nff</info> export for form ID <info>{$formId}</info>."
-            );
-
-            $formData = $this->formSelector->select(
-                $input,
-                $output,
-                $command
-            );
-
-            // The operator declined to supply an export for this form ID.
-            if ($formData === null) {
-                $output->writeln(
-                    "<comment>No export supplied for Ninja Forms form ID {$formId}; it will not be imported.</comment>"
-                );
-
-                continue;
-            }
-
-            // Report a file that names a different form than the one it was supplied for.
-            $this->reportAdvertisedIdMismatch(
-                $formId,
-                $formData,
-                $output
-            );
-
-            // Bind the export to the form ID it was supplied for.
-            $this->ninjaFormsDataManager->addNinjaForm(
-                $formId,
-                $formData
-            );
-
-            $anyLoaded = true;
-        }
-
-        return $anyLoaded;
+        return $this->bindFromMigrationApi(
+            $formIds,
+            $input,
+            $output,
+            $command
+        );
     }
 
     /**
@@ -200,8 +136,7 @@ class UserInteractionHandler implements FormPluginUserInteractionHandlerContract
      *
      * The endpoint returns all of this site's forms in one read, each carrying its own `id`,
      * so the ids are matched rather than asked for. A referenced id the API does not serve is
-     * **reported and skipped**, never silently dropped — the same disposition the file path
-     * gives an export the operator declines to supply.
+     * **reported and skipped**, never silently dropped.
      *
      * @param  list<int>  $formIds  The form ids the content references
      * @param  InputInterface  $input  Console input interface
@@ -215,7 +150,8 @@ class UserInteractionHandler implements FormPluginUserInteractionHandlerContract
         OutputInterface $output,
         Command $command
     ): bool {
-        // One read for the whole site; the file path's per-id prompt has no counterpart here.
+        // One read for the whole site. A run with no API source returns null here, and the
+        // selector has already said why.
         $forms = $this->formSelector->select(
             $input,
             $output,
@@ -274,33 +210,5 @@ class UserInteractionHandler implements FormPluginUserInteractionHandlerContract
         }
 
         return $anyLoaded;
-    }
-
-    /**
-     * Warn when an export advertises a different form ID than it was supplied for.
-     *
-     * Two of the four production exports carry `settings.embed_form`; the rest are
-     * anonymous, so an absent advertised ID is normal and is not reported.
-     *
-     * @param  int  $formId  The form ID the export was supplied for
-     * @param  array<int|string, mixed>  $formData  The decoded `.nff` export
-     * @param  OutputInterface  $output  Console output interface
-     */
-    private function reportAdvertisedIdMismatch(
-        int $formId,
-        array $formData,
-        OutputInterface $output
-    ): void {
-        $advertised = $this->validator->advertisedFormId($formData);
-
-        // Most exports advertise nothing, which is not a mismatch.
-        if ($advertised === null || $advertised === $formId) {
-            return;
-        }
-
-        $output->writeln(
-            "<comment>Warning: the export supplied for Ninja Forms form ID {$formId} advertises "
-            ."form ID {$advertised}. Importing it as form ID {$formId} as supplied.</comment>"
-        );
     }
 }

@@ -71,7 +71,7 @@ class WxrMaterializer
      */
     // PCOV records no line for a constant; each change to it, made by hand, fails a test.
     // @pest-mutate-ignore: RemoveArrayItem
-    private const array NAMESPACES = [
+    public const array NAMESPACES = [
         'xmlns:excerpt' => 'http://wordpress.org/export/1.2/excerpt/',
         'xmlns:content' => 'http://purl.org/rss/1.0/modules/content/',
         'xmlns:wfw' => 'http://wellformedweb.org/CommentAPI/',
@@ -85,7 +85,7 @@ class WxrMaterializer
      * Matches `WxrSanitizer`'s own C0 pattern. Writing these would produce a document the
      * sanitizer has to repair on the way back in; not writing them is cheaper and honest.
      */
-    private const string ILLEGAL_CHARACTERS = '/[\x00-\x08\x0B\x0C\x0E-\x1F]/u';
+    public const string ILLEGAL_CHARACTERS = '/[\x00-\x08\x0B\x0C\x0E-\x1F]/u';
 
     /**
      * The manifest a run writes beside its parts.

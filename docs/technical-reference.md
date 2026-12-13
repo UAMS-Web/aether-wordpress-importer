@@ -460,6 +460,34 @@ The following classes in `src/Services/WordPressImport/Parsers/Blocks` handle sp
   - `parse()`: Parses a uams-content block into a Statamic replicator set, mapping fields and processing WYSIWYG content. Uses AcfFieldNormalizer for consistent field mapping.
   - `parseModule()`: Parses modules template uams_content data into Statamic page_builder format with consistent field normalization.
 
+#### EmbeddedFormParser
+
+- **Purpose**: Parses the two native blocks of the `UAMS-Web/uamswp-embedded-forms` plugin into the page builder's embedded form sets (#731).
+- **File Path**: `src/Services/WordPressImport/Parsers/Blocks/EmbeddedFormParser.php`
+- **Mapping**:
+
+  | WordPress block | Statamic set | Attributes |
+  | --- | --- | --- |
+  | `uamswp/embedded-form` (UAMS Embedded Form (Inline)) | `uamsweb_block_embedded_form` | `url` to `form_url`, `showFallbackLink` to `show_fallback_link` |
+  | `uamswp/embedded-form-module` (UAMS Embedded Form (Block)) | `uamsweb_block_embedded_form_module` | the two above, plus `heading` to `block_heading`, `hideHeading` to `hide_block_heading`, `description` to `block_description`, `background` to `background_color` |
+
+- **Where each lands**: the page builder offers both sets only as page builder blocks, never inside a Bard body.
+  - In page content, `WordPressCoreBlockParser` makes the set in the block's place. The page reaches the page builder only when it holds another page builder block: neither embedded form block yet makes a page a landing page on its own, and a block inside a section, a content block or a group is not yet taken out of it (#731).
+  - In a collection whose content is Bard, such as `posts`, neither set can be held. The block is not imported, and it is not yet reported either (#734).
+- **Reported in the warning summary** (category `content`, each warning naming the block, the page slug, the page URL and the block's form address where it has one; the same report about the same block is recorded once, however many passes read it):
+  - `embedded_form_unmapped_attributes`: each of `startingHeight`, `align`, `anchor`, `className` and `style` (the margin block support) the block sets, since the page builder has no field for them, and a `background` it has no option for, imported as `bg-auto`. A block that sets none reports nothing. The block's own defaults are not written into its comment, so the module's default `align` of `full` is not reported.
+  - `embedded_form_over_character_limit`: a module description longer than the 290 characters `block_description` allows. It is imported whole, for an editor to shorten before the entry can be saved.
+  - `embedded_form_without_address`: a block with no `url`. `form_url` is required in both sets, so the block is not imported.
+  - `embedded_form_undecodable_attributes`: a block whose attribute JSON does not decode to an object. The block is not imported, and the warning quotes the start of the JSON.
+  - `embedded_form_moved`: a block taken out of a section, content block or other wrapper, with the `container` it was in.
+  - `embedded_form_container_dropped`: a section that held only an embedded form, so it was not imported, heading included, once the form was placed after it.
+- **Methods**:
+  - `parseComment()`: Parses a block from its comment's attribute JSON, reporting JSON that does not decode.
+  - `parse()`: Maps one block's attributes onto its set, or returns null for a block with no form address.
+  - `reportContainerDropped()`: Reports a section dropped once its form was taken out.
+  - `blockNameOf()`: Names the block a comment opens, or null.
+  - `extractFromHtml()`: Takes every embedded form block out of an HTML fragment, returning the sets and the fragment without them.
+
 #### CounterListParser
 
 - **Purpose**: Parses WordPress ACF counter-list blocks into Statamic `uamsweb_block_counter` replicator sets.
@@ -618,7 +646,7 @@ The following classes in `src/Services/WordPressImport/Parsers/Blocks` handle sp
   - `parse()`: Parses a Logo List block into a Statamic replicator set, mapping fields and processing taxonomy terms.
   - `buildTermMap()`: Builds a map of term IDs to their slugs and parent IDs from XML terms.
   - `getFullTermSlug()`: Constructs the full slug path for a term, recursively prepending ancestor slugs.
-  - `mapSortOrders()`: Maps WordPress sort order values to Statamic sort_option replicator sets.
+  - `mapSortOrders()`: Maps WordPress sort order values to Statamic sort_option replicator sets. A value with no direction sorts ascending, as in WordPress; that value and any value it cannot map are reported through `ImportWarningManager`.
   - `getTermsUsed()`: Returns the taxonomy terms used by Logo List blocks with their page slugs.
   - `resetTermsUsed()`: Resets the terms used array for testing or cleanup.
 
@@ -1319,16 +1347,6 @@ The `src/Services/WordPressImport/Utilities` directory contains classes that pro
   - Handles metadata relationships.
 - **Methods**:
   - `parse()`: Parses WordPress postmeta nodes into an associative array of meta keys and values.
-
-### PasswordVerifier
-
-- **Purpose**: Verifies and processes WordPress passwords.
-- **File Path**: `src/Services/WordPressImport/Utilities/PasswordVerifier.php`
-- **Key Functionality**:
-  - Validates WordPress password hashes.
-  - Handles password migration to Statamic.
-- **Methods**:
-  - `verify()`: Verifies a user-entered password against the entry's stored password, supporting both hashed and plain-text passwords.
 
 ### SiteResolver
 

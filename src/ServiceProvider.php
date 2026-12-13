@@ -80,8 +80,7 @@ class ServiceProvider extends AddonServiceProvider
         // loader's source separately — so the plugin subclass is the name they agree on.
         $this->app->singleton(NinjaFormsLoader::class);
 
-        // Formidable's loader wraps the Formidable-specific XML reader rather than the
-        // shared JSON one; the file path is unchanged and only the API path translates (wordpress-importer-archive#811).
+        // Formidable's loader is the one that translates what its endpoint serves (wordpress-importer-archive#811).
         $this->app->singleton(FormidableFormsLoader::class);
 
         // Each plugin's DataManager is a singleton so the coordinator, the user-interaction

@@ -1,5 +1,5 @@
-{
-    "0": {
+[
+    {
         "title": "TestForm",
         "description": "",
         "labelPlacement": "top_label",
@@ -186,6 +186,5 @@
                 "message": "{all_fields}"
             }
         ]
-    },
-    "version": "2.8.18"
-}
+    }
+]

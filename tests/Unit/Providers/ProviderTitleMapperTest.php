@@ -280,6 +280,19 @@ it('reports a clinical leadership unit that is not in the export', function (): 
     ], providerTitleTerms())['unreadable'])->toBe(['physician_clinical_admin_title_0_physician_clinical_admin_area: term 59 is not in the export']);
 });
 
+it('keeps the reasons found before a clinical leadership unit that is not in the export', function (): void {
+    expect(providerTitleMapper()->map([
+        'physician_academic_appointment' => '1',
+        'physician_academic_appointment_0_academic_title_tax' => '12',
+        'physician_clinical_admin_title' => '1',
+        'physician_clinical_admin_title_0_clinical_admin_title_tax' => '30',
+        'physician_clinical_admin_title_0_physician_clinical_admin_area' => '59',
+    ], providerTitleTerms())['unreadable'])->toBe([
+        "physician_academic_appointment: title 'Dr. & Mrs. Leeman King Endowed Chair' has no structured faculty title",
+        'physician_clinical_admin_title_0_physician_clinical_admin_area: term 59 is not in the export',
+    ]);
+});
+
 it('reads rows from the first, and none for a count that is not a number', function (): void {
     expect(providerTitleMapper()->map([
         'physician_clinical_admin_title' => '0',

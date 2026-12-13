@@ -310,10 +310,11 @@ it('maps Formidable Forms field attributes onto Statamic blueprint fields', func
     // Assert every provider case in a single test so all cases share one app
     // boot rather than one boot per case (wordpress-importer-archive#391). The provider remains the data
     // source.
-    foreach (formidableAttributeMappingProvider() as $case) {
+    foreach (formidableAttributeMappingProvider() as $name => $case) {
         formidableAssertAttributeMappingCase(
             $case['source'],
-            $case['statamic_blueprint']
+            $case['statamic_blueprint'],
+            $name
         );
     }
 })->group('field-attributes', 'field-options-mapping');
@@ -428,9 +429,8 @@ it('imports pages containing a Formidable Forms block', function (
             ->expectsOutput('Starting WordPress import from: '.$xmlPath)
             ->expectsOutput('Content types found in the XML:')
             ->expectsOutput('All content types in XML are supported.')
-            ->expectsQuestion(
-                'Would you like to provide a FormidableForms export file to create Statamic forms?',
-                false
+            ->expectsOutputToContain(
+                'FormidableForms form definitions are read from the migration API, so this run imports none.'
             )
             ->expectsQuestion(
                 'Which site would you like to import the content into?',
@@ -483,9 +483,8 @@ it('imports pages containing a Formidable Forms shortcode', function (
             ->expectsOutput('Starting WordPress import from: '.$xmlPath)
             ->expectsOutput('Content types found in the XML:')
             ->expectsOutput('All content types in XML are supported.')
-            ->expectsQuestion(
-                'Would you like to provide a FormidableForms export file to create Statamic forms?',
-                false
+            ->expectsOutputToContain(
+                'FormidableForms form definitions are read from the migration API, so this run imports none.'
             )
             ->expectsQuestion(
                 'Which site would you like to import the content into?',
@@ -521,72 +520,6 @@ it('imports pages containing a Formidable Forms shortcode', function (
         }
     }
 })->with(formidableFormsShortcodeImportProvider());
-
-it('imports Formidable Forms content with an export file provided', function (): void {
-    // Create XML content with FormidableForms block
-    $xmlContent = $this->buildXmlWithFormidableFormsBlock(
-        '1',
-        '{"formId":"1","title":false,"description":false}'
-    );
-
-    // Create a temporary XML file for the FormidableForms block
-    $xmlPath = $this->createTemporaryXmlFile($xmlContent);
-
-    // Create a temporary FormidableForms XML file
-    $formidableFormsXmlPath = $this->createFormidableFormsXmlFile();
-
-    try {
-        // Test that the import process can handle FormidableForms with export file
-        formidableWordpressImportCommand($this, $xmlPath)
-            ->expectsOutput('Starting WordPress import from: '.$xmlPath)
-            ->expectsOutput('Content types found in the XML:')
-            ->expectsOutput('All content types in XML are supported.')
-            ->expectsQuestion(
-                'Would you like to provide a FormidableForms export file to create Statamic forms?',
-                true
-            )
-            ->expectsQuestion(
-                'Enter the path to your FormidableForms export file:',
-                $formidableFormsXmlPath
-            )
-            ->expectsQuestion(
-                'Which site would you like to import the content into?',
-                'default'
-            )
-            ->expectsOutput("Selected site 'default' is valid.")
-            ->expectsQuestion(
-                'Which content type would you like to import?',
-                'page (1)'
-            )
-            ->expectsOutput("Selected content type: 'page'")
-            ->expectsQuestion(
-                'How should existing entries in the \'pages\' collection with matching IDs be handled?',
-                'Overwrite matching files'
-            )
-            ->expectsQuestion(
-                'How should existing assets in the relevant container be handled?',
-                'Overwrite matching files'
-            )
-            ->expectsQuestion(
-                'Would you like to import more content?',
-                false
-            )
-            ->expectsOutput('Laravel cache cleared.')
-            ->expectsOutput('Import process complete.')
-            ->assertExitCode(0);
-
-        // Command exit code assertion above confirms import completed successfully.
-    } finally {
-        // Clean up the temporary files
-        if (\file_exists($xmlPath)) {
-            unlink($xmlPath);
-        }
-
-        if (\file_exists($formidableFormsXmlPath)) {
-            unlink($formidableFormsXmlPath);
-        }
-    }
-});
 
 it('sets and reads the page data mapping on the form configuration manager', function (): void {
     // Create a FormConfigurationManager instance
@@ -654,7 +587,7 @@ it('propagates the page data mapping from the form creation coordinator', functi
     expect($formConfigurationManager->getPageDataMapping())->toEqual($pageDataMapping);
 })->group('page-data-mapping');
 
-it('creates landing pages for Formidable Forms variants without an export file', function (
+it('creates landing pages for Formidable Forms variants when no form definitions are sourced', function (
     string $variant,
     string $formId,
     ?string $blockAttributes,
@@ -722,95 +655,7 @@ it('creates landing pages for Formidable Forms variants without an export file',
     ->group('pages', 'pages-without-export', 'landing-pages', 'landing-pages-without-export')
     ->with(formidableLandingPageFormVariantsProvider());
 
-it('creates landing pages for Formidable Forms variants with an export file', function (
-    string $variant,
-    string $formId,
-    ?string $blockAttributes,
-    string $expectedSlug
-): void {
-    // Setup landing page test mocks
-    $this->setupLandingPageTestMocks();
-
-    // Get the landing page item with the form variant
-    $pageItem = $this->getLandingPageItemWithFormVariant(
-        $variant,
-        $formId,
-        $blockAttributes,
-        'formidable'
-    );
-
-    // Build the XML content
-    $xmlContent = $this->buildXmlContent([$pageItem]);
-
-    // Create a temporary XML file
-    $pageXmlPath = $this->createTemporaryXmlFile($xmlContent);
-
-    try {
-        // Create FormidableForms XML export file
-        $formidableFormsXmlPath = $this->createFormidableFormsXmlFile();
-
-        try {
-            $expectContinuePrompt = $expectedSlug === 'form-shortcode-text-direct-page';
-
-            // Run the page import command
-            formidableRunPageImportCommand(
-                $this,
-                $pageXmlPath,
-                function (PendingCommand $command) use ($formidableFormsXmlPath): PendingCommand {
-                    return $command
-                        ->expectsQuestion(
-                            'Would you like to provide a FormidableForms export file to create Statamic forms?',
-                            true
-                        )
-                        ->expectsQuestion(
-                            'Enter the path to your FormidableForms export file:',
-                            $formidableFormsXmlPath
-                        );
-                },
-                $expectContinuePrompt
-            );
-
-            // Get the entry
-            $entry = formidableRequirePagesEntryBySlug($expectedSlug);
-
-            if ($expectedSlug === 'form-shortcode-text-direct-page') {
-                // Mixed Gutenberg + raw shortcode may import as basic_page or landing_page
-                expect(['basic_page', 'landing_page'])->toContain($entry->get('blueprint'));
-
-                if ($entry->get('blueprint') === 'landing_page') {
-                    expect($entry->get('template'))->toEqual('pages/page_landing');
-                    expect($entry->get('title_options'))->toEqual('graphic');
-                }
-
-                $this->assertEntryContainsClassicBlockNote($entry);
-            } else {
-                expect($entry->get('blueprint'))->toEqual('landing_page');
-                expect($entry->get('template'))->toEqual('pages/page_landing');
-                expect($entry->get('title_options'))->toEqual('graphic');
-                $this->assertEntryContainsFormBardSet(
-                    $entry,
-                    '1',
-                    'Formidable Forms',
-                    true
-                );
-            }
-        } finally {
-            // Clean up the temporary FormidableForms XML file
-            if (\file_exists($formidableFormsXmlPath)) {
-                unlink($formidableFormsXmlPath);
-            }
-        }
-    } finally {
-        // Clean up the temporary XML file
-        if (\file_exists($pageXmlPath)) {
-            unlink($pageXmlPath);
-        }
-    }
-})
-    ->group('pages', 'pages-with-export', 'landing-pages', 'landing-pages-with-export')
-    ->with(formidableLandingPageFormVariantsProvider());
-
-it('creates basic pages for Formidable Forms variants without an export file', function (
+it('creates basic pages for Formidable Forms variants when no form definitions are sourced', function (
     string $variant,
     string $formId,
     ?string $blockAttributes,
@@ -865,85 +710,6 @@ it('creates basic pages for Formidable Forms variants without an export file', f
     }
 })
     ->group('pages', 'pages-without-export', 'basic-pages', 'basic-pages-without-export')
-    ->with(formidableBasicPageFormVariantsProvider());
-
-it('creates basic pages for Formidable Forms variants with an export file', function (
-    string $variant,
-    string $formId,
-    ?string $blockAttributes,
-    string $expectedSlug
-): void {
-    // Setup basic page test mocks
-    $this->setupBasicPageTestMocks();
-
-    // Get the basic page item with the form variant
-    $pageItem = $this->getBasicPageItemWithFormVariant(
-        $variant,
-        $formId,
-        $blockAttributes,
-        'formidable'
-    );
-
-    // Build the XML content
-    $xmlContent = $this->buildXmlContent([$pageItem]);
-
-    // Create a temporary XML file
-    $pageXmlPath = $this->createTemporaryXmlFile($xmlContent);
-
-    try {
-        // Create FormidableForms XML export file
-        $formidableFormsXmlPath = $this->createFormidableFormsXmlFile();
-
-        try {
-            // Run the page import command
-            formidableRunPageImportCommand(
-                $this,
-                $pageXmlPath,
-                function (PendingCommand $command) use ($formidableFormsXmlPath): PendingCommand {
-                    return $command
-                        ->expectsQuestion(
-                            'Would you like to provide a FormidableForms export file to create Statamic forms?',
-                            true
-                        )
-                        ->expectsQuestion(
-                            'Enter the path to your FormidableForms export file:',
-                            $formidableFormsXmlPath
-                        );
-                },
-                false // Basic pages don't trigger the "continue importing" prompt
-            );
-
-            // Get the entry
-            $entry = formidableRequirePagesEntryBySlug($expectedSlug);
-
-            // Assert that the entry blueprint is basic_page
-            expect($entry->get('blueprint'))->toEqual('basic_page');
-
-            if ($expectedSlug !== 'form-shortcode-text-direct-page') {
-                expect($entry->get('template'))->toEqual('pages/default');
-            }
-
-            // Assert that the entry contains a Formidable Forms Bard set
-            $this->assertEntryContainsFormBardSet(
-                $entry,
-                '1',
-                'Formidable Forms',
-                true
-            );
-        } finally {
-            // Clean up the FormidableForms XML file
-            if (\file_exists($formidableFormsXmlPath)) {
-                unlink($formidableFormsXmlPath);
-            }
-        }
-    } finally {
-        // Clean up the temporary XML file
-        if (\file_exists($pageXmlPath)) {
-            unlink($pageXmlPath);
-        }
-    }
-})
-    ->group('pages', 'pages-with-export', 'basic-pages', 'basic-pages-with-export')
     ->with(formidableBasicPageFormVariantsProvider());
 
 /**
@@ -1429,7 +1195,7 @@ function formidableWordpressImportCommand(TestCase $test, string $file): Pending
  *
  * @param  TestCase  $test  The bound test case (provides the artisan() harness)
  * @param  string  $pageXmlPath  The path to the XML file
- * @param  callable(PendingCommand): PendingCommand|null  $initialPromptsCallback  Optional callback to add initial prompts (e.g., export file prompts) before
+ * @param  callable(PendingCommand): PendingCommand|null  $initialPromptsCallback  Optional callback to add initial prompts (e.g., the forms notice) before
  *                                                                                 common prompts
  * @param  bool  $expectContinuePrompt  Whether to expect the "continue importing" prompt (default: false)
  */
@@ -1445,7 +1211,7 @@ function formidableRunPageImportCommand(
         ->expectsOutput('Content types found in the XML:')
         ->expectsOutput('All content types in XML are supported.');
 
-    // Add initial prompts if callback is provided (e.g., export file prompts).
+    // Add initial expectations if a callback is provided (e.g., the forms notice).
     // The callable's typed signature already guarantees a PendingCommand return.
     if ($initialPromptsCallback !== null) {
         $command = $initialPromptsCallback($command);
@@ -1491,7 +1257,7 @@ function formidableRunPageImportCommand(
 
 /**
  * Run the WordPress import command with common expectations for page imports
- * without export file.
+ * on a run that sources no form definitions, so imports no forms.
  *
  * @param  TestCase  $test  The bound test case (provides the artisan() harness)
  * @param  string  $pageXmlPath  The path to the XML file
@@ -1506,9 +1272,8 @@ function formidableRunPageImportCommandWithoutExport(
         $test,
         $pageXmlPath,
         function (PendingCommand $command): PendingCommand {
-            return $command->expectsQuestion(
-                'Would you like to provide a FormidableForms export file to create Statamic forms?',
-                false
+            return $command->expectsOutputToContain(
+                'FormidableForms form definitions are read from the migration API, so this run imports none.'
             );
         },
         $expectContinuePrompt
@@ -1700,8 +1465,9 @@ function formidableAssertFieldtypeMappingCase(
  *
  * @param  list<array<string, mixed>>  $source
  * @param  list<array<string, mixed>>  $statamic_blueprint
+ * @param  string  $case  The provider case's name, so a failure names the case it came from
  */
-function formidableAssertAttributeMappingCase(array $source, array $statamic_blueprint): void
+function formidableAssertAttributeMappingCase(array $source, array $statamic_blueprint, string $case): void
 {
     $normalizedSource = formidableNormalizeStringKeyedRows($source);
     $normalizedBlueprint = formidableNormalizeStringKeyedRows($statamic_blueprint);
@@ -1872,7 +1638,8 @@ function formidableAssertAttributeMappingCase(array $source, array $statamic_blu
             );
         }
 
-        expect($unexpectedKeys)->toBeEmpty();
+        // Name the case, the field and the keys, since every case runs in one test
+        expect($unexpectedKeys)->toBe([], "Case '{$case}', field {$index}: unexpected keys ".json_encode(array_values($unexpectedKeys)));
     }
 }
 
@@ -11037,9 +10804,9 @@ XML;
 }
 
 /**
- * A Formidable Forms export selector that returns fixed forms instead of prompting.
+ * A Formidable Forms selector that returns fixed forms instead of reading the migration API.
  *
- * Selection is the only interactive step between detection and the handler's
+ * Selection is the only sourcing step between detection and the handler's
  * write, so replacing it keeps the rest of the path production code.
  */
 final class FormidableFixedFormsSelector extends Selector

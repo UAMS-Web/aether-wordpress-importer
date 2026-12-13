@@ -270,3 +270,90 @@ it('does not import a telemedicine notice with empty hours and no visible text',
         ->and($result['unreadable'])->toBe(['telemedicine modified hours: no hours or notice text'])
         ->and($result['notes'])->toBe([]);
 })->with(['', '<p>&nbsp;<br></p>']);
+
+it('gives each set a random eight-character id by default', function (): void {
+    $sets = new LocationSpecialHoursMapper(today: new DateTimeImmutable('2026-12-09'))->map(modifiedHours(rows: [['Monday', '1']]))['sets'];
+    $ids = array_column($sets, 'id');
+
+    expect($ids)->toHaveCount(1)
+        ->each->toBeString()->toHaveLength(8);
+});
+
+it('judges an expired range by the import day it was given', function (): void {
+    $range = ['_start_date' => '20981224', '_end_date' => '20981226'];
+
+    expect(specialHoursMapper('2099-01-01')->map(modifiedHours($range, [['Monday', '1']]))['unreadable'])
+        ->toBe(['modified hours: the range 2098-12-24 to 2098-12-26 ended before the import']);
+});
+
+it('reports a missing start or end date as empty, and a date without the whitespace around it', function (array $range, string $drop, string $detail): void {
+    /** @var array<string, string> $range */
+    $meta = modifiedHours($range, [['Monday', '1']]);
+    unset($meta['location_hours_group_location_modified_hours'.$drop]);
+
+    expect(specialHoursMapper()->map($meta)['unreadable'])->toBe([$detail]);
+})->with([
+    'no start' => [[], '_start_date', "modified hours: start date '' is not a date"],
+    'no end' => [[], '_end_date', "modified hours: end date '' is not a date"],
+    'padded start' => [['_start_date' => ' soon '], '_none', "modified hours: start date 'soon' is not a date"],
+    'padded end' => [['_end_date' => ' later '], '_none', "modified hours: end date 'later' is not a date"],
+]);
+
+it('reads a date with whitespace around it', function (): void {
+    $result = specialHoursMapper()->map(modifiedHours(['_start_date' => ' 20261224 ', '_end_date' => ' 20261226 '], [['Monday', '1']]));
+
+    expect($result['sets'][0]['valid_from'] ?? null)->toBe('2026-12-24')
+        ->and($result['sets'][0]['valid_through'] ?? null)->toBe('2026-12-26');
+});
+
+it('checks the day against its own month and year', function (string $start, ?string $from): void {
+    $result = specialHoursMapper('2020-01-01')->map(modifiedHours(['_start_date' => $start, '_end' => '0'], [['Monday', '1']]));
+
+    expect($result['sets'][0]['valid_from'] ?? null)->toBe($from);
+})->with([
+    'a leap day' => ['20240229', '2024-02-29'],
+    'no leap day' => ['20250229', null],
+    'a day past its month' => ['20250431', null],
+]);
+
+it('trims the range reason and the group information, and reads a missing reason as none', function (): void {
+    $prefix = 'location_hours_group_location_modified_hours';
+    $reason = specialHoursMapper()->map(modifiedHours(['_reason' => ' <p>Reason.</p> '], [['Monday', '1']]));
+    $information = specialHoursMapper()->map(modifiedHours(rows: [['Monday', '1']], group: ['_information' => ' <p>Group.</p> ']));
+    $none = modifiedHours(rows: [['Monday', '1']]);
+    unset($none["{$prefix}_reason"]);
+
+    expect($reason['descriptions'])->toBe([0 => '<p>Reason.</p>'])
+        ->and($information['descriptions'])->toBe([0 => '<p>Group.</p>'])
+        ->and(specialHoursMapper()->map($none)['descriptions'])->toBe([]);
+});
+
+it('imports an in-person group that carries only a title', function (): void {
+    $result = specialHoursMapper()->map(modifiedHours(['_reason' => '']));
+
+    expect($result['sets'])->toBe([[
+        'id' => 'id1', 'type' => 'temporary_change', 'enabled' => true, 'title' => 'Christmas Hours',
+        'valid_from' => '2026-12-24', 'valid_through' => '2026-12-26', 'rules' => [],
+    ]])->and($result['unreadable'])->toBe([]);
+});
+
+it('notes a range more than ten years long, and only then', function (string $end, int $notes): void {
+    $result = specialHoursMapper()->map(modifiedHours(['_start_date' => '20230703', '_end_date' => $end], [['Monday', '1']]));
+
+    expect($result['notes'])->toHaveCount($notes);
+})->with([
+    'ten years' => ['20330703', 0],
+    'eleven years' => ['20340703', 1],
+]);
+
+it('reads an HTML5 entity as the whitespace it stands for in a telemedicine notice', function (): void {
+    $prefix = 'location_hours_group_location_telemed_modified_hours';
+    $result = specialHoursMapper()->map([
+        ...modifiedTelemedicineHours(),
+        "{$prefix}_times" => '0',
+        "{$prefix}_reason" => '<p>&NewLine;&Tab;</p>',
+    ]);
+
+    expect($result['sets'])->toBe([])
+        ->and($result['unreadable'])->toBe(['telemedicine modified hours: no hours or notice text']);
+});

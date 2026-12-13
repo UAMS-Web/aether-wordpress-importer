@@ -7,33 +7,28 @@ namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\Load
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\Client;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\Contracts\FileLoaderInterface;
 
 /**
- * Sources a form plugin's definitions from the migration API, or from a file.
+ * Sources a form plugin's definitions from the migration API.
  *
- * **This is the single place the file-versus-API decision is made for form plugins (wordpress-importer-archive#809).**
- * Every consumer below it — `FormPluginCoordinator`, `FormConfigurationManagerTrait`,
- * `FieldtypeMappingTrait` — receives the same array either way and carries no conditional,
- * which is what makes one path survive rather than two.
+ * **The migration API is the only source of form definitions (#77).** The file path that
+ * read a committed export was deleted once every plugin had adopted the API, so every
+ * consumer below this seam (`FormPluginCoordinator`, `FormConfigurationManagerTrait`,
+ * `FieldtypeMappingTrait`) receives what the endpoint served, after `translateApiForm()`.
  *
  * **It is generic by construction because two more plugins adopt it.** The endpoint slug is
  * a constructor argument, so `wordpress-importer-archive#810` (Ninja) and `wordpress-importer-archive#811` (Formidable) supply `ninja` and
  * `formidable` and inherit the whole seam; what they do NOT inherit is the payload handling,
  * which genuinely differs per plugin and stays in their own mapping code.
  *
- * **The envelope is unwrapped here and nowhere else.** A committed Gravity Forms export wraps
- * its forms as `{"0": {form}, …, "version": "2.x"}`; the API serves `GFAPI::get_form()` output
- * directly, which is the same native form array without that wrapper. Returning a plain list
- * of forms therefore hands the mapping exactly what the file path hands it: `Validator`
- * reaches the first form through `reset()` either way, and the `version` element is read
- * nowhere in `src/` — measured at 0 occurrences of `['version']` against 43 of `['title']`
- * as a control.
+ * **It returns a plain list of forms.** The API serves `GFAPI::get_form()` output with no
+ * envelope, and the list is filtered to arrays so the shape does not depend on the server
+ * never adding a scalar.
  *
  * Mirrors `MinervaKbSettings\Loader`, including its singleton hazard: see
  * `clearMigrationApiSource()`.
  */
-class MigrationApiFormLoader implements FileLoaderInterface
+class MigrationApiFormLoader
 {
     /**
      * The migration API client for this run, when one is configured.
@@ -50,16 +45,14 @@ class MigrationApiFormLoader implements FileLoaderInterface
      *
      * @param  string  $pluginName  The plugin name, for logging and operator-facing text
      * @param  string  $endpointSlug  The migration API forms slug, e.g. `gravity`
-     * @param  FileLoaderInterface  $fileLoader  The loader used when no API source is set
      */
     public function __construct(
         private readonly string $pluginName,
         private readonly string $endpointSlug,
-        private readonly FileLoaderInterface $fileLoader,
     ) {}
 
     /**
-     * Read this plugin's definitions from the migration API instead of a file for this run.
+     * Read this plugin's definitions from the migration API for this run.
      *
      * Supplied after construction, because the source is only known once the command has
      * parsed its options — the same idiom the entry creators and coordinators already use.
@@ -78,10 +71,7 @@ class MigrationApiFormLoader implements FileLoaderInterface
     /**
      * Whether this run reads definitions from the migration API.
      *
-     * The selector asks so it can skip the file prompt: on an API-sourced run there is no
-     * local file to prompt for, and prompting for one is how wordpress-importer-archive#679 made the load path
-     * unreachable in production — the operator pressed Enter and the selector returned
-     * before the loader was ever consulted.
+     * The selector asks first: a run with no source has no definitions to read, and says so.
      *
      * @return bool True when a migration API source has been configured
      */
@@ -91,13 +81,13 @@ class MigrationApiFormLoader implements FileLoaderInterface
     }
 
     /**
-     * Return this loader to reading from a file.
+     * Remove this loader's source, so the run reads no definitions.
      *
      * The loader is a container singleton, so a source it was given outlives the run that
      * set it. One command per process makes that harmless in production; a second import in
-     * the same process would otherwise inherit the first run's source and read the API while
-     * its operator answered a file prompt. The command sets the source on **both** branches
-     * rather than only the API one, so it describes the current run instead of a previous one.
+     * the same process would otherwise inherit the first run's source and import forms on a
+     * `--source=wxr` run. The command sets the source on **both** branches rather than only
+     * the API one, so it describes the current run instead of a previous one.
      */
     public function clearMigrationApiSource(): void
     {
@@ -106,19 +96,17 @@ class MigrationApiFormLoader implements FileLoaderInterface
     }
 
     /**
-     * Load this plugin's form definitions from whichever source the run was configured with.
+     * Load this plugin's form definitions from the migration API.
      *
-     * @param  string  $filePath  The export path, ignored entirely on the API path
      * @param  Command  $command  Command instance for error reporting
-     * @return array<int|string, mixed>|null The forms, or null when loading failed
+     * @return array<int|string, mixed>|null The forms, or null when no source is configured or the read failed
      */
     public function load(
-        string $filePath,
         Command $command
     ): ?array {
-        // No API source: this run reads a file, exactly as it did before wordpress-importer-archive#809.
+        // No source: there is nothing to read, and the selector has already said so
         if (! $this->client instanceof Client) {
-            return $this->fileLoader->load($filePath, $command);
+            return null;
         }
 
         return $this->loadFromApi($this->client, $command);
@@ -167,19 +155,18 @@ class MigrationApiFormLoader implements FileLoaderInterface
             return null;
         }
 
-        // Keep only the form arrays. The API serves no envelope, so this drops nothing on
-        // that path — it exists so the returned shape is the same list whichever source
-        // produced it, rather than depending on the server never adding a scalar.
+        // Keep only the form arrays. The API serves no envelope, so this drops nothing today;
+        // it keeps the returned shape a list of forms rather than depending on the server
+        // never adding a scalar.
         $definitions = \array_values(\array_filter(
             $forms,
             \is_array(...)
         ));
 
-        // Per-plugin translation of the API payload into the shape the mapping consumes
-        // from a file. Identity for Gravity and Ninja, whose payloads already match their
-        // files; Formidable overrides it, because its endpoint serves a JSON shape the XML
-        // export does not (wordpress-importer-archive#811). This is the sourcing boundary the mapping is deliberately
-        // never taught to cross.
+        // Per-plugin translation of the API payload into the shape the mapping consumes.
+        // Identity for Gravity and Ninja, whose payloads already match it; Formidable
+        // overrides it, because its endpoint serves a JSON shape the mapping was not written
+        // against (wordpress-importer-archive#811). The mapping is never taught to cross this boundary.
         $definitions = \array_map(
             fn (array $form): array => $this->translateApiForm(
                 $form,
@@ -198,10 +185,10 @@ class MigrationApiFormLoader implements FileLoaderInterface
     }
 
     /**
-     * Translate one API-sourced form into the shape the mapping consumes from a file.
+     * Translate one API-sourced form into the shape the mapping consumes.
      *
-     * The default is identity: Gravity and Ninja serve payloads that already match their
-     * export files, so nothing is translated for them. Formidable overrides this because its
+     * The default is identity: Gravity and Ninja serve payloads that already match it, so
+     * nothing is translated for them. Formidable overrides this because its
      * endpoint serves a genuinely different JSON shape (wordpress-importer-archive#811). Kept a hook rather than a
      * conditional so a plugin that needs no translation carries no Formidable-specific code.
      *
@@ -218,25 +205,5 @@ class MigrationApiFormLoader implements FileLoaderInterface
         Command $command
     ): array {
         return $form;
-    }
-
-    /**
-     * Get the file extension this loader's file path expects.
-     *
-     * @return string The file extension
-     */
-    public function getFileExtension(): string
-    {
-        return $this->fileLoader->getFileExtension();
-    }
-
-    /**
-     * Get the file format description for operator prompts.
-     *
-     * @return string The format description
-     */
-    public function getFormatDescription(): string
-    {
-        return $this->fileLoader->getFormatDescription();
     }
 }

@@ -788,14 +788,19 @@ it('writes an alert flag only on an entry that can reach the alert', function ()
 /**
  * Drive every field of one committed fixture form through the attribute mapping.
  *
+ * The fixture is a `/forms/gravity` page, a list of forms (#690). It is decoded here
+ * rather than served through `GravityFormsLoader`, because this bare-`TestCase` file has
+ * no container to fake the endpoint in; the Gravity Forms loader hands the mapping each
+ * form unchanged, so the first entry is what an import of this page would map.
+ *
  * @param  callable(array<mixed, mixed>): array<mixed, mixed>|null  $alter  Optional per-field change
  * @return list<string> The attribute names warned about, one per warning
  */
 function gravityFixtureChecklist(?callable $alter = null): array
 {
     $path = \dirname(__DIR__).'/Fixtures/form-audit/gravity-forms/creative-services-request-a-consultation.json';
-    $export = \json_decode((string) \file_get_contents($path), true);
-    $form = \is_array($export) && \is_array($export['0'] ?? null) ? $export['0'] : [];
+    $page = \json_decode((string) \file_get_contents($path), true);
+    $form = \is_array($page) && \is_array($page[0] ?? null) ? $page[0] : [];
     $fields = \is_array($form['fields'] ?? null) ? $form['fields'] : [];
     $names = [];
 

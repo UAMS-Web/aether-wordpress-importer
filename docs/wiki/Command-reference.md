@@ -15,7 +15,7 @@ statamic:import:wordpress [<file>] [--source=wxr|api] [--site=<id>] [--modified-
 
 | Option | Default | What it does |
 | --- | --- | --- |
-| `--source` | `wxr` | Where content comes from: `wxr` (a local export file) or `api` (the migration API). |
+| `--source` | `wxr` | Where content comes from: `wxr` (a local export file) or `api` (the migration API). Form definitions are read only with `api`. |
 | `--site` | none | The network site id to read, with `--source=api`. A positive whole number; anything else refuses the run. |
 | `--modified-after` | none | Read only posts modified after this timestamp, with `--source=api`. `YYYY-MM-DD`, `"YYYY-MM-DD HH:MM"` (GMT, seconds optional), or ISO 8601; anything else is refused by the API. |
 | `--network` | none | The network's WordPress address, with `--source=api`. An absolute `https://` URL, supplying without a prompt what the run would otherwise ask for. Required by `--key-from-stdin`. |
@@ -26,6 +26,8 @@ statamic:import:wordpress [<file>] [--source=wxr|api] [--site=<id>] [--modified-
 | `--verify` | off | Run the whole import against a temporary copy of the content and assets, print the same counts, and leave the application's own directories unchanged. See [Previewing an import with verify](Previewing-an-import-with-verify.md). |
 
 **`--site` does not name a network**, only a site within one: a blog id is unique only inside its own network, so the same id means a different site on each. The network comes from `--network`, or from the address you paste at the prompt when that option is absent.
+
+**Form definitions come only from the migration API.** On a `--source=api` run the Gravity Forms, Formidable Forms and Ninja Forms definitions are read from the site itself; there is no form export file to supply. A `--source=wxr` run still imports the pages that embed forms, imports no form definitions, and says so on screen and in the run's warning summary.
 
 **No option carries the migration API key as a value.** It is asked for, hidden, or read with `--key-from-stdin`; see [Importing from the migration API](Importing-from-the-migration-API.md#3-put-nothing-in-this-application).
 

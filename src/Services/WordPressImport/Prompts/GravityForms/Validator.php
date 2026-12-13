@@ -7,7 +7,7 @@ namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\Grav
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\BaseFormPluginValidator;
 
 /**
- * Validates Gravity Forms export file content.
+ * Validates the Gravity Forms definitions the migration API serves.
  *
  * This class extends BaseFormPluginValidator to provide Gravity Forms-specific
  * validation functionality.

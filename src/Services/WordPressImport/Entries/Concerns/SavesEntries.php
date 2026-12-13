@@ -358,6 +358,9 @@ trait SavesEntries
         $storedSlug = $this->storedEntrySlug($entrySlug, $site);
         $counter = 1;
 
+        // Looping while the slug is free never finds a free one, so that mutant runs until it
+        // times out rather than surviving
+        // @pest-mutate-ignore: NotIdenticalToIdentical
         do {
             $copySlug = "{$storedSlug}_copy-$counter";
             $counter++;
@@ -371,6 +374,9 @@ trait SavesEntries
                 'site',
                 $site
             );
+            // Without the slug the query finds any entry in the collection, so that mutant runs
+            // until it times out rather than surviving
+            // @pest-mutate-ignore: RemoveMethodCall
             $query->where(
                 'slug',
                 $copySlug

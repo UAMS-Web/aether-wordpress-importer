@@ -127,6 +127,16 @@ it('reports a new entry whose save is refused', function (): void {
         ->toThrow(RuntimeException::class, "Could not save location 'main-clinic' in Statamic.");
 });
 
+it('reports a new entry whose file the save never wrote', function (): void {
+    File::partialMock()->shouldReceive('put')
+        ->with(Mockery::pattern('/main-clinic\.md$/'), Mockery::type('string'))
+        ->once()
+        ->andReturnTrue();
+
+    expect(fn () => LocationEntryWriter::save(writerEntry('main-clinic')))
+        ->toThrow(RuntimeException::class, "Could not save location 'main-clinic' in Statamic.");
+});
+
 it('resaves an entry in place and leaves no backup', function (): void {
     $saved = writerSaved();
     $saved['entry']->set('phone', '+15015550109');

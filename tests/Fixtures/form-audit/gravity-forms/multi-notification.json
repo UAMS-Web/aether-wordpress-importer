@@ -1,11 +1,21 @@
-{
-    "0": {
+[
+    {
         "id": "2",
         "title": "Multi Notification",
         "description": "Synthetic two-notification form (admin + user) for the audit; exercises the notification->email-config fan-out.",
         "fields": [
-            { "id": 1, "label": "Name", "type": "text", "isRequired": true },
-            { "id": 2, "label": "Email", "type": "email", "isRequired": true }
+            {
+                "id": 1,
+                "label": "Name",
+                "type": "text",
+                "isRequired": true
+            },
+            {
+                "id": 2,
+                "label": "Email",
+                "type": "email",
+                "isRequired": true
+            }
         ],
         "notifications": {
             "n1": {
@@ -45,4 +55,4 @@
             }
         }
     }
-}
+]

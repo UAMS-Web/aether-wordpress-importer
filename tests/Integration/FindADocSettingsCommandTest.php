@@ -28,6 +28,7 @@ use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\ImportWordPress;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Globals\Creators\FindADocSettingsGlobalCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Globals\FindADocSettingsOutcome;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Globals\FindADocSettingsResult;
@@ -67,6 +68,13 @@ final class FindADocSettingsCommand extends ImportWordPress
     public ?Exception $failure = null;
 
     /**
+     * The image importer the settings step is handed, or null for a run without one.
+     *
+     * @var (Closure(string): ?string)|null
+     */
+    public ?Closure $images = null;
+
+    /**
      * Build the command without its constructor, which builds the whole import.
      *
      * @param  array{rules: list<array{service_lines: list<string>, regions: list<string>}>|null, service_lines: array<int|string, string>, regions: array<int|string, string>, pages?: array<string, array<string, mixed>>, brand_terms?: array<string, string>}|null  $served  What the read answers, or null to fail it
@@ -100,6 +108,14 @@ final class FindADocSettingsCommand extends ImportWordPress
 
         // A test about the removal rules serves no settings pages
         return [...$served, 'pages' => $served['pages'] ?? [], 'brand_terms' => $served['brand_terms'] ?? []];
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    protected function findADocSettingsImages(string $site): ?Closure
+    {
+        return $this->images;
     }
 }
 
@@ -422,7 +438,10 @@ function fadCommandBlueprint(): void
     $blueprint = BlueprintFacade::make(FindADocSettingsGlobalCreator::GLOBAL_HANDLE);
     $blueprint->setNamespace('globals');
     $blueprint->setContents(['tabs' => [
-        'clinical_providers' => ['sections' => [['fields' => [['handle' => 'provider_single_name', 'field' => ['type' => 'text']]]]]],
+        'clinical_providers' => ['sections' => [['fields' => [
+            ['handle' => 'provider_single_name', 'field' => ['type' => 'text']],
+            ['handle' => 'provider_archive_featured_image', 'field' => ['type' => 'assets', 'container' => 'images', 'max_files' => 1]],
+        ]]]],
         'mychart_open_scheduling' => ['sections' => [['fields' => [['handle' => 'mychart_scheduling_query', 'field' => ['type' => 'toggle']]]]]],
     ]]);
     $blueprint->save();
@@ -582,4 +601,66 @@ it('says a title two organizations share when it reports an unmatched brand orga
         ]));
 
     expect($buffer->fetch())->toContain("left out brand organization 'uams': more than one organization is titled with its name.");
+});
+
+it('writes an image and reports one that could not be imported on screen and in the warning summary', function (): void {
+    fadCommandBlueprint();
+    $command = fadCommandPages(['uamswp-fad-providers' => ['provider_archive_featured_image' => '77', 'provider_single_name' => 'Example Clinician']]);
+    $command->images = static fn (string $id): ?string => null;
+
+    $output = fadCommandRun($command);
+
+    expect($output)->toContain("Find-a-Doc setting 'provider_archive_featured_image' on tab 'clinical_providers' was left out: its image, WordPress attachment 77, could not be imported. Upload it in the Control Panel if it is still wanted.")
+        ->and($output)->toContain("Wrote 1 Find-a-Doc setting(s) from site 'default' to uams_fad_settings (clinical_providers)")
+        ->and(ImportWarningManager::getWarnings('content', 'fad_setting_image_not_imported'))->toBe([[
+            'site' => 'default',
+            'tab' => 'clinical_providers',
+            'field' => 'provider_archive_featured_image',
+            'attachment' => '77',
+        ]]);
+});
+
+it('fills an image field through the importer the step is handed', function (): void {
+    fadCommandBlueprint();
+    $command = fadCommandPages(['uamswp-fad-providers' => ['provider_archive_featured_image' => '4521']]);
+    $command->images = static fn (string $id): ?string => $id === '4521' ? 'fad/provider-archive.jpg' : null;
+
+    fadCommandRun($command);
+
+    $variables = GlobalSet::findByHandle(FindADocSettingsGlobalCreator::GLOBAL_HANDLE)?->in('default');
+
+    if (! $variables instanceof StatamicVariables) {
+        throw new RuntimeException('uams_fad_settings has no default localization.');
+    }
+
+    expect($variables->get('provider_archive_featured_image'))->toBe('fad/provider-archive.jpg')
+        ->and(ImportWarningManager::getAllWarnings())->toBe([]);
+});
+
+it('hands the step no image importer on a run that does not read the migration API', function (): void {
+    $command = new ReflectionClass(ImportWordPress::class)->newInstanceWithoutConstructor();
+
+    expect(new ReflectionMethod(ImportWordPress::class, 'findADocSettingsImages')->invoke($command, 'default'))->toBeNull();
+});
+
+it('hands the step an importer that reads the attachment on the run site and imports it', function (): void {
+    $client = new FindADocSettingsClient([]);
+    $assets = Mockery::mock(AssetImporter::class);
+    $assets->shouldReceive('importImage')
+        ->once()
+        ->withArgs(static fn (string $id, string $site): bool => $id === '4521' && $site === 'default')
+        ->andReturn('fad/provider-archive.jpg');
+
+    $command = new ReflectionClass(ImportWordPress::class)->newInstanceWithoutConstructor();
+    new ReflectionMethod(ImportWordPress::class, 'setFindADocSettingsSource')->invoke($command, $client, 50);
+    new ReflectionProperty(ImportWordPress::class, 'assetImporter')->setValue($command, $assets);
+    $command->setOutput(new OutputStyle(new ArrayInput([]), new BufferedOutput));
+
+    $images = new ReflectionMethod(ImportWordPress::class, 'findADocSettingsImages')->invoke($command, 'default');
+
+    expect($images)->toBeInstanceOf(Closure::class);
+
+    /** @var Closure(string): ?string $images */
+    expect($images('4521'))->toBe('fad/provider-archive.jpg')
+        ->and($client->paths)->toBe(['posts/attachment@50']);
 });

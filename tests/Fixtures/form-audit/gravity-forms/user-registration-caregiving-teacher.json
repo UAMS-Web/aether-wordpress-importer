@@ -1,5 +1,5 @@
-{
-    "0": {
+[
+    {
         "id": 1,
         "title": "User Registration",
         "description": "Please fill-in the information for a new user.  Thank you.",
@@ -468,6 +468,5 @@
                 "id": "5266cae67fc90"
             }
         ]
-    },
-    "version": "2.8.18"
-}
+    }
+]

@@ -9,13 +9,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\GravityFor
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\Loaders\GravityFormsLoader;
 
 /**
- * Handles user interaction for Gravity Forms export file selection.
- *
- * This class extends BaseFormPluginSelector to provide Gravity Forms-specific
- * user interaction functionality.
- *
- * Follows the Single Responsibility Principle by focusing solely on
- * user interaction for Gravity Forms export file selection.
+ * Supplies Gravity Forms definitions from the migration API.
  */
 class Selector extends BaseFormPluginSelector
 {
@@ -27,7 +21,7 @@ class Selector extends BaseFormPluginSelector
      * different instance (wordpress-importer-archive#809). That is the same reason `MinervaKbSettings\Selector`
      * receives its loader by injection.
      *
-     * @param  GravityFormsValidator  $validator  Service for validating Gravity Forms export files
+     * @param  GravityFormsValidator  $validator  Service for validating Gravity Forms definitions
      * @param  GravityFormsLoader  $loader  The sourcing seam, shared with the command
      */
     public function __construct(
@@ -39,15 +33,5 @@ class Selector extends BaseFormPluginSelector
             'GravityForms',
             $loader
         );
-    }
-
-    /**
-     * Get the plugin slug for file path suggestions.
-     *
-     * @return string The plugin slug
-     */
-    protected function getPluginSlug(): string
-    {
-        return 'gravity_forms';
     }
 }

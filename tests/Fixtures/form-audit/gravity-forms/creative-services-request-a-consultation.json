@@ -1,5 +1,5 @@
-{
-    "0": {
+[
+    {
         "id": 11,
         "title": "Request a Consultation",
         "fields": [
@@ -1447,4 +1447,4 @@
             }
         ]
     }
-}
+]

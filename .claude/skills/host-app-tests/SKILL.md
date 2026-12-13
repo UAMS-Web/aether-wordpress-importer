@@ -82,14 +82,24 @@ Do not run these in the primary host checkout. It is served, holds the main bran
 
    For this importer: `node scripts/worktree-slots.mjs refresh importer`.
 
-3. **Point the vendored package at your branch.** `composer install` places the package under `vendor/<vendor>/<package>`, often as a **dist (zip) extract with no `.git`**, so you cannot just `git checkout` inside it. Sync `src/` and `tests/` wholesale from your package branch worktree:
+3. **Point the vendored package at your branch.** `composer install` places the package under `vendor/<vendor>/<package>`, often as a **dist (zip) extract with no `.git`**, so you cannot just `git checkout` inside it. Sync every directory the package ships that the host can load at run time wholesale from your package branch worktree, `src/` and `tests/` always among them:
 
    ```
    SRC=/path/to/package-branch-worktree
    DST=vendor/<vendor>/<package>
-   rsync -a --delete "$SRC/src/"   "$DST/src/"
-   rsync -a --delete "$SRC/tests/" "$DST/tests/"
+   DIRS="src tests"    # add each other runtime directory, such as data (see below)
+   for d in $DIRS; do rsync -a --delete "$SRC/$d/" "$DST/$d/"; done
    ```
+
+   **List the directories from what the package ships, not from memory.** The vendored copy is the package's dist archive, so the top-level directories of that archive are the ones the host can load:
+
+   ```
+   git -C "$SRC" archive HEAD | tar -t | grep / | cut -d/ -f1 | sort -u
+   ```
+
+   Put every directory on that list that holds files the host reads or runs into `DIRS`. A directory left out stays at the pinned release while the rest of the package is the branch.
+
+   For this importer, the Formidable Forms field mapping lives in `data/Forms/FormidableForms/FieldtypeMappingData.php` (moved out of `src/` by `UAMS-Web/aether-wordpress-importer#565`), and code under `src/` reads it at run time, so its list is `src tests data`. With only `src/` and `tests/` synced, the stale mapping still carried an option a later release had removed, and a Feature test failed on `main` for a reason that was the pinned release's data file (`UAMS-Web/aether-wordpress-importer#706`).
 
    **Sync the whole tree. Never copy `git diff --name-only origin/main HEAD`.** The host pins a tagged range, so `vendor/` sits at the newest release the constraint allows, which lags the main branch by every PR merged since. A diff-only copy lays your branch's changes onto *the last release's everything-else*, and the result is a tree that matches no commit that has ever existed. It bites three ways, all silent:
 
@@ -102,10 +112,10 @@ Do not run these in the primary host checkout. It is served, holds the main bran
    Either way, **verify the vendored tree matches the branch** before trusting a run. Diff it: a token grep only proves your *change* arrived, which is exactly the check that passes while every file you did not touch is still at the pinned release.
 
    ```
-   diff -rq "$SRC/src" "$DST/src" && diff -rq "$SRC/tests" "$DST/tests" && echo "vendor == branch"
+   bad=0; for d in $DIRS; do diff -rq "$SRC/$d" "$DST/$d" || bad=1; done; [ "$bad" = 0 ] && echo "vendor == branch"
    ```
 
-   Expect **no output** before the echo. `Only in ...` lines are the deletion case; `differ` lines are the stale-release case.
+   The check walks the same `DIRS` as the sync, so a directory left out of the list is the one gap it cannot see: build the list from the archive command above, not from the two directories the examples start with. Expect **no output** before the echo. `Only in ...` lines are the deletion case; `differ` lines are the stale-release case.
 
    Importer specifics for this step:
 
@@ -247,7 +257,7 @@ This subset carries a standing set of **pre-existing** failures that are unrelat
 
    Anything not in that table gets step 3 below, not a search of closed tickets.
 
-   **A stale vendored file is its own attribution cause, and it is on no tracker.** If setup step 3's copy was a diff rather than a whole-tree sync, the failing file may simply be the *pinned release's* copy of a test the main branch has since fixed. `diff -rq` the vendored tree against the branch before reaching for any tracker.
+   **A stale vendored file is its own attribution cause, and it is on no tracker.** If setup step 3's copy was a diff rather than a whole-tree sync, or left a runtime directory out of `DIRS` (`data/` is the observed case), the failing file may simply be the *pinned release's* copy of a test or a data file the main branch has since fixed. `diff -rq` every directory the package ships against the branch before reaching for any tracker.
 
 2. **Watch for content-model drift.** The host's `content/` submodule moves ahead of the tests. A test asserting a taxonomy term long after that taxonomy became a collection fails on current content regardless of the branch, and no cache warm can conjure a taxonomy that no longer exists.
 

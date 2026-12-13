@@ -1,12 +1,27 @@
-{
-    "0": {
+[
+    {
         "id": "1",
         "title": "Simple Contact",
         "description": "Synthetic single-notification form for the notification-import audit.",
         "fields": [
-            { "id": 1, "label": "Name", "type": "text", "isRequired": true },
-            { "id": 2, "label": "Email", "type": "email", "isRequired": true },
-            { "id": 3, "label": "Message", "type": "textarea", "isRequired": false }
+            {
+                "id": 1,
+                "label": "Name",
+                "type": "text",
+                "isRequired": true
+            },
+            {
+                "id": 2,
+                "label": "Email",
+                "type": "email",
+                "isRequired": true
+            },
+            {
+                "id": 3,
+                "label": "Message",
+                "type": "textarea",
+                "isRequired": false
+            }
         ],
         "notifications": {
             "n1": {
@@ -34,4 +49,4 @@
             }
         }
     }
-}
+]
