@@ -1473,3 +1473,39 @@ describe('blocks in an HTML string', function (): void {
             ->and($calls->calls[0][1][1])->toBe([['html' => '<p>inside</p>'], ['html' => '<!-- } -->']]);
     });
 });
+
+it('raises no libxml warning while loading a block whose markup libxml warns about', function (): void {
+    $previous = libxml_use_internal_errors(false);
+    $warnings = [];
+    set_error_handler(static function (int $level, string $message) use (&$warnings): bool {
+        $warnings[] = $message;
+
+        return true;
+    }, E_WARNING);
+
+    try {
+        acfBlocksFromHtml(
+            acfBlockParser(new AcfBlockCalls),
+            new AcfBlockContext,
+            '<!-- wp:acf/uams-section {"data":{}} --><custom-widget>Call</custom-widget><!-- /wp:acf/uams-section -->'
+        );
+    } finally {
+        restore_error_handler();
+        libxml_use_internal_errors($previous);
+    }
+
+    expect($warnings)->toBe([]);
+});
+
+it('takes an embedded form out of a fragment that follows one with no HTML', function (): void {
+    $parser = acfBlockParser(new AcfBlockCalls);
+    $take = new ReflectionMethod($parser, 'takeEmbeddedForms');
+
+    $fragments = $take->invoke($parser, [
+        ['processedNode' => null],
+        ['html' => '<p>Write</p><!-- wp:uamswp/embedded-form {"url":"https://a.example.org"} /-->'],
+    ], 'uams-section', 'a-page');
+
+    expect($fragments)->toBe([['processedNode' => null], ['html' => '<p>Write</p>']])
+        ->and(array_column($parser->takeFollowingSets(), 'form_url'))->toBe(['https://a.example.org']);
+});
