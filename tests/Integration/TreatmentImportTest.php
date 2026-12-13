@@ -22,6 +22,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProc
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
+use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\TemporaryFileRegistry;
 
 uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
@@ -35,6 +36,10 @@ uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
  * published test links a condition, a provider, a location and the procedure after it;
  * its draft procedure carries a value a field refuses and a drug the importer does not
  * map yet.
+ *
+ * The cases named for the migration API start instead from the captured fixture
+ * (`posts/treatment.json`) and go through the WXR materializer, as an API-sourced run
+ * does, so the post type is the one each served record names.
  *
  * Base class: `StatamicTestCase` (`tests/Integration`). The collections are made under
  * Testbench, so this runs in the standalone gate.
@@ -318,6 +323,92 @@ it('leaves an existing treatment alone under "Skip matching files", keeping its 
         ]);
 });
 
+it('imports the treatment records of the captured migration API fixture as served', function (): void {
+    $records = [MigrationApiFixtures::record('posts/treatment'), MigrationApiFixtures::record('posts/treatment', index: 1)];
+    $run = treatmentApiImportRun($records);
+    $missing = ImportWarningManager::getWarnings('content', 'treatment_values_not_imported');
+
+    expect(array_keys($run['pageData']))->toBe([1001, 1002]);
+
+    foreach ($records as $record) {
+        $meta = $record['meta'];
+        $shortDesc = \is_array($meta) && \is_array($meta['treatment_procedure_short_desc'] ?? null) ? $meta['treatment_procedure_short_desc'][0] ?? null : null;
+        $entry = treatmentEntry(\is_string($record['slug']) ? $record['slug'] : '');
+        $blueprint = $entry->blueprint();
+
+        expect($blueprint instanceof Blueprint ? $blueprint->handle() : null)->toBe('clinical_service')
+            ->and($entry->published())->toBeTrue()
+            ->and($entry->get('title'))->toBe($record['title'])
+            ->and($entry->get('wordpress_post_id'))->toBe($record['id'])
+            ->and($entry->get('original_wordpress_url'))->toBe($record['link'])
+            ->and($entry->get('excerpt'))->toBeString()->toBe($shortDesc);
+    }
+
+    // The fixture's invented values are not post ids, so each link is reported rather than guessed at
+    $reported = [];
+
+    foreach ($missing as $warning) {
+        $postId = \is_array($warning) ? $warning['post_id'] ?? null : null;
+        $detail = \is_array($warning) ? $warning['detail'] ?? null : null;
+        $reported[] = (\is_string($postId) ? $postId : '?').' '.(\is_string($detail) ? strstr($detail, ':', true) : '?');
+    }
+
+    expect($reported)->toBe([
+        '1001 treatment_conditions',
+        '1001 treatment_procedure_expertise',
+        '1001 treatment_procedure_locations',
+        '1001 treatment_procedure_physicians',
+        '1002 treatment_conditions',
+        '1002 treatment_procedure_expertise',
+        '1002 treatment_procedure_locations',
+        '1002 treatment_procedure_physicians',
+    ])
+        ->and(ImportWarningManager::getWarnings('content', 'treatment_values_to_check'))->toBe([]);
+});
+
+it('maps the values and links of a treatment the migration API serves', function (): void {
+    treatmentApiImportRun([MigrationApiFixtures::post('treatment', [
+        'id' => 411,
+        'slug' => 'mri',
+        'title' => 'MRI',
+        'link' => 'https://example.test/treatment/mri/',
+        'meta' => [
+            'treatment_procedure_alternate' => ['1'],
+            '_treatment_procedure_alternate' => ['field_5a1b2c3d4e5f6'],
+            'treatment_procedure_alternate_0_text' => ['Magnetic resonance imaging'],
+            'treatment_procedure_short_desc' => ['Pictures of the inside of the body.'],
+            'schema_medicalentity_subtype_availableservice' => ['MedicalTest'],
+            'schema_medicaltest_subtype' => ['ImagingTest'],
+            'treatment_conditions' => [serialize(['500'])],
+            '_treatment_conditions' => ['field_5a1b2c3d4e5f7'],
+            'treatment_procedure_physicians' => [serialize(['301'])],
+            'treatment_procedure_locations' => [serialize(['900'])],
+        ],
+    ])]);
+    $mri = treatmentEntry('mri');
+
+    expect(array_column((array) $mri->get('alternate_name'), 'text'))->toBe(['Magnetic resonance imaging'])
+        ->and($mri->get('excerpt'))->toBe('Pictures of the inside of the body.')
+        ->and($mri->get('schema_type'))->toBe(['selections' => ['MedicalTest', 'ImagingTest'], 'value' => 'ImagingTest'])
+        ->and($mri->get('clinical_conditions'))->toBe(['cond-500'])
+        ->and($mri->get('clinical_providers'))->toBe(['person-301'])
+        ->and($mri->get('clinical_locations'))->toBe(['loc-900'])
+        ->and(ImportWarningManager::getWarnings('content', 'treatment_values_not_imported'))->toBe([]);
+});
+
+it('imports only the records the migration API serves as treatments', function (): void {
+    $run = treatmentApiImportRun(
+        [MigrationApiFixtures::post('treatment', ['id' => 412, 'slug' => 'biopsy', 'title' => 'Biopsy', 'meta' => []])],
+        ['condition' => [MigrationApiFixtures::post('condition', ['id' => 413, 'slug' => 'asthma', 'title' => 'Asthma', 'meta' => []])]]
+    );
+    $services = array_filter(EntryFacade::all()->all(), static fn (mixed $entry): bool => $entry instanceof Entry && $entry->collectionHandle() === 'clinical_services');
+
+    expect(array_keys($run['pageData']))->toBe([412])
+        ->and($services)->toHaveCount(1)
+        ->and(treatmentEntry('biopsy')->get('title'))->toBe('Biopsy')
+        ->and($run['output'])->not->toContain('asthma');
+});
+
 it('carries no ShowPeople shortcodes, categories or tags', function (): void {
     $creator = new TreatmentEntryCreator;
 
@@ -343,6 +434,31 @@ function treatmentImportRun(string $entryBehavior = 'Overwrite matching files', 
 
     $creator ??= new TreatmentEntryCreator;
     $creator->setEntryOverwriteBehavior($entryBehavior);
+
+    // Treatments carry no rich text, so the content processor is never called
+    $contentProcessor = new ReflectionClass(ContentProcessor::class)->newInstanceWithoutConstructor();
+    $pageData = $creator->createEntries('default', 'clinical_services', $parser, new AssetImporter, $output, new MetadataMapper, $contentProcessor);
+
+    return ['output' => $output->fetch(), 'pageData' => $pageData];
+}
+
+/**
+ * Run the creator over records served by the migration API, materialized as an
+ * API-sourced run materializes them.
+ *
+ * @param  list<array<string, mixed>>  $treatments  The records served for `treatment`
+ * @param  array<string, list<array<string, mixed>>>  $otherTypes  Records served for other post types
+ * @return array{output: string, pageData: array<int|string, mixed>} What the run printed and returned
+ */
+function treatmentApiImportRun(array $treatments, array $otherTypes = []): array
+{
+    $parser = new XmlParser;
+    $parser->parse(MigrationApiFixtures::wxr(['treatment' => $treatments] + $otherTypes));
+
+    $output = new BufferedOutput;
+
+    $creator = new TreatmentEntryCreator;
+    $creator->setEntryOverwriteBehavior('Overwrite matching files');
 
     // Treatments carry no rich text, so the content processor is never called
     $contentProcessor = new ReflectionClass(ContentProcessor::class)->newInstanceWithoutConstructor();
