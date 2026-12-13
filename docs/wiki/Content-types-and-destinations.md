@@ -84,8 +84,6 @@ Once the import has finished, run these in the host application you imported int
 2. `php artisan queue:work --stop-when-empty` runs the queued jobs and exits. Skip it when `QUEUE_CONNECTION` is `sync`: each job then runs as soon as it is queued.
 3. `php artisan content:backfill-location-regions --dry-run` lists the locations still without a region and queues nothing. Each one left has a coordinate that falls in no region, or a job that failed, which the application log records as `BackfillLocationRegion: failed to backfill region`.
 
-**Until [#765](https://github.com/UAMS-Web/aether-wordpress-importer/issues/765) is fixed, these steps derive no region for an imported location.** The importer writes `map` as a `"lat, lng"` string, and the backfill reads only the `lat` and `lng` array the GPS field stores, so it passes over every imported location.
-
 ## Two types with their own flow
 
 - [Importing navigation menus](Importing-navigation-menus.md): `nav_menu_item`.

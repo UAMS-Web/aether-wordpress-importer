@@ -13,12 +13,22 @@ namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Facilities;
 final class AcfValues
 {
     /**
-     * Read the latitude and longitude of an ACF Google Map as the GPS field stores them.
-     *
-     * @param  mixed  $map  The map value, an array with `lat` and `lng`
-     * @return string|null `"lat, lng"`, or null when either coordinate is missing
+     * Decimal places the GPS field stores for latitude and longitude.
      */
-    public static function coordinates(mixed $map): ?string
+    private const int COORDINATE_PRECISION = 7;
+
+    /**
+     * Read an ACF Google Map as the GPS field stores it (#765).
+     *
+     * The shape is the one `UAMS-Web/aether-fieldtypes`' `Gps` fieldtype saves from the
+     * control panel: the latitude and longitude as floats rounded to seven places, and
+     * the zoom as an integer when the map carries one. The host's region backfill reads
+     * only this shape, so a coordinate written as a `"lat, lng"` string gets no region.
+     *
+     * @param  mixed  $map  The map value, an array with `lat` and `lng`, and optionally `zoom`
+     * @return array{lat: float, lng: float, zoom?: int}|null The coordinate, or null when either coordinate is missing
+     */
+    public static function coordinates(mixed $map): ?array
     {
         // Reading an offset through ?? answers null on a non-array too, so this only narrows the type
         // @pest-mutate-ignore: RemoveEarlyReturn
@@ -26,32 +36,26 @@ final class AcfValues
             return null;
         }
 
-        $lat = self::number($map['lat'] ?? null);
-        $lng = self::number($map['lng'] ?? null);
+        $lat = $map['lat'] ?? null;
+        $lng = $map['lng'] ?? null;
 
-        return $lat === null || $lng === null ? null : "{$lat}, {$lng}";
-    }
-
-    /**
-     * Render a coordinate without losing precision, from a number or a numeric string.
-     *
-     * @param  mixed  $value  The coordinate
-     * @return string|null The coordinate, or null when it is not a number
-     */
-    public static function number(mixed $value): ?string
-    {
-        if (\is_string($value) && \is_numeric($value)) {
-            return \trim($value);
+        if (! \is_numeric($lat) || ! \is_numeric($lng)) {
+            return null;
         }
 
-        // `json_encode()` follows `serialize_precision`, so a float keeps every digit
-        if (\is_int($value) || \is_float($value)) {
-            $encoded = \json_encode($value);
+        $coordinate = [
+            'lat' => \round((float) $lat, self::COORDINATE_PRECISION),
+            'lng' => \round((float) $lng, self::COORDINATE_PRECISION),
+        ];
 
-            return \is_string($encoded) ? $encoded : null;
+        // The zoom the editor framed, kept only when it is a number
+        $zoom = $map['zoom'] ?? null;
+
+        if (\is_numeric($zoom)) {
+            $coordinate['zoom'] = (int) $zoom;
         }
 
-        return null;
+        return $coordinate;
     }
 
     /**

@@ -114,7 +114,7 @@ it('reports a building floor the facility level does not offer', function (): vo
 it('writes the ACF map as the latitude and longitude the GPS field stores', function (): void {
     $map = serialize(['address' => '4301 W Markham St', 'lat' => '34.7468996', 'lng' => -92.3183232, 'zoom' => 16]);
 
-    expect(new LocationFieldMapper()->map(['location_map' => $map])['data'])->toBe(['map' => '34.7468996, -92.3183232']);
+    expect(new LocationFieldMapper()->map(['location_map' => $map])['data'])->toBe(['map' => ['lat' => 34.7468996, 'lng' => -92.3183232, 'zoom' => 16]]);
 });
 
 it('reports a map with no latitude and longitude, and refuses to build an object from it', function (string $map): void {
@@ -415,7 +415,7 @@ it('builds no object from a serialized map or link, even of a class that exists'
 it('reads a serialized map with whitespace around it', function (): void {
     $map = ' '.serialize(['lat' => '34.7', 'lng' => '-92.3']).' ';
 
-    expect(new LocationFieldMapper()->map(['location_map' => $map])['data'])->toBe(['map' => '34.7, -92.3']);
+    expect(new LocationFieldMapper()->map(['location_map' => $map])['data'])->toBe(['map' => ['lat' => 34.7, 'lng' => -92.3]]);
 });
 
 it('trims the URL of a serialized link', function (): void {
