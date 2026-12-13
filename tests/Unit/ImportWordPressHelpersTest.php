@@ -45,7 +45,7 @@ function iwhOutput(ImportWordPress $command): BufferedOutput
     return $buffer;
 }
 
-it('imports pages, posts, people, redirects, knowledge bases, logo items, classifieds, locations, providers, areas of expertise, treatments and menus', function (): void {
+it('imports pages, posts, people, redirects, knowledge bases, logo items, classifieds, conditions, locations, providers, areas of expertise, treatments and menus', function (): void {
     expect(new ReflectionMethod(ImportWordPress::class, 'supportedContentTypes')->invoke(new ReflectionClass(ImportWordPress::class)->newInstanceWithoutConstructor()))->toBe([
         'page',
         'post',
@@ -55,6 +55,7 @@ it('imports pages, posts, people, redirects, knowledge bases, logo items, classi
         'kb',
         'logo-list-item',
         'advert',
+        'condition',
         'location',
         'provider',
         'expertise',
@@ -77,6 +78,7 @@ it('maps each content type it imports to its destination', function (): void {
         'provider' => ['type' => 'collection', 'handle' => 'people', 'name' => 'People'],
         'location' => ['type' => 'collection', 'handle' => 'clinical_locations', 'name' => 'Clinical Locations'],
         'expertise' => ['type' => 'collection', 'handle' => 'clinical_expertise', 'name' => 'Clinical Expertise'],
+        'condition' => ['type' => 'collection', 'handle' => 'clinical_conditions', 'name' => 'Clinical Conditions'],
         'treatment' => ['type' => 'collection', 'handle' => 'clinical_services', 'name' => 'Clinical Services'],
         'wp_block' => ['type' => 'collection', 'handle' => 'reusable_content', 'name' => 'Reusable Blocks'],
         'nav_menu_item' => ['type' => 'navigation', 'handle' => 'primary_navigation', 'name' => 'Navigation Menu Items'],

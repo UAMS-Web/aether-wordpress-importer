@@ -92,6 +92,12 @@ trait ImportWordPressMappings
                 'handle' => 'clinical_expertise',
                 'name' => 'Clinical Expertise',
             ],
+            // Find-a-Doc conditions (wordpress-importer#3)
+            'condition' => [
+                'type' => 'collection',
+                'handle' => 'clinical_conditions',
+                'name' => 'Clinical Conditions',
+            ],
             // Find-a-Doc treatments and procedures (wordpress-importer#4)
             'treatment' => [
                 'type' => 'collection',
@@ -232,6 +238,7 @@ trait ImportWordPressMappings
             'kb',
             'logo-list-item',
             'advert',
+            'condition',
             'location',
             'provider',
             'expertise',

@@ -29,8 +29,9 @@ uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
  * publishes it once that time passes. The importer used to map `future` to
  * `scheduled`, which the host treats as live, so a scheduled person was public at
  * import. Here the probe blueprint carries the host's `publish_at` field as
- * `person.yaml` declares it, and a `posts` blueprint without it is the control
- * that keeps the old mapping.
+ * `person.yaml` declares it, and a dated `posts` collection without it, which
+ * keeps future-dated entries private as the host's does, is the control that
+ * holds the post back by its entry date instead (#742).
  *
  * @command  php vendor/bin/pest tests/Integration/PeopleScheduledPublishTest.php
  */
@@ -46,7 +47,7 @@ beforeEach(function (): void {
         ['handle' => 'publish_at', 'field' => ['type' => 'date', 'mode' => 'single', 'time_enabled' => true]],
     ]);
 
-    // A dated collection without publish_at, which keeps the scheduled-status mapping
+    // A dated collection without publish_at, which holds a future post back by its entry date
     people1233MakeCollection('posts', true, [
         ['handle' => 'status_and_visibility', 'field' => ['type' => 'select']],
         ['handle' => 'password_protected', 'field' => ['type' => 'toggle']],
@@ -172,12 +173,12 @@ it('keeps a published person published, with no publish_at', function (): void {
         ->and($data)->not->toHaveKey('publish_at');
 });
 
-it('still schedules by status and date where the blueprint has no publish_at', function (): void {
+it('publishes it with its entry date where the blueprint has no publish_at and the collection hides future entries', function (): void {
     $data = [];
 
     $scheduled = (new People1233Probe)->map('future', 'posts', '2026-10-01 09:30:00', '2026-10-01 14:30:00', $data);
 
-    expect($data['status_and_visibility'])->toBe('scheduled')
+    expect($data['status_and_visibility'])->toBe('published')
         ->and($data['date'])->toBe('2026-10-01 09:30:00')
         ->and($data)->not->toHaveKey('publish_at')
         ->and($scheduled)->toBeTrue();
@@ -206,6 +207,12 @@ function people1233MakeCollection(string $handle, bool $dated, array $fields): v
     $collection = CollectionFacade::make($handle);
     $collection->sites(['default']);
     $collection->dated($dated);
+
+    // A dated collection keeps future-dated entries private, as the host's posts collection does
+    if ($dated) {
+        $collection->futureDateBehavior('private');
+    }
+
     $collection->save();
 
     $blueprint = BlueprintFacade::make($handle);
