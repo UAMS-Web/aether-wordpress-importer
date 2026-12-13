@@ -117,8 +117,12 @@ final class LocationSchemaMapper
             $rows = [];
             $count = $meta[$repeater] ?? '0';
 
-            // A count that is not digits reads no rows
+            // A blank count reads no rows; any other count that is not digits is reported, as its rows go unread
             if (! ctype_digit($count)) {
+                if ($count !== '') {
+                    $unreadable[] = "{$repeater}: row count '{$count}' is not digits";
+                }
+
                 continue;
             }
 

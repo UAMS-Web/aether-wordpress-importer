@@ -1118,6 +1118,21 @@ it('keeps a saved parent when the requested parent is unavailable from the same 
         ]);
 })->with(['different WordPress site' => '203', 'missing parent' => '999']);
 
+it('reports a schema repeater count that is not digits, naming the location, the key and the count', function (): void {
+    $path = locationExport(pharmacyMeta: ['schema_sameas' => 'two', 'schema_sameas_0_schema_sameas_url' => 'https://unread.test/']);
+    keepLocationExportPosts($path, [202]);
+    ImportWarningManager::clearWarnings();
+    locationImportTree($path);
+
+    expect(ImportWarningManager::getWarnings('content', 'location_values_not_imported'))->toContain([
+        'site' => 'default',
+        'post_id' => '202',
+        'title' => 'Pharmacy',
+        'detail' => "schema_sameas: row count 'two' is not digits",
+    ])
+        ->and(locationEntry('pharmacy')->has('same_as'))->toBeFalse();
+});
+
 it('reports each value it left out, naming the location', function (): void {
     $output = locationImportRun()['output'];
 

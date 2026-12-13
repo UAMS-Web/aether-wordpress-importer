@@ -140,7 +140,7 @@ final class ConditionFieldMapper
         foreach (self::REPEATERS as $repeater => [$field, $handle, $key]) {
             $rows = [];
 
-            foreach ($this->rowIndexes($meta, $repeater) as $row) {
+            foreach ($this->rowIndexes($meta, $repeater, $unreadable) as $row) {
                 $value = trim($meta["{$repeater}_{$row}_{$field}"] ?? '');
 
                 if ($value !== '') {
@@ -154,7 +154,7 @@ final class ConditionFieldMapper
         }
 
         // The medical codes, each coding system crosswalked to its option
-        $codes = $this->medicalCodes($meta, $notes);
+        $codes = $this->medicalCodes($meta, $notes, $unreadable);
 
         if ($codes !== []) {
             $data['schema_code'] = $codes;
@@ -238,15 +238,17 @@ final class ConditionFieldMapper
      *
      * @param  array<string, string>  $meta  The condition's postmeta, one value per key
      * @param  list<string>  $notes  Collects a description of each value to check
+     * @param  list<string>  $unreadable  Collects a description of each value left out
      * @return list<array<string, mixed>> The `schema_code` rows
      */
     private function medicalCodes(
         array $meta,
-        array &$notes
+        array &$notes,
+        array &$unreadable
     ): array {
         $rows = [];
 
-        foreach ($this->rowIndexes($meta, 'schema_medicalcode') as $row) {
+        foreach ($this->rowIndexes($meta, 'schema_medicalcode', $unreadable) as $row) {
             $prefix = "schema_medicalcode_{$row}_schema_medicalcode_";
             $system = trim($meta["{$prefix}codingsystem"] ?? '');
             $values = array_filter([
@@ -279,16 +281,22 @@ final class ConditionFieldMapper
      *
      * @param  array<string, string>  $meta  The condition's postmeta, one value per key
      * @param  string  $repeater  The repeater's key
+     * @param  list<string>  $unreadable  Collects a description of each value left out
      * @return list<int> The indexes, from 0; none when the count is not digits
      */
     private function rowIndexes(
         array $meta,
-        string $repeater
+        string $repeater,
+        array &$unreadable
     ): array {
         $count = $meta[$repeater] ?? '0';
 
-        // A count that is not digits reads no rows
+        // A blank count reads no rows; any other count that is not digits is reported, as its rows go unread
         if (! ctype_digit($count)) {
+            if ($count !== '') {
+                $unreadable[] = "{$repeater}: row count '{$count}' is not digits";
+            }
+
             return [];
         }
 
