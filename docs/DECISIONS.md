@@ -1729,6 +1729,7 @@ A title cannot take an entry another term holds by slug, or one a term already w
 **Why.** A read of all 33 sites on uamshealth.com found no code row naming an unlisted coding system or lacking a system, code or name: one draft condition has codes (seven complete rows), and no treatment or area of expertise has any. Leaving such a row out costs no content today, and it keeps a row the field cannot hold, which an editor's save would then refuse or blank, out of Statamic.
 
 **Rejected: letting the field take a typed system** (a `taggable` change in `uams-statamic`). It widens the field for content that does not exist. **Rejected: keeping the typed value**, as the condition import did, which writes a value the field cannot show. **Rejected: keeping the row with the system blank**, as the treatment import did, which writes a row the field requires a system for. **Rejected: building an import for area of expertise codes**, which have no content.
+
 ## 2026-12-13 An area of expertise's page-header fields are not imported (#6)
 
 **Decided 2026-12-13, on #6, from a production read (#792).** `expertise_page_title_options` and its three clones (graphic, marketing landing page, hero) are not imported, and #6's hidden `title_options` and `header_*` fields stay empty.
