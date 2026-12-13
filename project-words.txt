@@ -146,6 +146,10 @@ Mailables
 Materializer
 Mathur's
 mbstring
+# Parts of ACF meta keys, schema_medicalcode and schema_medicaldevice, that the Find-a-Doc
+# schema group stores its code and device repeaters under (#4). Names, not spellings.
+medicalcode
+medicaldevice
 # Part of an ACF meta key, schema_medicalentity_subtype_availableservice, that the Find-a-Doc
 # treatment group stores its root schema type under (#4). A name, not a spelling.
 medicalentity
