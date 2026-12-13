@@ -65,7 +65,7 @@ it('maps every populated value the live terms carry onto its field', function ()
             'state' => 'AR',
             'zip' => '72205',
             'alternate_name' => ['Lot 1', 'P1 & deck'],
-            'map' => '34.75023551138094, -92.32021212577821',
+            'map' => ['lat' => 34.7502355, 'lng' => -92.3202121],
             'google_business_profile_cid_query' => true,
             'google_business_profile_cid' => '1234567890',
         ],
@@ -112,13 +112,13 @@ it('leaves out a CID switch the term never saved, so a curated one is kept', fun
     expect($values)->not->toHaveKey('google_business_profile_cid_query');
 })->with(['null' => null, 'empty' => '']);
 
-it('keeps the coordinates a numeric string carries exactly', function (): void {
+it('rounds the coordinates a numeric string carries to the seven places the GPS field stores', function (): void {
     $values = ParkingFacilityMapper::map(parkingMapperTerm([
         'parking_name' => 'Deck',
         'parking_map' => ['lat' => ' 34.739914791404430 ', 'lng' => '-92.37642205294874'],
     ]))['values'];
 
-    expect($values['map'])->toBe('34.739914791404430, -92.37642205294874');
+    expect($values['map'])->toBe(['lat' => 34.7399148, 'lng' => -92.3764221]);
 });
 
 it('titles the entry with the term name, then the slug, when parking_name is blank', function (): void {

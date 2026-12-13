@@ -15,8 +15,9 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\UsPhoneN
  * one-to-one copy: a `0`/`1` switch to a `true_false`, a text or phone to a text, a
  * choice whose WordPress values equal the Statamic option keys, and a date. The
  * building floor becomes `facility_level`, where WordPress `0` (a single-story
- * building) is the option `false`, and the ACF map becomes the `map` GPS value. Each
- * Google Business Profile attribute radio takes WordPress `notapplicable`, `0` or `1`
+ * building) is the option `false`, and the ACF map becomes the `map` GPS field's
+ * `lat`, `lng` and `zoom` array. Each Google Business Profile attribute radio takes
+ * WordPress `notapplicable`, `0` or `1`
  * as the option `notapplicable`, `false` or `true`. Each
  * Statamic handle was checked against the `location` blueprint in
  * `UAMS-Web/aether-clinical` (reconciled on #7 2026-12-09). Rich text is returned

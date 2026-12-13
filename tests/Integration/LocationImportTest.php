@@ -855,7 +855,20 @@ it('imports the street, region, floor, suite and map a child overrides as writte
         ->and($pharmacy->get('regions'))->toBe('central-arkansas')
         ->and($pharmacy->get('facility_level'))->toBe('2')
         ->and($pharmacy->get('suite'))->toBe('Suite 210')
-        ->and($pharmacy->get('map'))->toBe('34.7, -92.3');
+        ->and($pharmacy->get('map'))->toBe(['lat' => 34.7, 'lng' => -92.3, 'zoom' => 16]);
+});
+
+it('stores a location map with no region as the GPS field coordinate array the region backfill reads', function (): void {
+    // The map part on, the street part off: the pharmacy keeps its map and takes no region
+    locationImportRun(path: locationOverrideExport([
+        'location_address_override_parent' => '1',
+        'location_address_override_parent_map' => '1',
+    ]));
+    $stored = YAML::parse(LocalFile::get(locationEntryPath(locationEntry('pharmacy'))));
+
+    // The host's `LocationRegionBackfiller::coordinate()` needs an array with numeric `lat` and `lng`
+    expect($stored)->not->toHaveKey('regions')
+        ->and($stored['map'] ?? null)->toBe(['lat' => 34.7, 'lng' => -92.3, 'zoom' => 16]);
 });
 
 it('imports exactly the parking part a child overrides and inherits the rest', function (array $switches, array $inherit, array $bodies): void {

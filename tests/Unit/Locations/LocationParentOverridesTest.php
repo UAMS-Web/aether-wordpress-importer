@@ -25,7 +25,7 @@ function overrideMappedData(): array
         'facility' => 'education-building-ii',
         'facility_level' => '2',
         'suite' => 'Suite 300',
-        'map' => '34.7468996, -92.3183232',
+        'map' => ['lat' => 34.7468996, 'lng' => -92.3183232],
         'parking_instructions_inherit_query' => false,
         'directions_from_parking_inherit_query' => false,
     ];
