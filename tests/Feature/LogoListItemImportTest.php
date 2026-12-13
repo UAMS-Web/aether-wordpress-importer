@@ -272,6 +272,9 @@ it('creates a logo list item entry with the expected slug and original WordPress
     $title = $entry->get('title');
     expect($title)->toBeString();
 
+    // A published WordPress item imports published, now that no status field carries it (#744)
+    expect($entry->published())->toBeTrue();
+
     // The entry data should be an array
     $entryData = $entry->data();
     expect($entryData)->toBeArray();

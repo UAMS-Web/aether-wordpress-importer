@@ -318,6 +318,9 @@ it('points people_groups at collection entries, not taxonomy terms', function ()
         $xmlGeneratorCallback
     );
 
+    // A published WordPress item imports published, now that no status field carries it (#744)
+    expect($entry->published())->toBeTrue();
+
     $groups = $entry->get('people_groups');
 
     expect($groups)->toBeArray()->not->toBeEmpty();

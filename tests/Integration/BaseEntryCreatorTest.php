@@ -487,8 +487,29 @@ describe('status and visibility', function (): void {
 
         expect($output->fetch())->toBe('Imported as unpublished: WP-Members gates this item (_wpmem_block=1).'.PHP_EOL)
             ->and(baseEntryLogged($warnings))->toBe([["BaseEntryCreator::mapStatusAndVisibility: WP-Members gates this item (_wpmem_block='1'), importing it as unpublished rather than published", ['wpmem_block' => '1']]])
+            ->and(ImportWarningManager::getWarnings('content', 'gated_without_editors_only'))->toBe([
+                ['collection' => 'things', 'item' => 'this item', 'wpmem_block' => '1'],
+            ])
             ->and(ImportWarningManager::getWarnings('content', 'private_without_editors_only'))->toBe([]);
+
+        ImportWarningManager::clearWarnings();
     });
+
+    it('names a gated item in the summary by its WordPress page, and only where it imports unpublished', function (array $fields, array $expected): void {
+        baseEntryCollection($fields);
+        baseEntryWarnings();
+        ImportWarningManager::clearWarnings();
+        ProcessingContext::setWordPressPageLink('https://example.test/gated/');
+
+        baseEntryProbe()->mapStatus([], 'publish', '', '', 'things', new BufferedOutput, '', ' 2 ');
+
+        expect(ImportWarningManager::getWarnings('content', 'gated_without_editors_only'))->toBe($expected);
+
+        ImportWarningManager::clearWarnings();
+    })->with([
+        'no switch' => [[], [['collection' => 'things', 'item' => 'https://example.test/gated/', 'wpmem_block' => '2']]],
+        'the switch' => [['editors_only'], []],
+    ]);
 
     it('reports a private item it leaves unpublished, in the log, the summary and the console', function (?string $link, string $item, string $logSuffix, array $context): void {
         baseEntryCollection();

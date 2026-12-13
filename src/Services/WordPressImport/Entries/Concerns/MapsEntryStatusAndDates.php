@@ -18,6 +18,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogContextHelper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\SlugGenerator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHelper;
 
@@ -261,6 +262,17 @@ trait MapsEntryStatusAndDates
                     $hasEditorsOnly ? 'Editors Only' : 'unpublished',
                     $output
                 );
+
+                // Without the switch it imports unpublished, so record it for the run's summary too
+                if (! $hasEditorsOnly) {
+                    $pageUrl = ProcessingContext::getWordPressPageLink();
+
+                    ImportWarningManager::addWarning('content', 'gated_without_editors_only', [
+                        'collection' => $collectionHandle,
+                        'item' => $pageUrl !== null && $pageUrl !== '' ? $pageUrl : 'this item',
+                        'wpmem_block' => \trim($wpmemBlock),
+                    ]);
+                }
             } elseif ($editorsOnly && ! $hasEditorsOnly) {
                 // A private item has nowhere to be Editors Only, so name it as it imports unpublished
                 $this->reportPrivateWithoutEditorsOnly($collectionHandle, $output);
