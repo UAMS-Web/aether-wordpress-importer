@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Services\BardContentSanitizer;
 use Statamic\Entries\Entry;
 use Statamic\Facades\Blueprint as BlueprintFacade;
 use Statamic\Facades\Collection as CollectionFacade;
@@ -38,6 +39,12 @@ use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
  * @command  php vendor/bin/pest tests/Integration/ExpertiseImportTest.php
  */
 uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
+
+// The content processor makes the host app's sanitizer; outside the host app, load the
+// pass-through stand-in the package keeps for analysis
+if (! class_exists(BardContentSanitizer::class)) {
+    require_once __DIR__.'/../Support/IdeStubs/App/Services/BardContentSanitizer.php';
+}
 
 /**
  * The blueprints the test collection carries; `another` sorts first, so an entry saved
@@ -104,9 +111,7 @@ function expertiseImportRun(array $posts, string $behavior = 'Overwrite matching
     $creator = new ExpertiseEntryCreator;
     $creator->setEntryOverwriteBehavior($behavior);
 
-    // The content processor is never called: page content is reported, not converted
-    $processor = new ReflectionClass(ContentProcessor::class)->newInstanceWithoutConstructor();
-    $pages = $creator->createEntries('default', 'clinical_expertise', $parser, new AssetImporter, $output, new MetadataMapper, $processor);
+    $pages = $creator->createEntries('default', 'clinical_expertise', $parser, new AssetImporter, $output, new MetadataMapper, new ContentProcessor);
 
     return ['output' => $output->fetch(), 'pages' => $pages];
 }
@@ -220,7 +225,7 @@ it('maps the values and reports nothing for an area this version fully imports',
         ->and(ImportWarningManager::getWarnings('content', 'expertise_values_to_check'))->toBe([]);
 });
 
-it('reports the page content and each value left out, and each value to check, naming the area', function (): void {
+it('reports each value left out, and each value to check, naming the area', function (): void {
     $run = expertiseImportRun([expertisePost(506, 'neurology', [
         'schema_sameas' => 'https://example.org/neurology',
         'expertise_selected_post_excerpt' => 'Cached.',
@@ -231,13 +236,12 @@ it('reports the page content and each value left out, and each value to check, n
 
     expect(array_column($missing, 'detail'))->toBe([
         'schema_sameas: no importer for the same-as URLs yet',
-        'content: no importer for the page content yet',
     ])
-        ->and(array_column($missing, 'post_id'))->toBe(['506', '506'])
-        ->and(array_column($missing, 'title'))->toBe(['Neurology', 'Neurology'])
+        ->and(array_column($missing, 'post_id'))->toBe(['506'])
+        ->and(array_column($missing, 'title'))->toBe(['Neurology'])
         ->and(array_column($check, 'detail'))->toBe(['excerpt: the post excerpt is blank, so expertise_selected_post_excerpt is used'])
         ->and(expertiseEntry('neurology')->get('excerpt'))->toBe('Cached.')
-        ->and($run['output'])->toContain("Area of expertise 506 'Neurology': content: no importer for the page content yet; not imported.");
+        ->and($run['output'])->toContain("Area of expertise 506 'Neurology': schema_sameas: no importer for the same-as URLs yet; not imported.");
 });
 
 it('does not report page content that is only markup', function (): void {
@@ -373,4 +377,33 @@ it('matches the region to the host term with its title, and reports one the host
         ->and(array_column($missing, 'detail'))->toBe(["region 'delta' (Delta) has no matching term in regions"])
         ->and(array_column($missing, 'post_id'))->toBe(['515'])
         ->and(TermFacade::whereTaxonomy('regions')->count())->toBe(1);
+});
+
+it('imports the page content as one content row of the page builder, with its headings demoted', function (): void {
+    expertiseImportRun([
+        expertisePost(516, 'oncology', [], ['content' => "<!-- wp:heading -->\n<h2>About us</h2>\n<!-- /wp:heading -->\n\n<!-- wp:paragraph -->\n<p>We treat cancer.</p>\n<!-- /wp:paragraph -->"]),
+        expertisePost(517, 'blank', [], ['content' => "<p> </p>\n<!-- wp:spacer /-->"]),
+    ]);
+
+    $rows = expertiseEntry('oncology')->get('page_builder');
+    $row = is_array($rows) && count($rows) === 1 && is_array($rows[0]) ? $rows[0] : [];
+    $body = json_encode($row['body'] ?? null);
+
+    expect($row['type'] ?? null)->toBe('uamsweb_block_content')
+        ->and($row['enabled'] ?? null)->toBeTrue()
+        ->and($body)->toContain('"level":3')
+        ->and($body)->not->toContain('"level":2')
+        ->and($body)->toContain('About us')
+        ->and($body)->toContain('We treat cancer.')
+        ->and(expertiseEntry('blank')->has('page_builder'))->toBeFalse()
+        ->and(ImportWarningManager::getWarnings('content', 'expertise_values_not_imported'))->toBe([]);
+});
+
+it("reports the ACF blocks in an area's page content, which the conversion leaves out", function (): void {
+    expertiseImportRun([expertisePost(518, 'urology', [], ['content' => "<p>Intro.</p>\n<!-- wp:acf/fad-providers {\"name\":\"acf/fad-providers\"} /-->\n<!-- wp:acf/cta {\"name\":\"acf/cta\"} /-->\n<!-- wp:acf/cta {\"name\":\"acf/cta\"} /-->"])]);
+
+    $missing = ImportWarningManager::getWarnings('content', 'expertise_values_not_imported');
+
+    expect(array_column($missing, 'detail'))->toBe(['content: ACF blocks are not imported for this collection (acf/fad-providers, acf/cta)'])
+        ->and(json_encode(expertiseEntry('urology')->get('page_builder')))->toContain('Intro.');
 });

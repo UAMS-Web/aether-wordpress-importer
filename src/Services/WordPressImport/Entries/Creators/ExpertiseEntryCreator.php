@@ -6,6 +6,7 @@ namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Crea
 
 use SimpleXMLElement;
 use Statamic\Entries\Entry;
+use Statamic\Fieldtypes\RowId;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
@@ -17,6 +18,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\ContentStr
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\FileProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HeadingDemoter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagStripper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportProgress;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
@@ -32,8 +34,9 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  * collection's structure tree. Each CTA bar row is built by `CtaParser`, the builder
  * the CTA block uses, into a `cta` row, and each image is imported from its
  * attachment. Its `region` term is matched to an existing `regions` term through
- * `LocationTermMatcher`, which creates none. Its page content, relationships and
- * schema values are not written yet; they are later slices of #6.
+ * `LocationTermMatcher`, which creates none. Its page content becomes one
+ * `uamsweb_block_content` row of `page_builder`. Its relationships and schema
+ * values are not written yet; they are later slices of #6.
  *
  * A value the mapper could not read or this version does not write, page content
  * included, is recorded as an `expertise_values_not_imported` content warning naming
@@ -66,11 +69,13 @@ class ExpertiseEntryCreator extends BaseEntryCreator
      * @param  ExpertiseFieldMapper  $fieldMapper  Maps the values
      * @param  CtaParser  $ctaParser  Builds each CTA bar
      * @param  LocationTermMatcher  $termMatcher  Matches the region; reads only the `region` taxonomy
+     * @param  HeadingDemoter  $headingDemoter  Demotes the page content's headings below the block's
      */
     public function __construct(
         private readonly ExpertiseFieldMapper $fieldMapper = new ExpertiseFieldMapper,
         private readonly CtaParser $ctaParser = new CtaParser,
-        private readonly LocationTermMatcher $termMatcher = new LocationTermMatcher(null, ['region' => LocationTermMatcher::TAXONOMIES['region']])
+        private readonly LocationTermMatcher $termMatcher = new LocationTermMatcher(null, ['region' => LocationTermMatcher::TAXONOMIES['region']]),
+        private readonly HeadingDemoter $headingDemoter = new HeadingDemoter
     ) {}
 
     /**
@@ -82,7 +87,7 @@ class ExpertiseEntryCreator extends BaseEntryCreator
      * @param  AssetImporter  $assetImporter  Imports the images and a CTA bar's linked files
      * @param  OutputInterface  $output  Console output interface for progress logging
      * @param  MetadataMapper  $metadataMapper  Unused; the blueprints' SEO fields are not mapped here
-     * @param  ContentProcessor  $contentProcessor  Unused until page content is imported
+     * @param  ContentProcessor  $contentProcessor  Converts the page content to Bard
      * @param  array<int|string, mixed>|null  $minervaKbSettings  Unused; part of the shared signature
      * @return array<int|string, mixed> The page data recorded for each saved area, which builds the tree
      */
@@ -104,7 +109,7 @@ class ExpertiseEntryCreator extends BaseEntryCreator
 
         // Import each area of expertise
         foreach (ImportProgress::track($output, self::POST_TYPE, $xmlStreamParser->streamItems(self::POST_TYPE), static fn (): int => $xmlStreamParser->countItems(self::POST_TYPE)) as $expertise) {
-            $this->importExpertise($expertise, $site, $collectionHandle, $xmlParser, $assetImporter, $output);
+            $this->importExpertise($expertise, $site, $collectionHandle, $xmlParser, $assetImporter, $contentProcessor, $output);
 
             // Release the area before the next one in this long-running loop
             unset($expertise);
@@ -125,6 +130,7 @@ class ExpertiseEntryCreator extends BaseEntryCreator
      * @param  string  $collectionHandle  The collection handle
      * @param  XmlParser  $xmlParser  Parser instance, for the attachments
      * @param  AssetImporter  $assetImporter  Imports the images and a CTA bar's linked files
+     * @param  ContentProcessor  $contentProcessor  Converts the page content to Bard
      * @param  OutputInterface  $output  Console output
      */
     private function importExpertise(
@@ -133,6 +139,7 @@ class ExpertiseEntryCreator extends BaseEntryCreator
         string $collectionHandle,
         XmlParser $xmlParser,
         AssetImporter $assetImporter,
+        ContentProcessor $contentProcessor,
         OutputInterface $output
     ): void {
         // Read the area's identity and its place in the tree
@@ -175,12 +182,7 @@ class ExpertiseEntryCreator extends BaseEntryCreator
         // Match the region to an existing term; WordPress keeps it as the post's terms
         $terms = $this->termMatcher->map($this->categories($expertise));
 
-        // Page content goes to the page builder, which this version does not write
         $unreadable = [...$fields['unreadable'], ...$terms['unreadable']];
-
-        if (trim(strip_tags(XpathHelper::getStringValue($expertise, 'content:encoded'))) !== '') {
-            $unreadable[] = 'content: no importer for the page content yet';
-        }
 
         $data = [
             'blueprint' => 'clinical_expertise',
@@ -219,13 +221,48 @@ class ExpertiseEntryCreator extends BaseEntryCreator
             $data[$field] = $path;
         }
 
+        // The page content and the CTA bars resolve links against this entry
+        ProcessingContext::setStatamicEntryId($entryId);
+        ProcessingContext::setCollectionHandle($collectionHandle);
+
+        // Convert the page content into one content row of the page builder
+        $content = XpathHelper::getStringValue($expertise, 'content:encoded');
+
+        if (trim(strip_tags($content)) !== '') {
+            $row = $this->contentRow($contentProcessor->process(
+                $content,
+                $site,
+                $assetImporter,
+                $output,
+                $xmlParser,
+                $title,
+                $postId,
+                $link,
+                $xmlParser->getAttachments(),
+                [],
+                [],
+                $data,
+                $collectionHandle,
+                $entrySlug,
+                $entryId
+            )['content']);
+
+            if ($row === null) {
+                $unreadable[] = 'content: the page content converted to nothing';
+            } else {
+                $data['page_builder'] = [$row];
+            }
+
+            // An ACF block has no Bard form, so the conversion leaves it out
+            if (preg_match_all('/<!--\s*wp:(acf\/[a-z0-9-]+)/', $content, $blocks) > 0) {
+                $unreadable[] = 'content: ACF blocks are not imported for this collection ('.implode(', ', array_unique($blocks[1])).')';
+            }
+        }
+
         // Build each CTA bar the way the CTA block does, as a row of the `cta` replicator
         $notes = $fields['notes'];
 
         if ($fields['ctas'] !== []) {
-            ProcessingContext::setStatamicEntryId($entryId);
-            ProcessingContext::setCollectionHandle($collectionHandle);
-
             $data['cta'] = array_map(
                 fn (array $values): array => [...($this->ctaParser->parseModule($values, $site, $assetImporter, $output) ?? []), 'type' => 'new_set'],
                 $fields['ctas']
@@ -305,6 +342,38 @@ class ExpertiseEntryCreator extends BaseEntryCreator
     public function getPostTags(): array
     {
         return [];
+    }
+
+    /**
+     * Wrap converted page content in a `uamsweb_block_content` row, the row
+     * `NonAcfBlockParser` builds for a page's non-block content, demoting its
+     * headings below the block's own.
+     *
+     * @param  mixed  $bard  The Bard content `ContentProcessor::process()` returned
+     * @return ?array<string, mixed> The row, or null when there is no content
+     */
+    private function contentRow(
+        mixed $bard
+    ): ?array {
+        if (! \is_array($bard) || $bard === []) {
+            return null;
+        }
+
+        $body = $this->headingDemoter->demote($bard);
+
+        if ($body === []) {
+            return null;
+        }
+
+        return [
+            'id' => (new RowId)->generate(),
+            'type' => 'uamsweb_block_content',
+            'block_heading' => 'Placeholder',
+            'hide_block_heading' => false,
+            'background_color' => 'bg-auto',
+            'body' => $body,
+            'enabled' => true,
+        ];
     }
 
     /**
