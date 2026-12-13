@@ -240,10 +240,7 @@ class ProviderEntryCreator extends BaseEntryCreator
         $education = $this->educationMapper->map(
             $meta,
             fn (string $taxonomy): array => $this->exportTerms($xmlParser, $taxonomy),
-            \is_array($credentials) && array_intersect($credentials, ['md', 'do']) !== [],
-            // Credentials are term slugs, all strings, so a loose comparison finds the same ones
-            // @pest-mutate-ignore: TrueToFalse
-            \is_array($credentials) && \in_array('do', $credentials, true)
+            \is_array($credentials) ? array_values(array_filter($credentials, \is_string(...))) : []
         );
         $resident = $this->residentMapper->map($meta, fn (string $taxonomy): array => $this->exportTerms($xmlParser, $taxonomy));
         $titles = $this->titleMapper->map($meta, fn (string $taxonomy): array => $this->exportTerms($xmlParser, $taxonomy));

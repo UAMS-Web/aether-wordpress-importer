@@ -374,15 +374,23 @@ it('reports a portrait whose import returns an empty path', function (): void {
         );
 });
 
-it('sets a D.O. or M.D. provider\'s training rows to the medical sets, and any other provider\'s to the general ones', function (): void {
+it('sets an internship to the non-medical set only for a provider with an LCSW and no M.D. or D.O.', function (bool $lcsw, string $set): void {
     providerSeedTerm('credentials', 'do', 'D.O.');
+
+    if ($lcsw) {
+        providerSeedTerm('credentials', 'lcsw', 'LCSW');
+    }
 
     providerImportRun(path: providerEdgeExport());
 
     expect(providerEntry('benjamin-sisko')->get('credentials'))->toBe(['do'])
-        ->and(array_column((array) providerEntry('benjamin-sisko')->get('training'), 'type'))->toBe(['medical_externship'])
-        ->and(array_column((array) providerEntry('no-title')->get('training'), 'type'))->toBe(['externship']);
-});
+        ->and(array_column((array) providerEntry('benjamin-sisko')->get('training'), 'type'))->toBe(['medical_internship'])
+        ->and(providerEntry('no-title')->get('credentials'))->toBe($lcsw ? ['phd_clinical', 'lcsw'] : ['phd_clinical'])
+        ->and(array_column((array) providerEntry('no-title')->get('training'), 'type'))->toBe([$set]);
+})->with([
+    'with the LCSW term' => [true, 'internship'],
+    'without it' => [false, 'medical_internship'],
+]);
 
 it('titles an untitled provider\'s page, and records when WordPress last modified it', function (): void {
     $run = providerImportRun(path: providerEdgeExport());
@@ -1022,7 +1030,7 @@ function providerEdgeExport(): string
         return $xml;
     };
 
-    $externship = [
+    $internship = [
         'physician_education' => '1',
         'physician_education_0_education_type' => '1477',
         'physician_education_0_school' => '600',
@@ -1032,7 +1040,7 @@ function providerEdgeExport(): string
         'physician_first_name' => 'Benjamin',
         'physician_last_name' => 'Sisko',
         'physician_degree' => serialize(['4']),
-        ...$externship,
+        ...$internship,
         'physician_awards' => '1',
         'physician_awards_0_title' => '',
         'physician_awards_0_year' => '2024',
@@ -1045,8 +1053,8 @@ function providerEdgeExport(): string
         '_thumbnail_id' => ' 8001 ',
     ]);
     $untitled = $meta([
-        'physician_degree' => serialize(['2']),
-        ...$externship,
+        'physician_degree' => serialize(['2', '5']),
+        ...$internship,
         '_thumbnail_id' => '',
         'physician_image_wide' => '8002',
     ]);
@@ -1068,7 +1076,8 @@ function providerEdgeExport(): string
 <wp:base_blog_url>https://example.test</wp:base_blog_url>
 <wp:term><wp:term_id>2</wp:term_id><wp:term_taxonomy>degree</wp:term_taxonomy><wp:term_slug>ph-d</wp:term_slug><wp:term_name><![CDATA[Ph.D.]]></wp:term_name></wp:term>
 <wp:term><wp:term_id>4</wp:term_id><wp:term_taxonomy>degree</wp:term_taxonomy><wp:term_slug>d-o</wp:term_slug><wp:term_name><![CDATA[D.O.]]></wp:term_name></wp:term>
-<wp:term><wp:term_id>1477</wp:term_id><wp:term_taxonomy>educationtype</wp:term_taxonomy><wp:term_slug>externship</wp:term_slug><wp:term_name><![CDATA[Externship]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>5</wp:term_id><wp:term_taxonomy>degree</wp:term_taxonomy><wp:term_slug>lcsw</wp:term_slug><wp:term_name><![CDATA[LCSW]]></wp:term_name></wp:term>
+<wp:term><wp:term_id>1477</wp:term_id><wp:term_taxonomy>educationtype</wp:term_taxonomy><wp:term_slug>internship</wp:term_slug><wp:term_name><![CDATA[Internship]]></wp:term_name></wp:term>
 <wp:term><wp:term_id>600</wp:term_id><wp:term_taxonomy>school</wp:term_taxonomy><wp:term_slug>university-of-arkansas-for-medical-sciences</wp:term_slug><wp:term_name><![CDATA[University of Arkansas for Medical Sciences]]></wp:term_name></wp:term>
 <item>
   <title>headshot-8001</title>
