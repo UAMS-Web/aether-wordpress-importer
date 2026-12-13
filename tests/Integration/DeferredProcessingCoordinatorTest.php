@@ -7,6 +7,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Sleep;
 use Statamic\Entries\Entry;
+use Statamic\Events\EntrySaved;
 use Statamic\Facades\Collection as CollectionFacade;
 use Statamic\Facades\Entry as EntryFacade;
 use Statamic\Facades\Site;
@@ -1059,6 +1060,22 @@ it('resolves the remaining links, mounts the knowledge bases, then forgets what 
         ->and(dpcData('home-1-abc'))->toBe(['blueprint' => 'page', 'content' => 'see statamic://entry::about-12-abc and http://93.184.216.34/site/gone/'])
         ->and(LinkProcessor::getDeferredInternalLinks())->toBe([])
         ->and(DeferredKnowledgeBaseMounts::all())->toBe([['kb_root_id' => 'kb-other', 'parent_wp_id' => '56', 'site' => 'other']]);
+});
+
+it('prints, reports and saves nothing when nothing was deferred (#795)', function (): void {
+    ImportWarningManager::clearWarnings();
+    $saves = 0;
+    Event::listen(EntrySaved::class, static function () use (&$saves): void {
+        $saves++;
+    });
+    $output = new BufferedOutput;
+
+    (new DeferredProcessingCoordinator)->processFinal('default', $output);
+
+    expect($output->fetch())->toBe('')
+        ->and(ImportWarningManager::getWarnings('content', 'clinical_resource_values_not_imported'))->toBe([])
+        ->and($saves)->toBe(0)
+        ->and(DeferredClinicalResourceLinks::all())->toBe([]);
 });
 
 it('finishes the deferred clinical resource links of the site, keeping another site\'s (#795)', function (): void {
