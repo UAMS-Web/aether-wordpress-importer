@@ -473,7 +473,7 @@ The following classes in `src/Services/WordPressImport/Parsers/Blocks` handle sp
 
 - **Where each lands**: the page builder offers both sets only as page builder blocks, never inside a Bard body.
   - In page content, `WordPressCoreBlockParser` makes the set in the block's place. The page reaches the page builder only when it holds another page builder block: neither embedded form block yet makes a page a landing page on its own, and a block inside a section, a content block or a group is not yet taken out of it (#731).
-  - In a collection whose content is Bard, such as `posts`, neither set can be held. The block is not imported, and it is not yet reported either (#734).
+  - In a collection whose content is Bard, such as `posts`, neither set can be held. The block is not imported, and each one is reported as `embedded_form_in_bard` (#734).
 - **Reported in the warning summary** (category `content`, each warning naming the block, the page slug, the page URL and the block's form address where it has one; the same report about the same block is recorded once, however many passes read it):
   - `embedded_form_unmapped_attributes`: each of `startingHeight`, `align`, `anchor`, `className` and `style` (the margin block support) the block sets, since the page builder has no field for them, and a `background` it has no option for, imported as `bg-auto`. A block that sets none reports nothing. The block's own defaults are not written into its comment, so the module's default `align` of `full` is not reported.
   - `embedded_form_over_character_limit`: a module description longer than the 290 characters `block_description` allows. It is imported whole, for an editor to shorten before the entry can be saved.
@@ -481,12 +481,14 @@ The following classes in `src/Services/WordPressImport/Parsers/Blocks` handle sp
   - `embedded_form_undecodable_attributes`: a block whose attribute JSON does not decode to an object. The block is not imported, and the warning quotes the start of the JSON.
   - `embedded_form_moved`: a block taken out of a section, content block or other wrapper, with the `container` it was in.
   - `embedded_form_container_dropped`: a section that held only an embedded form, so it was not imported, heading included, once the form was placed after it.
+  - `embedded_form_in_bard`: a block in content that imports as Bard, such as a post, where neither set can be held. It is not imported, and an editor places the form by hand (#734). A block whose attributes do not decode is reported here too, without a form address.
 - **Methods**:
   - `parseComment()`: Parses a block from its comment's attribute JSON, reporting JSON that does not decode.
   - `parse()`: Maps one block's attributes onto its set, or returns null for a block with no form address.
   - `reportContainerDropped()`: Reports a section dropped once its form was taken out.
   - `blockNameOf()`: Names the block a comment opens, or null.
   - `extractFromHtml()`: Takes every embedded form block out of an HTML fragment, returning the sets and the fragment without them.
+  - `reportInBard()`: Reports each embedded form block in content that `ContentProcessor` imports as Bard.
 
 #### CounterListParser
 
