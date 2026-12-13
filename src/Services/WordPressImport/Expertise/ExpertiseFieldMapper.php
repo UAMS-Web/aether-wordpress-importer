@@ -37,13 +37,12 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\FindADocS
  *   `FindADocSchemaTypeComposer::members()`. An explicit "None" writes null, clearing
  *   a saved value on a rerun; a name that is not a schema.org name is reported.
  *
- * The six relationships are left to the creator, which resolves them to entries. Not
- * written yet, and reported when present so nothing goes missing unnoticed: the three
- * other schema values (the clinical specializations, medical codes and same-as URLs),
- * and the two sub-menu options
- * (`hide_sub_areas_of_expertise`, `hide_from_sub_menu`), which the recorded field map
- * does not place. `expertise_type`, `expertise_brandorg` and `expertise_medical_terms`
- * are dropped by that map and are not read. A value the field does not accept is left
+ * The six relationships and the clinical specializations (`schema_nucc_multiple`) are
+ * left to the creator, which resolves them to entries. Not written yet, and reported
+ * when present so nothing goes missing unnoticed: the medical codes, the same-as URLs,
+ * and the two sub-menu options (`hide_sub_areas_of_expertise`, `hide_from_sub_menu`),
+ * which the recorded field map does not place. `expertise_type`, `expertise_brandorg`
+ * and `expertise_medical_terms` are dropped by that map and are not read. A value the field does not accept is left
  * out and reported; a value imported as written but worth an editor's check is
  * noted. An empty value is not written.
  */
@@ -90,7 +89,6 @@ final class ExpertiseFieldMapper
      * @var array<string, string>
      */
     public const array NOT_YET = [
-        'schema_nucc_multiple' => 'the clinical specializations',
         'schema_medicalcode' => 'the medical codes',
         'schema_sameas' => 'the same-as URLs',
         'hide_sub_areas_of_expertise' => 'the hide sub-areas option, which the field map does not place',

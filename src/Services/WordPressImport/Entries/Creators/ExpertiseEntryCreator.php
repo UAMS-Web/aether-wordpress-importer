@@ -17,6 +17,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\Location
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\CtaParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\ContentStreamFactory;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderTermMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\FileProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HeadingDemoter;
@@ -40,7 +41,8 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  * related areas, clinical resources, conditions and treatments are resolved by
  * `ClinicalRelationshipMapper` to the entries those posts were imported as; a linked
  * post no entry carries yet is reported, not written. Its medical specialties and
- * medicine systems are composed as member lists; its clinical specializations, medical
+ * medicine systems are composed as member lists, and its clinical titles are resolved
+ * to `clinical_specializations` entries by NUCC code, as a provider's are. Its medical
  * codes and same-as URLs are a later slice of #6.
  *
  * A value the mapper could not read or this version does not write, page content
@@ -91,13 +93,15 @@ class ExpertiseEntryCreator extends BaseEntryCreator
      * @param  LocationTermMatcher  $termMatcher  Matches the region; reads only the `region` taxonomy
      * @param  HeadingDemoter  $headingDemoter  Demotes the page content's headings below the block's
      * @param  ClinicalRelationshipMapper  $relationshipMapper  Resolves the links to other Find-a-Doc posts
+     * @param  ProviderTermMapper  $specializationMapper  Resolves the clinical titles to `clinical_specializations` entries
      */
     public function __construct(
         private readonly ExpertiseFieldMapper $fieldMapper = new ExpertiseFieldMapper,
         private readonly CtaParser $ctaParser = new CtaParser,
         private readonly LocationTermMatcher $termMatcher = new LocationTermMatcher(null, ['region' => LocationTermMatcher::TAXONOMIES['region']]),
         private readonly HeadingDemoter $headingDemoter = new HeadingDemoter,
-        private readonly ClinicalRelationshipMapper $relationshipMapper = new ClinicalRelationshipMapper(self::RELATIONSHIPS)
+        private readonly ClinicalRelationshipMapper $relationshipMapper = new ClinicalRelationshipMapper(self::RELATIONSHIPS),
+        private readonly ProviderTermMapper $specializationMapper = new ProviderTermMapper
     ) {}
 
     /**
@@ -210,6 +214,15 @@ class ExpertiseEntryCreator extends BaseEntryCreator
 
         $unreadable = [...$fields['unreadable'], ...$terms['unreadable'], ...$links['unreadable']];
 
+        // Resolve the clinical titles to the specializations carrying their NUCC codes
+        $specializations = $this->specializationMapper->specializations(
+            $meta,
+            'schema_nucc_multiple',
+            fn (string $taxonomy): array => $this->exportTerms($xmlParser, $taxonomy),
+            fn (string $taxonomy, string $metaKey): array => $this->exportTermMeta($xmlParser, $taxonomy, $metaKey),
+            $unreadable
+        );
+
         $data = [
             'blueprint' => 'clinical_expertise',
             'id' => $entryId,
@@ -217,6 +230,7 @@ class ExpertiseEntryCreator extends BaseEntryCreator
             ...$fields['data'],
             ...$terms['data'],
             ...$links['data'],
+            ...($specializations === [] ? [] : ['clinical_specializations' => $specializations]),
             'original_wordpress_url' => $link,
             // Loose keys the migration redirect generator reads (wordpress-importer-archive#446)
             ...XpathHelper::extractMigrationRedirectMetadata($expertise),

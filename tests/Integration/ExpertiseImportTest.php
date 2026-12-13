@@ -101,12 +101,13 @@ afterEach(function (): void {
  * @param  list<array<string, mixed>>  $posts  The area records
  * @param  string  $behavior  The entry overwrite behavior
  * @param  list<array<string, mixed>>  $attachments  The attachment records
+ * @param  array<string, list<array<string, mixed>>>  $terms  The term records, by taxonomy
  * @return array{output: string, pages: array<int|string, mixed>} The console output and the page data the tree is built from
  */
-function expertiseImportRun(array $posts, string $behavior = 'Overwrite matching files', array $attachments = []): array
+function expertiseImportRun(array $posts, string $behavior = 'Overwrite matching files', array $attachments = [], array $terms = []): array
 {
     $parser = new XmlParser;
-    $parser->parse(MigrationApiFixtures::wxr(['expertise' => $posts, 'attachment' => $attachments]));
+    $parser->parse(MigrationApiFixtures::wxr(['expertise' => $posts, 'attachment' => $attachments], $terms));
 
     $output = new BufferedOutput;
     $creator = new ExpertiseEntryCreator;
@@ -454,4 +455,35 @@ it('links each related post to the entry it was imported as, and reports a post 
         ->and($entry->get('clinical_services'))->toBe(['clinical_services-target'])
         ->and(array_column($missing, 'detail'))->toBe(['physician_expertise: post 6999 has no people entry'])
         ->and(array_column($missing, 'post_id'))->toBe(['519']);
+});
+
+it('resolves the clinical titles to the specializations carrying their NUCC codes, and reports a code no entry carries', function (): void {
+    $collection = CollectionFacade::make('clinical_specializations');
+    $collection->sites(['default']);
+    $collection->save();
+
+    $entry = EntryFacade::make();
+
+    if (! $entry instanceof Entry) {
+        throw new RuntimeException('Entry::make() did not return a concrete entry.');
+    }
+
+    $entry->id('cs-cardiology');
+    $entry->collection('clinical_specializations');
+    $entry->locale('default');
+    $entry->slug('cardiovascular-disease');
+    $entry->data(['title' => 'Cardiovascular Disease', 'code' => '207RC0000X']);
+    $entry->save();
+
+    $titles = [
+        MigrationApiFixtures::record('terms/clinical_title', ['id' => 71, 'term_taxonomy_id' => 71, 'slug' => 'cardiologist', 'name' => 'Cardiologist', 'meta' => ['clinical_specialization_code' => ['207RC0000X']]]),
+        MigrationApiFixtures::record('terms/clinical_title', ['id' => 72, 'term_taxonomy_id' => 72, 'slug' => 'hepatologist', 'name' => 'Hepatologist', 'meta' => ['clinical_specialization_code' => ['207RI0008X']]]),
+    ];
+
+    expertiseImportRun([expertisePost(520, 'heart', ['schema_nucc_multiple' => serialize(['71', '72'])])], terms: ['clinical_title' => $titles]);
+
+    $missing = ImportWarningManager::getWarnings('content', 'expertise_values_not_imported');
+
+    expect(expertiseEntry('heart')->get('clinical_specializations'))->toBe(['cs-cardiology'])
+        ->and(array_column($missing, 'detail'))->toBe(["schema_nucc_multiple: clinical title 'hepatologist' (Hepatologist) has the taxonomy code 207RI0008X, which no clinical_specializations entry carries"]);
 });
