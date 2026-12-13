@@ -202,3 +202,52 @@ it('leaves a saved condition alone under "Skip matching files", keeping it in th
     expect(conditionEntry('kept')->get('excerpt'))->toBe('First.')
         ->and($output)->toContain('as it already exists');
 });
+
+it('links each related post to the entry it was imported as, and reports a post with no entry', function (): void {
+    // One imported target per relationship's collection, carrying its WordPress post id
+    $targets = ['clinical_services' => 4001, 'clinical_expertise' => 4002, 'clinical_locations' => 4003, 'people' => 4004, 'clinical_resources' => 4005];
+
+    foreach ($targets as $handle => $postId) {
+        $collection = CollectionFacade::make($handle);
+        $collection->sites(['default']);
+        $collection->save();
+
+        $entry = EntryFacade::make();
+
+        if (! $entry instanceof Entry) {
+            throw new RuntimeException('Entry::make() did not return a concrete entry.');
+        }
+
+        $entry->id("{$handle}-target");
+        $entry->collection($handle);
+        $entry->locale('default');
+        $entry->slug("{$handle}-target");
+        $entry->data(['title' => $handle, 'wordpress_post_id' => $postId]);
+        $entry->save();
+    }
+
+    conditionImportRun([MigrationApiFixtures::post('condition', [
+        'id' => 310,
+        'slug' => 'asthma',
+        'title' => 'Asthma',
+        'content' => '',
+        'meta' => [
+            'condition_treatments' => [serialize(['4001', '4999'])],
+            'condition_expertise' => [serialize([4002])],
+            'condition_locations' => ['4003'],
+            'condition_physicians' => [serialize(['4004'])],
+            'condition_clinical_resources' => [serialize(['4005', '4005'])],
+        ],
+    ])]);
+
+    $entry = conditionEntry('asthma');
+    $missing = ImportWarningManager::getWarnings('content', 'condition_values_not_imported');
+
+    expect($entry->get('clinical_services'))->toBe(['clinical_services-target'])
+        ->and($entry->get('clinical_expertise'))->toBe(['clinical_expertise-target'])
+        ->and($entry->get('clinical_locations'))->toBe(['clinical_locations-target'])
+        ->and($entry->get('clinical_providers'))->toBe(['people-target'])
+        ->and($entry->get('clinical_resources'))->toBe(['clinical_resources-target'])
+        ->and(array_column($missing, 'detail'))->toBe(['condition_treatments: post 4999 has no clinical_services entry'])
+        ->and(array_column($missing, 'post_id'))->toBe(['310']);
+});

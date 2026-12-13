@@ -8,6 +8,7 @@ use SimpleXMLElement;
 use Statamic\Entries\Entry;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\ClinicalRelationshipMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Conditions\ConditionFieldMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Concerns\ReadsFindADocItems;
@@ -26,8 +27,10 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  *
  * Each condition becomes an entry on the `clinical_condition` blueprint. Its values come
  * from `ConditionFieldMapper`. Its links to treatments, expertise, locations, providers
- * and clinical resources are not written yet: their targets are imported by #4, #6, #7,
- * #8 and #5, and the link resolution they share is a later slice of #3.
+ * and clinical resources are resolved by `ClinicalRelationshipMapper` to the entries
+ * those posts were imported as; a linked post no entry carries yet is reported, not
+ * written, so a condition imported before its targets reports each link it could not
+ * resolve.
  *
  * A value the mapper could not read, or chose not to import, is left out and recorded
  * as a `condition_values_not_imported` content warning naming the site, the WordPress
@@ -54,12 +57,28 @@ class ConditionEntryCreator extends BaseEntryCreator
     public const string ITEM_LABEL = 'Condition';
 
     /**
+     * Each link to another Find-a-Doc post: its meta key, as its entry field and the
+     * collection its posts are imported into.
+     *
+     * @var array<string, array{field: string, collection: string}>
+     */
+    public const array RELATIONSHIPS = [
+        'condition_treatments' => ['field' => 'clinical_services', 'collection' => 'clinical_services'],
+        'condition_expertise' => ['field' => 'clinical_expertise', 'collection' => 'clinical_expertise'],
+        'condition_locations' => ['field' => 'clinical_locations', 'collection' => 'clinical_locations'],
+        'condition_physicians' => ['field' => 'clinical_providers', 'collection' => 'people'],
+        'condition_clinical_resources' => ['field' => 'clinical_resources', 'collection' => 'clinical_resources'],
+    ];
+
+    /**
      * Create the creator.
      *
      * @param  ConditionFieldMapper  $fieldMapper  Maps the values
+     * @param  ClinicalRelationshipMapper  $relationshipMapper  Resolves the links to other Find-a-Doc posts
      */
     public function __construct(
-        private readonly ConditionFieldMapper $fieldMapper = new ConditionFieldMapper
+        private readonly ConditionFieldMapper $fieldMapper = new ConditionFieldMapper,
+        private readonly ClinicalRelationshipMapper $relationshipMapper = new ClinicalRelationshipMapper(self::RELATIONSHIPS)
     ) {}
 
     /**
@@ -158,18 +177,22 @@ class ConditionEntryCreator extends BaseEntryCreator
             XpathHelper::getStringValue($condition, 'content:encoded')
         );
 
+        // Resolve the links to the entries their posts were imported as
+        $links = $this->relationshipMapper->map($meta, $site);
+
         $data = [
             'blueprint' => self::BLUEPRINT,
             'id' => $entryId,
             'title' => $title,
             ...$fields['data'],
+            ...$links['data'],
             'original_wordpress_url' => $link,
             // Loose keys the migration redirect generator reads (wordpress-importer-archive#446)
             ...XpathHelper::extractMigrationRedirectMetadata($condition),
         ];
 
         // Report every value left out, and every value to check
-        $this->report('condition_values_not_imported', '; not imported', $fields['unreadable'], $site, $postId, $title, $output);
+        $this->report('condition_values_not_imported', '; not imported', [...$fields['unreadable'], ...$links['unreadable']], $site, $postId, $title, $output);
         $this->report('condition_values_to_check', '', $fields['notes'], $site, $postId, $title, $output);
 
         // Record when WordPress last modified the condition
