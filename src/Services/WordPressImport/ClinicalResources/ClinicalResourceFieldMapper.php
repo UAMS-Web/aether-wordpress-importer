@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\ClinicalResources;
 
+use Closure;
+use Illuminate\Support\Str;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Utilities\VideoSetType;
+
 /**
  * Maps a WordPress Find-a-Doc clinical resource's values onto the `clinical_resources` blueprints (wordpress-importer#5).
  *
@@ -25,11 +29,17 @@ namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\ClinicalReso
  *   `clinical_resource_text` to `article`, the infographic description and transcript
  *   to `infographic_description` and `infographic_transcript`, the video description to
  *   `intro`, and the document description to `documents_description`.
+ * - A video's `clinical_resource_video` becomes the one row the `segments` replicator
+ *   holds, on the `youtube`, `vimeo` or `box` set `VideoSetType` routes the URL to,
+ *   with the URL in the form that set accepts and the field's default `16by9` aspect
+ *   ratio. Its `clinical_resource_video_transcript` is returned for the creator to
+ *   convert as `segments.0.transcript`. A URL no set accepts is left out and reported,
+ *   with the transcript it would have held; the segment's required values WordPress
+ *   has no source for are noted.
  *
  * Not written yet, and reported when present so nothing goes missing unnoticed: the
- * video URL and transcript (the `segments` replicator), the infographic image and the
- * document files. The featured images, the six relationships and the digital source
- * type are later slices of #5. A value the field does not accept is left out and
+ * infographic image and the document files. The featured images and the digital
+ * source type are later slices of #5. A value the field does not accept is left out and
  * reported; a value imported as written but worth an editor's check is noted. An empty
  * value is not written.
  */
@@ -53,6 +63,19 @@ final class ClinicalResourceFieldMapper
     public const int EXCERPT_LIMIT = 160;
 
     /**
+     * The aspect ratio a video segment is written with: the field's default, which
+     * WordPress has no value for.
+     */
+    public const string VIDEO_ASPECT_RATIO = '16by9';
+
+    /**
+     * The values a video segment requires that WordPress has no source for.
+     *
+     * @var list<string>
+     */
+    public const array VIDEO_SEGMENT_UNSOURCED = ['title', 'about', 'language', 'geographic_location', 'geographic_location_content'];
+
+    /**
      * Each rich-text value, by blueprint: the WordPress key and the Statamic field.
      *
      * @var array<string, array<string, string>>
@@ -74,19 +97,33 @@ final class ClinicalResourceFieldMapper
      */
     private const array NOT_YET = [
         'infographic' => ['clinical_resource_infographic' => 'the infographic image'],
-        'video' => [
-            'clinical_resource_video' => 'the video URL',
-            'clinical_resource_video_transcript' => 'the video transcript',
-        ],
         'document' => ['clinical_resource_document' => 'the document files'],
     ];
+
+    /**
+     * Makes each row's id.
+     *
+     * @var Closure(): string
+     */
+    private readonly Closure $rowId;
+
+    /**
+     * Create the mapper.
+     *
+     * @param  ?Closure  $rowId  Makes each row's id; a random 8-character id when null
+     */
+    public function __construct(
+        ?Closure $rowId = null
+    ) {
+        $this->rowId = $rowId ?? static fn (): string => Str::random(8);
+    }
 
     /**
      * Map a clinical resource's values.
      *
      * @param  array<string, string>  $meta  The resource's postmeta, one value per key
      * @param  string  $excerpt  The post excerpt
-     * @return array{blueprint: ?string, data: array<string, mixed>, bodies: array<string, string>, unreadable: list<string>, notes: list<string>} The blueprint (null when the resource is not imported), the entry data, the HTML for each rich-text field, a description of each value left out, and of each value to check
+     * @return array{blueprint: ?string, data: array<string, mixed>, bodies: array<string, string>, unreadable: list<string>, notes: list<string>} The blueprint (null when the resource is not imported), the entry data, the HTML for each rich-text field (by its handle, or its dotted path inside a replicator row), a description of each value left out, and of each value to check
      */
     public function map(
         array $meta,
@@ -166,6 +203,22 @@ final class ClinicalResourceFieldMapper
             }
         }
 
+        // A video's one segment, and the transcript it holds
+        if ($blueprint === 'video') {
+            $segment = $this->videoSegment($meta, $unreadable, $notes);
+            $transcript = $meta['clinical_resource_video_transcript'] ?? '';
+
+            if ($segment !== null) {
+                $data['segments'] = [$segment];
+            }
+
+            if ($segment !== null && trim($transcript) !== '') {
+                $bodies['segments.0.transcript'] = $transcript;
+            } elseif (trim($transcript) !== '') {
+                $unreadable[] = 'clinical_resource_video_transcript: no video segment holds it, as the video URL is missing or no set accepts it';
+            }
+        }
+
         // The values this version does not write yet
         foreach (self::NOT_YET[$blueprint] ?? [] as $key => $holds) {
             $value = trim($meta[$key] ?? '');
@@ -176,5 +229,52 @@ final class ClinicalResourceFieldMapper
         }
 
         return ['blueprint' => $blueprint, 'data' => $data, 'bodies' => $bodies, 'unreadable' => $unreadable, 'notes' => $notes];
+    }
+
+    /**
+     * Build a video's segment row from its URL.
+     *
+     * @param  array<string, string>  $meta  The resource's postmeta, one value per key
+     * @param  list<string>  $unreadable  Each value left out, appended to
+     * @param  list<string>  $notes  Each value to check, appended to
+     * @return array<string, mixed>|null The row, or null when there is no usable URL
+     */
+    private function videoSegment(
+        array $meta,
+        array &$unreadable,
+        array &$notes
+    ): ?array {
+        $url = trim($meta['clinical_resource_video'] ?? '');
+
+        // No URL, no segment
+        if ($url === '') {
+            return null;
+        }
+
+        // Route the URL to its set, in the form that set accepts
+        $video = VideoSetType::resolve($url);
+
+        if ($video === null) {
+            $unreadable[] = "clinical_resource_video: '{$url}' is not a YouTube, Vimeo or Box video URL a segment accepts";
+
+            return null;
+        }
+
+        // The required values WordPress has no source for, and the transcript when it is blank
+        $missing = self::VIDEO_SEGMENT_UNSOURCED;
+
+        if (trim($meta['clinical_resource_video_transcript'] ?? '') === '') {
+            $missing[] = 'transcript';
+        }
+
+        $notes[] = 'segments: the video segment is imported without '.implode(', ', $missing).', which the set requires';
+
+        return [
+            'id' => ($this->rowId)(),
+            'type' => $video['type'],
+            'enabled' => true,
+            'url' => $video['url'],
+            'aspect_ratio' => self::VIDEO_ASPECT_RATIO,
+        ];
     }
 }
