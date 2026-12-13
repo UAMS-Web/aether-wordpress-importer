@@ -127,9 +127,13 @@ it('leaves the fileupload field unflagged when the caller passes no attachment f
 
     $field = $blueprint->field('resume_1');
 
-    expect($field)->toBeInstanceOf(Field::class)
-        ->and($field?->type())->toBe('assets')
-        ->and($field?->config())->not->toHaveKey('attach_to_email');
+    // A missing field must stop the test here, not surface as a null-method error later.
+    if (! $field instanceof Field) {
+        throw new RuntimeException('The upload field is not on the blueprint.');
+    }
+
+    expect($field->type())->toBe('assets')
+        ->and($field->config())->not->toHaveKey('attach_to_email');
 });
 
 it('reads whether an imported notification attaches uploads', function (mixed $notifications, bool $expected): void {
