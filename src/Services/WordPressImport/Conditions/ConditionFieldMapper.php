@@ -162,7 +162,7 @@ final class ConditionFieldMapper
 
         // The short description, or the post excerpt when it is blank
         $description = trim($meta['condition_short_desc'] ?? '');
-        $description = $description !== '' ? $description : trim(HtmlTagStripper::strip($excerpt));
+        $description = $description !== '' ? $description : HtmlTagStripper::strip($excerpt);
 
         if ($description !== '') {
             $data['excerpt'] = $description;
@@ -189,6 +189,11 @@ final class ConditionFieldMapper
             [self::ROOT_TYPE => 'schema_medicalcondition_subtype']
         );
         $data['schema_type'] = $chained['value'];
+
+        // The subtype is checked against the field's options above, so the composer has
+        // nothing left to report today; its list is still merged so that a later change to
+        // that check cannot drop a report silently
+        // @pest-mutate-ignore: RemoveArrayItem
         $unreadable = [...$unreadable, ...$chained['unreadable']];
 
         // The infectious agent, as written
@@ -219,7 +224,7 @@ final class ConditionFieldMapper
         }
 
         // The blueprint has no body field, so a body with text is reported
-        if (trim(HtmlTagStripper::strip($body)) !== '') {
+        if (HtmlTagStripper::strip($body) !== '') {
             $unreadable[] = 'post body: the clinical_condition blueprint has no body field';
         }
 

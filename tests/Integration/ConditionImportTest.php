@@ -82,6 +82,18 @@ afterEach(function (): void {
  */
 function conditionImportRun(array $posts, string $behavior = 'Overwrite matching files'): string
 {
+    return conditionImportPages($posts, $behavior)['output'];
+}
+
+/**
+ * Run the condition creator over a materialized export, keeping the page data it returns.
+ *
+ * @param  list<array<string, mixed>>  $posts  The condition records
+ * @param  string  $behavior  The entry overwrite behavior
+ * @return array{output: string, pageData: array<int|string, mixed>} The console output and the page data
+ */
+function conditionImportPages(array $posts, string $behavior = 'Overwrite matching files'): array
+{
     $parser = new XmlParser;
     $parser->parse(MigrationApiFixtures::wxr(['condition' => $posts]));
 
@@ -89,9 +101,21 @@ function conditionImportRun(array $posts, string $behavior = 'Overwrite matching
     $output = new BufferedOutput;
     $creator = new ConditionEntryCreator;
     $creator->setEntryOverwriteBehavior($behavior);
-    $creator->createEntries('default', 'clinical_conditions', $parser, new AssetImporter, $output, new MetadataMapper, new ReflectionClass(ContentProcessor::class)->newInstanceWithoutConstructor());
 
-    return $output->fetch();
+    $pageData = $creator->createEntries('default', 'clinical_conditions', $parser, new AssetImporter, $output, new MetadataMapper, new ReflectionClass(ContentProcessor::class)->newInstanceWithoutConstructor());
+
+    return ['output' => $output->fetch(), 'pageData' => $pageData];
+}
+
+/**
+ * The title of each page in the creator's page data, by post id.
+ *
+ * @param  array<int|string, mixed>  $pageData  The page data
+ * @return array<int|string, mixed> The titles
+ */
+function conditionPageTitles(array $pageData): array
+{
+    return array_map(static fn (mixed $page): mixed => \is_array($page) ? $page['title'] ?? null : null, $pageData);
 }
 
 /**
@@ -188,19 +212,70 @@ it('reports each value left out and each value to check, naming the condition', 
         ->and(array_column($missing, 'post_id'))->toBe(['304', '304'])
         ->and(array_column($missing, 'title'))->toBe(['With Body', 'With Body'])
         ->and(array_column($check, 'detail'))->toBe(['excerpt: longer than 160 characters (161)'])
-        ->and($output)->toContain("Condition 304 'With Body': post body: the clinical_condition blueprint has no body field; not imported.");
+        ->and($output)->toContain("Condition 304 'With Body': post body: the clinical_condition blueprint has no body field; not imported.")
+        ->and($output)->toContain("Condition 304 'With Body': excerpt: longer than 160 characters (161).");
 });
 
 it('leaves a saved condition alone under "Skip matching files", keeping it in the page data', function (): void {
-    $post = MigrationApiFixtures::post('condition', ['id' => 305, 'slug' => 'kept', 'title' => 'Kept', 'meta' => ['condition_short_desc' => ['First.']]]);
+    $link = 'https://example.test/condition/kept/';
+    $post = MigrationApiFixtures::post('condition', ['id' => 305, 'slug' => 'kept', 'title' => 'Kept', 'link' => $link, 'meta' => ['condition_short_desc' => ['First.']]]);
 
     conditionImportRun([$post]);
 
-    $changed = MigrationApiFixtures::post('condition', ['id' => 305, 'slug' => 'kept', 'title' => 'Kept', 'meta' => ['condition_short_desc' => ['Second.']]]);
-    $output = conditionImportRun([$changed], 'Skip matching files');
+    $changed = MigrationApiFixtures::post('condition', ['id' => 305, 'slug' => 'kept', 'title' => 'Kept', 'link' => $link, 'meta' => ['condition_short_desc' => ['Second.']]]);
+    LinkProcessor::clearDeferredData();
+    $run = conditionImportPages([$changed], 'Skip matching files');
 
     expect(conditionEntry('kept')->get('excerpt'))->toBe('First.')
-        ->and($output)->toContain('as it already exists');
+        ->and($run['output'])->toContain('as it already exists')
+        ->and($run['output'])->not->toContain("Processing condition 'kept")
+        ->and(conditionPageTitles($run['pageData']))->toBe([305 => 'Kept'])
+        ->and(new ReflectionProperty(LinkProcessor::class, 'urlToPostIdMap')->getValue())->toMatchArray([$link => '305']);
+});
+
+it('imports a condition under "Skip matching files" when none exists yet', function (): void {
+    $output = conditionImportRun([MigrationApiFixtures::post('condition', ['id' => 309, 'slug' => 'new-one', 'title' => 'New One', 'meta' => ['condition_short_desc' => ['New.']]])], 'Skip matching files');
+
+    expect(conditionEntry('new-one')->get('excerpt'))->toBe('New.')
+        ->and($output)->toContain("Processing condition 'new-one")
+        ->and($output)->not->toContain('already exists');
+});
+
+it('imports a saved condition again under "Overwrite matching files"', function (): void {
+    conditionImportRun([MigrationApiFixtures::post('condition', ['id' => 306, 'slug' => 'again', 'title' => 'Again', 'meta' => ['condition_short_desc' => ['First.']]])]);
+
+    $output = conditionImportRun([MigrationApiFixtures::post('condition', ['id' => 306, 'slug' => 'again', 'title' => 'Again', 'meta' => ['condition_short_desc' => ['Second.']]])]);
+
+    // Only the skip path leaves out the processing line, so its presence shows the second run was not skipped
+    expect($output)->toContain("Processing condition 'again")
+        ->and($output)->not->toContain('already exists');
+});
+
+it('registers each condition URL and page link, records its page data and redirect values, and titles an untitled one', function (): void {
+    $titled = MigrationApiFixtures::post('condition', ['id' => 307, 'slug' => 'asthma', 'title' => 'Asthma', 'link' => 'https://example.test/condition/asthma/', 'date_modified' => '2025-06-07 08:09:10', 'date_modified_gmt' => '2025-06-07 08:09:10']);
+    $untitled = MigrationApiFixtures::post('condition', ['id' => 308, 'slug' => 'untitled-one', 'title' => '', 'link' => 'https://example.test/condition/untitled-one/']);
+
+    $run = conditionImportPages([$titled, $untitled]);
+    $asthma = conditionEntry('asthma');
+
+    expect(conditionPageTitles($run['pageData']))->toBe([307 => 'Asthma', 308 => 'Untitled Condition'])
+        ->and(new ReflectionProperty(LinkProcessor::class, 'urlToPostIdMap')->getValue())->toMatchArray([
+            'https://example.test/condition/asthma/' => '307',
+            'https://example.test/condition/untitled-one/' => '308',
+        ])
+        ->and(ProcessingContext::getWordPressPageLink())->toBe('https://example.test/condition/untitled-one/')
+        ->and($run['output'])->toContain("Processing condition 'asthma")
+        ->and($asthma->get('original_wordpress_url'))->toBe('https://example.test/condition/asthma/')
+        ->and($asthma->get('wordpress_post_id'))->toEqual(307)
+        ->and($asthma->get('updated_at'))->toBe(new DateTime('2025-06-07 08:09:10')->getTimestamp());
+});
+
+it('carries no ShowPeople shortcodes, categories or tags', function (): void {
+    $creator = new ConditionEntryCreator;
+
+    expect($creator->hasShowPeople())->toBeFalse()
+        ->and($creator->getPostCategories())->toBe([])
+        ->and($creator->getPostTags())->toBe([]);
 });
 
 it('links each related post to the entry it was imported as, and reports a post with no entry', function (): void {

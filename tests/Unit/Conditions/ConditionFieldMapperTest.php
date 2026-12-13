@@ -62,6 +62,38 @@ it('reads no rows from a count that is not digits, and writes no field for rows 
     expect($data)->not->toHaveKey('alternate_name');
 })->with(['not digits' => ['two'], 'zero' => ['0'], 'one blank row' => ['1']]);
 
+it('reads only the rows the count names, whatever other rows the postmeta holds', function (string $count, array $rows): void {
+    $data = conditionMapper()->map([
+        'condition_alternate' => $count,
+        'condition_alternate_-1_text' => 'Before',
+        'condition_alternate_0_text' => 'First',
+        'condition_alternate_1_text' => 'Second',
+        'condition_alternate_2_text' => 'Third',
+    ])['data'];
+
+    expect($data['alternate_name'] ?? [])->toBe($rows);
+})->with([
+    'zero' => ['0', []],
+    'one' => ['1', [conditionRow(['text' => 'First'])]],
+    'two' => ['2', [conditionRow(['text' => 'First']), conditionRow(['text' => 'Second'])]],
+    'digits then letters' => ['2x', []],
+]);
+
+it('writes no row for a repeater row whose value is missing', function (): void {
+    expect(conditionMapper()->map(['condition_alternate' => '1'])['data'])->not->toHaveKey('alternate_name');
+});
+
+it('gives each row a random 8-character id by default', function (): void {
+    $rows = (new ConditionFieldMapper)->map(['condition_alternate' => '2', 'condition_alternate_0_text' => 'A', 'condition_alternate_1_text' => 'B'])['data']['alternate_name'];
+
+    expect($rows)->toBeArray()->toHaveCount(2);
+    \assert(\is_array($rows) && \is_array($rows[0]) && \is_array($rows[1]));
+
+    expect($rows[0]['id'])->toBeString()->toHaveLength(8)
+        ->and($rows[1]['id'])->toBeString()->toHaveLength(8)
+        ->and($rows[0]['id'])->not->toBe($rows[1]['id']);
+});
+
 it('crosswalks each medical code system to its Statamic option', function (string $wordpress, string $statamic): void {
     $data = conditionMapper()->map([
         'schema_medicalcode' => '1',
@@ -71,7 +103,31 @@ it('crosswalks each medical code system to its Statamic option', function (strin
 
     expect($data['data']['schema_code'])->toBe([conditionRow(['codingsystem' => $statamic, 'codevalue' => 'I21'])])
         ->and($data['notes'])->toBe([]);
-})->with(fn (): array => array_map(null, array_keys(ConditionFieldMapper::CODING_SYSTEMS), array_values(ConditionFieldMapper::CODING_SYSTEMS)));
+})->with([
+    // Written out rather than read from the constant, so a system dropped from it fails here
+    'DiseasesDB' => ['DiseasesDB', 'DiseasesDB'],
+    'ICD-10-CM' => ['ICD-10-CM', 'ICD-10-CM-code'],
+    'ICD-10-PCS' => ['ICD-10-PCS', 'ICD-10-PCS-code'],
+    'ICD-11' => ['ICD-11', 'ICD-11-code'],
+    'ICHI' => ['ICHI', 'ICHI-procedure-code'],
+    'ICPC-3' => ['ICPC-3', 'ICPC-3-ID'],
+    'MeSH' => ['MeSH', 'MeSH-descriptor-ID'],
+    'SNOMED-CT' => ['SNOMED-CT', 'SNOMED-CT-ID'],
+    'RxNorm' => ['RxNorm', 'RxNorm-ID'],
+]);
+
+it('trims each medical code value and its coding system', function (): void {
+    $result = conditionMapper()->map([
+        'schema_medicalcode' => '1',
+        'schema_medicalcode_0_schema_medicalcode_codingsystem' => ' MeSH ',
+        'schema_medicalcode_0_schema_medicalcode_codevalue' => 'D009203',
+        'schema_medicalcode_0_schema_medicalcode_name' => ' Myocardial Infarction ',
+        'schema_medicalcode_0_schema_medicalcode_url' => ' https://meshb.nlm.nih.gov/record/ui?ui=D009203 ',
+    ]);
+
+    expect($result['data']['schema_code'])->toBe([conditionRow(['codingsystem' => 'MeSH-descriptor-ID', 'codevalue' => 'D009203', 'name' => 'Myocardial Infarction', 'url' => 'https://meshb.nlm.nih.gov/record/ui?ui=D009203'])])
+        ->and($result['notes'])->toBe([]);
+});
 
 it('keeps every medical code value, keeps a custom coding system as written and notes it, and skips an empty row', function (): void {
     $result = conditionMapper()->map([
@@ -128,6 +184,8 @@ it('maps the infectious agent and its class, reading the class from its prefixed
         ConditionFieldMapper::AGENT_CLASS_KEY => 'Virus',
         'schema_infectiousagentclass' => 'Bacteria',
     ])['data'];
+
+    expect(conditionMapper()->map([ConditionFieldMapper::AGENT_CLASS_KEY => ' Prion '])['data']['schema_infectious_agent_class'])->toBe('Prion');
 
     expect($data['schema_infectious_agent'])->toBe('SARS-CoV-2')
         ->and($data['schema_infectious_agent_class'])->toBe('Virus');
