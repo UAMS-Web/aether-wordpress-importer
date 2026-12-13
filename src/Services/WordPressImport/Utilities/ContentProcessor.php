@@ -1210,9 +1210,15 @@ class ContentProcessor
     ): int {
         $skipCount = $result['skipCount'] ?? null;
 
-        // A step of 0 re-reads the same node forever, so a mutation run loses its runner
+        // A parser that consumed several nodes steps past all of them
+        if (\is_int($skipCount) && $skipCount !== 0) {
+            return $skipCount;
+        }
+
+        // Otherwise step to the next node. A step of 0 re-reads the same node
+        // forever, so a mutation run loses its runner
         // @pest-mutate-ignore: DecrementInteger
-        return \is_int($skipCount) && $skipCount !== 0 ? $skipCount : 1;
+        return 1;
     }
 
     /**
