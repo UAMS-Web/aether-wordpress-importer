@@ -141,6 +141,9 @@ final class ClinicalResourceFieldMapper
         // An article's syndication source and NCI embed
         if ($blueprint === 'article') {
             if ($syndicated === '1') {
+                // An absent switch reads as blank, and any default other than '1' gives
+                // 'other' alike
+                // @pest-mutate-ignore: EmptyStringToNotEmpty
                 $data['syndication_source'] = trim($meta['clinical_resource_text_nci_query'] ?? '') === '1' ? 'nci' : 'other';
             }
 

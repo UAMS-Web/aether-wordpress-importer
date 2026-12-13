@@ -127,3 +127,14 @@ it('reports the values this version does not write yet, for their blueprint only
         ->and(resourceMap(['clinical_resource_type' => 'text', 'clinical_resource_video' => 'https://youtu.be/x'])['unreadable'])
         ->toBe([]);
 });
+
+it('trims the switches, the post excerpt and the values it checks for blankness', function (): void {
+    expect(resourceMap(['clinical_resource_type' => 'text', 'clinical_resource_syndicated' => ' 1 ', 'clinical_resource_text_nci_query' => ' 1 ', 'clinical_resource_nci_embed' => " \n "], ' <p>Summary</p> '))
+        ->toBe(['blueprint' => 'article', 'data' => ['excerpt' => 'Summary', 'syndication_query' => true, 'syndication_source' => 'nci'], 'bodies' => [], 'unreadable' => [], 'notes' => []])
+        ->and(resourceMap(['clinical_resource_type' => 'video', 'clinical_resource_video' => '  ', 'clinical_resource_video_transcript' => ' 0 '])['unreadable'])
+        ->toBe([]);
+});
+
+it('takes no post excerpt when none is given', function (): void {
+    expect(new ClinicalResourceFieldMapper()->map(['clinical_resource_type' => 'text'])['data'])->toBe([]);
+});

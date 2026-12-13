@@ -87,7 +87,7 @@ afterEach(function (): void {
  *
  * @param  list<array<string, mixed>>  $posts  The resource records
  * @param  string  $behavior  The entry overwrite behavior
- * @return array{output: string, converted: list<string>} The console output and the HTML handed to the converter
+ * @return array{output: string, converted: list<string>, pageData: array<int|string, mixed>} The console output, the HTML handed to the converter and the page data
  */
 function resourceImportRun(array $posts, string $behavior = 'Overwrite matching files'): array
 {
@@ -98,9 +98,21 @@ function resourceImportRun(array $posts, string $behavior = 'Overwrite matching 
     $output = new BufferedOutput;
     $creator = new ClinicalResourceEntryCreator;
     $creator->setEntryOverwriteBehavior($behavior);
-    $creator->createEntries('default', 'clinical_resources', $parser, new AssetImporter, $output, new MetadataMapper, $converter);
 
-    return ['output' => $output->fetch(), 'converted' => $converter->converted];
+    $pageData = $creator->createEntries('default', 'clinical_resources', $parser, new AssetImporter, $output, new MetadataMapper, $converter);
+
+    return ['output' => $output->fetch(), 'converted' => $converter->converted, 'pageData' => $pageData];
+}
+
+/**
+ * The title of each page in the creator's page data, by post id.
+ *
+ * @param  array<int|string, mixed>  $pageData  The page data
+ * @return array<int|string, mixed> The titles
+ */
+function resourcePageTitles(array $pageData): array
+{
+    return array_map(static fn (mixed $page): mixed => \is_array($page) ? $page['title'] ?? null : null, $pageData);
 }
 
 /**
@@ -247,7 +259,7 @@ it('leaves out a resource whose type has no blueprint, and reports it by name', 
 });
 
 it('reports each value left out and each value to check, naming the resource', function (): void {
-    resourceImportRun([resourcePost(409, 'a-video-to-check', [
+    $run = resourceImportRun([resourcePost(409, 'a-video-to-check', [
         'clinical_resource_type' => 'video',
         'clinical_resource_video' => 'https://youtu.be/abc',
         'clinical_resource_excerpt' => str_repeat('a', 161),
@@ -258,7 +270,8 @@ it('reports each value left out and each value to check, naming the resource', f
 
     expect(array_column($missing, 'detail'))->toBe(['clinical_resource_video: no importer for the video URL yet'])
         ->and(array_column($missing, 'post_id'))->toBe(['409'])
-        ->and(array_column($check, 'detail'))->toBe(['excerpt: longer than 160 characters (161)']);
+        ->and(array_column($check, 'detail'))->toBe(['excerpt: longer than 160 characters (161)'])
+        ->and($run['output'])->toContain("Clinical resource 409 'A Video To Check': excerpt: longer than 160 characters (161).");
 });
 
 it('writes no field for a rich-text value the converter finds empty', function (): void {
@@ -271,13 +284,63 @@ it('writes no field for a rich-text value the converter finds empty', function (
         ->and($run['converted'])->toBe([]);
 });
 
-it('leaves a saved resource alone under "Skip matching files"', function (): void {
-    resourceImportRun([resourcePost(411, 'kept-once', ['clinical_resource_type' => 'text', 'clinical_resource_excerpt' => 'First.'])]);
+it('leaves a saved resource alone under "Skip matching files", keeping it in the page data', function (): void {
+    $link = 'https://example.test/clinical-resource/kept-once/';
+    resourceImportRun([resourcePost(411, 'kept-once', ['clinical_resource_type' => 'text', 'clinical_resource_excerpt' => 'First.'], ['link' => $link])]);
 
-    $run = resourceImportRun([resourcePost(411, 'kept-once', ['clinical_resource_type' => 'text', 'clinical_resource_excerpt' => 'Second.'])], 'Skip matching files');
+    LinkProcessor::clearDeferredData();
+    $run = resourceImportRun([resourcePost(411, 'kept-once', ['clinical_resource_type' => 'text', 'clinical_resource_excerpt' => 'Second.'], ['link' => $link])], 'Skip matching files');
 
     expect(resourceEntry('kept-once')->get('excerpt'))->toBe('First.')
-        ->and($run['output'])->toContain('as it already exists');
+        ->and($run['output'])->toContain('as it already exists')
+        ->and($run['output'])->not->toContain("Processing clinical resource 'kept-once")
+        ->and(resourcePageTitles($run['pageData']))->toBe([411 => 'Kept Once'])
+        ->and(new ReflectionProperty(LinkProcessor::class, 'urlToPostIdMap')->getValue())->toMatchArray([$link => '411']);
+});
+
+it('imports a resource under "Skip matching files" when none exists yet', function (): void {
+    $run = resourceImportRun([resourcePost(412, 'new-one', ['clinical_resource_type' => 'text', 'clinical_resource_excerpt' => 'New.'])], 'Skip matching files');
+
+    expect(resourceEntry('new-one')->get('excerpt'))->toBe('New.')
+        ->and($run['output'])->toContain("Processing clinical resource 'new-one")
+        ->and($run['output'])->not->toContain('already exists');
+});
+
+it('imports a saved resource again under "Overwrite matching files"', function (): void {
+    resourceImportRun([resourcePost(413, 'again', ['clinical_resource_type' => 'text', 'clinical_resource_excerpt' => 'First.'])]);
+
+    $run = resourceImportRun([resourcePost(413, 'again', ['clinical_resource_type' => 'text', 'clinical_resource_excerpt' => 'Second.'])]);
+
+    // Only the skip path leaves out the processing line, so its presence shows the second run was not skipped
+    expect($run['output'])->toContain("Processing clinical resource 'again")
+        ->and($run['output'])->not->toContain('already exists');
+});
+
+it('registers each resource URL and page link, records its page data and redirect values, and titles an untitled one', function (): void {
+    $titled = resourcePost(414, 'sleep-guide', ['clinical_resource_type' => 'text'], ['title' => 'Sleep Guide', 'link' => 'https://example.test/clinical-resource/sleep-guide/', 'date_modified' => '2025-06-07 08:09:10', 'date_modified_gmt' => '2025-06-07 08:09:10']);
+    $untitled = resourcePost(415, 'untitled-one', ['clinical_resource_type' => 'text'], ['title' => '', 'link' => 'https://example.test/clinical-resource/untitled-one/']);
+
+    $run = resourceImportRun([$titled, $untitled]);
+    $guide = resourceEntry('sleep-guide');
+
+    expect(resourcePageTitles($run['pageData']))->toBe([414 => 'Sleep Guide', 415 => 'Untitled Clinical resource'])
+        ->and(new ReflectionProperty(LinkProcessor::class, 'urlToPostIdMap')->getValue())->toMatchArray([
+            'https://example.test/clinical-resource/sleep-guide/' => '414',
+            'https://example.test/clinical-resource/untitled-one/' => '415',
+        ])
+        ->and(ProcessingContext::getWordPressPageLink())->toBe('https://example.test/clinical-resource/untitled-one/')
+        ->and($guide->get('title'))->toBe('Sleep Guide')
+        ->and($guide->get('original_wordpress_url'))->toBe('https://example.test/clinical-resource/sleep-guide/')
+        ->and($guide->get('wordpress_post_id'))->toEqual(414)
+        ->and($guide->get('updated_at'))->toBe(new DateTime('2025-06-07 08:09:10')->getTimestamp());
+});
+
+it('carries no ShowPeople shortcodes, categories or tags', function (): void {
+    $creator = new ClinicalResourceEntryCreator;
+
+    expect($creator->hasShowPeople())->toBeFalse()
+        ->and($creator->getPostCategories())->toBe([])
+        ->and($creator->getPostTags())->toBe([]);
 });
 
 /**
