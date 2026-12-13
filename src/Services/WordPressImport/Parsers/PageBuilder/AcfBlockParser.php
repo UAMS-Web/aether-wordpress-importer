@@ -565,8 +565,9 @@ class AcfBlockParser
         string $type
     ): int {
         // item() returns null one past the end, which is not a comment, so reading
-        // that far finds nothing more.
-        // @pest-mutate-ignore: SmallerToSmallerOrEqual
+        // that far finds nothing more. Counting the index down never reaches the node
+        // count, so that mutant runs until it times out rather than failing a test.
+        // @pest-mutate-ignore: SmallerToSmallerOrEqual, PostIncrementToPostDecrement
         for ($i = $index + 1; $i < $nodes->length; $i++) {
             $candidate = $nodes->item($i);
 
@@ -1166,6 +1167,9 @@ class AcfBlockParser
 
             // Skip namespace-axis objects in the public XPath node-list input.
             if (! $node instanceof DOMNode) {
+                // Counting the index down never reaches the node count, so that mutant runs
+                // until it times out rather than failing a test
+                // @pest-mutate-ignore: PostIncrementToPostDecrement
                 $i++;
 
                 continue;
@@ -1210,6 +1214,9 @@ class AcfBlockParser
                     ];
 
                     // Advance index by skip count to skip processed nodes
+                    // Stepping back re-reads the nodes just processed, which step forward onto
+                    // them again, so that mutant loops until it times out
+                    // @pest-mutate-ignore: PlusEqualToMinusEqual
                     $i += $skipCount;
                 } else { // Otherwise
                     // Convert unprocessed comment node to HTML fragment
@@ -1222,6 +1229,9 @@ class AcfBlockParser
                     }
 
                     // Advance index by one for unprocessed comment
+                    // Counting the index down never reaches the node count, so that mutant runs
+                    // until it times out rather than failing a test
+                    // @pest-mutate-ignore: PostIncrementToPostDecrement
                     $i++;
                 }
             } else { // Otherwise
@@ -1235,6 +1245,9 @@ class AcfBlockParser
                 }
 
                 // Advance index by one for this node
+                // Counting the index down never reaches the node count, so that mutant runs
+                // until it times out rather than failing a test
+                // @pest-mutate-ignore: PostIncrementToPostDecrement
                 $i++;
             }
         }
