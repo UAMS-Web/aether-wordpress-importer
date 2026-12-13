@@ -1087,7 +1087,8 @@ The following classes in `src/Services/WordPressImport/Entries/Creators` extend 
   - Writes the excerpt (falling back to the post excerpt), `syndication_query` and `syndication_url` on every blueprint, and on `article` the `syndication_source` and the NCI embed, kept verbatim for the `code` field.
   - Converts each rich-text value to Bard: the article body, the infographic description and transcript, the video description (`intro`) and the document description.
   - Reports, as `clinical_resource_values_not_imported`, each value this version does not write yet (the video URL and transcript, the infographic image, the document files) and each value it cannot read; an excerpt longer than 160 characters is reported as `clinical_resource_values_to_check`.
-  - The featured images, the six relationships and the digital source type are later slices of #5.
+  - Resolves the links (`clinical_resource_providers`, `clinical_resource_locations`, `clinical_resource_aoe`, `clinical_resource_conditions`, `clinical_resource_treatments`, `clinical_resource_related`) with `ClinicalRelationshipMapper` to the entries those posts were imported as, writing `clinical_providers` (from `people`), `clinical_locations`, `clinical_expertise`, `clinical_conditions`, `clinical_services` and `clinical_resources`. A linked post no entry carries yet is reported as `clinical_resource_values_not_imported`.
+  - The featured images and the digital source type are later slices of #5.
 
 #### ConditionEntryCreator
 
