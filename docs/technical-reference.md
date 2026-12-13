@@ -78,6 +78,7 @@ The command directly supports importing the following content types:
 - `redirect_rule`
 - `tablepress_table`
 - `kb` (MinervaKB articles)
+- `condition` (Find-a-Doc conditions)
 - `nav_menu_item` (Navigation menu items)
 
 If unsupported content types are found in the XML, they are listed for user awareness but not processed.
@@ -93,6 +94,7 @@ The command provides default mappings for common WordPress content types to Stat
 - `tablepress_table` → Tables Collection (`tables`)
 - `nav_menu_item` → Primary Navigation (`primary_navigation`)
 - `kb` → Knowledge Base Articles Collection (`knowledge_bases`)
+- `condition` → Clinical Conditions Collection (`clinical_conditions`), on the `clinical_condition` blueprint (wordpress-importer#3)
 
 These default mappings are automatically used when available. If no default mapping exists for a content type, users are prompted to select a custom destination.
 
@@ -1070,6 +1072,16 @@ The `src/Services/WordPressImport/Entries` directory contains several classes th
 ### Creator Classes
 
 The following classes in `src/Services/WordPressImport/Entries/Creators` extend `BaseEntryCreator` to handle specific content types:
+
+#### ConditionEntryCreator
+
+- **Purpose**: Creates `clinical_conditions` entries for WordPress Find-a-Doc `condition` posts (wordpress-importer#3).
+- **File Path**: `src/Services/WordPressImport/Entries/Creators/ConditionEntryCreator.php`
+- **Key Functionality**:
+  - Maps each condition onto the `clinical_condition` blueprint through `ConditionFieldMapper` (`src/Services/WordPressImport/Conditions/`): alternate names, the excerpt (`condition_short_desc`, else the post excerpt), `same_as`, `schema_additional_type`, `schema_code` (each coding system mapped to its Statamic option), the chained `schema_type`, the infectious agent and its class, and `searchable`.
+  - Builds the chained `schema_type` value with `FindADocSchemaTypeComposer` (`src/Services/WordPressImport/Clinical/`), shared with the other Find-a-Doc post types, passing the fixed `MedicalCondition` starting type in place of a root radio.
+  - Records a value left out (including a post body, which the blueprint has no field for) as a `condition_values_not_imported` content warning, and a value worth an editor's check as `condition_values_to_check`.
+  - Resolves the links to treatments, expertise, locations, providers and clinical resources (`condition_treatments`, `condition_expertise`, `condition_locations`, `condition_physicians`, `condition_clinical_resources`) with `ClinicalRelationshipMapper` to the entries those posts were imported as, writing `clinical_services`, `clinical_expertise`, `clinical_locations`, `clinical_providers` (from `people`) and `clinical_resources`. The condition group's four schema relationship fields to treatments (listed in `ConditionEntryCreator::RELATIONSHIPS`) are resolved the same way into `schema_primary_prevention`, `schema_secondary_prevention`, `schema_possible_treatment` and `schema_typical_test`. The condition field group has no source for the blueprint's sign-or-symptom and identifying exam or test fields. A linked post no entry carries yet is reported, so a condition imported before its targets reports each link it could not resolve.
 
 #### PageEntryCreator
 
