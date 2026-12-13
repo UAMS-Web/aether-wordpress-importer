@@ -158,11 +158,48 @@ it('reports what the schema type and member lists could not read', function (): 
 
 it('reports the nested repeaters it does not map yet, only when they hold rows', function (): void {
     expect(treatmentFields([
-        'schema_drug' => '2',
-        'schema_medicaldevice' => '1',
-        'schema_medicalcode' => '0',
+        'schema_drug' => ' 2 ',
+        'schema_medicaldevice' => '0',
+        'schema_medicalcode' => '1',
     ])['unreadable'])->toBe([
         'schema_drug: 2 row(s), which the importer does not map yet',
-        'schema_medicaldevice: 1 row(s), which the importer does not map yet',
+        'schema_medicalcode: 1 row(s), which the importer does not map yet',
     ]);
 });
+
+it('chains a type through the therapeutic procedure and medical therapy radios', function (): void {
+    expect(treatmentFields([
+        'schema_medicalentity_subtype_availableservice' => 'MedicalProcedure',
+        'schema_medicalprocedure_subtype' => 'TherapeuticProcedure',
+        'schema_therapeuticprocedure_subtype' => 'MedicalTherapy',
+        'schema_medicaltherapy_subtype' => 'RadiationTherapy',
+    ])['data']['schema_type'] ?? null)->toBe([
+        'selections' => ['MedicalProcedure', 'TherapeuticProcedure', 'MedicalTherapy', 'RadiationTherapy'],
+        'value' => 'RadiationTherapy',
+    ]);
+});
+
+it('gives each row a random 8-character id by default', function (): void {
+    $rows = new TreatmentFieldMapper()->map([
+        'treatment_procedure_alternate' => '1',
+        'treatment_procedure_alternate_0_text' => 'MRI scan',
+    ])['data']['alternate_name'] ?? [];
+
+    expect(\is_array($rows) && \is_array($rows[0] ?? null) && \is_string($rows[0]['id'] ?? null) ? \strlen($rows[0]['id']) : null)->toBe(8);
+});
+
+it('reads a repeater\'s rows from 0 up to its count, and none from a count that is not digits', function (string $count, array $texts): void {
+    $result = treatmentFields([
+        'treatment_procedure_alternate' => $count,
+        'treatment_procedure_alternate_-1_text' => 'before the first row',
+        'treatment_procedure_alternate_1_text' => 'second',
+        'treatment_procedure_alternate_2_text' => 'past the count',
+    ]);
+    $rows = $result['data']['alternate_name'] ?? [];
+
+    expect(\is_array($rows) ? array_column($rows, 'text') : null)->toBe($texts);
+})->with([
+    'two rows, the first absent' => ['2', ['second']],
+    'no rows' => ['0', []],
+    'digits then letters' => ['2x', []],
+]);

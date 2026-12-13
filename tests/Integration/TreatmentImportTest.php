@@ -11,6 +11,7 @@ use Statamic\Fields\Blueprint;
 use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
 use Symfony\Component\Console\Output\BufferedOutput;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\ClinicalRelationshipMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\TreatmentEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
@@ -121,7 +122,66 @@ it('imports every treatment on the clinical service blueprint, publishing only t
         ->and(treatmentEntry('mri')->get('wordpress_post_id'))->toBe(401)
         ->and(array_keys($run['pageData']))->toEqualCanonicalizing([401, 402])
         ->and($run['output'])->toContain("Processing treatment 'mri")
-        ->and($run['output'])->toContain("Processing treatment 'craniotomy");
+        ->and($run['output'])->toContain("Processing treatment 'craniotomy")
+        ->and(treatmentEntry('mri')->get('updated_at'))->toBe(new DateTime('2024-05-06 07:08:09')->getTimestamp())
+        ->and((new ReflectionProperty(LinkProcessor::class, 'urlToPostIdMap'))->getValue())->toMatchArray([
+            'https://example.test/treatment/mri/' => '401',
+            'https://example.test/treatment/craniotomy/' => '402',
+        ])
+        // The last treatment's page link is the one later warnings name
+        ->and(ProcessingContext::getWordPressPageLink())->toBe('https://example.test/treatment/craniotomy/');
+});
+
+it('imports every treatment under "Skip matching files" when none exists yet', function (): void {
+    $run = treatmentImportRun(entryBehavior: 'Skip matching files');
+
+    expect($run['output'])->not->toContain('already exists')
+        ->and(treatmentEntry('mri')->get('title'))->toBe('MRI')
+        ->and(treatmentEntry('craniotomy')->get('title'))->toBe('Craniotomy');
+});
+
+it('names an untitled treatment by its kind in the page data', function (): void {
+    $run = treatmentImportRun(extraItems: <<<'XML'
+<item>
+  <title></title>
+  <link>https://example.test/treatment/untitled/</link>
+  <wp:post_id>403</wp:post_id>
+  <wp:post_name>untitled</wp:post_name>
+  <wp:status>publish</wp:status>
+  <wp:post_type>treatment</wp:post_type>
+  <wp:post_date>2024-01-02 03:04:05</wp:post_date>
+</item>
+XML);
+    $page = $run['pageData'][403] ?? null;
+
+    expect(\is_array($page) ? $page['title'] ?? null : null)->toBe('Untitled Treatment');
+});
+
+it('maps the links through the relationship mapper it is given', function (): void {
+    $mapper = new ClinicalRelationshipMapper(['treatment_procedure_physicians' => ['field' => 'given_mapper_providers', 'collection' => 'people']]);
+
+    treatmentImportRun(creator: new TreatmentEntryCreator(relationshipMapper: $mapper));
+
+    expect(treatmentEntry('mri')->get('given_mapper_providers'))->toBe(['person-301'])
+        ->and(treatmentEntry('mri')->has('clinical_providers'))->toBeFalse();
+});
+
+it('reads each Find-a-Doc link into the entry field and collection the #4 field map names', function (): void {
+    expect(TreatmentEntryCreator::RELATIONSHIPS)->toBe([
+        'treatment_conditions' => ['field' => 'clinical_conditions', 'collection' => 'clinical_conditions'],
+        'treatment_procedure_schema_primaryprevention' => ['field' => 'schema_primary_prevention', 'collection' => 'clinical_conditions'],
+        'treatment_procedure_schema_secondaryprevention' => ['field' => 'schema_secondary_prevention', 'collection' => 'clinical_conditions'],
+        'treatment_procedure_schema_treatedmedicalcondition' => ['field' => 'schema_treated_medical_condition', 'collection' => 'clinical_conditions'],
+        'treatment_procedure_schema_signdetected_physicalexam' => ['field' => 'schema_sign_detected_physical_exam', 'collection' => 'clinical_conditions'],
+        'treatment_procedure_schema_signdetected_medicaltest' => ['field' => 'schema_sign_detected_medical_test', 'collection' => 'clinical_conditions'],
+        'treatment_procedure_schema_usedtodiagnose' => ['field' => 'schema_used_to_diagnose', 'collection' => 'clinical_conditions'],
+        'treatment_procedure_schema_duplicatetherapy_schema_medicaltherapy' => ['field' => 'schema_duplicate_therapy', 'collection' => 'clinical_services'],
+        'treatment_procedure_schema_subtest_schema_medicaltest' => ['field' => 'schema_subtest', 'collection' => 'clinical_services'],
+        'treatment_procedure_expertise' => ['field' => 'clinical_expertise', 'collection' => 'clinical_expertise'],
+        'treatment_procedure_locations' => ['field' => 'clinical_locations', 'collection' => 'clinical_locations'],
+        'treatment_procedure_physicians' => ['field' => 'clinical_providers', 'collection' => 'people'],
+        'treatment_procedure_clinical_resources' => ['field' => 'clinical_resources', 'collection' => 'clinical_resources'],
+    ]);
 });
 
 it('maps the plain and schema values', function (): void {
@@ -176,6 +236,13 @@ it('reports each value it left out, and each value to check, naming the treatmen
         ->and(treatmentEntry('craniotomy')->has('schema_procedure_type'))->toBeFalse();
 });
 
+it('prints each value to check as one line, and each value left out as not imported', function (): void {
+    $output = treatmentImportRun()['output'];
+
+    expect($output)->toContain("Treatment 402 'Craniotomy': treatment_procedure_short_desc: 161 characters, over the excerpt's 160.")
+        ->and($output)->toContain("Treatment 402 'Craniotomy': schema_medicalproceduretype: 'Invasive' is not one of NoninvasiveProcedure, PercutaneousProcedure; not imported.");
+});
+
 it('leaves an existing treatment alone under "Skip matching files", keeping its page data', function (): void {
     treatmentImportRun();
     LinkProcessor::clearDeferredData();
@@ -203,16 +270,18 @@ it('carries no ShowPeople shortcodes, categories or tags', function (): void {
  * Run the creator over the fixture export.
  *
  * @param  string  $entryBehavior  The entry overwrite behavior
+ * @param  string  $extraItems  More `<item>` elements to add to the export
+ * @param  ?TreatmentEntryCreator  $creator  The creator to run; the default one when null
  * @return array{output: string, pageData: array<int|string, mixed>} What the run printed and returned
  */
-function treatmentImportRun(string $entryBehavior = 'Overwrite matching files'): array
+function treatmentImportRun(string $entryBehavior = 'Overwrite matching files', string $extraItems = '', ?TreatmentEntryCreator $creator = null): array
 {
     $parser = new XmlParser;
-    $parser->parse(treatmentExport());
+    $parser->parse(treatmentExport($extraItems));
 
     $output = new BufferedOutput;
 
-    $creator = new TreatmentEntryCreator;
+    $creator ??= new TreatmentEntryCreator;
     $creator->setEntryOverwriteBehavior($entryBehavior);
 
     // Treatments carry no rich text, so the content processor is never called
@@ -280,9 +349,10 @@ function treatmentRemoveTree(string $path): void
 /**
  * Write the fixture export.
  *
+ * @param  string  $extraItems  More `<item>` elements to add after the two treatments
  * @return string The export path
  */
-function treatmentExport(): string
+function treatmentExport(string $extraItems = ''): string
 {
     $meta = static function (array $values): string {
         $xml = '';
@@ -339,6 +409,7 @@ function treatmentExport(): string
   <wp:status>publish</wp:status>
   <wp:post_type>treatment</wp:post_type>
   <wp:post_date>2024-01-02 03:04:05</wp:post_date>
+  <wp:post_modified>2024-05-06 07:08:09</wp:post_modified>
 {$mri}</item>
 <item>
   <title>Craniotomy</title>
@@ -349,6 +420,7 @@ function treatmentExport(): string
   <wp:post_type>treatment</wp:post_type>
   <wp:post_date>2024-01-02 03:04:05</wp:post_date>
 {$craniotomy}</item>
+{$extraItems}
 </channel>
 </rss>
 XML);
