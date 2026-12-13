@@ -11,6 +11,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImport
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Concerns\ReadsFindADocItems;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Expertise\ExpertiseFieldMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\CtaParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\ContentStreamFactory;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
@@ -26,7 +27,8 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  *
  * Each area of expertise becomes an entry on the `clinical_expertise` blueprint, with
  * values from `ExpertiseFieldMapper`, placed under its WordPress parent in the
- * collection's structure tree. Its page content, images, CTA bars, relationships,
+ * collection's structure tree. Each CTA bar row is built by `CtaParser`, the builder
+ * the CTA block uses, into a `cta` row. Its page content, images, relationships,
  * region and schema values are not written yet; they are later slices of #6.
  *
  * A value the mapper could not read or this version does not write, page content
@@ -50,12 +52,19 @@ class ExpertiseEntryCreator extends BaseEntryCreator
     public const string ITEM_LABEL = 'Area of expertise';
 
     /**
+     * The most CTA bars the `cta` field accepts.
+     */
+    public const int CTA_LIMIT = 2;
+
+    /**
      * Create the creator.
      *
      * @param  ExpertiseFieldMapper  $fieldMapper  Maps the values
+     * @param  CtaParser  $ctaParser  Builds each CTA bar
      */
     public function __construct(
-        private readonly ExpertiseFieldMapper $fieldMapper = new ExpertiseFieldMapper
+        private readonly ExpertiseFieldMapper $fieldMapper = new ExpertiseFieldMapper,
+        private readonly CtaParser $ctaParser = new CtaParser
     ) {}
 
     /**
@@ -64,7 +73,7 @@ class ExpertiseEntryCreator extends BaseEntryCreator
      * @param  string  $site  The Statamic site handle
      * @param  string  $collectionHandle  The collection handle (`clinical_expertise`)
      * @param  XmlParser  $xmlParser  Parser instance for accessing WordPress XML data
-     * @param  AssetImporter  $assetImporter  Unused until images are imported
+     * @param  AssetImporter  $assetImporter  Imports a CTA bar's linked files
      * @param  OutputInterface  $output  Console output interface for progress logging
      * @param  MetadataMapper  $metadataMapper  Unused; the blueprints' SEO fields are not mapped here
      * @param  ContentProcessor  $contentProcessor  Unused until page content is imported
@@ -89,7 +98,7 @@ class ExpertiseEntryCreator extends BaseEntryCreator
 
         // Import each area of expertise
         foreach (ImportProgress::track($output, self::POST_TYPE, $xmlStreamParser->streamItems(self::POST_TYPE), static fn (): int => $xmlStreamParser->countItems(self::POST_TYPE)) as $expertise) {
-            $this->importExpertise($expertise, $site, $collectionHandle, $output);
+            $this->importExpertise($expertise, $site, $collectionHandle, $assetImporter, $output);
 
             // Release the area before the next one in this long-running loop
             unset($expertise);
@@ -108,12 +117,14 @@ class ExpertiseEntryCreator extends BaseEntryCreator
      * @param  SimpleXMLElement  $expertise  The area's `<item>` element
      * @param  string  $site  The Statamic site handle
      * @param  string  $collectionHandle  The collection handle
+     * @param  AssetImporter  $assetImporter  Imports a CTA bar's linked files
      * @param  OutputInterface  $output  Console output
      */
     private function importExpertise(
         SimpleXMLElement $expertise,
         string $site,
         string $collectionHandle,
+        AssetImporter $assetImporter,
         OutputInterface $output
     ): void {
         // Read the area's identity and its place in the tree
@@ -170,9 +181,26 @@ class ExpertiseEntryCreator extends BaseEntryCreator
             ...XpathHelper::extractMigrationRedirectMetadata($expertise),
         ];
 
+        // Build each CTA bar the way the CTA block does, as a row of the `cta` replicator
+        $notes = $fields['notes'];
+
+        if ($fields['ctas'] !== []) {
+            ProcessingContext::setStatamicEntryId($entryId);
+            ProcessingContext::setCollectionHandle($collectionHandle);
+
+            $data['cta'] = array_map(
+                fn (array $values): array => [...($this->ctaParser->parseModule($values, $site, $assetImporter, $output) ?? []), 'type' => 'new_set'],
+                $fields['ctas']
+            );
+
+            if (\count($data['cta']) > self::CTA_LIMIT) {
+                $notes[] = 'cta: '.\count($data['cta']).' CTA bars, more than the field allows ('.self::CTA_LIMIT.')';
+            }
+        }
+
         // Report every value left out, and every value to check
         $this->report('expertise_values_not_imported', '; not imported', $unreadable, $site, $postId, $title, $output);
-        $this->report('expertise_values_to_check', '', $fields['notes'], $site, $postId, $title, $output);
+        $this->report('expertise_values_to_check', '', $notes, $site, $postId, $title, $output);
 
         // Record when WordPress last modified the area
         $this->addUpdatedAtField(

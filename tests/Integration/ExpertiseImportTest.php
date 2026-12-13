@@ -214,7 +214,7 @@ it('maps the values and reports nothing for an area this version fully imports',
 
 it('reports the page content and each value left out, and each value to check, naming the area', function (): void {
     $run = expertiseImportRun([expertisePost(506, 'neurology', [
-        'expertise_cta' => '2',
+        'expertise_region' => 'a:1:{i:0;s:1:"7";}',
         'expertise_selected_post_excerpt' => 'Cached.',
     ], ['content' => '<p>Body.</p>', 'excerpt' => ''])]);
 
@@ -222,7 +222,7 @@ it('reports the page content and each value left out, and each value to check, n
     $check = ImportWarningManager::getWarnings('content', 'expertise_values_to_check');
 
     expect(array_column($missing, 'detail'))->toBe([
-        'expertise_cta: no importer for the CTA bars yet',
+        'expertise_region: no importer for the region yet',
         'content: no importer for the page content yet',
     ])
         ->and(array_column($missing, 'post_id'))->toBe(['506', '506'])
@@ -246,4 +246,59 @@ it('leaves a saved area alone under "Skip matching files", keeping its place in 
     expect(expertiseEntry('kept-once')->get('excerpt'))->toBe('First.')
         ->and(expertiseParent($run['pages'], '508'))->toBe('503')
         ->and($run['output'])->toContain('as it already exists');
+});
+
+it('builds each CTA bar as a row of the cta replicator, and notes more than the field allows', function (): void {
+    $bars = ['expertise_cta' => '3'];
+
+    foreach ([0, 1, 2] as $row) {
+        $bars["expertise_cta_{$row}_cta_bar_heading"] = "Bar {$row}";
+        $bars["expertise_cta_{$row}_cta_bar_action_type"] = 'phone';
+        $bars["expertise_cta_{$row}_cta_bar_phone"] = "501-686-800{$row}";
+    }
+
+    expertiseImportRun([expertisePost(509, 'with-bars', $bars)]);
+
+    $cta = expertiseEntry('with-bars')->get('cta');
+    $check = ImportWarningManager::getWarnings('content', 'expertise_values_to_check');
+
+    expect(is_array($cta) ? array_column($cta, 'type') : null)->toBe(['new_set', 'new_set', 'new_set'])
+        ->and(is_array($cta) ? array_column($cta, 'block_heading') : null)->toBe(['Bar 0', 'Bar 1', 'Bar 2'])
+        ->and(is_array($cta) ? array_column($cta, 'phone') : null)->toBe(['501-686-8000', '501-686-8001', '501-686-8002'])
+        ->and(is_array($cta) ? array_column($cta, 'action_type') : null)->toBe(['phone', 'phone', 'phone'])
+        ->and(array_column($check, 'detail'))->toBe(['cta: 3 CTA bars, more than the field allows (2)']);
+});
+
+it('notes nothing for an area with as many bars as the field allows, and writes no cta field for one with none', function (): void {
+    expertiseImportRun([expertisePost(510, 'two-bars', [
+        'expertise_cta' => '2',
+        'expertise_cta_0_cta_bar_heading' => 'Bar',
+        'expertise_cta_0_cta_bar_action_type' => 'none',
+        'expertise_cta_1_cta_bar_heading' => 'Other bar',
+        'expertise_cta_1_cta_bar_action_type' => 'none',
+    ]), expertisePost(511, 'no-bars')]);
+
+    $cta = expertiseEntry('two-bars')->get('cta');
+
+    expect(is_array($cta) ? count($cta) : null)->toBe(2)
+        ->and(expertiseEntry('no-bars')->get('cta'))->toBeNull()
+        ->and(ImportWarningManager::getWarnings('content', 'expertise_values_to_check'))->toBe([]);
+});
+
+it('carries a CTA bar button link stored as an ACF link through to the bar', function (): void {
+    expertiseImportRun([expertisePost(512, 'url-bar', [
+        'expertise_cta' => '1',
+        'expertise_cta_0_cta_bar_heading' => 'Book',
+        'expertise_cta_0_cta_bar_action_type' => 'url',
+        'expertise_cta_0_cta_bar_button_text' => 'Book now',
+        'expertise_cta_0_cta_bar_button_url' => serialize(['title' => 'Book', 'url' => 'https://example.org/book', 'target' => '_blank']),
+    ])]);
+
+    $cta = expertiseEntry('url-bar')->get('cta');
+    $bar = is_array($cta) && is_array($cta[0] ?? null) ? $cta[0] : [];
+
+    expect($bar['button_url'] ?? null)->toBe('https://example.org/book')
+        ->and($bar['button_target'] ?? null)->toBeTrue()
+        ->and($bar['button_text'] ?? null)->toBe('Book now')
+        ->and(ImportWarningManager::getWarnings('content', 'expertise_values_not_imported'))->toBe([]);
 });

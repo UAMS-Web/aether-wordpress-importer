@@ -29,7 +29,7 @@ function expertiseMapper(): ExpertiseFieldMapper
 }
 
 it('maps nothing, reports nothing and notes nothing for an area with no values', function (): void {
-    expect(expertiseMapper()->map([]))->toBe(['data' => [], 'unreadable' => [], 'notes' => []]);
+    expect(expertiseMapper()->map([]))->toBe(['data' => [], 'ctas' => [], 'unreadable' => [], 'notes' => []]);
 });
 
 it('writes the post excerpt with its tags stripped', function (): void {
@@ -142,7 +142,7 @@ it('reports each value not written yet when present', function (string $key, str
 })->with(fn (): array => array_map(null, array_keys(ExpertiseFieldMapper::NOT_YET), array_values(ExpertiseFieldMapper::NOT_YET)));
 
 it('does not report a value not written yet when it is empty or 0', function (string $value): void {
-    expect(expertiseMapper()->map(['expertise_cta' => $value, '_thumbnail_id' => $value])['unreadable'])->toBe([]);
+    expect(expertiseMapper()->map(['expertise_region' => $value, '_thumbnail_id' => $value])['unreadable'])->toBe([]);
 })->with(['empty' => [' '], 'zero' => ['0']]);
 
 it('reads none of the fields the recorded map drops', function (): void {
@@ -150,5 +150,55 @@ it('reads none of the fields the recorded map drops', function (): void {
         'expertise_type' => '1',
         'expertise_brandorg' => 'a:1:{i:0;s:1:"3";}',
         'expertise_medical_terms' => 'a:1:{i:0;s:1:"9";}',
-    ]))->toBe(['data' => [], 'unreadable' => [], 'notes' => []]);
+    ]))->toBe(['data' => [], 'ctas' => [], 'unreadable' => [], 'notes' => []]);
 });
+
+it("returns each CTA bar row's non-empty values, and no row with none", function (): void {
+    $link = serialize(['title' => 'Book', 'url' => 'https://uamshealth.com/book', 'target' => '']);
+
+    $mapped = expertiseMapper()->map([
+        'expertise_cta' => '3',
+        'expertise_cta_0_cta_bar_heading' => 'Make an appointment',
+        'expertise_cta_0_cta_bar_body' => '<p>Call us.</p>',
+        'expertise_cta_0_cta_bar_action_type' => 'url',
+        'expertise_cta_0_cta_bar_button_text' => 'Book',
+        'expertise_cta_0_cta_bar_button_url' => $link,
+        'expertise_cta_0_cta_bar_button_description' => 'Book online',
+        'expertise_cta_1_cta_bar_heading' => ' ',
+        'expertise_cta_2_cta_bar_action_type' => 'phone',
+        'expertise_cta_2_cta_bar_phone_prepend' => 'Call',
+        'expertise_cta_2_cta_bar_phone' => '501-686-8000',
+    ]);
+
+    expect($mapped['ctas'])->toBe([
+        [
+            'cta_bar_heading' => 'Make an appointment',
+            'cta_bar_body' => '<p>Call us.</p>',
+            'cta_bar_action_type' => 'url',
+            'cta_bar_button_text' => 'Book',
+            'cta_bar_button_url' => $link,
+            'cta_bar_button_description' => 'Book online',
+        ],
+        [
+            'cta_bar_action_type' => 'phone',
+            'cta_bar_phone_prepend' => 'Call',
+            'cta_bar_phone' => '501-686-8000',
+        ],
+    ])->and($mapped['unreadable'])->toBe([])->and($mapped['data'])->toBe([]);
+});
+
+it('leaves out and reports a CTA button link that is not a readable ACF link', function (string $value): void {
+    $mapped = expertiseMapper()->map([
+        'expertise_cta' => '1',
+        'expertise_cta_0_cta_bar_heading' => 'Heading',
+        'expertise_cta_0_cta_bar_button_url' => $value,
+    ]);
+
+    expect($mapped['ctas'])->toBe([['cta_bar_heading' => 'Heading']])
+        ->and($mapped['unreadable'])->toBe(['expertise_cta row 0: cta_bar_button_url is not a readable link']);
+})->with([
+    'a bare URL' => ['https://uamshealth.com/book'],
+    'a link with no URL' => [serialize(['title' => 'Book', 'url' => ' '])],
+    'a link whose URL is not text' => [serialize(['url' => 5])],
+    'a serialized object' => ['O:8:"stdClass":1:{s:3:"url";s:5:"https";}'],
+]);
