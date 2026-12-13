@@ -68,6 +68,21 @@ describe('medical codes', function (): void {
         ]);
     });
 
+    it('notes a blank coding system as missing, without reporting it as one the field does not offer', function (): void {
+        $result = medicalRepeaters()->codes([
+            'schema_medicalcode' => '1',
+            'schema_medicalcode_0_schema_medicalcode_codingsystem' => ' ',
+            'schema_medicalcode_0_schema_medicalcode_codevalue' => 'X1',
+            'schema_medicalcode_0_schema_medicalcode_name' => 'A name',
+        ], 'schema_medicalcode');
+
+        expect($result)->toBe([
+            'rows' => [['id' => 'row1', 'type' => 'new_set', 'enabled' => true, 'codevalue' => 'X1', 'name' => 'A name']],
+            'unreadable' => [],
+            'notes' => ['schema_medicalcode_0: imported without codingsystem, which the field requires'],
+        ]);
+    });
+
     it('reports a coding system the field does not offer, and notes each required value missing', function (): void {
         $result = medicalRepeaters()->codes([
             'schema_medicalcode' => '1',

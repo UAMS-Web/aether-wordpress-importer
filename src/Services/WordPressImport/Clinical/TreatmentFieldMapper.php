@@ -236,7 +236,11 @@ final class TreatmentFieldMapper
             $data['schema_drug'] = $drugs['rows'];
             $data['schema_drug_query'] = true;
 
-            if (! \in_array(self::DRUG_TYPE, $selections, true)) {
+            if (
+                // The type is a word, so a loose comparison finds the same selection
+                // @pest-mutate-ignore: TrueToFalse
+                ! \in_array(self::DRUG_TYPE, $selections, true)
+            ) {
                 $notes[] = 'schema_drug: imported, but schema_drug shows only for '.self::DRUG_TYPE.", and an editor's save drops a hidden field";
             }
         }

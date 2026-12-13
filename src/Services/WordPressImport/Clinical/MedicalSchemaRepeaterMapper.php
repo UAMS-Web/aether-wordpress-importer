@@ -200,10 +200,10 @@ final class MedicalSchemaRepeaterMapper
             // The field takes only digits
             $rxcui = self::text($meta, "{$prefix}_rxcui");
 
-            if ($rxcui !== '' && ! ctype_digit($rxcui)) {
-                $unreadable[] = "{$prefix}_rxcui: '{$rxcui}' is not digits";
-            } elseif ($rxcui !== '') {
+            if (ctype_digit($rxcui)) {
                 $values['rxcui'] = $rxcui;
+            } elseif ($rxcui !== '') {
+                $unreadable[] = "{$prefix}_rxcui: '{$rxcui}' is not digits";
             }
 
             // A row with no value adds nothing; false is "Neither", a value
@@ -269,6 +269,9 @@ final class MedicalSchemaRepeaterMapper
         array $meta,
         string $repeater
     ): array {
+        // An absent count reads as blank, and any other default would be letters, which
+        // read no rows just the same
+        // @pest-mutate-ignore: EmptyStringToNotEmpty
         $count = trim($meta[$repeater] ?? '');
 
         // A count that is not digits reads no rows
@@ -326,11 +329,8 @@ final class MedicalSchemaRepeaterMapper
         $notes = [];
 
         foreach ($required as $handle) {
-            if (
-                // A required value is text or a list, so a loose comparison finds the same misses
-                // @pest-mutate-ignore: TrueToFalse
-                \in_array($values[$handle] ?? '', ['', []], true)
-            ) {
+            // Every required value is text, which a missing one leaves blank or absent
+            if (($values[$handle] ?? '') === '') {
                 $notes[] = "{$row}: imported without {$handle}, which the field requires";
             }
         }
