@@ -6,9 +6,8 @@ namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Expertise;
 
 use Closure;
 use Illuminate\Support\Str;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\FindADocMedicalCodes;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\FindADocSchemaTypeComposer;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\RepeaterRows;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\MedicalSchemaRepeaterMapper;
 
 /**
  * Maps a WordPress Find-a-Doc area of expertise's values onto the `clinical_expertise` blueprint (wordpress-importer#6).
@@ -39,8 +38,9 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\RepeaterR
  *   `FindADocSchemaTypeComposer::members()`. An explicit "None" writes null, clearing
  *   a saved value on a rerun; a name that is not a schema.org name is reported.
  * - `schema_sameas` rows become `same_as` rows (`url`), and `schema_medicalcode` rows
- *   become `schema_medical_code` rows through `FindADocMedicalCodes`, each coding
- *   system crosswalked to the Statamic option and a custom one kept as written and noted.
+ *   become `schema_medical_code` rows through `MedicalSchemaRepeaterMapper::codes()`: each
+ *   coding system becomes the field's option, and one the field does not offer is left
+ *   out and reported.
  *
  * The six relationships and the clinical specializations (`schema_nucc_multiple`) are
  * left to the creator, which resolves them to entries. Not written yet, and reported
@@ -177,7 +177,7 @@ final class ExpertiseFieldMapper
         // One alternate name row per non-empty row text
         $rows = [];
 
-        foreach (RepeaterRows::indexes($meta, 'expertise_alternate_names') as $row) {
+        foreach ($this->rowIndexes($meta, 'expertise_alternate_names') as $row) {
             $name = trim($meta["expertise_alternate_names_{$row}_text"] ?? '');
 
             if ($name !== '') {
@@ -192,7 +192,7 @@ final class ExpertiseFieldMapper
         // One same-as row per non-empty URL
         $urls = [];
 
-        foreach (RepeaterRows::indexes($meta, 'schema_sameas') as $row) {
+        foreach ($this->rowIndexes($meta, 'schema_sameas') as $row) {
             $url = trim($meta["schema_sameas_{$row}_schema_sameas_url"] ?? '');
 
             if ($url !== '') {
@@ -204,11 +204,13 @@ final class ExpertiseFieldMapper
             $data['same_as'] = $urls;
         }
 
-        // The medical codes, each coding system crosswalked to its option
-        $codes = new FindADocMedicalCodes($this->rowId)->rows($meta, $notes);
+        // The medical codes; a coding system the field does not offer is left out and reported
+        $codes = new MedicalSchemaRepeaterMapper($this->rowId)->codes($meta, 'schema_medicalcode');
+        $unreadable = [...$unreadable, ...$codes['unreadable']];
+        $notes = [...$notes, ...$codes['notes']];
 
-        if ($codes !== []) {
-            $data['schema_medical_code'] = $codes;
+        if ($codes['rows'] !== []) {
+            $data['schema_medical_code'] = $codes['rows'];
         }
 
         // The video URL and the podcast topic, as written
@@ -240,7 +242,7 @@ final class ExpertiseFieldMapper
         // Each CTA bar row's values, for the creator to build the bar from
         $ctas = [];
 
-        foreach (RepeaterRows::indexes($meta, 'expertise_cta') as $row) {
+        foreach ($this->rowIndexes($meta, 'expertise_cta') as $row) {
             $values = [];
 
             foreach (self::CTA_FIELDS as $field) {
@@ -366,5 +368,31 @@ final class ExpertiseFieldMapper
         if ($limit !== null && mb_strlen($value) > $limit) {
             $notes[] = "{$field}: longer than {$limit} characters (".mb_strlen($value).')';
         }
+    }
+
+    /**
+     * The row indexes a WordPress repeater stores, from its row count.
+     *
+     * @param  array<string, string>  $meta  The area's postmeta, one value per key
+     * @param  string  $repeater  The repeater's key
+     * @return list<int> The indexes, from 0; none when the count is not digits
+     */
+    private function rowIndexes(
+        array $meta,
+        string $repeater
+    ): array {
+        $count = $meta[$repeater] ?? '0';
+
+        // A count that is not digits reads no rows
+        if (! ctype_digit($count)) {
+            return [];
+        }
+
+        // A string of digits compares as the number it holds
+        // @pest-mutate-ignore: RemoveIntegerCast
+        $total = (int) $count;
+
+        // A hand-written loop bound could only be mutated into an endless loop
+        return $total > 0 ? range(0, $total - 1) : [];
     }
 }

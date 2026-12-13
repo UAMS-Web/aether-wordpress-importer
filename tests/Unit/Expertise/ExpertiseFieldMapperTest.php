@@ -398,7 +398,7 @@ it('writes no same-as row for a row the count names but the export does not carr
     expect(expertiseMapper()->map(['schema_sameas' => '1'])['data'])->toBe([]);
 });
 
-it('writes each medical code row, crosswalking its coding system and noting a custom one', function (): void {
+it('writes each medical code row, crosswalking its coding system, leaving out and reporting one the field does not offer, and noting a missing name', function (): void {
     $mapped = expertiseMapper()->map([
         'schema_medicalcode' => '3',
         'schema_medicalcode_0_schema_medicalcode_codingsystem' => 'MeSH',
@@ -412,8 +412,8 @@ it('writes each medical code row, crosswalking its coding system and noting a cu
 
     expect($mapped['data'])->toBe(['schema_medical_code' => [
         ['id' => 'row-1', 'type' => 'new_set', 'enabled' => true, 'codingsystem' => 'MeSH-descriptor-ID', 'codevalue' => 'D002309', 'name' => 'Cardiology', 'url' => 'https://meshb.nlm.nih.gov/record/ui?ui=D002309'],
-        ['id' => 'row-2', 'type' => 'new_set', 'enabled' => true, 'codingsystem' => 'Local', 'codevalue' => 'C-1'],
+        ['id' => 'row-2', 'type' => 'new_set', 'enabled' => true, 'codevalue' => 'C-1'],
     ]])
-        ->and($mapped['notes'])->toBe(["schema_medicalcode row 2: coding system 'Local' is not one of the field's options"])
-        ->and($mapped['unreadable'])->toBe([]);
+        ->and($mapped['notes'])->toBe(['schema_medicalcode_2: imported without codingsystem, which the field requires', 'schema_medicalcode_2: imported without name, which the field requires'])
+        ->and($mapped['unreadable'])->toBe(["schema_medicalcode_2_schema_medicalcode_codingsystem: 'Local' is not one of DiseasesDB, ICD-10-CM, ICD-10-PCS, ICD-11, ICHI, ICPC-3, MeSH, SNOMED-CT, RxNorm"]);
 });

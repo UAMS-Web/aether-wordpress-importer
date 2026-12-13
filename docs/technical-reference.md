@@ -1105,7 +1105,7 @@ The following classes in `src/Services/WordPressImport/Entries/Creators` extend 
   - Resolves the links (`physician_expertise`, `location_expertise`, `expertise_associated`, `expertise_clinical_resources`, `expertise_conditions_cpt`, `expertise_treatments_cpt`) with `ClinicalRelationshipMapper` to the entries those posts were imported as, writing `clinical_providers` (from `people`), `clinical_locations`, `clinical_expertise_related`, `clinical_resources`, `clinical_conditions` and `clinical_services`.
   - Composes the medical specialty and medicine system selections (listed in `ExpertiseFieldMapper::MEMBERS`) into the member lists `schema_medical_specialty` and `schema_medicine_system` with `FindADocSchemaTypeComposer::members()`; an explicit "None" writes null.
   - Resolves the clinical titles in the NUCC field to `clinical_specializations` entries by the taxonomy code each `clinical_title` term stores, through `ProviderTermMapper::specializations()`, the step that resolves a provider's `physician_title`. A term with no code, or a code no entry carries, is reported.
-  - Writes the same-as URLs as `same_as` rows, and the medical codes as `schema_medical_code` rows through `FindADocMedicalCodes`, the reader the condition import shares; each coding system becomes its Statamic option, and a custom one is kept as written and noted.
+  - Writes the same-as URLs as `same_as` rows, and the medical codes as `schema_medical_code` rows through `MedicalSchemaRepeaterMapper::codes()`, the reader the treatment and condition imports share; each coding system becomes its Statamic option, and one the field does not offer is left out and reported.
 
 #### ConditionEntryCreator
 

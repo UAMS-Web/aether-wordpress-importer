@@ -6,9 +6,7 @@ namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Conditions;
 
 use Closure;
 use Illuminate\Support\Str;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\FindADocMedicalCodes;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\FindADocSchemaTypeComposer;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\RepeaterRows;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagStripper;
 
 /**
@@ -71,6 +69,23 @@ final class ConditionFieldMapper
     public const string AGENT_CLASS_KEY = 'condition_schema_infectiousagentclass_schema_infectiousagentclass';
 
     /**
+     * Each WordPress coding system, by the Statamic `codingsystem` option it becomes.
+     *
+     * @var array<string, string>
+     */
+    public const array CODING_SYSTEMS = [
+        'DiseasesDB' => 'DiseasesDB',
+        'ICD-10-CM' => 'ICD-10-CM-code',
+        'ICD-10-PCS' => 'ICD-10-PCS-code',
+        'ICD-11' => 'ICD-11-code',
+        'ICHI' => 'ICHI-procedure-code',
+        'ICPC-3' => 'ICPC-3-ID',
+        'MeSH' => 'MeSH-descriptor-ID',
+        'SNOMED-CT' => 'SNOMED-CT-ID',
+        'RxNorm' => 'RxNorm-ID',
+    ];
+
+    /**
      * The longest excerpt the `excerpt` field accepts.
      */
     public const int EXCERPT_LIMIT = 160;
@@ -125,7 +140,7 @@ final class ConditionFieldMapper
         foreach (self::REPEATERS as $repeater => [$field, $handle, $key]) {
             $rows = [];
 
-            foreach (RepeaterRows::indexes($meta, $repeater) as $row) {
+            foreach ($this->rowIndexes($meta, $repeater) as $row) {
                 $value = trim($meta["{$repeater}_{$row}_{$field}"] ?? '');
 
                 if ($value !== '') {
@@ -139,7 +154,7 @@ final class ConditionFieldMapper
         }
 
         // The medical codes, each coding system crosswalked to its option
-        $codes = new FindADocMedicalCodes($this->rowId)->rows($meta, $notes);
+        $codes = $this->medicalCodes($meta, $notes);
 
         if ($codes !== []) {
             $data['schema_code'] = $codes;
@@ -216,6 +231,73 @@ final class ConditionFieldMapper
         }
 
         return ['data' => $data, 'unreadable' => $unreadable, 'notes' => $notes];
+    }
+
+    /**
+     * Read the medical code rows.
+     *
+     * @param  array<string, string>  $meta  The condition's postmeta, one value per key
+     * @param  list<string>  $notes  Collects a description of each value to check
+     * @return list<array<string, mixed>> The `schema_code` rows
+     */
+    private function medicalCodes(
+        array $meta,
+        array &$notes
+    ): array {
+        $rows = [];
+
+        foreach ($this->rowIndexes($meta, 'schema_medicalcode') as $row) {
+            $prefix = "schema_medicalcode_{$row}_schema_medicalcode_";
+            $system = trim($meta["{$prefix}codingsystem"] ?? '');
+            $values = array_filter([
+                'codevalue' => trim($meta["{$prefix}codevalue"] ?? ''),
+                'name' => trim($meta["{$prefix}name"] ?? ''),
+                'url' => trim($meta["{$prefix}url"] ?? ''),
+            ], static fn (string $value): bool => $value !== '');
+
+            // A row with nothing in it is not written
+            if ($system === '' && $values === []) {
+                continue;
+            }
+
+            // WordPress allows a custom coding system, which is kept as written
+            if ($system !== '' && ! \array_key_exists($system, self::CODING_SYSTEMS)) {
+                $notes[] = "schema_medicalcode row {$row}: coding system '{$system}' is not one of the field's options";
+            }
+
+            $rows[] = $this->row([
+                ...($system !== '' ? ['codingsystem' => self::CODING_SYSTEMS[$system] ?? $system] : []),
+                ...$values,
+            ]);
+        }
+
+        return $rows;
+    }
+
+    /**
+     * The row indexes a WordPress repeater stores, from its row count.
+     *
+     * @param  array<string, string>  $meta  The condition's postmeta, one value per key
+     * @param  string  $repeater  The repeater's key
+     * @return list<int> The indexes, from 0; none when the count is not digits
+     */
+    private function rowIndexes(
+        array $meta,
+        string $repeater
+    ): array {
+        $count = $meta[$repeater] ?? '0';
+
+        // A count that is not digits reads no rows
+        if (! ctype_digit($count)) {
+            return [];
+        }
+
+        // A string of digits compares as the number it holds
+        // @pest-mutate-ignore: RemoveIntegerCast
+        $total = (int) $count;
+
+        // A hand-written loop bound could only be mutated into an endless loop
+        return $total > 0 ? range(0, $total - 1) : [];
     }
 
     /**
