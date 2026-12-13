@@ -892,7 +892,7 @@ describe('what else reaches the entry', function (): void {
         expect(peopleEntry('quoted')->get('title'))->toBe('Say "hi"');
     });
 
-    it('stores no date string for a scheduled person, whose entry carries its date', function (): void {
+    it('keeps the post date as a string on a future person it can only import as a draft', function (): void {
         $blueprint = BlueprintFacade::find('collections.people.person');
 
         if (! $blueprint instanceof Blueprint) {
@@ -907,7 +907,10 @@ describe('what else reaches the entry', function (): void {
 
         peopleEntryRun(peopleEntryExport([['slug' => 'scheduled', 'status' => 'future', 'date' => '2099-01-01 09:00:00']]), PeopleEntryTestConverter::returning(peopleEntryBody()));
 
-        expect(peopleEntryData(peopleEntry('scheduled')))->not->toHaveKey('date');
+        $data = peopleEntryData(peopleEntry('scheduled'));
+
+        expect($data['status_and_visibility'] ?? null)->toBe('draft')
+            ->and($data['date'] ?? null)->toBe('2099-01-01 09:00:00');
     });
 
     it('imports the portrait to the root of the portraits container, keeping only its file name', function (string $path, ?string $expected): void {
