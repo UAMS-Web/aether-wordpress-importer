@@ -326,7 +326,11 @@ final class MedicalSchemaRepeaterMapper
         $notes = [];
 
         foreach ($required as $handle) {
-            if (\in_array($values[$handle] ?? '', ['', []], true)) {
+            if (
+                // A required value is text or a list, so a loose comparison finds the same misses
+                // @pest-mutate-ignore: TrueToFalse
+                \in_array($values[$handle] ?? '', ['', []], true)
+            ) {
                 $notes[] = "{$row}: imported without {$handle}, which the field requires";
             }
         }

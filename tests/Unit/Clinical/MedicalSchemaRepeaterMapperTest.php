@@ -76,6 +76,29 @@ describe('medical codes', function (): void {
         ]);
     });
 
+    it('reads the rows from 0 up to a count with spaces round it, and none from digits then letters', function (string $count, array $names): void {
+        $result = medicalRepeaters()->codes([
+            'schema_medicalcode' => $count,
+            'schema_medicalcode_-1_schema_medicalcode_name' => 'before the first row',
+            'schema_medicalcode_0_schema_medicalcode_name' => 'first',
+            'schema_medicalcode_1_schema_medicalcode_name' => 'past the count',
+        ], 'schema_medicalcode');
+
+        expect(array_column($result['rows'], 'name'))->toBe($names);
+    })->with([
+        'one row, spaced' => [' 1 ', ['first']],
+        'digits then letters' => ['1x', []],
+    ]);
+
+    it('gives each row a random 8-character id by default', function (): void {
+        $rows = new MedicalSchemaRepeaterMapper()->codes([
+            'schema_medicalcode' => '1',
+            'schema_medicalcode_0_schema_medicalcode_name' => 'A name',
+        ], 'schema_medicalcode')['rows'];
+
+        expect(\is_string($rows[0]['id'] ?? null) ? \strlen($rows[0]['id']) : null)->toBe(8);
+    });
+
     it('reads no rows from a count that is not digits', function (string $count): void {
         expect(medicalRepeaters()->codes([
             'schema_medicalcode' => $count,
@@ -131,6 +154,79 @@ describe('medical devices', function (): void {
             ],
         ]);
     });
+});
+
+describe('every row\'s reports', function (): void {
+    it('keeps each row\'s reports, not only the last row\'s', function (string $method, string $repeater, array $meta, array $unreadable, array $notes): void {
+        // The dataset's meta, as the string pairs postmeta is
+        $postmeta = [];
+
+        foreach ($meta as $key => $value) {
+            if (\is_string($key) && \is_string($value)) {
+                $postmeta[$key] = $value;
+            }
+        }
+
+        $mapper = medicalRepeaters();
+        $result = match ($method) {
+            'codes' => $mapper->codes($postmeta, $repeater),
+            'devices' => $mapper->devices($postmeta, $repeater),
+            default => $mapper->drugs($postmeta, $repeater),
+        };
+
+        expect($result['unreadable'])->toBe($unreadable)
+            ->and($result['notes'])->toBe($notes);
+    })->with([
+        'codes' => ['codes', 'schema_medicalcode', [
+            'schema_medicalcode' => '2',
+            'schema_medicalcode_0_schema_medicalcode_codingsystem' => 'A',
+            'schema_medicalcode_1_schema_medicalcode_codingsystem' => 'B',
+        ], [
+            "schema_medicalcode_0_schema_medicalcode_codingsystem: 'A' is not one of DiseasesDB, ICD-10-CM, ICD-10-PCS, ICD-11, ICHI, ICPC-3, MeSH, SNOMED-CT, RxNorm",
+            "schema_medicalcode_1_schema_medicalcode_codingsystem: 'B' is not one of DiseasesDB, ICD-10-CM, ICD-10-PCS, ICD-11, ICHI, ICPC-3, MeSH, SNOMED-CT, RxNorm",
+        ], [
+            'schema_medicalcode_0: imported without codingsystem, which the field requires',
+            'schema_medicalcode_0: imported without codevalue, which the field requires',
+            'schema_medicalcode_0: imported without name, which the field requires',
+            'schema_medicalcode_1: imported without codingsystem, which the field requires',
+            'schema_medicalcode_1: imported without codevalue, which the field requires',
+            'schema_medicalcode_1: imported without name, which the field requires',
+        ]],
+        'devices' => ['devices', 'schema_medicaldevice', [
+            'schema_medicaldevice' => '2',
+            'schema_medicaldevice_0_schema_medicaldevice_name' => 'One',
+            'schema_medicaldevice_0_schema_medicaldevice_code_schema_medicalcode' => '1',
+            'schema_medicaldevice_0_schema_medicaldevice_code_schema_medicalcode_0_schema_medicalcode_codingsystem' => 'A',
+            'schema_medicaldevice_0_schema_medicaldevice_code_schema_medicalcode_0_schema_medicalcode_codevalue' => '1',
+            'schema_medicaldevice_0_schema_medicaldevice_code_schema_medicalcode_0_schema_medicalcode_name' => 'One',
+            'schema_medicaldevice_1_schema_medicaldevice_name' => 'Two',
+            'schema_medicaldevice_1_schema_medicaldevice_code_schema_medicalcode' => '1',
+            'schema_medicaldevice_1_schema_medicaldevice_code_schema_medicalcode_0_schema_medicalcode_codingsystem' => 'MeSH',
+            'schema_medicaldevice_1_schema_medicaldevice_code_schema_medicalcode_0_schema_medicalcode_codevalue' => '2',
+        ], [
+            "schema_medicaldevice_0_schema_medicaldevice_code_schema_medicalcode_0_schema_medicalcode_codingsystem: 'A' is not one of DiseasesDB, ICD-10-CM, ICD-10-PCS, ICD-11, ICHI, ICPC-3, MeSH, SNOMED-CT, RxNorm",
+        ], [
+            'schema_medicaldevice_0_schema_medicaldevice_code_schema_medicalcode_0: imported without codingsystem, which the field requires',
+            'schema_medicaldevice_1_schema_medicaldevice_code_schema_medicalcode_0: imported without name, which the field requires',
+        ]],
+        'drugs' => ['drugs', 'schema_drug', [
+            'schema_drug' => '2',
+            'schema_drug_0_schema_drug_rxcui' => 'A',
+            'schema_drug_0_schema_drug_prescriptionstatus' => 'X',
+            'schema_drug_1_schema_drug_rxcui' => 'B',
+            'schema_drug_1_schema_drug_prescriptionstatus_schema_drugprescriptionstatus' => 'OTC',
+            'schema_drug_1_schema_drug_prescriptionstatus' => 'none',
+        ], [
+            "schema_drug_0_schema_drug_prescriptionstatus: 'X' is not one of OTC, PrescriptionOnly, none",
+            "schema_drug_0_schema_drug_rxcui: 'A' is not digits",
+            "schema_drug_1_schema_drug_rxcui: 'B' is not digits",
+        ], [
+            "schema_drug_1_schema_drug_prescriptionstatus: the select says 'none' and the cloned field 'OTC'; the cloned field's is imported",
+            'schema_drug_1: imported without proprietaryname, which the field requires',
+            'schema_drug_1: imported without nonproprietaryname, which the field requires',
+            'schema_drug_1: imported without rxcui, which the field requires',
+        ]],
+    ]);
 });
 
 describe('drugs', function (): void {

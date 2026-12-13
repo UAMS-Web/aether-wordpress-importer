@@ -230,6 +230,43 @@ it('leaves a device on a type that shows it un-noted', function (): void {
     ]);
 });
 
+it('keeps every report from the radios, codes, devices and drugs together, in that order', function (): void {
+    $result = treatmentFields([
+        'treatment_procedure_short_desc' => str_repeat('a', 161),
+        'schema_medicalproceduretype' => 'Invasive',
+        'schema_medicalcode' => '1',
+        'schema_medicalcode_0_schema_medicalcode_codingsystem' => 'Other',
+        'schema_medicaldevice' => '1',
+        'schema_medicaldevice_0_schema_medicaldevice_code_schema_medicalcode' => '1',
+        'schema_medicaldevice_0_schema_medicaldevice_code_schema_medicalcode_0_schema_medicalcode_codingsystem' => 'Other',
+        'schema_drug' => '1',
+        'schema_drug_0_schema_drug_rxcui' => 'RX',
+        'schema_drug_0_schema_drug_prescriptionstatus' => 'OTC',
+    ]);
+
+    expect($result['unreadable'])->toBe([
+        "schema_medicalproceduretype: 'Invasive' is not one of NoninvasiveProcedure, PercutaneousProcedure",
+        "schema_medicalcode_0_schema_medicalcode_codingsystem: 'Other' is not one of DiseasesDB, ICD-10-CM, ICD-10-PCS, ICD-11, ICHI, ICPC-3, MeSH, SNOMED-CT, RxNorm",
+        "schema_medicaldevice_0_schema_medicaldevice_code_schema_medicalcode_0_schema_medicalcode_codingsystem: 'Other' is not one of DiseasesDB, ICD-10-CM, ICD-10-PCS, ICD-11, ICHI, ICPC-3, MeSH, SNOMED-CT, RxNorm",
+        "schema_drug_0_schema_drug_rxcui: 'RX' is not digits",
+    ])
+        ->and($result['notes'])->toBe([
+            "treatment_procedure_short_desc: 161 characters, over the excerpt's 160",
+            'schema_medicalcode_0: imported without codingsystem, which the field requires',
+            'schema_medicalcode_0: imported without codevalue, which the field requires',
+            'schema_medicalcode_0: imported without name, which the field requires',
+            'schema_medicaldevice_0_schema_medicaldevice_code_schema_medicalcode_0: imported without codingsystem, which the field requires',
+            'schema_medicaldevice_0_schema_medicaldevice_code_schema_medicalcode_0: imported without codevalue, which the field requires',
+            'schema_medicaldevice_0_schema_medicaldevice_code_schema_medicalcode_0: imported without name, which the field requires',
+            'schema_medicaldevice_0: imported without name, which the field requires',
+            'schema_drug_0: imported without proprietaryname, which the field requires',
+            'schema_drug_0: imported without nonproprietaryname, which the field requires',
+            'schema_drug_0: imported without rxcui, which the field requires',
+            "schema_medicaldevice: imported, but schema_uses_device shows only for BloodTest, ImagingTest, MedicalTestPanel, PathologyTest, and an editor's save drops a hidden field",
+            "schema_drug: imported, but schema_drug shows only for TherapeuticProcedure, and an editor's save drops a hidden field",
+        ]);
+});
+
 it('chains a type through the therapeutic procedure and medical therapy radios', function (): void {
     expect(treatmentFields([
         'schema_medicalentity_subtype_availableservice' => 'MedicalProcedure',
