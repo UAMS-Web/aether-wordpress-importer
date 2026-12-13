@@ -77,6 +77,10 @@ final class ExpertiseFieldMapper
      *
      * @var array<string, string>
      */
+    // PCOV records no line for a constant's value, so the mutation plugin never runs these
+    // items' mutants; ExpertiseFieldMapperTest pins the whole array, and removing an item by
+    // hand fails it
+    // @pest-mutate-ignore: RemoveArrayItem
     public const array INTROS = [
         'expertise_condition_treatment_fpage_intro' => 'clinical_conditions_services_fpage_intro',
         'expertise_conditions_fpage_intro' => 'clinical_conditions_fpage_intro',
@@ -88,6 +92,10 @@ final class ExpertiseFieldMapper
      *
      * @var array<string, string>
      */
+    // PCOV records no line for a constant's value, so the mutation plugin never runs these
+    // items' mutants; ExpertiseFieldMapperTest pins the whole array, and removing an item by
+    // hand fails it
+    // @pest-mutate-ignore: RemoveArrayItem
     public const array NOT_YET = [
         'schema_medicalcode' => 'the medical codes',
         'schema_sameas' => 'the same-as URLs',
