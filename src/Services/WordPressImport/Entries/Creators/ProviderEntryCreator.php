@@ -13,6 +13,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Concerns\R
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\ContentStreamFactory;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderCertificationMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderCertifyingBodyReport;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderContactMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderEducationMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderFieldMapper;
@@ -27,6 +28,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentP
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\FileProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagStripper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportProgress;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
@@ -99,6 +101,7 @@ class ProviderEntryCreator extends BaseEntryCreator
      * @param  ProviderCertificationMapper  $certificationMapper  Maps the board certifications
      * @param  ProviderRecognitionMapper  $recognitionMapper  Maps the recognition lists
      * @param  ProviderRelationshipMapper  $relationshipMapper  Maps the links to other Find-a-Doc posts
+     * @param  ProviderCertifyingBodyReport  $certifyingBodyReport  Lists the certifying bodies the host does not have
      */
     public function __construct(
         private readonly ProviderFieldMapper $fieldMapper = new ProviderFieldMapper,
@@ -111,7 +114,8 @@ class ProviderEntryCreator extends BaseEntryCreator
         private readonly ProviderResidentMapper $residentMapper = new ProviderResidentMapper,
         private readonly ProviderCertificationMapper $certificationMapper = new ProviderCertificationMapper,
         private readonly ProviderRecognitionMapper $recognitionMapper = new ProviderRecognitionMapper,
-        private readonly ProviderRelationshipMapper $relationshipMapper = new ProviderRelationshipMapper
+        private readonly ProviderRelationshipMapper $relationshipMapper = new ProviderRelationshipMapper,
+        private readonly ProviderCertifyingBodyReport $certifyingBodyReport = new ProviderCertifyingBodyReport
     ) {}
 
     /**
@@ -161,6 +165,12 @@ class ProviderEntryCreator extends BaseEntryCreator
             // Memory only; nothing observable depends on when cycles are collected
             // @pest-mutate-ignore: RemoveFunctionCall
             gc_collect_cycles();
+        }
+
+        // Report the export's certifying bodies the host does not have, for an editor to seed (#42)
+        foreach ($this->certifyingBodyReport->unmatched($this->exportTerms($xmlParser, 'certifying_body')) as $detail) {
+            ImportWarningManager::addWarning('content', 'certifying_bodies_not_matched', ['site' => $site, 'detail' => $detail]);
+            $output->writeln("<comment>Certifying body {$detail}; seed it to match.</comment>");
         }
 
         return $this->pageData;
