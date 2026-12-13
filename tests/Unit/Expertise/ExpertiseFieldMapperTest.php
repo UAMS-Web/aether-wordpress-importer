@@ -407,3 +407,12 @@ final class ExpertiseLinkProbe
         return self::$woken;
     }
 }
+
+it('writes no same_as row for a row whose URL key is missing', function (): void {
+    expect(expertiseMapper()->map([
+        'schema_sameas' => '2',
+        'schema_sameas_0_schema_sameas_url' => 'https://example.org/neurology',
+    ])['data'])->toBe(['same_as' => [
+        ['id' => 'row-1', 'type' => 'new_set', 'enabled' => true, 'url' => 'https://example.org/neurology'],
+    ]]);
+});
