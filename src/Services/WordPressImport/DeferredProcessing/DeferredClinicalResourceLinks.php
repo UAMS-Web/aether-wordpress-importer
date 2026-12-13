@@ -150,6 +150,9 @@ class DeferredClinicalResourceLinks
         array $fields,
         OutputInterface $output
     ): void {
+        // A fresh lookup only drops the cached copy before the same query, and finds the
+        // same entry a cached one does here
+        // @pest-mutate-ignore: FalseToTrue
         $entry = EntryFinder::findEntryById(
             $resource['collection'],
             $resource['entry_id'],

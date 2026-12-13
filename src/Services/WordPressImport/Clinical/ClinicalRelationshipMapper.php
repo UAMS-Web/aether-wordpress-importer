@@ -58,6 +58,9 @@ final class ClinicalRelationshipMapper
     public function __construct(
         private readonly array $relationships,
         ?Closure $find = null,
+        // PCOV records no line for a promoted parameter's default, so the mutant reads as
+        // uncovered; the tests that build a mapper without the flag pin it
+        // @pest-mutate-ignore: FalseToTrue
         private readonly bool $deferMissing = false
     ) {
         $this->find = $find ?? self::hostEntries(...);
@@ -173,8 +176,11 @@ final class ClinicalRelationshipMapper
                 } else {
                     $entryId = $this->resolve($key, $collection, $site, $slot['post'], $unreadable);
 
+                    // A post more than one entry carries is reported already; one with none is missing
                     if (! \is_string($entryId)) {
-                        $missing[] = $slot['post'];
+                        if ($entryId === null) {
+                            $missing[] = $slot['post'];
+                        }
 
                         continue;
                     }

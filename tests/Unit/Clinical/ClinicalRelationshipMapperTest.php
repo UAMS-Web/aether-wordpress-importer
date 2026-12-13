@@ -156,14 +156,14 @@ function clinicalDeferringMapper(ArrayObject $entries): ClinicalRelationshipMapp
 }
 
 it('leaves a post no entry carries yet pending, in WordPress order beside the entries it resolved, and reports an ambiguous one at once (#795)', function (): void {
-    $entries = new ArrayObject(['clinical_locations::default::10' => ['loc-10'], 'clinical_conditions::default::31' => ['con-31a', 'con-31b']]);
+    $entries = new ArrayObject(['clinical_locations::default::10' => ['loc-10'], 'clinical_conditions::default::31' => ['con-31a', 'con-31b'], 'clinical_conditions::default::32' => ['con-32']]);
 
     expect(clinicalDeferringMapper($entries)->map([
         'treatment_procedure_locations' => serialize(['98', '10', '99', '10']),
-        'treatment_conditions' => serialize(['31']),
+        'treatment_conditions' => serialize(['31', '32']),
         'treatment_procedure_expertise' => serialize(['97']),
     ], 'default'))->toBe([
-        'data' => ['clinical_locations' => ['loc-10']],
+        'data' => ['clinical_locations' => ['loc-10'], 'clinical_conditions' => ['con-32']],
         'unreadable' => ["treatment_conditions: post 31 is carried by more than one clinical_conditions entry ('con-31a', 'con-31b')"],
         'pending' => [
             'treatment_procedure_locations' => ['field' => 'clinical_locations', 'collection' => 'clinical_locations', 'slots' => [['post' => '98'], ['entry' => 'loc-10'], ['post' => '99']]],
@@ -176,7 +176,7 @@ it('finishes a pending field in WordPress order, once each, and reports a post s
     $entries = new ArrayObject(['clinical_locations::default::10' => ['loc-10']]);
     $mapper = clinicalDeferringMapper($entries);
     $pending = $mapper->map([
-        'treatment_procedure_locations' => serialize(['98', '10', '99', '97']),
+        'treatment_procedure_locations' => serialize(['97', '98', '10', '99']),
         'treatment_procedure_expertise' => serialize(['96']),
         'treatment_conditions' => serialize(['95']),
     ], 'default')['pending'];
@@ -192,7 +192,17 @@ it('finishes a pending field in WordPress order, once each, and reports a post s
             'treatment_procedure_locations: post 97 has no clinical_locations entry',
             'treatment_procedure_expertise: post 96 has no clinical_expertise entry',
             "treatment_conditions: post 95 is carried by more than one clinical_conditions entry ('con-95a', 'con-95b')",
-            'treatment_conditions: post 95 has no clinical_conditions entry',
         ],
     ]);
+});
+
+it('keeps two entry ids PHP would call equal as two links when finishing a field (#795)', function (): void {
+    $entries = new ArrayObject;
+    $mapper = clinicalDeferringMapper($entries);
+    $pending = ['treatment_procedure_locations' => ['field' => 'clinical_locations', 'collection' => 'clinical_locations', 'slots' => [['entry' => '10'], ['post' => '98']]]];
+
+    // A loose comparison takes '1e1' for '10'
+    $entries['clinical_locations::default::98'] = ['1e1'];
+
+    expect($mapper->complete($pending, 'default'))->toBe(['data' => ['clinical_locations' => ['10', '1e1']], 'unreadable' => []]);
 });

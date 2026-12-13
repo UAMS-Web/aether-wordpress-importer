@@ -2,7 +2,10 @@
 
 declare(strict_types=1);
 
+use Illuminate\Log\Events\MessageLogged;
+use Illuminate\Support\Facades\Event;
 use Statamic\Entries\Entry;
+use Statamic\Events\EntrySaved;
 use Statamic\Facades\Blueprint as BlueprintFacade;
 use Statamic\Facades\Collection as CollectionFacade;
 use Statamic\Facades\Entry as EntryFacade;
@@ -524,10 +527,11 @@ it('links a resource to a related resource imported after it in the same run, re
 
     $before = resourceEntry('first-guide')->get('clinical_resources');
     $output = new BufferedOutput;
-    DeferredClinicalResourceLinks::resolve('default', $output);
+    $saved = resourceSavesDuring(static fn () => DeferredClinicalResourceLinks::resolve('default', $output));
     $second = resourceEntry('second-guide')->id();
 
     expect($before)->toBeNull()
+        ->and($saved)->toBe([[resourceEntry('first-guide')->id(), [$second]]])
         ->and(resourceEntry('first-guide')->get('clinical_resources'))->toBe([$second])
         ->and(ImportWarningManager::getWarnings('content', 'clinical_resource_values_not_imported'))->toBe([])
         ->and($output->fetch())->toContain("Linked Clinical resource 430 'First Guide' to entries imported after it.")
@@ -628,12 +632,20 @@ it('reports the links it resolved but could not write when the saved entry is go
     assert(is_string($id));
     resourceEntry('gone-guide')->delete();
     resourceTarget('people', 4892, 'orphan-person');
+    $logged = new ArrayObject;
+    Event::listen(MessageLogged::class, static function (MessageLogged $message) use ($logged): void {
+        if ($message->level === 'warning') {
+            $logged->append($message->message);
+        }
+    });
     $output = new BufferedOutput;
     DeferredClinicalResourceLinks::resolve('default', $output);
+    $detail = "its entry '{$id}' was not found, so the links resolved after it was saved (clinical_providers) are not written";
 
-    expect(array_column(ImportWarningManager::getWarnings('content', 'clinical_resource_values_not_imported'), 'detail'))
-        ->toBe(["its entry '{$id}' was not found, so the links resolved after it was saved (clinical_providers) are not written"])
-        ->and($output->fetch())->toContain("Clinical resource 438 'Gone Guide': its entry");
+    expect(ImportWarningManager::getWarnings('content', 'clinical_resource_values_not_imported'))
+        ->toBe([['site' => 'default', 'post_id' => '438', 'title' => 'Gone Guide', 'detail' => $detail]])
+        ->and($output->fetch())->toContain("Clinical resource 438 'Gone Guide': {$detail}.")
+        ->and($logged->getArrayCopy())->toBe(["DeferredClinicalResourceLinks::resolve: Clinical resource 438 in 'clinical_resources' for site default: {$detail}"]);
 });
 
 it('writes a video as one segment and converts its transcript to Bard inside it', function (): void {
@@ -730,4 +742,55 @@ it('saves the short title on the entry', function (): void {
     ])]);
 
     expect(resourceEntry('sleep-apnea')->get('title_short'))->toBe('Sleep apnea basics');
+});
+
+/**
+ * Run a callback and record each clinical resource it saves, with the related
+ * resources the save carried.
+ *
+ * @param  callable(): mixed  $callback  The callback to run
+ * @return list<array{0: mixed, 1: mixed}> Each saved entry's id and `clinical_resources` value
+ */
+function resourceSavesDuring(callable $callback): array
+{
+    $saved = new ArrayObject;
+    Event::listen(EntrySaved::class, static function (EntrySaved $event) use ($saved): void {
+        $entry = $event->entry;
+
+        if ($entry instanceof Entry) {
+            $saved->append([$entry->id(), $entry->get('clinical_resources')]);
+        }
+    });
+
+    $callback();
+
+    return array_values($saved->getArrayCopy());
+}
+
+it('saves nothing and prints no link line for a resource whose finished links already match (#795)', function (): void {
+    resourceImportRun([resourcePost(439, 'matched-guide', ['clinical_resource_type' => 'text', 'clinical_resource_providers' => serialize(['4893'])])]);
+
+    // An editor's save set the provider before the pass ran
+    resourceTarget('people', 4893, 'matched-person');
+    $entry = resourceEntry('matched-guide');
+    $entry->set('clinical_providers', ['matched-person']);
+    $entry->save();
+
+    $output = new BufferedOutput;
+    $saved = resourceSavesDuring(static fn () => DeferredClinicalResourceLinks::resolve('default', $output));
+
+    expect($saved)->toBe([])
+        ->and($output->fetch())->toBe('')
+        ->and(resourceEntry('matched-guide')->get('clinical_providers'))->toBe(['matched-person']);
+});
+
+it('reports a link value that is not a post id with the resource when it is saved (#795)', function (): void {
+    resourceImportRun([resourcePost(440, 'odd-guide', ['clinical_resource_type' => 'text', 'clinical_resource_providers' => serialize(['abc'])])]);
+
+    expect(ImportWarningManager::getWarnings('content', 'clinical_resource_values_not_imported'))->toBe([[
+        'site' => 'default',
+        'post_id' => '440',
+        'title' => 'Odd Guide',
+        'detail' => "clinical_resource_providers: 'abc' is not a post id",
+    ]]);
 });

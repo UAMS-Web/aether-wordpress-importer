@@ -1081,8 +1081,9 @@ it('prints, reports and saves nothing when nothing was deferred (#795)', functio
 it('finishes the deferred clinical resource links of the site, keeping another site\'s (#795)', function (): void {
     $mapper = new ClinicalRelationshipMapper(['clinical_resource_providers' => ['field' => 'clinical_providers', 'collection' => 'people']], static fn (): array => [], deferMissing: true);
     $pending = ['clinical_resource_providers' => ['field' => 'clinical_providers', 'collection' => 'people', 'slots' => [['post' => '4999']]]];
-    DeferredClinicalResourceLinks::defer('clinical_resources', 'res-1', 'default', '420', 'Asthma Guide', 'Clinical resource', $pending, $mapper);
+    // The other site's resource comes first, so it is passed over before this site's is finished
     DeferredClinicalResourceLinks::defer('clinical_resources', 'res-2', 'other', '421', 'Other Guide', 'Clinical resource', $pending, $mapper);
+    DeferredClinicalResourceLinks::defer('clinical_resources', 'res-1', 'default', '420', 'Asthma Guide', 'Clinical resource', $pending, $mapper);
     ImportWarningManager::clearWarnings();
 
     (new DeferredProcessingCoordinator)->processFinal('default', new BufferedOutput);
