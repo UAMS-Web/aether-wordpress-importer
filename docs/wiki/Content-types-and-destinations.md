@@ -62,6 +62,7 @@ An unattended run answers with `--unsupported-content` ([Command reference](Comm
 7. Validates and enables the taxonomies and site configuration the content needs.
 8. Builds collection trees where needed.
 9. Offers to import another content type from the same export.
+10. After the run, when it imported `location` entries, the region backfill is yours to run, not the command's: see [After a location import: derive the regions](#after-a-location-import-derive-the-regions).
 
 When you answer **no** to importing more content types, the command finalizes: it clears the Stache, runs deferred work (including navigation import where it applies), designates the site's news page, imports the parking and building facilities, optionally measures the change in codebase file size (`WORDPRESS_IMPORT_MEASURE_FILESIZE`), clears the relevant caches, runs Bard and YAML sanitization on the collection entries, shows the warnings it collected, and completes.
 
@@ -72,6 +73,18 @@ When you answer **no** to importing more content types, the command finalizes: i
 **The building facilities** are the Find-a-Doc `building` terms, read from the migration API right after the parking facilities and written to the `facilities` collection on the same terms: matched by slug, then by title among the building entries, and created otherwise, as a `building_complex` entry when WordPress calls the building a complex and a `building` entry when not. A matched entry keeps its blueprint, so a Building Division stays one and keeps inheriting its building's parking. A building naming a parking term links to that term's entry and turns `parking_query` on; one naming "None / Building-Adjacent Parking" turns `parking_query` on and links to none. The "None" building term names no building and is skipped. The imported buildings take their place in the collection's tree under their WordPress parent, and each imported parking entry goes under the lowest building that every building naming it sits in or under, or at the root when they share none; every other entry keeps its place. Besides what the parking import names, the run names each subtype the entry's blueprint does not offer, each parking term with no entry to link to, and each brand organization, which is not imported.
 
 The per-step scans, the streaming parser and the completion order are described in the [technical reference](https://github.com/UAMS-Web/aether-wordpress-importer/blob/main/docs/technical-reference.md).
+
+## After a location import: derive the regions
+
+The importer sets a location's `regions` only from its WordPress `region` term, matched to an existing `regions` term. A location with no such term is left without a region, and the host application derives one from the location's `map` coordinate. It does not do that while the entry is saved: an `EntrySaved` listener queues a `BackfillLocationRegion` job, and the region is written when that job runs. Right after an import, then, a location can still have no region. Nothing in the import reads a location's region, so the run itself is unaffected; a check or export made after it is not.
+
+Once the import has finished, run these in the host application you imported into:
+
+1. `php artisan content:backfill-location-regions` queues a job for each location that has a map coordinate and no region. It does the same check the listener does, so it also catches a job the queue lost.
+2. `php artisan queue:work --stop-when-empty` runs the queued jobs and exits. Skip it when `QUEUE_CONNECTION` is `sync`: each job then runs as soon as it is queued.
+3. `php artisan content:backfill-location-regions --dry-run` lists the locations still without a region and queues nothing. Each one left has a coordinate that falls in no region, or a job that failed, which the application log records as `BackfillLocationRegion: failed to backfill region`.
+
+**Until [#765](https://github.com/UAMS-Web/aether-wordpress-importer/issues/765) is fixed, these steps derive no region for an imported location.** The importer writes `map` as a `"lat, lng"` string, and the backfill reads only the `lat` and `lng` array the GPS field stores, so it passes over every imported location.
 
 ## Two types with their own flow
 
