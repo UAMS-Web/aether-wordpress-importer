@@ -141,12 +141,48 @@ trait MapsGravityFormsNotifications
      * @param  array<int|string, mixed>  $notification  The Gravity Forms notification
      * @return bool True when the notification belongs to the Save & Continue flow
      */
-    protected function isSaveAndContinueNotification(
+    protected static function isSaveAndContinueNotification(
         array $notification
     ): bool {
         return isset($notification['event'])
             && \is_string($notification['event'])
             && $notification['event'] === self::NOTIFICATION_EVENT_SAVE_AND_CONTINUE;
+    }
+
+    /**
+     * Whether any imported notification of the form attaches uploads (#769).
+     *
+     * Gravity Forms attaches every upload field of the form to a notification whose
+     * `enableAttachments` is on. The host app attaches an upload only when both its email's
+     * `attachments` setting and the field's `attach_to_email` are on, so the blueprint flags
+     * each upload field of such a form. A Save & Continue notification is not imported, so
+     * it does not count.
+     *
+     * @param  array<int|string, mixed>  $formData  The Gravity Forms form data
+     * @return bool True when a notification the import keeps has attachments on
+     */
+    public static function uploadsAttachToEmail(
+        array $formData
+    ): bool {
+        $notifications = $formData['notifications'] ?? null;
+
+        if (! \is_array($notifications)) {
+            return false;
+        }
+
+        foreach ($notifications as $notification) {
+            // Skip malformed notifications and the ones the import drops
+            if (! \is_array($notification) || self::isSaveAndContinueNotification($notification)) {
+                continue;
+            }
+
+            // The export carries the switch as a boolean or as its string form
+            if (\in_array($notification['enableAttachments'] ?? null, [true, 1, '1', 'true'], true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -287,7 +323,7 @@ trait MapsGravityFormsNotifications
                 : 'Unnamed';
 
             // Drop Save & Continue notifications rather than importing a dead one. wordpress-importer-archive#33
-            if ($this->isSaveAndContinueNotification($notification)) {
+            if (self::isSaveAndContinueNotification($notification)) {
                 $this->warnSkippedSaveAndContinueNotification(
                     $notification,
                     $formIdForContext,

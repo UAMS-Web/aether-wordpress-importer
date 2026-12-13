@@ -130,6 +130,9 @@ trait FormBlueprintCreatorTrait
      *                                                      resolve the sibling form it names. Null
      *                                                      leaves cross-form references unresolved
      *                                                      and reported
+     * @param  bool  $uploadsAttachToEmail  Whether the source form attaches every upload to
+     *                                      its email, which flags each `assets` field with
+     *                                      `attach_to_email` (#769)
      * @return bool True if blueprint was created successfully, false otherwise
      */
     public function createBlueprintWithFields(
@@ -139,7 +142,8 @@ trait FormBlueprintCreatorTrait
         string $pluginName,
         ?string $formId = null,
         ?string $siteHandle = null,
-        ?array $sourceForms = null
+        ?array $sourceForms = null,
+        bool $uploadsAttachToEmail = false
     ): bool {
         // Store the site handle for use in field processing
         $this->siteHandle = $siteHandle;
@@ -255,6 +259,16 @@ trait FormBlueprintCreatorTrait
                     $formId,
                     $siteHandle
                 );
+                // An upload attaches only when its field opts in, so a form that attaches
+                // every upload flags each one (#769)
+                if (
+                    $uploadsAttachToEmail
+                    && $blueprintField !== null
+                    && ($blueprintField['type'] ?? null) === 'assets'
+                ) {
+                    $blueprintField['attach_to_email'] = true;
+                }
+
                 if ($blueprintField !== null) {
                     $blueprintFields[$fieldHandle] = $blueprintField;
                 }

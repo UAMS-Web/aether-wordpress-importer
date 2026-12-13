@@ -10,6 +10,7 @@ use Statamic\Forms\Form;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\FormidableForms\FormBlueprintCreator as FormidableFormBlueprintCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\FormidableForms\FormidableFormsCoordinator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\GravityForms\FormBlueprintCreator as GravityFormBlueprintCreator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\GravityForms\FormConfigurationManager as GravityFormConfigurationManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\GravityForms\GravityFormsCoordinator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\GravityForms\UserRegistrationFeed;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\NinjaForms\FormBlueprintCreator as NinjaFormBlueprintCreator;
@@ -137,7 +138,11 @@ class FormCreator
                         $pluginName,
                         $formId,
                         $siteHandle,
-                        $sourceForms
+                        $sourceForms,
+                        // Gravity Forms attaches uploads per notification, so a form with one
+                        // that attaches flags its upload fields; Formidable flags per field
+                        $this->blueprintCreator instanceof GravityFormBlueprintCreator
+                            && GravityFormConfigurationManager::uploadsAttachToEmail($formData)
                     );
                 } else {
                     $this->blueprintCreator->createBasicBlueprint(

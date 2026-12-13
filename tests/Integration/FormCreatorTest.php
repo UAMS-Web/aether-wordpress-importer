@@ -16,6 +16,7 @@ declare(strict_types=1);
 use Statamic\Facades\Form as FormFacade;
 use Statamic\Forms\Form;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Creators\FormCreator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\FormidableForms\FormBlueprintCreator as FormidableFormBlueprintCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\FormidableForms\FormidableFormsCoordinator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\GravityForms\FormBlueprintCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\GravityForms\GravityFormsCoordinator;
@@ -88,10 +89,35 @@ it('gives a form with fields a blueprint built from them', function (): void {
     $sourceForms = [['id' => 7], ['id' => 8]];
 
     $blueprints->expects($this->once())->method('blueprintExists')->with('default_gravity-forms_7_contact-us')->willReturn(false);
-    $blueprints->expects($this->once())->method('createBlueprintWithFields')->with('default_gravity-forms_7_contact-us', "Main Site \u{2014} Contact Us", $fields, 'gravity-forms', '7', 'default', $sourceForms);
+    $blueprints->expects($this->once())->method('createBlueprintWithFields')->with('default_gravity-forms_7_contact-us', "Main Site \u{2014} Contact Us", $fields, 'gravity-forms', '7', 'default', $sourceForms, false);
     $blueprints->expects($this->never())->method('createBasicBlueprint');
 
     (new FormCreator($blueprints, $this->titleCoordinator))->createForm(['id' => 7, 'title' => 'Contact Us', 'fields' => $fields], 'Main Site', 'default', 'gravity-forms', null, $sourceForms);
+});
+
+it('tells a Gravity Forms blueprint to flag uploads when a notification attaches them (#769)', function (bool $attachments): void {
+    $blueprints = $this->createMock(FormBlueprintCreator::class);
+    $fields = [['id' => 1, 'type' => 'fileupload', 'label' => 'Resume']];
+
+    $blueprints->method('blueprintExists')->willReturn(false);
+    $blueprints->expects($this->once())->method('createBlueprintWithFields')->with('default_gravity-forms_7_contact-us', "Main Site \u{2014} Contact Us", $fields, 'gravity-forms', '7', 'default', null, $attachments);
+
+    (new FormCreator($blueprints, $this->titleCoordinator))->createForm(['id' => 7, 'title' => 'Contact Us', 'fields' => $fields, 'notifications' => [['id' => 'a', 'enableAttachments' => $attachments]]], 'Main Site', 'default', 'gravity-forms');
+})->with([
+    'attachments on' => [true],
+    'attachments off' => [false],
+]);
+
+it('never tells a Formidable blueprint to flag every upload, whatever the form data holds (#769)', function (): void {
+    $coordinator = $this::createStub(FormidableFormsCoordinator::class);
+    $coordinator->method('getFormTitleAttributeName')->willReturn('name');
+    $blueprints = $this->createMock(FormidableFormBlueprintCreator::class);
+    $fields = [['id' => 1, 'type' => 'file', 'name' => 'Resume']];
+
+    $blueprints->method('blueprintExists')->willReturn(false);
+    $blueprints->expects($this->once())->method('createBlueprintWithFields')->with('default_formidable-forms_7_apply-now', "Main Site \u{2014} Apply Now", $fields, 'formidable-forms', '7', 'default', null, false);
+
+    (new FormCreator($blueprints, $coordinator))->createForm(['id' => 7, 'name' => 'Apply Now', 'fields' => $fields, 'notifications' => [['id' => 'a', 'enableAttachments' => true]]], 'Main Site', 'default', 'formidable-forms');
 });
 
 it('passes no form ID to the blueprint when the export carries none it can use', function (): void {
