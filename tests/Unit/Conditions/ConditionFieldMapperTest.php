@@ -8,7 +8,6 @@ declare(strict_types=1);
  * @command  php vendor/bin/pest tests/Unit/Conditions/ConditionFieldMapperTest.php
  */
 
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\ChainedSchemaType;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Conditions\ConditionFieldMapper;
 
 /**
@@ -34,7 +33,7 @@ function conditionRow(array $values): array
 
 it('writes only the root schema type for a condition with no values', function (): void {
     expect(conditionMapper()->map([]))->toBe([
-        'data' => ['schema_type' => ['value' => 'MedicalCondition', 'selections' => ['MedicalCondition']]],
+        'data' => ['schema_type' => ['selections' => ['MedicalCondition'], 'value' => 'MedicalCondition']],
         'unreadable' => [],
         'notes' => [],
     ]);
@@ -108,7 +107,7 @@ it('notes an excerpt longer than the field accepts and keeps it', function (): v
 
 it('composes the schema type from the subtype', function (string $subtype, array $selections): void {
     expect(conditionMapper()->map(['schema_medicalcondition_subtype' => $subtype])['data']['schema_type'])
-        ->toBe(['value' => $selections[count($selections) - 1], 'selections' => $selections]);
+        ->toBe(['selections' => $selections, 'value' => $selections[count($selections) - 1]]);
 })->with([
     'none' => ['0', ['MedicalCondition']],
     'blank' => ['', ['MedicalCondition']],
@@ -119,7 +118,7 @@ it('composes the schema type from the subtype', function (string $subtype, array
 it('reports a subtype the field does not offer and keeps the root type', function (): void {
     $result = conditionMapper()->map(['schema_medicalcondition_subtype' => 'MedicalSign']);
 
-    expect($result['data']['schema_type'])->toBe(['value' => 'MedicalCondition', 'selections' => ['MedicalCondition']])
+    expect($result['data']['schema_type'])->toBe(['selections' => ['MedicalCondition'], 'value' => 'MedicalCondition'])
         ->and($result['unreadable'])->toBe(["schema_medicalcondition_subtype: 'MedicalSign' is not one of InfectiousDisease, MedicalSignOrSymptom"]);
 });
 
@@ -153,13 +152,4 @@ it('maps the search switch, and reports a value that is not 0 or 1', function ()
 it('reports a post body with text, which the blueprint has no field for', function (): void {
     expect(conditionMapper()->map([], '', '<p>About this condition.</p>')['unreadable'])->toBe(['post body: the clinical_condition blueprint has no body field'])
         ->and(conditionMapper()->map([], '', '<p> </p>')['unreadable'])->toBe([]);
-});
-
-it('composes a chained value down to the first blank subtype', function (): void {
-    expect(ChainedSchemaType::compose('MedicalCondition', ['MedicalSignOrSymptom', ' MedicalSign ', '']))
-        ->toBe(['value' => 'MedicalSign', 'selections' => ['MedicalCondition', 'MedicalSignOrSymptom', 'MedicalSign']])
-        ->and(ChainedSchemaType::compose('MedicalCondition', ['0', 'MedicalSign']))
-        ->toBe(['value' => 'MedicalCondition', 'selections' => ['MedicalCondition']])
-        ->and(ChainedSchemaType::compose('MedicalTherapy'))
-        ->toBe(['value' => 'MedicalTherapy', 'selections' => ['MedicalTherapy']]);
 });

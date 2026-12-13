@@ -1076,7 +1076,7 @@ The following classes in `src/Services/WordPressImport/Entries/Creators` extend 
 - **File Path**: `src/Services/WordPressImport/Entries/Creators/ConditionEntryCreator.php`
 - **Key Functionality**:
   - Maps each condition onto the `clinical_condition` blueprint through `ConditionFieldMapper` (`src/Services/WordPressImport/Conditions/`): alternate names, the excerpt (`condition_short_desc`, else the post excerpt), `same_as`, `schema_additional_type`, `schema_code` (each coding system mapped to its Statamic option), the chained `schema_type`, the infectious agent and its class, and `searchable`.
-  - Builds the chained `schema_type` value with `ChainedSchemaType` (`src/Services/WordPressImport/Clinical/`), shared with the other Find-a-Doc post types.
+  - Builds the chained `schema_type` value with `FindADocSchemaTypeComposer` (`src/Services/WordPressImport/Clinical/`), shared with the other Find-a-Doc post types, passing the fixed `MedicalCondition` starting type in place of a root radio.
   - Records a value left out (including a post body, which the blueprint has no field for) as a `condition_values_not_imported` content warning, and a value worth an editor's check as `condition_values_to_check`.
   - Does not yet write the links to treatments, expertise, locations, providers and clinical resources.
 

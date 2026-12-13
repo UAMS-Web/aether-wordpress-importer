@@ -6,7 +6,7 @@ namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Conditions;
 
 use Closure;
 use Illuminate\Support\Str;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\ChainedSchemaType;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\FindADocSchemaTypeComposer;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagStripper;
 
 /**
@@ -42,6 +42,12 @@ final class ConditionFieldMapper
      * The `schema_type` field's starting type.
      */
     public const string ROOT_TYPE = 'MedicalCondition';
+
+    /**
+     * The key the fixed starting type is passed to the composer under; a space keeps it
+     * from naming any WordPress meta key.
+     */
+    private const string ROOT_KEY = 'schema_type root';
 
     /**
      * The subtypes `schema_medicalcondition_subtype` offers.
@@ -104,9 +110,11 @@ final class ConditionFieldMapper
      * Create the mapper.
      *
      * @param  ?Closure  $rowId  Makes each row's id; a random 8-character id when null
+     * @param  FindADocSchemaTypeComposer  $schemaType  Composes the chained `schema_type` value
      */
     public function __construct(
-        ?Closure $rowId = null
+        ?Closure $rowId = null,
+        private readonly FindADocSchemaTypeComposer $schemaType = new FindADocSchemaTypeComposer
     ) {
         $this->rowId = $rowId ?? static fn (): string => Str::random(8);
     }
@@ -174,7 +182,14 @@ final class ConditionFieldMapper
             $subtype = '';
         }
 
-        $data['schema_type'] = ChainedSchemaType::compose(self::ROOT_TYPE, [$subtype]);
+        // The starting type is fixed, so the path always has a value
+        $chained = $this->schemaType->chained(
+            [self::ROOT_KEY => self::ROOT_TYPE, 'schema_medicalcondition_subtype' => $subtype],
+            self::ROOT_KEY,
+            [self::ROOT_TYPE => 'schema_medicalcondition_subtype']
+        );
+        $data['schema_type'] = $chained['value'];
+        $unreadable = [...$unreadable, ...$chained['unreadable']];
 
         // The infectious agent, as written
         $agent = trim($meta['schema_infectiousagent'] ?? '');

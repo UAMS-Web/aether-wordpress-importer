@@ -134,7 +134,7 @@ it('imports each condition on the clinical_condition blueprint, publishing only 
         ->and($entry->get('title'))->toBe('Heart Attack')
         ->and($entry->published())->toBeTrue()
         ->and($entry->id())->toBeString()->toContain('-301-')
-        ->and($entry->get('schema_type'))->toBe(['value' => 'MedicalCondition', 'selections' => ['MedicalCondition']])
+        ->and($entry->get('schema_type'))->toBe(['selections' => ['MedicalCondition'], 'value' => 'MedicalCondition'])
         ->and(conditionEntry('old-condition')->published())->toBeFalse();
 });
 
@@ -165,7 +165,7 @@ it('maps the condition values from their postmeta keys', function (): void {
     expect(is_array($alternate) ? array_column($alternate, 'text') : null)->toBe(['Coronavirus disease 2019'])
         ->and($entry->get('excerpt'))->toBe('A respiratory illness.')
         ->and($entry->get('searchable'))->toBeTrue()
-        ->and($entry->get('schema_type'))->toBe(['value' => 'InfectiousDisease', 'selections' => ['MedicalCondition', 'InfectiousDisease']])
+        ->and($entry->get('schema_type'))->toBe(['selections' => ['MedicalCondition', 'InfectiousDisease'], 'value' => 'InfectiousDisease'])
         ->and($entry->get('schema_infectious_agent'))->toBe('SARS-CoV-2')
         ->and($entry->get('schema_infectious_agent_class'))->toBe('Virus')
         ->and(is_array($codes) ? array_column($codes, 'codingsystem') : null)->toBe(['ICD-10-CM-code'])
