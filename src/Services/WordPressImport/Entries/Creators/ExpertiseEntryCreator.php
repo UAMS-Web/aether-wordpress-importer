@@ -396,13 +396,8 @@ class ExpertiseEntryCreator extends BaseEntryCreator
     private function contentRow(
         mixed $bard
     ): ?array {
+        // Demoting keeps every node, so content that is not empty stays not empty
         if (! \is_array($bard) || $bard === []) {
-            return null;
-        }
-
-        $body = $this->headingDemoter->demote($bard);
-
-        if ($body === []) {
             return null;
         }
 
@@ -412,7 +407,7 @@ class ExpertiseEntryCreator extends BaseEntryCreator
             'block_heading' => 'Placeholder',
             'hide_block_heading' => false,
             'background_color' => 'bg-auto',
-            'body' => $body,
+            'body' => $this->headingDemoter->demote($bard),
             'enabled' => true,
         ];
     }

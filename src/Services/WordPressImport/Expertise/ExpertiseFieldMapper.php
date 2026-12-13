@@ -302,6 +302,9 @@ final class ExpertiseFieldMapper
     ): bool {
         // ACF stores a link as a serialized array, so anything else is not one
         if (! str_starts_with(trim($value), 'a:')) {
+            // Only a string starting `a:` unserializes to an array, so without this return the
+            // unserialize below still answers false; it only spares unserializing the value
+            // @pest-mutate-ignore: RemoveEarlyReturn
             return false;
         }
 

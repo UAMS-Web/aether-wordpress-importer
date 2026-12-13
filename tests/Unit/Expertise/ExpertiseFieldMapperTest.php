@@ -254,3 +254,132 @@ it('writes null for an explicit None, nothing for an empty list, and reports a n
     expect($mapped['data'])->toBe(['schema_medical_specialty' => null])
         ->and($mapped['unreadable'])->toBe(["schema_medicinesystem: 'western conventional' is not a schema.org member name"]);
 });
+
+it('reads each section, intro and value not written yet from the keys the field map names', function (): void {
+    expect(ExpertiseFieldMapper::SECTIONS)->toBe([
+        'expertise_providers' => 'clinical_providers',
+        'expertise_locations' => 'clinical_locations',
+        'expertise_descendant' => 'clinical_expertise_descendant',
+        'expertise_associated' => 'clinical_expertise_related',
+        'expertise_clinical_resources' => 'clinical_resources',
+    ])->and(ExpertiseFieldMapper::INTROS)->toBe([
+        'expertise_condition_treatment_fpage_intro' => 'clinical_conditions_services_fpage_intro',
+        'expertise_conditions_fpage_intro' => 'clinical_conditions_fpage_intro',
+        'expertise_treatments_fpage_intro' => 'clinical_services_fpage_intro',
+    ])->and(ExpertiseFieldMapper::NOT_YET)->toBe([
+        'schema_medicalcode' => 'the medical codes',
+        'schema_sameas' => 'the same-as URLs',
+        'hide_sub_areas_of_expertise' => 'the hide sub-areas option, which the field map does not place',
+        'hide_from_sub_menu' => 'the hide from sub-menu option, which the field map does not place',
+    ]);
+});
+
+it('gives each alternate name row a random 8-character id by default', function (): void {
+    $rows = new ExpertiseFieldMapper()->map([
+        'expertise_alternate_names' => '2',
+        'expertise_alternate_names_0_text' => 'Heart care',
+        'expertise_alternate_names_1_text' => 'Cardiology',
+    ])['data']['alternate_name'] ?? [];
+
+    $ids = array_map(static fn (mixed $id): string => is_string($id) ? $id : '', is_array($rows) ? array_column($rows, 'id') : []);
+
+    expect(array_map(strlen(...), $ids))->toBe([8, 8])
+        ->and(array_unique($ids))->toHaveCount(2);
+});
+
+it('writes no alternate name row for a row the count names but the export does not carry', function (): void {
+    expect(expertiseMapper()->map([
+        'expertise_alternate_names' => '2',
+        'expertise_alternate_names_0_text' => 'Heart care',
+    ])['data'])->toBe(['alternate_name' => [
+        ['id' => 'row-1', 'type' => 'new_set', 'enabled' => true, 'text' => 'Heart care'],
+    ]]);
+});
+
+it('reads exactly the rows the count names, from row 0', function (string $count): void {
+    expect(expertiseMapper()->map([
+        'expertise_alternate_names' => $count,
+        'expertise_alternate_names_-1_text' => 'Before',
+        'expertise_alternate_names_0_text' => 'First',
+        'expertise_alternate_names_1_text' => 'Past the count',
+    ])['data'])->toBe(['alternate_name' => [
+        ['id' => 'row-1', 'type' => 'new_set', 'enabled' => true, 'text' => 'First'],
+    ]]);
+})->with(['one' => ['1']]);
+
+it('reads no rows from a count that is a number but not digits', function (string $count): void {
+    expect(expertiseMapper()->map([
+        'expertise_alternate_names' => $count,
+        'expertise_alternate_names_0_text' => 'Heart care',
+    ])['data'])->toBe([]);
+})->with(['a decimal' => ['1.5'], 'a padded number' => [' 1']]);
+
+it('trims each text value before writing it', function (): void {
+    expect(expertiseMapper()->map([
+        'expertise_podcast_name' => ' Heart Health ',
+        'expertise_providers_fpage_intro' => ' Intro. ',
+        'expertise_providers_fpage_short_desc' => ' Short. ',
+        'expertise_providers_fpage_short_desc_query' => ' 1 ',
+        'expertise_conditions_fpage_intro' => ' Conditions. ',
+    ])['data'])->toBe([
+        'podcast_topic_name_uams_health_talk' => 'Heart Health',
+        'clinical_providers_fpage_intro' => 'Intro.',
+        'clinical_providers_fpage_excerpt' => 'Short.',
+        'clinical_providers_fpage_excerpt_query' => true,
+        'clinical_conditions_fpage_intro' => 'Conditions.',
+    ]);
+});
+
+it('reads a CTA button link with whitespace around it', function (): void {
+    $link = ' '.serialize(['title' => 'Book', 'url' => 'https://uamshealth.com/book']).' ';
+
+    $mapped = expertiseMapper()->map([
+        'expertise_cta' => '1',
+        'expertise_cta_0_cta_bar_button_url' => $link,
+    ]);
+
+    expect($mapped['ctas'])->toBe([['cta_bar_button_url' => $link]])
+        ->and($mapped['unreadable'])->toBe([]);
+});
+
+it('never makes an object while reading a CTA button link', function (): void {
+    ExpertiseLinkProbe::$woken = false;
+    $link = serialize(['url' => 'https://uamshealth.com/book', 'probe' => new ExpertiseLinkProbe]);
+
+    $mapped = expertiseMapper()->map([
+        'expertise_cta' => '1',
+        'expertise_cta_0_cta_bar_button_url' => $link,
+    ]);
+
+    expect(ExpertiseLinkProbe::woken())->toBeFalse()
+        ->and($mapped['ctas'])->toBe([['cta_bar_button_url' => $link]]);
+});
+
+/**
+ * Records whether unserializing made one of it, which a stored link must never do.
+ */
+final class ExpertiseLinkProbe
+{
+    /**
+     * Whether an instance has been unserialized.
+     */
+    public static bool $woken = false;
+
+    /**
+     * Record the unserializing.
+     */
+    public function __wakeup(): void
+    {
+        self::$woken = true;
+    }
+
+    /**
+     * Whether an instance has been unserialized.
+     *
+     * @return bool True once one has
+     */
+    public static function woken(): bool
+    {
+        return self::$woken;
+    }
+}

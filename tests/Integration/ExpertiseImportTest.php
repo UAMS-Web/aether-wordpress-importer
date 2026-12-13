@@ -85,6 +85,8 @@ afterEach(function (): void {
     ImportWarningManager::clearWarnings();
     ProcessingContext::clearXmlPath();
     ProcessingContext::clearWordPressPageLink();
+    ProcessingContext::clearStatamicEntryId();
+    ProcessingContext::clearCollectionHandle();
 
     foreach (EXPERTISE_BLUEPRINTS as $handle) {
         $blueprint = BlueprintFacade::find('collections.clinical_expertise.'.$handle);
@@ -243,7 +245,8 @@ it('reports each value left out, and each value to check, naming the area', func
         ->and(array_column($missing, 'title'))->toBe(['Neurology'])
         ->and(array_column($check, 'detail'))->toBe(['excerpt: the post excerpt is blank, so expertise_selected_post_excerpt is used'])
         ->and(expertiseEntry('neurology')->get('excerpt'))->toBe('Cached.')
-        ->and($run['output'])->toContain("Area of expertise 506 'Neurology': schema_sameas: no importer for the same-as URLs yet; not imported.");
+        ->and($run['output'])->toContain("Area of expertise 506 'Neurology': schema_sameas: no importer for the same-as URLs yet; not imported.")
+        ->and($run['output'])->toContain("Area of expertise 506 'Neurology': excerpt: the post excerpt is blank, so expertise_selected_post_excerpt is used.".PHP_EOL);
 });
 
 it('does not report page content that is only markup', function (): void {
@@ -486,4 +489,100 @@ it('resolves the clinical titles to the specializations carrying their NUCC code
 
     expect(expertiseEntry('heart')->get('clinical_specializations'))->toBe(['cs-cardiology'])
         ->and(array_column($missing, 'detail'))->toBe(["schema_nucc_multiple: clinical title 'hepatologist' (Hepatologist) has the taxonomy code 207RI0008X, which no clinical_specializations entry carries"]);
+});
+
+it('leaves a saved area unprocessed under "Skip matching files", still registering its URL', function (): void {
+    $link = 'https://example.test/expertise/kept/';
+    expertiseImportRun([expertisePost(519, 'kept', [], ['link' => $link, 'excerpt' => 'First.'])]);
+    LinkProcessor::clearDeferredData();
+
+    $run = expertiseImportRun([expertisePost(519, 'kept', [], ['link' => $link, 'excerpt' => 'Second.'])], 'Skip matching files');
+
+    expect(expertiseEntry('kept')->get('excerpt'))->toBe('First.')
+        ->and($run['output'])->toContain('as it already exists')
+        ->and($run['output'])->not->toContain("Processing area of expertise 'kept")
+        ->and(new ReflectionProperty(LinkProcessor::class, 'urlToPostIdMap')->getValue())->toMatchArray([$link => '519']);
+});
+
+it('imports an area under "Skip matching files" when none exists yet', function (): void {
+    $run = expertiseImportRun([expertisePost(520, 'new-one', [], ['excerpt' => 'New.'])], 'Skip matching files');
+
+    expect(expertiseEntry('new-one')->get('excerpt'))->toBe('New.')
+        ->and($run['output'])->toContain("Processing area of expertise 'new-one")
+        ->and($run['output'])->not->toContain('already exists');
+});
+
+it('imports a saved area again under "Overwrite matching files"', function (): void {
+    expertiseImportRun([expertisePost(521, 'again', [], ['excerpt' => 'First.'])]);
+
+    $run = expertiseImportRun([expertisePost(521, 'again', [], ['excerpt' => 'Second.'])]);
+
+    // Only the skip path leaves out the processing line, so its presence shows the second run was not skipped
+    expect($run['output'])->toContain("Processing area of expertise 'again")
+        ->and($run['output'])->not->toContain('already exists');
+});
+
+it('registers each area URL and page link, records its id, redirect values and update time, and titles an untitled one', function (): void {
+    $run = expertiseImportRun([
+        expertisePost(522, 'allergy', [], ['link' => 'https://example.test/expertise/allergy/', 'date_modified' => '2025-06-07 08:09:10', 'date_modified_gmt' => '2025-06-07 08:09:10']),
+        expertisePost(523, 'untitled-one', [], ['title' => '', 'link' => 'https://example.test/expertise/untitled-one/']),
+    ]);
+    $allergy = expertiseEntry('allergy');
+    $page = $run['pages']['523'] ?? null;
+
+    expect(is_array($page) ? ($page['title'] ?? null) : null)->toBe('Untitled Area of expertise')
+        ->and(new ReflectionProperty(LinkProcessor::class, 'urlToPostIdMap')->getValue())->toMatchArray([
+            'https://example.test/expertise/allergy/' => '522',
+            'https://example.test/expertise/untitled-one/' => '523',
+        ])
+        ->and(ProcessingContext::getWordPressPageLink())->toBe('https://example.test/expertise/untitled-one/')
+        ->and($run['output'])->toContain("Processing area of expertise 'allergy")
+        ->and($allergy->id())->not->toBe($allergy->slug())
+        ->and($allergy->get('title'))->toBe('Allergy')
+        ->and($allergy->get('original_wordpress_url'))->toBe('https://example.test/expertise/allergy/')
+        ->and($allergy->get('wordpress_post_id'))->toEqual(522)
+        ->and($allergy->get('updated_at'))->toBe(new DateTime('2025-06-07 08:09:10')->getTimestamp());
+});
+
+it('resolves the page content and CTA bars against the entry being imported', function (): void {
+    expertiseImportRun([expertisePost(524, 'dermatology')]);
+
+    expect(ProcessingContext::getStatamicEntryId())->toBe(expertiseEntry('dermatology')->id())
+        ->and(ProcessingContext::getCollectionHandle())->toBe('clinical_expertise');
+});
+
+it('reports a single ACF block in the page content', function (): void {
+    expertiseImportRun([expertisePost(525, 'pediatrics', [], ['content' => "<p>Intro.</p>\n<!-- wp:acf/cta {\"name\":\"acf/cta\"} /-->"])]);
+
+    expect(array_column(ImportWarningManager::getWarnings('content', 'expertise_values_not_imported'), 'detail'))
+        ->toBe(['content: ACF blocks are not imported for this collection (acf/cta)']);
+});
+
+it('reports page content that converts to nothing, and writes no page builder for it', function (): void {
+    expertiseImportRun([expertisePost(526, 'scripted', [], ['content' => '<script>alert(1)</script>'])]);
+
+    expect(array_column(ImportWarningManager::getWarnings('content', 'expertise_values_not_imported'), 'detail'))
+        ->toBe(['content: the page content converted to nothing'])
+        ->and(expertiseEntry('scripted')->has('page_builder'))->toBeFalse();
+});
+
+it('builds the content row with the values the page builder block carries', function (): void {
+    expertiseImportRun([expertisePost(527, 'radiology', [], ['content' => '<p>We read scans.</p>'])]);
+
+    $rows = expertiseEntry('radiology')->get('page_builder');
+    $row = is_array($rows) && count($rows) === 1 && is_array($rows[0]) ? $rows[0] : [];
+
+    expect(array_keys($row))->toBe(['id', 'type', 'block_heading', 'hide_block_heading', 'background_color', 'body', 'enabled'])
+        ->and($row['id'] ?? null)->toBeString()->not->toBe('')
+        ->and($row['block_heading'] ?? null)->toBe('Placeholder')
+        ->and($row['hide_block_heading'] ?? null)->toBeFalse()
+        ->and($row['background_color'] ?? null)->toBe('bg-auto');
+});
+
+it('carries no ShowPeople shortcodes, categories or tags', function (): void {
+    $creator = new ExpertiseEntryCreator;
+
+    expect($creator->hasShowPeople())->toBeFalse()
+        ->and($creator->getPostCategories())->toBe([])
+        ->and($creator->getPostTags())->toBe([]);
 });
