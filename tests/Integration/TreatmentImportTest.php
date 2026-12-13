@@ -1,0 +1,357 @@
+<?php
+
+declare(strict_types=1);
+
+use Statamic\Entries\Entry;
+use Statamic\Facades\Blueprint as BlueprintFacade;
+use Statamic\Facades\Collection as CollectionFacade;
+use Statamic\Facades\Entry as EntryFacade;
+use Statamic\Facades\Site;
+use Statamic\Fields\Blueprint;
+use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
+use Symfony\Component\Console\Output\BufferedOutput;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\TreatmentEntryCreator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentRoot;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
+use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
+use UAMSWeb\Aether\WordPressImporter\Tests\Support\TemporaryFileRegistry;
+
+uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
+
+/**
+ * Imports Find-a-Doc treatments into `clinical_services` through the production creator
+ * (wordpress-importer#4).
+ *
+ * The export is synthetic, built from the plugin's treatment field group
+ * (`group_uamswp_treatments_cpt.json`): no export in the corpus carries a treatment. Its
+ * published test links a condition, a provider, a location and the procedure after it;
+ * its draft procedure carries a value a field refuses and a drug the importer does not
+ * map yet.
+ *
+ * Base class: `StatamicTestCase` (`tests/Integration`). The collections are made under
+ * Testbench, so this runs in the standalone gate.
+ *
+ * @command  php vendor/bin/pest tests/Integration/TreatmentImportTest.php
+ */
+beforeEach(function (): void {
+    config(['statamic.search.indexes' => []]);
+
+    Site::setSites([
+        'default' => ['name' => 'Default', 'locale' => 'en_US', 'url' => '/'],
+    ]);
+
+    $collection = CollectionFacade::make('clinical_services');
+    $collection->sites(['default']);
+    $collection->save();
+
+    // `another` sorts first, so an entry saved without naming `clinical_service` lands on it
+    foreach (['another', 'clinical_service'] as $handle) {
+        $blueprint = BlueprintFacade::make($handle);
+        $blueprint->setNamespace('collections.clinical_services');
+        $blueprint->setContents(['fields' => [['handle' => 'title', 'field' => ['type' => 'text']]]]);
+        $blueprint->save();
+    }
+
+    // The entries the links point at, each carrying its WordPress post id
+    foreach ([
+        ['clinical_conditions', 'cond-500', 'brain-tumor', 'Brain Tumor', 500],
+        ['people', 'person-301', 'leonard-mccoy', 'Leonard H. McCoy, M.D.', 301],
+        ['clinical_locations', 'loc-900', 'uams-medical-center', 'UAMS Medical Center', 900],
+    ] as [$handle, $id, $slug, $title, $postId]) {
+        $collection = CollectionFacade::make($handle);
+        $collection->sites(['default']);
+        $collection->save();
+
+        $entry = EntryFacade::make();
+
+        if (! $entry instanceof Entry) {
+            throw new RuntimeException('Could not make an entry.');
+        }
+
+        $entry->collection($handle);
+        $entry->locale('default');
+        $entry->id($id);
+        $entry->slug($slug);
+        $entry->data(['title' => $title, 'wordpress_post_id' => $postId]);
+        $entry->save();
+    }
+
+    ImportWarningManager::clearWarnings();
+});
+
+afterEach(function (): void {
+    LinkProcessor::clearDeferredData();
+    BaseEntryCreator::clearTaxonomyCaches();
+    ImportWarningManager::clearWarnings();
+    ProcessingContext::clearXmlPath();
+    ProcessingContext::clearWordPressPageLink();
+
+    foreach (['collections.clinical_services.another', 'collections.clinical_services.clinical_service'] as $handle) {
+        $blueprint = BlueprintFacade::find($handle);
+
+        if ($blueprint instanceof Blueprint) {
+            $blueprint->delete();
+        }
+    }
+
+    TemporaryFileRegistry::sweep();
+
+    foreach (['clinical_services', 'clinical_conditions', 'people', 'clinical_locations'] as $handle) {
+        treatmentRemoveTree(ContentRoot::collections().'/'.$handle);
+        treatmentRemoveTree(ContentRoot::collections().'/'.$handle.'.yaml');
+    }
+});
+
+it('imports every treatment on the clinical service blueprint, publishing only the published one', function (): void {
+    $run = treatmentImportRun();
+    $blueprint = treatmentEntry('mri')->blueprint();
+
+    expect($blueprint instanceof Blueprint ? $blueprint->handle() : null)->toBe('clinical_service')
+        ->and(treatmentEntry('mri')->published())->toBeTrue()
+        ->and(treatmentEntry('craniotomy')->published())->toBeFalse()
+        ->and(treatmentEntry('mri')->get('title'))->toBe('MRI')
+        ->and(treatmentEntry('mri')->get('original_wordpress_url'))->toBe('https://example.test/treatment/mri/')
+        ->and(treatmentEntry('mri')->get('wordpress_post_id'))->toBe(401)
+        ->and(array_keys($run['pageData']))->toEqualCanonicalizing([401, 402])
+        ->and($run['output'])->toContain("Processing treatment 'mri")
+        ->and($run['output'])->toContain("Processing treatment 'craniotomy");
+});
+
+it('maps the plain and schema values', function (): void {
+    treatmentImportRun();
+    $mri = treatmentEntry('mri');
+
+    expect(array_column((array) $mri->get('alternate_name'), 'text'))->toBe(['Magnetic resonance imaging'])
+        ->and($mri->get('excerpt'))->toBe('Pictures of the inside of the body.')
+        ->and($mri->get('schema_type'))->toBe(['selections' => ['MedicalTest', 'ImagingTest'], 'value' => 'ImagingTest'])
+        ->and($mri->get('schema_relevant_specialty'))->toBe(['Radiography'])
+        ->and($mri->get('schema_imaging_technique'))->toBe('MRI')
+        ->and(array_column((array) $mri->get('same_as'), 'url'))->toBe(['https://en.wikipedia.org/wiki/Magnetic_resonance_imaging'])
+        ->and(treatmentEntry('craniotomy')->get('schema_type'))->toBe([
+            'selections' => ['MedicalProcedure', 'TherapeuticProcedure'],
+            'value' => 'TherapeuticProcedure',
+        ]);
+});
+
+it('links the conditions, provider and location carrying each post id, and creates none', function (): void {
+    treatmentImportRun();
+    $mri = treatmentEntry('mri');
+
+    expect($mri->get('clinical_conditions'))->toBe(['cond-500'])
+        ->and($mri->get('schema_used_to_diagnose'))->toBe(['cond-500'])
+        ->and($mri->get('clinical_providers'))->toBe(['person-301'])
+        ->and($mri->get('clinical_locations'))->toBe(['loc-900'])
+        ->and(array_filter(EntryFacade::all()->all(), static fn (mixed $entry): bool => $entry instanceof Entry && $entry->collectionHandle() === 'clinical_conditions'))->toHaveCount(1);
+});
+
+it('links a treatment imported after the one naming it on the next run', function (): void {
+    treatmentImportRun();
+
+    expect(treatmentEntry('mri')->has('schema_subtest'))->toBeFalse();
+
+    treatmentImportRun();
+
+    expect(treatmentEntry('mri')->get('schema_subtest'))->toBe([treatmentEntry('craniotomy')->id()]);
+});
+
+it('reports each value it left out, and each value to check, naming the treatment', function (): void {
+    treatmentImportRun();
+
+    expect(ImportWarningManager::getWarnings('content', 'treatment_values_not_imported'))->toBe([
+        ['site' => 'default', 'post_id' => '401', 'title' => 'MRI', 'detail' => 'treatment_procedure_schema_usedtodiagnose: post 501 has no clinical_conditions entry'],
+        ['site' => 'default', 'post_id' => '401', 'title' => 'MRI', 'detail' => 'treatment_procedure_schema_subtest_schema_medicaltest: post 402 has no clinical_services entry'],
+        ['site' => 'default', 'post_id' => '402', 'title' => 'Craniotomy', 'detail' => "schema_medicalproceduretype: 'Invasive' is not one of NoninvasiveProcedure, PercutaneousProcedure"],
+        ['site' => 'default', 'post_id' => '402', 'title' => 'Craniotomy', 'detail' => 'schema_drug: 1 row(s), which the importer does not map yet'],
+    ])
+        ->and(ImportWarningManager::getWarnings('content', 'treatment_values_to_check'))->toBe([
+            ['site' => 'default', 'post_id' => '402', 'title' => 'Craniotomy', 'detail' => 'treatment_procedure_short_desc: 161 characters, over the excerpt\'s 160'],
+        ])
+        ->and(treatmentEntry('craniotomy')->has('schema_procedure_type'))->toBeFalse();
+});
+
+it('leaves an existing treatment alone under "Skip matching files", keeping its page data', function (): void {
+    treatmentImportRun();
+    LinkProcessor::clearDeferredData();
+
+    $second = treatmentImportRun(entryBehavior: 'Skip matching files');
+
+    expect($second['output'])->toContain('already exists')
+        ->and($second['output'])->not->toContain('Processing treatment')
+        ->and(array_keys($second['pageData']))->toEqualCanonicalizing([401, 402])
+        ->and((new ReflectionProperty(LinkProcessor::class, 'urlToPostIdMap'))->getValue())->toMatchArray([
+            'https://example.test/treatment/mri/' => '401',
+            'https://example.test/treatment/craniotomy/' => '402',
+        ]);
+});
+
+it('carries no ShowPeople shortcodes, categories or tags', function (): void {
+    $creator = new TreatmentEntryCreator;
+
+    expect($creator->hasShowPeople())->toBeFalse()
+        ->and($creator->getPostCategories())->toBe([])
+        ->and($creator->getPostTags())->toBe([]);
+});
+
+/**
+ * Run the creator over the fixture export.
+ *
+ * @param  string  $entryBehavior  The entry overwrite behavior
+ * @return array{output: string, pageData: array<int|string, mixed>} What the run printed and returned
+ */
+function treatmentImportRun(string $entryBehavior = 'Overwrite matching files'): array
+{
+    $parser = new XmlParser;
+    $parser->parse(treatmentExport());
+
+    $output = new BufferedOutput;
+
+    $creator = new TreatmentEntryCreator;
+    $creator->setEntryOverwriteBehavior($entryBehavior);
+
+    // Treatments carry no rich text, so the content processor is never called
+    $contentProcessor = new ReflectionClass(ContentProcessor::class)->newInstanceWithoutConstructor();
+    $pageData = $creator->createEntries('default', 'clinical_services', $parser, new AssetImporter, $output, new MetadataMapper, $contentProcessor);
+
+    return ['output' => $output->fetch(), 'pageData' => $pageData];
+}
+
+/**
+ * The one `clinical_services` entry whose slug starts with the given slug.
+ *
+ * @param  string  $slug  The WordPress post name
+ * @return Entry The entry
+ */
+function treatmentEntry(string $slug): Entry
+{
+    $matches = [];
+
+    foreach (EntryFacade::all() as $entry) {
+        if ($entry instanceof Entry && $entry->collectionHandle() === 'clinical_services' && is_string($entry->slug()) && str_starts_with($entry->slug(), $slug)) {
+            $matches[] = $entry;
+        }
+    }
+
+    expect($matches)->toHaveCount(1);
+
+    $entry = $matches[0] ?? null;
+
+    if (! $entry instanceof Entry) {
+        throw new RuntimeException("No clinical_services entry for '{$slug}'.");
+    }
+
+    return $entry;
+}
+
+/**
+ * Remove a file or a directory tree.
+ *
+ * @param  string  $path  The path
+ */
+function treatmentRemoveTree(string $path): void
+{
+    if (is_file($path) || is_link($path)) {
+        unlink($path);
+
+        return;
+    }
+
+    if (! is_dir($path)) {
+        return;
+    }
+
+    $children = scandir($path);
+
+    foreach (is_array($children) ? $children : [] as $child) {
+        if ($child !== '.' && $child !== '..') {
+            treatmentRemoveTree($path.'/'.$child);
+        }
+    }
+
+    rmdir($path);
+}
+
+/**
+ * Write the fixture export.
+ *
+ * @return string The export path
+ */
+function treatmentExport(): string
+{
+    $meta = static function (array $values): string {
+        $xml = '';
+
+        foreach ($values as $key => $value) {
+            $xml .= "  <wp:postmeta><wp:meta_key>{$key}</wp:meta_key><wp:meta_value><![CDATA[{$value}]]></wp:meta_value></wp:postmeta>\n";
+        }
+
+        return $xml;
+    };
+
+    $mri = $meta([
+        'treatment_procedure_searchable' => '1',
+        'treatment_procedure_alternate' => '1',
+        'treatment_procedure_alternate_0_text' => 'Magnetic resonance imaging',
+        'treatment_procedure_short_desc' => 'Pictures of the inside of the body.',
+        'schema_medicalentity_subtype_availableservice' => 'MedicalTest',
+        'schema_medicaltest_subtype' => 'ImagingTest',
+        'treatment_procedure_schema_relevantspecialty_schema_medicalspecialty_multiple' => serialize(['Radiography']),
+        'schema_medicalimagingtechnique' => 'MRI',
+        'schema_sameas' => '1',
+        'schema_sameas_0_schema_sameas_url' => 'https://en.wikipedia.org/wiki/Magnetic_resonance_imaging',
+        'treatment_conditions' => serialize(['500']),
+        'treatment_procedure_schema_usedtodiagnose' => serialize(['500', '501']),
+        'treatment_procedure_schema_subtest_schema_medicaltest' => serialize(['402']),
+        'treatment_procedure_physicians' => serialize(['301']),
+        'treatment_procedure_locations' => serialize(['900']),
+        'treatment_procedure_content' => '<p>Not read.</p>',
+    ]);
+
+    $craniotomy = $meta([
+        'treatment_procedure_short_desc' => str_repeat('a', 161),
+        'schema_medicalentity_subtype_availableservice' => 'MedicalProcedure',
+        'schema_medicalprocedure_subtype' => 'TherapeuticProcedure',
+        'schema_therapeuticprocedure_subtype' => '0',
+        'schema_medicalproceduretype' => 'Invasive',
+        'schema_drug' => '1',
+        'schema_drug_0_schema_drug_rxcui' => '12345',
+    ]);
+
+    $path = TemporaryFileRegistry::create('treatment-import');
+    file_put_contents($path, <<<XML
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:wp="http://wordpress.org/export/1.2/">
+<channel>
+<title>UAMS Health</title>
+<link>https://example.test</link>
+<wp:base_blog_url>https://example.test</wp:base_blog_url>
+<item>
+  <title>MRI</title>
+  <link>https://example.test/treatment/mri/</link>
+  <wp:post_id>401</wp:post_id>
+  <wp:post_name>mri</wp:post_name>
+  <wp:status>publish</wp:status>
+  <wp:post_type>treatment</wp:post_type>
+  <wp:post_date>2024-01-02 03:04:05</wp:post_date>
+{$mri}</item>
+<item>
+  <title>Craniotomy</title>
+  <link>https://example.test/treatment/craniotomy/</link>
+  <wp:post_id>402</wp:post_id>
+  <wp:post_name>craniotomy</wp:post_name>
+  <wp:status>draft</wp:status>
+  <wp:post_type>treatment</wp:post_type>
+  <wp:post_date>2024-01-02 03:04:05</wp:post_date>
+{$craniotomy}</item>
+</channel>
+</rss>
+XML);
+
+    return $path;
+}

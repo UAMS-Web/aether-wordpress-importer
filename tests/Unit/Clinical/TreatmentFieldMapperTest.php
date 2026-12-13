@@ -1,0 +1,168 @@
+<?php
+
+declare(strict_types=1);
+
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\TreatmentFieldMapper;
+
+/**
+ * Pins how a Find-a-Doc treatment's plain and schema values reach `clinical_service`
+ * fields (wordpress-importer#4).
+ *
+ * @command  php vendor/bin/pest tests/Unit/Clinical/TreatmentFieldMapperTest.php
+ */
+
+/**
+ * Map a treatment's postmeta with predictable row ids.
+ *
+ * @param  array<string, string>  $meta  The treatment's postmeta
+ * @return array{data: array<string, mixed>, unreadable: list<string>, notes: list<string>} The mapped result
+ */
+function treatmentFields(array $meta): array
+{
+    $next = 0;
+
+    return new TreatmentFieldMapper(rowId: static function () use (&$next): string {
+        $next++;
+
+        return "row{$next}";
+    })->map($meta);
+}
+
+it('maps nothing, and reports nothing, for a treatment with no values', function (): void {
+    expect(treatmentFields([]))->toBe(['data' => [], 'unreadable' => [], 'notes' => []]);
+});
+
+it('maps every value of a fully filled treatment', function (): void {
+    $result = treatmentFields([
+        'treatment_procedure_alternate' => '2',
+        'treatment_procedure_alternate_0_text' => ' MRI scan ',
+        'treatment_procedure_alternate_1_text' => 'Magnetic resonance imaging',
+        'treatment_procedure_short_desc' => "  Pictures of the inside of the body.\n",
+        'schema_medicalentity_subtype_availableservice' => 'MedicalTest',
+        'schema_medicaltest_subtype' => 'ImagingTest',
+        'treatment_procedure_schema_relevantspecialty_schema_medicalspecialty_multiple' => serialize(['Radiography', 'Oncologic']),
+        'schema_medicinesystem' => serialize(['WesternConventional']),
+        'schema_additionalType' => '1',
+        'schema_additionalType_0_schema_additionalType_uri' => 'https://www.wikidata.org/wiki/Q161238',
+        'schema_sameas' => '1',
+        'schema_sameas_0_schema_sameas_url' => 'https://en.wikipedia.org/wiki/Magnetic_resonance_imaging',
+        'schema_tissuesample' => '1',
+        'schema_tissuesample_0_schema_tissuesample_text' => 'None',
+        'schema_medicalimagingtechnique' => 'MRI',
+        'schema_medicalproceduretype' => 'NoninvasiveProcedure',
+    ]);
+
+    expect($result)->toBe([
+        'data' => [
+            'alternate_name' => [
+                ['id' => 'row1', 'type' => 'new_set', 'enabled' => true, 'text' => 'MRI scan'],
+                ['id' => 'row2', 'type' => 'new_set', 'enabled' => true, 'text' => 'Magnetic resonance imaging'],
+            ],
+            'excerpt' => 'Pictures of the inside of the body.',
+            'schema_type' => ['selections' => ['MedicalTest', 'ImagingTest'], 'value' => 'ImagingTest'],
+            'schema_relevant_specialty' => ['Radiography', 'Oncologic'],
+            'schema_medicine_system' => ['WesternConventional'],
+            'additional_type' => [['id' => 'row3', 'type' => 'new_set', 'enabled' => true, 'uri' => 'https://www.wikidata.org/wiki/Q161238']],
+            'same_as' => [['id' => 'row4', 'type' => 'new_set', 'enabled' => true, 'url' => 'https://en.wikipedia.org/wiki/Magnetic_resonance_imaging']],
+            'schema_tissue_sample' => [['id' => 'row5', 'type' => 'new_set', 'enabled' => true, 'text' => 'None']],
+            'schema_imaging_technique' => 'MRI',
+            'schema_procedure_type' => 'NoninvasiveProcedure',
+        ],
+        'unreadable' => [],
+        'notes' => [],
+    ]);
+});
+
+it('keeps a long excerpt whole and notes its length', function (): void {
+    $excerpt = str_repeat('é', TreatmentFieldMapper::EXCERPT_LIMIT + 1);
+
+    expect(treatmentFields(['treatment_procedure_short_desc' => $excerpt]))->toBe([
+        'data' => ['excerpt' => $excerpt],
+        'unreadable' => [],
+        'notes' => ['treatment_procedure_short_desc: 161 characters, over the excerpt\'s 160'],
+    ]);
+});
+
+it('keeps an excerpt of exactly the limit without a note, counting characters rather than bytes', function (): void {
+    $excerpt = str_repeat('é', TreatmentFieldMapper::EXCERPT_LIMIT);
+
+    expect(treatmentFields(['treatment_procedure_short_desc' => $excerpt])['notes'])->toBe([]);
+});
+
+it('leaves out an empty repeater row, and reads no rows from a count that is not digits', function (): void {
+    expect(treatmentFields([
+        'treatment_procedure_alternate' => '2',
+        'treatment_procedure_alternate_0_text' => '  ',
+        'treatment_procedure_alternate_1_text' => 'Kept',
+        'schema_sameas' => 'two',
+        'schema_sameas_0_schema_sameas_url' => 'https://example.test/',
+        'schema_tissuesample' => '0',
+        'schema_tissuesample_0_schema_tissuesample_text' => 'Not counted',
+    ])['data'])->toBe([
+        'alternate_name' => [['id' => 'row1', 'type' => 'new_set', 'enabled' => true, 'text' => 'Kept']],
+    ]);
+});
+
+it('stores a radio\'s None as false', function (): void {
+    expect(treatmentFields([
+        'schema_medicalimagingtechnique' => '0',
+        'schema_medicalproceduretype' => ' 0 ',
+    ])['data'])->toBe([
+        'schema_imaging_technique' => false,
+        'schema_procedure_type' => false,
+    ]);
+});
+
+it('reports a radio value the field does not offer', function (string $key, string $value, string $members): void {
+    expect(treatmentFields([$key => $value]))->toBe([
+        'data' => [],
+        'unreadable' => ["{$key}: '{$value}' is not one of {$members}"],
+        'notes' => [],
+    ]);
+})->with([
+    'radiography, which the imaging field leaves out' => ['schema_medicalimagingtechnique', 'Radiography', 'CT, MRI, PET, Ultrasound, XRay'],
+    'a lower-case procedure type' => ['schema_medicalproceduretype', 'noninvasiveprocedure', 'NoninvasiveProcedure, PercutaneousProcedure'],
+]);
+
+it('notes a member list WordPress set to None, which the field does not offer', function (): void {
+    expect(treatmentFields([
+        'treatment_procedure_schema_relevantspecialty_schema_medicalspecialty_multiple' => serialize(['0']),
+        'schema_medicinesystem' => '0',
+    ]))->toBe([
+        'data' => [],
+        'unreadable' => [],
+        'notes' => [
+            'treatment_procedure_schema_relevantspecialty_schema_medicalspecialty_multiple: WordPress says None, which schema_relevant_specialty does not offer; left empty',
+            'schema_medicinesystem: WordPress says None, which schema_medicine_system does not offer; left empty',
+        ],
+    ]);
+});
+
+it('reports what the schema type and member lists could not read', function (): void {
+    expect(treatmentFields([
+        'schema_medicalentity_subtype_availableservice' => 'MedicalProcedure',
+        'schema_medicalprocedure_subtype' => 'not a type',
+        'schema_medicinesystem' => serialize(['Ayurvedic', 'bad member']),
+    ]))->toBe([
+        'data' => [
+            'schema_type' => ['selections' => ['MedicalProcedure'], 'value' => 'MedicalProcedure'],
+            'schema_medicine_system' => ['Ayurvedic'],
+        ],
+        'unreadable' => [
+            "schema_medicalprocedure_subtype: 'not a type' is not a schema.org type name",
+            "schema_medicinesystem: 'bad member' is not a schema.org member name",
+        ],
+        'notes' => [],
+    ]);
+});
+
+it('reports the nested repeaters it does not map yet, only when they hold rows', function (): void {
+    expect(treatmentFields([
+        'schema_drug' => '2',
+        'schema_medicaldevice' => '1',
+        'schema_medicalcode' => '0',
+    ])['unreadable'])->toBe([
+        'schema_drug: 2 row(s), which the importer does not map yet',
+        'schema_medicaldevice: 1 row(s), which the importer does not map yet',
+    ]);
+});
