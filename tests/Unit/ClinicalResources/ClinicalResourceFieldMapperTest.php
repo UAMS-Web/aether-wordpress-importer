@@ -185,6 +185,35 @@ it('keeps a document row without a title and notes it, and leaves out one withou
     ])->and($result['notes'])->toBe(['clinical_resource_document_0: imported without document_title, which the set requires']);
 });
 
+it('skips a document row with neither title nor file, saying nothing', function (): void {
+    $result = resourceMap([
+        'clinical_resource_type' => 'doc',
+        'clinical_resource_document' => '3',
+        'clinical_resource_document_0_document_title' => 'First',
+        'clinical_resource_document_0_document_file' => '21',
+        'clinical_resource_document_2_document_title' => 'Third',
+        'clinical_resource_document_2_document_file' => '23',
+    ]);
+
+    expect(array_column($result['documents'], 'key'))->toBe(['clinical_resource_document_0', 'clinical_resource_document_2'])
+        ->and($result['unreadable'])->toBe([])
+        ->and($result['notes'])->toBe([]);
+});
+
+it('reads no document rows under a count that is not digits, and reports the count', function (): void {
+    $result = resourceMap([
+        'clinical_resource_type' => 'doc',
+        'clinical_resource_document' => '2x',
+        'clinical_resource_document_0_document_title' => 'First',
+        'clinical_resource_document_0_document_file' => '21',
+        'clinical_resource_document_1_document_title' => 'Second',
+        'clinical_resource_document_1_document_file' => '22',
+    ]);
+
+    expect($result['documents'])->toBe([])
+        ->and($result['unreadable'])->toBe(["clinical_resource_document: row count '2x' is not digits"]);
+});
+
 it('reads document rows from 0 up to the count only', function (string $count, array $titles): void {
     $meta = ['clinical_resource_type' => 'doc', 'clinical_resource_document' => $count];
 
@@ -196,6 +225,7 @@ it('reads document rows from 0 up to the count only', function (string $count, a
     expect(array_map(static fn (array $document): mixed => $document['row']['title'] ?? null, resourceMap($meta)['documents']))->toBe($titles);
 })->with([
     'two rows' => ['2', ['First', 'Second']],
+    'one row' => ['1', ['First']],
     'none' => ['0', []],
     'blank' => ['', []],
 ]);

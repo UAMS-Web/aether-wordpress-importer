@@ -279,8 +279,12 @@ final class ClinicalResourceFieldMapper
 
         $documents = [];
 
+        // A string of digits compares as the number it holds
+        // @pest-mutate-ignore: RemoveIntegerCast
+        $total = (int) $count;
+
         // A hand-written loop bound could only be mutated into an endless loop
-        foreach ((int) $count > 0 ? range(0, (int) $count - 1) : [] as $index) {
+        foreach ($total > 0 ? range(0, $total - 1) : [] as $index) {
             $key = "clinical_resource_document_{$index}";
             $title = trim($meta["{$key}_document_title"] ?? '');
             $file = trim($meta["{$key}_document_file"] ?? '');

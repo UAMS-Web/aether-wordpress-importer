@@ -528,17 +528,17 @@ it('imports the featured images and the infographic image, and reports one whose
         ->toBe(['featured_image_1_1: attachment 9102 was not imported']);
 });
 
-it('writes each document row with its PDF, and leaves out a row whose file is not in the export, naming the resource', function (): void {
+it('writes each document row with its PDF, and leaves out a row whose file is not in the export, naming the resource and going on to the next', function (): void {
     // Uploads are off, so each file resolves to its attachment URL without a download
     config(['wordpress-import.upload_images' => false, 'wordpress-import.upload_files' => false]);
 
     resourceImportRun([resourcePost(612, 'guides', [
         'clinical_resource_type' => 'doc',
         'clinical_resource_document' => '2',
-        'clinical_resource_document_0_document_title' => 'Patient guide',
-        'clinical_resource_document_0_document_file' => '9201',
-        'clinical_resource_document_1_document_title' => 'Missing guide',
-        'clinical_resource_document_1_document_file' => '9202',
+        'clinical_resource_document_0_document_title' => 'Missing guide',
+        'clinical_resource_document_0_document_file' => '9202',
+        'clinical_resource_document_1_document_title' => 'Patient guide',
+        'clinical_resource_document_1_document_file' => '9201',
     ])], 'Overwrite matching files', [
         resourceAttachment(9201, 'https://example.test/wp-content/uploads/patient-guide.pdf'),
     ]);
@@ -550,7 +550,7 @@ it('writes each document row with its PDF, and leaves out a row whose file is no
         ->and($row === null ? null : array_diff_key($row, ['id' => true]))
         ->toBe(['type' => 'pdf', 'enabled' => true, 'title' => 'Patient guide', 'file' => 'https://example.test/wp-content/uploads/patient-guide.pdf'])
         ->and(ImportWarningManager::getWarnings('content', 'clinical_resource_values_not_imported'))->toBe([
-            ['site' => 'default', 'post_id' => '612', 'title' => 'Guides', 'detail' => 'clinical_resource_document_1: attachment 9202 was not imported, so the row is not imported'],
+            ['site' => 'default', 'post_id' => '612', 'title' => 'Guides', 'detail' => 'clinical_resource_document_0: attachment 9202 was not imported, so the row is not imported'],
         ]);
 });
 
