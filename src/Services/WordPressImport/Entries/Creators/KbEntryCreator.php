@@ -100,6 +100,9 @@ class KbEntryCreator extends BaseEntryCreator
      * Stores the ID of the top-level knowledge base entry that serves as the root
      * of the hierarchical structure for all topics and articles.
      */
+    // PCOV records no line for a property default, so the mutation plugin never runs a
+    // mutant of it; createKnowledgeBaseEntry() writes the ID before anything reads it.
+    // @pest-mutate-ignore: EmptyStringToNotEmpty
     protected string $knowledgeBaseId = '';
 
     /**
@@ -176,11 +179,17 @@ class KbEntryCreator extends BaseEntryCreator
     /**
      * Whether sitewide content restrictions are enabled for the knowledge base.
      */
+    // PCOV records no line for a property default, so the mutation plugin never runs a
+    // mutant of it.
+    // @pest-mutate-ignore: FalseToTrue
     protected bool $hasSitewideRestrictions = false;
 
     /**
      * Whether content restrictions are enabled for the knowledge base.
      */
+    // PCOV records no line for a property default, so the mutation plugin never runs a
+    // mutant of it.
+    // @pest-mutate-ignore: FalseToTrue
     protected bool $hasRestrictions = false;
 
     /**
@@ -719,9 +728,10 @@ class KbEntryCreator extends BaseEntryCreator
         $currentDate = new DateTime;
 
         // Create the entry using Statamic's Entry facade; the facade always makes an
-        // Entry, so the assertion only narrows the type
+        // Entry, so the assertion only narrows the type. InstanceOfToFalse fails it only
+        // where `zend.assertions` is on; where it is off the assertion is not compiled.
         $entry = EntryFacade::make();
-        // @pest-mutate-ignore: InstanceOfToTrue, RemoveFunctionCall
+        // @pest-mutate-ignore: InstanceOfToTrue, InstanceOfToFalse, RemoveFunctionCall
         \assert($entry instanceof Entry);
         $entry->collection($collectionHandle);
         $entry->locale($site);

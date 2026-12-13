@@ -495,11 +495,11 @@ describe('status and visibility', function (): void {
         ImportWarningManager::clearWarnings();
     });
 
-    it('names a gated item in the summary by its WordPress page, and only where it imports unpublished', function (array $fields, array $expected): void {
+    it('names a gated item in the summary by its WordPress page, and only where it imports unpublished', function (array $fields, array $expected, string $link = 'https://example.test/gated/'): void {
         baseEntryCollection($fields);
         baseEntryWarnings();
         ImportWarningManager::clearWarnings();
-        ProcessingContext::setWordPressPageLink('https://example.test/gated/');
+        ProcessingContext::setWordPressPageLink($link);
 
         baseEntryProbe()->mapStatus([], 'publish', '', '', 'things', new BufferedOutput, '', ' 2 ');
 
@@ -509,6 +509,7 @@ describe('status and visibility', function (): void {
     })->with([
         'no switch' => [[], [['collection' => 'things', 'item' => 'https://example.test/gated/', 'wpmem_block' => '2']]],
         'the switch' => [['editors_only'], []],
+        'an empty page link' => [[], [['collection' => 'things', 'item' => 'this item', 'wpmem_block' => '2']], ''],
     ]);
 
     it('reports a private item it leaves unpublished, in the log, the summary and the console', function (?string $link, string $item, string $logSuffix, array $context): void {

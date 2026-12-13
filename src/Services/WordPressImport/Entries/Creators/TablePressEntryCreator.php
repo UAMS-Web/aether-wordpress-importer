@@ -310,7 +310,11 @@ class TablePressEntryCreator extends BaseEntryCreator
             // blueprint (#744), and saveEntry() reads it. Without one, publish from
             // wp:status alone, unless WP-Members gates the table, as knowledge-base
             // articles, adverts and reusable blocks do (wordpress-importer-archive#1241, #747).
+            // A collection with no blueprint file still has Statamic's default one, so the
+            // fallback runs only when the collection is missing, and then the save throws
+            // in Statamic's Entry whatever it decides, so no test can see the comparison.
             // ---
+            // @pest-mutate-ignore: IdenticalToNotIdentical
             $published = isset($data['published'])
                 ? null
                 : $this->publishUnlessWpMembersGated(
