@@ -234,7 +234,7 @@ it('overwrites the curated entry with the same slug, keeping its id and blueprin
     expect($entry->get('city'))->toBe('Little Rock');
     expect($entry->get('zip'))->toBe('72205');
     expect($entry->get('regions'))->toBe('central-arkansas');
-    expect($entry->get('map'))->toBe('34.75, -92.32');
+    expect($entry->get('map'))->toBe(['lat' => 34.75, 'lng' => -92.32]);
     expect($entry->get('google_business_profile_cid_query'))->toBeTrue();
     expect($entry->get('google_business_profile_cid'))->toBe('987');
     expect(parkingRows($entry, 'alternate_name', 'text'))->toBe(['Lot 1']);

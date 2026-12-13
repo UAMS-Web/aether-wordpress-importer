@@ -183,7 +183,6 @@ it('composes the schema type from the subtype', function (string $subtype, array
     expect(conditionMapper()->map(['schema_medicalcondition_subtype' => $subtype])['data']['schema_type'])
         ->toBe(['selections' => $selections, 'value' => $selections[count($selections) - 1]]);
 })->with([
-    'none' => ['0', ['MedicalCondition']],
     'blank' => ['', ['MedicalCondition']],
     'infectious disease' => ['InfectiousDisease', ['MedicalCondition', 'InfectiousDisease']],
     'sign or symptom' => [' MedicalSignOrSymptom ', ['MedicalCondition', 'MedicalSignOrSymptom']],
@@ -247,3 +246,8 @@ it('reports a repeater or medical code count that is not digits, and reads a bla
     ]],
     'blank' => ['', []],
 ]);
+
+it('composes a "None" subtype as a complete chain ending at MedicalCondition (#784)', function (): void {
+    expect(conditionMapper()->map(['schema_medicalcondition_subtype' => '0'])['data']['schema_type'])
+        ->toBe(['selections' => ['MedicalCondition'], 'chain_complete' => true, 'value' => 'MedicalCondition']);
+});

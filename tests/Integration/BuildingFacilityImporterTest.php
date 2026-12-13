@@ -315,7 +315,7 @@ it('creates a building and a complex on the blueprint the subtype names', functi
         ->and($building->get('state'))->toBe('AR')
         ->and($building->get('zip'))->toBe('72205')
         ->and($building->get('regions'))->toBe('central-arkansas')
-        ->and($building->get('map'))->toBe('34.75, -92.32')
+        ->and($building->get('map'))->toBe(['lat' => 34.75, 'lng' => -92.32])
         ->and($building->get('google_business_profile_cid_query'))->toBeTrue()
         ->and($building->get('google_business_profile_cid'))->toBe('123')
         ->and($building->get('globallocationnumber'))->toBe('0614141000012')

@@ -261,14 +261,14 @@ it('leaves out a resource whose type has no blueprint, and reports it by name', 
 it('reports each value left out and each value to check, naming the resource', function (): void {
     $run = resourceImportRun([resourcePost(409, 'a-video-to-check', [
         'clinical_resource_type' => 'video',
-        'clinical_resource_video' => 'https://youtu.be/abc',
+        'clinical_resource_video' => 'https://vimeo.com/event/123',
         'clinical_resource_excerpt' => str_repeat('a', 161),
     ])]);
 
     $missing = ImportWarningManager::getWarnings('content', 'clinical_resource_values_not_imported');
     $check = ImportWarningManager::getWarnings('content', 'clinical_resource_values_to_check');
 
-    expect(array_column($missing, 'detail'))->toBe(['clinical_resource_video: no importer for the video URL yet'])
+    expect(array_column($missing, 'detail'))->toBe(["clinical_resource_video: 'https://vimeo.com/event/123' is not a YouTube, Vimeo or Box video URL a segment accepts"])
         ->and(array_column($missing, 'post_id'))->toBe(['409'])
         ->and(array_column($check, 'detail'))->toBe(['excerpt: longer than 160 characters (161)'])
         ->and($run['output'])->toContain("Clinical resource 409 'A Video To Check': excerpt: longer than 160 characters (161).");
@@ -465,4 +465,29 @@ it('links each related post to the entry it was imported as, and reports a post 
         ->and($entry->get('clinical_resources'))->toBe(['clinical_resources-target'])
         ->and(array_column($missing, 'detail'))->toBe(['clinical_resource_providers: post 4999 has no people entry'])
         ->and(array_column($missing, 'post_id'))->toBe(['420']);
+});
+
+it('writes a video as one segment and converts its transcript to Bard inside it', function (): void {
+    $run = resourceImportRun([resourcePost(430, 'clinic-tour', [
+        'clinical_resource_type' => 'video',
+        'clinical_resource_video' => 'https://youtu.be/dQw4w9WgXcQ?si=abc',
+        'clinical_resource_video_descr' => '<p>Intro.</p>',
+        'clinical_resource_video_transcript' => '<p>Words.</p>',
+    ])]);
+
+    $entry = resourceEntry('clinic-tour');
+    $segments = $entry->get('segments');
+    $segment = is_array($segments) && is_array($segments[0] ?? null) ? $segments[0] : [];
+
+    expect(is_array($segments) ? count($segments) : null)->toBe(1)
+        ->and($segment['type'] ?? null)->toBe('youtube')
+        ->and($segment['url'] ?? null)->toBe('https://www.youtube.com/watch?v=dQw4w9WgXcQ')
+        ->and($segment['aspect_ratio'] ?? null)->toBe('16by9')
+        ->and($segment['enabled'] ?? null)->toBeTrue()
+        ->and($segment['transcript'] ?? null)->toBe(ResourceBodyConverter::bard('<p>Words.</p>'))
+        ->and($entry->get('intro'))->toBe(ResourceBodyConverter::bard('<p>Intro.</p>'))
+        ->and($run['converted'])->toBe(['<p>Intro.</p>', '<p>Words.</p>'])
+        ->and(ImportWarningManager::getWarnings('content', 'clinical_resource_values_not_imported'))->toBe([])
+        ->and(array_column(ImportWarningManager::getWarnings('content', 'clinical_resource_values_to_check'), 'detail'))
+        ->toBe(['segments: the video segment is imported without title, about, language, geographic_location, geographic_location_content, which the set requires']);
 });
