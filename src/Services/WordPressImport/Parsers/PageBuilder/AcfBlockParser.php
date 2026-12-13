@@ -1159,22 +1159,41 @@ class AcfBlockParser
         $innerContent = [];
         $i = $startIndex + 1;
 
-        // item() returns null one past the end, which the guard below skips, so
-        // reading that far adds nothing.
-        // @pest-mutate-ignore: SmallerToSmallerOrEqual
-        while ($i < $nodes->length) {
+        // ---
+        // Every pass moves past at least one node, so the walk needs no more passes than
+        // there are nodes; bounding it by them means no changed step can loop forever.
+        // Each pass stops at the end of the list itself, so a pass more or fewer than the
+        // nodes plus one changes nothing it visits
+        // ---
+        // @pest-mutate-ignore: DecrementInteger, IncrementInteger
+        $passes = range(0, $nodes->length);
+
+        foreach ($passes as $_) {
+            // ---
+            // Past the end there is nothing left to visit. item() returns null one past
+            // the end, which the guard below steps over, and every later pass finds the
+            // same, so reading that far or carrying on to the end of the bound adds nothing
+            // ---
+            // @pest-mutate-ignore: GreaterOrEqualToGreater, BreakToContinue
+            if ($i >= $nodes->length) {
+                break;
+            }
+
             $node = $nodes->item($i);
 
             // Skip namespace-axis objects in the public XPath node-list input.
             if (! $node instanceof DOMNode) {
-                // Counting the index down never reaches the node count, so that mutant runs
-                // until it times out rather than failing a test
-                // @pest-mutate-ignore: PostIncrementToPostDecrement
                 $i++;
 
                 continue;
             }
 
+            // ---
+            // The closing comment ends the block. Staying on it instead reads the same comment
+            // on every remaining pass and collects nothing more, so carrying on to the end of
+            // the bound returns the same content as stopping here
+            // ---
+            // @pest-mutate-ignore: BreakToContinue
             if (
                 $node->nodeType === XML_COMMENT_NODE
                 && \preg_match(
@@ -1214,9 +1233,6 @@ class AcfBlockParser
                     ];
 
                     // Advance index by skip count to skip processed nodes
-                    // Stepping back re-reads the nodes just processed, which step forward onto
-                    // them again, so that mutant loops until it times out
-                    // @pest-mutate-ignore: PlusEqualToMinusEqual
                     $i += $skipCount;
                 } else { // Otherwise
                     // Convert unprocessed comment node to HTML fragment
@@ -1229,9 +1245,6 @@ class AcfBlockParser
                     }
 
                     // Advance index by one for unprocessed comment
-                    // Counting the index down never reaches the node count, so that mutant runs
-                    // until it times out rather than failing a test
-                    // @pest-mutate-ignore: PostIncrementToPostDecrement
                     $i++;
                 }
             } else { // Otherwise
@@ -1245,9 +1258,6 @@ class AcfBlockParser
                 }
 
                 // Advance index by one for this node
-                // Counting the index down never reaches the node count, so that mutant runs
-                // until it times out rather than failing a test
-                // @pest-mutate-ignore: PostIncrementToPostDecrement
                 $i++;
             }
         }

@@ -615,6 +615,29 @@ describe('a self-closing block', function (): void {
             ->and($calls->calls[0][1][1])->toBe([]);
     });
 
+    it('keeps the content after a native namespace node in a paired block node list', function (): void {
+        // libxml lists the namespace nodes after every comment, so with no closing comment the
+        // list is the opening comment, the namespace nodes, then the paragraph
+        $document = new DOMDocument;
+        $document->loadXML('<root xmlns:p="urn:probe"><!--wp:acf/uams-section {"data":{}}--><leaf><p>Kept</p></leaf></root>');
+
+        $nodes = new DOMXPath($document)->query('//comment() | //leaf/namespace::* | //leaf/p');
+        expect($nodes)->toBeInstanceOf(DOMNodeList::class);
+        \assert($nodes instanceof DOMNodeList);
+        $node = $nodes->item(0);
+        expect($node)->toBeInstanceOf(DOMComment::class)
+            ->and($nodes->item(1))->toBeInstanceOf(DOMNameSpaceNode::class)
+            ->and($nodes->item($nodes->length - 1))->toBeInstanceOf(DOMElement::class);
+        \assert($node instanceof DOMComment);
+
+        // Stepping over the namespace nodes must not end the walk before the paragraph
+        $calls = new AcfBlockCalls;
+        $context = new AcfBlockContext;
+        acfBlockParser($calls)->parseNode($node, 0, $nodes, 'test_site', $context->assetImporter, $context->output);
+
+        expect(json_encode($calls->calls[0][1][1]))->toContain('Kept');
+    });
+
     it('is matched against the block types in order', function (): void {
         $calls = new AcfBlockCalls;
 
