@@ -737,6 +737,22 @@ describe('saving a table', function (): void {
         expect(tablePressEntries()['default_tablepress-121']->get('title'))->toBe('The other table');
     });
 
+    it('numbers a copy by the tables carrying its slug, not by every table in the collection', function (): void {
+        tablePressRun(tablePressExport([[
+            'title' => 'An unrelated table',
+            'meta' => tablePressMeta(['_tablepress_export_table_id' => '13']),
+        ]]));
+        $export = tablePressExport([['meta' => tablePressMeta()]]);
+        tablePressRun($export);
+        $creator = new TablePressEntryCreator;
+        $creator->setOverwriteBehavior('Create an additional file');
+
+        tablePressRun($export, $creator);
+
+        expect(\array_keys(tablePressEntries()))->toContain('default_tablepress-12_copy-1')
+            ->not->toContain('default_tablepress-12_copy-2');
+    });
+
     it('counts only its own collection when numbering a copy', function (): void {
         $collection = CollectionFacade::make('other_tables');
         $collection->sites(['default']);
@@ -1146,6 +1162,21 @@ describe('mapping options and reporting Premium features', function (): void {
         'an upper-case false' => ['FALSE', 0],
         'a decimal zero' => ['0.0', 1],
     ]);
+
+    it('reads every switch an options set leaves out as off', function (): void {
+        $data = (new TablePressEntryCreator)->mapTableOptions(['use_datatables' => true]);
+
+        expect(\array_intersect_key($data, \array_flip(['last_row_footers', 'striped', 'row_hover_highlighting', 'sorting_enable', 'search_enable', 'pagination_enable', 'info_enable', 'horizontal_scroll_enable'])))->toBe([
+            'last_row_footers' => false,
+            'striped' => false,
+            'row_hover_highlighting' => false,
+            'sorting_enable' => false,
+            'search_enable' => false,
+            'pagination_enable' => false,
+            'info_enable' => false,
+            'horizontal_scroll_enable' => false,
+        ]);
+    });
 
     it('falls back to ten rows a page for a count that is absent or not digits', function (array $options): void {
         $mapped = (new TablePressEntryCreator)->mapTableOptions(['use_datatables' => true, 'datatables_paginate' => true, ...$options]);
