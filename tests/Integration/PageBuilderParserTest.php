@@ -848,24 +848,25 @@ it('passes a comment that is not a wp:block on to the other parsers', function (
     'an element' => ['<p>wp:block {"ref":1}</p>'],
 ]);
 
-it('lifts the ACF blocks out of the HTML a non-ACF node added, after the content accumulated before them', function (string $tail): void {
+it('lifts the ACF blocks out of the HTML a non-ACF node added, after the content accumulated before them and the HTML ahead of the first block', function (string $tail, string $before, string $blocks): void {
     $fakes = pbParser();
     $fakes['nonAcf']->pushes['p:T'] = [['html' => $tail]];
-    $fakes['acf']->htmlResults[$tail] = ['acfSets' => [pbSet('acf 1'), pbSet('acf 2')], 'remainingHtml' => "  rest \n"];
+    $fakes['acf']->htmlResults[$blocks] = ['acfSets' => [pbSet('acf 1'), pbSet('acf 2')], 'remainingHtml' => "  rest \n"];
 
     $run = pbParseAll($fakes['parser'], pbNodes('<p>A</p><p>T</p>'));
 
+    // The blocks' markup stays out of the content before them (#736)
     expect($run['content'])->toBe([
-        ['type' => 'text', 'html' => 'A|'.$tail],
+        ['type' => 'text', 'html' => 'A|'.$before],
         pbSet('acf 1'),
         pbSet('acf 2'),
         ['type' => 'text', 'html' => 'rest'],
     ])
-        ->and($fakes['acf']->htmlCalls)->toBe([[$tail, 'default', [], [], [], null]]);
+        ->and($fakes['acf']->htmlCalls)->toBe([[$blocks, 'default', [], [], [], null]]);
 })->with([
-    'with a space' => ['<!-- wp:acf/x /-->'],
-    'without a space' => ['<!--wp:acf/x /-->'],
-    'after other HTML, with a line break' => ["<p>x</p><!--\n  wp:acf/x /-->"],
+    'with a space' => ['<!-- wp:acf/x /-->', '', '<!-- wp:acf/x /-->'],
+    'without a space' => ['<!--wp:acf/x /-->', '', '<!--wp:acf/x /-->'],
+    'after other HTML, with a line break' => ["<p>x</p><!--\n  wp:acf/x /--><p>y</p>", '<p>x</p>', "<!--\n  wp:acf/x /--><p>y</p>"],
 ]);
 
 it('passes the attachments, terms, items and page slug on when lifting ACF blocks out of HTML', function (): void {
@@ -915,7 +916,7 @@ it('puts back no remaining HTML when there is none to put back', function (array
 
     $run = pbParseAll($fakes['parser'], pbNodes('<p>A</p><p>T</p>'));
 
-    expect($run['content'])->toBe([['type' => 'text', 'html' => 'A|<!-- wp:acf/x /-->'], pbSet('acf')]);
+    expect($run['content'])->toBe([['type' => 'text', 'html' => 'A|'], pbSet('acf')]);
 })->with([
     'blank' => [['remainingHtml' => " \n "]],
     'not a string' => [['remainingHtml' => 5]],

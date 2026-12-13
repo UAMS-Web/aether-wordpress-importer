@@ -352,6 +352,7 @@ The following classes in `src/Services/WordPressImport/Parsers/PageBuilder` hand
   - **Static variable management**: Includes reset functionality to prevent cross-contamination between pages.
   - **Improved finalization logic**: Forces finalization for unprocessed final nodes to ensure all accumulated content is properly added to the page_builder array.
   - **Mixed content preservation**: Maintains the original order of ACF and non-ACF content as it appears in the XML, creating a unified page_builder array for landing_page blueprints.
+  - **ACF blocks inside a group**: when the HTML a non-ACF node adds (an unwrapped `wp:group`) holds ACF blocks, the content set ahead of them takes only the HTML before the first block, the blocks become their own sets, and the rest of the HTML, between and after them, starts the next content set. A section inside a group is imported once, as its own set (#736).
 - **Methods**:
   - `parseNode()`: Processes individual nodes in the content with enhanced finalization logic.
   - `finalizeNonAcfContent()`: Finalizes non-ACF content processing.
