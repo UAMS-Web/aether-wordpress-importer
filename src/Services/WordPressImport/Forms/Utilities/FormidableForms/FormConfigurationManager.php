@@ -1616,6 +1616,11 @@ class FormConfigurationManager
 
         $emailConfig['id'] ??= Str::random(8);
 
+        // An attached upload goes out with every email of the form, as on the saved copy (#770)
+        if (self::attachesUploads($formFields)) {
+            $emailConfig['attachments'] = true;
+        }
+
         // Process conditional logic if present.
         //
         // This whole configuration is transient: it lands on
@@ -2061,6 +2066,7 @@ class FormConfigurationManager
             ? $formData['fields']
             : [];
         $emailConfigurations = [];
+        $attachesUploads = self::attachesUploads($formFields);
 
         $viewMapping = self::FORM_CONFIGURATION_VIEW_MAPPING;
 
@@ -2168,6 +2174,11 @@ class FormConfigurationManager
                     'conditional_logic'
                 );
 
+                // An attached upload goes out with every email of the form (#770)
+                if ($attachesUploads) {
+                    $emailConfig['attachments'] = true;
+                }
+
                 // Add the email configuration to the array
                 $emailConfigurations[] = $emailConfig;
             } finally {
@@ -2192,6 +2203,45 @@ class FormConfigurationManager
         );
 
         return $emailConfigurations;
+    }
+
+    /**
+     * Whether any file field of the form is attached to its emails (#770).
+     *
+     * Formidable has no per-email switch. Every email action filters its attachments
+     * through `frm_notification_attachment`, where `FrmProNotification::add_attachments()`
+     * (Formidable Pro 6.26) adds the uploads of each file field whose `attach` option is
+     * on, whichever action is sending. The host app attaches an upload only when its
+     * email's `attachments` setting and the field's `attach_to_email` are both on, so a
+     * form with such a field turns `attachments` on for each of its emails. The option
+     * is read as the field mapping reads it for `attach_to_email`: on when it is `true`,
+     * `1` or `'1'`.
+     *
+     * @param  array<int|string, mixed>  $fields  The form's fields
+     * @return bool True when a file field has `attach` on
+     */
+    private static function attachesUploads(array $fields): bool
+    {
+        foreach ($fields as $field) {
+            if (! \is_array($field) || ($field['type'] ?? null) !== 'file') {
+                continue;
+            }
+
+            // The export carries the options as JSON
+            $options = $field['field_options'] ?? null;
+            if (\is_string($options)) {
+                $options = \json_decode($options, true);
+            }
+
+            $attach = \is_array($options) ? $options['attach'] ?? null : null;
+
+            // The mapping looks a value up by its string form, so `true` and `1` read as '1'
+            if (\is_scalar($attach) && (string) $attach === '1') {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
