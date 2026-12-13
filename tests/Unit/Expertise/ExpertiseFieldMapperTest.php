@@ -168,9 +168,35 @@ it('reports each value not written yet when present', function (string $key, str
         ->toBe(["{$key}: no importer for {$holds} yet"]);
 })->with(fn (): array => array_map(null, array_keys(ExpertiseFieldMapper::NOT_YET), array_values(ExpertiseFieldMapper::NOT_YET)));
 
-it('does not report a value not written yet when it is empty or 0', function (string $value): void {
-    expect(expertiseMapper()->map(['schema_sameas' => $value, 'physician_expertise' => $value])['unreadable'])->toBe([]);
+it('does not report a value not written yet, or the medical codes, when it is empty or 0', function (string $value): void {
+    expect(expertiseMapper()->map(['hide_from_sub_menu' => $value, 'schema_medicalcode' => $value, 'physician_expertise' => $value])['unreadable'])->toBe([]);
 })->with(['empty' => [' '], 'zero' => ['0']]);
+
+it('reports medical codes as not imported, writing no field for them', function (): void {
+    $mapped = expertiseMapper()->map(['schema_medicalcode' => '1', 'schema_medicalcode_0_codevalue' => 'G40']);
+
+    expect($mapped['unreadable'])->toBe(['schema_medicalcode: the medical codes are not imported, as no area of expertise is expected to carry one'])
+        ->and($mapped['data'])->toBe([]);
+});
+
+it('writes each non-empty same-as URL as a same_as row, as written', function (): void {
+    $mapped = expertiseMapper()->map([
+        'schema_sameas' => '3',
+        'schema_sameas_0_schema_sameas_url' => ' https://example.org/neurology ',
+        'schema_sameas_1_schema_sameas_url' => ' ',
+        'schema_sameas_2_schema_sameas_url' => 'https://www.wikidata.org/wiki/Q83042',
+        'schema_sameas_3_schema_sameas_url' => 'https://example.org/past-the-count',
+    ]);
+
+    expect($mapped['data'])->toBe(['same_as' => [
+        ['id' => 'row-1', 'type' => 'new_set', 'enabled' => true, 'url' => 'https://example.org/neurology'],
+        ['id' => 'row-2', 'type' => 'new_set', 'enabled' => true, 'url' => 'https://www.wikidata.org/wiki/Q83042'],
+    ]])->and($mapped['unreadable'])->toBe([]);
+});
+
+it('writes no same_as field when every row is blank', function (): void {
+    expect(expertiseMapper()->map(['schema_sameas' => '1', 'schema_sameas_0_schema_sameas_url' => ''])['data'])->toBe([]);
+});
 
 it('reads none of the fields the recorded map drops', function (): void {
     expect(expertiseMapper()->map([
@@ -267,8 +293,6 @@ it('reads each section, intro and value not written yet from the keys the field 
         'expertise_conditions_fpage_intro' => 'clinical_conditions_fpage_intro',
         'expertise_treatments_fpage_intro' => 'clinical_services_fpage_intro',
     ])->and(ExpertiseFieldMapper::NOT_YET)->toBe([
-        'schema_medicalcode' => 'the medical codes',
-        'schema_sameas' => 'the same-as URLs',
         'hide_sub_areas_of_expertise' => 'the hide sub-areas option, which the field map does not place',
         'hide_from_sub_menu' => 'the hide from sub-menu option, which the field map does not place',
     ]);
