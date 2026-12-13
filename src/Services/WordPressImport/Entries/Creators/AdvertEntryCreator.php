@@ -185,8 +185,8 @@ class AdvertEntryCreator extends BaseEntryCreator
      *
      * Imports the `advert_category` terms first, so every listing's categories
      * resolve, then streams each listing, maps its fields, imports its images and
-     * saves it. Status is passed to the save explicitly, because the classified
-     * blueprint carries no `status_and_visibility` field for it to be inferred from.
+     * saves it. Status is passed to the save explicitly, because the creator does
+     * not run the status mapping that would write it.
      *
      * @param  string  $site  The Statamic site handle where entries will be created
      * @param  string  $collectionHandle  The collection handle for the entries

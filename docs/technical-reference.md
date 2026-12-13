@@ -1014,7 +1014,15 @@ The `src/Services/WordPressImport/Entries` directory contains several classes th
   - Provides utility methods for content validation and status mapping.
 - **Methods**:
   - `createEntries()`: Abstract method for creating entries (implemented by subclasses).
-  - `mapStatusAndVisibility()`: Maps WordPress status and visibility fields to Statamic fields.
+  - `mapStatusAndVisibility()`: Maps WordPress status and visibility fields to Statamic fields. An entry's state is two switches (#744): Statamic's own published flag, and `editors_only`, which keeps a published entry visible to signed-in editors and site admins only. No `status_and_visibility` value is written.
+
+    | `wp:status` | Published | `editors_only` |
+    | --- | --- | --- |
+    | `publish` | on | off |
+    | `private`, and a published item WP-Members blocks or hides | on | on |
+    | `draft`, `pending`, and any status the importer does not know | off | off |
+
+    `editors_only` is written only where the blueprint has the field. Where it does not, an item the table makes Editors Only imports unpublished instead, and the run names it: a gated item as `Imported as unpublished: WP-Members gates …`, a `private` one as `Imported as unpublished: WordPress keeps … private …`, each also listed in the summary under `content`, as `gated_without_editors_only` or `private_without_editors_only`. A `future` item imports unpublished with `publish_at` where the blueprint has that field, published with its post date in a dated collection that keeps future entries private, and unpublished, reported, anywhere else (#742). `saveEntry()` reads the published flag from `$data['published']`.
   - `generateSlugAndId()`: Creates unique slugs and IDs for entries.
   - `saveEntry()`: Handles entry saving with overwrite behavior options.
   - `addPageData()`: Stores metadata for tree building.
@@ -1179,7 +1187,7 @@ The following classes in `src/Services/WordPressImport/Entries/Creators` extend 
 - **File Path**: `src/Services/WordPressImport/Entries/Creators/TablePressEntryCreator.php`
 - **Key Functionality**:
   - Maps WordPress TablePress content to Statamic entries.
-  - Publishes a table only when its `wp:status` is `publish` and WP-Members does not gate it, because the `table` blueprint has no `status_and_visibility` to carry any other state (#747). A `draft`, `pending`, `private` or `future` table imports unpublished, as knowledge-base articles, adverts and reusable blocks do (wordpress-importer-archive#1241). Where a blueprint does carry the status field, the status mapping decides instead.
+  - Publishes a table only when its `wp:status` is `publish` and WP-Members does not gate it, because the `table` blueprint has no `editors_only` switch to carry any other state (#747, #744). A `draft`, `pending`, `private` or `future` table imports unpublished, as knowledge-base articles, adverts and reusable blocks do (wordpress-importer-archive#1241). Where the blueprint has `editors_only`, a `private` table imports published and Editors Only, as `mapStatusAndVisibility()` maps it.
   - Handles table-specific fields and metadata.
   - Manages table data and formatting.
   - Processes table content and shortcodes.

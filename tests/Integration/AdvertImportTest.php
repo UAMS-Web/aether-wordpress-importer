@@ -13,6 +13,7 @@ use Statamic\Facades\Term as TermFacade;
 use Statamic\Fields\Blueprint;
 use Statamic\Taxonomies\LocalizedTerm;
 use Statamic\Taxonomies\Taxonomy;
+use Statamic\Taxonomies\Term;
 use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -412,6 +413,26 @@ it('finishes a category after one it has no record of', function (): void {
     // The parser reads the file as it is asked for terms, so it stays until then
     (new ReflectionMethod(AdvertEntryCreator::class, 'finishCategoryTerms'))->invoke(new AdvertEntryCreator, $parser, 'default', new BufferedOutput);
     \unlink($path);
+
+    expect(advertTerm('40')->get('title'))->toBe('Wanted');
+});
+
+it('finishes a category from its file on disk, not the term store\'s cached copy', function (): void {
+    advertImportRun();
+
+    // Blank the title in the term's file behind the store's back, as a save the store
+    // has not indexed would leave it
+    $term = advertTerm('40')->term();
+    $path = $term instanceof Term ? $term->path() : null;
+    expect($path)->toBeString();
+    \assert(\is_string($path));
+    $yaml = (string) \file_get_contents($path);
+    \file_put_contents($path, (string) \preg_replace('/^title: .*$/m', "title: ''", $yaml));
+
+    $parser = new XmlParser;
+    $parser->parse(advertExport());
+
+    (new ReflectionMethod(AdvertEntryCreator::class, 'finishCategoryTerms'))->invoke(new AdvertEntryCreator, $parser, 'default', new BufferedOutput);
 
     expect(advertTerm('40')->get('title'))->toBe('Wanted');
 });

@@ -901,15 +901,15 @@ describe('what else reaches the entry', function (): void {
 
         $blueprint->setContents(['fields' => [
             ['handle' => 'title', 'field' => ['type' => 'text']],
-            ['handle' => 'status_and_visibility', 'field' => ['type' => 'text']],
         ]]);
         $blueprint->save();
 
         peopleEntryRun(peopleEntryExport([['slug' => 'scheduled', 'status' => 'future', 'date' => '2099-01-01 09:00:00']]), PeopleEntryTestConverter::returning(peopleEntryBody()));
 
-        $data = peopleEntryData(peopleEntry('scheduled'));
+        $entry = peopleEntry('scheduled');
+        $data = peopleEntryData($entry);
 
-        expect($data['status_and_visibility'] ?? null)->toBe('draft')
+        expect($entry->published())->toBeFalse()
             ->and($data['date'] ?? null)->toBe('2099-01-01 09:00:00');
     });
 

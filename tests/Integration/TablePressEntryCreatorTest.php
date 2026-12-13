@@ -262,9 +262,9 @@ function tablePressData(Entry $entry): array
  * Make the tables collection and its blueprint.
  *
  * @param  bool  $dated  Whether the collection is dated
- * @param  bool  $withStatus  Whether the blueprint has a status and visibility field
+ * @param  bool  $withEditorsOnly  Whether the blueprint has the Editors Only switch
  */
-function tablePressCollection(bool $dated = false, bool $withStatus = false): void
+function tablePressCollection(bool $dated = false, bool $withEditorsOnly = false): void
 {
     $collection = CollectionFacade::make('tables');
     $collection->sites(['default']);
@@ -273,8 +273,8 @@ function tablePressCollection(bool $dated = false, bool $withStatus = false): vo
 
     $fields = [['handle' => 'title', 'field' => ['type' => 'text']]];
 
-    if ($withStatus) {
-        $fields[] = ['handle' => 'status_and_visibility', 'field' => ['type' => 'text']];
+    if ($withEditorsOnly) {
+        $fields[] = ['handle' => 'editors_only', 'field' => ['type' => 'toggle']];
     }
 
     $blueprint = BlueprintFacade::make('table');
@@ -627,18 +627,23 @@ describe('hiding rows and columns', function (): void {
 });
 
 describe('saving a table', function (): void {
-    it('publishes a table by its status when the blueprint carries one', function (string $status, bool $published): void {
+    it('publishes a table by its status, as Editors Only where it is private and the blueprint has the switch', function (string $status, bool $published, bool $editorsOnly): void {
         BlueprintFacade::find('collections.tables.table')?->delete();
-        tablePressCollection(withStatus: true);
+        tablePressCollection(withEditorsOnly: true);
 
         tablePressRun(tablePressExport([['status' => $status, 'meta' => tablePressMeta()]]));
 
-        expect(tablePressEntry('default_tablepress-12')->published())->toBe($published);
+        $entry = tablePressEntry('default_tablepress-12');
+
+        expect($entry->published())->toBe($published)
+            ->and($entry->get('editors_only'))->toBe($editorsOnly)
+            ->and($entry->has('published'))->toBeFalse()
+            ->and($entry->has('status_and_visibility'))->toBeFalse();
     })->with([
-        'published' => ['publish', true],
-        'private' => ['private', true],
-        'draft' => ['draft', false],
-        'pending' => ['pending', false],
+        'published' => ['publish', true, false],
+        'private' => ['private', true, true],
+        'draft' => ['draft', false, false],
+        'pending' => ['pending', false, false],
     ]);
 
     it('publishes a table by its WordPress status alone when the blueprint carries none', function (string $status, bool $published): void {
@@ -864,16 +869,18 @@ describe('saving with the creator\'s own rules', function (): void {
         'an integer id' => [['id' => 5]],
     ]);
 
-    it('publishes as told, and by its status only when told nothing', function (string $status, ?bool $published, bool $expected): void {
+    it('publishes as told, and by the published flag only when told nothing', function (array $data, ?bool $published, bool $expected): void {
         $method = new ReflectionMethod(TablePressEntryCreator::class, 'saveEntry');
 
-        $entry = $method->invoke(new TablePressEntryCreator, 'tables', 'default', 'told', ['id' => 'told-1', 'status_and_visibility' => $status], new BufferedOutput, null, $published);
+        $entry = $method->invoke(new TablePressEntryCreator, 'tables', 'default', 'told', ['id' => 'told-1', ...$data], new BufferedOutput, null, $published);
 
-        expect($entry instanceof Entry ? $entry->published() : null)->toBe($expected);
+        expect($entry instanceof Entry ? $entry->published() : null)->toBe($expected)
+            ->and($entry instanceof Entry ? $entry->has('published') : null)->toBeFalse();
     })->with([
-        'told nothing, published' => ['published', null, true],
-        'told nothing, scheduled, which is not a status' => ['scheduled', null, false],
-        'told unpublished' => ['published', false, false],
+        'told nothing, published' => [['published' => true], null, true],
+        'told nothing, a truthy flag that is not true' => [['published' => 1], null, false],
+        'told nothing, a retired status alone' => [['status_and_visibility' => 'published'], null, false],
+        'told unpublished' => [['published' => true], false, false],
     ]);
 
     it('warns and sets no date for a dated entry in an undated collection', function (): void {
