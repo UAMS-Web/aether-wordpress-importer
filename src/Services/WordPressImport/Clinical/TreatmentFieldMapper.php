@@ -29,6 +29,10 @@ use Illuminate\Support\Str;
  * - The `schema_medicalimagingtechnique` and `schema_medicalproceduretype` radios become
  *   `schema_imaging_technique` and `schema_procedure_type`; WordPress's `0` is the
  *   fields' "None", stored as false.
+ * - `treatment_procedure_searchable` `0` or `1` becomes `searchable` false or true
+ *   (#61). The #4 map listed it as dropped before the blueprint gained a `searchable`
+ *   field; both ask whether the treatment helps return its related items in search.
+ *   With no answer the field is left unset, so the blueprint's default (on) applies.
  *
  * - The `schema_medicalcode`, `schema_medicaldevice` and `schema_drug` repeaters become
  *   `schema_code`, `schema_uses_device` and `schema_drug` rows, through a
@@ -160,6 +164,15 @@ final class TreatmentFieldMapper
             if ($length > self::EXCERPT_LIMIT) {
                 $notes[] = "treatment_procedure_short_desc: {$length} characters, over the excerpt's ".self::EXCERPT_LIMIT;
             }
+        }
+
+        // The search switch: WordPress keeps 0 for no and 1 for yes
+        $searchable = trim($meta['treatment_procedure_searchable'] ?? '');
+
+        if ($searchable === '0' || $searchable === '1') {
+            $data['searchable'] = $searchable === '1';
+        } elseif ($searchable !== '') {
+            $unreadable[] = "treatment_procedure_searchable: '{$searchable}' is not 0 or 1";
         }
 
         // The chained schema type

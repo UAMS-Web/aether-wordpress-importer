@@ -212,6 +212,7 @@ it('maps the plain and schema values', function (): void {
 
     expect(array_column((array) $mri->get('alternate_name'), 'text'))->toBe(['Magnetic resonance imaging'])
         ->and($mri->get('excerpt'))->toBe('Pictures of the inside of the body.')
+        ->and($mri->get('searchable'))->toBeTrue()
         ->and($mri->get('schema_type'))->toBe(['selections' => ['MedicalTest', 'ImagingTest'], 'value' => 'ImagingTest'])
         ->and($mri->get('schema_relevant_specialty'))->toBe(['Radiography'])
         ->and($mri->get('schema_imaging_technique'))->toBe('MRI')

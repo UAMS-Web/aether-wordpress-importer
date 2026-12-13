@@ -73,6 +73,13 @@ it('maps every value of a fully filled treatment', function (): void {
     ]);
 });
 
+it('maps the searchable switch, leaving it unset with no answer (#61)', function (): void {
+    expect(treatmentFields(['treatment_procedure_searchable' => '1'])['data'])->toBe(['searchable' => true])
+        ->and(treatmentFields(['treatment_procedure_searchable' => ' 0 '])['data'])->toBe(['searchable' => false])
+        ->and(treatmentFields(['treatment_procedure_searchable' => ''])['data'])->not->toHaveKey('searchable')
+        ->and(treatmentFields(['treatment_procedure_searchable' => 'yes']))->toBe(['data' => [], 'unreadable' => ["treatment_procedure_searchable: 'yes' is not 0 or 1"], 'notes' => []]);
+});
+
 it('keeps a long excerpt whole and notes its length', function (): void {
     $excerpt = str_repeat('é', TreatmentFieldMapper::EXCERPT_LIMIT + 1);
 

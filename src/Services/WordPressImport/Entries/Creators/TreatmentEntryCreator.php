@@ -33,8 +33,9 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  * another treatment resolves only once that treatment is imported, so a first run
  * reports it and a rerun links it. The collection has no body field, so the post body
  * (`treatment_procedure_content`) is not read, and the fields the #4 field mapping drops
- * (the CTA bar, embed codes, MedlinePlus code, podcast, clinical trials switch and
- * searchable switch) are left alone.
+ * (the CTA bar, embed codes, MedlinePlus code, podcast and clinical trials switch)
+ * are left alone. The searchable switch, also dropped there, is imported now that the
+ * blueprint has a `searchable` field (#61).
  *
  * A value a mapper could not read, or chose not to import, is left out and recorded
  * as a `treatment_values_not_imported` content warning naming the site, the WordPress
