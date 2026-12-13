@@ -1252,6 +1252,7 @@ Shared by the Find-a-Doc post types whose entries live in the clinical collectio
 - **Key Functionality**:
   - The alternate names, the excerpt, the chained `schema_type`, the relevant specialties and medicine systems, the additional types, reference pages and tissue samples, the imaging technique and the procedure type.
   - An excerpt over the field's 160 characters is imported whole and noted for an editor.
+  - `treatment_procedure_searchable` `0` or `1` becomes `searchable` false or true (#61), as `condition_searchable` does for conditions. With no answer the field is left unset, so the blueprint's default (on) applies; any other value is reported. Areas of expertise carry no such flag in WordPress, so their `searchable` is left at its default.
   - WordPress's `0` in the imaging technique or procedure type radio is the field's "None", stored as false. A "None" in the specialty or medicine system list leaves the field empty and is noted, as neither field offers one.
   - The medical code, device and drug repeaters become `schema_code`, `schema_uses_device` and `schema_drug` through `MedicalSchemaRepeaterMapper`. A drug row also turns on `schema_drug_query`, which the drug field is shown behind. A device or drug on a type whose blueprint hides that field is noted, as an editor's save drops a hidden field.
 - **Methods**:
