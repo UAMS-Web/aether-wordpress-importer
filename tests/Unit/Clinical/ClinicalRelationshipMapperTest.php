@@ -59,6 +59,7 @@ it('resolves each link to the entry carrying its post, in WordPress order', func
             'clinical_resources' => ['res-50'],
         ],
         'unreadable' => [],
+        'pending' => [],
     ]);
 });
 
@@ -78,6 +79,7 @@ it('reports posts no entry carries, an ambiguous post and a value that is not a 
             'treatment_conditions: post 31 has no clinical_conditions entry',
             "treatment_procedure_schema_subtest_schema_medicaltest: 'forty' is not a list of post ids",
         ],
+        'pending' => [],
     ]);
 });
 
@@ -105,6 +107,7 @@ it('keeps reading a list after a value that is not a post id', function (): void
     expect(clinicalRelationshipMapper()->map(['treatment_procedure_expertise' => serialize(['x', '20'])], 'default'))->toBe([
         'data' => ['clinical_expertise' => ['exp-20']],
         'unreadable' => ["treatment_procedure_expertise: 'x' is not a post id"],
+        'pending' => [],
     ]);
 });
 
@@ -128,10 +131,68 @@ it('reports a damaged serialized list without raising a warning, and keeps readi
     ], 'default'))->toBe([
         'data' => ['clinical_expertise' => ['exp-20']],
         'unreadable' => ["treatment_procedure_locations: 'a:1:{broken}' is not a list of post ids"],
+        'pending' => [],
     ]);
 });
 
 it('reads nothing for a link the post does not carry', function (): void {
     expect((new ClinicalRelationshipMapper([]))->map(['treatment_procedure_expertise' => '20'], 'default'))
-        ->toBe(['data' => [], 'unreadable' => []]);
+        ->toBe(['data' => [], 'unreadable' => [], 'pending' => []]);
+});
+
+/**
+ * A mapper that leaves a post no entry carries yet pending.
+ *
+ * @param  ArrayObject<string, list<string>>  $entries  The posts' entries, by collection, site and post id, read at each lookup
+ * @return ClinicalRelationshipMapper The mapper
+ */
+function clinicalDeferringMapper(ArrayObject $entries): ClinicalRelationshipMapper
+{
+    return new ClinicalRelationshipMapper(CLINICAL_TREATMENT_LINKS, static function (string $collection, string $site, string $postId) use ($entries): array {
+        $found = $entries["{$collection}::{$site}::{$postId}"] ?? [];
+
+        return array_values(array_filter($found, is_string(...)));
+    }, deferMissing: true);
+}
+
+it('leaves a post no entry carries yet pending, in WordPress order beside the entries it resolved, and reports an ambiguous one at once (#795)', function (): void {
+    $entries = new ArrayObject(['clinical_locations::default::10' => ['loc-10'], 'clinical_conditions::default::31' => ['con-31a', 'con-31b']]);
+
+    expect(clinicalDeferringMapper($entries)->map([
+        'treatment_procedure_locations' => serialize(['98', '10', '99', '10']),
+        'treatment_conditions' => serialize(['31']),
+        'treatment_procedure_expertise' => serialize(['97']),
+    ], 'default'))->toBe([
+        'data' => ['clinical_locations' => ['loc-10']],
+        'unreadable' => ["treatment_conditions: post 31 is carried by more than one clinical_conditions entry ('con-31a', 'con-31b')"],
+        'pending' => [
+            'treatment_procedure_locations' => ['field' => 'clinical_locations', 'collection' => 'clinical_locations', 'slots' => [['post' => '98'], ['entry' => 'loc-10'], ['post' => '99']]],
+            'treatment_procedure_expertise' => ['field' => 'clinical_expertise', 'collection' => 'clinical_expertise', 'slots' => [['post' => '97']]],
+        ],
+    ]);
+});
+
+it('finishes a pending field in WordPress order, once each, and reports a post still without an entry (#795)', function (): void {
+    $entries = new ArrayObject(['clinical_locations::default::10' => ['loc-10']]);
+    $mapper = clinicalDeferringMapper($entries);
+    $pending = $mapper->map([
+        'treatment_procedure_locations' => serialize(['98', '10', '99', '97']),
+        'treatment_procedure_expertise' => serialize(['96']),
+        'treatment_conditions' => serialize(['95']),
+    ], 'default')['pending'];
+
+    // Post 98 is imported later as loc-10's entry too, 99 as its own; 97 and 96 never are
+    $entries['clinical_locations::default::98'] = ['loc-10'];
+    $entries['clinical_locations::default::99'] = ['loc-99'];
+    $entries['clinical_conditions::default::95'] = ['con-95a', 'con-95b'];
+
+    expect($mapper->complete($pending, 'default'))->toBe([
+        'data' => ['clinical_locations' => ['loc-10', 'loc-99']],
+        'unreadable' => [
+            'treatment_procedure_locations: post 97 has no clinical_locations entry',
+            'treatment_procedure_expertise: post 96 has no clinical_expertise entry',
+            "treatment_conditions: post 95 is carried by more than one clinical_conditions entry ('con-95a', 'con-95b')",
+            'treatment_conditions: post 95 has no clinical_conditions entry',
+        ],
+    ]);
 });

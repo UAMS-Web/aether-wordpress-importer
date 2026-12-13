@@ -22,6 +22,11 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryQue
  * exists. A post carried by more than one entry is reported and left out, as either
  * choice could be the wrong one.
  *
+ * A caller that resolves the links again later in the run constructs the mapper with
+ * `$deferMissing` on: a post no entry carries yet is then left out of `unreadable` and
+ * returned under `pending`, the field's posts in WordPress order with each one already
+ * resolved replaced by its entry, for `complete()` to finish (#795).
+ *
  * Each post type passes its own table, keyed by the meta key the value is stored under.
  * For a field cloned with `prefix_name` on, that is the long key (the clone's name, an
  * underscore, then the cloned field's name), not the cloned field's own name.
@@ -48,10 +53,12 @@ final class ClinicalRelationshipMapper
      *
      * @param  array<string, array{field: string, collection: string}>  $relationships  Each link: its meta key, as its entry field and target collection
      * @param  (Closure(string, string, string): list<string>)|null  $find  Finds the entry ids carrying a post id, by collection, site and post id; reads Statamic when null
+     * @param  bool  $deferMissing  Whether a post no entry carries yet is returned as pending rather than reported
      */
     public function __construct(
         private readonly array $relationships,
-        ?Closure $find = null
+        ?Closure $find = null,
+        private readonly bool $deferMissing = false
     ) {
         $this->find = $find ?? self::hostEntries(...);
     }
@@ -61,7 +68,7 @@ final class ClinicalRelationshipMapper
      *
      * @param  array<string, string>  $meta  The post's postmeta, one value per key
      * @param  string  $site  The Statamic site the post is imported into
-     * @return array{data: array<string, list<string>>, unreadable: list<string>} The fields, and a description of each value left out
+     * @return array{data: array<string, list<string>>, unreadable: list<string>, pending: array<string, array{field: string, collection: string, slots: list<array{entry: string}|array{post: string}>}>} The fields, a description of each value left out, and, with `$deferMissing` on, each field still waiting on a post by its meta key
      */
     public function map(
         array $meta,
@@ -69,6 +76,7 @@ final class ClinicalRelationshipMapper
     ): array {
         $data = [];
         $unreadable = [];
+        $pending = [];
 
         foreach ($this->relationships as $key => ['field' => $field, 'collection' => $collection]) {
             $value = trim($meta[$key] ?? '');
@@ -94,6 +102,7 @@ final class ClinicalRelationshipMapper
 
             $entryIds = [];
             $missing = [];
+            $slots = [];
 
             // Resolve each post in WordPress order, once each
             foreach ($postIds as $postId) {
@@ -106,15 +115,78 @@ final class ClinicalRelationshipMapper
                 $postId = (string) $postId;
                 $entryId = $this->resolve($key, $collection, $site, $postId, $unreadable);
 
-                if ($entryId === null) {
+                // A post more than one entry carries is reported already, and waiting cannot settle it
+                if ($entryId === false && $this->deferMissing) {
+                    continue;
+                }
+
+                if (! \is_string($entryId)) {
                     $missing[] = $postId;
+                    $slots[] = ['post' => $postId];
                 } elseif (! \in_array($entryId, $entryIds, true)) {
+                    $entryIds[] = $entryId;
+                    $slots[] = ['entry' => $entryId];
+                }
+            }
+
+            // A post no entry carries yet waits for complete(), or is reported now
+            if ($missing !== [] && $this->deferMissing) {
+                $pending[$key] = ['field' => $field, 'collection' => $collection, 'slots' => $slots];
+            } elseif ($missing !== []) {
+                $unreadable[] = self::missingNote($key, $collection, $missing);
+            }
+
+            if ($entryIds !== []) {
+                $data[$field] = $entryIds;
+            }
+        }
+
+        return ['data' => $data, 'unreadable' => $unreadable, 'pending' => $pending];
+    }
+
+    /**
+     * Finish the fields `map()` left waiting on a post (#795).
+     *
+     * Each waiting post is resolved again, now that more of the run's entries exist. A
+     * field holds its entries in WordPress order, each once, those `map()` resolved kept
+     * where they were; a post still no entry carries is reported as `map()` reports it.
+     *
+     * @param  array<string, array{field: string, collection: string, slots: list<array{entry: string}|array{post: string}>}>  $pending  The fields `map()` returned as pending, by meta key
+     * @param  string  $site  The Statamic site the post is imported into
+     * @return array{data: array<string, list<string>>, unreadable: list<string>} The fields, and a description of each value left out
+     */
+    public function complete(
+        array $pending,
+        string $site
+    ): array {
+        $data = [];
+        $unreadable = [];
+
+        foreach ($pending as $key => ['field' => $field, 'collection' => $collection, 'slots' => $slots]) {
+            $entryIds = [];
+            $missing = [];
+
+            // Keep each resolved entry in its place, and resolve each waiting post there
+            foreach ($slots as $slot) {
+                if (isset($slot['entry'])) {
+                    $entryId = $slot['entry'];
+                } else {
+                    $entryId = $this->resolve($key, $collection, $site, $slot['post'], $unreadable);
+
+                    if (! \is_string($entryId)) {
+                        $missing[] = $slot['post'];
+
+                        continue;
+                    }
+                }
+
+                if (! \in_array($entryId, $entryIds, true)) {
                     $entryIds[] = $entryId;
                 }
             }
 
             if ($missing !== []) {
-                $unreadable[] = "{$key}: ".(\count($missing) === 1 ? 'post '.$missing[0].' has' : 'posts '.implode(', ', $missing).' have')." no {$collection} entry";
+                $unreadable[] = self::missingNote($key, $collection, $missing);
             }
 
             if ($entryIds !== []) {
@@ -126,6 +198,22 @@ final class ClinicalRelationshipMapper
     }
 
     /**
+     * Describe the posts of one link that no entry carries.
+     *
+     * @param  string  $key  The meta key
+     * @param  string  $collection  The target collection
+     * @param  non-empty-list<string>  $missing  The post ids, in WordPress order
+     * @return string The description
+     */
+    private static function missingNote(
+        string $key,
+        string $collection,
+        array $missing
+    ): string {
+        return "{$key}: ".(\count($missing) === 1 ? 'post '.$missing[0].' has' : 'posts '.implode(', ', $missing).' have')." no {$collection} entry";
+    }
+
+    /**
      * Resolve one post to the entry carrying it.
      *
      * @param  string  $key  The meta key, for a report
@@ -133,7 +221,7 @@ final class ClinicalRelationshipMapper
      * @param  string  $site  The Statamic site
      * @param  string  $postId  The WordPress post id
      * @param  list<string>  $unreadable  Each value left out, added to
-     * @return string|null The entry id, or null when no single entry carries the post
+     * @return string|false|null The entry id; false when more than one entry carries the post, which is reported; null when none does
      */
     private function resolve(
         string $key,
@@ -141,7 +229,7 @@ final class ClinicalRelationshipMapper
         string $site,
         string $postId,
         array &$unreadable
-    ): ?string {
+    ): string|false|null {
         $cacheKey = "{$collection}::{$site}::{$postId}";
 
         if (isset($this->hits[$cacheKey])) {
@@ -153,7 +241,7 @@ final class ClinicalRelationshipMapper
         if (\count($found) > 1) {
             $unreadable[] = "{$key}: post {$postId} is carried by more than one {$collection} entry ('".implode("', '", $found)."')";
 
-            return null;
+            return false;
         }
 
         if ($found === []) {

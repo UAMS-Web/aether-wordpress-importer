@@ -10,6 +10,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\ClinicalRelationshipMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\ClinicalResources\ClinicalResourceFieldMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\DeferredClinicalResourceLinks;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Concerns\ReadsFindADocItems;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\ContentStreamFactory;
@@ -31,7 +32,9 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  * Bard. A resource whose type has no blueprint is not imported. Its links to
  * providers, locations, areas of expertise, conditions, treatments and related
  * resources are resolved by `ClinicalRelationshipMapper` to the entries those posts
- * were imported as; a linked post no entry carries yet is reported, not written. A
+ * were imported as. A linked post no entry carries yet is left to the final deferred
+ * pass (`DeferredClinicalResourceLinks`, #795), which links it once the run's other
+ * entries exist and reports it only if it still has none. A
  * video's transcript is converted inside its `segments` row. Its featured images, an
  * infographic's image and a document's PDF files are imported from their attachments,
  * the images into the `images` container and the PDFs into `files`; one that does not
@@ -78,11 +81,11 @@ class ClinicalResourceEntryCreator extends BaseEntryCreator
      * Create the creator.
      *
      * @param  ClinicalResourceFieldMapper  $fieldMapper  Maps the values
-     * @param  ClinicalRelationshipMapper  $relationshipMapper  Resolves the links to other Find-a-Doc posts
+     * @param  ClinicalRelationshipMapper  $relationshipMapper  Resolves the links to other Find-a-Doc posts, leaving a post no entry carries yet pending
      */
     public function __construct(
         private readonly ClinicalResourceFieldMapper $fieldMapper = new ClinicalResourceFieldMapper,
-        private readonly ClinicalRelationshipMapper $relationshipMapper = new ClinicalRelationshipMapper(self::RELATIONSHIPS)
+        private readonly ClinicalRelationshipMapper $relationshipMapper = new ClinicalRelationshipMapper(self::RELATIONSHIPS, deferMissing: true)
     ) {}
 
     /**
@@ -285,6 +288,14 @@ class ClinicalResourceEntryCreator extends BaseEntryCreator
         // saveEntry() returns null only for an empty entry id, and the id above is never empty
         // @pest-mutate-ignore: InstanceOfToTrue
         if ($entry instanceof Entry) {
+            // Leave each link to a post no entry carries yet to the final pass, keyed by
+            // the id the entry was saved under, which an additional file changes
+            $savedId = $entry->id();
+
+            if ($links['pending'] !== [] && \is_string($savedId)) {
+                DeferredClinicalResourceLinks::defer($collectionHandle, $savedId, $site, $postId, $title, self::ITEM_LABEL, $links['pending'], $this->relationshipMapper);
+            }
+
             $this->addPageData(
                 $postId,
                 $entryId,
