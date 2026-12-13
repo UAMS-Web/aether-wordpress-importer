@@ -988,6 +988,9 @@ class ContentProcessor
                             true
                         )
                     ) {
+                        // Stepping back re-reads the node before this block, which steps forward
+                        // onto it again, so the loop never ends and a mutation run loses its runner
+                        // @pest-mutate-ignore: PlusEqualToMinusEqual
                         $i += self::nodeStep($result);
 
                         continue;
@@ -1207,6 +1210,8 @@ class ContentProcessor
     ): int {
         $skipCount = $result['skipCount'] ?? null;
 
+        // A step of 0 re-reads the same node forever, so a mutation run loses its runner
+        // @pest-mutate-ignore: DecrementInteger
         return \is_int($skipCount) && $skipCount !== 0 ? $skipCount : 1;
     }
 
