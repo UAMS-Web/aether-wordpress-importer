@@ -98,7 +98,12 @@ final class FindADocSchemaTypeComposer
                 break;
             }
 
-            // A type already on the path would walk the same radios again
+            // ---
+            // A type already on the path would walk the same radios again. Every value here
+            // matched the type-name pattern, so none is numeric and a loose comparison
+            // matches exactly what the strict one does
+            // ---
+            // @pest-mutate-ignore: TrueToFalse
             if (\in_array($subtype, $selections, true)) {
                 $unreadable[] = "{$key}: '{$subtype}' is already on the path ".implode(' > ', $selections);
 
@@ -126,13 +131,10 @@ final class FindADocSchemaTypeComposer
         $unreadable = [];
         $value = trim($meta[$key] ?? '');
 
-        if ($value === '') {
-            return ['value' => [], 'unreadable' => $unreadable];
-        }
-
-        // A select saved with one choice can hold the bare value
+        // A select saved with one choice can hold the bare value; an empty field reads as
+        // one blank choice, which the loop below leaves out
         $list = preg_match('/^a:\d+:\{.*\}$/sD', $value) === 1
-            ? self::unserialize($value)
+            ? StoredValue::unserialize($value)
             : [$value];
 
         if (! \is_array($list)) {
@@ -149,7 +151,7 @@ final class FindADocSchemaTypeComposer
         $members = [];
 
         foreach ($list as $member) {
-            // "None" beside a real choice adds nothing to it
+            // "None" beside a real choice adds nothing to it, nor does a blank one
             if (\in_array($member, [self::NONE, 0, ''], true)) {
                 continue;
             }
@@ -160,33 +162,14 @@ final class FindADocSchemaTypeComposer
                 continue;
             }
 
+            // Every member here matched the type-name pattern, so none is numeric and a
+            // loose comparison matches exactly what the strict one does
+            // @pest-mutate-ignore: TrueToFalse
             if (! \in_array($member, $members, true)) {
                 $members[] = $member;
             }
         }
 
         return ['value' => $members, 'unreadable' => $unreadable];
-    }
-
-    /**
-     * Unserialize a stored value without rebuilding objects or raising a warning.
-     *
-     * A damaged value raises a warning that `@` hides from PHP but not from an error
-     * handler, so a handler that drops it is set for the one call; the caller reports the
-     * value through the `false` it returns.
-     *
-     * @param  string  $value  The stored value
-     * @return mixed The value, or false when it cannot be read
-     */
-    private static function unserialize(
-        string $value
-    ): mixed {
-        set_error_handler(static fn (): bool => true);
-
-        try {
-            return unserialize($value, ['allowed_classes' => false]);
-        } finally {
-            restore_error_handler();
-        }
     }
 }

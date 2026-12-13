@@ -70,6 +70,9 @@ it('composes the chosen path down the subtype radios', function (array $meta, ar
         TREATMENT_ROOT => 'MedicalProcedure',
         'schema_medicalprocedure_subtype' => ' ',
     ], ['MedicalProcedure']],
+    'a radio missing from the postmeta ends the path' => [[
+        TREATMENT_ROOT => 'MedicalTest',
+    ], ['MedicalTest']],
     'a stale answer off the path is not read' => [[
         TREATMENT_ROOT => 'MedicalProcedure',
         'schema_medicalprocedure_subtype' => 'SurgicalProcedure',
@@ -128,6 +131,7 @@ it('reads a list of members in WordPress order, once each', function (string $st
     'none alone, as a number' => [serialize([0]), null],
     'a bare none' => ['0', null],
     'none beside a choice' => [serialize(['0', 'Renal', '']), ['Renal']],
+    'none as a number beside a choice' => [serialize([0, 'Renal']), ['Renal']],
     'empty list' => [serialize([]), []],
     'blank' => [' ', []],
 ]);
