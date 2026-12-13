@@ -278,6 +278,9 @@ class ClinicalResourceEntryCreator extends BaseEntryCreator
         if ($keys === []) {
             $array[$key] = $value;
 
+            // Without this return put() recurses on an empty key list until the process dies, so the
+            // mutant can only time out, never fail a test
+            // @pest-mutate-ignore: RemoveEarlyReturn
             return $array;
         }
 
