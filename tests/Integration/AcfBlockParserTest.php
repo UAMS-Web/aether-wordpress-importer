@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Mockery\MockInterface;
+use PHPUnit\Framework\Assert;
 use Symfony\Component\Console\Output\NullOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
@@ -1474,7 +1475,14 @@ describe('blocks in an HTML string', function (): void {
     });
 });
 
-it('raises no libxml warning while loading a block whose markup libxml warns about', function (): void {
+/**
+ * Load markup with libxml's internal errors off, collecting each warning raised.
+ *
+ * @param  callable(): mixed  $load  The load to run
+ * @return list<string> The warnings, in order
+ */
+function acfBlockLibxmlWarnings(callable $load): array
+{
     $previous = libxml_use_internal_errors(false);
     $warnings = [];
     set_error_handler(static function (int $level, string $message) use (&$warnings): bool {
@@ -1484,17 +1492,36 @@ it('raises no libxml warning while loading a block whose markup libxml warns abo
     }, E_WARNING);
 
     try {
-        acfBlocksFromHtml(
-            acfBlockParser(new AcfBlockCalls),
-            new AcfBlockContext,
-            '<!-- wp:acf/uams-section {"data":{}} --><custom-widget>Call</custom-widget><!-- /wp:acf/uams-section -->'
-        );
+        $load();
     } finally {
         restore_error_handler();
+        libxml_clear_errors();
         libxml_use_internal_errors($previous);
     }
 
-    expect($warnings)->toBe([]);
+    return $warnings;
+}
+
+it('raises no libxml warning while loading a block whose markup libxml warns about', function (): void {
+    // Three things older and newer libxml HTML parsers report: an unknown tag, an end tag
+    // with nothing open to close, and a byte that is not UTF-8
+    $inner = "<custom-widget>Call</custom-widget></span><p>Write \xC3\x28</p>";
+
+    // The control: the same markup, loaded the way the parser loads a block, warns when
+    // internal errors are off, so a quiet run below means they were on
+    $control = acfBlockLibxmlWarnings(static function () use ($inner): void {
+        new DOMDocument('1.0', 'UTF-8')->loadHTML('<!DOCTYPE html><html><head><meta charset="UTF-8"></head><body>'.$inner.'</body></html>', LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD);
+    });
+
+    if ($control === []) {
+        Assert::markTestSkipped('libxml '.LIBXML_DOTTED_VERSION.' raises no warning for this markup, so the mode the block is loaded in cannot be observed.');
+    }
+
+    expect(acfBlockLibxmlWarnings(static fn (): array => acfBlocksFromHtml(
+        acfBlockParser(new AcfBlockCalls),
+        new AcfBlockContext,
+        '<!-- wp:acf/uams-section {"data":{}} -->'.$inner.'<!-- /wp:acf/uams-section -->'
+    )))->toBe([]);
 });
 
 it('takes an embedded form out of a fragment that follows one with no HTML', function (): void {
