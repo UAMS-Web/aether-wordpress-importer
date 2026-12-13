@@ -18,6 +18,8 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Utilities\
  * names. A resource of any other type, `provider_spotlight` included, has no field map
  * and is not imported.
  *
+ * - `clinical_resource_title_short` becomes `title_short` on every blueprint, as written;
+ *   one longer than the field's 43 characters is noted.
  * - `clinical_resource_excerpt` becomes `excerpt`, or the post excerpt when it is blank,
  *   on every blueprint but `document`, which has no excerpt field.
  * - `clinical_resource_syndicated` `0` or `1` becomes `syndication_query`, and
@@ -69,6 +71,11 @@ final class ClinicalResourceFieldMapper
      * The longest excerpt the `excerpt` field accepts.
      */
     public const int EXCERPT_LIMIT = 160;
+
+    /**
+     * The longest short title the `title_short` field accepts.
+     */
+    public const int TITLE_SHORT_LIMIT = 43;
 
     /**
      * The aspect ratio a video segment is written with: the field's default, which
@@ -161,6 +168,17 @@ final class ClinicalResourceFieldMapper
         $data = [];
         $unreadable = [];
         $notes = [];
+
+        // The short title, as written
+        $titleShort = trim($meta['clinical_resource_title_short'] ?? '');
+
+        if ($titleShort !== '') {
+            $data['title_short'] = $titleShort;
+
+            if (mb_strlen($titleShort) > self::TITLE_SHORT_LIMIT) {
+                $notes[] = 'title_short: longer than '.self::TITLE_SHORT_LIMIT.' characters ('.mb_strlen($titleShort).')';
+            }
+        }
 
         // The excerpt, or the post excerpt when it is blank
         $description = trim($meta['clinical_resource_excerpt'] ?? '');
