@@ -8,6 +8,7 @@ use SimpleXMLElement;
 use Statamic\Entries\Entry;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\ClinicalRelationshipMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\ClinicalResources\ClinicalResourceFieldMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Concerns\ReadsFindADocItems;
@@ -26,9 +27,12 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  *
  * Each resource becomes an entry on the blueprint its `clinical_resource_type` names,
  * with values from `ClinicalResourceFieldMapper` and each rich-text value converted to
- * Bard. A resource whose type has no blueprint is not imported. Its images, files,
- * video, digital source type and links to other Find-a-Doc entries are not written
- * yet; they are later slices of #5.
+ * Bard. A resource whose type has no blueprint is not imported. Its links to
+ * providers, locations, areas of expertise, conditions, treatments and related
+ * resources are resolved by `ClinicalRelationshipMapper` to the entries those posts
+ * were imported as; a linked post no entry carries yet is reported, not written. Its
+ * images, files, video and digital source type are not written yet; they are later
+ * slices of #5.
  *
  * A resource left out, or a value the mapper could not read or this version does not
  * write, is recorded as a `clinical_resource_values_not_imported` content warning naming
@@ -51,12 +55,30 @@ class ClinicalResourceEntryCreator extends BaseEntryCreator
     public const string ITEM_LABEL = 'Clinical resource';
 
     /**
+     * Each link to another Find-a-Doc post: its meta key, as its entry field and the
+     * collection its posts are imported into. Every blueprint carries these six fields,
+     * from the `uamsweb_clinical_resource_related` fieldset.
+     *
+     * @var array<string, array{field: string, collection: string}>
+     */
+    public const array RELATIONSHIPS = [
+        'clinical_resource_providers' => ['field' => 'clinical_providers', 'collection' => 'people'],
+        'clinical_resource_locations' => ['field' => 'clinical_locations', 'collection' => 'clinical_locations'],
+        'clinical_resource_aoe' => ['field' => 'clinical_expertise', 'collection' => 'clinical_expertise'],
+        'clinical_resource_conditions' => ['field' => 'clinical_conditions', 'collection' => 'clinical_conditions'],
+        'clinical_resource_treatments' => ['field' => 'clinical_services', 'collection' => 'clinical_services'],
+        'clinical_resource_related' => ['field' => 'clinical_resources', 'collection' => 'clinical_resources'],
+    ];
+
+    /**
      * Create the creator.
      *
      * @param  ClinicalResourceFieldMapper  $fieldMapper  Maps the values
+     * @param  ClinicalRelationshipMapper  $relationshipMapper  Resolves the links to other Find-a-Doc posts
      */
     public function __construct(
-        private readonly ClinicalResourceFieldMapper $fieldMapper = new ClinicalResourceFieldMapper
+        private readonly ClinicalResourceFieldMapper $fieldMapper = new ClinicalResourceFieldMapper,
+        private readonly ClinicalRelationshipMapper $relationshipMapper = new ClinicalRelationshipMapper(self::RELATIONSHIPS)
     ) {}
 
     /**
@@ -168,11 +190,15 @@ class ClinicalResourceEntryCreator extends BaseEntryCreator
 
         $output->writeln("Processing clinical resource '$entrySlug'...");
 
+        // Resolve the links to the entries their posts were imported as
+        $links = $this->relationshipMapper->map($meta, $site);
+
         $data = [
             'blueprint' => $blueprint,
             'id' => $entryId,
             'title' => $title,
             ...$fields['data'],
+            ...$links['data'],
             'original_wordpress_url' => $link,
             // Loose keys the migration redirect generator reads (wordpress-importer-archive#446)
             ...XpathHelper::extractMigrationRedirectMetadata($resource),
@@ -188,7 +214,7 @@ class ClinicalResourceEntryCreator extends BaseEntryCreator
         }
 
         // Report every value left out, and every value to check
-        $this->report('clinical_resource_values_not_imported', '; not imported', $fields['unreadable'], $site, $postId, $title, $output);
+        $this->report('clinical_resource_values_not_imported', '; not imported', [...$fields['unreadable'], ...$links['unreadable']], $site, $postId, $title, $output);
         $this->report('clinical_resource_values_to_check', '', $fields['notes'], $site, $postId, $title, $output);
 
         // Record when WordPress last modified the resource
