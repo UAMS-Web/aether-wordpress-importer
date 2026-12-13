@@ -167,7 +167,10 @@ trait MapsEntryStatusAndDates
      * A published item that WP-Members holds behind login (`_wpmem_block` `1`) or hides
      * (`2`) imports as Editors Only instead, so the import does not make public what
      * WordPress gated before its owner has decided how it migrates
-     * (wordpress-importer-archive#1240).
+     * (wordpress-importer-archive#1240). A `future` item scheduled through `publish_at`
+     * is held to the same rule, since the host's scheduled job will publish it (#786).
+     * Where the blueprint has no `editors_only`, such an item imports unpublished with
+     * `publish_at` left unset, so nothing publishes it, and the import names it.
      *
      * @param  string  $status  The wp:status value (e.g., 'draft', 'pending', 'private', 'future', 'publish')
      * @param  string  $postPassword  The wp:post_password value
@@ -194,6 +197,7 @@ trait MapsEntryStatusAndDates
         $collection = CollectionFacade::findByHandle($collectionHandle);
         $blueprint = $collection?->entryBlueprint();
         $isScheduledPost = false;
+        $scheduledByPublishAt = false;
 
         if (\is_object($blueprint) && \method_exists($blueprint, 'hasField')) {
             $published = false;
@@ -211,6 +215,8 @@ trait MapsEntryStatusAndDates
                 case 'future':
                     // Schedule through publish_at where the blueprint has it, since no status holds such an entry back
                     if ($blueprint->hasField('publish_at') === true) {
+                        $scheduledByPublishAt = true;
+
                         // Leave publish_at unset when no date can be read, so the entry stays unpublished
                         $publishAt = $this->resolveScheduledPublishAt($postDateGmt, $postDate);
                         if ($publishAt !== null) {
@@ -251,20 +257,24 @@ trait MapsEntryStatusAndDates
 
             $hasEditorsOnly = $blueprint->hasField('editors_only') === true;
 
-            // Fail closed on a published item WP-Members gates, rather than make it public
-            if ($published && ! $editorsOnly && self::isWpMembersGated($wpmemBlock)) {
+            // Fail closed on an item WP-Members gates that is published now, or will be by
+            // its schedule, rather than make it public
+            if (($published || $scheduledByPublishAt) && ! $editorsOnly && self::isWpMembersGated($wpmemBlock)) {
                 $editorsOnly = true;
 
                 // Name the item, so its owner can decide how it migrates
                 $this->reportWpMembersGate(
                     'BaseEntryCreator::mapStatusAndVisibility',
                     $wpmemBlock,
-                    $hasEditorsOnly ? 'Editors Only' : 'unpublished',
+                    $hasEditorsOnly ? 'Editors Only' : ($scheduledByPublishAt ? 'unpublished and unscheduled' : 'unpublished'),
                     $output
                 );
 
                 // Without the switch it imports unpublished, so record it for the run's summary too
                 if (! $hasEditorsOnly) {
+                    // Nothing may publish it later either, so it carries no schedule
+                    unset($data['publish_at']);
+
                     $pageUrl = ProcessingContext::getWordPressPageLink();
 
                     ImportWarningManager::addWarning('content', 'gated_without_editors_only', [

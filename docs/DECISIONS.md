@@ -1739,3 +1739,14 @@ A title cannot take an entry another term holds by slug, or one a term already w
 **Rejected: retiring the criterion without checking production.** It would have dropped any surviving value without looking.
 
 **Rejected: importing whatever keys appear, unchecked.** A mapper written against a shape nobody had confirmed holds data, for keys whose names (`page_header_*`) other post types share.
+
+## 2026-12-13 A gated scheduled item without `editors_only` imports unscheduled (#786)
+
+**Decided 2026-12-13, on #786.** A `future` item that WP-Members blocks or hides and that the blueprint schedules through `publish_at` imports with `editors_only` on. Where the blueprint has no `editors_only`, it imports unpublished with `publish_at` left unset, so the host's scheduled job never publishes it. The run names it as `Imported as unpublished and unscheduled: WP-Members gates …` and lists it under `gated_without_editors_only`, as it lists other gated items.
+
+**Why.** It is the fail-closed rule every other gated item already follows (wordpress-importer-archive#1241, #744): an item that would be Editors Only where the blueprint cannot carry it imports unpublished. A `publish_at` value is a publication the run would schedule, so keeping it would make the item public at that time.
+
+**Rejected: keeping `publish_at` and reporting the item.** The report reaches an editor only if someone reads it before the scheduled time; the item goes public otherwise.
+
+**Rejected: not importing the item.** Its content would be lost to the run, where an unpublished entry keeps it for its owner to decide how it migrates.
+

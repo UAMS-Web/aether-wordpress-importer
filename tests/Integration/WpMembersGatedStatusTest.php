@@ -13,6 +13,7 @@ use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 
@@ -54,12 +55,101 @@ beforeEach(function (): void {
 
 afterEach(function (): void {
     // Blueprints are not Stache items, so they are removed by hand
-    $blueprint = BlueprintFacade::find('collections.pages.pages');
+    foreach (['collections.pages.pages', 'collections.scheduled.scheduled'] as $handle) {
+        $blueprint = BlueprintFacade::find($handle);
 
-    if ($blueprint instanceof Blueprint) {
-        $blueprint->delete();
+        if ($blueprint instanceof Blueprint) {
+            $blueprint->delete();
+        }
     }
+
+    ImportWarningManager::clearWarnings();
 });
+
+/**
+ * Make an undated collection that schedules through `publish_at`, as the host's
+ * `people` collection does.
+ *
+ * @param  bool  $editorsOnly  Whether its blueprint has the `editors_only` switch
+ */
+function wpmemScheduledCollection(bool $editorsOnly): void
+{
+    $collection = CollectionFacade::make('scheduled');
+    $collection->sites(['default']);
+    $collection->save();
+
+    $fields = [
+        ['handle' => 'title', 'field' => ['type' => 'text']],
+        ['handle' => 'publish_at', 'field' => ['type' => 'date']],
+    ];
+
+    if ($editorsOnly) {
+        $fields[] = ['handle' => 'editors_only', 'field' => ['type' => 'toggle']];
+    }
+
+    $blueprint = BlueprintFacade::make('scheduled');
+    $blueprint->setNamespace('collections.scheduled');
+    $blueprint->setContents(['fields' => $fields]);
+    $blueprint->save();
+}
+
+it('imports a gated item scheduled through publish_at as Editors Only, keeping its schedule (#786)', function (string $block): void {
+    wpmemScheduledCollection(true);
+    $output = new BufferedOutput;
+    $data = [];
+
+    (new WpMembers1240Probe)->map('future', $block, $data, $output, 'scheduled');
+
+    expect($data['published'])->toBeFalse()
+        ->and($data['editors_only'])->toBeTrue()
+        ->and($data['publish_at'])->toBe('2099-01-02 03:04')
+        ->and($output->fetch())->toContain('Imported as Editors Only: WP-Members gates https://inside.uams.edu/clinicaleducation/epiccare-link-elearning/ (_wpmem_block='.$block.').')
+        ->and(ImportWarningManager::getWarnings('content', 'gated_without_editors_only'))->toBe([]);
+})->with(['blocked' => '1', 'hidden' => '2']);
+
+it('leaves an open item scheduled through publish_at off Editors Only, and says nothing (#786)', function (string $block): void {
+    wpmemScheduledCollection(true);
+    $output = new BufferedOutput;
+    $data = [];
+
+    (new WpMembers1240Probe)->map('future', $block, $data, $output, 'scheduled');
+
+    expect($data['published'])->toBeFalse()
+        ->and($data['editors_only'])->toBeFalse()
+        ->and($data['publish_at'])->toBe('2099-01-02 03:04')
+        ->and($output->fetch())->not->toContain('Imported as');
+})->with(['open' => '0', 'no value' => '']);
+
+it('imports a gated scheduled item unpublished and unscheduled where the blueprint has no editors_only, and records it (#786)', function (string $block): void {
+    wpmemScheduledCollection(false);
+    $output = new BufferedOutput;
+    $data = [];
+
+    (new WpMembers1240Probe)->map('future', $block, $data, $output, 'scheduled');
+
+    expect($data['published'])->toBeFalse()
+        ->and($data)->not->toHaveKey('publish_at')
+        ->and($data)->not->toHaveKey('editors_only')
+        ->and($output->fetch())->toContain('Imported as unpublished and unscheduled: WP-Members gates https://inside.uams.edu/clinicaleducation/epiccare-link-elearning/ (_wpmem_block='.$block.').')
+        ->and(ImportWarningManager::getWarnings('content', 'gated_without_editors_only'))->toBe([[
+            'collection' => 'scheduled',
+            'item' => 'https://inside.uams.edu/clinicaleducation/epiccare-link-elearning/',
+            'wpmem_block' => $block,
+        ]]);
+})->with(['blocked' => '1', 'hidden' => '2']);
+
+it('keeps the schedule of an open item where the blueprint has no editors_only (#786)', function (string $block): void {
+    wpmemScheduledCollection(false);
+    $output = new BufferedOutput;
+    $data = [];
+
+    (new WpMembers1240Probe)->map('future', $block, $data, $output, 'scheduled');
+
+    expect($data['published'])->toBeFalse()
+        ->and($data['publish_at'])->toBe('2099-01-02 03:04')
+        ->and($output->fetch())->not->toContain('Imported as')
+        ->and(ImportWarningManager::getWarnings('content', 'gated_without_editors_only'))->toBe([]);
+})->with(['open' => '0', 'no value' => '']);
 
 it('imports a published item WP-Members blocks as Editors Only, and names it', function (string $block): void {
     $logSpy = wpmem1240SpyLog();
@@ -218,20 +308,23 @@ final class WpMembers1240Probe extends BaseEntryCreator
      * @param  string  $wpmemBlock  The `_wpmem_block` postmeta value
      * @param  array<int|string, mixed>  &$data  The entry data array to populate
      * @param  OutputInterface  $output  Console output interface
+     * @param  string  $collection  The collection handle
      */
     public function map(
         string $status,
         string $wpmemBlock,
         array &$data,
-        OutputInterface $output
+        OutputInterface $output,
+        string $collection = 'pages'
     ): void {
         $this->mapStatusAndVisibility(
             $status,
             '',
             '2026-09-28 12:00:00',
             $data,
-            'pages',
+            $collection,
             $output,
+            postDateGmt: '2099-01-02 03:04:05',
             wpmemBlock: $wpmemBlock
         );
     }
