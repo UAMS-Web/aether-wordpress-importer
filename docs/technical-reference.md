@@ -1197,7 +1197,7 @@ Shared by the Find-a-Doc post types whose entries live in the clinical collectio
 - **Key Functionality**:
   - The Find-a-Doc field groups clone their schema fields from `group_uamswp_schema.json`. A clone with `prefix_name` off stores under the schema group's own key: the treatment root type is `schema_medicalentity_subtype_availableservice`, not `treatment_procedure_schema_medicalentity_subtype`.
   - WordPress asks one radio per level and shows each subtype radio only under its parent type. The chosen answers collapse into one chained path, `{selections: [root, ..., leaf], value: leaf}`. Only the chosen path is followed, so an answer ACF kept for a radio it no longer shows is never read.
-  - `0` is WordPress's "None". In a subtype radio it ends the path at the type above it. Alone in a checkbox or multiple select it composes to null, which clears a saved value on a rerun; the fields' "None applies" option is not enabled, so it cannot be stored as a value.
+  - `0` is WordPress's "None". In a subtype radio it ends the path at the type above it and adds `chain_complete: true`, which the `schema_type` fieldtype needs before it saves a path that stops above a type with subtypes (#784); a blank radio ends the path without it, so the Control Panel asks the editor to finish it. Alone in a checkbox or multiple select it composes to null, which clears a saved value on a rerun; the fields' "None applies" option is not enabled, so it cannot be stored as a value.
   - A value that does not look like a schema.org name is left out and reported. Whether a name is one the field offers is left to the fieldtype.
 - **Methods**:
   - `chained()`: Composes a chained value from the root type radio's key and a map of each type to its subtype radio's key.

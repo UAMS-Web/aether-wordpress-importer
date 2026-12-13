@@ -27,7 +27,7 @@ const TREATMENT_STEPS = [
  * Compose the treatment root type's chained value.
  *
  * @param  array<int|string, mixed>  $meta  The postmeta, from a dataset; anything but string keys and values is a broken fixture
- * @return array{value: array{selections: list<string>, value: string}|null, unreadable: list<string>} What the composer returns
+ * @return array{value: array{selections: list<string>, chain_complete?: true, value: string}|null, unreadable: list<string>} What the composer returns
  */
 function composeTreatmentType(array $meta): array
 {
@@ -60,12 +60,6 @@ it('composes the chosen path down the subtype radios', function (array $meta, ar
         TREATMENT_ROOT => 'MedicalTest',
         'schema_medicaltest_subtype' => 'ImagingTest',
     ], ['MedicalTest', 'ImagingTest']],
-    'none ends the path' => [[
-        TREATMENT_ROOT => 'MedicalProcedure',
-        'schema_medicalprocedure_subtype' => 'TherapeuticProcedure',
-        'schema_therapeuticprocedure_subtype' => '0',
-        'schema_medicaltherapy_subtype' => 'PhysicalTherapy',
-    ], ['MedicalProcedure', 'TherapeuticProcedure']],
     'an unanswered radio ends the path' => [[
         TREATMENT_ROOT => 'MedicalProcedure',
         'schema_medicalprocedure_subtype' => ' ',
@@ -83,6 +77,55 @@ it('composes the chosen path down the subtype radios', function (array $meta, ar
         TREATMENT_ROOT => ' MedicalTest ',
         'schema_medicaltest_subtype' => " BloodTest\n",
     ], ['MedicalTest', 'BloodTest']],
+]);
+
+it('ends the path at a "None" subtype as a complete chain, the flag the fieldtype needs to save it', function (array $meta, array $selections): void {
+    expect(composeTreatmentType($meta))->toBe([
+        'value' => ['selections' => $selections, 'chain_complete' => true, 'value' => $selections[\count($selections) - 1]],
+        'unreadable' => [],
+    ]);
+})->with([
+    'after two types' => [[
+        TREATMENT_ROOT => 'MedicalProcedure',
+        'schema_medicalprocedure_subtype' => 'TherapeuticProcedure',
+        'schema_therapeuticprocedure_subtype' => '0',
+        'schema_medicaltherapy_subtype' => 'PhysicalTherapy',
+    ], ['MedicalProcedure', 'TherapeuticProcedure']],
+    'at the root' => [[
+        TREATMENT_ROOT => 'MedicalTest',
+        'schema_medicaltest_subtype' => '0',
+    ], ['MedicalTest']],
+    'padded' => [[
+        TREATMENT_ROOT => 'MedicalTest',
+        'schema_medicaltest_subtype' => ' 0 ',
+    ], ['MedicalTest']],
+]);
+
+it('does not mark a chain complete that ends on a leaf, a blank radio or a missing one', function (array $meta): void {
+    $composed = composeTreatmentType($meta);
+
+    expect($composed['value'])->toBeArray()
+        ->and($composed['value'] ?? [])->not->toHaveKey('chain_complete');
+})->with([
+    'a leaf' => [[
+        TREATMENT_ROOT => 'MedicalProcedure',
+        'schema_medicalprocedure_subtype' => 'TherapeuticProcedure',
+        'schema_therapeuticprocedure_subtype' => 'MedicalTherapy',
+        'schema_medicaltherapy_subtype' => 'PhysicalTherapy',
+    ]],
+    'a blank radio' => [[
+        TREATMENT_ROOT => 'MedicalProcedure',
+        'schema_medicalprocedure_subtype' => 'TherapeuticProcedure',
+        'schema_therapeuticprocedure_subtype' => '',
+    ]],
+    'a missing radio' => [[
+        TREATMENT_ROOT => 'MedicalProcedure',
+        'schema_medicalprocedure_subtype' => 'TherapeuticProcedure',
+    ]],
+    'an unreadable subtype' => [[
+        TREATMENT_ROOT => 'MedicalTest',
+        'schema_medicaltest_subtype' => 'blood test',
+    ]],
 ]);
 
 it('composes nothing when no root type is chosen', function (array $meta): void {
