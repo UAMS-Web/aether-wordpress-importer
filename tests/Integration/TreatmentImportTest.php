@@ -218,6 +218,7 @@ it('maps the plain and schema values', function (): void {
         ->and(array_column((array) $mri->get('same_as'), 'url'))->toBe(['https://en.wikipedia.org/wiki/Magnetic_resonance_imaging'])
         ->and(treatmentEntry('craniotomy')->get('schema_type'))->toBe([
             'selections' => ['MedicalProcedure', 'TherapeuticProcedure'],
+            'chain_complete' => true,
             'value' => 'TherapeuticProcedure',
         ]);
 });

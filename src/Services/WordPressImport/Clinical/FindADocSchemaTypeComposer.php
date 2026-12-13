@@ -20,7 +20,11 @@ namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical;
  *   collapse into one path, `{selections: [root, ..., leaf], value: leaf}`. The walk follows
  *   only the chosen path, so an answer ACF kept for a radio it no longer shows (a test
  *   subtype on a post since moved to a procedure) is never read. `0` is WordPress's "None"
- *   and ends the path at the type above it.
+ *   ("this type is specific enough") and ends the path at the type above it, with
+ *   `chain_complete: true`: the fieldtype refuses to save a path that stops above a type
+ *   with subtypes unless it carries that flag, which its "Stop here" choice sets (#784). A
+ *   blank radio is no answer, so a path it ends carries no flag and the Control Panel asks
+ *   the editor to finish it.
  * - **Members**: a checkbox or multiple select of enumeration members, stored as a
  *   serialized list, becomes a list of member names. `0` alone is an explicit "None" and
  *   composes to null, which clears a saved value on a rerun; the fields' own "None applies"
@@ -48,7 +52,7 @@ final class FindADocSchemaTypeComposer
      * @param  array<string, string>  $meta  The post's postmeta, one value per key
      * @param  string  $rootKey  The meta key of the root type radio
      * @param  array<string, string>  $steps  Each type that has a subtype radio, as that radio's meta key
-     * @return array{value: array{selections: list<string>, value: string}|null, unreadable: list<string>} The value (null when no root type is chosen), and a description of each value left out
+     * @return array{value: array{selections: list<string>, chain_complete?: true, value: string}|null, unreadable: list<string>} The value (null when no root type is chosen), and a description of each value left out
      */
     public function chained(
         array $meta,
@@ -88,8 +92,13 @@ final class FindADocSchemaTypeComposer
             // Reading the same unanswered radio again finds it unanswered again, so carrying
             // on to the end of the bound composes the same path as stopping here
             // @pest-mutate-ignore: BreakToContinue
-            if ($subtype === '' || $subtype === self::NONE) {
+            if ($subtype === '') {
                 break;
+            }
+
+            // "None" is the editor stopping here, which the fieldtype records as a complete chain
+            if ($subtype === self::NONE) {
+                return ['value' => ['selections' => $selections, 'chain_complete' => true, 'value' => $type], 'unreadable' => $unreadable];
             }
 
             if (preg_match(self::NAME, $subtype) !== 1) {
