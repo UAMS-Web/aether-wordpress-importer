@@ -19,6 +19,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\AdvertEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\ClinicalResourceEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\ConditionEntryCreator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\ExpertiseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\LocationEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\LogoListItemEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\PageEntryCreator;
@@ -1159,6 +1160,11 @@ class EntryCreator
             case 'treatment':
                 // Return the treatment entry creator
                 return new TreatmentEntryCreator;
+
+                // Handle Find-a-Doc areas of expertise, into the `clinical_expertise` structure (wordpress-importer#6)
+            case 'expertise':
+                // Return the area of expertise entry creator
+                return new ExpertiseEntryCreator;
 
                 // Handle WordPress Adverts listings
             case 'advert':

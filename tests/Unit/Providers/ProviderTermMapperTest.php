@@ -260,3 +260,23 @@ it('keeps the first of each repeated language, patient type and specialization, 
         'clinical_specializations' => ['cs-internal-medicine', 'cs-family-np'],
     ]);
 });
+
+it('reads no clinical specializations for a post with no clinical title', function (): void {
+    $reads = 0;
+    $mapper = new ProviderTermMapper(
+        new LocationTermMatcher(static fn (): array => [], ['degree' => ['field' => 'credentials', 'taxonomy' => 'credentials', 'single' => false]]),
+        new LocationServiceLineMatcher(static fn (): array => []),
+        static fn (): array => [],
+        static function () use (&$reads): array {
+            $reads++;
+
+            return ['207R00000X' => 'cs-internal-medicine'];
+        },
+        new LocationTermMatcher(static fn (): array => [], ProviderTermMapper::MATCHED_TARGETS)
+    );
+    $unreadable = [];
+
+    expect($mapper->specializations([], 'physician_title', providerExportTerms(), providerExportTermMeta(), $unreadable))->toBe([])
+        ->and($unreadable)->toBe([])
+        ->and($reads)->toBe(0);
+});

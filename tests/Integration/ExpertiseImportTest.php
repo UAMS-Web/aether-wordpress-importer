@@ -1,0 +1,588 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Services\BardContentSanitizer;
+use Statamic\Contracts\Entries\Collection;
+use Statamic\Entries\Entry;
+use Statamic\Facades\Blueprint as BlueprintFacade;
+use Statamic\Facades\Collection as CollectionFacade;
+use Statamic\Facades\Entry as EntryFacade;
+use Statamic\Facades\Site;
+use Statamic\Facades\Taxonomy as TaxonomyFacade;
+use Statamic\Facades\Term as TermFacade;
+use Statamic\Fields\Blueprint;
+use Statamic\Taxonomies\Taxonomy;
+use Statamic\Taxonomies\Term;
+use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
+use Symfony\Component\Console\Output\BufferedOutput;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\ExpertiseEntryCreator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
+use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
+use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
+
+/**
+ * Imports Find-a-Doc areas of expertise into `clinical_expertise` through the production creator (wordpress-importer#6).
+ *
+ * The posts start from the captured migration API fixture (`posts/expertise.json`) and
+ * go through the WXR materializer, as an API-sourced run does.
+ *
+ * Base class: `StatamicTestCase` (`tests/Integration`). A real collection and
+ * blueprints are reachable under Testbench, so this runs in the standalone gate.
+ *
+ * @command  php vendor/bin/pest tests/Integration/ExpertiseImportTest.php
+ */
+uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
+
+// The content processor makes the host app's sanitizer; outside the host app, load the
+// pass-through stand-in the package keeps for analysis
+if (! class_exists(BardContentSanitizer::class)) {
+    require_once __DIR__.'/../Support/IdeStubs/App/Services/BardContentSanitizer.php';
+}
+
+/**
+ * The blueprints the test collection carries; `another` sorts first, so an entry saved
+ * without naming its blueprint lands on it.
+ *
+ * @var list<string>
+ */
+const EXPERTISE_BLUEPRINTS = ['another', 'clinical_expertise'];
+
+beforeEach(function (): void {
+    config(['statamic.search.indexes' => []]);
+
+    Site::setSites([
+        'default' => ['name' => 'Default', 'locale' => 'en_US', 'url' => '/'],
+    ]);
+
+    $collection = CollectionFacade::make('clinical_expertise');
+    $collection->sites(['default']);
+    $collection->save();
+
+    foreach (EXPERTISE_BLUEPRINTS as $handle) {
+        $blueprint = BlueprintFacade::make($handle);
+        $blueprint->setNamespace('collections.clinical_expertise');
+        $blueprint->setContents(['fields' => [['handle' => 'title', 'field' => ['type' => 'text']]]]);
+        $blueprint->save();
+    }
+
+    // Image uploads are off, so an image resolves to its attachment URL without a download
+    config(['wordpress-import.upload_images' => false, 'wordpress-import.upload_files' => false]);
+
+    ImportWarningManager::clearWarnings();
+});
+
+afterEach(function (): void {
+    LinkProcessor::clearDeferredData();
+    BaseEntryCreator::clearTaxonomyCaches();
+    ImportWarningManager::clearWarnings();
+    ProcessingContext::clearXmlPath();
+    ProcessingContext::clearWordPressPageLink();
+    ProcessingContext::clearStatamicEntryId();
+    ProcessingContext::clearCollectionHandle();
+
+    foreach (EXPERTISE_BLUEPRINTS as $handle) {
+        $blueprint = BlueprintFacade::find('collections.clinical_expertise.'.$handle);
+
+        if ($blueprint instanceof Blueprint) {
+            $blueprint->delete();
+        }
+    }
+});
+
+/**
+ * Run the expertise creator over a materialized export.
+ *
+ * @param  list<array<string, mixed>>  $posts  The area records
+ * @param  string  $behavior  The entry overwrite behavior
+ * @param  list<array<string, mixed>>  $attachments  The attachment records
+ * @param  array<string, list<array<string, mixed>>>  $terms  The term records, by taxonomy
+ * @return array{output: string, pages: array<int|string, mixed>} The console output and the page data the tree is built from
+ */
+function expertiseImportRun(array $posts, string $behavior = 'Overwrite matching files', array $attachments = [], array $terms = []): array
+{
+    $parser = new XmlParser;
+    $parser->parse(MigrationApiFixtures::wxr(['expertise' => $posts, 'attachment' => $attachments], $terms));
+
+    $output = new BufferedOutput;
+    $creator = new ExpertiseEntryCreator;
+    $creator->setEntryOverwriteBehavior($behavior);
+
+    $pages = $creator->createEntries('default', 'clinical_expertise', $parser, new AssetImporter, $output, new MetadataMapper, new ContentProcessor);
+
+    return ['output' => $output->fetch(), 'pages' => $pages];
+}
+
+/**
+ * An area of expertise record with the given meta, one value per key.
+ *
+ * @param  int  $id  The WordPress post id
+ * @param  string  $slug  The slug
+ * @param  array<string, string>  $meta  The meta
+ * @param  array<string, mixed>  $overrides  Other members to replace
+ * @return array<string, mixed> The record
+ */
+function expertisePost(int $id, string $slug, array $meta = [], array $overrides = []): array
+{
+    return MigrationApiFixtures::post('expertise', [
+        'id' => $id,
+        'slug' => $slug,
+        'title' => ucwords(str_replace('-', ' ', $slug)),
+        'content' => '',
+        'excerpt' => 'About it.',
+        'parent' => 0,
+        'meta' => array_map(static fn (string $value): array => [$value], $meta),
+        ...$overrides,
+    ]);
+}
+
+/**
+ * The one `clinical_expertise` entry whose slug starts with the given slug.
+ *
+ * @param  string  $slug  The slug
+ * @return Entry The entry
+ */
+function expertiseEntry(string $slug): Entry
+{
+    $matches = [];
+
+    foreach (EntryFacade::all() as $entry) {
+        if ($entry instanceof Entry && $entry->collectionHandle() === 'clinical_expertise' && is_string($entry->slug()) && str_starts_with($entry->slug(), $slug)) {
+            $matches[] = $entry;
+        }
+    }
+
+    expect($matches)->toHaveCount(1);
+
+    $entry = $matches[0] ?? null;
+
+    if (! $entry instanceof Entry) {
+        throw new RuntimeException("No clinical_expertise entry for '{$slug}'.");
+    }
+
+    return $entry;
+}
+
+/**
+ * The parent post id the page data records for a post.
+ *
+ * @param  array<int|string, mixed>  $pages  The page data
+ * @param  string  $postId  The WordPress post id
+ * @return mixed The recorded parent
+ */
+function expertiseParent(array $pages, string $postId): mixed
+{
+    $page = $pages[$postId] ?? null;
+
+    return is_array($page) ? ($page['parent'] ?? null) : null;
+}
+
+it('imports each area on the clinical_expertise blueprint, publishing only the published one', function (): void {
+    expertiseImportRun([
+        expertisePost(501, 'cardiology'),
+        expertisePost(502, 'heart-failure', [], ['status' => 'draft']),
+    ]);
+
+    $blueprint = expertiseEntry('cardiology')->blueprint();
+
+    expect($blueprint instanceof Blueprint ? $blueprint->handle() : null)->toBe('clinical_expertise')
+        ->and(expertiseEntry('cardiology')->published())->toBeTrue()
+        ->and(expertiseEntry('cardiology')->id())->toBeString()->toContain('-501-')
+        ->and(expertiseEntry('heart-failure')->published())->toBeFalse();
+});
+
+it('records each area under its WordPress parent for the tree', function (): void {
+    $run = expertiseImportRun([
+        expertisePost(503, 'cardiology'),
+        expertisePost(504, 'heart-failure', [], ['parent' => 503]),
+    ]);
+
+    expect(expertiseParent($run['pages'], '503'))->toBe('0')
+        ->and(expertiseParent($run['pages'], '504'))->toBe('503');
+});
+
+it('maps the values and reports nothing for an area this version fully imports', function (): void {
+    expertiseImportRun([expertisePost(505, 'oncology', [
+        'expertise_alternate_names' => '1',
+        'expertise_alternate_names_0_text' => 'Cancer care',
+        'expertise_podcast_name' => 'Cancer',
+        'expertise_providers_fpage_intro' => 'Meet them.',
+        'expertise_providers_fpage_short_desc_query' => '1',
+    ])]);
+
+    $entry = expertiseEntry('oncology');
+    $names = $entry->get('alternate_name');
+
+    expect($entry->get('excerpt'))->toBe('About it.')
+        ->and(is_array($names) ? array_column($names, 'text') : null)->toBe(['Cancer care'])
+        ->and($entry->get('podcast_topic_name_uams_health_talk'))->toBe('Cancer')
+        ->and($entry->get('clinical_providers_fpage_intro'))->toBe('Meet them.')
+        ->and($entry->get('clinical_providers_fpage_excerpt_query'))->toBeTrue()
+        ->and(ImportWarningManager::getWarnings('content', 'expertise_values_not_imported'))->toBe([])
+        ->and(ImportWarningManager::getWarnings('content', 'expertise_values_to_check'))->toBe([]);
+});
+
+it('reports each value left out, and each value to check, naming the area', function (): void {
+    $run = expertiseImportRun([expertisePost(506, 'neurology', [
+        'schema_sameas' => 'https://example.org/neurology',
+        'expertise_selected_post_excerpt' => 'Cached.',
+    ], ['content' => '<p>Body.</p>', 'excerpt' => ''])]);
+
+    $missing = ImportWarningManager::getWarnings('content', 'expertise_values_not_imported');
+    $check = ImportWarningManager::getWarnings('content', 'expertise_values_to_check');
+
+    expect(array_column($missing, 'detail'))->toBe([
+        'schema_sameas: no importer for the same-as URLs yet',
+    ])
+        ->and(array_column($missing, 'post_id'))->toBe(['506'])
+        ->and(array_column($missing, 'title'))->toBe(['Neurology'])
+        ->and(array_column($check, 'detail'))->toBe(['excerpt: the post excerpt is blank, so expertise_selected_post_excerpt is used'])
+        ->and(expertiseEntry('neurology')->get('excerpt'))->toBe('Cached.')
+        ->and($run['output'])->toContain("Area of expertise 506 'Neurology': schema_sameas: no importer for the same-as URLs yet; not imported.")
+        ->and($run['output'])->toContain("Area of expertise 506 'Neurology': excerpt: the post excerpt is blank, so expertise_selected_post_excerpt is used.".PHP_EOL);
+});
+
+it('does not report page content that is only markup', function (): void {
+    expertiseImportRun([expertisePost(507, 'markup-only', [], ['content' => '<p> </p>'])]);
+
+    expect(ImportWarningManager::getWarnings('content', 'expertise_values_not_imported'))->toBe([]);
+});
+
+it('leaves a saved area alone under "Skip matching files", keeping its place in the tree', function (): void {
+    expertiseImportRun([expertisePost(508, 'kept-once', [], ['excerpt' => 'First.', 'parent' => 503])]);
+
+    $run = expertiseImportRun([expertisePost(508, 'kept-once', [], ['excerpt' => 'Second.', 'parent' => 503])], 'Skip matching files');
+
+    expect(expertiseEntry('kept-once')->get('excerpt'))->toBe('First.')
+        ->and(expertiseParent($run['pages'], '508'))->toBe('503')
+        ->and($run['output'])->toContain('as it already exists');
+});
+
+it('builds each CTA bar as a row of the cta replicator, and notes more than the field allows', function (): void {
+    $bars = ['expertise_cta' => '3'];
+
+    foreach ([0, 1, 2] as $row) {
+        $bars["expertise_cta_{$row}_cta_bar_heading"] = "Bar {$row}";
+        $bars["expertise_cta_{$row}_cta_bar_action_type"] = 'phone';
+        $bars["expertise_cta_{$row}_cta_bar_phone"] = "501-686-800{$row}";
+    }
+
+    expertiseImportRun([expertisePost(509, 'with-bars', $bars)]);
+
+    $cta = expertiseEntry('with-bars')->get('cta');
+    $check = ImportWarningManager::getWarnings('content', 'expertise_values_to_check');
+
+    expect(is_array($cta) ? array_column($cta, 'type') : null)->toBe(['new_set', 'new_set', 'new_set'])
+        ->and(is_array($cta) ? array_column($cta, 'block_heading') : null)->toBe(['Bar 0', 'Bar 1', 'Bar 2'])
+        ->and(is_array($cta) ? array_column($cta, 'phone') : null)->toBe(['501-686-8000', '501-686-8001', '501-686-8002'])
+        ->and(is_array($cta) ? array_column($cta, 'action_type') : null)->toBe(['phone', 'phone', 'phone'])
+        ->and(array_column($check, 'detail'))->toBe(['cta: 3 CTA bars, more than the field allows (2)']);
+});
+
+it('notes nothing for an area with as many bars as the field allows, and writes no cta field for one with none', function (): void {
+    expertiseImportRun([expertisePost(510, 'two-bars', [
+        'expertise_cta' => '2',
+        'expertise_cta_0_cta_bar_heading' => 'Bar',
+        'expertise_cta_0_cta_bar_action_type' => 'none',
+        'expertise_cta_1_cta_bar_heading' => 'Other bar',
+        'expertise_cta_1_cta_bar_action_type' => 'none',
+    ]), expertisePost(511, 'no-bars')]);
+
+    $cta = expertiseEntry('two-bars')->get('cta');
+
+    expect(is_array($cta) ? count($cta) : null)->toBe(2)
+        ->and(expertiseEntry('no-bars')->get('cta'))->toBeNull()
+        ->and(ImportWarningManager::getWarnings('content', 'expertise_values_to_check'))->toBe([]);
+});
+
+it('carries a CTA bar button link stored as an ACF link through to the bar', function (): void {
+    expertiseImportRun([expertisePost(512, 'url-bar', [
+        'expertise_cta' => '1',
+        'expertise_cta_0_cta_bar_heading' => 'Book',
+        'expertise_cta_0_cta_bar_action_type' => 'url',
+        'expertise_cta_0_cta_bar_button_text' => 'Book now',
+        'expertise_cta_0_cta_bar_button_url' => serialize(['title' => 'Book', 'url' => 'https://example.org/book', 'target' => '_blank']),
+    ])]);
+
+    $cta = expertiseEntry('url-bar')->get('cta');
+    $bar = is_array($cta) && is_array($cta[0] ?? null) ? $cta[0] : [];
+
+    expect($bar['button_url'] ?? null)->toBe('https://example.org/book')
+        ->and($bar['button_target'] ?? null)->toBeTrue()
+        ->and($bar['button_text'] ?? null)->toBe('Book now')
+        ->and(ImportWarningManager::getWarnings('content', 'expertise_values_not_imported'))->toBe([]);
+});
+
+it("imports the featured image and a section's feature-page image, and reports one whose attachment is not in the export", function (): void {
+    $attachment = static fn (int $id, string $url): array => MigrationApiFixtures::post('attachment', [
+        'id' => $id,
+        'slug' => "image-{$id}",
+        'attachment' => ['url' => $url],
+    ]);
+
+    expertiseImportRun([expertisePost(513, 'pictured', [
+        '_thumbnail_id' => '9001',
+        'expertise_locations_fpage_featured_image' => '9002',
+        'expertise_providers_fpage_featured_image' => '9003',
+    ])], 'Overwrite matching files', [
+        $attachment(9001, 'https://example.test/wp-content/uploads/expertise-9001.jpg'),
+        $attachment(9002, 'https://example.test/wp-content/uploads/expertise-9002.jpg'),
+    ]);
+
+    $entry = expertiseEntry('pictured');
+    $missing = ImportWarningManager::getWarnings('content', 'expertise_values_not_imported');
+
+    // Image uploads are disabled, so each image resolves to its attachment URL
+    expect($entry->get('featured_image_16_9'))->toBe('https://example.test/wp-content/uploads/expertise-9001.jpg')
+        ->and($entry->get('clinical_locations_fpage_featured_image'))->toBe('https://example.test/wp-content/uploads/expertise-9002.jpg')
+        ->and($entry->has('clinical_providers_fpage_featured_image'))->toBeFalse()
+        ->and(array_column($missing, 'detail'))->toBe(['clinical_providers_fpage_featured_image: attachment 9003 was not imported']);
+});
+
+it('matches the region to the host term with its title, and reports one the host lacks without creating it', function (): void {
+    // The host's region term, whose slug differs from WordPress's while the title agrees
+    $taxonomy = TaxonomyFacade::make('regions');
+
+    if (! $taxonomy instanceof Taxonomy) {
+        throw new RuntimeException('Could not make the regions taxonomy.');
+    }
+
+    $taxonomy->sites(['default']);
+    $taxonomy->save();
+
+    $term = TermFacade::make();
+
+    if (! $term instanceof Term) {
+        throw new RuntimeException('Could not make a term.');
+    }
+
+    $term->taxonomy('regions');
+    $term->slug('central-arkansas');
+    $term->set('title', 'Central Arkansas');
+    $term->save();
+
+    $region = static fn (int $id, string $slug, string $name): array => ['term_id' => $id, 'name' => $name, 'slug' => $slug, 'parent' => 0, 'description' => ''];
+
+    expertiseImportRun([
+        expertisePost(514, 'cardiology', [], ['terms' => ['region' => [$region(7, 'central', 'Central Arkansas')]]]),
+        expertisePost(515, 'dermatology', [], ['terms' => ['region' => [$region(8, 'delta', 'Delta')]]]),
+    ]);
+
+    $missing = ImportWarningManager::getWarnings('content', 'expertise_values_not_imported');
+
+    expect(expertiseEntry('cardiology')->get('regions'))->toBe('central-arkansas')
+        ->and(expertiseEntry('dermatology')->has('regions'))->toBeFalse()
+        ->and(array_column($missing, 'detail'))->toBe(["region 'delta' (Delta) has no matching term in regions"])
+        ->and(array_column($missing, 'post_id'))->toBe(['515'])
+        ->and(TermFacade::whereTaxonomy('regions')->count())->toBe(1);
+});
+
+it('imports the page content as one content row of the page builder, with its headings demoted', function (): void {
+    expertiseImportRun([
+        expertisePost(516, 'oncology', [], ['content' => "<!-- wp:heading -->\n<h2>About us</h2>\n<!-- /wp:heading -->\n\n<!-- wp:paragraph -->\n<p>We treat cancer.</p>\n<!-- /wp:paragraph -->"]),
+        expertisePost(517, 'blank', [], ['content' => "<p> </p>\n<!-- wp:spacer /-->"]),
+    ]);
+
+    $rows = expertiseEntry('oncology')->get('page_builder');
+    $row = is_array($rows) && count($rows) === 1 && is_array($rows[0]) ? $rows[0] : [];
+    $body = json_encode($row['body'] ?? null);
+
+    expect($row['type'] ?? null)->toBe('uamsweb_block_content')
+        ->and($row['enabled'] ?? null)->toBeTrue()
+        ->and($body)->toContain('"level":3')
+        ->and($body)->not->toContain('"level":2')
+        ->and($body)->toContain('About us')
+        ->and($body)->toContain('We treat cancer.')
+        ->and(expertiseEntry('blank')->has('page_builder'))->toBeFalse()
+        ->and(ImportWarningManager::getWarnings('content', 'expertise_values_not_imported'))->toBe([]);
+});
+
+it("reports the ACF blocks in an area's page content, which the conversion leaves out", function (): void {
+    expertiseImportRun([expertisePost(518, 'urology', [], ['content' => "<p>Intro.</p>\n<!-- wp:acf/fad-providers {\"name\":\"acf/fad-providers\"} /-->\n<!-- wp:acf/cta {\"name\":\"acf/cta\"} /-->\n<!-- wp:acf/cta {\"name\":\"acf/cta\"} /-->"])]);
+
+    $missing = ImportWarningManager::getWarnings('content', 'expertise_values_not_imported');
+
+    expect(array_column($missing, 'detail'))->toBe(['content: ACF blocks are not imported for this collection (acf/fad-providers, acf/cta)'])
+        ->and(json_encode(expertiseEntry('urology')->get('page_builder')))->toContain('Intro.');
+});
+
+it('links each related post to the entry it was imported as, and reports a post with no entry', function (): void {
+    // One imported target per relationship's collection, carrying its WordPress post id
+    $targets = ['people' => 6001, 'clinical_locations' => 6002, 'clinical_expertise' => 6003, 'clinical_resources' => 6004, 'clinical_conditions' => 6005, 'clinical_services' => 6006];
+
+    foreach ($targets as $handle => $postId) {
+        if (! CollectionFacade::find($handle) instanceof Collection) {
+            $collection = CollectionFacade::make($handle);
+            $collection->sites(['default']);
+            $collection->save();
+        }
+
+        $entry = EntryFacade::make();
+
+        if (! $entry instanceof Entry) {
+            throw new RuntimeException('Entry::make() did not return a concrete entry.');
+        }
+
+        $entry->id("{$handle}-target");
+        $entry->collection($handle);
+        $entry->locale('default');
+        $entry->slug("target-{$handle}");
+        $entry->data(['title' => $handle, 'wordpress_post_id' => $postId]);
+        $entry->save();
+    }
+
+    expertiseImportRun([expertisePost(519, 'cardiology', [
+        'physician_expertise' => serialize(['6001', '6999']),
+        'location_expertise' => serialize([6002]),
+        'expertise_associated' => serialize(['6003']),
+        'expertise_clinical_resources' => '6004',
+        'expertise_conditions_cpt' => serialize(['6005', '6005']),
+        'expertise_treatments_cpt' => serialize(['6006']),
+    ])]);
+
+    $entry = expertiseEntry('cardiology');
+    $missing = ImportWarningManager::getWarnings('content', 'expertise_values_not_imported');
+
+    expect($entry->get('clinical_providers'))->toBe(['people-target'])
+        ->and($entry->get('clinical_locations'))->toBe(['clinical_locations-target'])
+        ->and($entry->get('clinical_expertise_related'))->toBe(['clinical_expertise-target'])
+        ->and($entry->get('clinical_resources'))->toBe(['clinical_resources-target'])
+        ->and($entry->get('clinical_conditions'))->toBe(['clinical_conditions-target'])
+        ->and($entry->get('clinical_services'))->toBe(['clinical_services-target'])
+        ->and(array_column($missing, 'detail'))->toBe(['physician_expertise: post 6999 has no people entry'])
+        ->and(array_column($missing, 'post_id'))->toBe(['519']);
+});
+
+it('resolves the clinical titles to the specializations carrying their NUCC codes, and reports a code no entry carries', function (): void {
+    $collection = CollectionFacade::make('clinical_specializations');
+    $collection->sites(['default']);
+    $collection->save();
+
+    $entry = EntryFacade::make();
+
+    if (! $entry instanceof Entry) {
+        throw new RuntimeException('Entry::make() did not return a concrete entry.');
+    }
+
+    $entry->id('cs-cardiology');
+    $entry->collection('clinical_specializations');
+    $entry->locale('default');
+    $entry->slug('cardiovascular-disease');
+    $entry->data(['title' => 'Cardiovascular Disease', 'code' => '207RC0000X']);
+    $entry->save();
+
+    $titles = [
+        MigrationApiFixtures::record('terms/clinical_title', ['id' => 71, 'term_taxonomy_id' => 71, 'slug' => 'cardiologist', 'name' => 'Cardiologist', 'meta' => ['clinical_specialization_code' => ['207RC0000X']]]),
+        MigrationApiFixtures::record('terms/clinical_title', ['id' => 72, 'term_taxonomy_id' => 72, 'slug' => 'hepatologist', 'name' => 'Hepatologist', 'meta' => ['clinical_specialization_code' => ['207RI0008X']]]),
+    ];
+
+    expertiseImportRun([expertisePost(520, 'heart', ['schema_nucc_multiple' => serialize(['71', '72'])])], terms: ['clinical_title' => $titles]);
+
+    $missing = ImportWarningManager::getWarnings('content', 'expertise_values_not_imported');
+
+    expect(expertiseEntry('heart')->get('clinical_specializations'))->toBe(['cs-cardiology'])
+        ->and(array_column($missing, 'detail'))->toBe(["schema_nucc_multiple: clinical title 'hepatologist' (Hepatologist) has the taxonomy code 207RI0008X, which no clinical_specializations entry carries"]);
+});
+
+it('leaves a saved area unprocessed under "Skip matching files", still registering its URL', function (): void {
+    $link = 'https://example.test/expertise/kept/';
+    expertiseImportRun([expertisePost(519, 'kept', [], ['link' => $link, 'excerpt' => 'First.'])]);
+    LinkProcessor::clearDeferredData();
+
+    $run = expertiseImportRun([expertisePost(519, 'kept', [], ['link' => $link, 'excerpt' => 'Second.'])], 'Skip matching files');
+
+    expect(expertiseEntry('kept')->get('excerpt'))->toBe('First.')
+        ->and($run['output'])->toContain('as it already exists')
+        ->and($run['output'])->not->toContain("Processing area of expertise 'kept")
+        ->and(new ReflectionProperty(LinkProcessor::class, 'urlToPostIdMap')->getValue())->toMatchArray([$link => '519']);
+});
+
+it('imports an area under "Skip matching files" when none exists yet', function (): void {
+    $run = expertiseImportRun([expertisePost(520, 'new-one', [], ['excerpt' => 'New.'])], 'Skip matching files');
+
+    expect(expertiseEntry('new-one')->get('excerpt'))->toBe('New.')
+        ->and($run['output'])->toContain("Processing area of expertise 'new-one")
+        ->and($run['output'])->not->toContain('already exists');
+});
+
+it('imports a saved area again under "Overwrite matching files"', function (): void {
+    expertiseImportRun([expertisePost(521, 'again', [], ['excerpt' => 'First.'])]);
+
+    $run = expertiseImportRun([expertisePost(521, 'again', [], ['excerpt' => 'Second.'])]);
+
+    // Only the skip path leaves out the processing line, so its presence shows the second run was not skipped
+    expect($run['output'])->toContain("Processing area of expertise 'again")
+        ->and($run['output'])->not->toContain('already exists');
+});
+
+it('registers each area URL and page link, records its id, redirect values and update time, and titles an untitled one', function (): void {
+    $run = expertiseImportRun([
+        expertisePost(522, 'allergy', [], ['link' => 'https://example.test/expertise/allergy/', 'date_modified' => '2025-06-07 08:09:10', 'date_modified_gmt' => '2025-06-07 08:09:10']),
+        expertisePost(523, 'untitled-one', [], ['title' => '', 'link' => 'https://example.test/expertise/untitled-one/']),
+    ]);
+    $allergy = expertiseEntry('allergy');
+    $page = $run['pages']['523'] ?? null;
+
+    expect(is_array($page) ? ($page['title'] ?? null) : null)->toBe('Untitled Area of expertise')
+        ->and(new ReflectionProperty(LinkProcessor::class, 'urlToPostIdMap')->getValue())->toMatchArray([
+            'https://example.test/expertise/allergy/' => '522',
+            'https://example.test/expertise/untitled-one/' => '523',
+        ])
+        ->and(ProcessingContext::getWordPressPageLink())->toBe('https://example.test/expertise/untitled-one/')
+        ->and($run['output'])->toContain("Processing area of expertise 'allergy")
+        ->and($allergy->id())->not->toBe($allergy->slug())
+        ->and($allergy->get('title'))->toBe('Allergy')
+        ->and($allergy->get('original_wordpress_url'))->toBe('https://example.test/expertise/allergy/')
+        ->and($allergy->get('wordpress_post_id'))->toEqual(522)
+        ->and($allergy->get('updated_at'))->toBe(new DateTime('2025-06-07 08:09:10')->getTimestamp());
+});
+
+it('resolves the page content and CTA bars against the entry being imported', function (): void {
+    expertiseImportRun([expertisePost(524, 'dermatology')]);
+
+    expect(ProcessingContext::getStatamicEntryId())->toBe(expertiseEntry('dermatology')->id())
+        ->and(ProcessingContext::getCollectionHandle())->toBe('clinical_expertise');
+});
+
+it('reports a single ACF block in the page content', function (): void {
+    expertiseImportRun([expertisePost(525, 'pediatrics', [], ['content' => "<p>Intro.</p>\n<!-- wp:acf/cta {\"name\":\"acf/cta\"} /-->"])]);
+
+    expect(array_column(ImportWarningManager::getWarnings('content', 'expertise_values_not_imported'), 'detail'))
+        ->toBe(['content: ACF blocks are not imported for this collection (acf/cta)']);
+});
+
+it('reports page content that converts to nothing, and writes no page builder for it', function (): void {
+    expertiseImportRun([expertisePost(526, 'scripted', [], ['content' => '<script>alert(1)</script>'])]);
+
+    expect(array_column(ImportWarningManager::getWarnings('content', 'expertise_values_not_imported'), 'detail'))
+        ->toBe(['content: the page content converted to nothing'])
+        ->and(expertiseEntry('scripted')->has('page_builder'))->toBeFalse();
+});
+
+it('builds the content row with the values the page builder block carries', function (): void {
+    expertiseImportRun([expertisePost(527, 'radiology', [], ['content' => '<p>We read scans.</p>'])]);
+
+    $rows = expertiseEntry('radiology')->get('page_builder');
+    $row = is_array($rows) && count($rows) === 1 && is_array($rows[0]) ? $rows[0] : [];
+
+    expect(array_keys($row))->toBe(['id', 'type', 'block_heading', 'hide_block_heading', 'background_color', 'body', 'enabled'])
+        ->and($row['id'] ?? null)->toBeString()->not->toBe('')
+        ->and($row['block_heading'] ?? null)->toBe('Placeholder')
+        ->and($row['hide_block_heading'] ?? null)->toBeFalse()
+        ->and($row['background_color'] ?? null)->toBe('bg-auto');
+});
+
+it('carries no ShowPeople shortcodes, categories or tags', function (): void {
+    $creator = new ExpertiseEntryCreator;
+
+    expect($creator->hasShowPeople())->toBeFalse()
+        ->and($creator->getPostCategories())->toBe([])
+        ->and($creator->getPostTags())->toBe([]);
+});

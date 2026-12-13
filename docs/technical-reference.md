@@ -79,6 +79,7 @@ The command directly supports importing the following content types:
 - `tablepress_table`
 - `kb` (MinervaKB articles)
 - `clinical-resource` (Find-a-Doc clinical resources)
+- `expertise` (Find-a-Doc areas of expertise)
 - `condition` (Find-a-Doc conditions)
 - `nav_menu_item` (Navigation menu items)
 
@@ -96,6 +97,7 @@ The command provides default mappings for common WordPress content types to Stat
 - `nav_menu_item` → Primary Navigation (`primary_navigation`)
 - `kb` → Knowledge Base Articles Collection (`knowledge_bases`)
 - `clinical-resource` → Clinical Resources Collection (`clinical_resources`)
+- `expertise` → Clinical Expertise Collection (`clinical_expertise`)
 - `condition` → Clinical Conditions Collection (`clinical_conditions`), on the `clinical_condition` blueprint (wordpress-importer#3)
 
 These default mappings are automatically used when available. If no default mapping exists for a content type, users are prompted to select a custom destination.
@@ -1090,6 +1092,23 @@ The following classes in `src/Services/WordPressImport/Entries/Creators` extend 
   - Reports, as `clinical_resource_values_not_imported`, each value this version does not write yet (the infographic image, the document files) and each value it cannot read; an excerpt longer than 160 characters is reported as `clinical_resource_values_to_check`.
   - Resolves the links (`clinical_resource_providers`, `clinical_resource_locations`, `clinical_resource_aoe`, `clinical_resource_conditions`, `clinical_resource_treatments`, `clinical_resource_related`) with `ClinicalRelationshipMapper` to the entries those posts were imported as, writing `clinical_providers` (from `people`), `clinical_locations`, `clinical_expertise`, `clinical_conditions`, `clinical_services` and `clinical_resources`. A linked post no entry carries yet is reported as `clinical_resource_values_not_imported`.
   - The featured images and the digital source type are later slices of #5.
+
+#### ExpertiseEntryCreator
+
+- **Purpose**: Creates `clinical_expertise` entries for WordPress Find-a-Doc `expertise` posts (wordpress-importer#6).
+- **File Path**: `src/Services/WordPressImport/Entries/Creators/ExpertiseEntryCreator.php`, with the values mapped by `src/Services/WordPressImport/Expertise/ExpertiseFieldMapper.php`.
+- **Key Functionality**:
+  - Saves each area on the `clinical_expertise` blueprint and records its WordPress parent, so the collection's structure tree places it under its parent area.
+  - Writes the excerpt (falling back to `expertise_selected_post_excerpt` when the post excerpt is blank, which is noted), the alternate names, `video_url`, the podcast topic, and each relationship section's feature-page overrides, with `short_desc` renamed to `excerpt`.
+  - Builds each `expertise_cta` row into a `cta` replicator row with `CtaParser`, the builder the CTA block uses. A button link not stored as a readable ACF link is left out and reported, and more than two bars is noted.
+  - Imports `_thumbnail_id` into `featured_image_16_9` and each section's feature-page image into its `fpage_featured_image` field; an attachment id that is not digits, or one that does not import, is reported.
+  - Matches the area's `region` term to an existing `regions` term through `LocationTermMatcher`, by slug and then by title, and creates none. ACF saves `expertise_region` as the post's terms (`save_terms`), so the terms are read rather than the postmeta; a term with no match is reported.
+  - Converts the page content with `ContentProcessor::process()` and writes it as one `uamsweb_block_content` row of `page_builder`, the row `NonAcfBlockParser` builds for a page's non-block content, with its headings demoted. `ContentProcessor` builds page-builder rows only for the `pages` and `reusable_content` collections, so an ACF block in the content has no conversion here and is reported by name.
+  - Reports, as `expertise_values_not_imported`, each value this version does not write yet (the medical codes, same-as URLs and the two sub-menu options), each linked post no entry carries yet, and each value it cannot read, and any ACF block in the page content; an excerpt or intro past its field's limit is reported as `expertise_values_to_check`.
+  - Resolves the links (`physician_expertise`, `location_expertise`, `expertise_associated`, `expertise_clinical_resources`, `expertise_conditions_cpt`, `expertise_treatments_cpt`) with `ClinicalRelationshipMapper` to the entries those posts were imported as, writing `clinical_providers` (from `people`), `clinical_locations`, `clinical_expertise_related`, `clinical_resources`, `clinical_conditions` and `clinical_services`.
+  - Composes the medical specialty and medicine system selections (listed in `ExpertiseFieldMapper::MEMBERS`) into the member lists `schema_medical_specialty` and `schema_medicine_system` with `FindADocSchemaTypeComposer::members()`; an explicit "None" writes null.
+  - Resolves the clinical titles in the NUCC field to `clinical_specializations` entries by the taxonomy code each `clinical_title` term stores, through `ProviderTermMapper::specializations()`, the step that resolves a provider's `physician_title`. A term with no code, or a code no entry carries, is reported.
+  - The medical codes and same-as URLs are a later slice of #6.
 
 #### ConditionEntryCreator
 

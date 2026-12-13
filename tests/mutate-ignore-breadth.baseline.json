@@ -49,6 +49,18 @@
             "detail": "TrueToFalse=2"
         },
         {
+            "path": "src/Services/WordPressImport/Expertise/ExpertiseFieldMapper.php",
+            "marker": "// @pest-mutate-ignore: RemoveArrayItem",
+            "finding": "removes MORE than one mutant of a named mutator",
+            "detail": "RemoveArrayItem=3"
+        },
+        {
+            "path": "src/Services/WordPressImport/Expertise/ExpertiseFieldMapper.php",
+            "marker": "// @pest-mutate-ignore: RemoveArrayItem",
+            "finding": "removes MORE than one mutant of a named mutator",
+            "detail": "RemoveArrayItem=4"
+        },
+        {
             "path": "src/Services/WordPressImport/Forms/Utilities/FormidableForms/FormConfigurationManager.php",
             "marker": "// @pest-mutate-ignore: RemoveArrayItem, TrueToFalse",
             "finding": "removes MORE than one mutant of a named mutator",

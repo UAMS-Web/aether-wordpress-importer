@@ -225,29 +225,10 @@ final class ProviderTermMapper
         }
 
         // The clinical specialization, by the taxonomy code its title term stores
-        $titles = self::resolve($meta, 'physician_title', $terms('clinical_title'), $unreadable);
+        $specializations = $this->specializations($meta, 'physician_title', $terms, $termMeta, $unreadable);
 
-        if ($titles !== []) {
-            $termCodes = $termMeta instanceof Closure ? $termMeta('clinical_title', 'clinical_specialization_code') : [];
-            $this->specializationIds ??= ($this->specializations)();
-            $specializations = [];
-
-            foreach ($titles as $term) {
-                $code = trim($termCodes[$term['id']] ?? '');
-                $id = $this->specializationIds[$code] ?? null;
-
-                if ($code === '') {
-                    $unreadable[] = "physician_title: clinical title '{$term['slug']}' ({$term['name']}) has no taxonomy code";
-                } elseif ($id === null) {
-                    $unreadable[] = "physician_title: clinical title '{$term['slug']}' ({$term['name']}) has the taxonomy code {$code}, which no clinical_specializations entry carries";
-                } else {
-                    $specializations[] = $id;
-                }
-            }
-
-            if ($specializations !== []) {
-                $data['clinical_specializations'] = array_values(array_unique($specializations));
-            }
+        if ($specializations !== []) {
+            $data['clinical_specializations'] = $specializations;
         }
 
         // Memberships, hospital affiliations and Google Business Profile categories, matched to existing terms
@@ -281,6 +262,47 @@ final class ProviderTermMapper
         }
 
         return ['data' => $data, 'unreadable' => $unreadable, 'notes' => $notes];
+    }
+
+    /**
+     * Resolve a field of `clinical_title` term ids to the `clinical_specializations`
+     * entries carrying each term's NUCC taxonomy code. No entry is created: a term with
+     * no code, or with a code no entry carries, is reported. Shared with the areas of
+     * expertise, whose `schema_nucc_multiple` holds the same terms.
+     *
+     * @param  array<string, string>  $meta  The post's postmeta, one value per key
+     * @param  string  $key  The meta key holding the term ids
+     * @param  Closure(string): array<array-key, array{slug: string, name: string}>  $terms  The export's terms in one taxonomy, by term id
+     * @param  (Closure(string, string): array<array-key, string>)|null  $termMeta  One meta value of the export's terms in a taxonomy, by term id; none when null
+     * @param  list<string>  $unreadable  Each value left out, added to
+     * @return list<string> The entry ids, in stored order, once each
+     */
+    public function specializations(array $meta, string $key, Closure $terms, ?Closure $termMeta, array &$unreadable): array
+    {
+        $titles = self::resolve($meta, $key, $terms('clinical_title'), $unreadable);
+
+        if ($titles === []) {
+            return [];
+        }
+
+        $termCodes = $termMeta instanceof Closure ? $termMeta('clinical_title', 'clinical_specialization_code') : [];
+        $this->specializationIds ??= ($this->specializations)();
+        $specializations = [];
+
+        foreach ($titles as $term) {
+            $code = trim($termCodes[$term['id']] ?? '');
+            $id = $this->specializationIds[$code] ?? null;
+
+            if ($code === '') {
+                $unreadable[] = "{$key}: clinical title '{$term['slug']}' ({$term['name']}) has no taxonomy code";
+            } elseif ($id === null) {
+                $unreadable[] = "{$key}: clinical title '{$term['slug']}' ({$term['name']}) has the taxonomy code {$code}, which no clinical_specializations entry carries";
+            } else {
+                $specializations[] = $id;
+            }
+        }
+
+        return array_values(array_unique($specializations));
     }
 
     /**
