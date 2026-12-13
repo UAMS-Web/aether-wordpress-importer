@@ -1164,6 +1164,36 @@ The following classes in `src/Services/WordPressImport/Entries/Creators` extend 
   - `hasShowPeople()`: Returns false as knowledge base entries don't use show-people shortcodes.
   - `getPostCategories()`: Returns empty array as knowledge base entries don't use post categories.
 
+### Find-a-Doc Clinical Mappers
+
+Shared by the Find-a-Doc post types whose entries live in the clinical collections: conditions (#3) and treatments (#4). Each type passes its own meta keys, so neither class names a post type.
+
+#### FindADocSchemaTypeComposer
+
+- **Purpose**: Composes `schema_type` field values from a post's schema meta.
+- **File Path**: `src/Services/WordPressImport/Clinical/FindADocSchemaTypeComposer.php`
+- **Key Functionality**:
+  - The Find-a-Doc field groups clone their schema fields from `group_uamswp_schema.json`. A clone with `prefix_name` off stores under the schema group's own key: the treatment root type is `schema_medicalentity_subtype_availableservice`, not `treatment_procedure_schema_medicalentity_subtype`.
+  - WordPress asks one radio per level and shows each subtype radio only under its parent type. The chosen answers collapse into one chained path, `{selections: [root, ..., leaf], value: leaf}`. Only the chosen path is followed, so an answer ACF kept for a radio it no longer shows is never read.
+  - `0` is WordPress's "None". In a subtype radio it ends the path at the type above it. Alone in a checkbox or multiple select it composes to null, which clears a saved value on a rerun; the fields' "None applies" option is not enabled, so it cannot be stored as a value.
+  - A value that does not look like a schema.org name is left out and reported. Whether a name is one the field offers is left to the fieldtype.
+- **Methods**:
+  - `chained()`: Composes a chained value from the root type radio's key and a map of each type to its subtype radio's key.
+  - `members()`: Composes a list of enumeration members from a checkbox or multiple select.
+
+#### ClinicalRelationshipMapper
+
+- **Purpose**: Resolves a post's links to other Find-a-Doc posts to the entries an import made of them.
+- **File Path**: `src/Services/WordPressImport/Clinical/ClinicalRelationshipMapper.php`
+- **Key Functionality**:
+  - Each link is a relationship or post object field, stored as a serialized list of post ids or one bare id. Each id resolves to the entry carrying it as `wordpress_post_id` in the target collection on the same site, in WordPress order.
+  - Nothing is created: every Find-a-Doc relationship field is `create: false`. A post no entry carries, or one carried by more than one entry, is reported and left out.
+  - For a field cloned with `prefix_name` on, the table names the long key (the clone's name, an underscore, then the cloned field's name).
+  - A resolved post is looked up once; a missing one is asked again, as its entry can be imported later in the run.
+- **Methods**:
+  - `map()`: Maps a post's links, given its postmeta and site, to entry fields and a list of what was left out.
+  - `hostEntries()`: Finds the entries carrying a post id in a collection on a site, sorted by id.
+
 ## Structure Classes
 
 The `src/Services/WordPressImport/Structures` directory contains classes that handle the organization and structure of imported content in Statamic. These classes are responsible for creating and managing hierarchical relationships between content items, particularly for collections that support tree structures.
