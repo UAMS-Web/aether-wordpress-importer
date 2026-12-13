@@ -15,6 +15,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\Cta
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\ContentStreamFactory;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\FileProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagStripper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportProgress;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
@@ -28,8 +29,9 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  * Each area of expertise becomes an entry on the `clinical_expertise` blueprint, with
  * values from `ExpertiseFieldMapper`, placed under its WordPress parent in the
  * collection's structure tree. Each CTA bar row is built by `CtaParser`, the builder
- * the CTA block uses, into a `cta` row. Its page content, images, relationships,
- * region and schema values are not written yet; they are later slices of #6.
+ * the CTA block uses, into a `cta` row, and each image is imported from its
+ * attachment. Its page content, relationships, region and schema values are not
+ * written yet; they are later slices of #6.
  *
  * A value the mapper could not read or this version does not write, page content
  * included, is recorded as an `expertise_values_not_imported` content warning naming
@@ -73,7 +75,7 @@ class ExpertiseEntryCreator extends BaseEntryCreator
      * @param  string  $site  The Statamic site handle
      * @param  string  $collectionHandle  The collection handle (`clinical_expertise`)
      * @param  XmlParser  $xmlParser  Parser instance for accessing WordPress XML data
-     * @param  AssetImporter  $assetImporter  Imports a CTA bar's linked files
+     * @param  AssetImporter  $assetImporter  Imports the images and a CTA bar's linked files
      * @param  OutputInterface  $output  Console output interface for progress logging
      * @param  MetadataMapper  $metadataMapper  Unused; the blueprints' SEO fields are not mapped here
      * @param  ContentProcessor  $contentProcessor  Unused until page content is imported
@@ -98,7 +100,7 @@ class ExpertiseEntryCreator extends BaseEntryCreator
 
         // Import each area of expertise
         foreach (ImportProgress::track($output, self::POST_TYPE, $xmlStreamParser->streamItems(self::POST_TYPE), static fn (): int => $xmlStreamParser->countItems(self::POST_TYPE)) as $expertise) {
-            $this->importExpertise($expertise, $site, $collectionHandle, $assetImporter, $output);
+            $this->importExpertise($expertise, $site, $collectionHandle, $xmlParser, $assetImporter, $output);
 
             // Release the area before the next one in this long-running loop
             unset($expertise);
@@ -117,13 +119,15 @@ class ExpertiseEntryCreator extends BaseEntryCreator
      * @param  SimpleXMLElement  $expertise  The area's `<item>` element
      * @param  string  $site  The Statamic site handle
      * @param  string  $collectionHandle  The collection handle
-     * @param  AssetImporter  $assetImporter  Imports a CTA bar's linked files
+     * @param  XmlParser  $xmlParser  Parser instance, for the attachments
+     * @param  AssetImporter  $assetImporter  Imports the images and a CTA bar's linked files
      * @param  OutputInterface  $output  Console output
      */
     private function importExpertise(
         SimpleXMLElement $expertise,
         string $site,
         string $collectionHandle,
+        XmlParser $xmlParser,
         AssetImporter $assetImporter,
         OutputInterface $output
     ): void {
@@ -180,6 +184,32 @@ class ExpertiseEntryCreator extends BaseEntryCreator
             // Loose keys the migration redirect generator reads (wordpress-importer-archive#446)
             ...XpathHelper::extractMigrationRedirectMetadata($expertise),
         ];
+
+        // Import each image from its attachment, reporting one that does not import
+        foreach ($fields['images'] as $field => $attachmentId) {
+            $path = FileProcessor::importFileFromAttachmentWithDisabledUploadHandling(
+                $attachmentId,
+                $xmlParser->getAttachments(),
+                $site,
+                $assetImporter,
+                $output,
+                'images',
+                $field,
+                'ExpertiseEntryCreator::importExpertise',
+                $link
+            );
+
+            // With uploads off the path is the attachment URL, which is never blank; the blank
+            // check guards an asset importer that answers an empty path
+            // @pest-mutate-ignore: EmptyStringToNotEmpty
+            if ($path === null || $path === '') {
+                $unreadable[] = "{$field}: attachment {$attachmentId} was not imported";
+
+                continue;
+            }
+
+            $data[$field] = $path;
+        }
 
         // Build each CTA bar the way the CTA block does, as a row of the `cta` replicator
         $notes = $fields['notes'];

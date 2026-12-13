@@ -29,7 +29,7 @@ function expertiseMapper(): ExpertiseFieldMapper
 }
 
 it('maps nothing, reports nothing and notes nothing for an area with no values', function (): void {
-    expect(expertiseMapper()->map([]))->toBe(['data' => [], 'ctas' => [], 'unreadable' => [], 'notes' => []]);
+    expect(expertiseMapper()->map([]))->toBe(['data' => [], 'images' => [], 'ctas' => [], 'unreadable' => [], 'notes' => []]);
 });
 
 it('writes the post excerpt with its tags stripped', function (): void {
@@ -130,10 +130,37 @@ it('notes a feature-page short description longer than the field allows', functi
         ->toBe(['clinical_providers_fpage_excerpt: longer than 160 characters (161)']);
 });
 
-it("reports a section's feature-page image, and not an empty one", function (): void {
-    expect(expertiseMapper()->map(['expertise_providers_fpage_featured_image' => '55'])['unreadable'])
-        ->toBe(["expertise_providers_fpage_featured_image: no importer for the section's feature-page image yet"])
-        ->and(expertiseMapper()->map(['expertise_providers_fpage_featured_image' => '0'])['unreadable'])->toBe([]);
+it("returns the featured image and each section's feature-page image as attachment ids", function (): void {
+    $meta = ['_thumbnail_id' => ' 50 '];
+
+    foreach (array_keys(ExpertiseFieldMapper::SECTIONS) as $index => $from) {
+        $meta["{$from}_fpage_featured_image"] = (string) (51 + $index);
+    }
+
+    $mapped = expertiseMapper()->map($meta);
+
+    expect($mapped['images'])->toBe([
+        'featured_image_16_9' => '50',
+        'clinical_providers_fpage_featured_image' => '51',
+        'clinical_locations_fpage_featured_image' => '52',
+        'clinical_expertise_descendant_fpage_featured_image' => '53',
+        'clinical_expertise_related_fpage_featured_image' => '54',
+        'clinical_resources_fpage_featured_image' => '55',
+    ])->and($mapped['unreadable'])->toBe([])->and($mapped['data'])->toBe([]);
+});
+
+it('returns no image for an empty or 0 attachment id', function (string $value): void {
+    expect(expertiseMapper()->map(['_thumbnail_id' => $value, 'expertise_locations_fpage_featured_image' => $value])['images'])->toBe([]);
+})->with(['empty' => [' '], 'zero' => ['0']]);
+
+it('leaves out and reports an image whose attachment id is not digits', function (): void {
+    $mapped = expertiseMapper()->map(['_thumbnail_id' => 'abc', 'expertise_locations_fpage_featured_image' => '-4']);
+
+    expect($mapped['images'])->toBe([])
+        ->and($mapped['unreadable'])->toBe([
+            "_thumbnail_id: 'abc' is not an attachment id",
+            "expertise_locations_fpage_featured_image: '-4' is not an attachment id",
+        ]);
 });
 
 it('reports each value not written yet when present', function (string $key, string $holds): void {
@@ -142,7 +169,7 @@ it('reports each value not written yet when present', function (string $key, str
 })->with(fn (): array => array_map(null, array_keys(ExpertiseFieldMapper::NOT_YET), array_values(ExpertiseFieldMapper::NOT_YET)));
 
 it('does not report a value not written yet when it is empty or 0', function (string $value): void {
-    expect(expertiseMapper()->map(['expertise_region' => $value, '_thumbnail_id' => $value])['unreadable'])->toBe([]);
+    expect(expertiseMapper()->map(['expertise_region' => $value, 'physician_expertise' => $value])['unreadable'])->toBe([]);
 })->with(['empty' => [' '], 'zero' => ['0']]);
 
 it('reads none of the fields the recorded map drops', function (): void {
@@ -150,7 +177,7 @@ it('reads none of the fields the recorded map drops', function (): void {
         'expertise_type' => '1',
         'expertise_brandorg' => 'a:1:{i:0;s:1:"3";}',
         'expertise_medical_terms' => 'a:1:{i:0;s:1:"9";}',
-    ]))->toBe(['data' => [], 'ctas' => [], 'unreadable' => [], 'notes' => []]);
+    ]))->toBe(['data' => [], 'images' => [], 'ctas' => [], 'unreadable' => [], 'notes' => []]);
 });
 
 it("returns each CTA bar row's non-empty values, and no row with none", function (): void {

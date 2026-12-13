@@ -61,6 +61,9 @@ beforeEach(function (): void {
         $blueprint->save();
     }
 
+    // Image uploads are off, so an image resolves to its attachment URL without a download
+    config(['wordpress-import.upload_images' => false, 'wordpress-import.upload_files' => false]);
+
     ImportWarningManager::clearWarnings();
 });
 
@@ -85,12 +88,13 @@ afterEach(function (): void {
  *
  * @param  list<array<string, mixed>>  $posts  The area records
  * @param  string  $behavior  The entry overwrite behavior
+ * @param  list<array<string, mixed>>  $attachments  The attachment records
  * @return array{output: string, pages: array<int|string, mixed>} The console output and the page data the tree is built from
  */
-function expertiseImportRun(array $posts, string $behavior = 'Overwrite matching files'): array
+function expertiseImportRun(array $posts, string $behavior = 'Overwrite matching files', array $attachments = []): array
 {
     $parser = new XmlParser;
-    $parser->parse(MigrationApiFixtures::wxr(['expertise' => $posts]));
+    $parser->parse(MigrationApiFixtures::wxr(['expertise' => $posts, 'attachment' => $attachments]));
 
     $output = new BufferedOutput;
     $creator = new ExpertiseEntryCreator;
@@ -301,4 +305,30 @@ it('carries a CTA bar button link stored as an ACF link through to the bar', fun
         ->and($bar['button_target'] ?? null)->toBeTrue()
         ->and($bar['button_text'] ?? null)->toBe('Book now')
         ->and(ImportWarningManager::getWarnings('content', 'expertise_values_not_imported'))->toBe([]);
+});
+
+it("imports the featured image and a section's feature-page image, and reports one whose attachment is not in the export", function (): void {
+    $attachment = static fn (int $id, string $url): array => MigrationApiFixtures::post('attachment', [
+        'id' => $id,
+        'slug' => "image-{$id}",
+        'attachment' => ['url' => $url],
+    ]);
+
+    expertiseImportRun([expertisePost(513, 'pictured', [
+        '_thumbnail_id' => '9001',
+        'expertise_locations_fpage_featured_image' => '9002',
+        'expertise_providers_fpage_featured_image' => '9003',
+    ])], 'Overwrite matching files', [
+        $attachment(9001, 'https://example.test/wp-content/uploads/expertise-9001.jpg'),
+        $attachment(9002, 'https://example.test/wp-content/uploads/expertise-9002.jpg'),
+    ]);
+
+    $entry = expertiseEntry('pictured');
+    $missing = ImportWarningManager::getWarnings('content', 'expertise_values_not_imported');
+
+    // Image uploads are disabled, so each image resolves to its attachment URL
+    expect($entry->get('featured_image_16_9'))->toBe('https://example.test/wp-content/uploads/expertise-9001.jpg')
+        ->and($entry->get('clinical_locations_fpage_featured_image'))->toBe('https://example.test/wp-content/uploads/expertise-9002.jpg')
+        ->and($entry->has('clinical_providers_fpage_featured_image'))->toBeFalse()
+        ->and(array_column($missing, 'detail'))->toBe(['clinical_providers_fpage_featured_image: attachment 9003 was not imported']);
 });

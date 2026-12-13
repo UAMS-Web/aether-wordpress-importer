@@ -28,8 +28,11 @@ use Illuminate\Support\Str;
  *   is left out of its row and reported, since the CTA builder would read it as no
  *   link at all.
  *
- * Not written yet, and reported when present so nothing goes missing unnoticed: the
- * featured image and each section's feature-page image, the six
+ * - `_thumbnail_id` and each section's `fpage_featured_image` are returned as attachment
+ *   ids for the creator to import, into `featured_image_16_9` and the section's
+ *   `fpage_featured_image`. An id that is not digits is left out and reported.
+ *
+ * Not written yet, and reported when present so nothing goes missing unnoticed: the six
  * relationships, the region, the five schema values, and the two sub-menu options
  * (`hide_sub_areas_of_expertise`, `hide_from_sub_menu`), which the recorded field map
  * does not place. `expertise_type`, `expertise_brandorg` and `expertise_medical_terms`
@@ -80,7 +83,6 @@ final class ExpertiseFieldMapper
      * @var array<string, string>
      */
     public const array NOT_YET = [
-        '_thumbnail_id' => 'the featured image',
         'physician_expertise' => 'the providers relationship',
         'location_expertise' => 'the locations relationship',
         'expertise_associated' => 'the related areas of expertise relationship',
@@ -134,15 +136,19 @@ final class ExpertiseFieldMapper
      *
      * @param  array<string, string>  $meta  The area's postmeta, one value per key
      * @param  string  $excerpt  The post excerpt
-     * @return array{data: array<string, mixed>, ctas: list<array<string, string>>, unreadable: list<string>, notes: list<string>} The entry data, each CTA bar row's values, a description of each value left out, and of each value to check
+     * @return array{data: array<string, mixed>, images: array<string, string>, ctas: list<array<string, string>>, unreadable: list<string>, notes: list<string>} The entry data, each image field's attachment id, each CTA bar row's values, a description of each value left out, and of each value to check
      */
     public function map(
         array $meta,
         string $excerpt = ''
     ): array {
         $data = [];
+        $images = [];
         $unreadable = [];
         $notes = [];
+
+        // The featured image, for the creator to import
+        $this->image($images, $unreadable, $meta, '_thumbnail_id', 'featured_image_16_9');
 
         // The excerpt, or WordPress's cached short description when it is blank
         $description = trim(strip_tags($excerpt));
@@ -190,12 +196,8 @@ final class ExpertiseFieldMapper
                 $unreadable[] = "{$from}_fpage_short_desc_query: '{$query}' is not 0 or 1";
             }
 
-            // The section's image is not imported yet
-            $image = trim($meta["{$from}_fpage_featured_image"] ?? '');
-
-            if ($image !== '' && $image !== '0') {
-                $unreadable[] = "{$from}_fpage_featured_image: no importer for the section's feature-page image yet";
-            }
+            // The section's image, for the creator to import
+            $this->image($images, $unreadable, $meta, "{$from}_fpage_featured_image", "{$to}_fpage_featured_image");
         }
 
         foreach (self::INTROS as $from => $to) {
@@ -236,7 +238,39 @@ final class ExpertiseFieldMapper
             }
         }
 
-        return ['data' => $data, 'ctas' => $ctas, 'unreadable' => $unreadable, 'notes' => $notes];
+        return ['data' => $data, 'images' => $images, 'ctas' => $ctas, 'unreadable' => $unreadable, 'notes' => $notes];
+    }
+
+    /**
+     * Record an image field's attachment id, reporting one that is not digits.
+     *
+     * @param  array<string, string>  $images  Each image field's attachment id
+     * @param  list<string>  $unreadable  The values left out
+     * @param  array<string, string>  $meta  The area's postmeta, one value per key
+     * @param  string  $key  The WordPress key
+     * @param  string  $field  The Statamic field
+     */
+    private function image(
+        array &$images,
+        array &$unreadable,
+        array $meta,
+        string $key,
+        string $field
+    ): void {
+        $id = trim($meta[$key] ?? '');
+
+        // No image is stored as empty or 0
+        if ($id === '' || $id === '0') {
+            return;
+        }
+
+        if (! ctype_digit($id)) {
+            $unreadable[] = "{$key}: '{$id}' is not an attachment id";
+
+            return;
+        }
+
+        $images[$field] = $id;
     }
 
     /**
