@@ -303,3 +303,29 @@ it('reads a repeater\'s rows from 0 up to its count, and none from a count that 
     'no rows' => ['0', []],
     'digits then letters' => ['2x', []],
 ]);
+
+it('reports a text repeater count that is not digits, and reads a blank or absent count as no rows without a report', function (string $count, array $unreadable): void {
+    $result = treatmentFields([
+        'treatment_procedure_alternate' => $count,
+        'treatment_procedure_alternate_0_text' => 'Unread',
+        'schema_sameas' => $count,
+        'schema_sameas_0_schema_sameas_url' => 'https://unread.test/',
+    ]);
+
+    expect($result['data'])->toBe([])
+        ->and($result['unreadable'])->toBe($unreadable);
+})->with([
+    'letters' => ['two', [
+        "treatment_procedure_alternate: row count 'two' is not digits",
+        "schema_sameas: row count 'two' is not digits",
+    ]],
+    'digits then letters' => ['2x', [
+        "treatment_procedure_alternate: row count '2x' is not digits",
+        "schema_sameas: row count '2x' is not digits",
+    ]],
+    'blank' => ['', []],
+]);
+
+it('reads an absent repeater count as no rows without a report', function (): void {
+    expect(treatmentFields(['treatment_procedure_alternate_0_text' => 'Unread'])['unreadable'])->toBe([]);
+});

@@ -259,6 +259,26 @@ it('reports each value it left out, and each value to check, naming the treatmen
         ->and(treatmentEntry('craniotomy')->has('schema_procedure_type'))->toBeFalse();
 });
 
+it('reports a repeater count that is not digits, naming the treatment, the key and the count', function (): void {
+    treatmentImportRun(extra: [treatmentRecord(405, 'uncounted', 'Uncounted', [
+        'treatment_procedure_alternate' => 'two',
+        'treatment_procedure_alternate_0_text' => 'Unread',
+        'schema_medicaldevice' => 'x',
+        'schema_medicaldevice_0_schema_medicaldevice_name' => 'Unread',
+    ])]);
+    $reports = array_values(array_filter(
+        ImportWarningManager::getWarnings('content', 'treatment_values_not_imported'),
+        static fn (mixed $warning): bool => \is_array($warning) && ($warning['post_id'] ?? null) === '405',
+    ));
+
+    expect($reports)->toBe([
+        ['site' => 'default', 'post_id' => '405', 'title' => 'Uncounted', 'detail' => "treatment_procedure_alternate: row count 'two' is not digits"],
+        ['site' => 'default', 'post_id' => '405', 'title' => 'Uncounted', 'detail' => "schema_medicaldevice: row count 'x' is not digits"],
+    ])
+        ->and(treatmentEntry('uncounted')->has('alternate_name'))->toBeFalse()
+        ->and(treatmentEntry('uncounted')->has('schema_uses_device'))->toBeFalse();
+});
+
 it('saves a drug row with the query that shows it on', function (): void {
     treatmentImportRun();
     $craniotomy = treatmentEntry('craniotomy');
@@ -313,7 +333,8 @@ it('imports the treatment records of the captured migration API fixture as serve
             ->and($entry->get('excerpt'))->toBeString()->toBe($shortDesc);
     }
 
-    // The fixture's invented values are not post ids, so each link is reported rather than guessed at
+    // The fixture's invented values are not post ids, so each link is reported rather than guessed
+    // at, and its invented alternate-name count is not digits, so that repeater is reported too
     $reported = [];
 
     foreach ($missing as $warning) {
@@ -323,10 +344,12 @@ it('imports the treatment records of the captured migration API fixture as serve
     }
 
     expect($reported)->toBe([
+        '1001 treatment_procedure_alternate',
         '1001 treatment_conditions',
         '1001 treatment_procedure_expertise',
         '1001 treatment_procedure_locations',
         '1001 treatment_procedure_physicians',
+        '1002 treatment_procedure_alternate',
         '1002 treatment_conditions',
         '1002 treatment_procedure_expertise',
         '1002 treatment_procedure_locations',
