@@ -86,7 +86,9 @@ final class LocationParentOverrides
      */
     public static function isChild(array $meta): bool
     {
-        return ($meta['location_parent'] ?? '') === '1' && ctype_digit(trim($meta['location_parent_id'] ?? ''));
+        $parentId = $meta['location_parent_id'] ?? null;
+
+        return ($meta['location_parent'] ?? null) === '1' && \is_string($parentId) && ctype_digit(trim($parentId));
     }
 
     /**
@@ -162,6 +164,8 @@ final class LocationParentOverrides
      */
     private static function on(array $meta, string $key): bool
     {
-        return trim($meta[$key] ?? '') === '1';
+        $value = $meta[$key] ?? null;
+
+        return \is_string($value) && trim($value) === '1';
     }
 }

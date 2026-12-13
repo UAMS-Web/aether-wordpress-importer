@@ -185,3 +185,16 @@ it('reads a child from a parent switch with a post id', function (array $meta, b
     'switch padded' => [['location_parent' => ' 1', 'location_parent_id' => '201'], false],
     'no id' => [['location_parent' => '1'], false],
 ]);
+
+it('reads a switch padded with whitespace by its value', function (): void {
+    $data = new LocationParentOverrides()->apply(
+        overrideChildMeta(['location_address_override_parent' => ' 1 ', 'location_address_override_parent_unit' => "1\n", 'location_parking_override_parent' => ' 0']),
+        [],
+        []
+    )['data'];
+
+    expect($data['parent_address_override_query'])->toBeTrue()
+        ->and($data['parent_address_override_unit_query'])->toBeTrue()
+        ->and($data['parent_address_override_street_query'])->toBeFalse()
+        ->and($data['parent_parking_override_query'])->toBeFalse();
+});
