@@ -1086,6 +1086,7 @@ The following classes in `src/Services/WordPressImport/Entries/Creators` extend 
 - **File Path**: `src/Services/WordPressImport/Entries/Creators/ClinicalResourceEntryCreator.php`, with the values mapped by `src/Services/WordPressImport/ClinicalResources/ClinicalResourceFieldMapper.php`.
 - **Key Functionality**:
   - Chooses the blueprint from `clinical_resource_type`: `text` is `article`, `doc` is `document`, and `infographic` and `video` keep their names. A resource of any other type, `provider_spotlight` included, is not imported and is reported.
+  - Writes the short title as `title_short` on every blueprint, noting one longer than its 43 characters.
   - Writes the excerpt (falling back to the post excerpt), `syndication_query` and `syndication_url` on every blueprint, and on `article` the `syndication_source` and the NCI embed, kept verbatim for the `code` field.
   - Converts each rich-text value to Bard: the article body, the infographic description and transcript, the video description (`intro`) and the document description.
   - Writes a video URL as the one `segments` row, on the `youtube`, `vimeo` or `box` set `VideoSetType` routes it to, in the form that set accepts and with the default `16by9` aspect ratio, and converts the transcript to Bard inside that row. A URL no set accepts is reported with the transcript it would have held, and the segment values WordPress has no source for (title, subject, language, location) are reported as `clinical_resource_values_to_check`.

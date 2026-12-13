@@ -63,6 +63,23 @@ it('leaves out a resource whose type has no blueprint, and says why', function (
     'absent' => ['absent', 'clinical_resource_type is empty, so no blueprint applies'],
 ]);
 
+it('writes the short title as written on every blueprint, trimmed', function (string $type): void {
+    expect(resourceMap(['clinical_resource_type' => $type, 'clinical_resource_title_short' => ' Sleep apnea basics '])['data'])->toBe(['title_short' => 'Sleep apnea basics']);
+})->with(['article' => ['text'], 'infographic' => ['infographic'], 'video' => ['video'], 'document' => ['doc']]);
+
+it('writes no short title when it is blank', function (): void {
+    expect(resourceMap(['clinical_resource_type' => 'text', 'clinical_resource_title_short' => " \n "])['data'])->toBe([]);
+});
+
+it('notes a short title longer than the field accepts and keeps it', function (): void {
+    $long = str_repeat('a', 44);
+    $result = resourceMap(['clinical_resource_type' => 'text', 'clinical_resource_title_short' => $long]);
+
+    expect($result['data'])->toBe(['title_short' => $long])
+        ->and($result['notes'])->toBe(['title_short: longer than 43 characters (44)'])
+        ->and(resourceMap(['clinical_resource_type' => 'text', 'clinical_resource_title_short' => str_repeat('é', 43)])['notes'])->toBe([]);
+});
+
 it('takes the excerpt, falling back to the post excerpt stripped of markup', function (): void {
     expect(resourceMap(['clinical_resource_type' => 'text', 'clinical_resource_excerpt' => ' Short. '], '<p>Post.</p>')['data'])->toBe(['excerpt' => 'Short.'])
         ->and(resourceMap(['clinical_resource_type' => 'video', 'clinical_resource_excerpt' => ''], '<p>Post.</p>')['data'])->toBe(['excerpt' => 'Post.']);
