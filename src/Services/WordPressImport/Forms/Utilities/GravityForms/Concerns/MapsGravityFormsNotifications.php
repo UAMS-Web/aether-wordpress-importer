@@ -152,11 +152,12 @@ trait MapsGravityFormsNotifications
     /**
      * Whether any imported notification of the form attaches uploads (#769).
      *
-     * Gravity Forms attaches every upload field of the form to a notification whose
-     * `enableAttachments` is on. The host app attaches an upload only when both its email's
-     * `attachments` setting and the field's `attach_to_email` are on, so the blueprint flags
-     * each upload field of such a form. A Save & Continue notification is not imported, so
-     * it does not count.
+     * Gravity Forms attaches every field of type `fileupload` to a notification whose
+     * `enableAttachments` is on (`GFCommon::send_notification()` in 2.10.5 selects them with
+     * `get_fields_by_type( $form, array( 'fileupload' ) )`). The host app attaches an upload
+     * only when both its email's `attachments` setting and the field's `attach_to_email` are
+     * on, so the blueprint flags each such field of the form. A Save & Continue notification
+     * is not imported, so it does not count.
      *
      * @param  array<int|string, mixed>  $formData  The Gravity Forms form data
      * @return bool True when a notification the import keeps has attachments on

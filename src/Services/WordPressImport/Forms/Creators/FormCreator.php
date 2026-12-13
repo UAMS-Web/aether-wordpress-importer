@@ -140,7 +140,7 @@ class FormCreator
                         $siteHandle,
                         $sourceForms,
                         // Gravity Forms attaches uploads per notification, so a form with one
-                        // that attaches flags its upload fields; Formidable flags per field
+                        // that attaches flags its file upload fields; Formidable flags per field
                         $this->blueprintCreator instanceof GravityFormBlueprintCreator
                             && GravityFormConfigurationManager::uploadsAttachToEmail($formData)
                     );

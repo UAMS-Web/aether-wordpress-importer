@@ -130,9 +130,9 @@ trait FormBlueprintCreatorTrait
      *                                                      resolve the sibling form it names. Null
      *                                                      leaves cross-form references unresolved
      *                                                      and reported
-     * @param  bool  $uploadsAttachToEmail  Whether the source form attaches every upload to
-     *                                      its email, which flags each `assets` field with
-     *                                      `attach_to_email` (#769)
+     * @param  bool  $uploadsAttachToEmail  Whether the source form attaches its upload
+     *                                      fields to its email, which flags each field of
+     *                                      type `fileupload` with `attach_to_email` (#769)
      * @return bool True if blueprint was created successfully, false otherwise
      */
     public function createBlueprintWithFields(
@@ -260,11 +260,14 @@ trait FormBlueprintCreatorTrait
                     $siteHandle
                 );
                 // An upload attaches only when its field opts in, so a form that attaches
-                // every upload flags each one (#769)
+                // uploads flags each field Gravity Forms attaches: those of type `fileupload`.
+                // Its notification code selects fields by `type` alone, so a `post_image`, an
+                // `rcwdupload` or a `post_custom_field` whose input is a file upload maps to
+                // `assets` and is never attached (#769)
                 if (
                     $uploadsAttachToEmail
                     && $blueprintField !== null
-                    && ($blueprintField['type'] ?? null) === 'assets'
+                    && $fieldType === 'fileupload'
                 ) {
                     $blueprintField['attach_to_email'] = true;
                 }

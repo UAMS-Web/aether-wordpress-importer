@@ -5,11 +5,13 @@ declare(strict_types=1);
 /**
  * Gravity Forms upload fields carry `attach_to_email` when the form attaches uploads (#769).
  *
- * Gravity Forms attaches every upload field of a form to each notification whose
- * `enableAttachments` is on. `aether-form-settings` attaches an upload only when its email's
- * `attachments` setting and the field's `attach_to_email` are both on
- * (UAMS-Web/aether-form-settings#199), so such a form's upload fields are imported with the
- * flag, and the upload fields of any other form without it.
+ * Gravity Forms attaches every field of type `fileupload` to each notification whose
+ * `enableAttachments` is on, and no other field: its notification code selects them by `type`
+ * alone. `aether-form-settings` attaches an upload only when its email's `attachments` setting
+ * and the field's `attach_to_email` are both on (UAMS-Web/aether-form-settings#199), so such a
+ * form's `fileupload` fields are imported with the flag. The other sources the importer maps to
+ * `assets` (`post_image`, `rcwdupload`, and a `post_custom_field` whose input is a file upload)
+ * are not, and neither are the upload fields of a form that attaches nothing.
  *
  * **Integration, because the flag is read off the saved blueprint.** `createBlueprintWithFields()`
  * ends at `$blueprint->save()`, and the per-process workbench lets the blueprint round-trip
@@ -37,8 +39,9 @@ afterEach(function (): void {
 });
 
 /**
- * Create the blueprint of a form with an upload field and a text field, and return each
- * field's type and `attach_to_email`, keyed by handle.
+ * Create the blueprint of a form with a `fileupload` field, the three other sources that map
+ * to `assets`, and a text field, and return each field's type and `attach_to_email`, keyed by
+ * handle.
  *
  * @return array<string, array{type: mixed, attach_to_email: mixed}>
  */
@@ -50,6 +53,9 @@ function uploadAttachBlueprintFields(bool $uploadsAttachToEmail): array
         [
             ['id' => '1', 'label' => 'Resume', 'type' => 'fileupload', 'multipleFiles' => false],
             ['id' => '2', 'label' => 'Name', 'type' => 'text'],
+            ['id' => '3', 'label' => 'Photo', 'type' => 'post_image'],
+            ['id' => '4', 'label' => 'Brochure', 'type' => 'rcwdupload'],
+            ['id' => '5', 'label' => 'Attachment', 'type' => 'post_custom_field', 'inputType' => 'fileupload'],
         ],
         'gravity-forms',
         '769',
@@ -83,17 +89,23 @@ function uploadAttachBlueprintFields(bool $uploadsAttachToEmail): array
     return $fields;
 }
 
-it('flags the upload field, and only it, when the form attaches uploads', function (): void {
+it('flags the fileupload field, and only it, when the form attaches uploads', function (): void {
     expect(uploadAttachBlueprintFields(true))->toBe([
         'resume_1' => ['type' => 'assets', 'attach_to_email' => true],
         'name_2' => ['type' => 'text', 'attach_to_email' => null],
+        'photo_3' => ['type' => 'assets', 'attach_to_email' => null],
+        'brochure_4' => ['type' => 'assets', 'attach_to_email' => null],
+        'attachment_5' => ['type' => 'assets', 'attach_to_email' => null],
     ]);
 });
 
-it('leaves the upload field unflagged when the form does not attach uploads', function (): void {
+it('leaves every upload field unflagged when the form does not attach uploads', function (): void {
     expect(uploadAttachBlueprintFields(false))->toBe([
         'resume_1' => ['type' => 'assets', 'attach_to_email' => null],
         'name_2' => ['type' => 'text', 'attach_to_email' => null],
+        'photo_3' => ['type' => 'assets', 'attach_to_email' => null],
+        'brochure_4' => ['type' => 'assets', 'attach_to_email' => null],
+        'attachment_5' => ['type' => 'assets', 'attach_to_email' => null],
     ]);
 });
 
