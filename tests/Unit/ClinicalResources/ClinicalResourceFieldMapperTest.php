@@ -138,6 +138,8 @@ it('trims the switches, the post excerpt and the values it checks for blankness'
     expect(resourceMap(['clinical_resource_type' => 'text', 'clinical_resource_syndicated' => ' 1 ', 'clinical_resource_text_nci_query' => ' 1 ', 'clinical_resource_nci_embed' => " \n "], ' <p>Summary</p> '))
         ->toBe(['blueprint' => 'article', 'data' => ['excerpt' => 'Summary', 'syndication_query' => true, 'syndication_source' => 'nci'], 'bodies' => [], 'unreadable' => [], 'notes' => []])
         ->and(resourceMap(['clinical_resource_type' => 'video', 'clinical_resource_video' => '  ', 'clinical_resource_video_transcript' => " \n "])['unreadable'])
+        ->toBe([])
+        ->and(resourceMap(['clinical_resource_type' => 'infographic', 'clinical_resource_infographic' => " \n "])['unreadable'])
         ->toBe([]);
 });
 
@@ -162,11 +164,27 @@ it('writes a video URL as the one segment on the set it routes to, with its tran
     'Box' => ['https://app.box.com/shared/static/abc123.mp4', 'box', 'https://app.box.com/shared/static/abc123.mp4'],
 ]);
 
-it('notes a missing transcript among the values a video segment requires, and returns no transcript to convert', function (): void {
-    $mapped = resourceMap(['clinical_resource_type' => 'video', 'clinical_resource_video' => 'https://vimeo.com/76979871', 'clinical_resource_video_transcript' => ' ']);
+it('notes a missing transcript among the values a video segment requires, and returns no transcript to convert', function (?string $transcript): void {
+    $meta = ['clinical_resource_type' => 'video', 'clinical_resource_video' => 'https://vimeo.com/76979871'];
+
+    if ($transcript !== null) {
+        $meta['clinical_resource_video_transcript'] = $transcript;
+    }
+
+    $mapped = resourceMap($meta);
 
     expect($mapped['bodies'])->toBe([])
         ->and($mapped['notes'])->toBe(['segments: the video segment is imported without title, about, language, geographic_location, geographic_location_content, transcript, which the set requires']);
+})->with([
+    'blank' => [' '],
+    'absent' => [null],
+]);
+
+it('gives the video segment a random 8-character id by default', function (): void {
+    $segments = new ClinicalResourceFieldMapper()->map(['clinical_resource_type' => 'video', 'clinical_resource_video' => 'https://vimeo.com/76979871'])['data']['segments'] ?? null;
+    $id = is_array($segments) && is_array($segments[0] ?? null) ? ($segments[0]['id'] ?? null) : null;
+
+    expect($id)->toBeString()->toMatch('/^[A-Za-z0-9]{8}$/');
 });
 
 it('leaves out and reports a video URL no set accepts, and the transcript it would have held', function (): void {
