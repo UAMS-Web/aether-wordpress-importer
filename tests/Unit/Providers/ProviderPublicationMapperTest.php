@@ -107,3 +107,14 @@ it('reads an author id and a display count written with spaces around them', fun
     expect(providerPublicationMapper()->map(['physician_pubmed_author_id' => ' McCoy LH ', 'physician_author_number' => ' 5 ']))
         ->toBe(['data' => ['pubmed_author_id' => 'mccoy lh', 'research_publication_display_count' => 5], 'unreadable' => []]);
 });
+
+it('reads no selected publications for a count that is not digits, and reports it (#780)', function (): void {
+    expect(providerPublicationMapper()->map([
+        'physician_pubmed_author_id' => "O'Brien, John A",
+        'physician_select_publications' => 'three',
+        'physician_select_publications_0_pubmed_id_pmid' => '31234567',
+    ]))->toBe([
+        'data' => ['pubmed_author_id' => "o'brien, john a"],
+        'unreadable' => ["physician_select_publications: row count 'three' is not digits"],
+    ]);
+});

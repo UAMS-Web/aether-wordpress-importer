@@ -426,6 +426,17 @@ it('reports the award, publication and contact values it left out, and the value
         ->and($run['output'])->toContain("Provider 311 'Benjamin Sisko, D.O.': clinical focus is 345 characters, over the 344-character limit.");
 });
 
+it('reports a repeater count that is not digits, naming the provider, the key and the value (#780)', function (): void {
+    providerImportRun(path: providerEdgeExport());
+    $kira = ['site' => 'default', 'post_id' => '313', 'title' => 'Kira Nerys'];
+
+    expect(ImportWarningManager::getWarnings('content', 'provider_values_not_imported'))->toContain(
+        [...$kira, 'detail' => "physician_awards: row count '-1' is not digits"],
+        [...$kira, 'detail' => "physician_education: row count 'two' is not digits"],
+        [...$kira, 'detail' => "physician_academic_appointment: row count '1x' is not digits"],
+    );
+});
+
 it('carries no ShowPeople shortcodes, categories or tags', function (): void {
     $creator = new ProviderEntryCreator;
 
@@ -1063,6 +1074,10 @@ function providerEdgeExport(): string
         'physician_last_name' => 'Nerys',
         '_thumbnail_id' => '8999',
         'physician_image_wide' => '8002',
+        'physician_education' => 'two',
+        'physician_education_0_education_type' => '77',
+        'physician_academic_appointment' => '1x',
+        'physician_awards' => '-1',
     ]);
 
     $path = TemporaryFileRegistry::create('provider-edge-import');

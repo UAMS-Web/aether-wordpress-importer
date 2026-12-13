@@ -71,7 +71,7 @@ final class ProviderPublicationMapper
         $data = [];
         $unreadable = [];
         $author = trim(html_entity_decode($meta['physician_pubmed_author_id'] ?? '', ENT_QUOTES | ENT_HTML5, 'UTF-8'));
-        $indexes = ProviderRepeaterRows::indexes($meta, 'physician_select_publications');
+        $indexes = ProviderRepeaterRows::indexes($meta, 'physician_select_publications', $unreadable);
         $rows = \count($indexes);
 
         // The author id, which every other PubMed field depends on

@@ -106,6 +106,7 @@ it('reports a value a field would refuse, and skips an empty row', function (): 
         'data' => [],
         'unreadable' => [
             'physician_awards: row 0 has no title',
+            "schema_sameas: row count 'x' is not digits",
             "physician_gmb_exclude: 'yes' is not 0 or 1",
             "schema_google_cid_multiple: '1234567890123' is not 14 to 20 digits",
             "schema_google_cid_multiple: '123456789012345678901' is not 14 to 20 digits",
@@ -163,4 +164,31 @@ it('gives each award a random 8-character id by default', function (): void {
     $awards = (new ProviderRepeaterMapper)->map(['physician_awards' => '1', 'physician_awards_0_title' => 'First'])['data']['awards'] ?? [];
 
     expect(data_get($awards, '0.id'))->toMatch('/^[A-Za-z0-9]{8}$/');
+});
+
+it('reads no award rows for a count that is not digits, and reports it (#780)', function (): void {
+    expect(providerRepeaterMapper()->map([
+        'physician_awards' => 'two',
+        'physician_awards_0_title' => 'First',
+    ]))->toBe([
+        'data' => [],
+        'unreadable' => ["physician_awards: row count 'two' is not digits"],
+        'notes' => [],
+    ]);
+});
+
+it('reads no alternate names or Google Business Profile ids for a count that is not digits, and reports each (#780)', function (): void {
+    expect(providerRepeaterMapper()->map([
+        'schema_alternatename' => '1.0',
+        'schema_alternatename_0_schema_alternatename_text' => 'Bones',
+        'schema_google_cid_multiple' => '-1',
+        'schema_google_cid_multiple_0_schema_google_cid_text' => '12345678901234',
+    ]))->toBe([
+        'data' => [],
+        'unreadable' => [
+            "schema_alternatename: row count '1.0' is not digits",
+            "schema_google_cid_multiple: row count '-1' is not digits",
+        ],
+        'notes' => [],
+    ]);
 });
