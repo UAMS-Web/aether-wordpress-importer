@@ -335,3 +335,55 @@ describe('drugs', function (): void {
         ]);
     });
 });
+
+describe('a row count that is not digits', function (): void {
+    it('is reported for a code, device or drug repeater, and a blank one is not', function (string $method, string $count, array $unreadable): void {
+        $meta = ['repeater' => $count, 'repeater_0_x' => 'Unread'];
+        $result = match ($method) {
+            'codes' => medicalRepeaters()->codes($meta, 'repeater'),
+            'devices' => medicalRepeaters()->devices($meta, 'repeater'),
+            default => medicalRepeaters()->drugs($meta, 'repeater'),
+        };
+
+        expect($result['rows'])->toBe([])
+            ->and($result['unreadable'])->toBe($unreadable);
+    })->with([
+        'codes' => ['codes', 'x', ["repeater: row count 'x' is not digits"]],
+        'devices' => ['devices', '1x', ["repeater: row count '1x' is not digits"]],
+        'drugs' => ['drugs', '-1', ["repeater: row count '-1' is not digits"]],
+        'a blank count' => ['codes', '  ', []],
+    ]);
+
+    it('is reported for the repeaters inside a device row', function (): void {
+        $prefix = 'schema_medicaldevice_0_schema_medicaldevice';
+        $result = medicalRepeaters()->devices([
+            'schema_medicaldevice' => '1',
+            "{$prefix}_name" => 'MRI scanner',
+            "{$prefix}_alternatename_schema_alternatename" => 'two',
+            "{$prefix}_alternatename_schema_alternatename_0_schema_alternatename_text" => 'Unread',
+            "{$prefix}_code_schema_medicalcode" => 'three',
+        ], 'schema_medicaldevice');
+
+        expect($result['unreadable'])->toBe([
+            "{$prefix}_alternatename_schema_alternatename: row count 'two' is not digits",
+            "{$prefix}_code_schema_medicalcode: row count 'three' is not digits",
+        ])
+            ->and(array_column($result['rows'], 'name'))->toBe(['MRI scanner']);
+    });
+
+    it('is reported for the name lists inside a drug row', function (): void {
+        $prefix = 'schema_drug_0_schema_drug';
+        $result = medicalRepeaters()->drugs([
+            'schema_drug' => '1',
+            "{$prefix}_rxcui" => '123',
+            "{$prefix}_proprietaryname" => 'one',
+            "{$prefix}_nonproprietaryname" => 'two',
+        ], 'schema_drug');
+
+        expect($result['unreadable'])->toBe([
+            "{$prefix}_proprietaryname: row count 'one' is not digits",
+            "{$prefix}_nonproprietaryname: row count 'two' is not digits",
+        ])
+            ->and(array_column($result['rows'], 'rxcui'))->toBe(['123']);
+    });
+});

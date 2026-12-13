@@ -211,3 +211,21 @@ it('reports a post body with text, which the blueprint has no field for', functi
     expect(conditionMapper()->map([], '', '<p>About this condition.</p>')['unreadable'])->toBe(['post body: the clinical_condition blueprint has no body field'])
         ->and(conditionMapper()->map([], '', '<p> </p>')['unreadable'])->toBe([]);
 });
+
+it('reports a repeater or medical code count that is not digits, and reads a blank one as no rows without a report', function (string $count, array $unreadable): void {
+    $result = conditionMapper()->map([
+        'condition_alternate' => $count,
+        'condition_alternate_0_text' => 'Unread',
+        'schema_medicalcode' => $count,
+        'schema_medicalcode_0_schema_medicalcode_name' => 'Unread',
+    ]);
+
+    expect($result['data'])->not->toHaveKeys(['alternate_name', 'schema_code'])
+        ->and($result['unreadable'])->toBe($unreadable);
+})->with([
+    'letters' => ['two', [
+        "condition_alternate: row count 'two' is not digits",
+        "schema_medicalcode: row count 'two' is not digits",
+    ]],
+    'blank' => ['', []],
+]);

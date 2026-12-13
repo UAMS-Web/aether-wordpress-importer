@@ -140,10 +140,11 @@ final class TreatmentFieldMapper
         array $meta
     ): array {
         $data = [];
+        $unreadable = [];
         $notes = [];
 
         // The alternate names, one row per non-empty value
-        $alternates = $this->rows($meta, 'treatment_procedure_alternate', 'text', 'text');
+        $alternates = $this->rows($meta, 'treatment_procedure_alternate', 'text', 'text', $unreadable);
 
         if ($alternates !== []) {
             $data['alternate_name'] = $alternates;
@@ -163,7 +164,7 @@ final class TreatmentFieldMapper
 
         // The chained schema type
         $type = $this->composer->chained($meta, self::ROOT_TYPE, self::TYPE_STEPS);
-        $unreadable = $type['unreadable'];
+        $unreadable = [...$unreadable, ...$type['unreadable']];
 
         if ($type['value'] !== null) {
             $data['schema_type'] = $type['value'];
@@ -183,7 +184,7 @@ final class TreatmentFieldMapper
 
         // The text repeaters
         foreach (self::REPEATERS as $repeater => [$field, $handle, $key]) {
-            $rows = $this->rows($meta, $repeater, $field, $key);
+            $rows = $this->rows($meta, $repeater, $field, $key, $unreadable);
 
             if ($rows !== []) {
                 $data[$handle] = $rows;
@@ -255,18 +256,24 @@ final class TreatmentFieldMapper
      * @param  string  $repeater  The repeater's meta key, which holds its row count
      * @param  string  $field  The row field's name
      * @param  string  $key  The row's value key in Statamic
+     * @param  list<string>  $unreadable  Collects a description of each value left out
      * @return list<array<string, mixed>> The rows
      */
     private function rows(
         array $meta,
         string $repeater,
         string $field,
-        string $key
+        string $key,
+        array &$unreadable
     ): array {
         $count = $meta[$repeater] ?? '0';
 
-        // A count that is not digits reads no rows
+        // A blank count reads no rows; any other count that is not digits is reported, as its rows go unread
         if (! ctype_digit($count)) {
+            if ($count !== '') {
+                $unreadable[] = "{$repeater}: row count '{$count}' is not digits";
+            }
+
             return [];
         }
 
