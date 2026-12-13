@@ -864,15 +864,16 @@ describe('saving with the creator\'s own rules', function (): void {
         'an integer id' => [['id' => 5]],
     ]);
 
-    it('publishes as told, and leaves a scheduled table unpublished only when told to', function (?bool $published, bool $expected): void {
+    it('publishes as told, and by its status only when told nothing', function (string $status, ?bool $published, bool $expected): void {
         $method = new ReflectionMethod(TablePressEntryCreator::class, 'saveEntry');
 
-        $entry = $method->invoke(new TablePressEntryCreator, 'tables', 'default', 'told', ['id' => 'told-1', 'status_and_visibility' => 'scheduled'], new BufferedOutput, null, $published);
+        $entry = $method->invoke(new TablePressEntryCreator, 'tables', 'default', 'told', ['id' => 'told-1', 'status_and_visibility' => $status], new BufferedOutput, null, $published);
 
         expect($entry instanceof Entry ? $entry->published() : null)->toBe($expected);
     })->with([
-        'told nothing, scheduled' => [null, true],
-        'told unpublished' => [false, false],
+        'told nothing, published' => ['published', null, true],
+        'told nothing, scheduled, which is not a status' => ['scheduled', null, false],
+        'told unpublished' => ['published', false, false],
     ]);
 
     it('warns and sets no date for a dated entry in an undated collection', function (): void {

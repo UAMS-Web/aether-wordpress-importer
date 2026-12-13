@@ -1001,6 +1001,7 @@ The `src/Services/WordPressImport/Entries` directory contains several classes th
 - **Key Functionality**:
   - Manages entry creation with support for custom field mapping and content processing.
   - Handles slug and ID generation, including date prefixing for scheduled content.
+  - Holds a WordPress `future` item back until its time without a `scheduled` status, which the host app dropped (UAMS-Web/uams-statamic#2037, #742). Where the blueprint has `publish_at`, the entry is a `draft` with `publish_at` set to its GMT post date, and the host's scheduled job publishes it. Otherwise, in a dated collection whose future date behavior is `private`, it is `published` with its post date as the entry date, and Statamic keeps it hidden until then. Anywhere else it imports as a `draft`, and the import reports it (the log, the console and the summary's `content - unscheduled_future_post`) with its WordPress time, for an editor to publish then. Against the add-on blueprints on 2026-12-12, that last case is `pages` (`child_site_link`, `posts_category_link`), `logo_list_items` (`logo_list_item`) and `clinical_expertise` (`basic_page`, `landing_page`): undated collections whose blueprints carry the status field and no `publish_at`. Each would need a `publish_at` field to be scheduled; until then such an item waits as a draft.
   - Manages entry saving with configurable overwrite behaviors.
   - Maintains page data for tree building.
   - Provides utility methods for content validation and status mapping.
