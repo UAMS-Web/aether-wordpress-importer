@@ -1184,6 +1184,17 @@ describe('mapping options and reporting Premium features', function (): void {
         ]);
     });
 
+    it('reads the DataTables gates an options set leaves out as off', function (): void {
+        $creator = new TablePressEntryCreator;
+
+        // DataTables left out turns its features off, even one its options switch on
+        expect($creator->mapTableOptions(['datatables_sort' => true])['sorting_enable'] ?? null)->toBeFalse()
+            // Pagination left out writes no page size
+            ->and($creator->mapTableOptions(['use_datatables' => true]))->not->toHaveKey('pagination_count')
+            // The page-size menu left out is off
+            ->and($creator->mapTableOptions(['use_datatables' => true, 'datatables_paginate' => true])['pagination_change_enable'] ?? null)->toBeFalse();
+    });
+
     it('falls back to ten rows a page for a count that is absent or not digits', function (array $options): void {
         $mapped = (new TablePressEntryCreator)->mapTableOptions(['use_datatables' => true, 'datatables_paginate' => true, ...$options]);
 
