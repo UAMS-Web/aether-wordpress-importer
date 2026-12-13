@@ -762,6 +762,12 @@ describe('saving a table', function (): void {
         $other->locale('default');
         $other->slug('default_tablepress-12_copy-1');
         $other->save();
+        // A second table lets the search try more than one name, so a count that read
+        // other collections would move past `_copy-1`
+        tablePressRun(tablePressExport([[
+            'title' => 'An unrelated table',
+            'meta' => tablePressMeta(['_tablepress_export_table_id' => '13']),
+        ]]));
         $export = tablePressExport([['meta' => tablePressMeta()]]);
         tablePressRun($export);
         $creator = new TablePressEntryCreator;

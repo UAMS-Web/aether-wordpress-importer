@@ -811,6 +811,9 @@ class TablePressEntryCreator extends BaseEntryCreator
                     $taken = $this->countEntriesInCollection($collectionHandle);
 
                     foreach (range(1, $taken) as $counter) {
+                        // A free name stays free, and checking it again on the later passes
+                        // keeps it, so carrying on to the end of the bound ends on the same name
+                        // @pest-mutate-ignore: BreakToContinue
                         if ($this->countEntriesBySlug($collectionHandle, $savedSlug) === 0) {
                             break;
                         }
@@ -1214,47 +1217,56 @@ class TablePressEntryCreator extends BaseEntryCreator
         // Map the options that apply whether or not DataTables is enabled
         $data['last_row_footers'] = $this->getBooleanOption(
             $tableOptions,
-            'table_foot'
+            'table_foot',
+            false
         );
         $data['striped'] = $this->getBooleanOption(
             $tableOptions,
-            'alternating_row_colors'
+            'alternating_row_colors',
+            false
         );
         $data['row_hover_highlighting'] = $this->getBooleanOption(
             $tableOptions,
-            'row_hover'
+            'row_hover',
+            false
         );
 
         $useDatatables = $this->getBooleanOption(
             $tableOptions,
-            'use_datatables'
+            'use_datatables',
+            false
         );
 
         if ($useDatatables) {
             // Enable DataTables features if applicable
             $data['sorting_enable'] = $this->getBooleanOption(
                 $tableOptions,
-                'datatables_sort'
+                'datatables_sort',
+                false
             );
             $data['search_enable'] = $this->getBooleanOption(
                 $tableOptions,
-                'datatables_filter'
+                'datatables_filter',
+                false
             );
             $data['pagination_enable'] = $this->getBooleanOption(
                 $tableOptions,
-                'datatables_paginate'
+                'datatables_paginate',
+                false
             );
             $data['info_enable'] = $this->getBooleanOption(
                 $tableOptions,
-                'datatables_info'
+                'datatables_info',
+                false
             );
             $data['horizontal_scroll_enable'] = $this->getBooleanOption(
                 $tableOptions,
-                'datatables_scrollx'
+                'datatables_scrollx',
+                false
             );
 
             // Set pagination options if enabled
-            if ($this->getBooleanOption($tableOptions, 'datatables_paginate')) {
+            if ($this->getBooleanOption($tableOptions, 'datatables_paginate', false)) {
                 $data['pagination_count'] = $this->getIntegerOption(
                     $tableOptions,
                     'datatables_paginate_entries',
@@ -1262,14 +1274,16 @@ class TablePressEntryCreator extends BaseEntryCreator
                 );
                 $data['pagination_change_enable'] = $this->getBooleanOption(
                     $tableOptions,
-                    'datatables_lengthchange'
+                    'datatables_lengthchange',
+                    false
                 );
             }
 
             // Map the Premium Column Filter Dropdowns widget
             $data['column_filter_enable'] = $this->getBooleanOption(
                 $tableOptions,
-                'datatables_columnfilterwidgets'
+                'datatables_columnfilterwidgets',
+                false
             );
 
             // Carry the filtered column letters only while the filter is on
@@ -1577,7 +1591,7 @@ class TablePressEntryCreator extends BaseEntryCreator
     private function getBooleanOption(
         array $options,
         string $key,
-        bool $default = false
+        bool $default
     ): bool {
         // Return default when option key is absent from the payload
         if (! isset($options[$key])) {
