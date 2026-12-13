@@ -108,6 +108,11 @@ jobs:
       all-platform-jobs: 'composer-validate pint rector phpstan'
       mutate: true
       mutate-timeout-minutes: 240
+      # MEASUREMENT ONLY (#738): never merged. A dispatched run mutates these four files, one shard each.
+      mutate-paths: 'src/Services/WordPressImport/Entries/Creators/PageEntryCreator.php src/Services/WordPressImport/Utilities/ContentProcessor.php src/Services/WordPressImport/Parsers/PageBuilder/AcfBlockParser.php src/Services/WordPressImport/Parsers/PageBuilder/PageBuilderParser.php'
+      mutate-shards: 4
+      mutate-parallel: true
+      mutate-full-timeout-minutes: 360
       # The chain's report of changed tests against base reads the suites this package's CI runs (#685).
       changed-tests-paths: 'tests/Unit tests/Integration'
 
