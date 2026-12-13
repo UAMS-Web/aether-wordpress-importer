@@ -218,7 +218,7 @@ final class TreatmentFieldMapper
         $devices = $this->repeaters->devices($meta, 'schema_medicaldevice');
         $drugs = $this->repeaters->drugs($meta, 'schema_drug');
         $unreadable = [...$unreadable, ...$codes['unreadable'], ...$devices['unreadable'], ...$drugs['unreadable']];
-        $notes = [...$notes, ...$codes['notes'], ...$devices['notes'], ...$drugs['notes']];
+        $notes = [...$notes, ...$devices['notes'], ...$drugs['notes']];
 
         if ($codes['rows'] !== []) {
             $data['schema_code'] = $codes['rows'];

@@ -179,6 +179,7 @@ it('maps the condition values from their postmeta keys', function (): void {
             'schema_medicalcode' => ['1'],
             'schema_medicalcode_0_schema_medicalcode_codingsystem' => ['ICD-10-CM'],
             'schema_medicalcode_0_schema_medicalcode_codevalue' => ['U07.1'],
+            'schema_medicalcode_0_schema_medicalcode_name' => ['COVID-19, virus identified'],
         ],
     ])]);
 
@@ -214,6 +215,29 @@ it('reports each value left out and each value to check, naming the condition', 
         ->and(array_column($check, 'detail'))->toBe(['excerpt: longer than 160 characters (161)'])
         ->and($output)->toContain("Condition 304 'With Body': post body: the clinical_condition blueprint has no body field; not imported.")
         ->and($output)->toContain("Condition 304 'With Body': excerpt: longer than 160 characters (161).");
+});
+
+it('leaves out a medical code row the field cannot hold, reporting it with the condition and the value', function (): void {
+    conditionImportRun([MigrationApiFixtures::post('condition', [
+        'id' => 307,
+        'slug' => 'unlisted-code',
+        'title' => 'Unlisted code',
+        'content' => '',
+        'meta' => [
+            'schema_medicalcode' => ['2'],
+            'schema_medicalcode_0_schema_medicalcode_codingsystem' => ['LOINC'],
+            'schema_medicalcode_0_schema_medicalcode_codevalue' => ['1234-5'],
+            'schema_medicalcode_0_schema_medicalcode_name' => ['A test'],
+            'schema_medicalcode_1_schema_medicalcode_codingsystem' => ['MeSH'],
+            'schema_medicalcode_1_schema_medicalcode_codevalue' => ['D009203'],
+        ],
+    ])]);
+
+    expect(ImportWarningManager::getWarnings('content', 'condition_values_not_imported'))->toBe([
+        ['site' => 'default', 'post_id' => '307', 'title' => 'Unlisted code', 'detail' => "schema_medicalcode_0_schema_medicalcode_codingsystem: 'LOINC' is not one of DiseasesDB, ICD-10-CM, ICD-10-PCS, ICD-11, ICHI, ICPC-3, MeSH, SNOMED-CT, RxNorm, so the row is not imported"],
+        ['site' => 'default', 'post_id' => '307', 'title' => 'Unlisted code', 'detail' => 'schema_medicalcode_1: not imported without name, which the field requires'],
+    ])
+        ->and(conditionEntry('unlisted-code')->has('schema_code'))->toBeFalse();
 });
 
 it('reports a repeater count that is not digits, naming the condition, the key and the count', function (): void {
