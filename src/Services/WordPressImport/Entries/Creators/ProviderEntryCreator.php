@@ -1,0 +1,415 @@
+<?php
+
+declare(strict_types=1);
+
+namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators;
+
+use SimpleXMLElement;
+use Statamic\Entries\Entry;
+use Symfony\Component\Console\Output\OutputInterface;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Concerns\ReadsFindADocItems;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\ContentStreamFactory;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderCertificationMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderContactMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderEducationMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderFieldMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderPublicationMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderRecognitionMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderRelationshipMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderRepeaterMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderResidentMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderTermMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderTitleMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\FileProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagStripper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportProgress;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHelper;
+
+/**
+ * Creates `people` entries for WordPress Find-a-Doc `provider` posts (wordpress-importer#8).
+ *
+ * Each provider becomes an entry on the `person` blueprint, not in the retired
+ * `providers` collection. Its plain values come from `ProviderFieldMapper`, its term
+ * fields (languages, credentials, patient types, service line and clinical
+ * specialization) from `ProviderTermMapper`, its awards, alternate names, reference pages
+ * and Google Business Profile values from `ProviderRepeaterMapper`, its education and
+ * training from `ProviderEducationMapper`, its faculty and leadership titles from
+ * `ProviderTitleMapper`, its PubMed values from `ProviderPublicationMapper`, its contact
+ * information from `ProviderContactMapper`, a resident's profile group from
+ * `ProviderResidentMapper`, its board certifications from `ProviderCertificationMapper`,
+ * its recognition lists from `ProviderRecognitionMapper`, its links to locations,
+ * expertise, conditions, treatments and clinical resources from
+ * `ProviderRelationshipMapper`, and its rich text is converted to Bard. Its headshot
+ * (`_thumbnail_id`) is imported into the `portraits` container and its wide image
+ * (`physician_image_wide`) into `portraits_wide`. No published provider carries editor content, so the post body
+ * is not read.
+ *
+ * A value a mapper could not read, or chose not to import, is left out and recorded
+ * as a `provider_values_not_imported` content warning naming the site, the WordPress
+ * post id and title, and the value, so the run's summary lists it. A value imported
+ * as written but worth an editor's check is recorded as `provider_values_to_check`.
+ */
+class ProviderEntryCreator extends BaseEntryCreator
+{
+    use ReadsFindADocItems;
+
+    /**
+     * The WordPress post type this creator imports.
+     */
+    public const string POST_TYPE = 'provider';
+
+    /**
+     * The blueprint every imported provider uses.
+     */
+    public const string BLUEPRINT = 'person';
+
+    /**
+     * What a provider is called in a console line and an untitled entry.
+     */
+    public const string ITEM_LABEL = 'Provider';
+
+    /**
+     * The portrait fields, by WordPress key: the handle, the container and the description.
+     *
+     * @var array<string, array{string, string, string}>
+     */
+    public const array PORTRAITS = [
+        '_thumbnail_id' => ['portrait', 'portraits', 'portrait'],
+        'physician_image_wide' => ['portrait_wide', 'portraits_wide', 'wide portrait'],
+    ];
+
+    /**
+     * Create the creator.
+     *
+     * @param  ProviderFieldMapper  $fieldMapper  Maps the plain values
+     * @param  ProviderTermMapper  $termMapper  Maps the term fields
+     * @param  ProviderRepeaterMapper  $repeaterMapper  Maps the repeaters and Google Business Profile values
+     * @param  ProviderEducationMapper  $educationMapper  Maps the education and training
+     * @param  ProviderTitleMapper  $titleMapper  Maps the faculty and leadership titles
+     * @param  ProviderPublicationMapper  $publicationMapper  Maps the PubMed values
+     * @param  ProviderContactMapper  $contactMapper  Maps the contact information
+     * @param  ProviderResidentMapper  $residentMapper  Maps a resident's profile group
+     * @param  ProviderCertificationMapper  $certificationMapper  Maps the board certifications
+     * @param  ProviderRecognitionMapper  $recognitionMapper  Maps the recognition lists
+     * @param  ProviderRelationshipMapper  $relationshipMapper  Maps the links to other Find-a-Doc posts
+     */
+    public function __construct(
+        private readonly ProviderFieldMapper $fieldMapper = new ProviderFieldMapper,
+        private readonly ProviderTermMapper $termMapper = new ProviderTermMapper,
+        private readonly ProviderRepeaterMapper $repeaterMapper = new ProviderRepeaterMapper,
+        private readonly ProviderEducationMapper $educationMapper = new ProviderEducationMapper,
+        private readonly ProviderTitleMapper $titleMapper = new ProviderTitleMapper,
+        private readonly ProviderPublicationMapper $publicationMapper = new ProviderPublicationMapper,
+        private readonly ProviderContactMapper $contactMapper = new ProviderContactMapper,
+        private readonly ProviderResidentMapper $residentMapper = new ProviderResidentMapper,
+        private readonly ProviderCertificationMapper $certificationMapper = new ProviderCertificationMapper,
+        private readonly ProviderRecognitionMapper $recognitionMapper = new ProviderRecognitionMapper,
+        private readonly ProviderRelationshipMapper $relationshipMapper = new ProviderRelationshipMapper
+    ) {}
+
+    /**
+     * Create entries for every provider in the export.
+     *
+     * @param  string  $site  The Statamic site handle
+     * @param  string  $collectionHandle  The collection handle (`people`)
+     * @param  XmlParser  $xmlParser  Parser instance for accessing WordPress XML data
+     * @param  AssetImporter  $assetImporter  Service for importing assets
+     * @param  OutputInterface  $output  Console output interface for progress logging
+     * @param  MetadataMapper  $metadataMapper  Unused; the blueprint's SEO fields are not mapped here
+     * @param  ContentProcessor  $contentProcessor  Converts rich text to Bard
+     * @param  array<int|string, mixed>|null  $minervaKbSettings  Unused; part of the shared signature
+     * @return array<int|string, mixed> The page data recorded for each saved provider
+     */
+    public function createEntries(
+        string $site,
+        string $collectionHandle,
+        XmlParser $xmlParser,
+        AssetImporter $assetImporter,
+        OutputInterface $output,
+        MetadataMapper $metadataMapper,
+        ContentProcessor $contentProcessor,
+        ?array $minervaKbSettings = null
+    ): array {
+        // Open a streaming parser spanning every part of the export
+        $xmlStreamParser = ContentStreamFactory::open(
+            $xmlParser,
+            'ProviderEntryCreator::createEntries'
+        );
+
+        // Import each provider
+        foreach (ImportProgress::track($output, self::POST_TYPE, $xmlStreamParser->streamItems(self::POST_TYPE), static fn (): int => $xmlStreamParser->countItems(self::POST_TYPE)) as $provider) {
+            $this->importProvider(
+                $provider,
+                $site,
+                $collectionHandle,
+                $xmlParser,
+                $assetImporter,
+                $output,
+                $contentProcessor
+            );
+
+            // Release the provider before the next one in this long-running loop
+            unset($provider);
+
+            // Memory only; nothing observable depends on when cycles are collected
+            // @pest-mutate-ignore: RemoveFunctionCall
+            gc_collect_cycles();
+        }
+
+        return $this->pageData;
+    }
+
+    /**
+     * Import one provider.
+     *
+     * @param  SimpleXMLElement  $provider  The provider's `<item>` element
+     * @param  string  $site  The Statamic site handle
+     * @param  string  $collectionHandle  The collection handle
+     * @param  XmlParser  $xmlParser  Parser instance for accessing WordPress XML data
+     * @param  AssetImporter  $assetImporter  Service for importing assets
+     * @param  OutputInterface  $output  Console output
+     * @param  ContentProcessor  $contentProcessor  Converts rich text to Bard
+     */
+    private function importProvider(
+        SimpleXMLElement $provider,
+        string $site,
+        string $collectionHandle,
+        XmlParser $xmlParser,
+        AssetImporter $assetImporter,
+        OutputInterface $output,
+        ContentProcessor $contentProcessor
+    ): void {
+        // Read the provider's identity
+        $title = HtmlTagStripper::strip(XpathHelper::getStringValue($provider, 'title'));
+        $slug = XpathHelper::getStringValue($provider, 'wp:post_name');
+        $postId = XpathHelper::getStringValue($provider, 'wp:post_id');
+        $status = XpathHelper::getStringValue($provider, 'wp:status');
+        $menuOrder = (int) XpathHelper::getStringValue($provider, 'wp:menu_order', '0');
+        $postDate = $this->extractPostDateString($provider);
+        $link = XpathHelper::getStringValue($provider, 'link');
+        $meta = $this->postMeta($provider);
+        ProcessingContext::setWordPressPageLink($link);
+
+        // Generate the entry slug and id
+        [$entrySlug, $entryId] = $this->generateSlugAndId(
+            $slug,
+            $postId,
+            $title
+        );
+
+        // Honor "Skip matching files"
+        $existing = $this->findExistingEntry($collectionHandle, $site, $entryId, $entrySlug);
+
+        if ($existing instanceof Entry && $this->entryOverwriteBehavior === 'Skip matching files') {
+            LinkProcessor::registerUrlMapping($link, $postId);
+            $this->addPageData($postId, $entryId, '0', $menuOrder, $title, $link, $existing);
+            $output->writeln("<comment>Skipped entry '$entrySlug' as it already exists.</comment>");
+
+            return;
+        }
+
+        $output->writeln("Processing provider '$entrySlug'...");
+
+        // Map the plain values, the term fields, the repeaters and the portraits
+        $fields = $this->fieldMapper->map($meta);
+        $terms = $this->termMapper->map(
+            $meta,
+            fn (string $taxonomy): array => $this->exportTerms($xmlParser, $taxonomy),
+            fn (string $taxonomy, string $metaKey): array => $this->exportTermMeta($xmlParser, $taxonomy, $metaKey),
+            $collectionHandle
+        );
+        $repeaters = $this->repeaterMapper->map($meta);
+        $credentials = $terms['data']['credentials'] ?? [];
+        $education = $this->educationMapper->map(
+            $meta,
+            fn (string $taxonomy): array => $this->exportTerms($xmlParser, $taxonomy),
+            \is_array($credentials) && array_intersect($credentials, ['md', 'do']) !== [],
+            // Credentials are term slugs, all strings, so a loose comparison finds the same ones
+            // @pest-mutate-ignore: TrueToFalse
+            \is_array($credentials) && \in_array('do', $credentials, true)
+        );
+        $resident = $this->residentMapper->map($meta, fn (string $taxonomy): array => $this->exportTerms($xmlParser, $taxonomy));
+        $titles = $this->titleMapper->map($meta, fn (string $taxonomy): array => $this->exportTerms($xmlParser, $taxonomy));
+        $publications = $this->publicationMapper->map($meta);
+        $contact = $this->contactMapper->map($meta);
+        $certifications = $this->certificationMapper->map($meta, fn (string $taxonomy): array => $this->exportTerms($xmlParser, $taxonomy));
+        $recognitions = $this->recognitionMapper->map($meta, fn (string $taxonomy): array => $this->exportTerms($xmlParser, $taxonomy));
+        $relationships = $this->relationshipMapper->map($meta, $site);
+        $portraits = $this->portraits($meta, $site, $xmlParser, $assetImporter, $output, $link);
+
+        $data = [
+            'blueprint' => self::BLUEPRINT,
+            'id' => $entryId,
+            'title' => $title,
+            ...$fields['data'],
+            ...$terms['data'],
+            ...$repeaters['data'],
+            ...$education['data'],
+            ...$titles['data'],
+            ...$publications['data'],
+            ...$contact['data'],
+            ...$resident['data'],
+            ...$certifications['data'],
+            ...$recognitions['data'],
+            ...$relationships['data'],
+            ...$portraits['data'],
+            'original_wordpress_url' => $link,
+            // Loose keys the migration redirect generator reads (wordpress-importer-archive#446)
+            ...XpathHelper::extractMigrationRedirectMetadata($provider),
+        ];
+
+        // Convert each rich-text value to Bard
+        foreach ($fields['richText'] as $handle => $html) {
+            $content = $this->toBard($html, $site, $assetImporter, $output, $xmlParser, $title, $postId, $link, $data, $collectionHandle, $entrySlug, $entryId, $contentProcessor);
+
+            if ($content !== null) {
+                $data[$handle] = $content;
+            }
+        }
+
+        // Report every value left out, and every value to check
+        $this->report('provider_values_not_imported', '; not imported', [...$fields['unreadable'], ...$terms['unreadable'], ...$repeaters['unreadable'], ...$education['unreadable'], ...$titles['unreadable'], ...$publications['unreadable'], ...$contact['unreadable'], ...$resident['unreadable'], ...$certifications['unreadable'], ...$recognitions['unreadable'], ...$relationships['unreadable'], ...$portraits['unreadable']], $site, $postId, $title, $output);
+        $this->report('provider_values_to_check', '', [...$fields['notes'], ...$terms['notes'], ...$repeaters['notes'], ...$education['notes']], $site, $postId, $title, $output);
+
+        // Record when WordPress last modified the provider
+        $this->addUpdatedAtField(
+            $data,
+            $provider,
+            'ProviderEntryCreator::importProvider'
+        );
+
+        // Register the provider's URL for internal link resolution
+        LinkProcessor::registerUrlMapping($link, $postId);
+
+        // Save, published only when the provider is published in WordPress
+        $entry = $this->saveEntry(
+            $collectionHandle,
+            $site,
+            $entrySlug,
+            $data,
+            $output,
+            null,
+            $status === 'publish',
+            $postDate
+        );
+
+        // saveEntry() returns null only for an empty entry id, and the id above is never empty
+        // @pest-mutate-ignore: InstanceOfToTrue
+        if ($entry instanceof Entry) {
+            $this->addPageData(
+                $postId,
+                $entryId,
+                '0',
+                $menuOrder,
+                $title !== '' ? $title : 'Untitled '.self::ITEM_LABEL,
+                $link,
+                $entry
+            );
+        }
+    }
+
+    /**
+     * Import a provider's headshot and wide image.
+     *
+     * @param  array<string, string>  $meta  The provider's postmeta, one value per key
+     * @param  string  $site  The Statamic site handle
+     * @param  XmlParser  $xmlParser  Parser instance for accessing WordPress XML data
+     * @param  AssetImporter  $assetImporter  Service for importing assets
+     * @param  OutputInterface  $output  Console output
+     * @param  string  $link  The provider's WordPress URL, for log context
+     * @return array{data: array<string, string>, unreadable: list<string>} The portrait fields, and a description of each image left out
+     */
+    private function portraits(
+        array $meta,
+        string $site,
+        XmlParser $xmlParser,
+        AssetImporter $assetImporter,
+        OutputInterface $output,
+        string $link
+    ): array {
+        $data = [];
+        $unreadable = [];
+
+        foreach (self::PORTRAITS as $key => [$handle, $container, $description]) {
+            $id = trim($meta[$key] ?? '');
+
+            if ($id === '' || $id === '0') {
+                continue;
+            }
+
+            $path = FileProcessor::importFileFromAttachmentWithDisabledUploadHandling(
+                $id,
+                $xmlParser->getAttachments(),
+                $site,
+                $assetImporter,
+                $output,
+                $container,
+                $description,
+                'ProviderEntryCreator::portraits',
+                $link
+            );
+
+            if ($path === null || $path === '') {
+                $unreadable[] = "{$description}: attachment {$id} was not imported";
+
+                continue;
+            }
+
+            $data[$handle] = $path;
+        }
+
+        return ['data' => $data, 'unreadable' => $unreadable];
+    }
+
+    /**
+     * Indicates whether this content type uses ShowPeople functionality.
+     *
+     * @return bool Always false; providers carry no ShowPeople shortcodes
+     */
+    public function hasShowPeople(): bool
+    {
+        return false;
+    }
+
+    /**
+     * Get the post categories this creator recorded.
+     *
+     * @return array<int|string, mixed> Always empty; providers carry no categories
+     */
+    public function getPostCategories(): array
+    {
+        return [];
+    }
+
+    /**
+     * Get the post tags this creator recorded.
+     *
+     * @return array<int|string, mixed> Always empty; providers carry no tags
+     */
+    public function getPostTags(): array
+    {
+        return [];
+    }
+
+    /**
+     * Validate the taxonomies this creator writes.
+     *
+     * @param  string  $collectionHandle  The collection handle
+     * @param  string  $site  The Statamic site handle
+     * @param  OutputInterface  $output  Console output
+     */
+    public function validateTaxonomies(
+        string $collectionHandle,
+        string $site,
+        OutputInterface $output
+    ): void {
+        // Providers write no taxonomy terms yet
+    }
+}
