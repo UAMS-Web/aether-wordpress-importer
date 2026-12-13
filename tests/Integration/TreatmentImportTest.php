@@ -166,6 +166,54 @@ it('maps the links through the relationship mapper it is given', function (): vo
         ->and(treatmentEntry('mri')->has('clinical_providers'))->toBeFalse();
 });
 
+it('reads every Find-a-Doc link from its own key, into its own field, from its own collection', function (): void {
+    $links = [
+        'treatment_procedure_schema_primaryprevention' => '500',
+        'treatment_procedure_schema_secondaryprevention' => '500',
+        'treatment_procedure_schema_treatedmedicalcondition' => '500',
+        'treatment_procedure_schema_signdetected_physicalexam' => '500',
+        'treatment_procedure_schema_signdetected_medicaltest' => '500',
+        'treatment_procedure_schema_duplicatetherapy_schema_medicaltherapy' => '991',
+        'treatment_procedure_expertise' => '992',
+        'treatment_procedure_clinical_resources' => '993',
+    ];
+    $meta = '';
+
+    foreach ($links as $key => $postId) {
+        $meta .= "  <wp:postmeta><wp:meta_key>{$key}</wp:meta_key><wp:meta_value><![CDATA[".serialize([$postId])."]]></wp:meta_value></wp:postmeta>\n";
+    }
+
+    treatmentImportRun(extraItems: <<<XML
+<item>
+  <title>Linked</title>
+  <link>https://example.test/treatment/linked/</link>
+  <wp:post_id>404</wp:post_id>
+  <wp:post_name>linked</wp:post_name>
+  <wp:status>publish</wp:status>
+  <wp:post_type>treatment</wp:post_type>
+  <wp:post_date>2024-01-02 03:04:05</wp:post_date>
+{$meta}</item>
+XML);
+    $linked = treatmentEntry('linked');
+    $reports = array_column(array_filter(
+        ImportWarningManager::getWarnings('content', 'treatment_values_not_imported'),
+        static fn (mixed $warning): bool => \is_array($warning) && ($warning['post_id'] ?? null) === '404',
+    ), 'detail');
+
+    expect(array_map(static fn (string $field): mixed => $linked->get($field), [
+        'schema_primary_prevention',
+        'schema_secondary_prevention',
+        'schema_treated_medical_condition',
+        'schema_sign_detected_physical_exam',
+        'schema_sign_detected_medical_test',
+    ]))->toBe(array_fill(0, 5, ['cond-500']))
+        ->and($reports)->toBe([
+            'treatment_procedure_schema_duplicatetherapy_schema_medicaltherapy: post 991 has no clinical_services entry',
+            'treatment_procedure_expertise: post 992 has no clinical_expertise entry',
+            'treatment_procedure_clinical_resources: post 993 has no clinical_resources entry',
+        ]);
+});
+
 it('reads each Find-a-Doc link into the entry field and collection the #4 field map names', function (): void {
     expect(TreatmentEntryCreator::RELATIONSHIPS)->toBe([
         'treatment_conditions' => ['field' => 'clinical_conditions', 'collection' => 'clinical_conditions'],
