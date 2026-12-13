@@ -78,6 +78,7 @@ The command directly supports importing the following content types:
 - `redirect_rule`
 - `tablepress_table`
 - `kb` (MinervaKB articles)
+- `condition` (Find-a-Doc conditions)
 - `nav_menu_item` (Navigation menu items)
 
 If unsupported content types are found in the XML, they are listed for user awareness but not processed.
@@ -93,6 +94,7 @@ The command provides default mappings for common WordPress content types to Stat
 - `tablepress_table` → Tables Collection (`tables`)
 - `nav_menu_item` → Primary Navigation (`primary_navigation`)
 - `kb` → Knowledge Base Articles Collection (`knowledge_bases`)
+- `condition` → Clinical Conditions Collection (`clinical_conditions`), on the `clinical_condition` blueprint (wordpress-importer#3)
 
 These default mappings are automatically used when available. If no default mapping exists for a content type, users are prompted to select a custom destination.
 
@@ -474,7 +476,7 @@ The following classes in `src/Services/WordPressImport/Parsers/Blocks` handle sp
 - **Where each lands**: the page builder offers both sets only as page builder blocks, never inside a Bard body.
   - In page content, `WordPressCoreBlockParser` makes the set in the block's place.
   - Inside a `uams-section` or `uams-content` block, `AcfBlockParser` takes the block out of the inner content before it becomes the Bard body and places the set directly after that block's set. If the block was all the section held, the section is dropped for its empty body and the set still lands.
-  - The page reaches the page builder only when it holds another page builder block: neither embedded form block yet makes a page a landing page on its own, and a block inside other wrapped content, such as a `wp:group`, is not yet taken out of it (#731).
+  - Either block makes a page a landing page on its own, as the other page builder blocks do (`PageEntryCreator` and `ContentProcessor` look for its comment). A block inside other wrapped content, such as a `wp:group`, is not yet taken out of it (#731).
   - In a collection whose content is Bard, such as `posts`, neither set can be held. The block is not imported, and each one is reported as `embedded_form_in_bard` (#734).
 - **Reported in the warning summary** (category `content`, each warning naming the block, the page slug, the page URL and the block's form address where it has one; the same report about the same block is recorded once, however many passes read it):
   - `embedded_form_unmapped_attributes`: each of `startingHeight`, `align`, `anchor`, `className` and `style` (the margin block support) the block sets, since the page builder has no field for them, and a `background` it has no option for, imported as `bg-auto`. A block that sets none reports nothing. The block's own defaults are not written into its comment, so the module's default `align` of `full` is not reported.
@@ -1001,6 +1003,7 @@ The `src/Services/WordPressImport/Entries` directory contains several classes th
 - **Key Functionality**:
   - Manages entry creation with support for custom field mapping and content processing.
   - Handles slug and ID generation, including date prefixing for scheduled content.
+  - Holds a WordPress `future` item back until its time without a `scheduled` status, which the host app dropped (UAMS-Web/uams-statamic#2037, #742). Where the blueprint has `publish_at`, the entry is a `draft` with `publish_at` set to its GMT post date, and the host's scheduled job publishes it. Otherwise, in a dated collection whose future date behavior is `private`, it is `published` with its post date as the entry date, and Statamic keeps it hidden until then. Anywhere else it imports as a `draft`, and the import reports it (the log, the console and the summary's `content - unscheduled_future_post`) with its WordPress time, for an editor to publish then. Against the add-on blueprints on 2026-12-12, that last case is `pages` (`child_site_link`, `posts_category_link`), `logo_list_items` (`logo_list_item`) and `clinical_expertise` (`basic_page`, `landing_page`): undated collections whose blueprints carry the status field and no `publish_at`. Each would need a `publish_at` field to be scheduled; until then such an item waits as a draft.
   - Manages entry saving with configurable overwrite behaviors.
   - Maintains page data for tree building.
   - Provides utility methods for content validation and status mapping.
@@ -1071,6 +1074,16 @@ The `src/Services/WordPressImport/Entries` directory contains several classes th
 ### Creator Classes
 
 The following classes in `src/Services/WordPressImport/Entries/Creators` extend `BaseEntryCreator` to handle specific content types:
+
+#### ConditionEntryCreator
+
+- **Purpose**: Creates `clinical_conditions` entries for WordPress Find-a-Doc `condition` posts (wordpress-importer#3).
+- **File Path**: `src/Services/WordPressImport/Entries/Creators/ConditionEntryCreator.php`
+- **Key Functionality**:
+  - Maps each condition onto the `clinical_condition` blueprint through `ConditionFieldMapper` (`src/Services/WordPressImport/Conditions/`): alternate names, the excerpt (`condition_short_desc`, else the post excerpt), `same_as`, `schema_additional_type`, `schema_code` (each coding system mapped to its Statamic option), the chained `schema_type`, the infectious agent and its class, and `searchable`.
+  - Builds the chained `schema_type` value with `FindADocSchemaTypeComposer` (`src/Services/WordPressImport/Clinical/`), shared with the other Find-a-Doc post types, passing the fixed `MedicalCondition` starting type in place of a root radio.
+  - Records a value left out (including a post body, which the blueprint has no field for) as a `condition_values_not_imported` content warning, and a value worth an editor's check as `condition_values_to_check`.
+  - Resolves the links to treatments, expertise, locations, providers and clinical resources (`condition_treatments`, `condition_expertise`, `condition_locations`, `condition_physicians`, `condition_clinical_resources`) with `ClinicalRelationshipMapper` to the entries those posts were imported as, writing `clinical_services`, `clinical_expertise`, `clinical_locations`, `clinical_providers` (from `people`) and `clinical_resources`. The condition group's four schema relationship fields to treatments (listed in `ConditionEntryCreator::RELATIONSHIPS`) are resolved the same way into `schema_primary_prevention`, `schema_secondary_prevention`, `schema_possible_treatment` and `schema_typical_test`. The condition field group has no source for the blueprint's sign-or-symptom and identifying exam or test fields. A linked post no entry carries yet is reported, so a condition imported before its targets reports each link it could not resolve.
 
 #### PageEntryCreator
 

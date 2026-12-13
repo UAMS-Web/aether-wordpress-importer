@@ -45,7 +45,7 @@ class PageEntryCreator extends BaseEntryCreator
     /**
      * Flag indicating if show-people shortcodes are present.
      */
-    private bool $hasShowPeople = false;
+    private bool $hasShowPeople;
 
     /**
      * Constructs the PageEntryCreator with its dependencies.
@@ -54,7 +54,12 @@ class PageEntryCreator extends BaseEntryCreator
      *
      * @param  EntryCreator  $entryCreator  The parent entry creator instance
      */
-    public function __construct(private EntryCreator $entryCreator) {}
+    public function __construct(private EntryCreator $entryCreator)
+    {
+        // No show-people shortcode has been seen yet. Set here rather than as the
+        // property's default, so line coverage reaches it and a mutation run tests it
+        $this->hasShowPeople = false;
+    }
 
     /**
      * Creates Statamic entries from WordPress 'page' content.
@@ -1382,8 +1387,8 @@ class PageEntryCreator extends BaseEntryCreator
     /**
      * Checks if the content string contains page builder blocks.
      *
-     * Scans the raw HTML content string for wp:acf/*, wp:minervakb/*, wp:rss block
-     * comments, LiveWhale widget HTML (div.lwcw with data-options id=), or
+     * Scans the raw HTML content string for wp:acf/*, wp:minervakb/*, wp:rss and
+     * wp:uamswp/embedded-form(-module) block comments, LiveWhale widget HTML (div.lwcw with data-options id=), or
      * blogroll shortcode to determine if the content should be processed as a
      * landing_page blueprint.
      * This is more reliable than checking the DOM because comments inside
@@ -1391,8 +1396,9 @@ class PageEntryCreator extends BaseEntryCreator
      * loaded into a DOMDocument.
      *
      * @param  string  $content  The raw HTML content string to check
-     * @return bool True if page builder blocks (wp:acf/*, wp:minervakb/*, wp:rss, div.lwcw
-     *              LiveWhale widget, or blogroll shortcode) are present, false otherwise
+     * @return bool True if page builder blocks (wp:acf/*, wp:minervakb/*, wp:rss, either
+     *              embedded form block, div.lwcw LiveWhale widget, or blogroll shortcode)
+     *              are present, false otherwise
      */
     private function hasPageBuilderBlocks(
         string $content
@@ -1427,6 +1433,17 @@ class PageEntryCreator extends BaseEntryCreator
             ) === 1
         ) {
             // Return true if wp:rss blocks found
+            return true;
+        }
+
+        // Check if content contains either uamswp-embedded-forms block, which the page
+        // builder holds only as a page builder set
+        if (
+            \preg_match(
+                '/<!--\s*wp:uamswp\/embedded-form/',
+                $content
+            ) === 1
+        ) {
             return true;
         }
 
