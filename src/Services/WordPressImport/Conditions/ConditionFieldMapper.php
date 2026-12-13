@@ -191,10 +191,12 @@ final class ConditionFieldMapper
         $data['schema_type'] = $chained['value'];
 
         // The subtype is checked against the field's options above, so the composer has
-        // nothing left to report today; its list is still merged so that a later change to
-        // that check cannot drop a report silently
-        // @pest-mutate-ignore: RemoveArrayItem
-        $unreadable = [...$unreadable, ...$chained['unreadable']];
+        // nothing left to report today; its reports are still added so that a later change
+        // to that check cannot drop one silently
+        // @pest-mutate-ignore: ForeachEmptyIterable
+        foreach ($chained['unreadable'] as $report) {
+            $unreadable[] = $report;
+        }
 
         // The infectious agent, as written
         $agent = trim($meta['schema_infectiousagent'] ?? '');
