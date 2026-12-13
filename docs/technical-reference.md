@@ -78,6 +78,7 @@ The command directly supports importing the following content types:
 - `redirect_rule`
 - `tablepress_table`
 - `kb` (MinervaKB articles)
+- `clinical-resource` (Find-a-Doc clinical resources)
 - `nav_menu_item` (Navigation menu items)
 
 If unsupported content types are found in the XML, they are listed for user awareness but not processed.
@@ -93,6 +94,7 @@ The command provides default mappings for common WordPress content types to Stat
 - `tablepress_table` → Tables Collection (`tables`)
 - `nav_menu_item` → Primary Navigation (`primary_navigation`)
 - `kb` → Knowledge Base Articles Collection (`knowledge_bases`)
+- `clinical-resource` → Clinical Resources Collection (`clinical_resources`)
 
 These default mappings are automatically used when available. If no default mapping exists for a content type, users are prompted to select a custom destination.
 
@@ -1067,6 +1069,17 @@ The `src/Services/WordPressImport/Entries` directory contains several classes th
 ### Creator Classes
 
 The following classes in `src/Services/WordPressImport/Entries/Creators` extend `BaseEntryCreator` to handle specific content types:
+
+#### ClinicalResourceEntryCreator
+
+- **Purpose**: Creates `clinical_resources` entries for WordPress Find-a-Doc `clinical-resource` posts (wordpress-importer#5).
+- **File Path**: `src/Services/WordPressImport/Entries/Creators/ClinicalResourceEntryCreator.php`, with the values mapped by `src/Services/WordPressImport/ClinicalResources/ClinicalResourceFieldMapper.php`.
+- **Key Functionality**:
+  - Chooses the blueprint from `clinical_resource_type`: `text` is `article`, `doc` is `document`, and `infographic` and `video` keep their names. A resource of any other type, `provider_spotlight` included, is not imported and is reported.
+  - Writes the excerpt (falling back to the post excerpt), `syndication_query` and `syndication_url` on every blueprint, and on `article` the `syndication_source` and the NCI embed, kept verbatim for the `code` field.
+  - Converts each rich-text value to Bard: the article body, the infographic description and transcript, the video description (`intro`) and the document description.
+  - Reports, as `clinical_resource_values_not_imported`, each value this version does not write yet (the video URL and transcript, the infographic image, the document files) and each value it cannot read; an excerpt longer than 160 characters is reported as `clinical_resource_values_to_check`.
+  - The featured images, the six relationships and the digital source type are later slices of #5.
 
 #### PageEntryCreator
 
