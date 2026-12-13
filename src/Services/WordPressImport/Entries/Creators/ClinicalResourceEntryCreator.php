@@ -15,6 +15,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Concerns\R
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\ContentStreamFactory;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\FileProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagStripper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportProgress;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
@@ -31,8 +32,11 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  * providers, locations, areas of expertise, conditions, treatments and related
  * resources are resolved by `ClinicalRelationshipMapper` to the entries those posts
  * were imported as; a linked post no entry carries yet is reported, not written. A
- * video's transcript is converted inside its `segments` row. Its images, files and
- * digital source type are not written yet; they are later slices of #5.
+ * video's transcript is converted inside its `segments` row. Its featured images, an
+ * infographic's image and a document's PDF files are imported from their attachments,
+ * the images into the `images` container and the PDFs into `files`; one that does not
+ * import is reported, and a document row whose file does not import is left out. The
+ * digital source type is not imported, as WordPress never released its field (#775).
  *
  * A resource left out, or a value the mapper could not read or this version does not
  * write, is recorded as a `clinical_resource_values_not_imported` content warning naming
@@ -132,7 +136,7 @@ class ClinicalResourceEntryCreator extends BaseEntryCreator
      * @param  string  $site  The Statamic site handle
      * @param  string  $collectionHandle  The collection handle
      * @param  XmlParser  $xmlParser  Parser instance, for the Bard conversion
-     * @param  AssetImporter  $assetImporter  Asset importer, for the Bard conversion
+     * @param  AssetImporter  $assetImporter  Asset importer, for the Bard conversion, the images and the PDFs
      * @param  OutputInterface  $output  Console output
      * @param  ContentProcessor  $contentProcessor  Converts each rich-text value to Bard
      */
@@ -218,8 +222,42 @@ class ClinicalResourceEntryCreator extends BaseEntryCreator
             }
         }
 
+        // Import each image from its attachment, reporting one that does not import
+        $files = [];
+
+        foreach ($fields['images'] as $field => $attachmentId) {
+            $path = $this->importAttachment($attachmentId, 'images', $field, $site, $xmlParser, $assetImporter, $output, $link);
+
+            if ($path === null) {
+                $files[] = "{$field}: attachment {$attachmentId} was not imported";
+
+                continue;
+            }
+
+            $data[$field] = $path;
+        }
+
+        // Import each document row's PDF, leaving out a row whose file does not import
+        $documents = [];
+
+        foreach ($fields['documents'] as $document) {
+            $path = $this->importAttachment($document['attachment'], 'files', "{$document['key']}_document_file", $site, $xmlParser, $assetImporter, $output, $link);
+
+            if ($path === null) {
+                $files[] = "{$document['key']}: attachment {$document['attachment']} was not imported, so the row is not imported";
+
+                continue;
+            }
+
+            $documents[] = [...$document['row'], 'file' => $path];
+        }
+
+        if ($documents !== []) {
+            $data['documents'] = $documents;
+        }
+
         // Report every value left out, and every value to check
-        $this->report('clinical_resource_values_not_imported', '; not imported', [...$fields['unreadable'], ...$links['unreadable']], $site, $postId, $title, $output);
+        $this->report('clinical_resource_values_not_imported', '; not imported', [...$fields['unreadable'], ...$links['unreadable'], ...$files], $site, $postId, $title, $output);
         $this->report('clinical_resource_values_to_check', '', $fields['notes'], $site, $postId, $title, $output);
 
         // Record when WordPress last modified the resource
@@ -257,6 +295,47 @@ class ClinicalResourceEntryCreator extends BaseEntryCreator
                 $entry
             );
         }
+    }
+
+    /**
+     * Import one attachment into an asset container.
+     *
+     * @param  string  $attachmentId  The WordPress attachment id
+     * @param  string  $container  The asset container
+     * @param  string  $description  What the file is, for the log
+     * @param  string  $site  The site handle
+     * @param  XmlParser  $xmlParser  Parser instance, for the attachments
+     * @param  AssetImporter  $assetImporter  Imports the file
+     * @param  OutputInterface  $output  Console output
+     * @param  string  $link  The resource's WordPress URL, for the log
+     * @return ?string The asset path, or the attachment URL with uploads off; null when it does not import
+     */
+    private function importAttachment(
+        string $attachmentId,
+        string $container,
+        string $description,
+        string $site,
+        XmlParser $xmlParser,
+        AssetImporter $assetImporter,
+        OutputInterface $output,
+        string $link
+    ): ?string {
+        $path = FileProcessor::importFileFromAttachmentWithDisabledUploadHandling(
+            $attachmentId,
+            $xmlParser->getAttachments(),
+            $site,
+            $assetImporter,
+            $output,
+            $container,
+            $description,
+            'ClinicalResourceEntryCreator::importResource',
+            $link
+        );
+
+        // With uploads off the path is the attachment URL, which is never blank; the blank
+        // check guards an asset importer that answers an empty path
+        // @pest-mutate-ignore: EmptyStringToNotEmpty
+        return $path === '' ? null : $path;
     }
 
     /**
