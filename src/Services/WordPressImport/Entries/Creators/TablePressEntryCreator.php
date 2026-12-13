@@ -305,6 +305,22 @@ class TablePressEntryCreator extends BaseEntryCreator
                 wpmemBlock: $this->readWpMembersBlock($table)
             );
 
+            // ---
+            // A blueprint without status_and_visibility, as the tables blueprint is, has
+            // no status to carry, so publish from wp:status alone, unless WP-Members
+            // gates the table, as knowledge-base articles, adverts and reusable blocks do
+            // (wordpress-importer-archive#1241, #747). A blueprint with the field leaves
+            // the decision to saveEntry().
+            // ---
+            $published = isset($data['status_and_visibility'])
+                ? null
+                : $this->publishUnlessWpMembersGated(
+                    $status === 'publish',
+                    $this->readWpMembersBlock($table),
+                    'TablePressEntryCreator::createEntries',
+                    $output
+                );
+
             // Generate unique slug and ID for the entry
             [$entrySlug, $entryId] = $this->generateSlugAndId(
                 $baseSlug,
@@ -605,7 +621,7 @@ class TablePressEntryCreator extends BaseEntryCreator
                 $data,
                 $output,
                 $entryDate,
-                null,
+                $published,
                 $postDate
             );
             if ($entry instanceof Entry) {
@@ -661,9 +677,8 @@ class TablePressEntryCreator extends BaseEntryCreator
      * Checks for existing entries with matching IDs or slugs and applies the
      * configured overwrite behavior: overwrite, skip, or create additional entries
      * with modified slugs. Determines the published status from
-     * status_and_visibility if $published is null, defaulting to true for
-     * TablePress entries when the field is absent, as tables are typically
-     * published.
+     * status_and_visibility if $published is null; an absent field reads as
+     * unpublished.
      *
      * Checks the collection configuration to determine if dates are enabled
      * (`date: true`). If the collection is dated, sets the entry date to ensure
@@ -720,23 +735,18 @@ class TablePressEntryCreator extends BaseEntryCreator
         $entry->slug($entrySlug);
         $entry->id($entryId);
 
-        // Determine published status: use status_and_visibility if present,
-        // otherwise default to true for TablePress entries
-        if ($published === null) {
-            // ---
-            // The needles are not numeric, so a loose comparison matches exactly what
-            // the strict one does.
-            // ---
-            // @pest-mutate-ignore: TrueToFalse
-            $published = isset($data['status_and_visibility']) && \in_array(
-                $data['status_and_visibility'],
-                ['published', 'private', 'scheduled'],
-                true
-            );
-            if (! isset($data['status_and_visibility'])) {
-                $published = true; // Fallback for TablePress: tables are typically published
-            }
-        }
+        // Without an explicit status, read it from status_and_visibility; the caller
+        // leaves it null only when that value is set
+        // ---
+        // The needles are not numeric, so a loose comparison matches exactly what
+        // the strict one does.
+        // ---
+        // @pest-mutate-ignore: TrueToFalse
+        $published ??= isset($data['status_and_visibility']) && \in_array(
+            $data['status_and_visibility'],
+            ['published', 'private', 'scheduled'],
+            true
+        );
 
         $entry->published($published);
 
@@ -794,15 +804,21 @@ class TablePressEntryCreator extends BaseEntryCreator
                     // Statamic drops a dot from a slug, so `12.1` would land on table 121.
                     // An underscore stays, and no export id reads as a copy of another.
                     // ---
-                    $counter = 1;
-                    while (
-                        $this->countEntriesBySlug(
-                            $collectionHandle,
-                            $savedSlug
-                        ) > 0
-                    ) {
+                    // A collection of N entries holds at most N slugs. The search checks
+                    // N names and moves to a new one after each taken name, so if all N
+                    // are taken the name it ends on is free; bounding it by them means
+                    // no changed condition can search forever
+                    $taken = $this->countEntriesInCollection($collectionHandle);
+
+                    foreach (range(1, $taken) as $counter) {
+                        // A free name stays free, and checking it again on the later passes
+                        // keeps it, so carrying on to the end of the bound ends on the same name
+                        // @pest-mutate-ignore: BreakToContinue
+                        if ($this->countEntriesBySlug($collectionHandle, $savedSlug) === 0) {
+                            break;
+                        }
+
                         $savedSlug = "{$entrySlug}_copy-$counter";
-                        $counter++;
                     }
 
                     $entry->slug($savedSlug);
@@ -1201,47 +1217,56 @@ class TablePressEntryCreator extends BaseEntryCreator
         // Map the options that apply whether or not DataTables is enabled
         $data['last_row_footers'] = $this->getBooleanOption(
             $tableOptions,
-            'table_foot'
+            'table_foot',
+            false
         );
         $data['striped'] = $this->getBooleanOption(
             $tableOptions,
-            'alternating_row_colors'
+            'alternating_row_colors',
+            false
         );
         $data['row_hover_highlighting'] = $this->getBooleanOption(
             $tableOptions,
-            'row_hover'
+            'row_hover',
+            false
         );
 
         $useDatatables = $this->getBooleanOption(
             $tableOptions,
-            'use_datatables'
+            'use_datatables',
+            false
         );
 
         if ($useDatatables) {
             // Enable DataTables features if applicable
             $data['sorting_enable'] = $this->getBooleanOption(
                 $tableOptions,
-                'datatables_sort'
+                'datatables_sort',
+                false
             );
             $data['search_enable'] = $this->getBooleanOption(
                 $tableOptions,
-                'datatables_filter'
+                'datatables_filter',
+                false
             );
             $data['pagination_enable'] = $this->getBooleanOption(
                 $tableOptions,
-                'datatables_paginate'
+                'datatables_paginate',
+                false
             );
             $data['info_enable'] = $this->getBooleanOption(
                 $tableOptions,
-                'datatables_info'
+                'datatables_info',
+                false
             );
             $data['horizontal_scroll_enable'] = $this->getBooleanOption(
                 $tableOptions,
-                'datatables_scrollx'
+                'datatables_scrollx',
+                false
             );
 
             // Set pagination options if enabled
-            if ($this->getBooleanOption($tableOptions, 'datatables_paginate')) {
+            if ($this->getBooleanOption($tableOptions, 'datatables_paginate', false)) {
                 $data['pagination_count'] = $this->getIntegerOption(
                     $tableOptions,
                     'datatables_paginate_entries',
@@ -1249,14 +1274,16 @@ class TablePressEntryCreator extends BaseEntryCreator
                 );
                 $data['pagination_change_enable'] = $this->getBooleanOption(
                     $tableOptions,
-                    'datatables_lengthchange'
+                    'datatables_lengthchange',
+                    false
                 );
             }
 
             // Map the Premium Column Filter Dropdowns widget
             $data['column_filter_enable'] = $this->getBooleanOption(
                 $tableOptions,
-                'datatables_columnfilterwidgets'
+                'datatables_columnfilterwidgets',
+                false
             );
 
             // Carry the filtered column letters only while the filter is on
@@ -1564,7 +1591,7 @@ class TablePressEntryCreator extends BaseEntryCreator
     private function getBooleanOption(
         array $options,
         string $key,
-        bool $default = false
+        bool $default
     ): bool {
         // Return default when option key is absent from the payload
         if (! isset($options[$key])) {
@@ -1616,6 +1643,33 @@ class TablePressEntryCreator extends BaseEntryCreator
     {
         // Create and return the typed query builder using the project helper
         return EntryQueryHelper::query();
+    }
+
+    /**
+     * Counts the entries in a collection.
+     *
+     * @param  string  $collectionHandle  The collection handle
+     * @return int The number of entries
+     */
+    private function countEntriesInCollection(
+        string $collectionHandle
+    ): int {
+        $query = $this->makeEntryQuery();
+
+        // Counting every collection only raises the bound on a search that stops at
+        // the first free slug, so the criterion changes no slug chosen
+        // @pest-mutate-ignore: RemoveMethodCall
+        $query->where(
+            'collection',
+            $collectionHandle
+        );
+
+        $count = $query->count();
+
+        // The Stache query counts a collection of keys, so the result is always an
+        // integer and the fallback is for the type the builder declares
+        // @pest-mutate-ignore: DecrementInteger, IncrementInteger
+        return \is_int($count) ? $count : 0;
     }
 
     /**
