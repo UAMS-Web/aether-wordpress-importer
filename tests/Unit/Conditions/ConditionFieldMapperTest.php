@@ -72,7 +72,7 @@ it('crosswalks each medical code system to its Statamic option', function (strin
 
     expect($data['data']['schema_code'])->toBe([conditionRow(['codingsystem' => $statamic, 'codevalue' => 'I21'])])
         ->and($data['notes'])->toBe([]);
-})->with(array_map(null, array_keys(ConditionFieldMapper::CODING_SYSTEMS), array_values(ConditionFieldMapper::CODING_SYSTEMS)));
+})->with(fn (): array => array_map(null, array_keys(ConditionFieldMapper::CODING_SYSTEMS), array_values(ConditionFieldMapper::CODING_SYSTEMS)));
 
 it('keeps every medical code value, keeps a custom coding system as written and notes it, and skips an empty row', function (): void {
     $result = conditionMapper()->map([
