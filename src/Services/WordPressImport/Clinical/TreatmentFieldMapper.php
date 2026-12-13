@@ -140,7 +140,6 @@ final class TreatmentFieldMapper
         array $meta
     ): array {
         $data = [];
-        $unreadable = [];
         $notes = [];
 
         // The alternate names, one row per non-empty value
@@ -164,7 +163,7 @@ final class TreatmentFieldMapper
 
         // The chained schema type
         $type = $this->composer->chained($meta, self::ROOT_TYPE, self::TYPE_STEPS);
-        $unreadable = [...$unreadable, ...$type['unreadable']];
+        $unreadable = $type['unreadable'];
 
         if ($type['value'] !== null) {
             $data['schema_type'] = $type['value'];
@@ -201,7 +200,11 @@ final class TreatmentFieldMapper
 
             if ($value === FindADocSchemaTypeComposer::NONE) {
                 $data[$handle] = false;
-            } elseif (\in_array($value, $members, true)) {
+            } elseif (
+                // Every member is a word, so a loose comparison finds the same ones
+                // @pest-mutate-ignore: TrueToFalse
+                \in_array($value, $members, true)
+            ) {
                 $data[$handle] = $value;
             } else {
                 $unreadable[] = "{$key}: '{$value}' is not one of ".implode(', ', $members);
