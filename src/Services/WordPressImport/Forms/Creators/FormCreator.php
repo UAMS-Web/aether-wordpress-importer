@@ -10,6 +10,7 @@ use Statamic\Forms\Form;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\FormidableForms\FormBlueprintCreator as FormidableFormBlueprintCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\FormidableForms\FormidableFormsCoordinator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\GravityForms\FormBlueprintCreator as GravityFormBlueprintCreator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\GravityForms\FormConfigurationManager as GravityFormConfigurationManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\GravityForms\GravityFormsCoordinator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\GravityForms\UserRegistrationFeed;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\NinjaForms\FormBlueprintCreator as NinjaFormBlueprintCreator;
@@ -91,7 +92,9 @@ class FormCreator
         $form = FormFacade::make($handle);
         // FormFacade::make() always returns a Form, so the assertion only narrows the
         // facade's return type for the static analysis and cannot change a result.
-        // @pest-mutate-ignore: InstanceOfToTrue, RemoveFunctionCall
+        // InstanceOfToFalse fails the assertion only where `zend.assertions` is on;
+        // where it is off the assertion is not compiled and the mutant cannot be seen.
+        // @pest-mutate-ignore: InstanceOfToTrue, InstanceOfToFalse, RemoveFunctionCall
         assert($form instanceof Form);
         $form->title($name); // Set the form's display title
 
@@ -137,7 +140,11 @@ class FormCreator
                         $pluginName,
                         $formId,
                         $siteHandle,
-                        $sourceForms
+                        $sourceForms,
+                        // Gravity Forms attaches uploads per notification, so a form with one
+                        // that attaches flags its file upload fields; Formidable flags per field
+                        $this->blueprintCreator instanceof GravityFormBlueprintCreator
+                            && GravityFormConfigurationManager::uploadsAttachToEmail($formData)
                     );
                 } else {
                     $this->blueprintCreator->createBasicBlueprint(

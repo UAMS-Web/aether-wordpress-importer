@@ -1834,14 +1834,22 @@ final class FieldtypeMappingData
         //
         // Value type: boolean
         //
-        // There is no analog to this in Statamic. A Statamic form email attaches uploads
-        // per email (its `attachments` setting), never per field (`statamic/cms`
-        // `v6.43.2`, `src/Forms/Email.php`, `addAttachments()`), so the per-field flag is
-        // dropped rather than written as a key nothing reads (#658). The exports corpus
-        // carries it on 12 file fields, every one `false`.
+        // Maps to the field's `attach_to_email`, which `aether-form-settings` reads: an
+        // upload attaches only when its email's `attachments` setting and this flag are
+        // both on (UAMS-Web/aether-form-settings#199, #769). The exports corpus carries the
+        // option on 12 file fields, every one `false` (#658).
         // --------------------------------------------------------------------------------
         'attach' => [
-            'statamic_attribute' => null,
+            'statamic_attribute' => [
+                'default' => 'attach_to_email',
+            ],
+            // Only an attached field carries the key. A boolean is looked up as a string, so
+            // `true` matches '1' and `false` matches ''.
+            'value_translation' => [
+                '1' => true,
+                '0' => null,
+                '' => null,
+            ],
         ],
 
         // Auto Grow
