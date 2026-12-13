@@ -80,6 +80,12 @@ trait ImportWordPressMappings
                 'handle' => 'clinical_locations',
                 'name' => 'Clinical Locations',
             ],
+            // Find-a-Doc conditions (wordpress-importer#3)
+            'condition' => [
+                'type' => 'collection',
+                'handle' => 'clinical_conditions',
+                'name' => 'Clinical Conditions',
+            ],
             'wp_block' => [
                 'type' => 'collection',
                 'handle' => 'reusable_content',
@@ -214,6 +220,7 @@ trait ImportWordPressMappings
             'kb',
             'logo-list-item',
             'advert',
+            'condition',
             'location',
             'nav_menu_item',
         ];
