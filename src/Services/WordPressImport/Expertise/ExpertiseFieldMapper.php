@@ -1,0 +1,252 @@
+<?php
+
+declare(strict_types=1);
+
+namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Expertise;
+
+use Closure;
+use Illuminate\Support\Str;
+
+/**
+ * Maps a WordPress Find-a-Doc area of expertise's values onto the `clinical_expertise` blueprint (wordpress-importer#6).
+ *
+ * The field map is the one recorded on #6 from the blueprint normalization
+ * (`UAMS-Web/uams-statamic-archive#800`).
+ *
+ * - The post excerpt becomes `excerpt`. When it is blank, the short description
+ *   WordPress cached in `expertise_selected_post_excerpt` is used instead and noted,
+ *   because `excerpt` is required and the page-header intro it may come from is not
+ *   imported.
+ * - Each `expertise_alternate_names` row's text becomes an `alternate_name` row.
+ * - `expertise_youtube_link` becomes `video_url`, and `expertise_podcast_name`
+ *   becomes `podcast_topic_name_uams_health_talk`.
+ * - Each relationship section's feature-page overrides keep their own fields, with
+ *   `short_desc` renamed to `excerpt`: the intro and short description as written,
+ *   and the `short_desc_query` switch, `0` or `1`, as a boolean.
+ *
+ * Not written yet, and reported when present so nothing goes missing unnoticed: the
+ * featured image and each section's feature-page image, the CTA bars, the six
+ * relationships, the region, the five schema values, and the two sub-menu options
+ * (`hide_sub_areas_of_expertise`, `hide_from_sub_menu`), which the recorded field map
+ * does not place. `expertise_type`, `expertise_brandorg` and `expertise_medical_terms`
+ * are dropped by that map and are not read. A value the field does not accept is left
+ * out and reported; a value imported as written but worth an editor's check is
+ * noted. An empty value is not written.
+ */
+final class ExpertiseFieldMapper
+{
+    /**
+     * The longest excerpt an `excerpt` field accepts.
+     */
+    public const int EXCERPT_LIMIT = 160;
+
+    /**
+     * The longest intro a feature-page intro field accepts.
+     */
+    public const int INTRO_LIMIT = 117;
+
+    /**
+     * Each relationship section with the full set of feature-page overrides: its
+     * WordPress prefix and its Statamic prefix.
+     *
+     * @var array<string, string>
+     */
+    public const array SECTIONS = [
+        'expertise_providers' => 'clinical_providers',
+        'expertise_locations' => 'clinical_locations',
+        'expertise_descendant' => 'clinical_expertise_descendant',
+        'expertise_associated' => 'clinical_expertise_related',
+        'expertise_clinical_resources' => 'clinical_resources',
+    ];
+
+    /**
+     * Each feature-page intro outside those sections: the WordPress key and the Statamic field.
+     *
+     * @var array<string, string>
+     */
+    public const array INTROS = [
+        'expertise_condition_treatment_fpage_intro' => 'clinical_conditions_services_fpage_intro',
+        'expertise_conditions_fpage_intro' => 'clinical_conditions_fpage_intro',
+        'expertise_treatments_fpage_intro' => 'clinical_services_fpage_intro',
+    ];
+
+    /**
+     * Each value not written yet: the WordPress key and what it holds.
+     *
+     * @var array<string, string>
+     */
+    public const array NOT_YET = [
+        '_thumbnail_id' => 'the featured image',
+        'expertise_cta' => 'the CTA bars',
+        'physician_expertise' => 'the providers relationship',
+        'location_expertise' => 'the locations relationship',
+        'expertise_associated' => 'the related areas of expertise relationship',
+        'expertise_clinical_resources' => 'the clinical resources relationship',
+        'expertise_conditions_cpt' => 'the conditions relationship',
+        'expertise_treatments_cpt' => 'the treatments relationship',
+        'expertise_region' => 'the region',
+        'schema_medicalspecialty_multiple' => 'the medical specialties',
+        'schema_nucc_multiple' => 'the clinical specializations',
+        'schema_medicalcode' => 'the medical codes',
+        'schema_sameas' => 'the same-as URLs',
+        'schema_medicinesystem' => 'the medicine systems',
+        'hide_sub_areas_of_expertise' => 'the hide sub-areas option, which the field map does not place',
+        'hide_from_sub_menu' => 'the hide from sub-menu option, which the field map does not place',
+    ];
+
+    /**
+     * Makes each row's id.
+     */
+    private readonly Closure $rowId;
+
+    /**
+     * Create the mapper.
+     *
+     * @param  ?Closure  $rowId  Makes each row's id; a random 8-character id when null
+     */
+    public function __construct(
+        ?Closure $rowId = null
+    ) {
+        $this->rowId = $rowId ?? static fn (): string => Str::random(8);
+    }
+
+    /**
+     * Map an area of expertise's values.
+     *
+     * @param  array<string, string>  $meta  The area's postmeta, one value per key
+     * @param  string  $excerpt  The post excerpt
+     * @return array{data: array<string, mixed>, unreadable: list<string>, notes: list<string>} The entry data, a description of each value left out, and of each value to check
+     */
+    public function map(
+        array $meta,
+        string $excerpt = ''
+    ): array {
+        $data = [];
+        $unreadable = [];
+        $notes = [];
+
+        // The excerpt, or WordPress's cached short description when it is blank
+        $description = trim(strip_tags($excerpt));
+
+        if ($description === '') {
+            $description = trim(strip_tags($meta['expertise_selected_post_excerpt'] ?? ''));
+
+            if ($description !== '') {
+                $notes[] = 'excerpt: the post excerpt is blank, so expertise_selected_post_excerpt is used';
+            }
+        }
+
+        $this->text($data, $notes, 'excerpt', $description, self::EXCERPT_LIMIT);
+
+        // One alternate name row per non-empty row text
+        $rows = [];
+
+        foreach ($this->rowIndexes($meta, 'expertise_alternate_names') as $row) {
+            $name = trim($meta["expertise_alternate_names_{$row}_text"] ?? '');
+
+            if ($name !== '') {
+                $rows[] = ['id' => ($this->rowId)(), 'type' => 'new_set', 'enabled' => true, 'text' => $name];
+            }
+        }
+
+        if ($rows !== []) {
+            $data['alternate_name'] = $rows;
+        }
+
+        // The video URL and the podcast topic, as written
+        $this->text($data, $notes, 'video_url', trim($meta['expertise_youtube_link'] ?? ''));
+        $this->text($data, $notes, 'podcast_topic_name_uams_health_talk', trim($meta['expertise_podcast_name'] ?? ''));
+
+        // Each section's feature-page overrides, kept apart per section
+        foreach (self::SECTIONS as $from => $to) {
+            $this->text($data, $notes, "{$to}_fpage_intro", trim($meta["{$from}_fpage_intro"] ?? ''), self::INTRO_LIMIT);
+            $this->text($data, $notes, "{$to}_fpage_excerpt", trim($meta["{$from}_fpage_short_desc"] ?? ''), self::EXCERPT_LIMIT);
+
+            // The switch: WordPress keeps 0 for no and 1 for yes
+            $query = trim($meta["{$from}_fpage_short_desc_query"] ?? '');
+
+            if ($query === '0' || $query === '1') {
+                $data["{$to}_fpage_excerpt_query"] = $query === '1';
+            } elseif ($query !== '') {
+                $unreadable[] = "{$from}_fpage_short_desc_query: '{$query}' is not 0 or 1";
+            }
+
+            // The section's image is not imported yet
+            $image = trim($meta["{$from}_fpage_featured_image"] ?? '');
+
+            if ($image !== '' && $image !== '0') {
+                $unreadable[] = "{$from}_fpage_featured_image: no importer for the section's feature-page image yet";
+            }
+        }
+
+        foreach (self::INTROS as $from => $to) {
+            $this->text($data, $notes, $to, trim($meta[$from] ?? ''), self::INTRO_LIMIT);
+        }
+
+        // The values this version does not write yet
+        foreach (self::NOT_YET as $key => $holds) {
+            $value = trim($meta[$key] ?? '');
+
+            if ($value !== '' && $value !== '0') {
+                $unreadable[] = "{$key}: no importer for {$holds} yet";
+            }
+        }
+
+        return ['data' => $data, 'unreadable' => $unreadable, 'notes' => $notes];
+    }
+
+    /**
+     * Write a non-empty text value, noting one longer than its field's limit.
+     *
+     * @param  array<string, mixed>  $data  The entry data
+     * @param  list<string>  $notes  The values to check
+     * @param  string  $field  The Statamic field
+     * @param  string  $value  The trimmed value
+     * @param  ?int  $limit  The field's character limit, or null for none
+     */
+    private function text(
+        array &$data,
+        array &$notes,
+        string $field,
+        string $value,
+        ?int $limit = null
+    ): void {
+        // An empty value writes nothing
+        if ($value === '') {
+            return;
+        }
+
+        $data[$field] = $value;
+
+        // A value past the limit is imported whole and noted for an editor
+        if ($limit !== null && mb_strlen($value) > $limit) {
+            $notes[] = "{$field}: longer than {$limit} characters (".mb_strlen($value).')';
+        }
+    }
+
+    /**
+     * The row indexes a WordPress repeater stores, from its row count.
+     *
+     * @param  array<string, string>  $meta  The area's postmeta, one value per key
+     * @param  string  $repeater  The repeater's key
+     * @return list<int> The indexes, from 0; none when the count is not digits
+     */
+    private function rowIndexes(
+        array $meta,
+        string $repeater
+    ): array {
+        $count = $meta[$repeater] ?? '0';
+
+        // A count that is not digits reads no rows
+        if (! ctype_digit($count)) {
+            return [];
+        }
+
+        // A string of digits compares as the number it holds
+        // @pest-mutate-ignore: RemoveIntegerCast
+        $total = (int) $count;
+
+        // A hand-written loop bound could only be mutated into an endless loop
+        return $total > 0 ? range(0, $total - 1) : [];
+    }
+}

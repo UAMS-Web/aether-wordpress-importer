@@ -78,6 +78,7 @@ The command directly supports importing the following content types:
 - `redirect_rule`
 - `tablepress_table`
 - `kb` (MinervaKB articles)
+- `expertise` (Find-a-Doc areas of expertise)
 - `nav_menu_item` (Navigation menu items)
 
 If unsupported content types are found in the XML, they are listed for user awareness but not processed.
@@ -93,6 +94,7 @@ The command provides default mappings for common WordPress content types to Stat
 - `tablepress_table` → Tables Collection (`tables`)
 - `nav_menu_item` → Primary Navigation (`primary_navigation`)
 - `kb` → Knowledge Base Articles Collection (`knowledge_bases`)
+- `expertise` → Clinical Expertise Collection (`clinical_expertise`)
 
 These default mappings are automatically used when available. If no default mapping exists for a content type, users are prompted to select a custom destination.
 
@@ -1067,6 +1069,16 @@ The `src/Services/WordPressImport/Entries` directory contains several classes th
 ### Creator Classes
 
 The following classes in `src/Services/WordPressImport/Entries/Creators` extend `BaseEntryCreator` to handle specific content types:
+
+#### ExpertiseEntryCreator
+
+- **Purpose**: Creates `clinical_expertise` entries for WordPress Find-a-Doc `expertise` posts (wordpress-importer#6).
+- **File Path**: `src/Services/WordPressImport/Entries/Creators/ExpertiseEntryCreator.php`, with the values mapped by `src/Services/WordPressImport/Expertise/ExpertiseFieldMapper.php`.
+- **Key Functionality**:
+  - Saves each area on the `clinical_expertise` blueprint and records its WordPress parent, so the collection's structure tree places it under its parent area.
+  - Writes the excerpt (falling back to `expertise_selected_post_excerpt` when the post excerpt is blank, which is noted), the alternate names, `video_url`, the podcast topic, and each relationship section's feature-page overrides, with `short_desc` renamed to `excerpt`.
+  - Reports, as `expertise_values_not_imported`, the page content and each value this version does not write yet (the featured and feature-page images, the CTA bars, the six relationships, the region, the five schema values and the two sub-menu options) and each value it cannot read; an excerpt or intro past its field's limit is reported as `expertise_values_to_check`.
+  - The page content, images, CTA bars, relationships, region and schema values are later slices of #6.
 
 #### PageEntryCreator
 

@@ -86,6 +86,12 @@ trait ImportWordPressMappings
                 'handle' => 'clinical_locations',
                 'name' => 'Clinical Locations',
             ],
+            // Find-a-Doc areas of expertise (wordpress-importer#6)
+            'expertise' => [
+                'type' => 'collection',
+                'handle' => 'clinical_expertise',
+                'name' => 'Clinical Expertise',
+            ],
             'wp_block' => [
                 'type' => 'collection',
                 'handle' => 'reusable_content',
@@ -222,6 +228,7 @@ trait ImportWordPressMappings
             'advert',
             'location',
             'provider',
+            'expertise',
             'nav_menu_item',
         ];
     }

@@ -1,0 +1,249 @@
+<?php
+
+declare(strict_types=1);
+
+use Statamic\Entries\Entry;
+use Statamic\Facades\Blueprint as BlueprintFacade;
+use Statamic\Facades\Collection as CollectionFacade;
+use Statamic\Facades\Entry as EntryFacade;
+use Statamic\Facades\Site;
+use Statamic\Fields\Blueprint;
+use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
+use Symfony\Component\Console\Output\BufferedOutput;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\ExpertiseEntryCreator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
+use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
+use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
+
+/**
+ * Imports Find-a-Doc areas of expertise into `clinical_expertise` through the production creator (wordpress-importer#6).
+ *
+ * The posts start from the captured migration API fixture (`posts/expertise.json`) and
+ * go through the WXR materializer, as an API-sourced run does.
+ *
+ * Base class: `StatamicTestCase` (`tests/Integration`). A real collection and
+ * blueprints are reachable under Testbench, so this runs in the standalone gate.
+ *
+ * @command  php vendor/bin/pest tests/Integration/ExpertiseImportTest.php
+ */
+uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
+
+/**
+ * The blueprints the test collection carries; `another` sorts first, so an entry saved
+ * without naming its blueprint lands on it.
+ *
+ * @var list<string>
+ */
+const EXPERTISE_BLUEPRINTS = ['another', 'clinical_expertise'];
+
+beforeEach(function (): void {
+    config(['statamic.search.indexes' => []]);
+
+    Site::setSites([
+        'default' => ['name' => 'Default', 'locale' => 'en_US', 'url' => '/'],
+    ]);
+
+    $collection = CollectionFacade::make('clinical_expertise');
+    $collection->sites(['default']);
+    $collection->save();
+
+    foreach (EXPERTISE_BLUEPRINTS as $handle) {
+        $blueprint = BlueprintFacade::make($handle);
+        $blueprint->setNamespace('collections.clinical_expertise');
+        $blueprint->setContents(['fields' => [['handle' => 'title', 'field' => ['type' => 'text']]]]);
+        $blueprint->save();
+    }
+
+    ImportWarningManager::clearWarnings();
+});
+
+afterEach(function (): void {
+    LinkProcessor::clearDeferredData();
+    BaseEntryCreator::clearTaxonomyCaches();
+    ImportWarningManager::clearWarnings();
+    ProcessingContext::clearXmlPath();
+    ProcessingContext::clearWordPressPageLink();
+
+    foreach (EXPERTISE_BLUEPRINTS as $handle) {
+        $blueprint = BlueprintFacade::find('collections.clinical_expertise.'.$handle);
+
+        if ($blueprint instanceof Blueprint) {
+            $blueprint->delete();
+        }
+    }
+});
+
+/**
+ * Run the expertise creator over a materialized export.
+ *
+ * @param  list<array<string, mixed>>  $posts  The area records
+ * @param  string  $behavior  The entry overwrite behavior
+ * @return array{output: string, pages: array<int|string, mixed>} The console output and the page data the tree is built from
+ */
+function expertiseImportRun(array $posts, string $behavior = 'Overwrite matching files'): array
+{
+    $parser = new XmlParser;
+    $parser->parse(MigrationApiFixtures::wxr(['expertise' => $posts]));
+
+    $output = new BufferedOutput;
+    $creator = new ExpertiseEntryCreator;
+    $creator->setEntryOverwriteBehavior($behavior);
+
+    // The content processor is never called: page content is reported, not converted
+    $processor = new ReflectionClass(ContentProcessor::class)->newInstanceWithoutConstructor();
+    $pages = $creator->createEntries('default', 'clinical_expertise', $parser, new AssetImporter, $output, new MetadataMapper, $processor);
+
+    return ['output' => $output->fetch(), 'pages' => $pages];
+}
+
+/**
+ * An area of expertise record with the given meta, one value per key.
+ *
+ * @param  int  $id  The WordPress post id
+ * @param  string  $slug  The slug
+ * @param  array<string, string>  $meta  The meta
+ * @param  array<string, mixed>  $overrides  Other members to replace
+ * @return array<string, mixed> The record
+ */
+function expertisePost(int $id, string $slug, array $meta = [], array $overrides = []): array
+{
+    return MigrationApiFixtures::post('expertise', [
+        'id' => $id,
+        'slug' => $slug,
+        'title' => ucwords(str_replace('-', ' ', $slug)),
+        'content' => '',
+        'excerpt' => 'About it.',
+        'parent' => 0,
+        'meta' => array_map(static fn (string $value): array => [$value], $meta),
+        ...$overrides,
+    ]);
+}
+
+/**
+ * The one `clinical_expertise` entry whose slug starts with the given slug.
+ *
+ * @param  string  $slug  The slug
+ * @return Entry The entry
+ */
+function expertiseEntry(string $slug): Entry
+{
+    $matches = [];
+
+    foreach (EntryFacade::all() as $entry) {
+        if ($entry instanceof Entry && $entry->collectionHandle() === 'clinical_expertise' && is_string($entry->slug()) && str_starts_with($entry->slug(), $slug)) {
+            $matches[] = $entry;
+        }
+    }
+
+    expect($matches)->toHaveCount(1);
+
+    $entry = $matches[0] ?? null;
+
+    if (! $entry instanceof Entry) {
+        throw new RuntimeException("No clinical_expertise entry for '{$slug}'.");
+    }
+
+    return $entry;
+}
+
+/**
+ * The parent post id the page data records for a post.
+ *
+ * @param  array<int|string, mixed>  $pages  The page data
+ * @param  string  $postId  The WordPress post id
+ * @return mixed The recorded parent
+ */
+function expertiseParent(array $pages, string $postId): mixed
+{
+    $page = $pages[$postId] ?? null;
+
+    return is_array($page) ? ($page['parent'] ?? null) : null;
+}
+
+it('imports each area on the clinical_expertise blueprint, publishing only the published one', function (): void {
+    expertiseImportRun([
+        expertisePost(501, 'cardiology'),
+        expertisePost(502, 'heart-failure', [], ['status' => 'draft']),
+    ]);
+
+    $blueprint = expertiseEntry('cardiology')->blueprint();
+
+    expect($blueprint instanceof Blueprint ? $blueprint->handle() : null)->toBe('clinical_expertise')
+        ->and(expertiseEntry('cardiology')->published())->toBeTrue()
+        ->and(expertiseEntry('cardiology')->id())->toBeString()->toContain('-501-')
+        ->and(expertiseEntry('heart-failure')->published())->toBeFalse();
+});
+
+it('records each area under its WordPress parent for the tree', function (): void {
+    $run = expertiseImportRun([
+        expertisePost(503, 'cardiology'),
+        expertisePost(504, 'heart-failure', [], ['parent' => 503]),
+    ]);
+
+    expect(expertiseParent($run['pages'], '503'))->toBe('0')
+        ->and(expertiseParent($run['pages'], '504'))->toBe('503');
+});
+
+it('maps the values and reports nothing for an area this version fully imports', function (): void {
+    expertiseImportRun([expertisePost(505, 'oncology', [
+        'expertise_alternate_names' => '1',
+        'expertise_alternate_names_0_text' => 'Cancer care',
+        'expertise_podcast_name' => 'Cancer',
+        'expertise_providers_fpage_intro' => 'Meet them.',
+        'expertise_providers_fpage_short_desc_query' => '1',
+    ])]);
+
+    $entry = expertiseEntry('oncology');
+    $names = $entry->get('alternate_name');
+
+    expect($entry->get('excerpt'))->toBe('About it.')
+        ->and(is_array($names) ? array_column($names, 'text') : null)->toBe(['Cancer care'])
+        ->and($entry->get('podcast_topic_name_uams_health_talk'))->toBe('Cancer')
+        ->and($entry->get('clinical_providers_fpage_intro'))->toBe('Meet them.')
+        ->and($entry->get('clinical_providers_fpage_excerpt_query'))->toBeTrue()
+        ->and(ImportWarningManager::getWarnings('content', 'expertise_values_not_imported'))->toBe([])
+        ->and(ImportWarningManager::getWarnings('content', 'expertise_values_to_check'))->toBe([]);
+});
+
+it('reports the page content and each value left out, and each value to check, naming the area', function (): void {
+    $run = expertiseImportRun([expertisePost(506, 'neurology', [
+        'expertise_cta' => '2',
+        'expertise_selected_post_excerpt' => 'Cached.',
+    ], ['content' => '<p>Body.</p>', 'excerpt' => ''])]);
+
+    $missing = ImportWarningManager::getWarnings('content', 'expertise_values_not_imported');
+    $check = ImportWarningManager::getWarnings('content', 'expertise_values_to_check');
+
+    expect(array_column($missing, 'detail'))->toBe([
+        'expertise_cta: no importer for the CTA bars yet',
+        'content: no importer for the page content yet',
+    ])
+        ->and(array_column($missing, 'post_id'))->toBe(['506', '506'])
+        ->and(array_column($missing, 'title'))->toBe(['Neurology', 'Neurology'])
+        ->and(array_column($check, 'detail'))->toBe(['excerpt: the post excerpt is blank, so expertise_selected_post_excerpt is used'])
+        ->and(expertiseEntry('neurology')->get('excerpt'))->toBe('Cached.')
+        ->and($run['output'])->toContain("Area of expertise 506 'Neurology': content: no importer for the page content yet; not imported.");
+});
+
+it('does not report page content that is only markup', function (): void {
+    expertiseImportRun([expertisePost(507, 'markup-only', [], ['content' => '<p> </p>'])]);
+
+    expect(ImportWarningManager::getWarnings('content', 'expertise_values_not_imported'))->toBe([]);
+});
+
+it('leaves a saved area alone under "Skip matching files", keeping its place in the tree', function (): void {
+    expertiseImportRun([expertisePost(508, 'kept-once', [], ['excerpt' => 'First.', 'parent' => 503])]);
+
+    $run = expertiseImportRun([expertisePost(508, 'kept-once', [], ['excerpt' => 'Second.', 'parent' => 503])], 'Skip matching files');
+
+    expect(expertiseEntry('kept-once')->get('excerpt'))->toBe('First.')
+        ->and(expertiseParent($run['pages'], '508'))->toBe('503')
+        ->and($run['output'])->toContain('as it already exists');
+});
