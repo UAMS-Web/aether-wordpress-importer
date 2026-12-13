@@ -94,6 +94,17 @@ it('names each embedded form block in a post, without a form address where it ha
     'attributes not an object' => ['"apply"'],
 ]);
 
+it('reads the form address however the self-closing slash is spaced', function (string $closing): void {
+    embeddedFormInBardProcess('<!-- wp:uamswp/embedded-form {"url":"https://forms.example.test/a"}'.$closing);
+
+    expect(array_column(ImportWarningManager::getWarnings('content', 'embedded_form_in_bard'), 'form_url'))
+        ->toBe(['https://forms.example.test/a']);
+})->with([
+    'slash against the brace' => ['/-->'],
+    'space after the slash' => [' / -->'],
+    'no slash' => [' -->'],
+]);
+
 it('reports nothing for a post without an embedded form block, or with a block whose name only starts the same', function (): void {
     embeddedFormInBardProcess('<!-- wp:paragraph --><p>Only text about wp:uamswp/embedded-form</p><!-- /wp:paragraph -->'
         .'<!-- wp:uamswp/embedded-forms {"url":"https://forms.example.test/c"} /-->');

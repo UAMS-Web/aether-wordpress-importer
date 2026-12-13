@@ -966,52 +966,50 @@ class ContentProcessor
                 ) {
                     // Extract block type (e.g., 'tablepress/table')
                     $blockType = $matches[1];
-                    // Skip blocks handled by Tiptap. Every name in the list is a
-                    // non-numeric string, so even a numeric block type (wp:123 gives
-                    // '123') compares as a string, and strict and loose agree.
+                    // Track and log a block Tiptap does not handle. A handled one moves on
+                    // by the same step as every other node, below, so the loop advances in
+                    // one place only. Every name in the list is a non-numeric string, so even
+                    // a numeric block type (wp:123 gives '123') compares as a string, and
+                    // strict and loose agree.
                     // @pest-mutate-ignore: TrueToFalse
                     if (
-                        \in_array(
+                        ! \in_array(
                             $blockType,
                             $addressedBlocks,
                             true
                         )
                     ) {
-                        $i += self::nodeStep($result);
+                        // Track unhandled block
+                        $this->unaddressedNodes[$blockType][] = [
+                            'id' => $pageId,
+                            'slug' => $pageSlug,
+                            'link' => $pageLink,
+                        ];
+                        $unaddressedBlocks[] = $blockType;
 
-                        continue;
+                        // Enhance log context with entry information
+                        $logData = LogContextHelper::enhanceWithEntryContext(
+                            [
+                                'site' => $site,
+                                'page_slug' => $pageSlug,
+                                'block_type' => $blockType,
+                                'node_value' => \substr(
+                                    $node->data,
+                                    0,
+                                    100
+                                ).(\strlen($node->data) > 100 ? '...' : ''),
+                            ]
+                        );
+
+                        // Log unhandled block
+                        Log::warning(
+                            LogContextHelper::formatMessageWithEntry(
+                                "ContentProcessor::process: Unaddressed block '$blockType' found in page '$pageSlug' for site '$site'",
+                                $logData['page_url']
+                            ),
+                            $logData['context']
+                        );
                     }
-
-                    // Track unhandled block
-                    $this->unaddressedNodes[$blockType][] = [
-                        'id' => $pageId,
-                        'slug' => $pageSlug,
-                        'link' => $pageLink,
-                    ];
-                    $unaddressedBlocks[] = $blockType;
-
-                    // Enhance log context with entry information
-                    $logData = LogContextHelper::enhanceWithEntryContext(
-                        [
-                            'site' => $site,
-                            'page_slug' => $pageSlug,
-                            'block_type' => $blockType,
-                            'node_value' => \substr(
-                                $node->data,
-                                0,
-                                100
-                            ).(\strlen($node->data) > 100 ? '...' : ''),
-                        ]
-                    );
-
-                    // Log unhandled block
-                    Log::warning(
-                        LogContextHelper::formatMessageWithEntry(
-                            "ContentProcessor::process: Unaddressed block '$blockType' found in page '$pageSlug' for site '$site'",
-                            $logData['page_url']
-                        ),
-                        $logData['context']
-                    );
                 }
 
                 // Increment index by skip count (for block pairs) or 1
