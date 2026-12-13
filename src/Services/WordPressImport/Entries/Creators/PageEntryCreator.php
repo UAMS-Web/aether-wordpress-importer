@@ -45,7 +45,7 @@ class PageEntryCreator extends BaseEntryCreator
     /**
      * Flag indicating if show-people shortcodes are present.
      */
-    private bool $hasShowPeople = false;
+    private bool $hasShowPeople;
 
     /**
      * Constructs the PageEntryCreator with its dependencies.
@@ -54,7 +54,12 @@ class PageEntryCreator extends BaseEntryCreator
      *
      * @param  EntryCreator  $entryCreator  The parent entry creator instance
      */
-    public function __construct(private EntryCreator $entryCreator) {}
+    public function __construct(private EntryCreator $entryCreator)
+    {
+        // No show-people shortcode has been seen yet. Set here rather than as the
+        // property's default, so line coverage reaches it and a mutation run tests it
+        $this->hasShowPeople = false;
+    }
 
     /**
      * Creates Statamic entries from WordPress 'page' content.
