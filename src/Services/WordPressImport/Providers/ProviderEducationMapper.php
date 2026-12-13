@@ -13,11 +13,11 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\Location
  * blueprint's `education` and `training` replicators (wordpress-importer#8).
  *
  * Each WordPress row holds an `educationtype` term, a `school` term and a free-text
- * description. The type picks the replicator and the set, by the `SETS` crosswalk: a
- * provider holding an M.D. or D.O. takes the Medical training sets, anyone else the
- * Non-Medical set of the same kind, and the medical set where there is none. A
- * placement that is a guess (a residency or fellowship for a provider without an M.D. or
- * D.O., and a diploma) is noted for an editor's check.
+ * description. The type alone picks the replicator and the set, by the `SETS` crosswalk
+ * (the education and training crosswalk decided on wordpress-importer#8, 2026-12-12),
+ * with one exception: an internship is the non-medical `internship` set when the provider
+ * holds neither an M.D. nor a D.O. and either holds an LD or an LCSW or the description
+ * names a dietetic internship. No other row depends on the provider's degree.
  *
  * - The school becomes `organization`, the existing `education_organizations` term with
  *   the school's slug or title; none is created, and a school with no term is reported.
@@ -35,23 +35,42 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\Location
 final class ProviderEducationMapper
 {
     /**
-     * Each WordPress education type: the replicator, the set for a provider with an M.D.
-     * or D.O., and the set for anyone else.
+     * Each WordPress education type: the replicator and the set.
      *
-     * @var array<string, array{string, string, string}>
+     * @var array<string, array{string, string}>
      */
     public const array SETS = [
-        'undergraduate' => ['education', 'post_secondary', 'post_secondary'],
-        'graduate-school' => ['education', 'post_secondary', 'post_secondary'],
-        'medical-school' => ['education', 'post_secondary', 'post_secondary'],
-        'diploma' => ['education', 'secondary', 'secondary'],
-        'residency' => ['training', 'medical_residency', 'medical_residency'],
-        'chief-residency' => ['training', 'medical_residency', 'medical_residency'],
-        'fellowship' => ['training', 'medical_fellowship', 'postdoctoral_fellowship'],
-        'postdoctoral-fellowship' => ['training', 'medical_postdoctoral_fellowship', 'postdoctoral_fellowship'],
-        'internship' => ['training', 'medical_internship', 'internship'],
-        'externship' => ['training', 'medical_externship', 'externship'],
+        'undergraduate' => ['education', 'post_secondary'],
+        'graduate-school' => ['education', 'post_secondary'],
+        'medical-school' => ['education', 'post_secondary'],
+        'diploma' => ['education', 'secondary'],
+        'residency' => ['training', 'medical_residency'],
+        'chief-residency' => ['training', 'medical_residency'],
+        'fellowship' => ['training', 'medical_fellowship'],
+        'postdoctoral-fellowship' => ['training', 'medical_postdoctoral_fellowship'],
+        'internship' => ['training', 'medical_internship'],
+        'externship' => ['training', 'medical_externship'],
     ];
+
+    /**
+     * The `credentials` terms that make a provider a physician, whose internships stay medical.
+     *
+     * @var list<string>
+     */
+    public const array PHYSICIAN_CREDENTIALS = ['md', 'do'];
+
+    /**
+     * The `credentials` terms that make a non-physician's internship the non-medical set.
+     *
+     * @var list<string>
+     */
+    public const array NON_MEDICAL_INTERNSHIP_CREDENTIALS = ['ld', 'lcsw'];
+
+    /**
+     * A description naming a dietetic internship, including the published misspelling
+     * "Intership".
+     */
+    public const string DIETETIC_INTERNSHIP = '/\bdietetic\s+intern?ship\b/i';
 
     /**
      * The taxonomies each set's `specialty` field takes, in the order they are searched.
@@ -65,13 +84,6 @@ final class ProviderEducationMapper
         'medical_externship' => ['specialties_non_accredited'],
         'medical_postdoctoral_fellowship' => ['research_specialties_acgme', 'research_specialties_non_accredited'],
     ];
-
-    /**
-     * The education types whose placement is a guess for a provider without an M.D. or D.O.
-     *
-     * @var list<string>
-     */
-    private const array GUESSED_WITHOUT_MD = ['residency', 'chief-residency', 'fellowship'];
 
     /**
      * Reads a Statamic taxonomy's terms as slug to title.
@@ -113,12 +125,16 @@ final class ProviderEducationMapper
      *
      * @param  array<string, string>  $meta  The provider's postmeta, one value per key
      * @param  Closure(string): array<array-key, array{slug: string, name: string}>  $terms  The export's terms in one taxonomy, by term id
-     * @param  bool  $medical  Whether the provider holds an M.D. or D.O.
-     * @param  bool  $osteopathic  Whether the provider holds a D.O.
+     * @param  list<string>  $credentials  The provider's `credentials` term slugs
      * @return array{data: array<string, list<array<string, mixed>>>, unreadable: list<string>, notes: list<string>} The replicators, each value left out, and each value to check
      */
-    public function map(array $meta, Closure $terms, bool $medical, bool $osteopathic): array
+    public function map(array $meta, Closure $terms, array $credentials): array
     {
+        // Credentials are term slugs, all strings, so a loose comparison finds the same ones
+        // @pest-mutate-ignore: TrueToFalse
+        $osteopathic = \in_array('do', $credentials, true);
+        $physician = array_intersect($credentials, self::PHYSICIAN_CREDENTIALS) !== [];
+        $licensed = array_intersect($credentials, self::NON_MEDICAL_INTERNSHIP_CREDENTIALS) !== [];
         $data = [];
         $unreadable = [];
         $notes = [];
@@ -161,15 +177,14 @@ final class ProviderEducationMapper
                 continue;
             }
 
-            [$field, $medicalSet, $otherSet] = self::SETS[$type['slug']];
-            $set = $medical ? $medicalSet : $otherSet;
-            $row = ['id' => ($this->rowId)(), 'type' => $set, 'enabled' => true];
+            [$field, $set] = self::SETS[$type['slug']];
 
-            // Slugs are strings, which no loose comparison confuses with each other
-            // @pest-mutate-ignore: TrueToFalse
-            if ($type['slug'] === 'diploma' || (! $medical && \in_array($type['slug'], self::GUESSED_WITHOUT_MD, true))) {
-                $notes[] = "physician_education: row {$index} ({$type['name']}) imported as {$set}";
+            // A non-physician's internship is non-medical when a credential or the description says so
+            if ($set === 'medical_internship' && ! $physician && ($licensed || preg_match(self::DIETETIC_INTERNSHIP, $description) === 1)) {
+                $set = 'internship';
             }
+
+            $row = ['id' => ($this->rowId)(), 'type' => $set, 'enabled' => true];
 
             // The school, an existing education organization
             $school = $terms('school')[$schoolId] ?? null;
