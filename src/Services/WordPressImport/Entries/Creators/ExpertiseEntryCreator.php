@@ -43,7 +43,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  * post no entry carries yet is reported, not written. Its medical specialties and
  * medicine systems are composed as member lists, and its clinical titles are resolved
  * to `clinical_specializations` entries by NUCC code, as a provider's are. Its medical
- * codes and same-as URLs are a later slice of #6.
+ * codes and same-as URLs are written as `ExpertiseFieldMapper` maps them.
  *
  * A value the mapper could not read or this version does not write, page content
  * included, is recorded as an `expertise_values_not_imported` content warning naming

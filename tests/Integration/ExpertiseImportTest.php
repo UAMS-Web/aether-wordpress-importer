@@ -231,7 +231,7 @@ it('maps the values and reports nothing for an area this version fully imports',
 
 it('reports each value left out, and each value to check, naming the area', function (): void {
     $run = expertiseImportRun([expertisePost(506, 'neurology', [
-        'schema_sameas' => 'https://example.org/neurology',
+        'hide_from_sub_menu' => '1',
         'expertise_selected_post_excerpt' => 'Cached.',
     ], ['content' => '<p>Body.</p>', 'excerpt' => ''])]);
 
@@ -239,13 +239,13 @@ it('reports each value left out, and each value to check, naming the area', func
     $check = ImportWarningManager::getWarnings('content', 'expertise_values_to_check');
 
     expect(array_column($missing, 'detail'))->toBe([
-        'schema_sameas: no importer for the same-as URLs yet',
+        'hide_from_sub_menu: no importer for the hide from sub-menu option, which the field map does not place yet',
     ])
         ->and(array_column($missing, 'post_id'))->toBe(['506'])
         ->and(array_column($missing, 'title'))->toBe(['Neurology'])
         ->and(array_column($check, 'detail'))->toBe(['excerpt: the post excerpt is blank, so expertise_selected_post_excerpt is used'])
         ->and(expertiseEntry('neurology')->get('excerpt'))->toBe('Cached.')
-        ->and($run['output'])->toContain("Area of expertise 506 'Neurology': schema_sameas: no importer for the same-as URLs yet; not imported.")
+        ->and($run['output'])->toContain("Area of expertise 506 'Neurology': hide_from_sub_menu: no importer for the hide from sub-menu option, which the field map does not place yet; not imported.")
         ->and($run['output'])->toContain("Area of expertise 506 'Neurology': excerpt: the post excerpt is blank, so expertise_selected_post_excerpt is used.".PHP_EOL);
 });
 
@@ -585,4 +585,23 @@ it('carries no ShowPeople shortcodes, categories or tags', function (): void {
     expect($creator->hasShowPeople())->toBeFalse()
         ->and($creator->getPostCategories())->toBe([])
         ->and($creator->getPostTags())->toBe([]);
+});
+
+it('writes the same-as URLs and medical codes onto the entry', function (): void {
+    expertiseImportRun([expertisePost(528, 'gastroenterology', [
+        'schema_sameas' => '1',
+        'schema_sameas_0_schema_sameas_url' => 'https://en.wikipedia.org/wiki/Gastroenterology',
+        'schema_medicalcode' => '1',
+        'schema_medicalcode_0_schema_medicalcode_codingsystem' => 'ICD-10-CM',
+        'schema_medicalcode_0_schema_medicalcode_codevalue' => 'K92.9',
+    ])]);
+
+    $entry = expertiseEntry('gastroenterology');
+    $urls = $entry->get('same_as');
+    $codes = $entry->get('schema_medical_code');
+
+    expect(is_array($urls) ? array_column($urls, 'url') : null)->toBe(['https://en.wikipedia.org/wiki/Gastroenterology'])
+        ->and(is_array($codes) ? array_column($codes, 'codingsystem') : null)->toBe(['ICD-10-CM-code'])
+        ->and(is_array($codes) ? array_column($codes, 'codevalue') : null)->toBe(['K92.9'])
+        ->and(ImportWarningManager::getWarnings('content', 'expertise_values_not_imported'))->toBe([]);
 });

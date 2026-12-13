@@ -169,7 +169,7 @@ it('reports each value not written yet when present', function (string $key, str
 })->with(fn (): array => array_map(null, array_keys(ExpertiseFieldMapper::NOT_YET), array_values(ExpertiseFieldMapper::NOT_YET)));
 
 it('does not report a value not written yet when it is empty or 0', function (string $value): void {
-    expect(expertiseMapper()->map(['schema_sameas' => $value, 'physician_expertise' => $value])['unreadable'])->toBe([]);
+    expect(expertiseMapper()->map(['hide_from_sub_menu' => $value, 'physician_expertise' => $value])['unreadable'])->toBe([]);
 })->with(['empty' => [' '], 'zero' => ['0']]);
 
 it('reads none of the fields the recorded map drops', function (): void {
@@ -267,8 +267,6 @@ it('reads each section, intro and value not written yet from the keys the field 
         'expertise_conditions_fpage_intro' => 'clinical_conditions_fpage_intro',
         'expertise_treatments_fpage_intro' => 'clinical_services_fpage_intro',
     ])->and(ExpertiseFieldMapper::NOT_YET)->toBe([
-        'schema_medicalcode' => 'the medical codes',
-        'schema_sameas' => 'the same-as URLs',
         'hide_sub_areas_of_expertise' => 'the hide sub-areas option, which the field map does not place',
         'hide_from_sub_menu' => 'the hide from sub-menu option, which the field map does not place',
     ]);
@@ -383,3 +381,39 @@ final class ExpertiseLinkProbe
         return self::$woken;
     }
 }
+
+it('writes one same-as row per non-empty URL, trimmed', function (): void {
+    expect(expertiseMapper()->map([
+        'schema_sameas' => '3',
+        'schema_sameas_0_schema_sameas_url' => ' https://en.wikipedia.org/wiki/Cardiology ',
+        'schema_sameas_1_schema_sameas_url' => ' ',
+        'schema_sameas_2_schema_sameas_url' => 'https://www.wikidata.org/wiki/Q10379',
+    ])['data'])->toBe(['same_as' => [
+        ['id' => 'row-1', 'type' => 'new_set', 'enabled' => true, 'url' => 'https://en.wikipedia.org/wiki/Cardiology'],
+        ['id' => 'row-2', 'type' => 'new_set', 'enabled' => true, 'url' => 'https://www.wikidata.org/wiki/Q10379'],
+    ]]);
+});
+
+it('writes no same-as row for a row the count names but the export does not carry', function (): void {
+    expect(expertiseMapper()->map(['schema_sameas' => '1'])['data'])->toBe([]);
+});
+
+it('writes each medical code row, crosswalking its coding system and noting a custom one', function (): void {
+    $mapped = expertiseMapper()->map([
+        'schema_medicalcode' => '3',
+        'schema_medicalcode_0_schema_medicalcode_codingsystem' => 'MeSH',
+        'schema_medicalcode_0_schema_medicalcode_codevalue' => ' D002309 ',
+        'schema_medicalcode_0_schema_medicalcode_name' => 'Cardiology',
+        'schema_medicalcode_0_schema_medicalcode_url' => 'https://meshb.nlm.nih.gov/record/ui?ui=D002309',
+        'schema_medicalcode_1_schema_medicalcode_codingsystem' => ' ',
+        'schema_medicalcode_2_schema_medicalcode_codingsystem' => 'Local',
+        'schema_medicalcode_2_schema_medicalcode_codevalue' => 'C-1',
+    ]);
+
+    expect($mapped['data'])->toBe(['schema_medical_code' => [
+        ['id' => 'row-1', 'type' => 'new_set', 'enabled' => true, 'codingsystem' => 'MeSH-descriptor-ID', 'codevalue' => 'D002309', 'name' => 'Cardiology', 'url' => 'https://meshb.nlm.nih.gov/record/ui?ui=D002309'],
+        ['id' => 'row-2', 'type' => 'new_set', 'enabled' => true, 'codingsystem' => 'Local', 'codevalue' => 'C-1'],
+    ]])
+        ->and($mapped['notes'])->toBe(["schema_medicalcode row 2: coding system 'Local' is not one of the field's options"])
+        ->and($mapped['unreadable'])->toBe([]);
+});

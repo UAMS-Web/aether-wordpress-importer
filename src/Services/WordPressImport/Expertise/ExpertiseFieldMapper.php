@@ -6,7 +6,9 @@ namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Expertise;
 
 use Closure;
 use Illuminate\Support\Str;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\FindADocMedicalCodes;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\FindADocSchemaTypeComposer;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\RepeaterRows;
 
 /**
  * Maps a WordPress Find-a-Doc area of expertise's values onto the `clinical_expertise` blueprint (wordpress-importer#6).
@@ -36,15 +38,18 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\FindADocS
  *   lists `schema_medical_specialty` and `schema_medicine_system`, composed by
  *   `FindADocSchemaTypeComposer::members()`. An explicit "None" writes null, clearing
  *   a saved value on a rerun; a name that is not a schema.org name is reported.
+ * - `schema_sameas` rows become `same_as` rows (`url`), and `schema_medicalcode` rows
+ *   become `schema_medical_code` rows through `FindADocMedicalCodes`, each coding
+ *   system crosswalked to the Statamic option and a custom one kept as written and noted.
  *
  * The six relationships and the clinical specializations (`schema_nucc_multiple`) are
  * left to the creator, which resolves them to entries. Not written yet, and reported
- * when present so nothing goes missing unnoticed: the medical codes, the same-as URLs,
- * and the two sub-menu options (`hide_sub_areas_of_expertise`, `hide_from_sub_menu`),
- * which the recorded field map does not place. `expertise_type`, `expertise_brandorg`
- * and `expertise_medical_terms` are dropped by that map and are not read. A value the field does not accept is left
- * out and reported; a value imported as written but worth an editor's check is
- * noted. An empty value is not written.
+ * when present so nothing goes missing unnoticed: the two sub-menu options
+ * (`hide_sub_areas_of_expertise`, `hide_from_sub_menu`), which the recorded field map
+ * does not place. `expertise_type`, `expertise_brandorg` and `expertise_medical_terms`
+ * are dropped by that map and are not read. A value the field does not accept is left
+ * out and reported; a value imported as written but worth an editor's check is noted.
+ * An empty value is not written.
  */
 final class ExpertiseFieldMapper
 {
@@ -89,8 +94,6 @@ final class ExpertiseFieldMapper
      * @var array<string, string>
      */
     public const array NOT_YET = [
-        'schema_medicalcode' => 'the medical codes',
-        'schema_sameas' => 'the same-as URLs',
         'hide_sub_areas_of_expertise' => 'the hide sub-areas option, which the field map does not place',
         'hide_from_sub_menu' => 'the hide from sub-menu option, which the field map does not place',
     ];
@@ -174,7 +177,7 @@ final class ExpertiseFieldMapper
         // One alternate name row per non-empty row text
         $rows = [];
 
-        foreach ($this->rowIndexes($meta, 'expertise_alternate_names') as $row) {
+        foreach (RepeaterRows::indexes($meta, 'expertise_alternate_names') as $row) {
             $name = trim($meta["expertise_alternate_names_{$row}_text"] ?? '');
 
             if ($name !== '') {
@@ -184,6 +187,28 @@ final class ExpertiseFieldMapper
 
         if ($rows !== []) {
             $data['alternate_name'] = $rows;
+        }
+
+        // One same-as row per non-empty URL
+        $urls = [];
+
+        foreach (RepeaterRows::indexes($meta, 'schema_sameas') as $row) {
+            $url = trim($meta["schema_sameas_{$row}_schema_sameas_url"] ?? '');
+
+            if ($url !== '') {
+                $urls[] = ['id' => ($this->rowId)(), 'type' => 'new_set', 'enabled' => true, 'url' => $url];
+            }
+        }
+
+        if ($urls !== []) {
+            $data['same_as'] = $urls;
+        }
+
+        // The medical codes, each coding system crosswalked to its option
+        $codes = new FindADocMedicalCodes($this->rowId)->rows($meta, $notes);
+
+        if ($codes !== []) {
+            $data['schema_medical_code'] = $codes;
         }
 
         // The video URL and the podcast topic, as written
@@ -215,7 +240,7 @@ final class ExpertiseFieldMapper
         // Each CTA bar row's values, for the creator to build the bar from
         $ctas = [];
 
-        foreach ($this->rowIndexes($meta, 'expertise_cta') as $row) {
+        foreach (RepeaterRows::indexes($meta, 'expertise_cta') as $row) {
             $values = [];
 
             foreach (self::CTA_FIELDS as $field) {
@@ -341,31 +366,5 @@ final class ExpertiseFieldMapper
         if ($limit !== null && mb_strlen($value) > $limit) {
             $notes[] = "{$field}: longer than {$limit} characters (".mb_strlen($value).')';
         }
-    }
-
-    /**
-     * The row indexes a WordPress repeater stores, from its row count.
-     *
-     * @param  array<string, string>  $meta  The area's postmeta, one value per key
-     * @param  string  $repeater  The repeater's key
-     * @return list<int> The indexes, from 0; none when the count is not digits
-     */
-    private function rowIndexes(
-        array $meta,
-        string $repeater
-    ): array {
-        $count = $meta[$repeater] ?? '0';
-
-        // A count that is not digits reads no rows
-        if (! ctype_digit($count)) {
-            return [];
-        }
-
-        // A string of digits compares as the number it holds
-        // @pest-mutate-ignore: RemoveIntegerCast
-        $total = (int) $count;
-
-        // A hand-written loop bound could only be mutated into an endless loop
-        return $total > 0 ? range(0, $total - 1) : [];
     }
 }
