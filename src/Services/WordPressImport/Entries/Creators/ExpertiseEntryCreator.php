@@ -39,8 +39,9 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  * `uamsweb_block_content` row of `page_builder`. Its links to providers, locations,
  * related areas, clinical resources, conditions and treatments are resolved by
  * `ClinicalRelationshipMapper` to the entries those posts were imported as; a linked
- * post no entry carries yet is reported, not written. Its schema values are not
- * written yet; they are a later slice of #6.
+ * post no entry carries yet is reported, not written. Its medical specialties and
+ * medicine systems are composed as member lists; its clinical specializations, medical
+ * codes and same-as URLs are a later slice of #6.
  *
  * A value the mapper could not read or this version does not write, page content
  * included, is recorded as an `expertise_values_not_imported` content warning naming

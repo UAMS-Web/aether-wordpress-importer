@@ -6,6 +6,7 @@ namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Expertise;
 
 use Closure;
 use Illuminate\Support\Str;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\FindADocSchemaTypeComposer;
 
 /**
  * Maps a WordPress Find-a-Doc area of expertise's values onto the `clinical_expertise` blueprint (wordpress-importer#6).
@@ -31,10 +32,15 @@ use Illuminate\Support\Str;
  * - `_thumbnail_id` and each section's `fpage_featured_image` are returned as attachment
  *   ids for the creator to import, into `featured_image_16_9` and the section's
  *   `fpage_featured_image`. An id that is not digits is left out and reported.
+ * - `schema_medicalspecialty_multiple` and `schema_medicinesystem` become the member
+ *   lists `schema_medical_specialty` and `schema_medicine_system`, composed by
+ *   `FindADocSchemaTypeComposer::members()`. An explicit "None" writes null, clearing
+ *   a saved value on a rerun; a name that is not a schema.org name is reported.
  *
  * The six relationships are left to the creator, which resolves them to entries. Not
- * written yet, and reported when present so nothing goes missing unnoticed: the five
- * schema values, and the two sub-menu options
+ * written yet, and reported when present so nothing goes missing unnoticed: the three
+ * other schema values (the clinical specializations, medical codes and same-as URLs),
+ * and the two sub-menu options
  * (`hide_sub_areas_of_expertise`, `hide_from_sub_menu`), which the recorded field map
  * does not place. `expertise_type`, `expertise_brandorg` and `expertise_medical_terms`
  * are dropped by that map and are not read. A value the field does not accept is left
@@ -84,11 +90,9 @@ final class ExpertiseFieldMapper
      * @var array<string, string>
      */
     public const array NOT_YET = [
-        'schema_medicalspecialty_multiple' => 'the medical specialties',
         'schema_nucc_multiple' => 'the clinical specializations',
         'schema_medicalcode' => 'the medical codes',
         'schema_sameas' => 'the same-as URLs',
-        'schema_medicinesystem' => 'the medicine systems',
         'hide_sub_areas_of_expertise' => 'the hide sub-areas option, which the field map does not place',
         'hide_from_sub_menu' => 'the hide from sub-menu option, which the field map does not place',
     ];
@@ -110,6 +114,16 @@ final class ExpertiseFieldMapper
     ];
 
     /**
+     * Each schema.org enumeration member list: the WordPress key and the Statamic field.
+     *
+     * @var array<string, string>
+     */
+    public const array MEMBERS = [
+        'schema_medicalspecialty_multiple' => 'schema_medical_specialty',
+        'schema_medicinesystem' => 'schema_medicine_system',
+    ];
+
+    /**
      * Makes each row's id.
      */
     private readonly Closure $rowId;
@@ -118,9 +132,11 @@ final class ExpertiseFieldMapper
      * Create the mapper.
      *
      * @param  ?Closure  $rowId  Makes each row's id; a random 8-character id when null
+     * @param  FindADocSchemaTypeComposer  $schemaType  Composes the member lists
      */
     public function __construct(
-        ?Closure $rowId = null
+        ?Closure $rowId = null,
+        private readonly FindADocSchemaTypeComposer $schemaType = new FindADocSchemaTypeComposer
     ) {
         $this->rowId = $rowId ?? static fn (): string => Str::random(8);
     }
@@ -220,6 +236,16 @@ final class ExpertiseFieldMapper
 
             if ($values !== []) {
                 $ctas[] = $values;
+            }
+        }
+
+        // Each member list; an explicit "None" clears the field, nothing stored leaves it out
+        foreach (self::MEMBERS as $key => $field) {
+            $members = $this->schemaType->members($meta, $key);
+            $unreadable = [...$unreadable, ...$members['unreadable']];
+
+            if ($members['value'] !== []) {
+                $data[$field] = $members['value'];
             }
         }
 

@@ -234,3 +234,23 @@ it("leaves the region postmeta to the post's region terms, reporting nothing for
     expect(expertiseMapper()->map(['expertise_region' => 'a:1:{i:0;s:1:"7";}']))
         ->toBe(['data' => [], 'images' => [], 'ctas' => [], 'unreadable' => [], 'notes' => []]);
 });
+
+it('composes the medical specialties and medicine systems as member lists', function (): void {
+    $mapped = expertiseMapper()->map([
+        'schema_medicalspecialty_multiple' => serialize(['Cardiovascular', '0', 'Oncologic', 'Cardiovascular']),
+        'schema_medicinesystem' => 'WesternConventional',
+    ]);
+
+    expect($mapped['data'])->toBe(['schema_medical_specialty' => ['Cardiovascular', 'Oncologic'], 'schema_medicine_system' => ['WesternConventional']])
+        ->and($mapped['unreadable'])->toBe([]);
+});
+
+it('writes null for an explicit None, nothing for an empty list, and reports a name that is not a member', function (): void {
+    $mapped = expertiseMapper()->map([
+        'schema_medicalspecialty_multiple' => serialize(['0']),
+        'schema_medicinesystem' => serialize(['western conventional']),
+    ]);
+
+    expect($mapped['data'])->toBe(['schema_medical_specialty' => null])
+        ->and($mapped['unreadable'])->toBe(["schema_medicinesystem: 'western conventional' is not a schema.org member name"]);
+});
