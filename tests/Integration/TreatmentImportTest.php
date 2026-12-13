@@ -168,12 +168,24 @@ it('reports each value it left out, and each value to check, naming the treatmen
         ['site' => 'default', 'post_id' => '401', 'title' => 'MRI', 'detail' => 'treatment_procedure_schema_usedtodiagnose: post 501 has no clinical_conditions entry'],
         ['site' => 'default', 'post_id' => '401', 'title' => 'MRI', 'detail' => 'treatment_procedure_schema_subtest_schema_medicaltest: post 402 has no clinical_services entry'],
         ['site' => 'default', 'post_id' => '402', 'title' => 'Craniotomy', 'detail' => "schema_medicalproceduretype: 'Invasive' is not one of NoninvasiveProcedure, PercutaneousProcedure"],
-        ['site' => 'default', 'post_id' => '402', 'title' => 'Craniotomy', 'detail' => 'schema_drug: 1 row(s), which the importer does not map yet'],
     ])
         ->and(ImportWarningManager::getWarnings('content', 'treatment_values_to_check'))->toBe([
             ['site' => 'default', 'post_id' => '402', 'title' => 'Craniotomy', 'detail' => 'treatment_procedure_short_desc: 161 characters, over the excerpt\'s 160'],
+            ['site' => 'default', 'post_id' => '402', 'title' => 'Craniotomy', 'detail' => 'schema_drug_0: imported without proprietaryname, which the field requires'],
+            ['site' => 'default', 'post_id' => '402', 'title' => 'Craniotomy', 'detail' => 'schema_drug_0: imported without nonproprietaryname, which the field requires'],
         ])
         ->and(treatmentEntry('craniotomy')->has('schema_procedure_type'))->toBeFalse();
+});
+
+it('saves a drug row with the query that shows it on', function (): void {
+    treatmentImportRun();
+    $craniotomy = treatmentEntry('craniotomy');
+    $drugs = $craniotomy->get('schema_drug');
+
+    expect(\is_array($drugs) ? \array_map(static fn (mixed $row): mixed => \is_array($row) ? \array_diff_key($row, ['id' => true]) : $row, $drugs) : $drugs)->toBe([
+        ['type' => 'new_set', 'enabled' => true, 'rxcui' => '12345'],
+    ])
+        ->and($craniotomy->get('schema_drug_query'))->toBeTrue();
 });
 
 it('leaves an existing treatment alone under "Skip matching files", keeping its page data', function (): void {

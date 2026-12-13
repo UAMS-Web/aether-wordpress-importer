@@ -1,0 +1,216 @@
+<?php
+
+declare(strict_types=1);
+
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\MedicalSchemaRepeaterMapper;
+
+/**
+ * Pins how the Find-a-Doc schema group's drug, medical device and medical code repeaters
+ * reach `uamsweb_schema` replicator rows (wordpress-importer#4).
+ *
+ * The nested keys follow ACF 6.4.2: a row's value sits under `<repeater>_<row>_<field>`,
+ * and a clone with `prefix_name` on inside a row puts the clone's name in front of the
+ * cloned field's.
+ */
+
+/**
+ * A mapper whose row ids count up from `row1`.
+ *
+ * @return MedicalSchemaRepeaterMapper The mapper
+ */
+function medicalRepeaters(): MedicalSchemaRepeaterMapper
+{
+    $next = 0;
+
+    return new MedicalSchemaRepeaterMapper(static function () use (&$next): string {
+        $next++;
+
+        return "row{$next}";
+    });
+}
+
+describe('medical codes', function (): void {
+    it('translates each coding system to the field\'s option', function (string $wordpress, string $statamic): void {
+        $result = medicalRepeaters()->codes([
+            'schema_medicalcode' => '1',
+            'schema_medicalcode_0_schema_medicalcode_codingsystem' => $wordpress,
+            'schema_medicalcode_0_schema_medicalcode_codevalue' => 'X1',
+            'schema_medicalcode_0_schema_medicalcode_name' => 'A name',
+        ], 'schema_medicalcode');
+
+        expect($result['rows'])->toBe([['id' => 'row1', 'type' => 'new_set', 'enabled' => true, 'codingsystem' => $statamic, 'codevalue' => 'X1', 'name' => 'A name']]);
+    })->with(fn (): array => array_map(null, array_keys(MedicalSchemaRepeaterMapper::CODING_SYSTEMS), MedicalSchemaRepeaterMapper::CODING_SYSTEMS));
+
+    it('keeps a code of 0 and the URL, and skips a row with no value', function (): void {
+        $result = medicalRepeaters()->codes([
+            'schema_medicalcode' => '2',
+            'schema_medicalcode_0_schema_medicalcode_codingsystem' => ' ',
+            'schema_medicalcode_1_schema_medicalcode_codingsystem' => 'ICD-11',
+            'schema_medicalcode_1_schema_medicalcode_codevalue' => '0',
+            'schema_medicalcode_1_schema_medicalcode_name' => 'Zero',
+            'schema_medicalcode_1_schema_medicalcode_url' => ' https://icd.who.int/ ',
+        ], 'schema_medicalcode');
+
+        expect($result)->toBe([
+            'rows' => [['id' => 'row1', 'type' => 'new_set', 'enabled' => true, 'codingsystem' => 'ICD-11-code', 'codevalue' => '0', 'name' => 'Zero', 'url' => 'https://icd.who.int/']],
+            'unreadable' => [],
+            'notes' => [],
+        ]);
+    });
+
+    it('reports a coding system the field does not offer, and notes each required value missing', function (): void {
+        $result = medicalRepeaters()->codes([
+            'schema_medicalcode' => '1',
+            'schema_medicalcode_0_schema_medicalcode_codingsystem' => 'ICPC-2',
+            'schema_medicalcode_0_schema_medicalcode_url' => 'https://example.test/',
+        ], 'schema_medicalcode');
+
+        expect($result)->toBe([
+            'rows' => [['id' => 'row1', 'type' => 'new_set', 'enabled' => true, 'url' => 'https://example.test/']],
+            'unreadable' => ["schema_medicalcode_0_schema_medicalcode_codingsystem: 'ICPC-2' is not one of DiseasesDB, ICD-10-CM, ICD-10-PCS, ICD-11, ICHI, ICPC-3, MeSH, SNOMED-CT, RxNorm"],
+            'notes' => [
+                'schema_medicalcode_0: imported without codingsystem, which the field requires',
+                'schema_medicalcode_0: imported without codevalue, which the field requires',
+                'schema_medicalcode_0: imported without name, which the field requires',
+            ],
+        ]);
+    });
+
+    it('reads no rows from a count that is not digits', function (string $count): void {
+        expect(medicalRepeaters()->codes([
+            'schema_medicalcode' => $count,
+            'schema_medicalcode_0_schema_medicalcode_name' => 'Unread',
+        ], 'schema_medicalcode')['rows'])->toBe([]);
+    })->with(['', 'x', '-1', '0']);
+});
+
+describe('medical devices', function (): void {
+    it('reads a device\'s alternate names and its own codes from the prefixed clone keys', function (): void {
+        $result = medicalRepeaters()->devices([
+            'schema_medicaldevice' => '1',
+            'schema_medicaldevice_0_schema_medicaldevice_name' => ' MRI scanner ',
+            'schema_medicaldevice_0_schema_medicaldevice_alternatename_schema_alternatename' => '2',
+            'schema_medicaldevice_0_schema_medicaldevice_alternatename_schema_alternatename_0_schema_alternatename_text' => 'Magnet',
+            'schema_medicaldevice_0_schema_medicaldevice_alternatename_schema_alternatename_1_schema_alternatename_text' => '',
+            'schema_medicaldevice_0_schema_medicaldevice_code_schema_medicalcode' => '1',
+            'schema_medicaldevice_0_schema_medicaldevice_code_schema_medicalcode_0_schema_medicalcode_codingsystem' => 'SNOMED-CT',
+            'schema_medicaldevice_0_schema_medicaldevice_code_schema_medicalcode_0_schema_medicalcode_codevalue' => '113091000',
+            'schema_medicaldevice_0_schema_medicaldevice_code_schema_medicalcode_0_schema_medicalcode_name' => 'MRI',
+        ], 'schema_medicaldevice');
+
+        expect($result)->toBe([
+            'rows' => [[
+                'id' => 'row3',
+                'type' => 'new_set',
+                'enabled' => true,
+                'name' => 'MRI scanner',
+                'alternate_name' => [['id' => 'row1', 'type' => 'new_set', 'enabled' => true, 'text' => 'Magnet']],
+                'medical_code' => [['id' => 'row2', 'type' => 'new_set', 'enabled' => true, 'codingsystem' => 'SNOMED-CT-ID', 'codevalue' => '113091000', 'name' => 'MRI']],
+            ]],
+            'unreadable' => [],
+            'notes' => [],
+        ]);
+    });
+
+    it('passes on its codes\' reports, notes a device without a name, and skips an empty one', function (): void {
+        $result = medicalRepeaters()->devices([
+            'schema_medicaldevice' => '2',
+            'schema_medicaldevice_0_schema_medicaldevice_name' => '',
+            'schema_medicaldevice_1_schema_medicaldevice_code_schema_medicalcode' => '1',
+            'schema_medicaldevice_1_schema_medicaldevice_code_schema_medicalcode_0_schema_medicalcode_codingsystem' => 'Other',
+            'schema_medicaldevice_1_schema_medicaldevice_code_schema_medicalcode_0_schema_medicalcode_codevalue' => 'C1',
+            'schema_medicaldevice_1_schema_medicaldevice_code_schema_medicalcode_0_schema_medicalcode_name' => 'Code',
+        ], 'schema_medicaldevice');
+
+        expect($result)->toBe([
+            'rows' => [['id' => 'row2', 'type' => 'new_set', 'enabled' => true, 'medical_code' => [['id' => 'row1', 'type' => 'new_set', 'enabled' => true, 'codevalue' => 'C1', 'name' => 'Code']]]],
+            'unreadable' => ["schema_medicaldevice_1_schema_medicaldevice_code_schema_medicalcode_0_schema_medicalcode_codingsystem: 'Other' is not one of DiseasesDB, ICD-10-CM, ICD-10-PCS, ICD-11, ICHI, ICPC-3, MeSH, SNOMED-CT, RxNorm"],
+            'notes' => [
+                'schema_medicaldevice_1_schema_medicaldevice_code_schema_medicalcode_0: imported without codingsystem, which the field requires',
+                'schema_medicaldevice_1: imported without name, which the field requires',
+            ],
+        ]);
+    });
+});
+
+describe('drugs', function (): void {
+    /**
+     * The two status fields a drug row may carry, and what is imported from them.
+     *
+     * @param  string  $cloned  The cloned status field's value, or '' when absent
+     * @param  string  $selected  The select's value, or '' when absent
+     * @param  string|false  $expected  The status imported, or 'absent'
+     * @param  list<string>  $notes  The notes expected
+     */
+    it('reads the prescription status from the cloned field, or the select without it', function (string $cloned, string $selected, string|false $expected, array $notes): void {
+        $status = array_filter([
+            'schema_drug_0_schema_drug_prescriptionstatus_schema_drugprescriptionstatus' => $cloned,
+            'schema_drug_0_schema_drug_prescriptionstatus' => $selected,
+        ], static fn (string $value): bool => $value !== '');
+
+        $result = medicalRepeaters()->drugs([
+            'schema_drug' => '1',
+            'schema_drug_0_schema_drug_rxcui' => '83367',
+            'schema_drug_0_schema_drug_proprietaryname' => '1',
+            'schema_drug_0_schema_drug_proprietaryname_0_schema_drug_proprietaryname_text' => 'Lipitor',
+            'schema_drug_0_schema_drug_nonproprietaryname' => '1',
+            'schema_drug_0_schema_drug_nonproprietaryname_0_schema_drug_nonproprietaryname_text' => 'atorvastatin',
+            ...$status,
+        ], 'schema_drug');
+
+        expect($result['rows'][0]['drug_prescription_status'] ?? 'absent')->toBe($expected)
+            ->and($result['notes'])->toBe($notes)
+            ->and($result['unreadable'])->toBe([]);
+    })->with([
+        'the cloned field' => ['OTC', '', 'OTC', []],
+        'the select alone' => ['', 'PrescriptionOnly', 'PrescriptionOnly', []],
+        'none, as Neither' => ['none', '', false, []],
+        'both agreeing' => ['OTC', 'OTC', 'OTC', []],
+        'both disagreeing' => ['OTC', 'PrescriptionOnly', 'OTC', ["schema_drug_0_schema_drug_prescriptionstatus: the select says 'PrescriptionOnly' and the cloned field 'OTC'; the cloned field's is imported"]],
+        'neither' => ['', '', 'absent', []],
+    ]);
+
+    it('keeps a status of Neither alone as a row', function (): void {
+        $result = medicalRepeaters()->drugs([
+            'schema_drug' => '1',
+            'schema_drug_0_schema_drug_prescriptionstatus' => 'none',
+        ], 'schema_drug');
+
+        expect($result['rows'])->toBe([['id' => 'row1', 'type' => 'new_set', 'enabled' => true, 'drug_prescription_status' => false]]);
+    });
+
+    it('reports a status or RxCUI the field would refuse, and notes what the row lacks', function (): void {
+        $result = medicalRepeaters()->drugs([
+            'schema_drug' => '2',
+            'schema_drug_0_schema_drug_prescriptionstatus' => 'Restricted',
+            'schema_drug_0_schema_drug_rxcui' => 'RX-1',
+            'schema_drug_1_schema_drug_rxcui' => ' ',
+        ], 'schema_drug');
+
+        expect($result)->toBe([
+            'rows' => [],
+            'unreadable' => [
+                "schema_drug_0_schema_drug_prescriptionstatus: 'Restricted' is not one of OTC, PrescriptionOnly, none",
+                "schema_drug_0_schema_drug_rxcui: 'RX-1' is not digits",
+            ],
+            'notes' => [],
+        ]);
+    });
+
+    it('writes a drug with only its names, noting the missing RxCUI', function (): void {
+        $result = medicalRepeaters()->drugs([
+            'schema_drug' => '1',
+            'schema_drug_0_schema_drug_nonproprietaryname' => '1',
+            'schema_drug_0_schema_drug_nonproprietaryname_0_schema_drug_nonproprietaryname_text' => 'gadobutrol',
+        ], 'schema_drug');
+
+        expect($result)->toBe([
+            'rows' => [['id' => 'row2', 'type' => 'new_set', 'enabled' => true, 'nonproprietaryname' => [['id' => 'row1', 'type' => 'new_set', 'enabled' => true, 'text' => 'gadobutrol']]]],
+            'unreadable' => [],
+            'notes' => [
+                'schema_drug_0: imported without proprietaryname, which the field requires',
+                'schema_drug_0: imported without rxcui, which the field requires',
+            ],
+        ]);
+    });
+});

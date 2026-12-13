@@ -30,8 +30,12 @@ use Illuminate\Support\Str;
  *   `schema_imaging_technique` and `schema_procedure_type`; WordPress's `0` is the
  *   fields' "None", stored as false.
  *
- * The drug, device and medical code repeaters nest further repeaters and clones, and are
- * not mapped yet: a treatment carrying one is reported, so nothing is dropped unseen.
+ * - The `schema_medicalcode`, `schema_medicaldevice` and `schema_drug` repeaters become
+ *   `schema_code`, `schema_uses_device` and `schema_drug` rows, through a
+ *   `MedicalSchemaRepeaterMapper`. A drug row also sets `schema_drug_query`, which the
+ *   drug field is shown behind: a value in a hidden field is dropped the next time an
+ *   editor saves the entry. A device or drug row on a type that hides its field is noted
+ *   for the same reason.
  */
 final class TreatmentFieldMapper
 {
@@ -89,11 +93,16 @@ final class TreatmentFieldMapper
     ];
 
     /**
-     * The repeaters not mapped yet.
+     * The types that show `schema_uses_device`, as the blueprint's condition lists them.
      *
      * @var list<string>
      */
-    private const array NOT_MAPPED = ['schema_drug', 'schema_medicaldevice', 'schema_medicalcode'];
+    public const array DEVICE_TYPES = ['BloodTest', 'ImagingTest', 'MedicalTestPanel', 'PathologyTest'];
+
+    /**
+     * The type that shows `schema_drug`, with `schema_drug_query` on.
+     */
+    public const string DRUG_TYPE = 'TherapeuticProcedure';
 
     /**
      * Makes each row's id.
@@ -101,6 +110,11 @@ final class TreatmentFieldMapper
      * @var Closure(): string
      */
     private readonly Closure $rowId;
+
+    /**
+     * Maps the drug, device and medical code repeaters.
+     */
+    private readonly MedicalSchemaRepeaterMapper $repeaters;
 
     /**
      * Create the mapper.
@@ -113,6 +127,7 @@ final class TreatmentFieldMapper
         ?Closure $rowId = null
     ) {
         $this->rowId = $rowId ?? static fn (): string => Str::random(8);
+        $this->repeaters = new MedicalSchemaRepeaterMapper($this->rowId);
     }
 
     /**
@@ -193,12 +208,33 @@ final class TreatmentFieldMapper
             }
         }
 
-        // The repeaters not mapped yet, reported when they hold a row
-        foreach (self::NOT_MAPPED as $key) {
-            $count = trim($meta[$key] ?? '');
+        // The medical codes, devices and drugs
+        $selections = $type['value']['selections'] ?? [];
+        $codes = $this->repeaters->codes($meta, 'schema_medicalcode');
+        $devices = $this->repeaters->devices($meta, 'schema_medicaldevice');
+        $drugs = $this->repeaters->drugs($meta, 'schema_drug');
+        $unreadable = [...$unreadable, ...$codes['unreadable'], ...$devices['unreadable'], ...$drugs['unreadable']];
+        $notes = [...$notes, ...$codes['notes'], ...$devices['notes'], ...$drugs['notes']];
 
-            if (ctype_digit($count) && $count !== '0') {
-                $unreadable[] = "{$key}: {$count} row(s), which the importer does not map yet";
+        if ($codes['rows'] !== []) {
+            $data['schema_code'] = $codes['rows'];
+        }
+
+        if ($devices['rows'] !== []) {
+            $data['schema_uses_device'] = $devices['rows'];
+
+            if (array_intersect($selections, self::DEVICE_TYPES) === []) {
+                $notes[] = 'schema_medicaldevice: imported, but schema_uses_device shows only for '.implode(', ', self::DEVICE_TYPES).", and an editor's save drops a hidden field";
+            }
+        }
+
+        // The drug field shows only with the query on, so turning it on keeps the rows
+        if ($drugs['rows'] !== []) {
+            $data['schema_drug'] = $drugs['rows'];
+            $data['schema_drug_query'] = true;
+
+            if (! \in_array(self::DRUG_TYPE, $selections, true)) {
+                $notes[] = 'schema_drug: imported, but schema_drug shows only for '.self::DRUG_TYPE.", and an editor's save drops a hidden field";
             }
         }
 

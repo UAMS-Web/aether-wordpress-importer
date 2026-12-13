@@ -156,13 +156,76 @@ it('reports what the schema type and member lists could not read', function (): 
     ]);
 });
 
-it('reports the nested repeaters it does not map yet, only when they hold rows', function (): void {
+it('maps the medical codes, devices and drugs, turning on the query the drug field is shown behind', function (): void {
+    $result = treatmentFields([
+        'schema_medicalentity_subtype_availableservice' => 'MedicalProcedure',
+        'schema_medicalprocedure_subtype' => 'TherapeuticProcedure',
+        'schema_medicalcode' => '1',
+        'schema_medicalcode_0_schema_medicalcode_codingsystem' => 'MeSH',
+        'schema_medicalcode_0_schema_medicalcode_codevalue' => 'D008279',
+        'schema_medicalcode_0_schema_medicalcode_name' => 'Magnetic Resonance Imaging',
+        'schema_drug' => '1',
+        'schema_drug_0_schema_drug_proprietaryname' => '1',
+        'schema_drug_0_schema_drug_proprietaryname_0_schema_drug_proprietaryname_text' => 'Lipitor',
+        'schema_drug_0_schema_drug_nonproprietaryname' => '1',
+        'schema_drug_0_schema_drug_nonproprietaryname_0_schema_drug_nonproprietaryname_text' => 'atorvastatin',
+        'schema_drug_0_schema_drug_rxcui' => '83367',
+    ]);
+
+    expect($result['data']['schema_code'] ?? null)->toBe([
+        ['id' => 'row1', 'type' => 'new_set', 'enabled' => true, 'codingsystem' => 'MeSH-descriptor-ID', 'codevalue' => 'D008279', 'name' => 'Magnetic Resonance Imaging'],
+    ])
+        ->and($result['data']['schema_drug'] ?? null)->toBe([
+            ['id' => 'row4', 'type' => 'new_set', 'enabled' => true, 'proprietaryname' => [['id' => 'row2', 'type' => 'new_set', 'enabled' => true, 'text' => 'Lipitor']], 'nonproprietaryname' => [['id' => 'row3', 'type' => 'new_set', 'enabled' => true, 'text' => 'atorvastatin']], 'rxcui' => '83367'],
+        ])
+        ->and($result['data']['schema_drug_query'] ?? null)->toBeTrue()
+        ->and($result['data'])->not->toHaveKey('schema_uses_device')
+        ->and($result['unreadable'])->toBe([])
+        ->and($result['notes'])->toBe([]);
+});
+
+/**
+ * A device or drug on a type whose blueprint hides the field it lands in.
+ *
+ * @param  string  $type  The root type
+ * @param  string  $subtype  The type chosen under it
+ * @param  string  $repeater  `device` or `drug`
+ * @param  string  $note  The note expected
+ */
+it('notes a device or drug on a type whose blueprint hides its field', function (string $type, string $subtype, string $repeater, string $note): void {
+    $meta = $repeater === 'device'
+        ? ['schema_medicaldevice' => '1', 'schema_medicaldevice_0_schema_medicaldevice_name' => 'Scanner']
+        : [
+            'schema_drug' => '1',
+            'schema_drug_0_schema_drug_proprietaryname' => '1',
+            'schema_drug_0_schema_drug_proprietaryname_0_schema_drug_proprietaryname_text' => 'Gadavist',
+            'schema_drug_0_schema_drug_nonproprietaryname' => '1',
+            'schema_drug_0_schema_drug_nonproprietaryname_0_schema_drug_nonproprietaryname_text' => 'gadobutrol',
+            'schema_drug_0_schema_drug_rxcui' => '1',
+        ];
+
     expect(treatmentFields([
-        'schema_drug' => '2',
+        'schema_medicalentity_subtype_availableservice' => $type,
+        TreatmentFieldMapper::TYPE_STEPS[$type] => $subtype,
+        ...$meta,
+    ])['notes'])->toBe([$note]);
+})->with([
+    'a device on a procedure' => ['MedicalProcedure', 'SurgicalProcedure', 'device', "schema_medicaldevice: imported, but schema_uses_device shows only for BloodTest, ImagingTest, MedicalTestPanel, PathologyTest, and an editor's save drops a hidden field"],
+    'a drug on a test' => ['MedicalTest', 'ImagingTest', 'drug', "schema_drug: imported, but schema_drug shows only for TherapeuticProcedure, and an editor's save drops a hidden field"],
+]);
+
+it('leaves a device on a type that shows it un-noted', function (): void {
+    expect(treatmentFields([
+        'schema_medicalentity_subtype_availableservice' => 'MedicalTest',
+        'schema_medicaltest_subtype' => 'ImagingTest',
         'schema_medicaldevice' => '1',
-        'schema_medicalcode' => '0',
-    ])['unreadable'])->toBe([
-        'schema_drug: 2 row(s), which the importer does not map yet',
-        'schema_medicaldevice: 1 row(s), which the importer does not map yet',
+        'schema_medicaldevice_0_schema_medicaldevice_name' => 'Scanner',
+    ]))->toBe([
+        'data' => [
+            'schema_type' => ['selections' => ['MedicalTest', 'ImagingTest'], 'value' => 'ImagingTest'],
+            'schema_uses_device' => [['id' => 'row1', 'type' => 'new_set', 'enabled' => true, 'name' => 'Scanner']],
+        ],
+        'unreadable' => [],
+        'notes' => [],
     ]);
 });
