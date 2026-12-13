@@ -74,6 +74,14 @@ class EmbeddedFormParser
     private const string OPENING_COMMENT = '/<!--\s*wp:(uamswp\/embedded-form(?:-module)?)(?=[\s\/]|-->)\s*({.*?})?\s*(\/)?-->/s';
 
     /**
+     * Matches an opening comment of either block with whatever follows its name.
+     *
+     * Looser than OPENING_COMMENT, so a block whose attributes are not a JSON object
+     * is still found and reported in Bard content.
+     */
+    private const string ANY_OPENING_COMMENT = '/<!--\s*wp:(uamswp\/embedded-form(?:-module)?)(?=[\s\/]|-->)(.*?)-->/s';
+
+    /**
      * Returns the block name a comment opens, or null for any other comment.
      *
      * @param  string  $comment  The comment's text, without the `<!--` and `-->`
@@ -309,6 +317,35 @@ class EmbeddedFormParser
             'sets' => $sets,
             'html' => $remaining.\substr($html, $lastPosition),
         ];
+    }
+
+    /**
+     * Reports each embedded form block in content that imports as Bard (#734).
+     *
+     * The embedded form sets exist only in the page builder, so a block of either
+     * kind in Bard content is not imported. Each one is named in the run's warning
+     * summary with its page and form address, so an editor can place the form by
+     * hand.
+     *
+     * @param  string  $html  The content being imported as Bard
+     * @param  ?string  $pageSlug  The page slug, for the warnings
+     */
+    public function reportInBard(
+        string $html,
+        ?string $pageSlug = null
+    ): void {
+        \preg_match_all(self::ANY_OPENING_COMMENT, $html, $matches, PREG_SET_ORDER);
+
+        foreach ($matches as $match) {
+            // Read the form address from the attribute JSON, without a self-closing slash
+            $attributes = \json_decode(\rtrim(\trim($match[2]), '/'), true);
+            $url = \is_array($attributes) ? ($attributes['url'] ?? null) : null;
+            $url = \is_string($url) && \trim($url) !== '' ? \trim($url) : null;
+
+            $this->warn('embedded_form_in_bard', $match[1], $pageSlug, $url, [
+                'reason' => 'Bard content cannot hold an embedded form, so the form was not imported; place it by hand.',
+            ]);
+        }
     }
 
     /**

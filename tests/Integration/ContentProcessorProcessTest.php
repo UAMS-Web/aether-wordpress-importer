@@ -398,6 +398,14 @@ it('applies no WpAutoP to block-editor content or to ACF content outside the pag
     'an ACF block in a post' => ["<!-- wp:acf/thing {\"name\":\"acf/thing\"} /-->One\n\nTwo"],
 ]);
 
+it('applies WpAutoP where WordPress would, to content without an exact block opener', function (): void {
+    $fakes = contentProcessFakes();
+
+    contentProcess($fakes['processor'], "<!--  wp:paragraph -->One\n\nTwo");
+
+    expect($fakes['links']->calls[0]['html'] ?? '')->toContain('<p>Two</p>');
+});
+
 it('reads an ordinary comment as Classic Editor content', function (): void {
     $fakes = contentProcessFakes();
 
