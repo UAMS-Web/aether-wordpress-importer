@@ -8,7 +8,6 @@ use App\Services\BardContentSanitizer;
 use DOMComment;
 use DOMDocument;
 use DOMNode;
-use DOMNodeList;
 use DOMText;
 use Illuminate\Support\Facades\File as LaravelFileFacade;
 use Illuminate\Support\Facades\Log;
@@ -939,7 +938,14 @@ class ContentProcessor
             // Visit each node in turn; the list returns null past its end. Every step moves
             // forward at least one node, so the walk takes at most one pass per node; bounding
             // it by them means no changed step can loop forever and exhaust memory
-            foreach (range(0, $nodes->length) as $_) {
+            // ---
+            // The walk visits each node at most once and stops at the first null, so a
+            // pass more or fewer than the nodes plus one changes nothing it visits
+            // ---
+            // @pest-mutate-ignore: DecrementInteger, IncrementInteger
+            $passes = range(0, $nodes->length);
+
+            foreach ($passes as $_) {
                 $node = $nodes->item($i);
 
                 // Past the end there is nothing left to visit, and every later pass would
@@ -1147,19 +1153,6 @@ class ContentProcessor
             return ['content' => [], 'page_builder' => $pageBuilderContent];
         }
 
-        // Detect Gutenberg block comments (e.g., <!-- wp:list -->, <!-- wp:paragraph -->)
-        $hasGutenbergBlocks = self::hasBlockComments($nodes);
-
-        // ---
-        // Only apply WpAutoP for Classic Editor content (no ACF blocks, no Gutenberg
-        // blocks).
-        //
-        // If content is Classic Editor (no ACF, no Gutenberg blocks), apply WpAutoP.
-        //
-        // If content is Gutenberg blocks (but not ACF), do NOT apply WpAutoP.
-        // ---
-        $applyWpAutoP = ! $hasAcfBlocks && ! $hasGutenbergBlocks;
-
         // ---
         // Process content as Bard content if:
         // 1. No ACF blocks, OR
@@ -1178,7 +1171,10 @@ class ContentProcessor
                 $site,
                 $assetImporter,
                 $output,
-                $applyWpAutoP, // Only true for Classic Editor content
+                // WpAutoP for Classic Editor content: processForBard() skips it for
+                // content holding `<!-- wp:`, as WordPress's has_blocks() does, which
+                // covers every block and ACF block WordPress itself recognizes
+                true,
                 false,
                 $attachments,
                 $terms,
@@ -1209,30 +1205,6 @@ class ContentProcessor
         $skipCount = $result['skipCount'] ?? null;
 
         return \is_int($skipCount) && $skipCount !== 0 ? $skipCount : 1;
-    }
-
-    /**
-     * Checks whether any of the nodes is a Gutenberg block comment.
-     *
-     * @param  DOMNodeList<DOMNode>  $nodes  The nodes to check
-     * @return bool True when a `wp:` block comment is among them
-     */
-    private static function hasBlockComments(
-        DOMNodeList $nodes
-    ): bool {
-        foreach ($nodes as $node) {
-            if (
-                $node instanceof DOMComment
-                && \preg_match(
-                    '/^wp:[^\s]+/',
-                    \trim($node->data)
-                ) === 1
-            ) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     /**
