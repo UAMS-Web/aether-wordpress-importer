@@ -23,7 +23,6 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Metadata
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
-use UAMSWeb\Aether\WordPressImporter\Tests\Support\TemporaryFileRegistry;
 
 uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
 
@@ -31,15 +30,13 @@ uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
  * Imports Find-a-Doc treatments into `clinical_services` through the production creator
  * (wordpress-importer#4).
  *
- * The export is synthetic, built from the plugin's treatment field group
- * (`group_uamswp_treatments_cpt.json`): no export in the corpus carries a treatment. Its
- * published test links a condition, a provider, a location and the procedure after it;
- * its draft procedure carries a value a field refuses and a drug the importer does not
- * map yet.
- *
- * The cases named for the migration API start instead from the captured fixture
- * (`posts/treatment.json`) and go through the WXR materializer, as an API-sourced run
- * does, so the post type is the one each served record names.
+ * Every case serves its treatments through the migration API, starting from the
+ * captured fixture (`posts/treatment.json`), and goes through the WXR materializer, as
+ * an API-sourced run does, so the post type is the one each served record names. The
+ * two shared records take their meta from the plugin's treatment field group
+ * (`group_uamswp_treatments_cpt.json`): the published test links a condition, a
+ * provider, a location and the procedure after it; the draft procedure carries a value
+ * a field refuses and a drug the importer does not map yet.
  *
  * Base class: `StatamicTestCase` (`tests/Integration`). The collections are made under
  * Testbench, so this runs in the standalone gate.
@@ -107,8 +104,6 @@ afterEach(function (): void {
         }
     }
 
-    TemporaryFileRegistry::sweep();
-
     foreach (['clinical_services', 'clinical_conditions', 'people', 'clinical_locations'] as $handle) {
         treatmentRemoveTree(ContentRoot::collections().'/'.$handle);
         treatmentRemoveTree(ContentRoot::collections().'/'.$handle.'.yaml');
@@ -146,17 +141,7 @@ it('imports every treatment under "Skip matching files" when none exists yet', f
 });
 
 it('names an untitled treatment by its kind in the page data', function (): void {
-    $run = treatmentImportRun(extraItems: <<<'XML'
-<item>
-  <title></title>
-  <link>https://example.test/treatment/untitled/</link>
-  <wp:post_id>403</wp:post_id>
-  <wp:post_name>untitled</wp:post_name>
-  <wp:status>publish</wp:status>
-  <wp:post_type>treatment</wp:post_type>
-  <wp:post_date>2024-01-02 03:04:05</wp:post_date>
-</item>
-XML);
+    $run = treatmentImportRun(extra: [treatmentRecord(403, 'untitled', '', [])]);
     $page = $run['pageData'][403] ?? null;
 
     expect(\is_array($page) ? $page['title'] ?? null : null)->toBe('Untitled Treatment');
@@ -182,23 +167,7 @@ it('reads every Find-a-Doc link from its own key, into its own field, from its o
         'treatment_procedure_expertise' => '992',
         'treatment_procedure_clinical_resources' => '993',
     ];
-    $meta = '';
-
-    foreach ($links as $key => $postId) {
-        $meta .= "  <wp:postmeta><wp:meta_key>{$key}</wp:meta_key><wp:meta_value><![CDATA[".serialize([$postId])."]]></wp:meta_value></wp:postmeta>\n";
-    }
-
-    treatmentImportRun(extraItems: <<<XML
-<item>
-  <title>Linked</title>
-  <link>https://example.test/treatment/linked/</link>
-  <wp:post_id>404</wp:post_id>
-  <wp:post_name>linked</wp:post_name>
-  <wp:status>publish</wp:status>
-  <wp:post_type>treatment</wp:post_type>
-  <wp:post_date>2024-01-02 03:04:05</wp:post_date>
-{$meta}</item>
-XML);
+    treatmentImportRun(extra: [treatmentRecord(404, 'linked', 'Linked', array_map(static fn (string $postId): string => serialize([$postId]), $links))]);
     $linked = treatmentEntry('linked');
     $reports = array_column(array_filter(
         ImportWarningManager::getWarnings('content', 'treatment_values_not_imported'),
@@ -418,28 +387,17 @@ it('carries no ShowPeople shortcodes, categories or tags', function (): void {
 });
 
 /**
- * Run the creator over the fixture export.
+ * Run the creator over the fixture treatments, served by the migration API and
+ * materialized as an API-sourced run materializes them.
  *
  * @param  string  $entryBehavior  The entry overwrite behavior
- * @param  string  $extraItems  More `<item>` elements to add to the export
+ * @param  list<array<string, mixed>>  $extra  More treatment records to serve after the two
  * @param  ?TreatmentEntryCreator  $creator  The creator to run; the default one when null
  * @return array{output: string, pageData: array<int|string, mixed>} What the run printed and returned
  */
-function treatmentImportRun(string $entryBehavior = 'Overwrite matching files', string $extraItems = '', ?TreatmentEntryCreator $creator = null): array
+function treatmentImportRun(string $entryBehavior = 'Overwrite matching files', array $extra = [], ?TreatmentEntryCreator $creator = null): array
 {
-    $parser = new XmlParser;
-    $parser->parse(treatmentExport($extraItems));
-
-    $output = new BufferedOutput;
-
-    $creator ??= new TreatmentEntryCreator;
-    $creator->setEntryOverwriteBehavior($entryBehavior);
-
-    // Treatments carry no rich text, so the content processor is never called
-    $contentProcessor = new ReflectionClass(ContentProcessor::class)->newInstanceWithoutConstructor();
-    $pageData = $creator->createEntries('default', 'clinical_services', $parser, new AssetImporter, $output, new MetadataMapper, $contentProcessor);
-
-    return ['output' => $output->fetch(), 'pageData' => $pageData];
+    return treatmentApiImportRun([...treatmentRecords(), ...$extra], creator: $creator, entryBehavior: $entryBehavior);
 }
 
 /**
@@ -448,17 +406,19 @@ function treatmentImportRun(string $entryBehavior = 'Overwrite matching files', 
  *
  * @param  list<array<string, mixed>>  $treatments  The records served for `treatment`
  * @param  array<string, list<array<string, mixed>>>  $otherTypes  Records served for other post types
+ * @param  ?TreatmentEntryCreator  $creator  The creator to run; the default one when null
+ * @param  string  $entryBehavior  The entry overwrite behavior
  * @return array{output: string, pageData: array<int|string, mixed>} What the run printed and returned
  */
-function treatmentApiImportRun(array $treatments, array $otherTypes = []): array
+function treatmentApiImportRun(array $treatments, array $otherTypes = [], ?TreatmentEntryCreator $creator = null, string $entryBehavior = 'Overwrite matching files'): array
 {
     $parser = new XmlParser;
     $parser->parse(MigrationApiFixtures::wxr(['treatment' => $treatments] + $otherTypes));
 
     $output = new BufferedOutput;
 
-    $creator = new TreatmentEntryCreator;
-    $creator->setEntryOverwriteBehavior('Overwrite matching files');
+    $creator ??= new TreatmentEntryCreator;
+    $creator->setEntryOverwriteBehavior($entryBehavior);
 
     // Treatments carry no rich text, so the content processor is never called
     $contentProcessor = new ReflectionClass(ContentProcessor::class)->newInstanceWithoutConstructor();
@@ -523,83 +483,66 @@ function treatmentRemoveTree(string $path): void
 }
 
 /**
- * Write the fixture export.
+ * One treatment record as the migration API serves it, from the captured fixture.
  *
- * @param  string  $extraItems  More `<item>` elements to add after the two treatments
- * @return string The export path
+ * @param  int  $id  The post id
+ * @param  string  $slug  The post name
+ * @param  string  $title  The title
+ * @param  array<string, string>  $meta  The postmeta, one value per key
+ * @param  array<string, mixed>  $overrides  Other members to replace
+ * @return array<string, mixed> The record
  */
-function treatmentExport(string $extraItems = ''): string
+function treatmentRecord(int $id, string $slug, string $title, array $meta, array $overrides = []): array
 {
-    $meta = static function (array $values): string {
-        $xml = '';
-
-        foreach ($values as $key => $value) {
-            $xml .= "  <wp:postmeta><wp:meta_key>{$key}</wp:meta_key><wp:meta_value><![CDATA[{$value}]]></wp:meta_value></wp:postmeta>\n";
-        }
-
-        return $xml;
-    };
-
-    $mri = $meta([
-        'treatment_procedure_searchable' => '1',
-        'treatment_procedure_alternate' => '1',
-        'treatment_procedure_alternate_0_text' => 'Magnetic resonance imaging',
-        'treatment_procedure_short_desc' => 'Pictures of the inside of the body.',
-        'schema_medicalentity_subtype_availableservice' => 'MedicalTest',
-        'schema_medicaltest_subtype' => 'ImagingTest',
-        'treatment_procedure_schema_relevantspecialty_schema_medicalspecialty_multiple' => serialize(['Radiography']),
-        'schema_medicalimagingtechnique' => 'MRI',
-        'schema_sameas' => '1',
-        'schema_sameas_0_schema_sameas_url' => 'https://en.wikipedia.org/wiki/Magnetic_resonance_imaging',
-        'treatment_conditions' => serialize(['500']),
-        'treatment_procedure_schema_usedtodiagnose' => serialize(['500', '501']),
-        'treatment_procedure_schema_subtest_schema_medicaltest' => serialize(['402']),
-        'treatment_procedure_physicians' => serialize(['301']),
-        'treatment_procedure_locations' => serialize(['900']),
-        'treatment_procedure_content' => '<p>Not read.</p>',
+    return MigrationApiFixtures::post('treatment', [
+        'id' => $id,
+        'slug' => $slug,
+        'title' => $title,
+        'status' => 'publish',
+        'link' => "https://example.test/treatment/{$slug}/",
+        'date_created' => '2024-01-02 03:04:05',
+        'date_created_gmt' => '2024-01-02 03:04:05',
+        'content' => '',
+        // The API serves each meta key as a list of its values
+        'meta' => array_map(static fn (string $value): array => [$value], $meta),
+        ...$overrides,
     ]);
+}
 
-    $craniotomy = $meta([
-        'treatment_procedure_short_desc' => str_repeat('a', 161),
-        'schema_medicalentity_subtype_availableservice' => 'MedicalProcedure',
-        'schema_medicalprocedure_subtype' => 'TherapeuticProcedure',
-        'schema_therapeuticprocedure_subtype' => '0',
-        'schema_medicalproceduretype' => 'Invasive',
-        'schema_drug' => '1',
-        'schema_drug_0_schema_drug_rxcui' => '12345',
-    ]);
-
-    $path = TemporaryFileRegistry::create('treatment-import');
-    file_put_contents($path, <<<XML
-<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:wp="http://wordpress.org/export/1.2/">
-<channel>
-<title>UAMS Health</title>
-<link>https://example.test</link>
-<wp:base_blog_url>https://example.test</wp:base_blog_url>
-<item>
-  <title>MRI</title>
-  <link>https://example.test/treatment/mri/</link>
-  <wp:post_id>401</wp:post_id>
-  <wp:post_name>mri</wp:post_name>
-  <wp:status>publish</wp:status>
-  <wp:post_type>treatment</wp:post_type>
-  <wp:post_date>2024-01-02 03:04:05</wp:post_date>
-  <wp:post_modified>2024-05-06 07:08:09</wp:post_modified>
-{$mri}</item>
-<item>
-  <title>Craniotomy</title>
-  <link>https://example.test/treatment/craniotomy/</link>
-  <wp:post_id>402</wp:post_id>
-  <wp:post_name>craniotomy</wp:post_name>
-  <wp:status>draft</wp:status>
-  <wp:post_type>treatment</wp:post_type>
-  <wp:post_date>2024-01-02 03:04:05</wp:post_date>
-{$craniotomy}</item>
-{$extraItems}
-</channel>
-</rss>
-XML);
-
-    return $path;
+/**
+ * The two fixture treatments: a published test and a draft procedure.
+ *
+ * @return list<array<string, mixed>> The records
+ */
+function treatmentRecords(): array
+{
+    return [
+        treatmentRecord(401, 'mri', 'MRI', [
+            'treatment_procedure_searchable' => '1',
+            'treatment_procedure_alternate' => '1',
+            'treatment_procedure_alternate_0_text' => 'Magnetic resonance imaging',
+            'treatment_procedure_short_desc' => 'Pictures of the inside of the body.',
+            'schema_medicalentity_subtype_availableservice' => 'MedicalTest',
+            'schema_medicaltest_subtype' => 'ImagingTest',
+            'treatment_procedure_schema_relevantspecialty_schema_medicalspecialty_multiple' => serialize(['Radiography']),
+            'schema_medicalimagingtechnique' => 'MRI',
+            'schema_sameas' => '1',
+            'schema_sameas_0_schema_sameas_url' => 'https://en.wikipedia.org/wiki/Magnetic_resonance_imaging',
+            'treatment_conditions' => serialize(['500']),
+            'treatment_procedure_schema_usedtodiagnose' => serialize(['500', '501']),
+            'treatment_procedure_schema_subtest_schema_medicaltest' => serialize(['402']),
+            'treatment_procedure_physicians' => serialize(['301']),
+            'treatment_procedure_locations' => serialize(['900']),
+            'treatment_procedure_content' => '<p>Not read.</p>',
+        ], ['date_modified' => '2024-05-06 07:08:09', 'date_modified_gmt' => '2024-05-06 07:08:09']),
+        treatmentRecord(402, 'craniotomy', 'Craniotomy', [
+            'treatment_procedure_short_desc' => str_repeat('a', 161),
+            'schema_medicalentity_subtype_availableservice' => 'MedicalProcedure',
+            'schema_medicalprocedure_subtype' => 'TherapeuticProcedure',
+            'schema_therapeuticprocedure_subtype' => '0',
+            'schema_medicalproceduretype' => 'Invasive',
+            'schema_drug' => '1',
+            'schema_drug_0_schema_drug_rxcui' => '12345',
+        ], ['status' => 'draft']),
+    ];
 }
