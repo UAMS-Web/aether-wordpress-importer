@@ -256,11 +256,12 @@ afterEach(function (): void {
  * @param  array<mixed>  $fields  The field handles beyond the title
  * @param  bool  $dated  Whether the collection is dated
  */
-function baseEntryCollection(array $fields = [], bool $dated = false): void
+function baseEntryCollection(array $fields = [], bool $dated = false, string $futureDateBehavior = 'public'): void
 {
     $collection = CollectionFacade::make('things');
     $collection->sites(['default', 'other']);
     $collection->dated($dated);
+    $collection->futureDateBehavior($futureDateBehavior);
     $collection->save();
 
     $contents = [['handle' => 'title', 'field' => ['type' => 'text']]];
@@ -466,8 +467,8 @@ describe('status and visibility', function (): void {
         expect(baseEntryLogged($warnings))->toBe([["BaseEntryCreator::mapStatusAndVisibility: Unsupported wp:status='inherit', defaulting to draft", ['status' => 'inherit']]]);
     });
 
-    it('schedules a future post by status and date, or through publish_at where the blueprint has it', function (array $fields, array $expected, bool $scheduled): void {
-        baseEntryCollection($fields);
+    it('holds a future post back through publish_at, by its entry date, or as a draft', function (array $fields, bool $dated, string $future, array $expected, bool $scheduled): void {
+        baseEntryCollection($fields, $dated, $future);
         baseEntryWarnings();
 
         [$isScheduled, $data] = baseEntryProbe()->mapStatus([], 'future', '', '2030-01-02 03:04:05', 'things', new BufferedOutput, '2030-01-02 09:04:05');
@@ -475,10 +476,136 @@ describe('status and visibility', function (): void {
         expect($data)->toBe($expected)
             ->and($isScheduled)->toBe($scheduled);
     })->with([
-        'by status' => [['status_and_visibility'], ['status_and_visibility' => 'scheduled'], true],
-        'by status, with a date field' => [['status_and_visibility', 'date'], ['status_and_visibility' => 'scheduled', 'date' => '2030-01-02 03:04:05'], true],
-        'through publish_at' => [['status_and_visibility', 'publish_at', 'date'], ['status_and_visibility' => 'draft', 'publish_at' => '2030-01-02 09:04'], false],
-        'a date field alone' => [['date'], ['date' => '2030-01-02 03:04:05'], false],
+        'by entry date' => [['status_and_visibility'], true, 'private', ['status_and_visibility' => 'published', 'date' => '2030-01-02 03:04:05'], true],
+        'a draft, undated' => [['status_and_visibility'], false, 'private', ['status_and_visibility' => 'draft'], false],
+        'a draft, undated, with a date field' => [['status_and_visibility', 'date'], false, 'private', ['status_and_visibility' => 'draft', 'date' => '2030-01-02 03:04:05'], false],
+        'a draft, dated but future entries public' => [['status_and_visibility'], true, 'public', ['status_and_visibility' => 'draft', 'date' => '2030-01-02 03:04:05'], false],
+        'a draft, dated but future entries unlisted' => [['status_and_visibility'], true, 'unlisted', ['status_and_visibility' => 'draft', 'date' => '2030-01-02 03:04:05'], false],
+        'through publish_at' => [['status_and_visibility', 'publish_at', 'date'], true, 'private', ['status_and_visibility' => 'draft', 'publish_at' => '2030-01-02 09:04'], false],
+        'a date field alone' => [['date'], false, 'public', ['date' => '2030-01-02 03:04:05'], false],
+    ]);
+
+    it('keeps a future post a draft when its date cannot be read, even where future entries are private', function (string $postDate): void {
+        baseEntryCollection(['status_and_visibility'], true, 'private');
+        baseEntryWarnings();
+
+        [$isScheduled, $data] = baseEntryProbe()->mapStatus([], 'future', '', $postDate, 'things', new BufferedOutput);
+
+        expect($data['status_and_visibility'] ?? null)->toBe('draft')
+            ->and($isScheduled)->toBeFalse();
+    })->with([
+        'no date' => [''],
+        'an all-zero date' => ['0000-00-00 00:00:00'],
+        'not a date' => ['soon'],
+    ]);
+
+    it('reports a future post it could only import as a draft, in the log, the summary and the console', function (): void {
+        baseEntryCollection(['status_and_visibility']);
+        $warnings = baseEntryWarnings();
+        ImportWarningManager::clearWarnings();
+        $output = new BufferedOutput;
+
+        baseEntryProbe()->mapStatus([], 'future', '', '2030-01-02 03:04:05', 'things', $output);
+
+        expect(baseEntryLogged($warnings))->toBe([[
+            "BaseEntryCreator::mapStatusAndVisibility: Scheduled for '2030-01-02 03:04:05', but the 'things' blueprint has no publish_at and the collection does not hide future-dated entries, so it imports as a draft",
+            ['collection_handle' => 'things', 'post_date' => '2030-01-02 03:04:05'],
+        ]])
+            ->and(ImportWarningManager::getWarnings('content', 'unscheduled_future_post'))->toBe([
+                ['collection' => 'things', 'item' => 'this item', 'post_date' => '2030-01-02 03:04:05'],
+            ])
+            ->and($output->fetch())->toBe('Imported as draft: this item was scheduled for 2030-01-02 03:04:05, and things cannot schedule it; publish it then.'.PHP_EOL);
+
+        ImportWarningManager::clearWarnings();
+    });
+
+    it('names the item by its WordPress page in each report', function (): void {
+        baseEntryCollection(['status_and_visibility']);
+        $warnings = baseEntryWarnings();
+        ProcessingContext::setWordPressPageLink('https://example.test/later/');
+        $output = new BufferedOutput;
+
+        baseEntryProbe()->mapStatus([], 'future', '', '2030-01-02 03:04:05', 'things', $output);
+
+        expect(baseEntryLogged($warnings))->toBe([[
+            "BaseEntryCreator::mapStatusAndVisibility: Scheduled for '2030-01-02 03:04:05', but the 'things' blueprint has no publish_at and the collection does not hide future-dated entries, so it imports as a draft (from entry: https://example.test/later/)",
+            ['collection_handle' => 'things', 'post_date' => '2030-01-02 03:04:05', 'entry_url' => 'https://example.test/later/'],
+        ]])
+            ->and(ImportWarningManager::getWarnings('content', 'unscheduled_future_post'))->toBe([
+                ['collection' => 'things', 'item' => 'https://example.test/later/', 'post_date' => '2030-01-02 03:04:05'],
+            ])
+            ->and($output->fetch())->toBe('Imported as draft: https://example.test/later/ was scheduled for 2030-01-02 03:04:05, and things cannot schedule it; publish it then.'.PHP_EOL);
+    });
+
+    it('names the item generically when its WordPress page link is blank', function (): void {
+        baseEntryCollection(['status_and_visibility']);
+        baseEntryWarnings();
+        ImportWarningManager::clearWarnings();
+        ProcessingContext::setWordPressPageLink('');
+        $output = new BufferedOutput;
+
+        baseEntryProbe()->mapStatus([], 'future', '', '2030-01-02 03:04:05', 'things', $output);
+
+        expect(ImportWarningManager::getWarnings('content', 'unscheduled_future_post'))->toBe([
+            ['collection' => 'things', 'item' => 'this item', 'post_date' => '2030-01-02 03:04:05'],
+        ])
+            ->and($output->fetch())->toBe('Imported as draft: this item was scheduled for 2030-01-02 03:04:05, and things cannot schedule it; publish it then.'.PHP_EOL);
+
+        ImportWarningManager::clearWarnings();
+    });
+
+    it('names an unreadable time in the console report', function (): void {
+        baseEntryCollection(['status_and_visibility']);
+        baseEntryWarnings();
+        ImportWarningManager::clearWarnings();
+        $output = new BufferedOutput;
+
+        baseEntryProbe()->mapStatus([], 'future', '', '', 'things', $output);
+
+        expect($output->fetch())->toBe('Imported as draft: this item was scheduled for an unreadable time, and things cannot schedule it; publish it then.'.PHP_EOL);
+
+        ImportWarningManager::clearWarnings();
+    });
+
+    it('does not report a future post it holds back', function (bool $dated, array $fields): void {
+        baseEntryCollection($fields, $dated, 'private');
+        $warnings = baseEntryWarnings();
+        ImportWarningManager::clearWarnings();
+        $output = new BufferedOutput;
+
+        baseEntryProbe()->mapStatus([], 'future', '', '2030-01-02 03:04:05', 'things', $output, '2030-01-02 09:04:05');
+
+        expect(baseEntryLogged($warnings))->toBe([])
+            ->and(ImportWarningManager::getWarnings('content', 'unscheduled_future_post'))->toBe([])
+            ->and($output->fetch())->toBe('');
+    })->with([
+        'by entry date' => [true, ['status_and_visibility']],
+        'through publish_at' => [false, ['status_and_visibility', 'publish_at']],
+    ]);
+
+    it('imports no future item that is public before its time', function (array $fields, bool $dated, string $expectedStatus): void {
+        baseEntryCollection($fields, $dated, 'private');
+        baseEntryWarnings();
+        ImportWarningManager::clearWarnings();
+        $probe = baseEntryProbe();
+
+        [$isScheduled, $data] = $probe->mapStatus(['title' => 'Later'], 'future', '', '2999-01-02 03:04:05', 'things', new BufferedOutput, '2999-01-02 09:04:05');
+        $entry = $probe->call('saveEntry', 'things', 'default', 'later', $data, new BufferedOutput, $probe->call('createEntryDate', '2999-01-02 03:04:05', $isScheduled));
+
+        expect($entry)->toBeInstanceOf(Entry::class);
+
+        if (! $entry instanceof Entry) {
+            return;
+        }
+
+        expect($entry->status())->toBe($expectedStatus)
+            ->and($entry->status())->not->toBe('published');
+
+        ImportWarningManager::clearWarnings();
+    })->with([
+        'a blueprint with publish_at' => [['status_and_visibility', 'publish_at'], false, 'draft'],
+        'a dated blueprint without it' => [['status_and_visibility'], true, 'scheduled'],
+        'an undated blueprint without it' => [['status_and_visibility'], false, 'draft'],
     ]);
 
     it('leaves publish_at unset when no date can be read', function (): void {
@@ -492,10 +619,11 @@ describe('status and visibility', function (): void {
 
     it('sets no date for a future post with no post date', function (): void {
         baseEntryCollection(['status_and_visibility', 'date']);
+        baseEntryWarnings();
 
         [, $data] = baseEntryProbe()->mapStatus([], 'future', '', '', 'things', new BufferedOutput);
 
-        expect($data)->toBe(['status_and_visibility' => 'scheduled']);
+        expect($data)->toBe(['status_and_visibility' => 'draft']);
     });
 
     it('sets no date for a post that is not future', function (): void {
@@ -658,7 +786,7 @@ describe('saving an entry', function (): void {
     })->with([
         'published' => [['status_and_visibility' => 'published'], null, true],
         'private' => [['status_and_visibility' => 'private'], null, true],
-        'scheduled' => [['status_and_visibility' => 'scheduled'], null, true],
+        'scheduled, which is not a status' => [['status_and_visibility' => 'scheduled'], null, false],
         'a draft' => [['status_and_visibility' => 'draft', 'published' => true], null, false],
         'a published flag' => [['published' => true], null, true],
         'a draft flag' => [['published' => false], null, false],

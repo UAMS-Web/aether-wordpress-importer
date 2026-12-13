@@ -11,10 +11,12 @@ use Exception;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use SimpleXMLElement;
+use Statamic\Entries\Collection as EntryCollection;
 use Statamic\Entries\Entry;
 use Statamic\Facades\Collection as CollectionFacade;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogContextHelper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\SlugGenerator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHelper;
@@ -140,11 +142,16 @@ trait MapsEntryStatusAndDates
      * present, or false when no password is provided, ensuring consistent output
      * across all content types.
      *
-     * A `future` post is held back in one of two ways, chosen by the blueprint. A
-     * blueprint with a `publish_at` field schedules through that field, as the host
-     * app's undated `people` collection does (wordpress-importer-archive#1233): the entry imports as `draft`
-     * with `publish_at` set, and the host's scheduled job publishes it. Any other
-     * blueprint gets `scheduled` and a dated entry, as before.
+     * A `future` post is held back until its WordPress time in one of two ways, and
+     * never with a `scheduled` status, which the host app no longer has
+     * (UAMS-Web/uams-statamic#2037). A blueprint with a `publish_at` field schedules
+     * through that field, as the host app's undated `people` collection does
+     * (wordpress-importer-archive#1233): the entry imports as `draft` with
+     * `publish_at` set, and the host's scheduled job publishes it. Otherwise, in a
+     * dated collection that keeps future-dated entries private, the entry imports as
+     * `published` with its post date as the entry date, and Statamic keeps it hidden
+     * until that date. Anywhere else nothing can hold it back, so it imports as
+     * `draft` and the import reports it, for an editor to publish at its time.
      *
      * A published item that WP-Members holds behind login (`_wpmem_block` `1`) or hides
      * (`2`) imports as `private` instead, so the import does not make public what
@@ -204,8 +211,16 @@ trait MapsEntryStatusAndDates
                             break;
                         }
 
-                        $data['status_and_visibility'] = 'scheduled';
-                        $isScheduledPost = true;
+                        // Hide it by its entry date where the collection keeps future-dated entries private
+                        if ($this->holdsFutureEntriesPrivate($collection, $postDate)) {
+                            $data['status_and_visibility'] = 'published';
+                            $isScheduledPost = true;
+                            break;
+                        }
+
+                        // Nothing else holds it back, so keep it a draft and name it for an editor
+                        $data['status_and_visibility'] = 'draft';
+                        $this->reportUnscheduledFuturePost($collectionHandle, $postDate, $output);
                         break;
                     case 'publish':
                         $data['status_and_visibility'] = 'published';
@@ -276,6 +291,83 @@ trait MapsEntryStatusAndDates
         }
 
         return $isScheduledPost;
+    }
+
+    /**
+     * Whether a `future` post in this collection is kept hidden by its entry date.
+     *
+     * Statamic hides a published entry dated in the future only in a dated collection
+     * whose future date behavior is `private`, and only once the entry has a date,
+     * so a post date that cannot be read does not qualify.
+     *
+     * @param  ?EntryCollection  $collection  The collection, or null when it was not found
+     * @param  string  $postDate  The wp:post_date value
+     * @return bool True when a published entry with this post date stays hidden until then
+     */
+    private function holdsFutureEntriesPrivate(
+        ?EntryCollection $collection,
+        string $postDate
+    ): bool {
+        // ---
+        // Only a found collection has the blueprint that leads here, so the guard is
+        // for the type the lookup declares and never reads a missing collection
+        // ---
+        // @pest-mutate-ignore: InstanceOfToTrue
+        return $collection instanceof EntryCollection
+            && $collection->dated() === true
+            && $collection->futureDateBehavior() === 'private'
+            && $this->formatPublishAt($postDate, new DateTimeZone('UTC')) !== null;
+    }
+
+    /**
+     * Report a `future` post imported as a draft because nothing can schedule it.
+     *
+     * The entry's blueprint has no `publish_at` field, and its collection does not
+     * keep future-dated entries private, so the import cannot hold it back until its
+     * WordPress time. The report names the item and that time, so an editor can
+     * publish it then, and the run's summary lists it with the others.
+     *
+     * @param  string  $collectionHandle  The collection handle
+     * @param  string  $postDate  The wp:post_date value
+     * @param  OutputInterface  $output  Console output interface
+     */
+    private function reportUnscheduledFuturePost(
+        string $collectionHandle,
+        string $postDate,
+        OutputInterface $output
+    ): void {
+        // Enhance log context with entry information
+        $logData = LogContextHelper::enhanceWithEntryContext(
+            [
+                'collection_handle' => $collectionHandle,
+                'post_date' => $postDate,
+            ]
+        );
+
+        Log::warning(
+            LogContextHelper::formatMessageWithEntry(
+                "BaseEntryCreator::mapStatusAndVisibility: Scheduled for '{$postDate}', but the '{$collectionHandle}' blueprint has no publish_at and the collection does not hide future-dated entries, so it imports as a draft",
+                $logData['page_url']
+            ),
+            $logData['context']
+        );
+
+        $pageUrl = $logData['page_url'];
+        $item = $pageUrl !== null && $pageUrl !== '' ? $pageUrl : 'this item';
+
+        // Record it for the run's summary
+        ImportWarningManager::addWarning('content', 'unscheduled_future_post', [
+            'collection' => $collectionHandle,
+            'item' => $item,
+            'post_date' => $postDate,
+        ]);
+
+        $output->writeln(\sprintf(
+            '<comment>Imported as draft: %s was scheduled for %s, and %s cannot schedule it; publish it then.</comment>',
+            $item,
+            $postDate !== '' ? $postDate : 'an unreadable time',
+            $collectionHandle
+        ));
     }
 
     /**
