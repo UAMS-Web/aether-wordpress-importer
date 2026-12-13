@@ -607,20 +607,30 @@ class PageBuilderParser
 
                 // Extract HTML content from the last item in the accumulator, if it is an
                 // item with HTML
-                $lastItem = self::$nonAcfAccumulator[\count(self::$nonAcfAccumulator) - 1] ?? null;
+                $lastKey = \count(self::$nonAcfAccumulator) - 1;
+                $lastItem = self::$nonAcfAccumulator[$lastKey] ?? null;
                 $html = \is_array($lastItem) ? ($lastItem['html'] ?? null) : null;
 
-                // Check if HTML contains ACF blocks
+                // Check if HTML contains ACF blocks, finding where the first one opens
                 if (
                     \is_string($html)
                     && \preg_match(
                         '/<!--\s*wp:acf\//',
-                        $html
+                        $html,
+                        $firstBlock,
+                        PREG_OFFSET_CAPTURE
                     ) === 1
                 ) {
+                    // ---
+                    // Parse only from the first block on. The HTML ahead of it is content
+                    // that comes before the blocks, and the blocks' own markup must not
+                    // reach the content set too, or a section's body imports twice (#736).
+                    // ---
+                    $htmlBefore = \substr($html, 0, $firstBlock[0][1]);
+
                     // Parse ACF blocks from the HTML
                     $acfParseResult = $this->acfParser->parseAcfBlocksFromHtml(
-                        $html,
+                        \substr($html, $firstBlock[0][1]),
                         $site,
                         $assetImporter,
                         $output,
@@ -639,9 +649,11 @@ class PageBuilderParser
 
                     if ($acfSets !== []) {
                         // ---
-                        // Finalize any accumulated non-ACF content before adding ACF sets
-                        // (accumulator is guaranteed non-empty at this point)
+                        // Finalize the content ahead of the blocks before adding their sets:
+                        // what was accumulated before this HTML, and the HTML ahead of the
+                        // first block, in place of the item that held the blocks
                         // ---
+                        self::$nonAcfAccumulator[$lastKey] = ['html' => $htmlBefore];
 
                         // Finalize accumulated non-ACF content into a set
                         $nonAcfSet = $this->nonAcfParser->finalizeNonAcfContent(
