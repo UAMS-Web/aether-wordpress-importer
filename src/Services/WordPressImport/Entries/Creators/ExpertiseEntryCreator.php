@@ -9,6 +9,7 @@ use Statamic\Entries\Entry;
 use Statamic\Fieldtypes\RowId;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\ClinicalRelationshipMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Concerns\ReadsFindADocItems;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Expertise\ExpertiseFieldMapper;
@@ -35,8 +36,11 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  * the CTA block uses, into a `cta` row, and each image is imported from its
  * attachment. Its `region` term is matched to an existing `regions` term through
  * `LocationTermMatcher`, which creates none. Its page content becomes one
- * `uamsweb_block_content` row of `page_builder`. Its relationships and schema
- * values are not written yet; they are later slices of #6.
+ * `uamsweb_block_content` row of `page_builder`. Its links to providers, locations,
+ * related areas, clinical resources, conditions and treatments are resolved by
+ * `ClinicalRelationshipMapper` to the entries those posts were imported as; a linked
+ * post no entry carries yet is reported, not written. Its schema values are not
+ * written yet; they are a later slice of #6.
  *
  * A value the mapper could not read or this version does not write, page content
  * included, is recorded as an `expertise_values_not_imported` content warning naming
@@ -64,18 +68,35 @@ class ExpertiseEntryCreator extends BaseEntryCreator
     public const int CTA_LIMIT = 2;
 
     /**
+     * Each link to another Find-a-Doc post: its meta key, as its entry field and the
+     * collection its posts are imported into.
+     *
+     * @var array<string, array{field: string, collection: string}>
+     */
+    public const array RELATIONSHIPS = [
+        'physician_expertise' => ['field' => 'clinical_providers', 'collection' => 'people'],
+        'location_expertise' => ['field' => 'clinical_locations', 'collection' => 'clinical_locations'],
+        'expertise_associated' => ['field' => 'clinical_expertise_related', 'collection' => 'clinical_expertise'],
+        'expertise_clinical_resources' => ['field' => 'clinical_resources', 'collection' => 'clinical_resources'],
+        'expertise_conditions_cpt' => ['field' => 'clinical_conditions', 'collection' => 'clinical_conditions'],
+        'expertise_treatments_cpt' => ['field' => 'clinical_services', 'collection' => 'clinical_services'],
+    ];
+
+    /**
      * Create the creator.
      *
      * @param  ExpertiseFieldMapper  $fieldMapper  Maps the values
      * @param  CtaParser  $ctaParser  Builds each CTA bar
      * @param  LocationTermMatcher  $termMatcher  Matches the region; reads only the `region` taxonomy
      * @param  HeadingDemoter  $headingDemoter  Demotes the page content's headings below the block's
+     * @param  ClinicalRelationshipMapper  $relationshipMapper  Resolves the links to other Find-a-Doc posts
      */
     public function __construct(
         private readonly ExpertiseFieldMapper $fieldMapper = new ExpertiseFieldMapper,
         private readonly CtaParser $ctaParser = new CtaParser,
         private readonly LocationTermMatcher $termMatcher = new LocationTermMatcher(null, ['region' => LocationTermMatcher::TAXONOMIES['region']]),
-        private readonly HeadingDemoter $headingDemoter = new HeadingDemoter
+        private readonly HeadingDemoter $headingDemoter = new HeadingDemoter,
+        private readonly ClinicalRelationshipMapper $relationshipMapper = new ClinicalRelationshipMapper(self::RELATIONSHIPS)
     ) {}
 
     /**
@@ -174,15 +195,19 @@ class ExpertiseEntryCreator extends BaseEntryCreator
         $output->writeln("Processing area of expertise '$entrySlug'...");
 
         // Map the values
+        $meta = $this->postMeta($expertise);
         $fields = $this->fieldMapper->map(
-            $this->postMeta($expertise),
+            $meta,
             XpathHelper::getStringValue($expertise, 'excerpt:encoded')
         );
 
         // Match the region to an existing term; WordPress keeps it as the post's terms
         $terms = $this->termMatcher->map($this->categories($expertise));
 
-        $unreadable = [...$fields['unreadable'], ...$terms['unreadable']];
+        // Resolve the links to the entries their posts were imported as
+        $links = $this->relationshipMapper->map($meta, $site);
+
+        $unreadable = [...$fields['unreadable'], ...$terms['unreadable'], ...$links['unreadable']];
 
         $data = [
             'blueprint' => 'clinical_expertise',
@@ -190,6 +215,7 @@ class ExpertiseEntryCreator extends BaseEntryCreator
             'title' => $title,
             ...$fields['data'],
             ...$terms['data'],
+            ...$links['data'],
             'original_wordpress_url' => $link,
             // Loose keys the migration redirect generator reads (wordpress-importer-archive#446)
             ...XpathHelper::extractMigrationRedirectMetadata($expertise),

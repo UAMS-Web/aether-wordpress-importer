@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Services\BardContentSanitizer;
+use Statamic\Contracts\Entries\Collection;
 use Statamic\Entries\Entry;
 use Statamic\Facades\Blueprint as BlueprintFacade;
 use Statamic\Facades\Collection as CollectionFacade;
@@ -406,4 +407,51 @@ it("reports the ACF blocks in an area's page content, which the conversion leave
 
     expect(array_column($missing, 'detail'))->toBe(['content: ACF blocks are not imported for this collection (acf/fad-providers, acf/cta)'])
         ->and(json_encode(expertiseEntry('urology')->get('page_builder')))->toContain('Intro.');
+});
+
+it('links each related post to the entry it was imported as, and reports a post with no entry', function (): void {
+    // One imported target per relationship's collection, carrying its WordPress post id
+    $targets = ['people' => 6001, 'clinical_locations' => 6002, 'clinical_expertise' => 6003, 'clinical_resources' => 6004, 'clinical_conditions' => 6005, 'clinical_services' => 6006];
+
+    foreach ($targets as $handle => $postId) {
+        if (! CollectionFacade::find($handle) instanceof Collection) {
+            $collection = CollectionFacade::make($handle);
+            $collection->sites(['default']);
+            $collection->save();
+        }
+
+        $entry = EntryFacade::make();
+
+        if (! $entry instanceof Entry) {
+            throw new RuntimeException('Entry::make() did not return a concrete entry.');
+        }
+
+        $entry->id("{$handle}-target");
+        $entry->collection($handle);
+        $entry->locale('default');
+        $entry->slug("target-{$handle}");
+        $entry->data(['title' => $handle, 'wordpress_post_id' => $postId]);
+        $entry->save();
+    }
+
+    expertiseImportRun([expertisePost(519, 'cardiology', [
+        'physician_expertise' => serialize(['6001', '6999']),
+        'location_expertise' => serialize([6002]),
+        'expertise_associated' => serialize(['6003']),
+        'expertise_clinical_resources' => '6004',
+        'expertise_conditions_cpt' => serialize(['6005', '6005']),
+        'expertise_treatments_cpt' => serialize(['6006']),
+    ])]);
+
+    $entry = expertiseEntry('cardiology');
+    $missing = ImportWarningManager::getWarnings('content', 'expertise_values_not_imported');
+
+    expect($entry->get('clinical_providers'))->toBe(['people-target'])
+        ->and($entry->get('clinical_locations'))->toBe(['clinical_locations-target'])
+        ->and($entry->get('clinical_expertise_related'))->toBe(['clinical_expertise-target'])
+        ->and($entry->get('clinical_resources'))->toBe(['clinical_resources-target'])
+        ->and($entry->get('clinical_conditions'))->toBe(['clinical_conditions-target'])
+        ->and($entry->get('clinical_services'))->toBe(['clinical_services-target'])
+        ->and(array_column($missing, 'detail'))->toBe(['physician_expertise: post 6999 has no people entry'])
+        ->and(array_column($missing, 'post_id'))->toBe(['519']);
 });

@@ -32,8 +32,9 @@ use Illuminate\Support\Str;
  *   ids for the creator to import, into `featured_image_16_9` and the section's
  *   `fpage_featured_image`. An id that is not digits is left out and reported.
  *
- * Not written yet, and reported when present so nothing goes missing unnoticed: the six
- * relationships, the five schema values, and the two sub-menu options
+ * The six relationships are left to the creator, which resolves them to entries. Not
+ * written yet, and reported when present so nothing goes missing unnoticed: the five
+ * schema values, and the two sub-menu options
  * (`hide_sub_areas_of_expertise`, `hide_from_sub_menu`), which the recorded field map
  * does not place. `expertise_type`, `expertise_brandorg` and `expertise_medical_terms`
  * are dropped by that map and are not read. A value the field does not accept is left
@@ -83,12 +84,6 @@ final class ExpertiseFieldMapper
      * @var array<string, string>
      */
     public const array NOT_YET = [
-        'physician_expertise' => 'the providers relationship',
-        'location_expertise' => 'the locations relationship',
-        'expertise_associated' => 'the related areas of expertise relationship',
-        'expertise_clinical_resources' => 'the clinical resources relationship',
-        'expertise_conditions_cpt' => 'the conditions relationship',
-        'expertise_treatments_cpt' => 'the treatments relationship',
         'schema_medicalspecialty_multiple' => 'the medical specialties',
         'schema_nucc_multiple' => 'the clinical specializations',
         'schema_medicalcode' => 'the medical codes',
