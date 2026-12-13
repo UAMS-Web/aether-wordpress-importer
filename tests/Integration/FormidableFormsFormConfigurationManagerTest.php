@@ -600,3 +600,83 @@ it('configures and saves a form from its settings, options and views', function 
         ->and(\array_intersect_key($data, \array_flip(['title', 'heading', 'description', 'store'])))->toBe(['title' => 'Contact Us', 'heading' => 'Contact Us', 'description' => 'Write to us', 'store' => false])
         ->and(\is_array($email) ? \array_column($email, 'to') : null)->toBe(['office@uams.edu']);
 });
+
+/**
+ * A file field whose options carry the given `attach` value, or none.
+ *
+ * @param  mixed  $attach  The option's value; null leaves it out
+ * @param  string  $id  The field id
+ * @return array<string, mixed> The field
+ */
+function ffcmFileField(mixed $attach, string $id = '6'): array
+{
+    $options = $attach === null ? ['size' => '2'] : ['size' => '2', 'attach' => $attach];
+
+    return ['id' => $id, 'field_key' => "upload_{$id}", 'name' => 'Upload', 'type' => 'file', 'field_options' => \json_encode($options)];
+}
+
+it('turns attachments on for every saved email of a form with an attached file field (#770)', function (mixed $attach): void {
+    $form = ffcmForm('frm_attaches');
+
+    $this->manager->configureFormEmailSettings($form, [
+        'id' => '57',
+        'name' => 'Upload Form',
+        'fields' => [...ffcmFields(), ffcmFileField(false, '6'), ffcmFileField($attach, '7')],
+        'views' => [
+            ffcmEmailView(['email_to' => 'office@uams.edu']),
+            ffcmEmailView(['email_to' => 'chair@uams.edu'], ['title' => 'Notify the chair']),
+        ],
+    ], 'default', $this->importer);
+
+    $email = $form->email();
+
+    expect(\is_array($email) ? \array_column($email, 'attachments', 'to') : null)
+        ->toBe(['office@uams.edu' => true, 'chair@uams.edu' => true]);
+})->with([
+    'a boolean' => [true],
+    'an integer' => [1],
+    'a string' => ['1'],
+]);
+
+it('leaves attachments off every saved email of a form with no attached file field (#770)', function (array $fields): void {
+    $form = ffcmForm('frm_no_attach');
+
+    $this->manager->configureFormEmailSettings($form, [
+        'id' => '57',
+        'name' => 'Upload Form',
+        'fields' => $fields,
+        'views' => [ffcmEmailView(['email_to' => 'office@uams.edu'])],
+    ], 'default', $this->importer);
+
+    $email = $form->email();
+
+    expect(\is_array($email) ? $email : null)->toHaveCount(1)
+        ->and(\is_array($email) && \is_array($email[0] ?? null) ? $email[0] : null)->not->toHaveKey('attachments');
+})->with([
+    'no file field' => [ffcmFields()],
+    'attach off' => [[...ffcmFields(), ffcmFileField(false), ffcmFileField('0', '7'), ffcmFileField('', '8')]],
+    'attach absent' => [[...ffcmFields(), ffcmFileField(null)]],
+    'attach on a field that is not a file field' => [[['id' => '9', 'name' => 'Name', 'type' => 'text', 'field_options' => \json_encode(['attach' => '1'])]]],
+    'options that are not JSON' => [[['id' => '9', 'name' => 'Upload', 'type' => 'file', 'field_options' => 'not json']]],
+]);
+
+/**
+ * The form data `processEmailView()` builds for one email view.
+ *
+ * @param  FormConfigurationManager  $manager  The manager
+ * @param  list<array<string, mixed>>  $fields  The form's fields
+ * @return array<int|string, mixed> The transient form data
+ */
+function ffcmTransientEmailData(FormConfigurationManager $manager, array $fields): array
+{
+    $data = [];
+    (new ReflectionMethod($manager, 'processEmailView'))->invokeArgs($manager, [&$data, ffcmEmailView(['email_to' => 'office@uams.edu']), ['id' => '57', 'fields' => $fields], 'default', null]);
+
+    return $data;
+}
+
+it('marks the transient email copy the same way as the saved one (#770)', function (): void {
+    expect(ffcmTransientEmailData($this->manager, [ffcmFileField(true)]))->toHaveKey('email.0.attachments', true)
+        ->and(ffcmTransientEmailData($this->manager, [ffcmFileField(false)]))->toHaveKey('email.0.to')
+        ->not->toHaveKey('email.0.attachments');
+});
