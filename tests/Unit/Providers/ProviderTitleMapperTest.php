@@ -244,6 +244,7 @@ it('reads only the rows its count names, and reports each unreadable row without
             "physician_academic_appointment: title 'Dr. O'Brien Chair' has no structured faculty title",
             'physician_academic_appointment: department 98 is not in the export',
             "physician_academic_admin_title: department 'obriens' (O'Brien Department) has no academic-unit organizations entry",
+            "physician_clinical_admin_title: row count '1x' is not digits",
         ],
     ])->and($reads)->toBe(1);
 });
@@ -293,11 +294,11 @@ it('keeps the reasons found before a clinical leadership unit that is not in the
     ]);
 });
 
-it('reads rows from the first, and none for a count that is not a number', function (): void {
+it('reads rows from the first, and none for a count that is not a number, which it reports (#780)', function (): void {
     expect(providerTitleMapper()->map([
         'physician_clinical_admin_title' => '0',
         'physician_clinical_admin_title_-1_clinical_admin_title_tax' => '30',
         'physician_academic_admin_title' => 'two',
         'physician_academic_admin_title_0_academic_admin_title_tax' => '22',
-    ], providerTitleTerms()))->toBe(['data' => [], 'unreadable' => []]);
+    ], providerTitleTerms()))->toBe(['data' => [], 'unreadable' => ["physician_academic_admin_title: row count 'two' is not digits"]]);
 });

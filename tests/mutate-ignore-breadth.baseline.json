@@ -58,7 +58,7 @@
             "path": "src/Services/WordPressImport/Expertise/ExpertiseFieldMapper.php",
             "marker": "// @pest-mutate-ignore: RemoveArrayItem",
             "finding": "removes MORE than one mutant of a named mutator",
-            "detail": "RemoveArrayItem=4"
+            "detail": "RemoveArrayItem=2"
         },
         {
             "path": "src/Services/WordPressImport/Forms/Utilities/FormidableForms/FormConfigurationManager.php",

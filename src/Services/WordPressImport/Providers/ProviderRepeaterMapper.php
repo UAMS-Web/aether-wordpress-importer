@@ -68,7 +68,7 @@ final class ProviderRepeaterMapper
         // Awards, each dated by its year where the year reads as one
         $awards = [];
 
-        foreach (ProviderRepeaterRows::indexes($meta, 'physician_awards') as $index) {
+        foreach (ProviderRepeaterRows::indexes($meta, 'physician_awards', $unreadable) as $index) {
             $title = trim($meta["physician_awards_{$index}_title"] ?? '');
             $year = trim($meta["physician_awards_{$index}_year"] ?? '');
             $information = trim($meta["physician_awards_{$index}_information"] ?? '');
@@ -108,13 +108,13 @@ final class ProviderRepeaterMapper
         }
 
         // Alternate names and reference pages, one row per value
-        $names = $this->texts($meta, 'schema_alternatename', 'schema_alternatename_text');
+        $names = $this->texts($meta, 'schema_alternatename', 'schema_alternatename_text', $unreadable);
 
         if ($names !== []) {
             $data['alternate_name'] = array_map(fn (string $name): array => ['id' => ($this->rowId)(), 'type' => 'free_text', 'enabled' => true, 'text' => $name], $names);
         }
 
-        $urls = $this->texts($meta, 'schema_sameas', 'schema_sameas_url');
+        $urls = $this->texts($meta, 'schema_sameas', 'schema_sameas_url', $unreadable);
 
         if ($urls !== []) {
             $data['same_as'] = array_map(fn (string $url): array => ['id' => ($this->rowId)(), 'type' => 'new_set', 'enabled' => true, 'url' => html_entity_decode($url, ENT_QUOTES | ENT_HTML5)], $urls);
@@ -134,7 +134,7 @@ final class ProviderRepeaterMapper
         // The CIDs, each a 14- to 20-digit number
         $cids = [];
 
-        foreach ($this->texts($meta, 'schema_google_cid_multiple', 'schema_google_cid_text') as $cid) {
+        foreach ($this->texts($meta, 'schema_google_cid_multiple', 'schema_google_cid_text', $unreadable) as $cid) {
             if (preg_match('/^\d{14,20}$/D', $cid) === 1) {
                 $cids[] = ['id' => ($this->rowId)(), 'type' => 'new_set', 'enabled' => true, 'text' => $cid];
             } else {
@@ -178,13 +178,14 @@ final class ProviderRepeaterMapper
      * @param  array<string, string>  $meta  The provider's postmeta
      * @param  string  $repeater  The repeater's meta key
      * @param  string  $field  The row field's name
+     * @param  list<string>  $unreadable  Each value left out, to add to
      * @return list<string> The values
      */
-    private function texts(array $meta, string $repeater, string $field): array
+    private function texts(array $meta, string $repeater, string $field, array &$unreadable): array
     {
         $values = [];
 
-        foreach (ProviderRepeaterRows::indexes($meta, $repeater) as $index) {
+        foreach (ProviderRepeaterRows::indexes($meta, $repeater, $unreadable) as $index) {
             $value = trim($meta["{$repeater}_{$index}_{$field}"] ?? '');
 
             if ($value !== '') {
