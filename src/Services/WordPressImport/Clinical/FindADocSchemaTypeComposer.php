@@ -71,11 +71,23 @@ final class FindADocSchemaTypeComposer
         $selections = [$root];
         $type = $root;
 
-        // Follow the chosen subtype of each type until a type has no radio, or no answer
-        while (isset($steps[$type])) {
+        // Follow the chosen subtype of each type until a type has no radio, or no answer. A
+        // path takes each radio at most once, so it has at most one step per radio; bounding
+        // the walk by them means no changed line in it can loop forever
+        foreach ($steps as $_) {
+            // A type with no radio still has none on the next pass, so carrying on to the end
+            // of the bound composes the same path as stopping here
+            // @pest-mutate-ignore: BreakToContinue
+            if (! isset($steps[$type])) {
+                break;
+            }
+
             $key = $steps[$type];
             $subtype = trim($meta[$key] ?? '');
 
+            // Reading the same unanswered radio again finds it unanswered again, so carrying
+            // on to the end of the bound composes the same path as stopping here
+            // @pest-mutate-ignore: BreakToContinue
             if ($subtype === '' || $subtype === self::NONE) {
                 break;
             }
@@ -86,7 +98,7 @@ final class FindADocSchemaTypeComposer
                 break;
             }
 
-            // A type already on the path would walk the same radios forever
+            // A type already on the path would walk the same radios again
             if (\in_array($subtype, $selections, true)) {
                 $unreadable[] = "{$key}: '{$subtype}' is already on the path ".implode(' > ', $selections);
 

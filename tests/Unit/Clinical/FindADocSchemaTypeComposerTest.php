@@ -112,7 +112,7 @@ it('stops at a type already on the path rather than walking it again', function 
     expect((new FindADocSchemaTypeComposer)->chained([
         'root' => 'MedicalTherapy',
         'therapy' => 'MedicalTherapy',
-    ], 'root', ['MedicalTherapy' => 'therapy']))->toBe([
+    ], 'root', ['MedicalTherapy' => 'therapy', 'MedicalTest' => 'test']))->toBe([
         'value' => ['selections' => ['MedicalTherapy'], 'value' => 'MedicalTherapy'],
         'unreadable' => ["therapy: 'MedicalTherapy' is already on the path MedicalTherapy"],
     ]);
