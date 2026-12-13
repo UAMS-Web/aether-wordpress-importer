@@ -42,14 +42,12 @@ beforeEach(function (): void {
 
     // The host's undated people collection, with publish_at as person.yaml declares it
     people1233MakeCollection('people', false, [
-        ['handle' => 'status_and_visibility', 'field' => ['type' => 'select']],
         ['handle' => 'password_protected', 'field' => ['type' => 'toggle']],
         ['handle' => 'publish_at', 'field' => ['type' => 'date', 'mode' => 'single', 'time_enabled' => true]],
     ]);
 
     // A dated collection without publish_at, which holds a future post back by its entry date
     people1233MakeCollection('posts', true, [
-        ['handle' => 'status_and_visibility', 'field' => ['type' => 'select']],
         ['handle' => 'password_protected', 'field' => ['type' => 'toggle']],
         ['handle' => 'date', 'field' => ['type' => 'date']],
     ]);
@@ -71,7 +69,7 @@ it('imports a future person as a draft with publish_at at its GMT post date', fu
 
     $scheduled = (new People1233Probe)->map('future', 'people', '2026-10-01 09:30:00', '2026-10-01 14:30:00', $data);
 
-    expect($data['status_and_visibility'])->toBe('draft')
+    expect($data['published'])->toBeFalse()
         ->and($data['publish_at'])->toBe('2026-10-01 14:30')
         ->and($data)->not->toHaveKey('date')
         ->and($scheduled)->toBeFalse();
@@ -113,7 +111,7 @@ it('falls back to the local post date as UTC when WordPress wrote no GMT date, a
 
     (new People1233Probe)->map('future', 'people', '2026-10-01 09:30:00', '0000-00-00 00:00:00', $data);
 
-    expect($data['status_and_visibility'])->toBe('draft')
+    expect($data['published'])->toBeFalse()
         ->and($data['publish_at'])->toBe('2026-10-01 09:30');
 
     $logSpy->shouldHaveReceived('warning', [
@@ -131,7 +129,7 @@ it('leaves publish_at unset and keeps the person a draft when no date can be rea
 
     (new People1233Probe)->map('future', 'people', '', '', $data);
 
-    expect($data['status_and_visibility'])->toBe('draft')
+    expect($data['published'])->toBeFalse()
         ->and($data)->not->toHaveKey('publish_at');
 
     $logSpy->shouldHaveReceived('warning', [
@@ -148,7 +146,7 @@ it('never writes an already-due publish_at from WordPress zero dates', function 
 
     (new People1233Probe)->map('future', 'people', $postDate, '0000-00-00 00:00:00', $data);
 
-    expect($data['status_and_visibility'])->toBe('draft')
+    expect($data['published'])->toBeFalse()
         ->and($data)->not->toHaveKey('publish_at');
 })->with([
     'all-zero post date' => '0000-00-00 00:00:00',
@@ -169,7 +167,7 @@ it('keeps a published person published, with no publish_at', function (): void {
 
     (new People1233Probe)->map('publish', 'people', '2026-10-01 09:30:00', '2026-10-01 14:30:00', $data);
 
-    expect($data['status_and_visibility'])->toBe('published')
+    expect($data['published'])->toBeTrue()
         ->and($data)->not->toHaveKey('publish_at');
 });
 
@@ -178,7 +176,7 @@ it('publishes it with its entry date where the blueprint has no publish_at and t
 
     $scheduled = (new People1233Probe)->map('future', 'posts', '2026-10-01 09:30:00', '2026-10-01 14:30:00', $data);
 
-    expect($data['status_and_visibility'])->toBe('published')
+    expect($data['published'])->toBeTrue()
         ->and($data['date'])->toBe('2026-10-01 09:30:00')
         ->and($data)->not->toHaveKey('publish_at')
         ->and($scheduled)->toBeTrue();

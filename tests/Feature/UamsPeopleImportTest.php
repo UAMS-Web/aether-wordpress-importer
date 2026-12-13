@@ -1093,11 +1093,6 @@ function uamsPeopleYamlFieldValidationProvider(): array
             'value' => '2025-09-provider-portrait-placeholder_08_3-4.jpg',
             'type' => 'string',
         ],
-        'status_and_visibility' => [
-            'field' => 'status_and_visibility',
-            'value' => 'published',
-            'type' => 'string',
-        ],
         'password_protected' => [
             'field' => 'password_protected',
             'value' => false,

@@ -306,13 +306,12 @@ class TablePressEntryCreator extends BaseEntryCreator
             );
 
             // ---
-            // A blueprint without status_and_visibility, as the tables blueprint is, has
-            // no status to carry, so publish from wp:status alone, unless WP-Members
-            // gates the table, as knowledge-base articles, adverts and reusable blocks do
-            // (wordpress-importer-archive#1241, #747). A blueprint with the field leaves
-            // the decision to saveEntry().
+            // The status mapping writes the published flag wherever the collection has a
+            // blueprint (#744), and saveEntry() reads it. Without one, publish from
+            // wp:status alone, unless WP-Members gates the table, as knowledge-base
+            // articles, adverts and reusable blocks do (wordpress-importer-archive#1241, #747).
             // ---
-            $published = isset($data['status_and_visibility'])
+            $published = isset($data['published'])
                 ? null
                 : $this->publishUnlessWpMembersGated(
                     $status === 'publish',
@@ -677,8 +676,8 @@ class TablePressEntryCreator extends BaseEntryCreator
      * Checks for existing entries with matching IDs or slugs and applies the
      * configured overwrite behavior: overwrite, skip, or create additional entries
      * with modified slugs. Determines the published status from
-     * status_and_visibility if $published is null; an absent field reads as
-     * unpublished.
+     * `$data['published']` if $published is null; an absent value reads as
+     * unpublished. The value is the entry's own state, so it is not saved as data.
      *
      * Checks the collection configuration to determine if dates are enabled
      * (`date: true`). If the collection is dated, sets the entry date to ensure
@@ -735,18 +734,10 @@ class TablePressEntryCreator extends BaseEntryCreator
         $entry->slug($entrySlug);
         $entry->id($entryId);
 
-        // Without an explicit status, read it from status_and_visibility; the caller
+        // Without an explicit status, read the one the status mapping wrote; the caller
         // leaves it null only when that value is set
-        // ---
-        // The needles are not numeric, so a loose comparison matches exactly what
-        // the strict one does.
-        // ---
-        // @pest-mutate-ignore: TrueToFalse
-        $published ??= isset($data['status_and_visibility']) && \in_array(
-            $data['status_and_visibility'],
-            ['published', 'private'],
-            true
-        );
+        $published ??= ($data['published'] ?? false) === true;
+        unset($data['published']);
 
         $entry->published($published);
 

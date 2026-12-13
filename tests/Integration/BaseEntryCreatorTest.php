@@ -429,42 +429,116 @@ describe('WP-Members', function (): void {
 });
 
 describe('status and visibility', function (): void {
-    it('maps each status, and holds a published item WP-Members gates as private', function (string $status, string $block, string $expected): void {
-        baseEntryCollection(['status_and_visibility']);
+    it('maps each status to Published and Editors Only, and holds a published item WP-Members gates as Editors Only', function (string $status, string $block, bool $published, bool $editorsOnly): void {
+        baseEntryCollection(['editors_only']);
         baseEntryWarnings();
         $output = new BufferedOutput;
 
         [$scheduled, $data] = baseEntryProbe()->mapStatus([], $status, '', '', 'things', $output, '', $block);
 
-        expect($data)->toBe(['status_and_visibility' => $expected])
+        expect($data)->toBe(['published' => $published, 'editors_only' => $editorsOnly])
             ->and($scheduled)->toBeFalse();
     })->with([
-        'a draft' => ['draft', '1', 'draft'],
-        'pending' => ['pending', '', 'pending'],
-        'private' => ['private', '', 'private'],
-        'published' => ['publish', '', 'published'],
-        'published and gated' => ['publish', '1', 'private'],
-        'unknown' => ['inherit', '', 'draft'],
+        'a draft' => ['draft', '1', false, false],
+        'pending' => ['pending', '', false, false],
+        'private' => ['private', '', true, true],
+        'published' => ['publish', '', true, false],
+        'published and gated' => ['publish', '1', true, true],
+        'unknown' => ['inherit', '', false, false],
     ]);
 
-    it('names a gated published item it holds as private', function (): void {
-        baseEntryCollection(['status_and_visibility']);
+    it('writes no Editors Only where the blueprint has none, and leaves what would be Editors Only unpublished', function (string $status, string $block, bool $published): void {
+        baseEntryCollection();
+        baseEntryWarnings();
+        ImportWarningManager::clearWarnings();
+
+        [$scheduled, $data] = baseEntryProbe()->mapStatus([], $status, '', '', 'things', new BufferedOutput, '', $block);
+
+        expect($data)->toBe(['published' => $published])
+            ->and($scheduled)->toBeFalse();
+
+        ImportWarningManager::clearWarnings();
+    })->with([
+        'a draft' => ['draft', '', false],
+        'pending' => ['pending', '', false],
+        'private' => ['private', '', false],
+        'published' => ['publish', '', true],
+        'published and gated' => ['publish', '2', false],
+    ]);
+
+    it('names a gated published item it holds as Editors Only', function (): void {
+        baseEntryCollection(['editors_only']);
         $warnings = baseEntryWarnings();
         $output = new BufferedOutput;
 
         baseEntryProbe()->mapStatus([], 'publish', '', '', 'things', $output, '', '2');
 
-        expect($output->fetch())->toBe('Imported as private: WP-Members gates this item (_wpmem_block=2).'.PHP_EOL)
-            ->and(baseEntryLogged($warnings))->toBe([["BaseEntryCreator::mapStatusAndVisibility: WP-Members gates this item (_wpmem_block='2'), importing it as private rather than published", ['wpmem_block' => '2']]]);
+        expect($output->fetch())->toBe('Imported as Editors Only: WP-Members gates this item (_wpmem_block=2).'.PHP_EOL)
+            ->and(baseEntryLogged($warnings))->toBe([["BaseEntryCreator::mapStatusAndVisibility: WP-Members gates this item (_wpmem_block='2'), importing it as Editors Only rather than published", ['wpmem_block' => '2']]]);
+    });
+
+    it('names a gated published item it leaves unpublished where the blueprint has no Editors Only', function (): void {
+        baseEntryCollection();
+        $warnings = baseEntryWarnings();
+        ImportWarningManager::clearWarnings();
+        $output = new BufferedOutput;
+
+        baseEntryProbe()->mapStatus([], 'publish', '', '', 'things', $output, '', '1');
+
+        expect($output->fetch())->toBe('Imported as unpublished: WP-Members gates this item (_wpmem_block=1).'.PHP_EOL)
+            ->and(baseEntryLogged($warnings))->toBe([["BaseEntryCreator::mapStatusAndVisibility: WP-Members gates this item (_wpmem_block='1'), importing it as unpublished rather than published", ['wpmem_block' => '1']]])
+            ->and(ImportWarningManager::getWarnings('content', 'private_without_editors_only'))->toBe([]);
+    });
+
+    it('reports a private item it leaves unpublished, in the log, the summary and the console', function (?string $link, string $item, string $logSuffix, array $context): void {
+        baseEntryCollection();
+        $warnings = baseEntryWarnings();
+        ImportWarningManager::clearWarnings();
+
+        if ($link !== null) {
+            ProcessingContext::setWordPressPageLink($link);
+        }
+
+        $output = new BufferedOutput;
+
+        baseEntryProbe()->mapStatus([], 'private', '', '', 'things', $output);
+
+        expect(baseEntryLogged($warnings))->toBe([[
+            "BaseEntryCreator::mapStatusAndVisibility: WordPress keeps this item private, and the 'things' blueprint has no editors_only, so it imports unpublished".$logSuffix,
+            $context,
+        ]])
+            ->and(ImportWarningManager::getWarnings('content', 'private_without_editors_only'))->toBe([
+                ['collection' => 'things', 'item' => $item],
+            ])
+            ->and($output->fetch())->toBe("Imported as unpublished: WordPress keeps {$item} private, and things has no Editors Only switch.".PHP_EOL);
+
+        ImportWarningManager::clearWarnings();
+    })->with([
+        'no page link' => [null, 'this item', '', ['collection_handle' => 'things']],
+        'a blank page link' => ['', 'this item', '', ['collection_handle' => 'things']],
+        'a page link' => ['https://example.test/staff/', 'https://example.test/staff/', ' (from entry: https://example.test/staff/)', ['collection_handle' => 'things', 'entry_url' => 'https://example.test/staff/']],
+    ]);
+
+    it('does not report a private item it imports as Editors Only', function (): void {
+        baseEntryCollection(['editors_only']);
+        $warnings = baseEntryWarnings();
+        ImportWarningManager::clearWarnings();
+        $output = new BufferedOutput;
+
+        baseEntryProbe()->mapStatus([], 'private', '', '', 'things', $output);
+
+        expect(baseEntryLogged($warnings))->toBe([])
+            ->and(ImportWarningManager::getWarnings('content', 'private_without_editors_only'))->toBe([])
+            ->and($output->fetch())->toBe('');
     });
 
     it('warns of a status it does not know', function (): void {
-        baseEntryCollection(['status_and_visibility']);
+        baseEntryCollection();
         $warnings = baseEntryWarnings();
 
         baseEntryProbe()->mapStatus([], 'inherit', '', '', 'things', new BufferedOutput);
 
-        expect(baseEntryLogged($warnings))->toBe([["BaseEntryCreator::mapStatusAndVisibility: Unsupported wp:status='inherit', defaulting to draft", ['status' => 'inherit']]]);
+        expect(baseEntryLogged($warnings))->toBe([["BaseEntryCreator::mapStatusAndVisibility: Unsupported wp:status='inherit', importing it unpublished", ['status' => 'inherit']]]);
     });
 
     it('holds a future post back through publish_at, by its entry date, or as a draft', function (array $fields, bool $dated, string $future, array $expected, bool $scheduled): void {
@@ -476,22 +550,21 @@ describe('status and visibility', function (): void {
         expect($data)->toBe($expected)
             ->and($isScheduled)->toBe($scheduled);
     })->with([
-        'by entry date' => [['status_and_visibility'], true, 'private', ['status_and_visibility' => 'published', 'date' => '2030-01-02 03:04:05'], true],
-        'a draft, undated' => [['status_and_visibility'], false, 'private', ['status_and_visibility' => 'draft'], false],
-        'a draft, undated, with a date field' => [['status_and_visibility', 'date'], false, 'private', ['status_and_visibility' => 'draft', 'date' => '2030-01-02 03:04:05'], false],
-        'a draft, dated but future entries public' => [['status_and_visibility'], true, 'public', ['status_and_visibility' => 'draft', 'date' => '2030-01-02 03:04:05'], false],
-        'a draft, dated but future entries unlisted' => [['status_and_visibility'], true, 'unlisted', ['status_and_visibility' => 'draft', 'date' => '2030-01-02 03:04:05'], false],
-        'through publish_at' => [['status_and_visibility', 'publish_at', 'date'], true, 'private', ['status_and_visibility' => 'draft', 'publish_at' => '2030-01-02 09:04'], false],
-        'a date field alone' => [['date'], false, 'public', ['date' => '2030-01-02 03:04:05'], false],
+        'by entry date' => [[], true, 'private', ['published' => true, 'date' => '2030-01-02 03:04:05'], true],
+        'unpublished, undated' => [[], false, 'private', ['published' => false], false],
+        'unpublished, undated, with a date field' => [['date'], false, 'private', ['published' => false, 'date' => '2030-01-02 03:04:05'], false],
+        'unpublished, dated but future entries public' => [[], true, 'public', ['published' => false, 'date' => '2030-01-02 03:04:05'], false],
+        'unpublished, dated but future entries unlisted' => [[], true, 'unlisted', ['published' => false, 'date' => '2030-01-02 03:04:05'], false],
+        'through publish_at' => [['publish_at', 'date'], true, 'private', ['publish_at' => '2030-01-02 09:04', 'published' => false], false],
     ]);
 
-    it('keeps a future post a draft when its date cannot be read, even where future entries are private', function (string $postDate): void {
-        baseEntryCollection(['status_and_visibility'], true, 'private');
+    it('keeps a future post unpublished when its date cannot be read, even where future entries are private', function (string $postDate): void {
+        baseEntryCollection([], true, 'private');
         baseEntryWarnings();
 
         [$isScheduled, $data] = baseEntryProbe()->mapStatus([], 'future', '', $postDate, 'things', new BufferedOutput);
 
-        expect($data['status_and_visibility'] ?? null)->toBe('draft')
+        expect($data['published'] ?? null)->toBeFalse()
             ->and($isScheduled)->toBeFalse();
     })->with([
         'no date' => [''],
@@ -500,7 +573,7 @@ describe('status and visibility', function (): void {
     ]);
 
     it('reports a future post it could only import as a draft, in the log, the summary and the console', function (): void {
-        baseEntryCollection(['status_and_visibility']);
+        baseEntryCollection();
         $warnings = baseEntryWarnings();
         ImportWarningManager::clearWarnings();
         $output = new BufferedOutput;
@@ -520,7 +593,7 @@ describe('status and visibility', function (): void {
     });
 
     it('names the item by its WordPress page in each report', function (): void {
-        baseEntryCollection(['status_and_visibility']);
+        baseEntryCollection();
         $warnings = baseEntryWarnings();
         ProcessingContext::setWordPressPageLink('https://example.test/later/');
         $output = new BufferedOutput;
@@ -538,7 +611,7 @@ describe('status and visibility', function (): void {
     });
 
     it('names the item generically when its WordPress page link is blank', function (): void {
-        baseEntryCollection(['status_and_visibility']);
+        baseEntryCollection();
         baseEntryWarnings();
         ImportWarningManager::clearWarnings();
         ProcessingContext::setWordPressPageLink('');
@@ -555,7 +628,7 @@ describe('status and visibility', function (): void {
     });
 
     it('names an unreadable time in the console report', function (): void {
-        baseEntryCollection(['status_and_visibility']);
+        baseEntryCollection();
         baseEntryWarnings();
         ImportWarningManager::clearWarnings();
         $output = new BufferedOutput;
@@ -579,8 +652,8 @@ describe('status and visibility', function (): void {
             ->and(ImportWarningManager::getWarnings('content', 'unscheduled_future_post'))->toBe([])
             ->and($output->fetch())->toBe('');
     })->with([
-        'by entry date' => [true, ['status_and_visibility']],
-        'through publish_at' => [false, ['status_and_visibility', 'publish_at']],
+        'by entry date' => [true, []],
+        'through publish_at' => [false, ['publish_at']],
     ]);
 
     it('imports no future item that is public before its time', function (array $fields, bool $dated, string $expectedStatus): void {
@@ -603,27 +676,27 @@ describe('status and visibility', function (): void {
 
         ImportWarningManager::clearWarnings();
     })->with([
-        'a blueprint with publish_at' => [['status_and_visibility', 'publish_at'], false, 'draft'],
-        'a dated blueprint without it' => [['status_and_visibility'], true, 'scheduled'],
-        'an undated blueprint without it' => [['status_and_visibility'], false, 'draft'],
+        'a blueprint with publish_at' => [['publish_at'], false, 'draft'],
+        'a dated blueprint without it' => [[], true, 'scheduled'],
+        'an undated blueprint without it' => [[], false, 'draft'],
     ]);
 
     it('leaves publish_at unset when no date can be read', function (): void {
-        baseEntryCollection(['status_and_visibility', 'publish_at']);
+        baseEntryCollection(['publish_at']);
         baseEntryWarnings();
 
         [, $data] = baseEntryProbe()->mapStatus([], 'future', '', '', 'things', new BufferedOutput);
 
-        expect($data)->toBe(['status_and_visibility' => 'draft']);
+        expect($data)->toBe(['published' => false]);
     });
 
     it('sets no date for a future post with no post date', function (): void {
-        baseEntryCollection(['status_and_visibility', 'date']);
+        baseEntryCollection(['date']);
         baseEntryWarnings();
 
         [, $data] = baseEntryProbe()->mapStatus([], 'future', '', '', 'things', new BufferedOutput);
 
-        expect($data)->toBe(['status_and_visibility' => 'draft']);
+        expect($data)->toBe(['published' => false]);
     });
 
     it('sets no date for a post that is not future', function (): void {
@@ -631,7 +704,7 @@ describe('status and visibility', function (): void {
 
         [, $data] = baseEntryProbe()->mapStatus([], 'publish', '', '2030-01-02 03:04:05', 'things', new BufferedOutput);
 
-        expect($data)->toBe([]);
+        expect($data)->toBe(['published' => true]);
     });
 
     it('protects an item with a password, hashing it where the blueprint stores one', function (array $fields, string $password, array $keys): void {
@@ -647,10 +720,10 @@ describe('status and visibility', function (): void {
                 ->and($data['is_password_hashed'] ?? null)->toBeTrue();
         }
     })->with([
-        'a password, stored' => [['password_protected', 'visibility_password'], 'secret', ['password_protected', 'visibility_password', 'is_password_hashed']],
-        'a password, not stored' => [['password_protected'], 'secret', ['password_protected']],
-        'no password' => [['password_protected', 'visibility_password'], '', ['password_protected']],
-        'no field' => [['visibility_password'], 'secret', []],
+        'a password, stored' => [['password_protected', 'visibility_password'], 'secret', ['published', 'password_protected', 'visibility_password', 'is_password_hashed']],
+        'a password, not stored' => [['password_protected'], 'secret', ['published', 'password_protected']],
+        'no password' => [['password_protected', 'visibility_password'], '', ['published', 'password_protected']],
+        'no field' => [['visibility_password'], 'secret', ['published']],
     ]);
 
     it('warns and maps nothing for a collection with no blueprint', function (): void {
@@ -777,22 +850,20 @@ describe('saving an entry', function (): void {
         expect($entry instanceof Entry ? $entry->locale() : null)->toBe('other');
     });
 
-    it('publishes by the status, the published flag, or not at all, unless told', function (array $data, ?bool $published, bool $expected): void {
+    it('publishes by the published flag, or not at all, unless told', function (array $data, ?bool $published, bool $expected): void {
         baseEntryCollection();
 
         $entry = baseEntryProbe()->call('saveEntry', 'things', 'default', 'thing', ['title' => 'T', ...$data], new BufferedOutput, null, $published);
 
         expect($entry instanceof Entry ? $entry->published() : null)->toBe($expected);
     })->with([
-        'published' => [['status_and_visibility' => 'published'], null, true],
-        'private' => [['status_and_visibility' => 'private'], null, true],
-        'scheduled, which is not a status' => [['status_and_visibility' => 'scheduled'], null, false],
-        'a draft' => [['status_and_visibility' => 'draft', 'published' => true], null, false],
         'a published flag' => [['published' => true], null, true],
         'a draft flag' => [['published' => false], null, false],
+        'a truthy flag that is not true' => [['published' => 1], null, false],
+        'a retired status alone' => [['status_and_visibility' => 'published'], null, false],
         'nothing' => [[], null, false],
-        'told to publish' => [['status_and_visibility' => 'draft'], true, true],
-        'told not to' => [['status_and_visibility' => 'published'], false, false],
+        'told to publish' => [['published' => false], true, true],
+        'told not to' => [['published' => true], false, false],
     ]);
 
     it('stores a false published flag, and drops a true one', function (bool $flag, array $expected): void {
@@ -1111,21 +1182,13 @@ describe('the entry half, more closely', function (): void {
     });
 
     it('reads no GMT date when none is given', function (): void {
-        baseEntryCollection(['status_and_visibility', 'publish_at']);
+        baseEntryCollection(['publish_at']);
         $warnings = baseEntryWarnings();
 
         [, $data] = baseEntryProbe()->mapStatus([], 'future', '', '2030-01-02 03:04:05', 'things', new BufferedOutput, null);
 
-        expect($data)->toBe(['status_and_visibility' => 'draft', 'publish_at' => '2030-01-02 03:04'])
+        expect($data)->toBe(['publish_at' => '2030-01-02 03:04', 'published' => false])
             ->and(baseEntryLogged($warnings)[0][1] ?? null)->toBe(['post_date_gmt' => '', 'post_date' => '2030-01-02 03:04:05', 'publish_at' => '2030-01-02 03:04']);
-    });
-
-    it('publishes by an exact status only', function (): void {
-        baseEntryCollection();
-
-        $entry = baseEntryProbe()->call('saveEntry', 'things', 'default', 'thing', ['title' => 'T', 'status_and_visibility' => true], new BufferedOutput);
-
-        expect($entry instanceof Entry ? $entry->published() : null)->toBeFalse();
     });
 
     it('deletes the entry it overwrites', function (): void {

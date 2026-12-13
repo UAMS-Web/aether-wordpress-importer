@@ -62,11 +62,11 @@ trait MapsEntryStatusAndDates
     }
 
     /**
-     * Decide whether an item whose blueprint has no `status_and_visibility` imports published (wordpress-importer-archive#1241).
+     * Decide whether an item a creator publishes from `wp:status` alone imports published (wordpress-importer-archive#1241).
      *
      * Knowledge-base articles, adverts and reusable blocks set the published flag
-     * straight from `wp:status`, and none of their blueprints carries the `private`
-     * state `mapStatusAndVisibility()` uses for a gated item. So a published item that
+     * straight from `wp:status`, and none of their blueprints carries the
+     * `editors_only` switch `mapStatusAndVisibility()` uses for a gated item. So a published item that
      * WP-Members blocks (`_wpmem_block` `1`) or hides (`2`) imports unpublished instead.
      * That keeps it out of public view until its owner decides how it migrates, which
      * is the same fail-closed rule, and the import names it the same way.
@@ -99,7 +99,7 @@ trait MapsEntryStatusAndDates
      *
      * @param  string  $caller  The method deciding, used as the log message prefix
      * @param  string  $wpmemBlock  The `_wpmem_block` postmeta value
-     * @param  string  $importedAs  What the item imports as instead: `private` or `unpublished`
+     * @param  string  $importedAs  What the item imports as instead: `Editors Only` or `unpublished`
      * @param  OutputInterface  $output  Console output interface
      */
     private function reportWpMembersGate(
@@ -134,29 +134,39 @@ trait MapsEntryStatusAndDates
     /**
      * Map WordPress status and visibility fields to Statamic fields.
      *
-     * Maps wp:status, wp:post_password, and wp:post_date to Statamic's
-     * status_and_visibility, password_protected, visibility_password, and date
-     * fields based on the blueprint. Hashes the post password for secure storage.
-     * Sets status_and_visibility to reflect the WordPress status without explicitly
-     * setting a published flag. Sets password_protected to true when a password is
-     * present, or false when no password is provided, ensuring consistent output
-     * across all content types.
+     * An entry's state is two switches (#744): Statamic's own published flag, and
+     * `editors_only`, which keeps a published entry visible to signed-in editors and
+     * site admins only. The status maps to them as follows, and the published flag is
+     * written to `$data['published']`, which `saveEntry()` reads:
+     *
+     *   - `publish`: published, not Editors Only.
+     *   - `private`: published and Editors Only.
+     *   - `draft`, `pending` and any unsupported status: unpublished.
+     *
+     * `editors_only` is written only where the blueprint has the field. Where it does
+     * not, an item that would be Editors Only imports unpublished instead, so the
+     * import does not make public what WordPress kept from the public, and the import
+     * names it.
+     *
+     * Also maps wp:post_password to `password_protected` and a hashed
+     * `visibility_password`, writing `password_protected` false when there is no
+     * password, so every content type gives the same output.
      *
      * A `future` post is held back until its WordPress time in one of two ways, and
      * never with a `scheduled` status, which the host app no longer has
      * (UAMS-Web/uams-statamic#2037). A blueprint with a `publish_at` field schedules
      * through that field, as the host app's undated `people` collection does
-     * (wordpress-importer-archive#1233): the entry imports as `draft` with
+     * (wordpress-importer-archive#1233): the entry imports unpublished with
      * `publish_at` set, and the host's scheduled job publishes it. Otherwise, in a
-     * dated collection that keeps future-dated entries private, the entry imports as
-     * `published` with its post date as the entry date, and Statamic keeps it hidden
-     * until that date. Anywhere else nothing can hold it back, so it imports as
-     * `draft` and the import reports it, for an editor to publish at its time.
+     * dated collection that keeps future-dated entries private, the entry imports
+     * published with its post date as the entry date, and Statamic keeps it hidden
+     * until that date. Anywhere else nothing can hold it back, so it imports
+     * unpublished and the import reports it, for an editor to publish at its time.
      *
      * A published item that WP-Members holds behind login (`_wpmem_block` `1`) or hides
-     * (`2`) imports as `private` instead, so the import does not make public what
-     * WordPress gated before its owner has decided how it migrates (wordpress-importer-archive#1240). Other
-     * statuses keep their mapping.
+     * (`2`) imports as Editors Only instead, so the import does not make public what
+     * WordPress gated before its owner has decided how it migrates
+     * (wordpress-importer-archive#1240).
      *
      * @param  string  $status  The wp:status value (e.g., 'draft', 'pending', 'private', 'future', 'publish')
      * @param  string  $postPassword  The wp:post_password value
@@ -185,75 +195,86 @@ trait MapsEntryStatusAndDates
         $isScheduledPost = false;
 
         if (\is_object($blueprint) && \method_exists($blueprint, 'hasField')) {
-            // Map wp:status to status_and_visibility
-            if ($blueprint->hasField('status_and_visibility') === true) {
-                switch ($status) {
-                    case 'draft':
-                        $data['status_and_visibility'] = 'draft';
-                        break;
-                    case 'pending':
-                        $data['status_and_visibility'] = 'pending';
-                        break;
-                    case 'private':
-                        $data['status_and_visibility'] = 'private';
-                        break;
-                    case 'future':
-                        // Schedule through publish_at where the blueprint has it, since no status holds such an entry back
-                        if ($blueprint->hasField('publish_at') === true) {
-                            $data['status_and_visibility'] = 'draft';
+            $published = false;
+            $editorsOnly = false;
 
-                            // Leave publish_at unset when no date can be read, so the entry stays a draft
-                            $publishAt = $this->resolveScheduledPublishAt($postDateGmt, $postDate);
-                            if ($publishAt !== null) {
-                                $data['publish_at'] = $publishAt;
-                            }
-
-                            break;
+            // Map wp:status to the published flag and Editors Only
+            switch ($status) {
+                case 'draft':
+                case 'pending':
+                    break;
+                case 'private':
+                    $published = true;
+                    $editorsOnly = true;
+                    break;
+                case 'future':
+                    // Schedule through publish_at where the blueprint has it, since no status holds such an entry back
+                    if ($blueprint->hasField('publish_at') === true) {
+                        // Leave publish_at unset when no date can be read, so the entry stays unpublished
+                        $publishAt = $this->resolveScheduledPublishAt($postDateGmt, $postDate);
+                        if ($publishAt !== null) {
+                            $data['publish_at'] = $publishAt;
                         }
 
-                        // Hide it by its entry date where the collection keeps future-dated entries private
-                        if ($this->holdsFutureEntriesPrivate($collection, $postDate)) {
-                            $data['status_and_visibility'] = 'published';
-                            $isScheduledPost = true;
-                            break;
-                        }
-
-                        // Nothing else holds it back, so keep it a draft and name it for an editor
-                        $data['status_and_visibility'] = 'draft';
-                        $this->reportUnscheduledFuturePost($collectionHandle, $postDate, $output);
                         break;
-                    case 'publish':
-                        $data['status_and_visibility'] = 'published';
+                    }
+
+                    // Hide it by its entry date where the collection keeps future-dated entries private
+                    if ($this->holdsFutureEntriesPrivate($collection, $postDate)) {
+                        $published = true;
+                        $isScheduledPost = true;
                         break;
-                    default:
-                        // Enhance log context with entry information
-                        $logData = LogContextHelper::enhanceWithEntryContext(
-                            ['status' => $status]
-                        );
+                    }
 
-                        // Log warning for unsupported status
-                        Log::warning(
-                            LogContextHelper::formatMessageWithEntry(
-                                "BaseEntryCreator::mapStatusAndVisibility: Unsupported wp:status='$status', defaulting to draft",
-                                $logData['page_url']
-                            ),
-                            $logData['context']
-                        );
-                        $data['status_and_visibility'] = 'draft';
-                }
-
-                // Fail closed on a published item WP-Members gates, rather than make it public
-                if ($data['status_and_visibility'] === 'published' && self::isWpMembersGated($wpmemBlock)) {
-                    $data['status_and_visibility'] = 'private';
-
-                    // Name the item, so its owner can decide how it migrates
-                    $this->reportWpMembersGate(
-                        'BaseEntryCreator::mapStatusAndVisibility',
-                        $wpmemBlock,
-                        'private',
-                        $output
+                    // Nothing else holds it back, so keep it unpublished and name it for an editor
+                    $this->reportUnscheduledFuturePost($collectionHandle, $postDate, $output);
+                    break;
+                case 'publish':
+                    $published = true;
+                    break;
+                default:
+                    // Enhance log context with entry information
+                    $logData = LogContextHelper::enhanceWithEntryContext(
+                        ['status' => $status]
                     );
-                }
+
+                    // Log warning for unsupported status
+                    Log::warning(
+                        LogContextHelper::formatMessageWithEntry(
+                            "BaseEntryCreator::mapStatusAndVisibility: Unsupported wp:status='$status', importing it unpublished",
+                            $logData['page_url']
+                        ),
+                        $logData['context']
+                    );
+            }
+
+            $hasEditorsOnly = $blueprint->hasField('editors_only') === true;
+
+            // Fail closed on a published item WP-Members gates, rather than make it public
+            if ($published && ! $editorsOnly && self::isWpMembersGated($wpmemBlock)) {
+                $editorsOnly = true;
+
+                // Name the item, so its owner can decide how it migrates
+                $this->reportWpMembersGate(
+                    'BaseEntryCreator::mapStatusAndVisibility',
+                    $wpmemBlock,
+                    $hasEditorsOnly ? 'Editors Only' : 'unpublished',
+                    $output
+                );
+            } elseif ($editorsOnly && ! $hasEditorsOnly) {
+                // A private item has nowhere to be Editors Only, so name it as it imports unpublished
+                $this->reportPrivateWithoutEditorsOnly($collectionHandle, $output);
+            }
+
+            // A blueprint without the switch cannot keep an entry from the public, so leave it unpublished
+            if ($editorsOnly && ! $hasEditorsOnly) {
+                $published = false;
+            }
+
+            $data['published'] = $published;
+
+            if ($hasEditorsOnly) {
+                $data['editors_only'] = $editorsOnly;
             }
 
             // Map wp:post_password to password_protected and visibility_password
@@ -366,6 +387,50 @@ trait MapsEntryStatusAndDates
             '<comment>Imported as draft: %s was scheduled for %s, and %s cannot schedule it; publish it then.</comment>',
             $item,
             $postDate !== '' ? $postDate : 'an unreadable time',
+            $collectionHandle
+        ));
+    }
+
+    /**
+     * Report a `private` item imported unpublished because its blueprint has no `editors_only`.
+     *
+     * WordPress showed the item only to signed-in editors. Without the switch the
+     * entry can only be public or unpublished, so it imports unpublished, and the
+     * report names it so its owner can decide how it migrates. The run's summary
+     * lists it with the others.
+     *
+     * @param  string  $collectionHandle  The collection handle
+     * @param  OutputInterface  $output  Console output interface
+     */
+    private function reportPrivateWithoutEditorsOnly(
+        string $collectionHandle,
+        OutputInterface $output
+    ): void {
+        // Enhance log context with entry information
+        $logData = LogContextHelper::enhanceWithEntryContext(
+            ['collection_handle' => $collectionHandle]
+        );
+
+        Log::warning(
+            LogContextHelper::formatMessageWithEntry(
+                "BaseEntryCreator::mapStatusAndVisibility: WordPress keeps this item private, and the '{$collectionHandle}' blueprint has no editors_only, so it imports unpublished",
+                $logData['page_url']
+            ),
+            $logData['context']
+        );
+
+        $pageUrl = $logData['page_url'];
+        $item = $pageUrl !== null && $pageUrl !== '' ? $pageUrl : 'this item';
+
+        // Record it for the run's summary
+        ImportWarningManager::addWarning('content', 'private_without_editors_only', [
+            'collection' => $collectionHandle,
+            'item' => $item,
+        ]);
+
+        $output->writeln(\sprintf(
+            '<comment>Imported as unpublished: WordPress keeps %s private, and %s has no Editors Only switch.</comment>',
+            $item,
             $collectionHandle
         ));
     }

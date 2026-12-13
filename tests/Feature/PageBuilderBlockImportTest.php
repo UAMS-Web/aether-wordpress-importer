@@ -438,11 +438,6 @@ function pageBuilderYamlFieldValidationProvider(): array
                 'value' => true,
                 'type' => 'boolean',
             ],
-            'status and visibility' => [
-                'field' => 'status_and_visibility',
-                'value' => 'published',
-                'type' => 'string',
-            ],
             'password protected' => [
                 'field' => 'password_protected',
                 'value' => false,

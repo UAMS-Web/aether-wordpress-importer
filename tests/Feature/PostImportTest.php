@@ -1005,11 +1005,6 @@ function postYamlValidationBase(): array
                 'value' => 'Sample Blog Post',
                 'type' => 'string',
             ],
-            'status and visibility' => [
-                'field' => 'status_and_visibility',
-                'value' => 'published',
-                'type' => 'string',
-            ],
             'password protected' => [
                 'field' => 'password_protected',
                 'value' => false,

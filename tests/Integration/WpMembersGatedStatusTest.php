@@ -24,8 +24,8 @@ uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
  * WP-Members stores `_wpmem_block` postmeta: `1` blocks an item for logged-out visitors, `2`
  * hides it, and `0` or no value leaves it open. `UAMS-Web/uams-statamic#207` decided that a
  * front-end account gates only per-person content, so these pages do not migrate behind login.
- * Importing one as `published` would make it public before its owner has decided how it
- * migrates, so a published gated item imports as `private` and the import names it.
+ * Importing one as published would make it public before its owner has decided how it
+ * migrates, so a published gated item imports as Editors Only (#744) and the import names it.
  *
  * @command  php vendor/bin/pest tests/Integration/WpMembersGatedStatusTest.php
  */
@@ -43,7 +43,7 @@ beforeEach(function (): void {
     $blueprint->setContents([
         'fields' => [
             ['handle' => 'title', 'field' => ['type' => 'text']],
-            ['handle' => 'status_and_visibility', 'field' => ['type' => 'select']],
+            ['handle' => 'editors_only', 'field' => ['type' => 'toggle']],
             ['handle' => 'password_protected', 'field' => ['type' => 'toggle']],
         ],
     ]);
@@ -61,22 +61,23 @@ afterEach(function (): void {
     }
 });
 
-it('imports a published item WP-Members blocks as private, and names it', function (string $block): void {
+it('imports a published item WP-Members blocks as Editors Only, and names it', function (string $block): void {
     $logSpy = wpmem1240SpyLog();
     $output = new BufferedOutput;
     $data = [];
 
     (new WpMembers1240Probe)->map('publish', $block, $data, $output);
 
-    expect($data['status_and_visibility'])->toBe('private')
+    expect($data['published'])->toBeTrue()
+        ->and($data['editors_only'])->toBeTrue()
         ->and($output->fetch())->toContain(
-            'Imported as private: WP-Members gates https://inside.uams.edu/clinicaleducation/epiccare-link-elearning/ (_wpmem_block='.$block.').'
+            'Imported as Editors Only: WP-Members gates https://inside.uams.edu/clinicaleducation/epiccare-link-elearning/ (_wpmem_block='.$block.').'
         );
 
     $logSpy->shouldHaveReceived('warning', [
         Mockery::on(
             static fn (mixed $message): bool => \is_string($message)
-                && \str_contains($message, "WP-Members gates this item (_wpmem_block='{$block}'), importing it as private rather than published")
+                && \str_contains($message, "WP-Members gates this item (_wpmem_block='{$block}'), importing it as Editors Only rather than published")
                 && \str_contains($message, 'https://inside.uams.edu/clinicaleducation/epiccare-link-elearning/')
         ),
         Mockery::on(
@@ -94,7 +95,7 @@ it('reads a padded _wpmem_block value as the value it pads', function (): void {
 
     (new WpMembers1240Probe)->map('publish', ' 1 ', $data, new BufferedOutput);
 
-    expect($data['status_and_visibility'])->toBe('private');
+    expect($data['editors_only'])->toBeTrue();
 });
 
 it('names the item generically when no page link is known', function (?string $link): void {
@@ -109,7 +110,7 @@ it('names the item generically when no page link is known', function (?string $l
 
     (new WpMembers1240Probe)->map('publish', '1', $data, $output);
 
-    expect($output->fetch())->toContain('Imported as private: WP-Members gates this item (_wpmem_block=1).');
+    expect($output->fetch())->toContain('Imported as Editors Only: WP-Members gates this item (_wpmem_block=1).');
 })->with([
     'no link' => [null],
     'empty link' => [''],
@@ -122,8 +123,9 @@ it('keeps a published item published where WP-Members leaves it open', function 
 
     (new WpMembers1240Probe)->map('publish', $block, $data, $output);
 
-    expect($data['status_and_visibility'])->toBe('published')
-        ->and($output->fetch())->not->toContain('Imported as private');
+    expect($data['published'])->toBeTrue()
+        ->and($data['editors_only'])->toBeFalse()
+        ->and($output->fetch())->not->toContain('Imported as');
 
     $logSpy->shouldNotHaveReceived('warning');
 })->with([
@@ -132,18 +134,19 @@ it('keeps a published item published where WP-Members leaves it open', function 
     'unrecognized' => '3',
 ]);
 
-it('keeps the mapped status of an item that is not published', function (string $status, string $expected): void {
+it('keeps the mapped state of an item that is not plainly published', function (string $status, bool $published, bool $editorsOnly): void {
     $output = new BufferedOutput;
     $data = [];
 
     (new WpMembers1240Probe)->map($status, '1', $data, $output);
 
-    expect($data['status_and_visibility'])->toBe($expected)
-        ->and($output->fetch())->not->toContain('Imported as private');
+    expect($data['published'])->toBe($published)
+        ->and($data['editors_only'])->toBe($editorsOnly)
+        ->and($output->fetch())->not->toContain('Imported as');
 })->with([
-    'draft' => ['draft', 'draft'],
-    'pending' => ['pending', 'pending'],
-    'private' => ['private', 'private'],
+    'draft' => ['draft', false, false],
+    'pending' => ['pending', false, false],
+    'private' => ['private', true, true],
 ]);
 
 it('reads _wpmem_block from a WXR item, and nothing where it is absent', function (): void {

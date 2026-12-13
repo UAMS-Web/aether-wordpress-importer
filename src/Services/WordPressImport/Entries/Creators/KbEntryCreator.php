@@ -1151,7 +1151,7 @@ class KbEntryCreator extends BaseEntryCreator
 
         // ---
         // Create date object for scheduled posts (knowledge bases don't use
-        // status_and_visibility)
+        // the status mapping)
         // ---
 
         // Initialize the entry date to null; will be set if a valid post date is provided
