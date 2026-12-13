@@ -78,6 +78,7 @@ The command directly supports importing the following content types:
 - `redirect_rule`
 - `tablepress_table`
 - `kb` (MinervaKB articles)
+- `clinical-resource` (Find-a-Doc clinical resources)
 - `condition` (Find-a-Doc conditions)
 - `nav_menu_item` (Navigation menu items)
 
@@ -94,6 +95,7 @@ The command provides default mappings for common WordPress content types to Stat
 - `tablepress_table` → Tables Collection (`tables`)
 - `nav_menu_item` → Primary Navigation (`primary_navigation`)
 - `kb` → Knowledge Base Articles Collection (`knowledge_bases`)
+- `clinical-resource` → Clinical Resources Collection (`clinical_resources`)
 - `condition` → Clinical Conditions Collection (`clinical_conditions`), on the `clinical_condition` blueprint (wordpress-importer#3)
 
 These default mappings are automatically used when available. If no default mapping exists for a content type, users are prompted to select a custom destination.
@@ -475,7 +477,9 @@ The following classes in `src/Services/WordPressImport/Parsers/Blocks` handle sp
   | `uamswp/embedded-form-module` (UAMS Embedded Form (Block)) | `uamsweb_block_embedded_form_module` | the two above, plus `heading` to `block_heading`, `hideHeading` to `hide_block_heading`, `description` to `block_description`, `background` to `background_color` |
 
 - **Where each lands**: the page builder offers both sets only as page builder blocks, never inside a Bard body.
-  - In page content, `WordPressCoreBlockParser` makes the set in the block's place. Either block makes a page a landing page on its own, as the other page builder blocks do (`PageEntryCreator` and `ContentProcessor` look for its comment), and a block inside a section, a content block or a group is not yet taken out of it (#731).
+  - In page content, `WordPressCoreBlockParser` makes the set in the block's place.
+  - Inside a `uams-section` or `uams-content` block, `AcfBlockParser` takes the block out of the inner content before it becomes the Bard body and places the set directly after that block's set. If the block was all the section held, the section is dropped for its empty body and the set still lands.
+  - Either block makes a page a landing page on its own, as the other page builder blocks do (`PageEntryCreator` and `ContentProcessor` look for its comment). A block inside other wrapped content, such as a `wp:group`, is not yet taken out of it (#731).
   - In a collection whose content is Bard, such as `posts`, neither set can be held. The block is not imported, and each one is reported as `embedded_form_in_bard` (#734).
 - **Reported in the warning summary** (category `content`, each warning naming the block, the page slug, the page URL and the block's form address where it has one; the same report about the same block is recorded once, however many passes read it):
   - `embedded_form_unmapped_attributes`: each of `startingHeight`, `align`, `anchor`, `className` and `style` (the margin block support) the block sets, since the page builder has no field for them, and a `background` it has no option for, imported as `bg-auto`. A block that sets none reports nothing. The block's own defaults are not written into its comment, so the module's default `align` of `full` is not reported.
@@ -1074,6 +1078,17 @@ The `src/Services/WordPressImport/Entries` directory contains several classes th
 
 The following classes in `src/Services/WordPressImport/Entries/Creators` extend `BaseEntryCreator` to handle specific content types:
 
+#### ClinicalResourceEntryCreator
+
+- **Purpose**: Creates `clinical_resources` entries for WordPress Find-a-Doc `clinical-resource` posts (wordpress-importer#5).
+- **File Path**: `src/Services/WordPressImport/Entries/Creators/ClinicalResourceEntryCreator.php`, with the values mapped by `src/Services/WordPressImport/ClinicalResources/ClinicalResourceFieldMapper.php`.
+- **Key Functionality**:
+  - Chooses the blueprint from `clinical_resource_type`: `text` is `article`, `doc` is `document`, and `infographic` and `video` keep their names. A resource of any other type, `provider_spotlight` included, is not imported and is reported.
+  - Writes the excerpt (falling back to the post excerpt), `syndication_query` and `syndication_url` on every blueprint, and on `article` the `syndication_source` and the NCI embed, kept verbatim for the `code` field.
+  - Converts each rich-text value to Bard: the article body, the infographic description and transcript, the video description (`intro`) and the document description.
+  - Reports, as `clinical_resource_values_not_imported`, each value this version does not write yet (the video URL and transcript, the infographic image, the document files) and each value it cannot read; an excerpt longer than 160 characters is reported as `clinical_resource_values_to_check`.
+  - The featured images, the six relationships and the digital source type are later slices of #5.
+
 #### ConditionEntryCreator
 
 - **Purpose**: Creates `clinical_conditions` entries for WordPress Find-a-Doc `condition` posts (wordpress-importer#3).
@@ -1207,9 +1222,21 @@ Shared by the Find-a-Doc post types whose entries live in the clinical collectio
   - The alternate names, the excerpt, the chained `schema_type`, the relevant specialties and medicine systems, the additional types, reference pages and tissue samples, the imaging technique and the procedure type.
   - An excerpt over the field's 160 characters is imported whole and noted for an editor.
   - WordPress's `0` in the imaging technique or procedure type radio is the field's "None", stored as false. A "None" in the specialty or medicine system list leaves the field empty and is noted, as neither field offers one.
-  - The drug, device and medical code repeaters nest further repeaters and clones and are not mapped yet; a treatment with a row in one is reported.
+  - The medical code, device and drug repeaters become `schema_code`, `schema_uses_device` and `schema_drug` through `MedicalSchemaRepeaterMapper`. A drug row also turns on `schema_drug_query`, which the drug field is shown behind. A device or drug on a type whose blueprint hides that field is noted, as an editor's save drops a hidden field.
 - **Methods**:
   - `map()`: Maps a treatment's postmeta to entry fields, a list of what was left out, and a list of values to check.
+
+#### MedicalSchemaRepeaterMapper
+
+- **Purpose**: Maps the Find-a-Doc schema group's drug, medical device and medical code repeaters to `uamsweb_schema` replicator rows.
+- **File Path**: `src/Services/WordPressImport/Clinical/MedicalSchemaRepeaterMapper.php`
+- **Key Functionality**:
+  - A clone with `prefix_name` on inside a repeater row is stored under the row's prefix, the clone's name, an underscore and the cloned field's name, as ACF 6.4.2 builds it. So a device's codes are read from `schema_medicaldevice_<row>_schema_medicaldevice_code_schema_medicalcode`.
+  - A coding system is translated to the field's option (`ICD-10-CM` to `ICD-10-CM-code`, `MeSH` to `MeSH-descriptor-ID`), and a prescription status of `none` becomes the field's "Neither", false.
+  - The drug group holds its prescription status twice, a clone of the shared field and a select of the same name. The clone's value is imported, and a select that disagrees with it is noted.
+  - A coding system, prescription status or RxCUI the field would refuse is reported and left out of its row. A row missing a value the field requires is written and noted; a row with no value is not written.
+- **Methods**:
+  - `codes()`, `devices()`, `drugs()`: Map one repeater, given the postmeta and its count key, to rows, a list of what was left out, and a list of values to check.
 
 #### TreatmentEntryCreator
 
