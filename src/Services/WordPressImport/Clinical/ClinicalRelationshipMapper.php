@@ -80,7 +80,7 @@ final class ClinicalRelationshipMapper
             // A serialized list of post ids, or one bare id
             $postIds = match (true) {
                 ctype_digit($value) => [$value],
-                preg_match('/^a:\d+:\{.*\}$/sD', $value) === 1 => self::unserialize($value),
+                preg_match('/^a:\d+:\{.*\}$/sD', $value) === 1 => StoredValue::unserialize($value),
                 // Anything else reads as no list; true would be refused the same way below
                 // @pest-mutate-ignore: FalseToTrue
                 default => false,
@@ -161,28 +161,6 @@ final class ClinicalRelationshipMapper
         }
 
         return $this->hits[$cacheKey] = $found[0];
-    }
-
-    /**
-     * Unserialize a stored value without rebuilding objects or raising a warning.
-     *
-     * A damaged value raises a warning that `@` hides from PHP but not from an error
-     * handler, so a handler that drops it is set for the one call; the caller reports the
-     * value through the `false` it returns.
-     *
-     * @param  string  $value  The stored value
-     * @return mixed The value, or false when it cannot be read
-     */
-    private static function unserialize(
-        string $value
-    ): mixed {
-        set_error_handler(static fn (): bool => true);
-
-        try {
-            return unserialize($value, ['allowed_classes' => false]);
-        } finally {
-            restore_error_handler();
-        }
     }
 
     /**
