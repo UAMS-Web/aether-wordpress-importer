@@ -30,9 +30,9 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  * Bard. A resource whose type has no blueprint is not imported. Its links to
  * providers, locations, areas of expertise, conditions, treatments and related
  * resources are resolved by `ClinicalRelationshipMapper` to the entries those posts
- * were imported as; a linked post no entry carries yet is reported, not written. Its
- * images, files, video and digital source type are not written yet; they are later
- * slices of #5.
+ * were imported as; a linked post no entry carries yet is reported, not written. A
+ * video's transcript is converted inside its `segments` row. Its images, files and
+ * digital source type are not written yet; they are later slices of #5.
  *
  * A resource left out, or a value the mapper could not read or this version does not
  * write, is recorded as a `clinical_resource_values_not_imported` content warning naming
@@ -204,12 +204,17 @@ class ClinicalResourceEntryCreator extends BaseEntryCreator
             ...XpathHelper::extractMigrationRedirectMetadata($resource),
         ];
 
-        // Convert each rich-text value to Bard; one with no text writes nothing
+        // Convert each rich-text value to Bard, writing a dotted path into its replicator
+        // row; one with no text writes nothing
         foreach ($fields['bodies'] as $field => $html) {
             $content = $this->toBard($html, $site, $assetImporter, $output, $xmlParser, $title, $postId, $link, $data, $collectionHandle, $entrySlug, $entryId, $contentProcessor);
 
             if ($content !== null) {
-                $data[$field] = $content;
+                // The first key is the entry field; any further keys reach inside its rows
+                $keys = explode('.', $field);
+                $first = array_shift($keys);
+                $current = $data[$first] ?? [];
+                $data[$first] = $keys === [] ? $content : self::put(\is_array($current) ? $current : [], $keys, $content);
             }
         }
 
@@ -252,6 +257,34 @@ class ClinicalResourceEntryCreator extends BaseEntryCreator
                 $entry
             );
         }
+    }
+
+    /**
+     * Write a value at a path of keys inside an array.
+     *
+     * @param  array<array-key, mixed>  $array  The array
+     * @param  non-empty-list<string>  $keys  The keys, outermost first
+     * @param  mixed  $value  The value
+     * @return array<array-key, mixed> The array with the value written
+     */
+    private static function put(
+        array $array,
+        array $keys,
+        mixed $value
+    ): array {
+        $key = array_shift($keys);
+
+        // The last key takes the value; an earlier one descends, making the level it lacks
+        if ($keys === []) {
+            $array[$key] = $value;
+
+            return $array;
+        }
+
+        $current = $array[$key] ?? [];
+        $array[$key] = self::put(\is_array($current) ? $current : [], $keys, $value);
+
+        return $array;
     }
 
     /**
