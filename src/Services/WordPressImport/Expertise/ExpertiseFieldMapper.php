@@ -18,7 +18,8 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\FindADocS
  *   WordPress cached in `expertise_selected_post_excerpt` is used instead and noted,
  *   because `excerpt` is required and the page-header intro it may come from is not
  *   imported.
- * - Each `expertise_alternate_names` row's text becomes an `alternate_name` row.
+ * - Each `expertise_alternate_names` row's text becomes an `alternate_name` row, and
+ *   each `schema_sameas` row's URL a `same_as` row, as written.
  * - `expertise_youtube_link` becomes `video_url`, and `expertise_podcast_name`
  *   becomes `podcast_topic_name_uams_health_talk`.
  * - Each relationship section's feature-page overrides keep their own fields, with
@@ -38,10 +39,11 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\FindADocS
  *   a saved value on a rerun; a name that is not a schema.org name is reported.
  *
  * The six relationships and the clinical specializations (`schema_nucc_multiple`) are
- * left to the creator, which resolves them to entries. Not written yet, and reported
- * when present so nothing goes missing unnoticed: the medical codes, the same-as URLs,
- * and the two sub-menu options (`hide_sub_areas_of_expertise`, `hide_from_sub_menu`),
- * which the recorded field map does not place. `expertise_type`, `expertise_brandorg`
+ * left to the creator, which resolves them to entries. The medical codes are not
+ * imported, as decided on #6, and are reported when present. Not written yet, and
+ * reported when present so nothing goes missing unnoticed: the two sub-menu options
+ * (`hide_sub_areas_of_expertise`, `hide_from_sub_menu`), which the recorded field map
+ * does not place. `expertise_type`, `expertise_brandorg`
  * and `expertise_medical_terms` are dropped by that map and are not read. A value the field does not accept is left
  * out and reported; a value imported as written but worth an editor's check is
  * noted. An empty value is not written.
@@ -97,8 +99,6 @@ final class ExpertiseFieldMapper
     // hand fails it
     // @pest-mutate-ignore: RemoveArrayItem
     public const array NOT_YET = [
-        'schema_medicalcode' => 'the medical codes',
-        'schema_sameas' => 'the same-as URLs',
         'hide_sub_areas_of_expertise' => 'the hide sub-areas option, which the field map does not place',
         'hide_from_sub_menu' => 'the hide from sub-menu option, which the field map does not place',
     ];
@@ -194,6 +194,21 @@ final class ExpertiseFieldMapper
             $data['alternate_name'] = $rows;
         }
 
+        // One same-as row per non-empty row URL
+        $rows = [];
+
+        foreach ($this->rowIndexes($meta, 'schema_sameas') as $row) {
+            $url = trim($meta["schema_sameas_{$row}_schema_sameas_url"] ?? '');
+
+            if ($url !== '') {
+                $rows[] = ['id' => ($this->rowId)(), 'type' => 'new_set', 'enabled' => true, 'url' => $url];
+            }
+        }
+
+        if ($rows !== []) {
+            $data['same_as'] = $rows;
+        }
+
         // The video URL and the podcast topic, as written
         $this->text($data, $notes, 'video_url', trim($meta['expertise_youtube_link'] ?? ''));
         $this->text($data, $notes, 'podcast_topic_name_uams_health_talk', trim($meta['expertise_podcast_name'] ?? ''));
@@ -253,6 +268,13 @@ final class ExpertiseFieldMapper
             if ($members['value'] !== []) {
                 $data[$field] = $members['value'];
             }
+        }
+
+        // The medical codes are not imported: no area of expertise on uamshealth.com has one
+        $codes = trim($meta['schema_medicalcode'] ?? '');
+
+        if ($codes !== '' && $codes !== '0') {
+            $unreadable[] = 'schema_medicalcode: the medical codes are not imported, as no area of expertise is expected to carry one';
         }
 
         // The values this version does not write yet
