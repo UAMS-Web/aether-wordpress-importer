@@ -15,7 +15,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\ClinicalResources\
  *
  * @param  array<string, string>  $meta  The postmeta
  * @param  string  $excerpt  The post excerpt
- * @return array{blueprint: ?string, data: array<string, mixed>, bodies: array<string, string>, unreadable: list<string>, notes: list<string>} The result
+ * @return array{blueprint: ?string, data: array<string, mixed>, bodies: array<string, string>, images: array<string, string>, documents: list<array{key: string, attachment: string, row: array<string, mixed>}>, unreadable: list<string>, notes: list<string>} The result
  */
 function resourceMap(array $meta, string $excerpt = ''): array
 {
@@ -33,6 +33,8 @@ it('chooses the blueprint from the resource type', function (string $type, strin
         'blueprint' => $blueprint,
         'data' => [],
         'bodies' => [],
+        'images' => [],
+        'documents' => [],
         'unreadable' => [],
         'notes' => [],
     ]);
@@ -50,6 +52,8 @@ it('leaves out a resource whose type has no blueprint, and says why', function (
         'blueprint' => null,
         'data' => [],
         'bodies' => [],
+        'images' => [],
+        'documents' => [],
         'unreadable' => [$reason],
         'notes' => [],
     ]);
@@ -121,26 +125,109 @@ it('returns each rich-text value for its blueprint, skipping blank ones and thos
     'document' => ['doc', ['documents_description' => '<p>Documents.</p>']],
 ]);
 
-it('reports the values this version does not write yet, for their blueprint only', function (): void {
-    expect(resourceMap(['clinical_resource_type' => 'video', 'clinical_resource_infographic' => '12', 'clinical_resource_document' => '2'])['unreadable'])
-        ->toBe([])
-        ->and(resourceMap(['clinical_resource_type' => 'infographic', 'clinical_resource_infographic' => '12'])['unreadable'])
-        ->toBe(['clinical_resource_infographic: no importer for the infographic image yet'])
-        ->and(resourceMap(['clinical_resource_type' => 'doc', 'clinical_resource_document' => '2'])['unreadable'])
-        ->toBe(['clinical_resource_document: no importer for the document files yet'])
-        ->and(resourceMap(['clinical_resource_type' => 'doc', 'clinical_resource_document' => '0'])['unreadable'])
-        ->toBe([])
-        ->and(resourceMap(['clinical_resource_type' => 'text', 'clinical_resource_video' => 'https://youtu.be/x'])['unreadable'])
-        ->toBe([]);
+it('returns the featured images on every blueprint, and the infographic image on an infographic only', function (string $type, array $images): void {
+    expect(resourceMap([
+        'clinical_resource_type' => $type,
+        '_thumbnail_id' => ' 11 ',
+        'clinical_resource_image_square' => '12',
+        'clinical_resource_infographic' => '13',
+    ])['images'])->toBe($images);
+})->with([
+    'article' => ['text', ['featured_image_16_9' => '11', 'featured_image_1_1' => '12']],
+    'infographic' => ['infographic', ['featured_image_16_9' => '11', 'featured_image_1_1' => '12', 'infographic' => '13']],
+    'video' => ['video', ['featured_image_16_9' => '11', 'featured_image_1_1' => '12']],
+    'document' => ['doc', ['featured_image_16_9' => '11', 'featured_image_1_1' => '12']],
+]);
+
+it('skips an image stored as empty or 0, and reports one that is not an attachment id', function (): void {
+    $result = resourceMap(['clinical_resource_type' => 'infographic', '_thumbnail_id' => '0', 'clinical_resource_image_square' => ' ', 'clinical_resource_infographic' => 'picture.jpg']);
+
+    expect($result['images'])->toBe([])
+        ->and($result['unreadable'])->toBe(["clinical_resource_infographic: 'picture.jpg' is not an attachment id"]);
+});
+
+it('builds a pdf row for each document, with its file for the creator, and skips an empty row', function (): void {
+    $result = resourceMap([
+        'clinical_resource_type' => 'doc',
+        'clinical_resource_document' => ' 3 ',
+        'clinical_resource_document_0_document_title' => ' Patient guide ',
+        'clinical_resource_document_0_document_file' => ' 21 ',
+        'clinical_resource_document_1_document_file' => '0',
+        'clinical_resource_document_2_document_title' => 'Second guide',
+        'clinical_resource_document_2_document_file' => '22',
+    ]);
+
+    expect($result['documents'])->toBe([
+        ['key' => 'clinical_resource_document_0', 'attachment' => '21', 'row' => ['id' => 'row-1', 'type' => 'pdf', 'enabled' => true, 'title' => 'Patient guide']],
+        ['key' => 'clinical_resource_document_2', 'attachment' => '22', 'row' => ['id' => 'row-2', 'type' => 'pdf', 'enabled' => true, 'title' => 'Second guide']],
+    ])->and($result['unreadable'])->toBe([])
+        ->and($result['notes'])->toBe([]);
+});
+
+it('keeps a document row without a title and notes it, and leaves out one without a readable file', function (): void {
+    $result = resourceMap([
+        'clinical_resource_type' => 'doc',
+        'clinical_resource_document' => '4',
+        'clinical_resource_document_0_document_file' => '21',
+        'clinical_resource_document_1_document_title' => 'No file',
+        'clinical_resource_document_2_document_title' => 'Bad file',
+        'clinical_resource_document_2_document_file' => 'guide.pdf',
+        'clinical_resource_document_3_document_title' => 'Zero file',
+        'clinical_resource_document_3_document_file' => '0',
+    ]);
+
+    expect($result['documents'])->toBe([
+        ['key' => 'clinical_resource_document_0', 'attachment' => '21', 'row' => ['id' => 'row-1', 'type' => 'pdf', 'enabled' => true]],
+    ])->and($result['unreadable'])->toBe([
+        'clinical_resource_document_1: no document_file, which the set requires, so the row is not imported',
+        "clinical_resource_document_2_document_file: 'guide.pdf' is not an attachment id, so the row is not imported",
+        'clinical_resource_document_3: no document_file, which the set requires, so the row is not imported',
+    ])->and($result['notes'])->toBe(['clinical_resource_document_0: imported without document_title, which the set requires']);
+});
+
+it('reads document rows from 0 up to the count only', function (string $count, array $titles): void {
+    $meta = ['clinical_resource_type' => 'doc', 'clinical_resource_document' => $count];
+
+    foreach (['-1' => 'Before', '0' => 'First', '1' => 'Second', '2' => 'Past'] as $row => $title) {
+        $meta["clinical_resource_document_{$row}_document_title"] = $title;
+        $meta["clinical_resource_document_{$row}_document_file"] = '30';
+    }
+
+    expect(array_map(static fn (array $document): mixed => $document['row']['title'] ?? null, resourceMap($meta)['documents']))->toBe($titles);
+})->with([
+    'two rows' => ['2', ['First', 'Second']],
+    'none' => ['0', []],
+    'blank' => ['', []],
+]);
+
+it('reports a document row count that is not digits, and reads no rows from it', function (): void {
+    $result = resourceMap([
+        'clinical_resource_type' => 'doc',
+        'clinical_resource_document' => 'two',
+        'clinical_resource_document_0_document_title' => 'Unread',
+        'clinical_resource_document_0_document_file' => '21',
+    ]);
+
+    expect($result['documents'])->toBe([])
+        ->and($result['unreadable'])->toBe(["clinical_resource_document: row count 'two' is not digits"]);
+});
+
+it('reads document rows on a document only', function (): void {
+    expect(resourceMap([
+        'clinical_resource_type' => 'video',
+        'clinical_resource_document' => '1',
+        'clinical_resource_document_0_document_title' => 'Unread',
+        'clinical_resource_document_0_document_file' => '21',
+    ]))->toMatchArray(['documents' => [], 'unreadable' => []]);
 });
 
 it('trims the switches, the post excerpt and the values it checks for blankness', function (): void {
     expect(resourceMap(['clinical_resource_type' => 'text', 'clinical_resource_syndicated' => ' 1 ', 'clinical_resource_text_nci_query' => ' 1 ', 'clinical_resource_nci_embed' => " \n "], ' <p>Summary</p> '))
-        ->toBe(['blueprint' => 'article', 'data' => ['excerpt' => 'Summary', 'syndication_query' => true, 'syndication_source' => 'nci'], 'bodies' => [], 'unreadable' => [], 'notes' => []])
+        ->toBe(['blueprint' => 'article', 'data' => ['excerpt' => 'Summary', 'syndication_query' => true, 'syndication_source' => 'nci'], 'bodies' => [], 'images' => [], 'documents' => [], 'unreadable' => [], 'notes' => []])
         ->and(resourceMap(['clinical_resource_type' => 'video', 'clinical_resource_video' => '  ', 'clinical_resource_video_transcript' => " \n "])['unreadable'])
         ->toBe([])
-        ->and(resourceMap(['clinical_resource_type' => 'infographic', 'clinical_resource_infographic' => " \n "])['unreadable'])
-        ->toBe([]);
+        ->and(resourceMap(['clinical_resource_type' => 'infographic', 'clinical_resource_infographic' => " \n "]))
+        ->toMatchArray(['images' => [], 'unreadable' => []]);
 });
 
 it('takes no post excerpt when none is given', function (): void {

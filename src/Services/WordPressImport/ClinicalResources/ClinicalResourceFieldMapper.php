@@ -37,11 +37,19 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Utilities\
  *   with the transcript it would have held; the segment's required values WordPress
  *   has no source for are noted.
  *
- * Not written yet, and reported when present so nothing goes missing unnoticed: the
- * infographic image and the document files. The featured images and the digital
- * source type are later slices of #5. A value the field does not accept is left out and
- * reported; a value imported as written but worth an editor's check is noted. An empty
- * value is not written.
+ * - `_thumbnail_id` and `clinical_resource_image_square` are returned as attachment ids
+ *   for the creator to import into `featured_image_16_9` and `featured_image_1_1`, on
+ *   every blueprint, and an infographic's `clinical_resource_infographic` into
+ *   `infographic`. An id that is not digits is left out and reported.
+ * - Each `clinical_resource_document` row on a document becomes a `pdf` row of the
+ *   `documents` replicator, with `document_title` as its title, and its
+ *   `document_file` attachment id returned for the creator to import into `file`. A
+ *   row without a file is left out and reported, as the set requires one; a row without
+ *   a title is kept and noted.
+ *
+ * The digital source type is not imported: WordPress never released its field (#775).
+ * A value the field does not accept is left out and reported; a value imported as
+ * written but worth an editor's check is noted. An empty value is not written.
  */
 final class ClinicalResourceFieldMapper
 {
@@ -91,13 +99,22 @@ final class ClinicalResourceFieldMapper
     ];
 
     /**
-     * Each value not written yet, by blueprint: the WordPress key and what it holds.
+     * Each image field every blueprint carries: the WordPress key and the Statamic field.
+     *
+     * @var array<string, string>
+     */
+    public const array IMAGES = [
+        '_thumbnail_id' => 'featured_image_16_9',
+        'clinical_resource_image_square' => 'featured_image_1_1',
+    ];
+
+    /**
+     * Each image field only one blueprint carries, by blueprint.
      *
      * @var array<string, array<string, string>>
      */
-    private const array NOT_YET = [
-        'infographic' => ['clinical_resource_infographic' => 'the infographic image'],
-        'document' => ['clinical_resource_document' => 'the document files'],
+    public const array BLUEPRINT_IMAGES = [
+        'infographic' => ['clinical_resource_infographic' => 'infographic'],
     ];
 
     /**
@@ -123,7 +140,7 @@ final class ClinicalResourceFieldMapper
      *
      * @param  array<string, string>  $meta  The resource's postmeta, one value per key
      * @param  string  $excerpt  The post excerpt
-     * @return array{blueprint: ?string, data: array<string, mixed>, bodies: array<string, string>, unreadable: list<string>, notes: list<string>} The blueprint (null when the resource is not imported), the entry data, the HTML for each rich-text field (by its handle, or its dotted path inside a replicator row), a description of each value left out, and of each value to check
+     * @return array{blueprint: ?string, data: array<string, mixed>, bodies: array<string, string>, images: array<string, string>, documents: list<array{key: string, attachment: string, row: array<string, mixed>}>, unreadable: list<string>, notes: list<string>} The blueprint (null when the resource is not imported), the entry data, the HTML for each rich-text field (by its handle, or its dotted path inside a replicator row), each image field's attachment id, each document row with its file's attachment id, a description of each value left out, and of each value to check
      */
     public function map(
         array $meta,
@@ -138,7 +155,7 @@ final class ClinicalResourceFieldMapper
                 ? 'clinical_resource_type is empty, so no blueprint applies'
                 : "clinical_resource_type: '{$type}' has no field map, so no blueprint applies";
 
-            return ['blueprint' => null, 'data' => [], 'bodies' => [], 'unreadable' => [$reason], 'notes' => []];
+            return ['blueprint' => null, 'data' => [], 'bodies' => [], 'images' => [], 'documents' => [], 'unreadable' => [$reason], 'notes' => []];
         }
 
         $data = [];
@@ -219,16 +236,119 @@ final class ClinicalResourceFieldMapper
             }
         }
 
-        // The values this version does not write yet
-        foreach (self::NOT_YET[$blueprint] ?? [] as $key => $holds) {
-            $value = trim($meta[$key] ?? '');
+        // The images, for the creator to import
+        $images = [];
 
-            if ($value !== '' && $value !== '0') {
-                $unreadable[] = "{$key}: no importer for {$holds} yet";
+        foreach ([...self::IMAGES, ...(self::BLUEPRINT_IMAGES[$blueprint] ?? [])] as $key => $field) {
+            $id = self::attachmentId($meta, $key, $unreadable);
+
+            if ($id !== null) {
+                $images[$field] = $id;
             }
         }
 
-        return ['blueprint' => $blueprint, 'data' => $data, 'bodies' => $bodies, 'unreadable' => $unreadable, 'notes' => $notes];
+        // A document's rows, each file for the creator to import
+        $documents = $blueprint === 'document' ? $this->documents($meta, $unreadable, $notes) : [];
+
+        return ['blueprint' => $blueprint, 'data' => $data, 'bodies' => $bodies, 'images' => $images, 'documents' => $documents, 'unreadable' => $unreadable, 'notes' => $notes];
+    }
+
+    /**
+     * Build a document's `documents` rows from its `clinical_resource_document` repeater.
+     *
+     * @param  array<string, string>  $meta  The resource's postmeta, one value per key
+     * @param  list<string>  $unreadable  Each value left out, appended to
+     * @param  list<string>  $notes  Each value to check, appended to
+     * @return list<array{key: string, attachment: string, row: array<string, mixed>}> Each row, with its file's attachment id and the meta key it came from
+     */
+    private function documents(
+        array $meta,
+        array &$unreadable,
+        array &$notes
+    ): array {
+        $count = trim($meta['clinical_resource_document'] ?? '');
+
+        // A blank count reads no rows; any other count that is not digits is reported, as its rows go unread
+        if (! ctype_digit($count)) {
+            if ($count !== '') {
+                $unreadable[] = "clinical_resource_document: row count '{$count}' is not digits";
+            }
+
+            return [];
+        }
+
+        $documents = [];
+
+        // A hand-written loop bound could only be mutated into an endless loop
+        foreach ((int) $count > 0 ? range(0, (int) $count - 1) : [] as $index) {
+            $key = "clinical_resource_document_{$index}";
+            $title = trim($meta["{$key}_document_title"] ?? '');
+            $file = trim($meta["{$key}_document_file"] ?? '');
+
+            // A row with no value adds nothing
+            if ($title === '' && ($file === '' || $file === '0')) {
+                continue;
+            }
+
+            // The set requires a file, so a row without a readable one is left out
+            if ($file === '' || $file === '0') {
+                $unreadable[] = "{$key}: no document_file, which the set requires, so the row is not imported";
+
+                continue;
+            }
+
+            if (! ctype_digit($file)) {
+                $unreadable[] = "{$key}_document_file: '{$file}' is not an attachment id, so the row is not imported";
+
+                continue;
+            }
+
+            if ($title === '') {
+                $notes[] = "{$key}: imported without document_title, which the set requires";
+            }
+
+            $documents[] = [
+                'key' => $key,
+                'attachment' => $file,
+                'row' => [
+                    'id' => ($this->rowId)(),
+                    'type' => 'pdf',
+                    'enabled' => true,
+                    ...($title !== '' ? ['title' => $title] : []),
+                ],
+            ];
+        }
+
+        return $documents;
+    }
+
+    /**
+     * Read an attachment id, reporting one that is not digits.
+     *
+     * @param  array<string, string>  $meta  The resource's postmeta, one value per key
+     * @param  string  $key  The WordPress key
+     * @param  list<string>  $unreadable  Each value left out, appended to
+     * @return ?string The id, or null when none is stored or it is not digits
+     */
+    private static function attachmentId(
+        array $meta,
+        string $key,
+        array &$unreadable
+    ): ?string {
+        $id = trim($meta[$key] ?? '');
+
+        // No attachment is stored as empty or 0
+        if ($id === '' || $id === '0') {
+            return null;
+        }
+
+        if (! ctype_digit($id)) {
+            $unreadable[] = "{$key}: '{$id}' is not an attachment id";
+
+            return null;
+        }
+
+        return $id;
     }
 
     /**

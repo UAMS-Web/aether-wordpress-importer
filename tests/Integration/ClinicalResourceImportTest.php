@@ -87,12 +87,13 @@ afterEach(function (): void {
  *
  * @param  list<array<string, mixed>>  $posts  The resource records
  * @param  string  $behavior  The entry overwrite behavior
+ * @param  list<array<string, mixed>>  $attachments  The attachment records
  * @return array{output: string, converted: list<string>, pageData: array<int|string, mixed>} The console output, the HTML handed to the converter and the page data
  */
-function resourceImportRun(array $posts, string $behavior = 'Overwrite matching files'): array
+function resourceImportRun(array $posts, string $behavior = 'Overwrite matching files', array $attachments = []): array
 {
     $parser = new XmlParser;
-    $parser->parse(MigrationApiFixtures::wxr(['clinical-resource' => $posts]));
+    $parser->parse(MigrationApiFixtures::wxr(['clinical-resource' => $posts, 'attachment' => $attachments]));
 
     $converter = ResourceBodyConverter::make();
     $output = new BufferedOutput;
@@ -102,6 +103,18 @@ function resourceImportRun(array $posts, string $behavior = 'Overwrite matching 
     $pageData = $creator->createEntries('default', 'clinical_resources', $parser, new AssetImporter, $output, new MetadataMapper, $converter);
 
     return ['output' => $output->fetch(), 'converted' => $converter->converted, 'pageData' => $pageData];
+}
+
+/**
+ * An attachment record whose file is at the given URL.
+ *
+ * @param  int  $id  The attachment id
+ * @param  string  $url  The file's URL
+ * @return array<string, mixed> The record
+ */
+function resourceAttachment(int $id, string $url): array
+{
+    return MigrationApiFixtures::post('attachment', ['id' => $id, 'slug' => "file-{$id}", 'attachment' => ['url' => $url]]);
 }
 
 /**
@@ -490,4 +503,66 @@ it('writes a video as one segment and converts its transcript to Bard inside it'
         ->and(ImportWarningManager::getWarnings('content', 'clinical_resource_values_not_imported'))->toBe([])
         ->and(array_column(ImportWarningManager::getWarnings('content', 'clinical_resource_values_to_check'), 'detail'))
         ->toBe(['segments: the video segment is imported without title, about, language, geographic_location, geographic_location_content, which the set requires']);
+});
+
+it('imports the featured images and the infographic image, and reports one whose attachment is not in the export', function (): void {
+    // Uploads are off, so each image resolves to its attachment URL without a download
+    config(['wordpress-import.upload_images' => false, 'wordpress-import.upload_files' => false]);
+
+    resourceImportRun([resourcePost(611, 'pictured', [
+        'clinical_resource_type' => 'infographic',
+        '_thumbnail_id' => '9101',
+        'clinical_resource_image_square' => '9102',
+        'clinical_resource_infographic' => '9103',
+    ])], 'Overwrite matching files', [
+        resourceAttachment(9101, 'https://example.test/wp-content/uploads/wide.jpg'),
+        resourceAttachment(9103, 'https://example.test/wp-content/uploads/infographic.png'),
+    ]);
+
+    $entry = resourceEntry('pictured');
+
+    expect($entry->get('featured_image_16_9'))->toBe('https://example.test/wp-content/uploads/wide.jpg')
+        ->and($entry->has('featured_image_1_1'))->toBeFalse()
+        ->and($entry->get('infographic'))->toBe('https://example.test/wp-content/uploads/infographic.png')
+        ->and(array_column(ImportWarningManager::getWarnings('content', 'clinical_resource_values_not_imported'), 'detail'))
+        ->toBe(['featured_image_1_1: attachment 9102 was not imported']);
+});
+
+it('writes each document row with its PDF, and leaves out a row whose file is not in the export, naming the resource', function (): void {
+    // Uploads are off, so each file resolves to its attachment URL without a download
+    config(['wordpress-import.upload_images' => false, 'wordpress-import.upload_files' => false]);
+
+    resourceImportRun([resourcePost(612, 'guides', [
+        'clinical_resource_type' => 'doc',
+        'clinical_resource_document' => '2',
+        'clinical_resource_document_0_document_title' => 'Patient guide',
+        'clinical_resource_document_0_document_file' => '9201',
+        'clinical_resource_document_1_document_title' => 'Missing guide',
+        'clinical_resource_document_1_document_file' => '9202',
+    ])], 'Overwrite matching files', [
+        resourceAttachment(9201, 'https://example.test/wp-content/uploads/patient-guide.pdf'),
+    ]);
+
+    $documents = resourceEntry('guides')->get('documents');
+    $row = \is_array($documents) && \is_array($documents[0] ?? null) ? $documents[0] : null;
+
+    expect(\is_array($documents) ? $documents : null)->toHaveCount(1)
+        ->and($row === null ? null : array_diff_key($row, ['id' => true]))
+        ->toBe(['type' => 'pdf', 'enabled' => true, 'title' => 'Patient guide', 'file' => 'https://example.test/wp-content/uploads/patient-guide.pdf'])
+        ->and(ImportWarningManager::getWarnings('content', 'clinical_resource_values_not_imported'))->toBe([
+            ['site' => 'default', 'post_id' => '612', 'title' => 'Guides', 'detail' => 'clinical_resource_document_1: attachment 9202 was not imported, so the row is not imported'],
+        ]);
+});
+
+it('writes no documents field when every row is left out', function (): void {
+    config(['wordpress-import.upload_images' => false, 'wordpress-import.upload_files' => false]);
+
+    resourceImportRun([resourcePost(613, 'no-guides', [
+        'clinical_resource_type' => 'doc',
+        'clinical_resource_document' => '1',
+        'clinical_resource_document_0_document_title' => 'Missing guide',
+        'clinical_resource_document_0_document_file' => '9301',
+    ])]);
+
+    expect(resourceEntry('no-guides')->has('documents'))->toBeFalse();
 });
