@@ -121,6 +121,9 @@ class PageBuilderParser
 
         // Reset non-ACF parser static variables
         $this->nonAcfParser->resetStaticVariables();
+
+        // Drop any set a previous page's ACF block left undrained
+        $this->acfParser->takeFollowingSets();
     }
 
     /**
@@ -539,6 +542,9 @@ class PageBuilderParser
                     $logData['context']
                 );
             }
+
+            // Place any embedded form taken out of the block's body directly after it
+            \array_push(self::$orderedSets, ...$this->acfParser->takeFollowingSets());
 
             // Mark node as processed
             $processed = true;
