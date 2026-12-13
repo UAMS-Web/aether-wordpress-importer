@@ -143,7 +143,12 @@ it('reports a school with no term, and a row whose type is unknown or missing', 
 it('writes nothing for no rows', function (string $count): void {
     expect(providerEducationMapper()->map(['physician_education' => $count], providerEducationTerms(), ['md']))
         ->toBe(['data' => [], 'unreadable' => [], 'notes' => []]);
-})->with(['zero' => '0', 'empty' => '', 'not a count' => 'x']);
+})->with(['zero' => '0', 'empty' => '', 'only spaces' => ' ']);
+
+it('reads no rows for a count that is not digits, and reports it (#780)', function (): void {
+    expect(providerEducationMapper()->map(['physician_education' => 'x', 'physician_education_0_education_type' => '77'], providerEducationTerms(), ['md']))
+        ->toBe(['data' => [], 'unreadable' => ["physician_education: row count 'x' is not digits"], 'notes' => []]);
+});
 
 it("adds a resident's medical school, with an M.D. or a D.O.", function (array $credentials, array $activity, array $notes): void {
     /** @var list<string> $credentials */

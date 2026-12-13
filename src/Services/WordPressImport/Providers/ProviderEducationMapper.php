@@ -140,13 +140,8 @@ final class ProviderEducationMapper
         $notes = [];
         $withoutDegree = 0;
         $withoutSpecialty = 0;
-        // A missing count reads as no rows, as a blank or non-numeric one does
-        // @pest-mutate-ignore: EmptyStringToNotEmpty
-        $count = trim($meta['physician_education'] ?? '');
-        // A string of digits compares and counts as the number it spells
-        // A count below zero runs no rows, as zero does
-        // @pest-mutate-ignore: RemoveIntegerCast, DecrementInteger
-        $rowCount = ctype_digit($count) ? (int) $count : 0;
+        // A blank or absent count reads as no rows; one that is not digits is reported too
+        $rowCount = ProviderRepeaterRows::count($meta, 'physician_education', $unreadable);
 
         for (
             $index = 0;
