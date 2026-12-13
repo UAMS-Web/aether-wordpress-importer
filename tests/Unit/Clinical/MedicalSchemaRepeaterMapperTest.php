@@ -51,65 +51,68 @@ describe('medical codes', function (): void {
         ['RxNorm', 'RxNorm-ID'],
     ]);
 
-    it('keeps a code of 0 and the URL, and skips a row with no value', function (): void {
+    it('keeps a code of 0 and the URL, writes a complete row with no URL, and skips a row with no value', function (): void {
         $result = medicalRepeaters()->codes([
-            'schema_medicalcode' => '2',
+            'schema_medicalcode' => '3',
             'schema_medicalcode_0_schema_medicalcode_codingsystem' => ' ',
             'schema_medicalcode_1_schema_medicalcode_codingsystem' => 'ICD-11',
             'schema_medicalcode_1_schema_medicalcode_codevalue' => '0',
             'schema_medicalcode_1_schema_medicalcode_name' => 'Zero',
             'schema_medicalcode_1_schema_medicalcode_url' => ' https://icd.who.int/ ',
+            'schema_medicalcode_2_schema_medicalcode_codingsystem' => 'MeSH',
+            'schema_medicalcode_2_schema_medicalcode_codevalue' => 'D1',
+            'schema_medicalcode_2_schema_medicalcode_name' => 'No URL',
         ], 'schema_medicalcode');
 
         expect($result)->toBe([
-            'rows' => [['id' => 'row1', 'type' => 'new_set', 'enabled' => true, 'codingsystem' => 'ICD-11-code', 'codevalue' => '0', 'name' => 'Zero', 'url' => 'https://icd.who.int/']],
+            'rows' => [
+                ['id' => 'row1', 'type' => 'new_set', 'enabled' => true, 'codingsystem' => 'ICD-11-code', 'codevalue' => '0', 'name' => 'Zero', 'url' => 'https://icd.who.int/'],
+                ['id' => 'row2', 'type' => 'new_set', 'enabled' => true, 'codingsystem' => 'MeSH-descriptor-ID', 'codevalue' => 'D1', 'name' => 'No URL'],
+            ],
             'unreadable' => [],
-            'notes' => [],
         ]);
     });
 
-    it('notes a blank coding system as missing, without reporting it as one the field does not offer', function (): void {
-        $result = medicalRepeaters()->codes([
+    it('leaves out and reports a row missing its coding system, code value or name', function (string $system, string $code, string $name, string $missing): void {
+        expect(medicalRepeaters()->codes([
             'schema_medicalcode' => '1',
-            'schema_medicalcode_0_schema_medicalcode_codingsystem' => ' ',
-            'schema_medicalcode_0_schema_medicalcode_codevalue' => 'X1',
-            'schema_medicalcode_0_schema_medicalcode_name' => 'A name',
-        ], 'schema_medicalcode');
-
-        expect($result)->toBe([
-            'rows' => [['id' => 'row1', 'type' => 'new_set', 'enabled' => true, 'codevalue' => 'X1', 'name' => 'A name']],
-            'unreadable' => [],
-            'notes' => ['schema_medicalcode_0: imported without codingsystem, which the field requires'],
+            'schema_medicalcode_0_schema_medicalcode_codingsystem' => $system,
+            'schema_medicalcode_0_schema_medicalcode_codevalue' => $code,
+            'schema_medicalcode_0_schema_medicalcode_name' => $name,
+            'schema_medicalcode_0_schema_medicalcode_url' => 'https://example.test/',
+        ], 'schema_medicalcode'))->toBe([
+            'rows' => [],
+            'unreadable' => ["schema_medicalcode_0: not imported without {$missing}, which the field requires"],
         ]);
-    });
+    })->with([
+        'no coding system' => [' ', 'X1', 'A name', 'codingsystem'],
+        'no code value' => ['MeSH', '', 'A name', 'codevalue'],
+        'no name' => ['MeSH', 'X1', ' ', 'name'],
+        'only a URL' => ['', '', '', 'codingsystem, codevalue, name'],
+    ]);
 
-    it('reports a coding system the field does not offer, and notes each required value missing', function (): void {
-        $result = medicalRepeaters()->codes([
+    it('leaves out and reports a complete row whose coding system the field does not offer', function (): void {
+        expect(medicalRepeaters()->codes([
             'schema_medicalcode' => '1',
             'schema_medicalcode_0_schema_medicalcode_codingsystem' => 'ICPC-2',
-            'schema_medicalcode_0_schema_medicalcode_url' => 'https://example.test/',
-        ], 'schema_medicalcode');
-
-        expect($result)->toBe([
-            'rows' => [['id' => 'row1', 'type' => 'new_set', 'enabled' => true, 'url' => 'https://example.test/']],
-            'unreadable' => ["schema_medicalcode_0_schema_medicalcode_codingsystem: 'ICPC-2' is not one of DiseasesDB, ICD-10-CM, ICD-10-PCS, ICD-11, ICHI, ICPC-3, MeSH, SNOMED-CT, RxNorm"],
-            'notes' => [
-                'schema_medicalcode_0: imported without codingsystem, which the field requires',
-                'schema_medicalcode_0: imported without codevalue, which the field requires',
-                'schema_medicalcode_0: imported without name, which the field requires',
-            ],
+            'schema_medicalcode_0_schema_medicalcode_codevalue' => 'X1',
+            'schema_medicalcode_0_schema_medicalcode_name' => 'A name',
+        ], 'schema_medicalcode'))->toBe([
+            'rows' => [],
+            'unreadable' => ["schema_medicalcode_0_schema_medicalcode_codingsystem: 'ICPC-2' is not one of DiseasesDB, ICD-10-CM, ICD-10-PCS, ICD-11, ICHI, ICPC-3, MeSH, SNOMED-CT, RxNorm, so the row is not imported"],
         ]);
     });
 
     it('reads the rows from 0 up to a count with spaces round it, and none from digits then letters', function (string $count, array $names): void {
-        $result = medicalRepeaters()->codes([
-            'schema_medicalcode' => $count,
-            'schema_medicalcode_-1_schema_medicalcode_name' => 'before the first row',
-            'schema_medicalcode_0_schema_medicalcode_name' => 'first',
-            'schema_medicalcode_1_schema_medicalcode_name' => 'past the count',
-        ], 'schema_medicalcode');
+        $meta = ['schema_medicalcode' => $count];
 
-        expect(array_column($result['rows'], 'name'))->toBe($names);
+        foreach (['-1' => 'before the first row', '0' => 'first', '1' => 'past the count'] as $row => $name) {
+            $meta["schema_medicalcode_{$row}_schema_medicalcode_codingsystem"] = 'MeSH';
+            $meta["schema_medicalcode_{$row}_schema_medicalcode_codevalue"] = 'D1';
+            $meta["schema_medicalcode_{$row}_schema_medicalcode_name"] = $name;
+        }
+
+        expect(array_column(medicalRepeaters()->codes($meta, 'schema_medicalcode')['rows'], 'name'))->toBe($names);
     })->with([
         'one row, spaced' => [' 1 ', ['first']],
         'digits then letters' => ['1x', []],
@@ -118,6 +121,8 @@ describe('medical codes', function (): void {
     it('gives each row a random 8-character id by default', function (): void {
         $rows = new MedicalSchemaRepeaterMapper()->codes([
             'schema_medicalcode' => '1',
+            'schema_medicalcode_0_schema_medicalcode_codingsystem' => 'MeSH',
+            'schema_medicalcode_0_schema_medicalcode_codevalue' => 'D1',
             'schema_medicalcode_0_schema_medicalcode_name' => 'A name',
         ], 'schema_medicalcode')['rows'];
 
@@ -164,19 +169,19 @@ describe('medical devices', function (): void {
         $result = medicalRepeaters()->devices([
             'schema_medicaldevice' => '2',
             'schema_medicaldevice_0_schema_medicaldevice_name' => '',
-            'schema_medicaldevice_1_schema_medicaldevice_code_schema_medicalcode' => '1',
+            'schema_medicaldevice_1_schema_medicaldevice_code_schema_medicalcode' => '2',
             'schema_medicaldevice_1_schema_medicaldevice_code_schema_medicalcode_0_schema_medicalcode_codingsystem' => 'Other',
             'schema_medicaldevice_1_schema_medicaldevice_code_schema_medicalcode_0_schema_medicalcode_codevalue' => 'C1',
             'schema_medicaldevice_1_schema_medicaldevice_code_schema_medicalcode_0_schema_medicalcode_name' => 'Code',
+            'schema_medicaldevice_1_schema_medicaldevice_code_schema_medicalcode_1_schema_medicalcode_codingsystem' => 'MeSH',
+            'schema_medicaldevice_1_schema_medicaldevice_code_schema_medicalcode_1_schema_medicalcode_codevalue' => 'D2',
+            'schema_medicaldevice_1_schema_medicaldevice_code_schema_medicalcode_1_schema_medicalcode_name' => 'Kept',
         ], 'schema_medicaldevice');
 
         expect($result)->toBe([
-            'rows' => [['id' => 'row2', 'type' => 'new_set', 'enabled' => true, 'medical_code' => [['id' => 'row1', 'type' => 'new_set', 'enabled' => true, 'codevalue' => 'C1', 'name' => 'Code']]]],
-            'unreadable' => ["schema_medicaldevice_1_schema_medicaldevice_code_schema_medicalcode_0_schema_medicalcode_codingsystem: 'Other' is not one of DiseasesDB, ICD-10-CM, ICD-10-PCS, ICD-11, ICHI, ICPC-3, MeSH, SNOMED-CT, RxNorm"],
-            'notes' => [
-                'schema_medicaldevice_1_schema_medicaldevice_code_schema_medicalcode_0: imported without codingsystem, which the field requires',
-                'schema_medicaldevice_1: imported without name, which the field requires',
-            ],
+            'rows' => [['id' => 'row2', 'type' => 'new_set', 'enabled' => true, 'medical_code' => [['id' => 'row1', 'type' => 'new_set', 'enabled' => true, 'codingsystem' => 'MeSH-descriptor-ID', 'codevalue' => 'D2', 'name' => 'Kept']]]],
+            'unreadable' => ["schema_medicaldevice_1_schema_medicaldevice_code_schema_medicalcode_0_schema_medicalcode_codingsystem: 'Other' is not one of DiseasesDB, ICD-10-CM, ICD-10-PCS, ICD-11, ICHI, ICPC-3, MeSH, SNOMED-CT, RxNorm, so the row is not imported"],
+            'notes' => ['schema_medicaldevice_1: imported without name, which the field requires'],
         ]);
     });
 });
@@ -200,23 +205,16 @@ describe('every row\'s reports', function (): void {
         };
 
         expect($result['unreadable'])->toBe($unreadable)
-            ->and($result['notes'])->toBe($notes);
+            ->and($result['notes'] ?? [])->toBe($notes);
     })->with([
         'codes' => ['codes', 'schema_medicalcode', [
             'schema_medicalcode' => '2',
             'schema_medicalcode_0_schema_medicalcode_codingsystem' => 'A',
             'schema_medicalcode_1_schema_medicalcode_codingsystem' => 'B',
         ], [
-            "schema_medicalcode_0_schema_medicalcode_codingsystem: 'A' is not one of DiseasesDB, ICD-10-CM, ICD-10-PCS, ICD-11, ICHI, ICPC-3, MeSH, SNOMED-CT, RxNorm",
-            "schema_medicalcode_1_schema_medicalcode_codingsystem: 'B' is not one of DiseasesDB, ICD-10-CM, ICD-10-PCS, ICD-11, ICHI, ICPC-3, MeSH, SNOMED-CT, RxNorm",
-        ], [
-            'schema_medicalcode_0: imported without codingsystem, which the field requires',
-            'schema_medicalcode_0: imported without codevalue, which the field requires',
-            'schema_medicalcode_0: imported without name, which the field requires',
-            'schema_medicalcode_1: imported without codingsystem, which the field requires',
-            'schema_medicalcode_1: imported without codevalue, which the field requires',
-            'schema_medicalcode_1: imported without name, which the field requires',
-        ]],
+            'schema_medicalcode_0: not imported without codevalue, name, which the field requires',
+            'schema_medicalcode_1: not imported without codevalue, name, which the field requires',
+        ], []],
         'devices' => ['devices', 'schema_medicaldevice', [
             'schema_medicaldevice' => '2',
             'schema_medicaldevice_0_schema_medicaldevice_name' => 'One',
@@ -229,11 +227,9 @@ describe('every row\'s reports', function (): void {
             'schema_medicaldevice_1_schema_medicaldevice_code_schema_medicalcode_0_schema_medicalcode_codingsystem' => 'MeSH',
             'schema_medicaldevice_1_schema_medicaldevice_code_schema_medicalcode_0_schema_medicalcode_codevalue' => '2',
         ], [
-            "schema_medicaldevice_0_schema_medicaldevice_code_schema_medicalcode_0_schema_medicalcode_codingsystem: 'A' is not one of DiseasesDB, ICD-10-CM, ICD-10-PCS, ICD-11, ICHI, ICPC-3, MeSH, SNOMED-CT, RxNorm",
-        ], [
-            'schema_medicaldevice_0_schema_medicaldevice_code_schema_medicalcode_0: imported without codingsystem, which the field requires',
-            'schema_medicaldevice_1_schema_medicaldevice_code_schema_medicalcode_0: imported without name, which the field requires',
-        ]],
+            "schema_medicaldevice_0_schema_medicaldevice_code_schema_medicalcode_0_schema_medicalcode_codingsystem: 'A' is not one of DiseasesDB, ICD-10-CM, ICD-10-PCS, ICD-11, ICHI, ICPC-3, MeSH, SNOMED-CT, RxNorm, so the row is not imported",
+            'schema_medicaldevice_1_schema_medicaldevice_code_schema_medicalcode_0: not imported without name, which the field requires',
+        ], []],
         'drugs' => ['drugs', 'schema_drug', [
             'schema_drug' => '2',
             'schema_drug_0_schema_drug_rxcui' => 'A',

@@ -7,6 +7,7 @@ namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Conditions;
 use Closure;
 use Illuminate\Support\Str;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\FindADocSchemaTypeComposer;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\MedicalSchemaRepeaterMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagStripper;
 
 /**
@@ -20,9 +21,12 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagS
  *
  * - `condition_alternate` rows become `alternate_name` rows (`text`).
  * - `condition_short_desc` becomes `excerpt`, or the post excerpt when it is blank.
- * - `schema_sameas`, `schema_additionalType` and `schema_medicalcode` rows become
- *   `same_as` (`url`), `schema_additional_type` (`uri`) and `schema_code` rows, each
- *   coding system crosswalked to the Statamic option.
+ * - `schema_sameas` and `schema_additionalType` rows become `same_as` (`url`) and
+ *   `schema_additional_type` (`uri`) rows.
+ * - `schema_medicalcode` rows become `schema_code` rows through
+ *   `MedicalSchemaRepeaterMapper::codes()`, the reader the treatment import shares; a row
+ *   whose coding system is not an option, or that lacks its system, code or name, is left
+ *   out and reported (wordpress-importer#773).
  * - `schema_medicalcondition_subtype` becomes the chained `schema_type` under
  *   `MedicalCondition`.
  * - `schema_infectiousagent` becomes `schema_infectious_agent`, and the class becomes
@@ -67,23 +71,6 @@ final class ConditionFieldMapper
      * The infectious agent class's key, cloned with `prefix_name` on.
      */
     public const string AGENT_CLASS_KEY = 'condition_schema_infectiousagentclass_schema_infectiousagentclass';
-
-    /**
-     * Each WordPress coding system, by the Statamic `codingsystem` option it becomes.
-     *
-     * @var array<string, string>
-     */
-    public const array CODING_SYSTEMS = [
-        'DiseasesDB' => 'DiseasesDB',
-        'ICD-10-CM' => 'ICD-10-CM-code',
-        'ICD-10-PCS' => 'ICD-10-PCS-code',
-        'ICD-11' => 'ICD-11-code',
-        'ICHI' => 'ICHI-procedure-code',
-        'ICPC-3' => 'ICPC-3-ID',
-        'MeSH' => 'MeSH-descriptor-ID',
-        'SNOMED-CT' => 'SNOMED-CT-ID',
-        'RxNorm' => 'RxNorm-ID',
-    ];
 
     /**
      * The longest excerpt the `excerpt` field accepts.
@@ -153,11 +140,12 @@ final class ConditionFieldMapper
             }
         }
 
-        // The medical codes, each coding system crosswalked to its option
-        $codes = $this->medicalCodes($meta, $notes, $unreadable);
+        // The medical codes; a row the field cannot hold is left out and reported
+        $codes = new MedicalSchemaRepeaterMapper($this->rowId)->codes($meta, 'schema_medicalcode');
+        $unreadable = [...$unreadable, ...$codes['unreadable']];
 
-        if ($codes !== []) {
-            $data['schema_code'] = $codes;
+        if ($codes['rows'] !== []) {
+            $data['schema_code'] = $codes['rows'];
         }
 
         // The short description, or the post excerpt when it is blank
@@ -231,49 +219,6 @@ final class ConditionFieldMapper
         }
 
         return ['data' => $data, 'unreadable' => $unreadable, 'notes' => $notes];
-    }
-
-    /**
-     * Read the medical code rows.
-     *
-     * @param  array<string, string>  $meta  The condition's postmeta, one value per key
-     * @param  list<string>  $notes  Collects a description of each value to check
-     * @param  list<string>  $unreadable  Collects a description of each value left out
-     * @return list<array<string, mixed>> The `schema_code` rows
-     */
-    private function medicalCodes(
-        array $meta,
-        array &$notes,
-        array &$unreadable
-    ): array {
-        $rows = [];
-
-        foreach ($this->rowIndexes($meta, 'schema_medicalcode', $unreadable) as $row) {
-            $prefix = "schema_medicalcode_{$row}_schema_medicalcode_";
-            $system = trim($meta["{$prefix}codingsystem"] ?? '');
-            $values = array_filter([
-                'codevalue' => trim($meta["{$prefix}codevalue"] ?? ''),
-                'name' => trim($meta["{$prefix}name"] ?? ''),
-                'url' => trim($meta["{$prefix}url"] ?? ''),
-            ], static fn (string $value): bool => $value !== '');
-
-            // A row with nothing in it is not written
-            if ($system === '' && $values === []) {
-                continue;
-            }
-
-            // WordPress allows a custom coding system, which is kept as written
-            if ($system !== '' && ! \array_key_exists($system, self::CODING_SYSTEMS)) {
-                $notes[] = "schema_medicalcode row {$row}: coding system '{$system}' is not one of the field's options";
-            }
-
-            $rows[] = $this->row([
-                ...($system !== '' ? ['codingsystem' => self::CODING_SYSTEMS[$system] ?? $system] : []),
-                ...$values,
-            ]);
-        }
-
-        return $rows;
     }
 
     /**

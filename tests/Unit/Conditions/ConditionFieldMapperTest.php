@@ -99,9 +99,10 @@ it('crosswalks each medical code system to its Statamic option', function (strin
         'schema_medicalcode' => '1',
         'schema_medicalcode_0_schema_medicalcode_codingsystem' => $wordpress,
         'schema_medicalcode_0_schema_medicalcode_codevalue' => 'I21',
+        'schema_medicalcode_0_schema_medicalcode_name' => 'Acute myocardial infarction',
     ]);
 
-    expect($data['data']['schema_code'])->toBe([conditionRow(['codingsystem' => $statamic, 'codevalue' => 'I21'])])
+    expect($data['data']['schema_code'])->toBe([conditionRow(['codingsystem' => $statamic, 'codevalue' => 'I21', 'name' => 'Acute myocardial infarction'])])
         ->and($data['notes'])->toBe([]);
 })->with([
     // Written out rather than read from the constant, so a system dropped from it fails here
@@ -129,21 +130,38 @@ it('trims each medical code value and its coding system', function (): void {
         ->and($result['notes'])->toBe([]);
 });
 
-it('keeps every medical code value, keeps a custom coding system as written and notes it, and skips an empty row', function (): void {
+it('leaves out and reports a code row with an unlisted coding system or a missing value, keeps a complete one without a URL, and skips an empty row', function (): void {
     $result = conditionMapper()->map([
-        'schema_medicalcode' => '3',
+        'schema_medicalcode' => '5',
         'schema_medicalcode_0_schema_medicalcode_codingsystem' => 'LOINC',
         'schema_medicalcode_0_schema_medicalcode_codevalue' => ' 1234-5 ',
         'schema_medicalcode_0_schema_medicalcode_name' => 'A test',
         'schema_medicalcode_0_schema_medicalcode_url' => 'https://loinc.org/1234-5',
         'schema_medicalcode_1_schema_medicalcode_codingsystem' => '',
         'schema_medicalcode_2_schema_medicalcode_name' => 'Name only',
+        'schema_medicalcode_3_schema_medicalcode_codingsystem' => 'ICD-10-CM',
+        'schema_medicalcode_3_schema_medicalcode_codevalue' => 'I21',
+        'schema_medicalcode_4_schema_medicalcode_codingsystem' => 'ICD-10-CM',
+        'schema_medicalcode_4_schema_medicalcode_codevalue' => 'I21.9',
+        'schema_medicalcode_4_schema_medicalcode_name' => 'Acute myocardial infarction, unspecified',
     ]);
 
     expect($result['data']['schema_code'])->toBe([
-        conditionRow(['codingsystem' => 'LOINC', 'codevalue' => '1234-5', 'name' => 'A test', 'url' => 'https://loinc.org/1234-5']),
-        conditionRow(['name' => 'Name only']),
-    ])->and($result['notes'])->toBe(["schema_medicalcode row 0: coding system 'LOINC' is not one of the field's options"]);
+        conditionRow(['codingsystem' => 'ICD-10-CM-code', 'codevalue' => 'I21.9', 'name' => 'Acute myocardial infarction, unspecified']),
+    ])->and($result['unreadable'])->toBe([
+        "schema_medicalcode_0_schema_medicalcode_codingsystem: 'LOINC' is not one of DiseasesDB, ICD-10-CM, ICD-10-PCS, ICD-11, ICHI, ICPC-3, MeSH, SNOMED-CT, RxNorm, so the row is not imported",
+        'schema_medicalcode_2: not imported without codingsystem, codevalue, which the field requires',
+        'schema_medicalcode_3: not imported without name, which the field requires',
+    ])->and($result['notes'])->toBe([]);
+});
+
+it('writes no code field when every code row is left out', function (): void {
+    expect(conditionMapper()->map([
+        'schema_medicalcode' => '1',
+        'schema_medicalcode_0_schema_medicalcode_codingsystem' => 'LOINC',
+        'schema_medicalcode_0_schema_medicalcode_codevalue' => '1234-5',
+        'schema_medicalcode_0_schema_medicalcode_name' => 'A test',
+    ])['data'])->not->toHaveKey('schema_code');
 });
 
 it('takes the short description, falling back to the post excerpt stripped of markup', function (): void {

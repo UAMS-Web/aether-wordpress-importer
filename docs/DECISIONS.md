@@ -1719,3 +1719,13 @@ A title cannot take an entry another term holds by slug, or one a term already w
 **Rejected: matching only images some content item already imported, and reporting the rest.** The smallest change, but most settings images appear nowhere else, so most of these fields would stay empty.
 
 **Not yet measured: how many sites saved any of these images.** The corpus carries no options table, so whether the step reads 0 or 26 images per site is unknown until a run against the API.
+
+## 2026-12-13 A medical code row the field cannot hold is not imported (#773)
+
+**Decided 2026-12-13 by the project owner, on #773.** A Find-a-Doc `schema_medicalcode` row is not imported when its coding system is not one of the `medical_code` field's options, or when its coding system, code value or name is empty. The whole row is left out and the run reports it with its post and value; `url` stays optional. Conditions, treatments and a device's own codes all read the rows through `MedicalSchemaRepeaterMapper::codes()`, so the rule holds in one place.
+
+**Codes on areas of expertise are not imported.** A value found there is still reported as not imported.
+
+**Why.** A read of all 33 sites on uamshealth.com found no code row naming an unlisted coding system or lacking a system, code or name: one draft condition has codes (seven complete rows), and no treatment or area of expertise has any. Leaving such a row out costs no content today, and it keeps a row the field cannot hold, which an editor's save would then refuse or blank, out of Statamic.
+
+**Rejected: letting the field take a typed system** (a `taggable` change in `uams-statamic`). It widens the field for content that does not exist. **Rejected: keeping the typed value**, as the condition import did, which writes a value the field cannot show. **Rejected: keeping the row with the system blank**, as the treatment import did, which writes a row the field requires a system for. **Rejected: building an import for area of expertise codes**, which have no content.

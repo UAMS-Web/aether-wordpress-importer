@@ -24,8 +24,11 @@ use Illuminate\Support\Str;
  * - `schema_drug` rows become `drug` rows: the proprietary and generic names, the
  *   prescription status (WordPress's `none` is the field's "Neither", false) and the RxCUI.
  *
- * A row with no value is not written. A value the field would refuse is reported and left
- * out of its row; a row missing a value the field requires is written and noted.
+ * A row with no value is not written. A medical code row the field cannot hold, one whose
+ * coding system is not an option or that lacks its system, code or name, is left out whole
+ * and reported (wordpress-importer#773). Elsewhere a value the field would refuse is
+ * reported and left out of its row, and a row missing a value the field requires is
+ * written and noted.
  */
 final class MedicalSchemaRepeaterMapper
 {
@@ -80,7 +83,7 @@ final class MedicalSchemaRepeaterMapper
      *
      * @param  array<string, string>  $meta  The post's postmeta, one value per key
      * @param  string  $repeater  The repeater's meta key, which holds its row count
-     * @return array{rows: list<array<string, mixed>>, unreadable: list<string>, notes: list<string>} The rows, each value left out, and each value to check
+     * @return array{rows: list<array<string, mixed>>, unreadable: list<string>} The rows, and each row or value left out
      */
     public function codes(
         array $meta,
@@ -88,7 +91,6 @@ final class MedicalSchemaRepeaterMapper
     ): array {
         $rows = [];
         $unreadable = [];
-        $notes = [];
 
         foreach (self::indexes($meta, $repeater, $unreadable) as $index) {
             $prefix = "{$repeater}_{$index}_schema_medicalcode";
@@ -104,20 +106,32 @@ final class MedicalSchemaRepeaterMapper
                 continue;
             }
 
-            $system = $values['codingsystem'];
+            // A missing value the field requires leaves the whole row out
+            $missing = array_keys(array_filter(
+                ['codingsystem' => $values['codingsystem'], 'codevalue' => $values['codevalue'], 'name' => $values['name']],
+                static fn (string $value): bool => $value === ''
+            ));
 
-            if ($system !== '' && ! isset(self::CODING_SYSTEMS[$system])) {
-                $unreadable[] = "{$prefix}_codingsystem: '{$system}' is not one of ".implode(', ', array_keys(self::CODING_SYSTEMS));
-                $values['codingsystem'] = '';
-            } elseif ($system !== '') {
-                $values['codingsystem'] = self::CODING_SYSTEMS[$system];
+            if ($missing !== []) {
+                $unreadable[] = "{$repeater}_{$index}: not imported without ".implode(', ', $missing).', which the field requires';
+
+                continue;
             }
 
-            $notes = [...$notes, ...self::missing("{$repeater}_{$index}", $values, ['codingsystem', 'codevalue', 'name'])];
+            // So does a coding system the field does not offer
+            $option = self::CODING_SYSTEMS[$values['codingsystem']] ?? null;
+
+            if ($option === null) {
+                $unreadable[] = "{$prefix}_codingsystem: '{$values['codingsystem']}' is not one of ".implode(', ', array_keys(self::CODING_SYSTEMS)).', so the row is not imported';
+
+                continue;
+            }
+
+            $values['codingsystem'] = $option;
             $rows[] = $this->row(self::filled($values));
         }
 
-        return ['rows' => $rows, 'unreadable' => $unreadable, 'notes' => $notes];
+        return ['rows' => $rows, 'unreadable' => $unreadable];
     }
 
     /**
@@ -141,7 +155,6 @@ final class MedicalSchemaRepeaterMapper
             $alternates = $this->texts($meta, "{$prefix}_alternatename_schema_alternatename", 'schema_alternatename_text', $unreadable);
             $codes = $this->codes($meta, "{$prefix}_code_schema_medicalcode");
             $unreadable = [...$unreadable, ...$codes['unreadable']];
-            $notes = [...$notes, ...$codes['notes']];
             $values = self::filled(['name' => $name, 'alternate_name' => $alternates, 'medical_code' => $codes['rows']]);
 
             // A row with no value adds nothing
