@@ -86,6 +86,12 @@ trait ImportWordPressMappings
                 'handle' => 'clinical_locations',
                 'name' => 'Clinical Locations',
             ],
+            // Find-a-Doc clinical resources (wordpress-importer#5)
+            'clinical-resource' => [
+                'type' => 'collection',
+                'handle' => 'clinical_resources',
+                'name' => 'Clinical Resources',
+            ],
             // Find-a-Doc conditions (wordpress-importer#3)
             'condition' => [
                 'type' => 'collection',
@@ -235,6 +241,7 @@ trait ImportWordPressMappings
             'condition',
             'location',
             'provider',
+            'clinical-resource',
             'treatment',
             'nav_menu_item',
         ];

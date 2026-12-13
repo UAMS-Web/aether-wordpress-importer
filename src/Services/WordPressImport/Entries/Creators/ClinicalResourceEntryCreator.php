@@ -1,0 +1,275 @@
+<?php
+
+declare(strict_types=1);
+
+namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators;
+
+use SimpleXMLElement;
+use Statamic\Entries\Entry;
+use Symfony\Component\Console\Output\OutputInterface;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\ClinicalResources\ClinicalResourceFieldMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Concerns\ReadsFindADocItems;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\ContentStreamFactory;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagStripper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportProgress;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHelper;
+
+/**
+ * Creates `clinical_resources` entries for WordPress Find-a-Doc `clinical-resource` posts (wordpress-importer#5).
+ *
+ * Each resource becomes an entry on the blueprint its `clinical_resource_type` names,
+ * with values from `ClinicalResourceFieldMapper` and each rich-text value converted to
+ * Bard. A resource whose type has no blueprint is not imported. Its images, files,
+ * video, digital source type and links to other Find-a-Doc entries are not written
+ * yet; they are later slices of #5.
+ *
+ * A resource left out, or a value the mapper could not read or this version does not
+ * write, is recorded as a `clinical_resource_values_not_imported` content warning naming
+ * the site, the WordPress post id and title, and the value, so the run's summary lists
+ * it. A value imported as written but worth an editor's check is recorded as
+ * `clinical_resource_values_to_check`.
+ */
+class ClinicalResourceEntryCreator extends BaseEntryCreator
+{
+    use ReadsFindADocItems;
+
+    /**
+     * The WordPress post type this creator imports.
+     */
+    public const string POST_TYPE = 'clinical-resource';
+
+    /**
+     * What a clinical resource is called in a console line and an untitled entry.
+     */
+    public const string ITEM_LABEL = 'Clinical resource';
+
+    /**
+     * Create the creator.
+     *
+     * @param  ClinicalResourceFieldMapper  $fieldMapper  Maps the values
+     */
+    public function __construct(
+        private readonly ClinicalResourceFieldMapper $fieldMapper = new ClinicalResourceFieldMapper
+    ) {}
+
+    /**
+     * Create entries for every clinical resource in the export.
+     *
+     * @param  string  $site  The Statamic site handle
+     * @param  string  $collectionHandle  The collection handle (`clinical_resources`)
+     * @param  XmlParser  $xmlParser  Parser instance for accessing WordPress XML data
+     * @param  AssetImporter  $assetImporter  Handed to the Bard conversion
+     * @param  OutputInterface  $output  Console output interface for progress logging
+     * @param  MetadataMapper  $metadataMapper  Unused; the blueprints' SEO fields are not mapped here
+     * @param  ContentProcessor  $contentProcessor  Converts each rich-text value to Bard
+     * @param  array<int|string, mixed>|null  $minervaKbSettings  Unused; part of the shared signature
+     * @return array<int|string, mixed> The page data recorded for each saved resource
+     */
+    public function createEntries(
+        string $site,
+        string $collectionHandle,
+        XmlParser $xmlParser,
+        AssetImporter $assetImporter,
+        OutputInterface $output,
+        MetadataMapper $metadataMapper,
+        ContentProcessor $contentProcessor,
+        ?array $minervaKbSettings = null
+    ): array {
+        // Open a streaming parser spanning every part of the export
+        $xmlStreamParser = ContentStreamFactory::open(
+            $xmlParser,
+            'ClinicalResourceEntryCreator::createEntries'
+        );
+
+        // Import each clinical resource
+        foreach (ImportProgress::track($output, self::POST_TYPE, $xmlStreamParser->streamItems(self::POST_TYPE), static fn (): int => $xmlStreamParser->countItems(self::POST_TYPE)) as $resource) {
+            $this->importResource($resource, $site, $collectionHandle, $xmlParser, $assetImporter, $output, $contentProcessor);
+
+            // Release the resource before the next one in this long-running loop
+            unset($resource);
+
+            // Memory only; nothing observable depends on when cycles are collected
+            // @pest-mutate-ignore: RemoveFunctionCall
+            gc_collect_cycles();
+        }
+
+        return $this->pageData;
+    }
+
+    /**
+     * Import one clinical resource.
+     *
+     * @param  SimpleXMLElement  $resource  The resource's `<item>` element
+     * @param  string  $site  The Statamic site handle
+     * @param  string  $collectionHandle  The collection handle
+     * @param  XmlParser  $xmlParser  Parser instance, for the Bard conversion
+     * @param  AssetImporter  $assetImporter  Asset importer, for the Bard conversion
+     * @param  OutputInterface  $output  Console output
+     * @param  ContentProcessor  $contentProcessor  Converts each rich-text value to Bard
+     */
+    private function importResource(
+        SimpleXMLElement $resource,
+        string $site,
+        string $collectionHandle,
+        XmlParser $xmlParser,
+        AssetImporter $assetImporter,
+        OutputInterface $output,
+        ContentProcessor $contentProcessor
+    ): void {
+        // Read the resource's identity
+        $title = HtmlTagStripper::strip(XpathHelper::getStringValue($resource, 'title'));
+        $slug = XpathHelper::getStringValue($resource, 'wp:post_name');
+        $postId = XpathHelper::getStringValue($resource, 'wp:post_id');
+        $status = XpathHelper::getStringValue($resource, 'wp:status');
+        $menuOrder = (int) XpathHelper::getStringValue($resource, 'wp:menu_order', '0');
+        $postDate = $this->extractPostDateString($resource);
+        $link = XpathHelper::getStringValue($resource, 'link');
+        $meta = $this->postMeta($resource);
+        ProcessingContext::setWordPressPageLink($link);
+
+        // Map the values
+        $fields = $this->fieldMapper->map(
+            $meta,
+            XpathHelper::getStringValue($resource, 'excerpt:encoded')
+        );
+        $blueprint = $fields['blueprint'];
+
+        // A resource whose type has no blueprint is reported and left out
+        if ($blueprint === null) {
+            $this->report('clinical_resource_values_not_imported', '; the resource is not imported', $fields['unreadable'], $site, $postId, $title, $output);
+
+            return;
+        }
+
+        // Generate the entry slug and id
+        [$entrySlug, $entryId] = $this->generateSlugAndId(
+            $slug,
+            $postId,
+            $title
+        );
+
+        // Honor "Skip matching files"
+        $existing = $this->findExistingEntry($collectionHandle, $site, $entryId, $entrySlug);
+
+        if ($existing instanceof Entry && $this->entryOverwriteBehavior === 'Skip matching files') {
+            LinkProcessor::registerUrlMapping($link, $postId);
+            $this->addPageData($postId, $entryId, '0', $menuOrder, $title, $link, $existing);
+            $output->writeln("<comment>Skipped entry '$entrySlug' as it already exists.</comment>");
+
+            return;
+        }
+
+        $output->writeln("Processing clinical resource '$entrySlug'...");
+
+        $data = [
+            'blueprint' => $blueprint,
+            'id' => $entryId,
+            'title' => $title,
+            ...$fields['data'],
+            'original_wordpress_url' => $link,
+            // Loose keys the migration redirect generator reads (wordpress-importer-archive#446)
+            ...XpathHelper::extractMigrationRedirectMetadata($resource),
+        ];
+
+        // Convert each rich-text value to Bard; one with no text writes nothing
+        foreach ($fields['bodies'] as $field => $html) {
+            $content = $this->toBard($html, $site, $assetImporter, $output, $xmlParser, $title, $postId, $link, $data, $collectionHandle, $entrySlug, $entryId, $contentProcessor);
+
+            if ($content !== null) {
+                $data[$field] = $content;
+            }
+        }
+
+        // Report every value left out, and every value to check
+        $this->report('clinical_resource_values_not_imported', '; not imported', $fields['unreadable'], $site, $postId, $title, $output);
+        $this->report('clinical_resource_values_to_check', '', $fields['notes'], $site, $postId, $title, $output);
+
+        // Record when WordPress last modified the resource
+        $this->addUpdatedAtField(
+            $data,
+            $resource,
+            'ClinicalResourceEntryCreator::importResource'
+        );
+
+        // Register the resource's URL for internal link resolution
+        LinkProcessor::registerUrlMapping($link, $postId);
+
+        // Save, published only when the resource is published in WordPress
+        $entry = $this->saveEntry(
+            $collectionHandle,
+            $site,
+            $entrySlug,
+            $data,
+            $output,
+            null,
+            $status === 'publish',
+            $postDate
+        );
+
+        // saveEntry() returns null only for an empty entry id, and the id above is never empty
+        // @pest-mutate-ignore: InstanceOfToTrue
+        if ($entry instanceof Entry) {
+            $this->addPageData(
+                $postId,
+                $entryId,
+                '0',
+                $menuOrder,
+                $title !== '' ? $title : 'Untitled '.self::ITEM_LABEL,
+                $link,
+                $entry
+            );
+        }
+    }
+
+    /**
+     * Indicates whether this content type uses ShowPeople functionality.
+     *
+     * @return bool Always false; clinical resources carry no ShowPeople shortcodes
+     */
+    public function hasShowPeople(): bool
+    {
+        return false;
+    }
+
+    /**
+     * Get the post categories this creator recorded.
+     *
+     * @return array<int|string, mixed> Always empty; clinical resources carry no categories
+     */
+    public function getPostCategories(): array
+    {
+        return [];
+    }
+
+    /**
+     * Get the post tags this creator recorded.
+     *
+     * @return array<int|string, mixed> Always empty; clinical resources carry no tags
+     */
+    public function getPostTags(): array
+    {
+        return [];
+    }
+
+    /**
+     * Validate the taxonomies this creator writes.
+     *
+     * @param  string  $collectionHandle  The collection handle
+     * @param  string  $site  The Statamic site handle
+     * @param  OutputInterface  $output  Console output
+     */
+    public function validateTaxonomies(
+        string $collectionHandle,
+        string $site,
+        OutputInterface $output
+    ): void {
+        // Clinical resources write no taxonomy terms
+    }
+}
