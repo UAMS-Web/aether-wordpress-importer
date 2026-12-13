@@ -159,10 +159,11 @@ it('reports what the schema type and member lists could not read', function (): 
 it('reports the nested repeaters it does not map yet, only when they hold rows', function (): void {
     expect(treatmentFields([
         'schema_drug' => ' 2 ',
-        'schema_medicaldevice' => '0',
+        'schema_medicaldevice' => '3',
         'schema_medicalcode' => '1',
     ])['unreadable'])->toBe([
         'schema_drug: 2 row(s), which the importer does not map yet',
+        'schema_medicaldevice: 3 row(s), which the importer does not map yet',
         'schema_medicalcode: 1 row(s), which the importer does not map yet',
     ]);
 });
