@@ -237,6 +237,10 @@ it('links each related post to the entry it was imported as, and reports a post 
             'condition_locations' => ['4003'],
             'condition_physicians' => [serialize(['4004'])],
             'condition_clinical_resources' => [serialize(['4005', '4005'])],
+            'condition_schema_primaryprevention' => [serialize(['4001'])],
+            'condition_schema_secondaryprevention' => ['4001'],
+            'condition_schema_possibletreatment' => [serialize([4001])],
+            'condition_schema_typicaltest' => [serialize(['4001'])],
         ],
     ])]);
 
@@ -248,6 +252,10 @@ it('links each related post to the entry it was imported as, and reports a post 
         ->and($entry->get('clinical_locations'))->toBe(['clinical_locations-target'])
         ->and($entry->get('clinical_providers'))->toBe(['people-target'])
         ->and($entry->get('clinical_resources'))->toBe(['clinical_resources-target'])
+        ->and($entry->get('schema_primary_prevention'))->toBe(['clinical_services-target'])
+        ->and($entry->get('schema_secondary_prevention'))->toBe(['clinical_services-target'])
+        ->and($entry->get('schema_possible_treatment'))->toBe(['clinical_services-target'])
+        ->and($entry->get('schema_typical_test'))->toBe(['clinical_services-target'])
         ->and(array_column($missing, 'detail'))->toBe(['condition_treatments: post 4999 has no clinical_services entry'])
         ->and(array_column($missing, 'post_id'))->toBe(['310']);
 });

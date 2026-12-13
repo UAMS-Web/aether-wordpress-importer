@@ -27,7 +27,8 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  *
  * Each condition becomes an entry on the `clinical_condition` blueprint. Its values come
  * from `ConditionFieldMapper`. Its links to treatments, expertise, locations, providers
- * and clinical resources are resolved by `ClinicalRelationshipMapper` to the entries
+ * and clinical resources, and its four schema links to treatments (primary and secondary
+ * prevention, possible treatment, typical test), are resolved by `ClinicalRelationshipMapper` to the entries
  * those posts were imported as; a linked post no entry carries yet is reported, not
  * written, so a condition imported before its targets reports each link it could not
  * resolve.
@@ -68,6 +69,10 @@ class ConditionEntryCreator extends BaseEntryCreator
         'condition_locations' => ['field' => 'clinical_locations', 'collection' => 'clinical_locations'],
         'condition_physicians' => ['field' => 'clinical_providers', 'collection' => 'people'],
         'condition_clinical_resources' => ['field' => 'clinical_resources', 'collection' => 'clinical_resources'],
+        'condition_schema_primaryprevention' => ['field' => 'schema_primary_prevention', 'collection' => 'clinical_services'],
+        'condition_schema_secondaryprevention' => ['field' => 'schema_secondary_prevention', 'collection' => 'clinical_services'],
+        'condition_schema_possibletreatment' => ['field' => 'schema_possible_treatment', 'collection' => 'clinical_services'],
+        'condition_schema_typicaltest' => ['field' => 'schema_typical_test', 'collection' => 'clinical_services'],
     ];
 
     /**
