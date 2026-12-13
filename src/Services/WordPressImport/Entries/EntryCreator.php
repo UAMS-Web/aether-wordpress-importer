@@ -18,6 +18,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\AudioSeries\AudioS
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\DeferredProcessingCoordinator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\AdvertEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\ClinicalResourceEntryCreator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\ConditionEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\LocationEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\LogoListItemEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\PageEntryCreator;
@@ -1144,6 +1145,11 @@ class EntryCreator
             case 'clinical-resource':
                 // Return the clinical resource entry creator
                 return new ClinicalResourceEntryCreator;
+
+                // Handle Find-a-Doc conditions, into the `clinical_conditions` collection (wordpress-importer#3)
+            case 'condition':
+                // Return the condition entry creator
+                return new ConditionEntryCreator;
 
                 // Handle Find-a-Doc providers, into the `people` collection (wordpress-importer#8)
             case 'provider':

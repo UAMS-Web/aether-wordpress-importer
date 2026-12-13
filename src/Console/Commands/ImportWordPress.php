@@ -94,6 +94,7 @@ use function Laravel\Prompts\select;
  *   - 'logo-list-item' -> Logo List Items Collection ('logo_list_items')
  *   - 'advert' -> Classifieds Collection ('classifieds')
  *   - 'location' -> Clinical Locations Collection ('clinical_locations')
+ *   - 'condition' -> Clinical Conditions Collection ('clinical_conditions')
  *   - 'provider' -> People Collection ('people')
  *   - 'clinical-resource' -> Clinical Resources Collection ('clinical_resources')
  *   - 'treatment' -> Clinical Services Collection ('clinical_services')
