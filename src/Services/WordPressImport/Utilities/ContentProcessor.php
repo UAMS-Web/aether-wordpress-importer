@@ -8,13 +8,13 @@ use App\Services\BardContentSanitizer;
 use DOMComment;
 use DOMDocument;
 use DOMNode;
-use DOMNodeList;
 use DOMText;
 use Illuminate\Support\Facades\File as LaravelFileFacade;
 use Illuminate\Support\Facades\Log;
 use Statamic\Entries\Entry as StatamicEntry;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\EmbeddedFormParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\PageBuilder\PageBuilderParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\ShortcodeProcessor;
@@ -935,8 +935,26 @@ class ContentProcessor
             // Process nodes for page_builder content
             $i = 0;
 
-            // Visit each node in turn; the list returns null past its end
-            while (($node = $nodes->item($i)) instanceof DOMNode) {
+            // Visit each node in turn; the list returns null past its end. Every step moves
+            // forward at least one node, so the walk takes at most one pass per node; bounding
+            // it by them means no changed step can loop forever and exhaust memory
+            // ---
+            // The walk visits each node at most once and stops at the first null, so a
+            // pass more or fewer than the nodes plus one changes nothing it visits
+            // ---
+            // @pest-mutate-ignore: DecrementInteger, IncrementInteger
+            $passes = range(0, $nodes->length);
+
+            foreach ($passes as $_) {
+                $node = $nodes->item($i);
+
+                // Past the end there is nothing left to visit, and every later pass would
+                // find the same, so carrying on to the end of the bound changes nothing
+                // @pest-mutate-ignore: BreakToContinue
+                if (! $node instanceof DOMNode) {
+                    break;
+                }
+
                 // Parse node using PageBuilderParser to handle ACF blocks
                 $result = $this->pageBuilderParser->parseNode(
                     $node,
@@ -965,52 +983,50 @@ class ContentProcessor
                 ) {
                     // Extract block type (e.g., 'tablepress/table')
                     $blockType = $matches[1];
-                    // Skip blocks handled by Tiptap. Every name in the list is a
-                    // non-numeric string, so even a numeric block type (wp:123 gives
-                    // '123') compares as a string, and strict and loose agree.
+                    // Track and log a block Tiptap does not handle. A handled one moves on
+                    // by the same step as every other node, below, so the loop advances in
+                    // one place only. Every name in the list is a non-numeric string, so even
+                    // a numeric block type (wp:123 gives '123') compares as a string, and
+                    // strict and loose agree.
                     // @pest-mutate-ignore: TrueToFalse
                     if (
-                        \in_array(
+                        ! \in_array(
                             $blockType,
                             $addressedBlocks,
                             true
                         )
                     ) {
-                        $i += self::nodeStep($result);
+                        // Track unhandled block
+                        $this->unaddressedNodes[$blockType][] = [
+                            'id' => $pageId,
+                            'slug' => $pageSlug,
+                            'link' => $pageLink,
+                        ];
+                        $unaddressedBlocks[] = $blockType;
 
-                        continue;
+                        // Enhance log context with entry information
+                        $logData = LogContextHelper::enhanceWithEntryContext(
+                            [
+                                'site' => $site,
+                                'page_slug' => $pageSlug,
+                                'block_type' => $blockType,
+                                'node_value' => \substr(
+                                    $node->data,
+                                    0,
+                                    100
+                                ).(\strlen($node->data) > 100 ? '...' : ''),
+                            ]
+                        );
+
+                        // Log unhandled block
+                        Log::warning(
+                            LogContextHelper::formatMessageWithEntry(
+                                "ContentProcessor::process: Unaddressed block '$blockType' found in page '$pageSlug' for site '$site'",
+                                $logData['page_url']
+                            ),
+                            $logData['context']
+                        );
                     }
-
-                    // Track unhandled block
-                    $this->unaddressedNodes[$blockType][] = [
-                        'id' => $pageId,
-                        'slug' => $pageSlug,
-                        'link' => $pageLink,
-                    ];
-                    $unaddressedBlocks[] = $blockType;
-
-                    // Enhance log context with entry information
-                    $logData = LogContextHelper::enhanceWithEntryContext(
-                        [
-                            'site' => $site,
-                            'page_slug' => $pageSlug,
-                            'block_type' => $blockType,
-                            'node_value' => \substr(
-                                $node->data,
-                                0,
-                                100
-                            ).(\strlen($node->data) > 100 ? '...' : ''),
-                        ]
-                    );
-
-                    // Log unhandled block
-                    Log::warning(
-                        LogContextHelper::formatMessageWithEntry(
-                            "ContentProcessor::process: Unaddressed block '$blockType' found in page '$pageSlug' for site '$site'",
-                            $logData['page_url']
-                        ),
-                        $logData['context']
-                    );
                 }
 
                 // Increment index by skip count (for block pairs) or 1
@@ -1137,19 +1153,6 @@ class ContentProcessor
             return ['content' => [], 'page_builder' => $pageBuilderContent];
         }
 
-        // Detect Gutenberg block comments (e.g., <!-- wp:list -->, <!-- wp:paragraph -->)
-        $hasGutenbergBlocks = self::hasBlockComments($nodes);
-
-        // ---
-        // Only apply WpAutoP for Classic Editor content (no ACF blocks, no Gutenberg
-        // blocks).
-        //
-        // If content is Classic Editor (no ACF, no Gutenberg blocks), apply WpAutoP.
-        //
-        // If content is Gutenberg blocks (but not ACF), do NOT apply WpAutoP.
-        // ---
-        $applyWpAutoP = ! $hasAcfBlocks && ! $hasGutenbergBlocks;
-
         // ---
         // Process content as Bard content if:
         // 1. No ACF blocks, OR
@@ -1160,12 +1163,18 @@ class ContentProcessor
             ! $hasAcfBlocks
             || $collectionHandle !== 'page'
         ) {
+            // Name each embedded form block, which Bard content cannot hold (#734)
+            new EmbeddedFormParser()->reportInBard($content, $pageSlug);
+
             $bardContent = TextProcessor::processForBard(
                 $content,
                 $site,
                 $assetImporter,
                 $output,
-                $applyWpAutoP, // Only true for Classic Editor content
+                // WpAutoP for Classic Editor content: processForBard() skips it for
+                // content holding `<!-- wp:`, as WordPress's has_blocks() does, which
+                // covers every block and ACF block WordPress itself recognizes
+                true,
                 false,
                 $attachments,
                 $terms,
@@ -1196,30 +1205,6 @@ class ContentProcessor
         $skipCount = $result['skipCount'] ?? null;
 
         return \is_int($skipCount) && $skipCount !== 0 ? $skipCount : 1;
-    }
-
-    /**
-     * Checks whether any of the nodes is a Gutenberg block comment.
-     *
-     * @param  DOMNodeList<DOMNode>  $nodes  The nodes to check
-     * @return bool True when a `wp:` block comment is among them
-     */
-    private static function hasBlockComments(
-        DOMNodeList $nodes
-    ): bool {
-        foreach ($nodes as $node) {
-            if (
-                $node instanceof DOMComment
-                && \preg_match(
-                    '/^wp:[^\s]+/',
-                    \trim($node->data)
-                ) === 1
-            ) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     /**
