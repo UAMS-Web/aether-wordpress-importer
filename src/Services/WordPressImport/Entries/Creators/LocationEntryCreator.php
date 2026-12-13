@@ -20,6 +20,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\Location
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationFacilityMatcher;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationFieldMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationLanguageMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationParentOverrides;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationRegularHoursMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationRepeaterMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationSchemaMapper;
@@ -57,7 +58,9 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  * location is placed under its WordPress parent location (`location_parent_id`,
  * when `location_parent` is on) in the collection's structure tree: the parent is
  * a structural one, so it is handed to `TreeBuilder` through the page data rather
- * than stored as a field.
+ * than stored as a field. A child location writes only the address and parking parts
+ * its override switches turn on, and inherits the rest from its parent, through
+ * `LocationParentOverrides` (wordpress-importer#84).
  *
  * A value a mapper could not read, or chose not to import, is left out and recorded
  * as a `location_values_not_imported` content warning naming the site, the WordPress
@@ -104,6 +107,7 @@ class LocationEntryCreator extends BaseEntryCreator
      * @param  LocationSchemaMapper  $schemaMapper  Maps the schema fields
      * @param  LocationBrandMatcher  $brandMatcher  Matches the third-party brand
      * @param  LocationDescriptionMapper  $descriptionMapper  Splits the description into the lead and its sections
+     * @param  LocationParentOverrides  $parentOverrides  Keeps only the address and parking a child location overrides
      */
     public function __construct(
         private readonly LocationFieldMapper $fieldMapper = new LocationFieldMapper,
@@ -116,7 +120,8 @@ class LocationEntryCreator extends BaseEntryCreator
         private readonly LocationLanguageMapper $languageMapper = new LocationLanguageMapper,
         private readonly LocationSchemaMapper $schemaMapper = new LocationSchemaMapper,
         private readonly LocationBrandMatcher $brandMatcher = new LocationBrandMatcher,
-        private readonly LocationDescriptionMapper $descriptionMapper = new LocationDescriptionMapper
+        private readonly LocationDescriptionMapper $descriptionMapper = new LocationDescriptionMapper,
+        private readonly LocationParentOverrides $parentOverrides = new LocationParentOverrides
     ) {}
 
     /**
@@ -358,10 +363,14 @@ class LocationEntryCreator extends BaseEntryCreator
             $data['regular_hours'] = $hours['rules'];
         }
 
+        // A child writes only the address and parking parts it overrides, and inherits the rest
+        $overrides = $this->parentOverrides->apply($meta, $data, $fields['richText']);
+        $data = $overrides['data'];
+
         // Convert each rich-text value to Bard
         $toBard = fn (string $html): ?array => $this->toBard($html, $site, $assetImporter, $output, $xmlParser, $title, $postId, $link, $data, $collectionHandle, $entrySlug, $entryId, $contentProcessor);
 
-        foreach ($fields['richText'] as $handle => $html) {
+        foreach ($overrides['richText'] as $handle => $html) {
             $content = $toBard($html);
 
             if ($content !== null) {
@@ -369,9 +378,10 @@ class LocationEntryCreator extends BaseEntryCreator
             }
         }
 
-        // Only a usable body implies that parking instructions should stop inheriting.
+        // On a top-level location, only a usable body implies that parking instructions should
+        // stop inheriting; a child's switches already set its inheritance
         foreach (LocationFieldMapper::PARKING_INHERIT as $handle => [$overrideKey, $bodyKey]) {
-            if (($meta[$overrideKey] ?? '') === '' && ! isset($data[LocationFieldMapper::RICH_TEXT[$bodyKey]])) {
+            if (! LocationParentOverrides::isChild($meta) && ($meta[$overrideKey] ?? '') === '' && ! isset($data[LocationFieldMapper::RICH_TEXT[$bodyKey]])) {
                 unset($data[$handle]);
             }
         }
