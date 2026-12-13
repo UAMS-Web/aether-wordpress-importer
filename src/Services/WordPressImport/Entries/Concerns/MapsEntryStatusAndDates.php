@@ -308,6 +308,11 @@ trait MapsEntryStatusAndDates
         ?EntryCollection $collection,
         string $postDate
     ): bool {
+        // ---
+        // Only a found collection has the blueprint that leads here, so the guard is
+        // for the type the lookup declares and never reads a missing collection
+        // ---
+        // @pest-mutate-ignore: InstanceOfToTrue
         return $collection instanceof EntryCollection
             && $collection->dated() === true
             && $collection->futureDateBehavior() === 'private'

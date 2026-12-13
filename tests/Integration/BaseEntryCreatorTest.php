@@ -537,6 +537,23 @@ describe('status and visibility', function (): void {
             ->and($output->fetch())->toBe('Imported as draft: https://example.test/later/ was scheduled for 2030-01-02 03:04:05, and things cannot schedule it; publish it then.'.PHP_EOL);
     });
 
+    it('names the item generically when its WordPress page link is blank', function (): void {
+        baseEntryCollection(['status_and_visibility']);
+        baseEntryWarnings();
+        ImportWarningManager::clearWarnings();
+        ProcessingContext::setWordPressPageLink('');
+        $output = new BufferedOutput;
+
+        baseEntryProbe()->mapStatus([], 'future', '', '2030-01-02 03:04:05', 'things', $output);
+
+        expect(ImportWarningManager::getWarnings('content', 'unscheduled_future_post'))->toBe([
+            ['collection' => 'things', 'item' => 'this item', 'post_date' => '2030-01-02 03:04:05'],
+        ])
+            ->and($output->fetch())->toBe('Imported as draft: this item was scheduled for 2030-01-02 03:04:05, and things cannot schedule it; publish it then.'.PHP_EOL);
+
+        ImportWarningManager::clearWarnings();
+    });
+
     it('names an unreadable time in the console report', function (): void {
         baseEntryCollection(['status_and_visibility']);
         baseEntryWarnings();
