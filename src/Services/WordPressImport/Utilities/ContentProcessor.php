@@ -936,8 +936,19 @@ class ContentProcessor
             // Process nodes for page_builder content
             $i = 0;
 
-            // Visit each node in turn; the list returns null past its end
-            while (($node = $nodes->item($i)) instanceof DOMNode) {
+            // Visit each node in turn; the list returns null past its end. Every step moves
+            // forward at least one node, so the walk takes at most one pass per node; bounding
+            // it by them means no changed step can loop forever and exhaust memory
+            foreach (range(0, $nodes->length) as $_) {
+                $node = $nodes->item($i);
+
+                // Past the end there is nothing left to visit, and every later pass would
+                // find the same, so carrying on to the end of the bound changes nothing
+                // @pest-mutate-ignore: BreakToContinue
+                if (! $node instanceof DOMNode) {
+                    break;
+                }
+
                 // Parse node using PageBuilderParser to handle ACF blocks
                 $result = $this->pageBuilderParser->parseNode(
                     $node,
