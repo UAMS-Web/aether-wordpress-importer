@@ -39,7 +39,17 @@ describe('medical codes', function (): void {
         ], 'schema_medicalcode');
 
         expect($result['rows'])->toBe([['id' => 'row1', 'type' => 'new_set', 'enabled' => true, 'codingsystem' => $statamic, 'codevalue' => 'X1', 'name' => 'A name']]);
-    })->with(fn (): array => array_map(null, array_keys(MedicalSchemaRepeaterMapper::CODING_SYSTEMS), MedicalSchemaRepeaterMapper::CODING_SYSTEMS));
+    })->with([
+        ['DiseasesDB', 'DiseasesDB'],
+        ['ICD-10-CM', 'ICD-10-CM-code'],
+        ['ICD-10-PCS', 'ICD-10-PCS-code'],
+        ['ICD-11', 'ICD-11-code'],
+        ['ICHI', 'ICHI-procedure-code'],
+        ['ICPC-3', 'ICPC-3-ID'],
+        ['MeSH', 'MeSH-descriptor-ID'],
+        ['SNOMED-CT', 'SNOMED-CT-ID'],
+        ['RxNorm', 'RxNorm-ID'],
+    ]);
 
     it('keeps a code of 0 and the URL, and skips a row with no value', function (): void {
         $result = medicalRepeaters()->codes([
