@@ -566,3 +566,12 @@ it('writes no documents field when every row is left out', function (): void {
 
     expect(resourceEntry('no-guides')->has('documents'))->toBeFalse();
 });
+
+it('saves the short title on the entry', function (): void {
+    resourceImportRun([resourcePost(614, 'sleep-apnea', [
+        'clinical_resource_type' => 'text',
+        'clinical_resource_title_short' => 'Sleep apnea basics',
+    ])]);
+
+    expect(resourceEntry('sleep-apnea')->get('title_short'))->toBe('Sleep apnea basics');
+});
