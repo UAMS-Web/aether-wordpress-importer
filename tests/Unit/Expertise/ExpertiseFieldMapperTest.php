@@ -169,7 +169,7 @@ it('reports each value not written yet when present', function (string $key, str
 })->with(fn (): array => array_map(null, array_keys(ExpertiseFieldMapper::NOT_YET), array_values(ExpertiseFieldMapper::NOT_YET)));
 
 it('does not report a value not written yet when it is empty or 0', function (string $value): void {
-    expect(expertiseMapper()->map(['expertise_region' => $value, 'physician_expertise' => $value])['unreadable'])->toBe([]);
+    expect(expertiseMapper()->map(['schema_sameas' => $value, 'physician_expertise' => $value])['unreadable'])->toBe([]);
 })->with(['empty' => [' '], 'zero' => ['0']]);
 
 it('reads none of the fields the recorded map drops', function (): void {
@@ -229,3 +229,8 @@ it('leaves out and reports a CTA button link that is not a readable ACF link', f
     'a link whose URL is not text' => [serialize(['url' => 5])],
     'a serialized object' => ['O:8:"stdClass":1:{s:3:"url";s:5:"https";}'],
 ]);
+
+it("leaves the region postmeta to the post's region terms, reporting nothing for it", function (): void {
+    expect(expertiseMapper()->map(['expertise_region' => 'a:1:{i:0;s:1:"7";}']))
+        ->toBe(['data' => [], 'images' => [], 'ctas' => [], 'unreadable' => [], 'notes' => []]);
+});

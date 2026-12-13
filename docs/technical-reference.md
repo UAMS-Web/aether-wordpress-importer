@@ -1079,8 +1079,9 @@ The following classes in `src/Services/WordPressImport/Entries/Creators` extend 
   - Writes the excerpt (falling back to `expertise_selected_post_excerpt` when the post excerpt is blank, which is noted), the alternate names, `video_url`, the podcast topic, and each relationship section's feature-page overrides, with `short_desc` renamed to `excerpt`.
   - Builds each `expertise_cta` row into a `cta` replicator row with `CtaParser`, the builder the CTA block uses. A button link not stored as a readable ACF link is left out and reported, and more than two bars is noted.
   - Imports `_thumbnail_id` into `featured_image_16_9` and each section's feature-page image into its `fpage_featured_image` field; an attachment id that is not digits, or one that does not import, is reported.
-  - Reports, as `expertise_values_not_imported`, the page content and each value this version does not write yet (the six relationships, the region, the five schema values and the two sub-menu options) and each value it cannot read; an excerpt or intro past its field's limit is reported as `expertise_values_to_check`.
-  - The page content, relationships, region and schema values are later slices of #6.
+  - Matches the area's `region` term to an existing `regions` term through `LocationTermMatcher`, by slug and then by title, and creates none. ACF saves `expertise_region` as the post's terms (`save_terms`), so the terms are read rather than the postmeta; a term with no match is reported.
+  - Reports, as `expertise_values_not_imported`, the page content and each value this version does not write yet (the six relationships, the five schema values and the two sub-menu options) and each value it cannot read; an excerpt or intro past its field's limit is reported as `expertise_values_to_check`.
+  - The page content, relationships and schema values are later slices of #6.
 
 #### PageEntryCreator
 

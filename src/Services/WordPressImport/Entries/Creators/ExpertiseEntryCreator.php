@@ -11,6 +11,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImport
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Concerns\ReadsFindADocItems;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Expertise\ExpertiseFieldMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationTermMatcher;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\CtaParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\ContentStreamFactory;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
@@ -30,8 +31,9 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  * values from `ExpertiseFieldMapper`, placed under its WordPress parent in the
  * collection's structure tree. Each CTA bar row is built by `CtaParser`, the builder
  * the CTA block uses, into a `cta` row, and each image is imported from its
- * attachment. Its page content, relationships, region and schema values are not
- * written yet; they are later slices of #6.
+ * attachment. Its `region` term is matched to an existing `regions` term through
+ * `LocationTermMatcher`, which creates none. Its page content, relationships and
+ * schema values are not written yet; they are later slices of #6.
  *
  * A value the mapper could not read or this version does not write, page content
  * included, is recorded as an `expertise_values_not_imported` content warning naming
@@ -63,10 +65,12 @@ class ExpertiseEntryCreator extends BaseEntryCreator
      *
      * @param  ExpertiseFieldMapper  $fieldMapper  Maps the values
      * @param  CtaParser  $ctaParser  Builds each CTA bar
+     * @param  LocationTermMatcher  $termMatcher  Matches the region; reads only the `region` taxonomy
      */
     public function __construct(
         private readonly ExpertiseFieldMapper $fieldMapper = new ExpertiseFieldMapper,
-        private readonly CtaParser $ctaParser = new CtaParser
+        private readonly CtaParser $ctaParser = new CtaParser,
+        private readonly LocationTermMatcher $termMatcher = new LocationTermMatcher(null, ['region' => LocationTermMatcher::TAXONOMIES['region']])
     ) {}
 
     /**
@@ -168,8 +172,11 @@ class ExpertiseEntryCreator extends BaseEntryCreator
             XpathHelper::getStringValue($expertise, 'excerpt:encoded')
         );
 
+        // Match the region to an existing term; WordPress keeps it as the post's terms
+        $terms = $this->termMatcher->map($this->categories($expertise));
+
         // Page content goes to the page builder, which this version does not write
-        $unreadable = $fields['unreadable'];
+        $unreadable = [...$fields['unreadable'], ...$terms['unreadable']];
 
         if (trim(strip_tags(XpathHelper::getStringValue($expertise, 'content:encoded'))) !== '') {
             $unreadable[] = 'content: no importer for the page content yet';
@@ -180,6 +187,7 @@ class ExpertiseEntryCreator extends BaseEntryCreator
             'id' => $entryId,
             'title' => $title,
             ...$fields['data'],
+            ...$terms['data'],
             'original_wordpress_url' => $link,
             // Loose keys the migration redirect generator reads (wordpress-importer-archive#446)
             ...XpathHelper::extractMigrationRedirectMetadata($expertise),
@@ -311,6 +319,7 @@ class ExpertiseEntryCreator extends BaseEntryCreator
         string $site,
         OutputInterface $output
     ): void {
-        // The region is not written yet, so no taxonomy terms are
+        // The region is matched to existing terms only, and each miss is reported per
+        // area, so there is nothing to validate across the import
     }
 }

@@ -7,7 +7,11 @@ use Statamic\Facades\Blueprint as BlueprintFacade;
 use Statamic\Facades\Collection as CollectionFacade;
 use Statamic\Facades\Entry as EntryFacade;
 use Statamic\Facades\Site;
+use Statamic\Facades\Taxonomy as TaxonomyFacade;
+use Statamic\Facades\Term as TermFacade;
 use Statamic\Fields\Blueprint;
+use Statamic\Taxonomies\Taxonomy;
+use Statamic\Taxonomies\Term;
 use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
 use Symfony\Component\Console\Output\BufferedOutput;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
@@ -218,7 +222,7 @@ it('maps the values and reports nothing for an area this version fully imports',
 
 it('reports the page content and each value left out, and each value to check, naming the area', function (): void {
     $run = expertiseImportRun([expertisePost(506, 'neurology', [
-        'expertise_region' => 'a:1:{i:0;s:1:"7";}',
+        'schema_sameas' => 'https://example.org/neurology',
         'expertise_selected_post_excerpt' => 'Cached.',
     ], ['content' => '<p>Body.</p>', 'excerpt' => ''])]);
 
@@ -226,7 +230,7 @@ it('reports the page content and each value left out, and each value to check, n
     $check = ImportWarningManager::getWarnings('content', 'expertise_values_to_check');
 
     expect(array_column($missing, 'detail'))->toBe([
-        'expertise_region: no importer for the region yet',
+        'schema_sameas: no importer for the same-as URLs yet',
         'content: no importer for the page content yet',
     ])
         ->and(array_column($missing, 'post_id'))->toBe(['506', '506'])
@@ -331,4 +335,42 @@ it("imports the featured image and a section's feature-page image, and reports o
         ->and($entry->get('clinical_locations_fpage_featured_image'))->toBe('https://example.test/wp-content/uploads/expertise-9002.jpg')
         ->and($entry->has('clinical_providers_fpage_featured_image'))->toBeFalse()
         ->and(array_column($missing, 'detail'))->toBe(['clinical_providers_fpage_featured_image: attachment 9003 was not imported']);
+});
+
+it('matches the region to the host term with its title, and reports one the host lacks without creating it', function (): void {
+    // The host's region term, whose slug differs from WordPress's while the title agrees
+    $taxonomy = TaxonomyFacade::make('regions');
+
+    if (! $taxonomy instanceof Taxonomy) {
+        throw new RuntimeException('Could not make the regions taxonomy.');
+    }
+
+    $taxonomy->sites(['default']);
+    $taxonomy->save();
+
+    $term = TermFacade::make();
+
+    if (! $term instanceof Term) {
+        throw new RuntimeException('Could not make a term.');
+    }
+
+    $term->taxonomy('regions');
+    $term->slug('central-arkansas');
+    $term->set('title', 'Central Arkansas');
+    $term->save();
+
+    $region = static fn (int $id, string $slug, string $name): array => ['term_id' => $id, 'name' => $name, 'slug' => $slug, 'parent' => 0, 'description' => ''];
+
+    expertiseImportRun([
+        expertisePost(514, 'cardiology', [], ['terms' => ['region' => [$region(7, 'central', 'Central Arkansas')]]]),
+        expertisePost(515, 'dermatology', [], ['terms' => ['region' => [$region(8, 'delta', 'Delta')]]]),
+    ]);
+
+    $missing = ImportWarningManager::getWarnings('content', 'expertise_values_not_imported');
+
+    expect(expertiseEntry('cardiology')->get('regions'))->toBe('central-arkansas')
+        ->and(expertiseEntry('dermatology')->has('regions'))->toBeFalse()
+        ->and(array_column($missing, 'detail'))->toBe(["region 'delta' (Delta) has no matching term in regions"])
+        ->and(array_column($missing, 'post_id'))->toBe(['515'])
+        ->and(TermFacade::whereTaxonomy('regions')->count())->toBe(1);
 });
