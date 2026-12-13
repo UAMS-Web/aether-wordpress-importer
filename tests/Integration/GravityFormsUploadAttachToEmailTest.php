@@ -109,6 +109,29 @@ it('leaves every upload field unflagged when the form does not attach uploads', 
     ]);
 });
 
+it('leaves the fileupload field unflagged when the caller passes no attachment flag', function (): void {
+    expect((new FormBlueprintCreator)->createBlueprintWithFields(
+        'upload_attach_form',
+        'Upload Attach Form',
+        [['id' => '1', 'label' => 'Resume', 'type' => 'fileupload', 'multipleFiles' => false]],
+        'gravity-forms',
+        '769'
+    ))->toBeTrue();
+
+    $blueprint = BlueprintFacade::find('forms.upload_attach_form');
+
+    // A failed save must stop the test here, not surface as a null-method error later.
+    if (! $blueprint instanceof Blueprint) {
+        throw new RuntimeException('The upload attach blueprint was not saved.');
+    }
+
+    $field = $blueprint->field('resume_1');
+
+    expect($field)->toBeInstanceOf(Field::class)
+        ->and($field?->type())->toBe('assets')
+        ->and($field?->config())->not->toHaveKey('attach_to_email');
+});
+
 it('reads whether an imported notification attaches uploads', function (mixed $notifications, bool $expected): void {
     $formData = ['id' => 7, 'title' => 'Apply'];
 
@@ -123,6 +146,8 @@ it('reads whether an imported notification attaches uploads', function (mixed $n
     'attachments on, as the string 1' => [[['id' => 'a', 'enableAttachments' => '1']], true],
     'attachments on, as an integer' => [[['id' => 'a', 'enableAttachments' => 1]], true],
     'one of two notifications attaches' => [[['id' => 'a', 'enableAttachments' => false], ['id' => 'b', 'enableAttachments' => true]], true],
+    'a Save & Continue notification before one that attaches' => [[['id' => 'a', 'event' => 'form_save_email_requested', 'enableAttachments' => true], ['id' => 'b', 'enableAttachments' => true]], true],
+    'a malformed notification before one that attaches' => [['not a notification', ['id' => 'b', 'enableAttachments' => true]], true],
     'attachments off, as a boolean' => [[['id' => 'a', 'enableAttachments' => false]], false],
     'attachments off, as the string false' => [[['id' => 'a', 'enableAttachments' => 'false']], false],
     'no attachments setting' => [[['id' => 'a']], false],

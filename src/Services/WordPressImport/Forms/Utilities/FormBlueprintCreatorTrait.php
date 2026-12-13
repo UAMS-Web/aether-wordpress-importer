@@ -143,6 +143,10 @@ trait FormBlueprintCreatorTrait
         ?string $formId = null,
         ?string $siteHandle = null,
         ?array $sourceForms = null,
+        // Coverage records no line for a default value, so Pest reports this mutant
+        // uncovered and never runs it. A hand mutation to `true` fails
+        // GravityFormsUploadAttachToEmailTest's no-flag case, which pins the default.
+        // @pest-mutate-ignore: FalseToTrue
         bool $uploadsAttachToEmail = false
     ): bool {
         // Store the site handle for use in field processing

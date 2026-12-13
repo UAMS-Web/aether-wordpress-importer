@@ -92,7 +92,9 @@ class FormCreator
         $form = FormFacade::make($handle);
         // FormFacade::make() always returns a Form, so the assertion only narrows the
         // facade's return type for the static analysis and cannot change a result.
-        // @pest-mutate-ignore: InstanceOfToTrue, RemoveFunctionCall
+        // InstanceOfToFalse fails the assertion only where `zend.assertions` is on;
+        // where it is off the assertion is not compiled and the mutant cannot be seen.
+        // @pest-mutate-ignore: InstanceOfToTrue, InstanceOfToFalse, RemoveFunctionCall
         assert($form instanceof Form);
         $form->title($name); // Set the form's display title
 
