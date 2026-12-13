@@ -216,6 +216,29 @@ it('reports each value left out and each value to check, naming the condition', 
         ->and($output)->toContain("Condition 304 'With Body': excerpt: longer than 160 characters (161).");
 });
 
+it('reports a repeater count that is not digits, naming the condition, the key and the count', function (): void {
+    $output = conditionImportRun([MigrationApiFixtures::post('condition', [
+        'id' => 306,
+        'slug' => 'uncounted',
+        'title' => 'Uncounted',
+        'content' => '',
+        'meta' => [
+            'condition_alternate' => ['two'],
+            'condition_alternate_0_text' => ['Unread'],
+            'schema_medicalcode' => ['x'],
+            'schema_medicalcode_0_schema_medicalcode_name' => ['Unread'],
+        ],
+    ])]);
+
+    expect(ImportWarningManager::getWarnings('content', 'condition_values_not_imported'))->toBe([
+        ['site' => 'default', 'post_id' => '306', 'title' => 'Uncounted', 'detail' => "condition_alternate: row count 'two' is not digits"],
+        ['site' => 'default', 'post_id' => '306', 'title' => 'Uncounted', 'detail' => "schema_medicalcode: row count 'x' is not digits"],
+    ])
+        ->and($output)->toContain("Condition 306 'Uncounted': condition_alternate: row count 'two' is not digits; not imported.")
+        ->and(conditionEntry('uncounted')->has('alternate_name'))->toBeFalse()
+        ->and(conditionEntry('uncounted')->has('schema_code'))->toBeFalse();
+});
+
 it('leaves a saved condition alone under "Skip matching files", keeping it in the page data', function (): void {
     $link = 'https://example.test/condition/kept/';
     $post = MigrationApiFixtures::post('condition', ['id' => 305, 'slug' => 'kept', 'title' => 'Kept', 'link' => $link, 'meta' => ['condition_short_desc' => ['First.']]]);

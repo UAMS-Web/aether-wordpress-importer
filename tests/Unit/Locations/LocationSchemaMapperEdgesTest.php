@@ -49,12 +49,17 @@ it('reads only the rows the count covers, and skips a missing one', function ():
     ]]);
 });
 
-it('reads no rows for a count that is not digits', function (string $count): void {
+it('reads no rows for a count that is not digits, and reports it', function (string $count): void {
     expect(edgeSchemaMapper()->map(['schema_sameas' => $count, 'schema_sameas_0_schema_sameas_url' => 'https://zero.test/']))
-        ->toBe(['data' => [], 'unreadable' => []]);
+        ->toBe(['data' => [], 'unreadable' => ["schema_sameas: row count '{$count}' is not digits"]]);
 })->with(['letters' => ['x'], 'digits then letters' => ['2x']]);
 
-it('reads the next repeater after one whose count is not digits', function (): void {
+it('reads a blank count as no rows without a report', function (): void {
+    expect(edgeSchemaMapper()->map(['schema_sameas' => '', 'schema_sameas_0_schema_sameas_url' => 'https://zero.test/']))
+        ->toBe(['data' => [], 'unreadable' => []]);
+});
+
+it('reads the next repeater after one whose count is not digits, reporting the one it skipped', function (): void {
     expect(edgeSchemaMapper()->map([
         'schema_additionalType' => 'x',
         'schema_additionalType_0_schema_additionalType_uri' => 'https://type.test/',
@@ -62,7 +67,7 @@ it('reads the next repeater after one whose count is not digits', function (): v
         'schema_sameas_0_schema_sameas_url' => 'https://zero.test/',
     ]))->toBe([
         'data' => ['same_as' => [['id' => 'row', 'type' => 'new_set', 'enabled' => true, 'url' => 'https://zero.test/']]],
-        'unreadable' => [],
+        'unreadable' => ["schema_additionalType: row count 'x' is not digits"],
     ]);
 });
 

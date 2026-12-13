@@ -90,7 +90,7 @@ final class MedicalSchemaRepeaterMapper
         $unreadable = [];
         $notes = [];
 
-        foreach (self::indexes($meta, $repeater) as $index) {
+        foreach (self::indexes($meta, $repeater, $unreadable) as $index) {
             $prefix = "{$repeater}_{$index}_schema_medicalcode";
             $values = [
                 'codingsystem' => self::text($meta, "{$prefix}_codingsystem"),
@@ -135,10 +135,10 @@ final class MedicalSchemaRepeaterMapper
         $unreadable = [];
         $notes = [];
 
-        foreach (self::indexes($meta, $repeater) as $index) {
+        foreach (self::indexes($meta, $repeater, $unreadable) as $index) {
             $prefix = "{$repeater}_{$index}_schema_medicaldevice";
             $name = self::text($meta, "{$prefix}_name");
-            $alternates = $this->texts($meta, "{$prefix}_alternatename_schema_alternatename", 'schema_alternatename_text');
+            $alternates = $this->texts($meta, "{$prefix}_alternatename_schema_alternatename", 'schema_alternatename_text', $unreadable);
             $codes = $this->codes($meta, "{$prefix}_code_schema_medicalcode");
             $unreadable = [...$unreadable, ...$codes['unreadable']];
             $notes = [...$notes, ...$codes['notes']];
@@ -171,11 +171,11 @@ final class MedicalSchemaRepeaterMapper
         $unreadable = [];
         $notes = [];
 
-        foreach (self::indexes($meta, $repeater) as $index) {
+        foreach (self::indexes($meta, $repeater, $unreadable) as $index) {
             $prefix = "{$repeater}_{$index}_schema_drug";
             $values = [
-                'proprietaryname' => $this->texts($meta, "{$prefix}_proprietaryname", 'schema_drug_proprietaryname_text'),
-                'nonproprietaryname' => $this->texts($meta, "{$prefix}_nonproprietaryname", 'schema_drug_nonproprietaryname_text'),
+                'proprietaryname' => $this->texts($meta, "{$prefix}_proprietaryname", 'schema_drug_proprietaryname_text', $unreadable),
+                'nonproprietaryname' => $this->texts($meta, "{$prefix}_nonproprietaryname", 'schema_drug_nonproprietaryname_text', $unreadable),
             ];
 
             // ---
@@ -226,16 +226,18 @@ final class MedicalSchemaRepeaterMapper
      * @param  array<string, string>  $meta  The post's postmeta, one value per key
      * @param  string  $repeater  The repeater's meta key, which holds its row count
      * @param  string  $field  The row field's name
+     * @param  list<string>  $unreadable  Collects a description of each value left out
      * @return list<array<string, mixed>> The rows
      */
     private function texts(
         array $meta,
         string $repeater,
-        string $field
+        string $field,
+        array &$unreadable
     ): array {
         $rows = [];
 
-        foreach (self::indexes($meta, $repeater) as $index) {
+        foreach (self::indexes($meta, $repeater, $unreadable) as $index) {
             $value = self::text($meta, "{$repeater}_{$index}_{$field}");
 
             if ($value !== '') {
@@ -263,19 +265,25 @@ final class MedicalSchemaRepeaterMapper
      *
      * @param  array<string, string>  $meta  The post's postmeta, one value per key
      * @param  string  $repeater  The repeater's meta key, which holds its row count
+     * @param  list<string>  $unreadable  Collects a description of each value left out
      * @return list<int> The indexes, from 0; none for a count that is not digits
      */
     private static function indexes(
         array $meta,
-        string $repeater
+        string $repeater,
+        array &$unreadable
     ): array {
         // An absent count reads as blank, and any other default would be letters, which
         // read no rows just the same
         // @pest-mutate-ignore: EmptyStringToNotEmpty
         $count = trim($meta[$repeater] ?? '');
 
-        // A count that is not digits reads no rows
+        // A blank count reads no rows; any other count that is not digits is reported, as its rows go unread
         if (! ctype_digit($count)) {
+            if ($count !== '') {
+                $unreadable[] = "{$repeater}: row count '{$count}' is not digits";
+            }
+
             return [];
         }
 
