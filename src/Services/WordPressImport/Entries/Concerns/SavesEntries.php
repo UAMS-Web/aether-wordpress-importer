@@ -41,8 +41,8 @@ trait SavesEntries
      *   - "Create an additional file": Saves a new entry under `{slug}_copy-{n}`, with
      *     a new ID if the existing entry holds the one given.
      *
-     * Determines the published status from status_and_visibility if $published is
-     * null, defaulting to false for drafts or pending entries.
+     * Determines the published status from `$data['published']` if $published is
+     * null, as the status mapping writes it, defaulting to false where it is absent.
      *
      * Checks the collection configuration to determine if dates are enabled
      * (`date: true`). If the collection is dated, sets the entry date to ensure
@@ -56,7 +56,7 @@ trait SavesEntries
      * @param  array<int|string, mixed>  $data  Entry data
      * @param  OutputInterface  $output  Console output interface
      * @param  ?DateTime  $entryDate  The entry date object or null
-     * @param  ?bool  $published  Published status, or null to infer from status_and_visibility
+     * @param  ?bool  $published  Published status, or null to read it from `$data['published']`
      * @param  ?string  $postDateStr  Optional WordPress post date string to use if collection is dated but
      *                                $entryDate is null
      * @return ?Entry The created entry object, the existing entry if found with
@@ -80,24 +80,8 @@ trait SavesEntries
         $entryId = $entryIdValue;
         $entry = null;
 
-        // Determine published status if not explicitly set
-        if ($published === null) {
-            // Check status_and_visibility field (e.g., for pages/posts)
-            if (isset($data['status_and_visibility'])) {
-                $published = \in_array(
-                    $data['status_and_visibility'],
-                    [
-                        'published',
-                        'private',
-                    ],
-                    true
-                );
-            } elseif (isset($data['published'])) { // Check if published is explicitly set in data array (e.g., for reusable_content)
-                $published = $data['published'];
-            } else { // Default to false if neither is set
-                $published = false;
-            }
-        }
+        // Without an explicit status, read the one the status mapping wrote, or leave it unpublished
+        $published ??= ($data['published'] ?? false) === true;
 
         // Check if an entry already exists
         $existingEntry = $this->findExistingEntry(

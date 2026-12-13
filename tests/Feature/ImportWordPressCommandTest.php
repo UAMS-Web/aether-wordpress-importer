@@ -17,6 +17,7 @@ use PHPUnit\Framework\Assert;
 use Statamic\Assets\AssetUploader;
 use Statamic\Entries\Entry;
 use Statamic\Facades\Collection as CollectionFacade;
+use Statamic\Fields\Blueprint;
 use Statamic\Stache\Query\EntryQueryBuilder;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Tests\TestCase;
@@ -1229,7 +1230,7 @@ it('leaves featured_image_credit_query unset when a credited page image fails to
 // mapper, and that wiring runs only through a real import, so it is asserted here.
 // ---
 
-it('imports a published page WP-Members gates as private, and an open one as published', function (): void {
+it('imports a published page WP-Members gates as Editors Only, or unpublished without the switch, and an open one as published', function (): void {
     $gatedMeta = '<wp:postmeta><wp:meta_key><![CDATA[_wpmem_block]]></wp:meta_key>'
         .'<wp:meta_value><![CDATA[1]]></wp:meta_value></wp:postmeta></item>';
 
@@ -1248,11 +1249,19 @@ it('imports a published page WP-Members gates as private, and an open one as pub
 
     $run = importCommandRun($xmlPath);
 
-    expect($run['exit'])->toBe(0)
-        ->and($run['output'])->toContain('Imported as private: WP-Members gates');
+    // The pages blueprint gains Editors Only when uams-web/aether-shared releases it (#744)
+    $pagesBlueprint = CollectionFacade::find('pages')?->entryBlueprint();
+    $hasEditorsOnly = $pagesBlueprint instanceof Blueprint && $pagesBlueprint->hasField('editors_only') === true;
+    $gatedPage = importCommandPagesEntry('gated-page');
+    $openPage = importCommandPagesEntry('open-page');
 
-    expect(importCommandPagesEntry('gated-page')?->get('status_and_visibility'))->toBe('private')
-        ->and(importCommandPagesEntry('open-page')?->get('status_and_visibility'))->toBe('published');
+    expect($run['exit'])->toBe(0)
+        ->and($run['output'])->toContain($hasEditorsOnly ? 'Imported as Editors Only: WP-Members gates' : 'Imported as unpublished: WP-Members gates')
+        ->and($gatedPage?->published())->toBe($hasEditorsOnly)
+        ->and($gatedPage?->get('editors_only'))->toBe($hasEditorsOnly ? true : null)
+        ->and($gatedPage?->get('status_and_visibility'))->toBeNull()
+        ->and($openPage?->published())->toBeTrue()
+        ->and($openPage?->get('editors_only'))->toBe($hasEditorsOnly ? false : null);
 })->group('wpmem-block');
 
 // ---

@@ -479,11 +479,6 @@ function logoListItemYamlFieldValidationProvider(): array
                 ],
                 'type' => 'array',
             ],
-            'status and visibility' => [
-                'field' => 'status_and_visibility',
-                'value' => 'published',
-                'type' => 'string',
-            ],
             'password protected' => [
                 'field' => 'password_protected',
                 'value' => false,
