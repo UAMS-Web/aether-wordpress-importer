@@ -473,7 +473,7 @@ The following classes in `src/Services/WordPressImport/Parsers/Blocks` handle sp
 
 - **Where each lands**: the page builder offers both sets only as page builder blocks, never inside a Bard body.
   - In page content, `WordPressCoreBlockParser` makes the set in the block's place. The page reaches the page builder only when it holds another page builder block: neither embedded form block yet makes a page a landing page on its own, and a block inside a section, a content block or a group is not yet taken out of it (#731).
-  - In a collection whose content is Bard, such as `posts`, neither set can be held. The block is not imported, and it is not yet reported either (#734).
+  - In a collection whose content is Bard, such as `posts`, neither set can be held. The block is not imported, and each one is reported as `embedded_form_in_bard` (#734).
 - **Reported in the warning summary** (category `content`, each warning naming the block, the page slug, the page URL and the block's form address where it has one; the same report about the same block is recorded once, however many passes read it):
   - `embedded_form_unmapped_attributes`: each of `startingHeight`, `align`, `anchor`, `className` and `style` (the margin block support) the block sets, since the page builder has no field for them, and a `background` it has no option for, imported as `bg-auto`. A block that sets none reports nothing. The block's own defaults are not written into its comment, so the module's default `align` of `full` is not reported.
   - `embedded_form_over_character_limit`: a module description longer than the 290 characters `block_description` allows. It is imported whole, for an editor to shorten before the entry can be saved.
@@ -481,12 +481,14 @@ The following classes in `src/Services/WordPressImport/Parsers/Blocks` handle sp
   - `embedded_form_undecodable_attributes`: a block whose attribute JSON does not decode to an object. The block is not imported, and the warning quotes the start of the JSON.
   - `embedded_form_moved`: a block taken out of a section, content block or other wrapper, with the `container` it was in.
   - `embedded_form_container_dropped`: a section that held only an embedded form, so it was not imported, heading included, once the form was placed after it.
+  - `embedded_form_in_bard`: a block in content that imports as Bard, such as a post, where neither set can be held. It is not imported, and an editor places the form by hand (#734). A block whose attributes do not decode is reported here too, without a form address.
 - **Methods**:
   - `parseComment()`: Parses a block from its comment's attribute JSON, reporting JSON that does not decode.
   - `parse()`: Maps one block's attributes onto its set, or returns null for a block with no form address.
   - `reportContainerDropped()`: Reports a section dropped once its form was taken out.
   - `blockNameOf()`: Names the block a comment opens, or null.
   - `extractFromHtml()`: Takes every embedded form block out of an HTML fragment, returning the sets and the fragment without them.
+  - `reportInBard()`: Reports each embedded form block in content that `ContentProcessor` imports as Bard.
 
 #### CounterListParser
 
@@ -1126,6 +1128,7 @@ The following classes in `src/Services/WordPressImport/Entries/Creators` extend 
 - **File Path**: `src/Services/WordPressImport/Entries/Creators/TablePressEntryCreator.php`
 - **Key Functionality**:
   - Maps WordPress TablePress content to Statamic entries.
+  - Publishes a table only when its `wp:status` is `publish` and WP-Members does not gate it, because the `table` blueprint has no `status_and_visibility` to carry any other state (#747). A `draft`, `pending`, `private` or `future` table imports unpublished, as knowledge-base articles, adverts and reusable blocks do (wordpress-importer-archive#1241). Where a blueprint does carry the status field, the status mapping decides instead.
   - Handles table-specific fields and metadata.
   - Manages table data and formatting.
   - Processes table content and shortcodes.
@@ -1152,6 +1155,36 @@ The following classes in `src/Services/WordPressImport/Entries/Creators` extend 
   - `createEntries()`: Creates Statamic entries from WordPress MinervaKB content using MinervaKBProcessor.
   - `hasShowPeople()`: Returns false as knowledge base entries don't use show-people shortcodes.
   - `getPostCategories()`: Returns empty array as knowledge base entries don't use post categories.
+
+### Find-a-Doc Clinical Mappers
+
+Shared by the Find-a-Doc post types whose entries live in the clinical collections: conditions (#3) and treatments (#4). Each type passes its own meta keys, so neither class names a post type.
+
+#### FindADocSchemaTypeComposer
+
+- **Purpose**: Composes `schema_type` field values from a post's schema meta.
+- **File Path**: `src/Services/WordPressImport/Clinical/FindADocSchemaTypeComposer.php`
+- **Key Functionality**:
+  - The Find-a-Doc field groups clone their schema fields from `group_uamswp_schema.json`. A clone with `prefix_name` off stores under the schema group's own key: the treatment root type is `schema_medicalentity_subtype_availableservice`, not `treatment_procedure_schema_medicalentity_subtype`.
+  - WordPress asks one radio per level and shows each subtype radio only under its parent type. The chosen answers collapse into one chained path, `{selections: [root, ..., leaf], value: leaf}`. Only the chosen path is followed, so an answer ACF kept for a radio it no longer shows is never read.
+  - `0` is WordPress's "None". In a subtype radio it ends the path at the type above it. Alone in a checkbox or multiple select it composes to null, which clears a saved value on a rerun; the fields' "None applies" option is not enabled, so it cannot be stored as a value.
+  - A value that does not look like a schema.org name is left out and reported. Whether a name is one the field offers is left to the fieldtype.
+- **Methods**:
+  - `chained()`: Composes a chained value from the root type radio's key and a map of each type to its subtype radio's key.
+  - `members()`: Composes a list of enumeration members from a checkbox or multiple select.
+
+#### ClinicalRelationshipMapper
+
+- **Purpose**: Resolves a post's links to other Find-a-Doc posts to the entries an import made of them.
+- **File Path**: `src/Services/WordPressImport/Clinical/ClinicalRelationshipMapper.php`
+- **Key Functionality**:
+  - Each link is a relationship or post object field, stored as a serialized list of post ids or one bare id. Each id resolves to the entry carrying it as `wordpress_post_id` in the target collection on the same site, in WordPress order.
+  - Nothing is created: every Find-a-Doc relationship field is `create: false`. A post no entry carries, or one carried by more than one entry, is reported and left out.
+  - For a field cloned with `prefix_name` on, the table names the long key (the clone's name, an underscore, then the cloned field's name).
+  - A resolved post is looked up once; a missing one is asked again, as its entry can be imported later in the run.
+- **Methods**:
+  - `map()`: Maps a post's links, given its postmeta and site, to entry fields and a list of what was left out.
+  - `hostEntries()`: Finds the entries carrying a post id in a collection on a site, sorted by id.
 
 ## Structure Classes
 

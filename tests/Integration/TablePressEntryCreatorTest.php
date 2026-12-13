@@ -641,6 +641,29 @@ describe('saving a table', function (): void {
         'pending' => ['pending', false],
     ]);
 
+    it('publishes a table by its WordPress status alone when the blueprint carries none', function (string $status, bool $published): void {
+        tablePressRun(tablePressExport([['status' => $status, 'meta' => tablePressMeta()]]));
+
+        expect(tablePressEntry('default_tablepress-12')->published())->toBe($published);
+    })->with([
+        'published' => ['publish', true],
+        'draft' => ['draft', false],
+        'pending' => ['pending', false],
+        'private' => ['private', false],
+        'future' => ['future', false],
+    ]);
+
+    it('imports a published table that WP-Members gates unpublished, and names it', function (string $block, bool $published, bool $reported): void {
+        $run = tablePressRun(tablePressExport([['id' => '630', 'meta' => tablePressMeta(['_wpmem_block' => $block])]]));
+
+        expect(tablePressEntry('default_tablepress-12')->published())->toBe($published)
+            ->and(\str_contains($run['output'], 'Imported as unpublished: WP-Members gates https://example.test/tables/630/ (_wpmem_block='.$block.').'))->toBe($reported);
+    })->with([
+        'blocked' => ['1', false, true],
+        'hidden' => ['2', false, true],
+        'open' => ['0', true, false],
+    ]);
+
     it('skips a table that already exists when told to', function (): void {
         $export = tablePressExport([['meta' => tablePressMeta()]]);
         tablePressRun($export);
@@ -714,6 +737,22 @@ describe('saving a table', function (): void {
         expect(tablePressEntries()['default_tablepress-121']->get('title'))->toBe('The other table');
     });
 
+    it('numbers a copy by the tables carrying its slug, not by every table in the collection', function (): void {
+        tablePressRun(tablePressExport([[
+            'title' => 'An unrelated table',
+            'meta' => tablePressMeta(['_tablepress_export_table_id' => '13']),
+        ]]));
+        $export = tablePressExport([['meta' => tablePressMeta()]]);
+        tablePressRun($export);
+        $creator = new TablePressEntryCreator;
+        $creator->setOverwriteBehavior('Create an additional file');
+
+        tablePressRun($export, $creator);
+
+        expect(\array_keys(tablePressEntries()))->toContain('default_tablepress-12_copy-1')
+            ->not->toContain('default_tablepress-12_copy-2');
+    });
+
     it('counts only its own collection when numbering a copy', function (): void {
         $collection = CollectionFacade::make('other_tables');
         $collection->sites(['default']);
@@ -723,6 +762,12 @@ describe('saving a table', function (): void {
         $other->locale('default');
         $other->slug('default_tablepress-12_copy-1');
         $other->save();
+        // A second table lets the search try more than one name, so a count that read
+        // other collections would move past `_copy-1`
+        tablePressRun(tablePressExport([[
+            'title' => 'An unrelated table',
+            'meta' => tablePressMeta(['_tablepress_export_table_id' => '13']),
+        ]]));
         $export = tablePressExport([['meta' => tablePressMeta()]]);
         tablePressRun($export);
         $creator = new TablePressEntryCreator;
@@ -1124,6 +1169,32 @@ describe('mapping options and reporting Premium features', function (): void {
         'an upper-case false' => ['FALSE', 0],
         'a decimal zero' => ['0.0', 1],
     ]);
+
+    it('reads every switch an options set leaves out as off', function (): void {
+        $data = (new TablePressEntryCreator)->mapTableOptions(['use_datatables' => true]);
+
+        expect(\array_intersect_key($data, \array_flip(['last_row_footers', 'striped', 'row_hover_highlighting', 'sorting_enable', 'search_enable', 'pagination_enable', 'info_enable', 'horizontal_scroll_enable'])))->toBe([
+            'last_row_footers' => false,
+            'striped' => false,
+            'row_hover_highlighting' => false,
+            'sorting_enable' => false,
+            'search_enable' => false,
+            'pagination_enable' => false,
+            'info_enable' => false,
+            'horizontal_scroll_enable' => false,
+        ]);
+    });
+
+    it('reads the DataTables gates an options set leaves out as off', function (): void {
+        $creator = new TablePressEntryCreator;
+
+        // DataTables left out turns its features off, even one its options switch on
+        expect($creator->mapTableOptions(['datatables_sort' => true])['sorting_enable'] ?? null)->toBeFalse()
+            // Pagination left out writes no page size
+            ->and($creator->mapTableOptions(['use_datatables' => true]))->not->toHaveKey('pagination_count')
+            // The page-size menu left out is off
+            ->and($creator->mapTableOptions(['use_datatables' => true, 'datatables_paginate' => true])['pagination_change_enable'] ?? null)->toBeFalse();
+    });
 
     it('falls back to ten rows a page for a count that is absent or not digits', function (array $options): void {
         $mapped = (new TablePressEntryCreator)->mapTableOptions(['use_datatables' => true, 'datatables_paginate' => true, ...$options]);
