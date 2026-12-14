@@ -15,3 +15,7 @@
 # landed has neither. The structural guard that pairs with it is
 # scripts/check-decision-log.mjs.
 docs/DECISIONS.md merge=union
+
+# The seeded spell-check files stay out of the package archive.
+/cspell.json export-ignore
+/project-words.txt export-ignore
