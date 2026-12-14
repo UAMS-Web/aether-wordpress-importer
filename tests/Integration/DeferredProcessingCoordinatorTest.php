@@ -7,6 +7,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Sleep;
 use Statamic\Entries\Entry;
+use Statamic\Events\EntrySaved;
 use Statamic\Facades\Collection as CollectionFacade;
 use Statamic\Facades\Entry as EntryFacade;
 use Statamic\Facades\Site;
@@ -16,6 +17,8 @@ use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\ClinicalRelationshipMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\DeferredClinicalResourceLinks;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\DeferredKnowledgeBaseMounts;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\DeferredProcessingCoordinator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\FormPluginCoordinator;
@@ -225,6 +228,7 @@ beforeEach(function (): void {
 
 afterEach(function (): void {
     dpcClear();
+    DeferredClinicalResourceLinks::clear();
 });
 
 /**
@@ -1056,6 +1060,38 @@ it('resolves the remaining links, mounts the knowledge bases, then forgets what 
         ->and(dpcData('home-1-abc'))->toBe(['blueprint' => 'page', 'content' => 'see statamic://entry::about-12-abc and http://93.184.216.34/site/gone/'])
         ->and(LinkProcessor::getDeferredInternalLinks())->toBe([])
         ->and(DeferredKnowledgeBaseMounts::all())->toBe([['kb_root_id' => 'kb-other', 'parent_wp_id' => '56', 'site' => 'other']]);
+});
+
+it('prints, reports and saves nothing when nothing was deferred (#795)', function (): void {
+    ImportWarningManager::clearWarnings();
+    $saves = 0;
+    Event::listen(EntrySaved::class, static function () use (&$saves): void {
+        $saves++;
+    });
+    $output = new BufferedOutput;
+
+    (new DeferredProcessingCoordinator)->processFinal('default', $output);
+
+    expect($output->fetch())->toBe('')
+        ->and(ImportWarningManager::getWarnings('content', 'clinical_resource_values_not_imported'))->toBe([])
+        ->and($saves)->toBe(0)
+        ->and(DeferredClinicalResourceLinks::all())->toBe([]);
+});
+
+it('finishes the deferred clinical resource links of the site, keeping another site\'s (#795)', function (): void {
+    $mapper = new ClinicalRelationshipMapper(['clinical_resource_providers' => ['field' => 'clinical_providers', 'collection' => 'people']], static fn (): array => [], deferMissing: true);
+    $pending = ['clinical_resource_providers' => ['field' => 'clinical_providers', 'collection' => 'people', 'slots' => [['post' => '4999']]]];
+    // The other site's resource comes first, so it is passed over before this site's is finished
+    DeferredClinicalResourceLinks::defer('clinical_resources', 'res-2', 'other', '421', 'Other Guide', 'Clinical resource', $pending, $mapper);
+    DeferredClinicalResourceLinks::defer('clinical_resources', 'res-1', 'default', '420', 'Asthma Guide', 'Clinical resource', $pending, $mapper);
+    ImportWarningManager::clearWarnings();
+
+    (new DeferredProcessingCoordinator)->processFinal('default', new BufferedOutput);
+
+    expect(array_column(ImportWarningManager::getWarnings('content', 'clinical_resource_values_not_imported'), 'post_id'))->toBe(['420'])
+        ->and(array_column(DeferredClinicalResourceLinks::all(), 'entry_id'))->toBe(['res-2']);
+
+    ImportWarningManager::clearWarnings();
 });
 
 it('saves each entry it updates at the path its collection builds, leaving the file it was read from', function (string $step): void {

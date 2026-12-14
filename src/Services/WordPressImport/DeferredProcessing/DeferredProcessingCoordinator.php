@@ -264,6 +264,15 @@ class DeferredProcessingCoordinator
             $output
         );
 
+        // ---
+        // Finish the clinical resource links to posts imported after the resource, now
+        // that every collection has been imported, and report those still unlinked (#795)
+        // ---
+        DeferredClinicalResourceLinks::resolve(
+            $site,
+            $output
+        );
+
         // Clear deferred processing data after all imports are complete
         LinkProcessor::clearDeferredData();
     }
