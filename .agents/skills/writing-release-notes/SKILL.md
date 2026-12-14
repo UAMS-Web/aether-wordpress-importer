@@ -377,6 +377,9 @@ py3 .claude/skills/writing-release-notes/gen_release_notes.py <prev-tag> <new-ta
 `--product-path tests` keeps this repository's stance that a change touching `src/` or `tests/` is
 product work and is never claimed as tooling; it also switches the test-dominant rule off.
 
+A `git` or `gh` read that fails, or returns nothing readable, ends the run with exit 1 and writes no
+notes, so a lost response cannot list a pull request as a direct commit.
+
 Then review `body.md` before publishing it: the routing is a heuristic, and moving a bullet by
 hand is expected. Create or edit the release with it (below).
 
@@ -391,7 +394,8 @@ GitHub-reader cases drive the module directly, and they pin the output encoding
 (`wordpress-importer-archive#527`): the script forces UTF-8 on stdout, because Windows otherwise sizes it
 to the console code page, and any codepoint outside it dies with a `UnicodeEncodeError`: after
 doing all its work, leaving a traceback in the redirect where the notes should be. The tests
-reproduce that on any platform with `PYTHONIOENCODING=cp1252`.
+reproduce that on any platform with `PYTHONIOENCODING=cp1252`. They also pin that `git` and `gh`
+output is read as UTF-8 (UAMS-Web/uams-claude-skills#1149), which the Windows code page would garble.
 
 The gate's `python-test` job runs them too (#1155), through `scripts/python-tests.mjs`, but running
 them here finds a failure before the pull request does.
