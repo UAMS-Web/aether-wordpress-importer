@@ -1750,3 +1750,15 @@ A title cannot take an entry another term holds by slug, or one a term already w
 
 **Rejected: not importing the item.** Its content would be lost to the run, where an unpublished entry keeps it for its owner to decide how it migrates.
 
+
+## 2026-12-14 A location writes its own links, and adds them to the ones saved rather than replacing them (#700)
+
+**Decided 2026-12-14, on #700.** The location import writes all five of a location's links (`physician_locations`, `expertise`, `conditions`, `treatments`, `clinical_resources`) from the location's own WordPress post, in WordPress order. The provider, expertise, condition, treatment and clinical-resource imports keep writing their side as they do now. A post no entry carries yet waits for the final deferred pass (`DeferredClinicalResourceLinks`, as #795 does for clinical resources), and one still without an entry is reported then under `location_values_not_imported`. Wherever the location side writes (the first save, a rerun, the final pass), it adds its links to the ones the field already holds, after its own, and removes none.
+
+**Why.** Both systems keep these links on both sides and treat the last save as the truth. In WordPress, four of the five pairs are ACF Extended bidirectional fields and the provider pair is synced by `bidirectional_acf_update()` on `acf/save_post` in `uamswp-find-a-doc`. In the host, `stillat/relationships` (v2.4.0) relates every pair with `Relate::manyToMany`: on save it compares the field with its saved value, adds the entry to each newly linked entry, and removes it from each one dropped. Locations import before providers, clinical resources, expertise and treatments, so by the final pass the targets have already added themselves to the location. A pass that replaced the field would then drop, from both sides, every link only the target's post carried. Adding loses nothing whether or not the two WordPress sides agree, and when they agree it gives the same result as replacing.
+
+**Rejected: only the targets write.** The location's fields would hold its links in the order the targets happened to import, not WordPress order, and a link only the location's post carries would never be written.
+
+**Rejected: the location writes its list as the whole field.** Under the host's sync that strips every link only the other side carried, on the first import and not only on a rerun.
+
+**Accepted cost.** A link WordPress removed from a location is not removed on a rerun by the location's import; it goes when the other side's import is rerun without it, or by hand. How far the two WordPress sides actually disagree on uamshealth.com is not measured: the exports corpus has no Find-a-Doc site.
