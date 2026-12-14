@@ -111,26 +111,155 @@
             "_seopress_titles_title": [
                 "example _seopress_titles_title 1"
             ],
+            "action_bar_active": [
+                "example action_bar_active 1"
+            ],
             "expertise_alternate_names": [
-                "example expertise_alternate_names 1"
+                "1"
+            ],
+            "expertise_alternate_names_0_text": [
+                "example expertise_alternate_names_0_text 1"
             ],
             "expertise_associated": [
                 "example expertise_associated 1"
             ],
+            "expertise_associated_fpage_featured_image": [
+                "example expertise_associated_fpage_featured_image 1"
+            ],
+            "expertise_associated_fpage_intro": [
+                "example expertise_associated_fpage_intro 1"
+            ],
+            "expertise_associated_fpage_short_desc": [
+                "example expertise_associated_fpage_short_desc 1"
+            ],
+            "expertise_associated_fpage_short_desc_query": [
+                "example expertise_associated_fpage_short_desc_query 1"
+            ],
             "expertise_clinical_resources": [
                 "example expertise_clinical_resources 1"
+            ],
+            "expertise_clinical_resources_fpage_featured_image": [
+                "example expertise_clinical_resources_fpage_featured_image 1"
+            ],
+            "expertise_clinical_resources_fpage_intro": [
+                "example expertise_clinical_resources_fpage_intro 1"
+            ],
+            "expertise_clinical_resources_fpage_short_desc": [
+                "example expertise_clinical_resources_fpage_short_desc 1"
+            ],
+            "expertise_clinical_resources_fpage_short_desc_query": [
+                "example expertise_clinical_resources_fpage_short_desc_query 1"
+            ],
+            "expertise_condition_treatment_fpage_intro": [
+                "example expertise_condition_treatment_fpage_intro 1"
+            ],
+            "expertise_conditions": [
+                "example expertise_conditions 1"
             ],
             "expertise_conditions_cpt": [
                 "example expertise_conditions_cpt 1"
             ],
+            "expertise_conditions_fpage_intro": [
+                "example expertise_conditions_fpage_intro 1"
+            ],
+            "expertise_cta": [
+                "1"
+            ],
+            "expertise_cta_0_cta_bar_action_type": [
+                "url"
+            ],
+            "expertise_cta_0_cta_bar_body": [
+                "example expertise_cta_0_cta_bar_body 1"
+            ],
+            "expertise_cta_0_cta_bar_button_description": [
+                "example expertise_cta_0_cta_bar_button_description 1"
+            ],
+            "expertise_cta_0_cta_bar_button_text": [
+                "example expertise_cta_0_cta_bar_button_text 1"
+            ],
+            "expertise_cta_0_cta_bar_button_url": [
+                "https://example.test/example-expertise-1/"
+            ],
+            "expertise_cta_0_cta_bar_heading": [
+                "example expertise_cta_0_cta_bar_heading 1"
+            ],
+            "expertise_cta_0_cta_bar_phone": [
+                "example expertise_cta_0_cta_bar_phone 1"
+            ],
+            "expertise_cta_0_cta_bar_phone_prepend": [
+                "example expertise_cta_0_cta_bar_phone_prepend 1"
+            ],
+            "expertise_descendant_fpage_featured_image": [
+                "example expertise_descendant_fpage_featured_image 1"
+            ],
+            "expertise_descendant_fpage_intro": [
+                "example expertise_descendant_fpage_intro 1"
+            ],
+            "expertise_descendant_fpage_short_desc": [
+                "example expertise_descendant_fpage_short_desc 1"
+            ],
+            "expertise_descendant_fpage_short_desc_query": [
+                "example expertise_descendant_fpage_short_desc_query 1"
+            ],
+            "expertise_locations_fpage_featured_image": [
+                "example expertise_locations_fpage_featured_image 1"
+            ],
+            "expertise_locations_fpage_intro": [
+                "example expertise_locations_fpage_intro 1"
+            ],
+            "expertise_locations_fpage_short_desc": [
+                "example expertise_locations_fpage_short_desc 1"
+            ],
+            "expertise_locations_fpage_short_desc_query": [
+                "example expertise_locations_fpage_short_desc_query 1"
+            ],
             "expertise_podcast_name": [
                 "example expertise_podcast_name 1"
+            ],
+            "expertise_providers_fpage_featured_image": [
+                "example expertise_providers_fpage_featured_image 1"
+            ],
+            "expertise_providers_fpage_intro": [
+                "example expertise_providers_fpage_intro 1"
+            ],
+            "expertise_providers_fpage_short_desc": [
+                "example expertise_providers_fpage_short_desc 1"
+            ],
+            "expertise_providers_fpage_short_desc_query": [
+                "example expertise_providers_fpage_short_desc_query 1"
+            ],
+            "expertise_schema_code_nucc": [
+                "example expertise_schema_code_nucc 1"
+            ],
+            "expertise_schema_medicalcode": [
+                "example expertise_schema_medicalcode 1"
+            ],
+            "expertise_schema_medicalspecialty": [
+                "example expertise_schema_medicalspecialty 1"
+            ],
+            "expertise_schema_medicinesystem": [
+                "example expertise_schema_medicinesystem 1"
+            ],
+            "expertise_schema_sameas": [
+                "example expertise_schema_sameas 1"
+            ],
+            "expertise_treatments": [
+                "example expertise_treatments 1"
             ],
             "expertise_treatments_cpt": [
                 "example expertise_treatments_cpt 1"
             ],
+            "expertise_treatments_fpage_intro": [
+                "example expertise_treatments_fpage_intro 1"
+            ],
             "expertise_youtube_link": [
                 "example expertise_youtube_link 1"
+            ],
+            "geot_options": [
+                "example geot_options 1"
+            ],
+            "header_dark_text": [
+                "example header_dark_text 1"
             ],
             "hide_from_sub_menu": [
                 "example hide_from_sub_menu 1"
@@ -141,11 +270,50 @@
             "location_expertise": [
                 "example location_expertise 1"
             ],
+            "parent": [
+                null
+            ],
             "physician_expertise": [
                 "example physician_expertise 1"
             ],
+            "physician_full_name": [
+                "example physician_full_name 1"
+            ],
             "post_excerpt": [
                 "example post_excerpt 1"
+            ],
+            "schema_medicalcode": [
+                "1"
+            ],
+            "schema_medicalcode_0_schema_medicalcode_codevalue": [
+                "example schema_medicalcode_0_schema_medicalcode_codevalue 1"
+            ],
+            "schema_medicalcode_0_schema_medicalcode_codingsystem": [
+                "DiseasesDB"
+            ],
+            "schema_medicalcode_0_schema_medicalcode_name": [
+                "example schema_medicalcode_0_schema_medicalcode_name 1"
+            ],
+            "schema_medicalcode_0_schema_medicalcode_url": [
+                "https://example.test/example-expertise-1/"
+            ],
+            "schema_medicalspecialty_multiple": [
+                "a:1:{i:0;s:1:\"0\";}"
+            ],
+            "schema_medicinesystem": [
+                "a:1:{i:0;s:1:\"0\";}"
+            ],
+            "schema_nucc_multiple": [
+                "example schema_nucc_multiple 1"
+            ],
+            "schema_sameas": [
+                "1"
+            ],
+            "schema_sameas_0_schema_sameas_url": [
+                "https://example.test/example-expertise-1/"
+            ],
+            "sidebar": [
+                null
             ]
         },
         "acf": {
@@ -399,26 +567,155 @@
             "_seopress_titles_title": [
                 "example _seopress_titles_title 2"
             ],
+            "action_bar_active": [
+                "example action_bar_active 2"
+            ],
             "expertise_alternate_names": [
-                "example expertise_alternate_names 2"
+                "1"
+            ],
+            "expertise_alternate_names_0_text": [
+                "example expertise_alternate_names_0_text 2"
             ],
             "expertise_associated": [
                 "example expertise_associated 2"
             ],
+            "expertise_associated_fpage_featured_image": [
+                "example expertise_associated_fpage_featured_image 2"
+            ],
+            "expertise_associated_fpage_intro": [
+                "example expertise_associated_fpage_intro 2"
+            ],
+            "expertise_associated_fpage_short_desc": [
+                "example expertise_associated_fpage_short_desc 2"
+            ],
+            "expertise_associated_fpage_short_desc_query": [
+                "example expertise_associated_fpage_short_desc_query 2"
+            ],
             "expertise_clinical_resources": [
                 "example expertise_clinical_resources 2"
+            ],
+            "expertise_clinical_resources_fpage_featured_image": [
+                "example expertise_clinical_resources_fpage_featured_image 2"
+            ],
+            "expertise_clinical_resources_fpage_intro": [
+                "example expertise_clinical_resources_fpage_intro 2"
+            ],
+            "expertise_clinical_resources_fpage_short_desc": [
+                "example expertise_clinical_resources_fpage_short_desc 2"
+            ],
+            "expertise_clinical_resources_fpage_short_desc_query": [
+                "example expertise_clinical_resources_fpage_short_desc_query 2"
+            ],
+            "expertise_condition_treatment_fpage_intro": [
+                "example expertise_condition_treatment_fpage_intro 2"
+            ],
+            "expertise_conditions": [
+                "example expertise_conditions 2"
             ],
             "expertise_conditions_cpt": [
                 "example expertise_conditions_cpt 2"
             ],
+            "expertise_conditions_fpage_intro": [
+                "example expertise_conditions_fpage_intro 2"
+            ],
+            "expertise_cta": [
+                "1"
+            ],
+            "expertise_cta_0_cta_bar_action_type": [
+                "url"
+            ],
+            "expertise_cta_0_cta_bar_body": [
+                "example expertise_cta_0_cta_bar_body 2"
+            ],
+            "expertise_cta_0_cta_bar_button_description": [
+                "example expertise_cta_0_cta_bar_button_description 2"
+            ],
+            "expertise_cta_0_cta_bar_button_text": [
+                "example expertise_cta_0_cta_bar_button_text 2"
+            ],
+            "expertise_cta_0_cta_bar_button_url": [
+                "https://example.test/example-expertise-2/"
+            ],
+            "expertise_cta_0_cta_bar_heading": [
+                "example expertise_cta_0_cta_bar_heading 2"
+            ],
+            "expertise_cta_0_cta_bar_phone": [
+                "example expertise_cta_0_cta_bar_phone 2"
+            ],
+            "expertise_cta_0_cta_bar_phone_prepend": [
+                "example expertise_cta_0_cta_bar_phone_prepend 2"
+            ],
+            "expertise_descendant_fpage_featured_image": [
+                "example expertise_descendant_fpage_featured_image 2"
+            ],
+            "expertise_descendant_fpage_intro": [
+                "example expertise_descendant_fpage_intro 2"
+            ],
+            "expertise_descendant_fpage_short_desc": [
+                "example expertise_descendant_fpage_short_desc 2"
+            ],
+            "expertise_descendant_fpage_short_desc_query": [
+                "example expertise_descendant_fpage_short_desc_query 2"
+            ],
+            "expertise_locations_fpage_featured_image": [
+                "example expertise_locations_fpage_featured_image 2"
+            ],
+            "expertise_locations_fpage_intro": [
+                "example expertise_locations_fpage_intro 2"
+            ],
+            "expertise_locations_fpage_short_desc": [
+                "example expertise_locations_fpage_short_desc 2"
+            ],
+            "expertise_locations_fpage_short_desc_query": [
+                "example expertise_locations_fpage_short_desc_query 2"
+            ],
             "expertise_podcast_name": [
                 "example expertise_podcast_name 2"
+            ],
+            "expertise_providers_fpage_featured_image": [
+                "example expertise_providers_fpage_featured_image 2"
+            ],
+            "expertise_providers_fpage_intro": [
+                "example expertise_providers_fpage_intro 2"
+            ],
+            "expertise_providers_fpage_short_desc": [
+                "example expertise_providers_fpage_short_desc 2"
+            ],
+            "expertise_providers_fpage_short_desc_query": [
+                "example expertise_providers_fpage_short_desc_query 2"
+            ],
+            "expertise_schema_code_nucc": [
+                "example expertise_schema_code_nucc 2"
+            ],
+            "expertise_schema_medicalcode": [
+                "example expertise_schema_medicalcode 2"
+            ],
+            "expertise_schema_medicalspecialty": [
+                "example expertise_schema_medicalspecialty 2"
+            ],
+            "expertise_schema_medicinesystem": [
+                "example expertise_schema_medicinesystem 2"
+            ],
+            "expertise_schema_sameas": [
+                "example expertise_schema_sameas 2"
+            ],
+            "expertise_treatments": [
+                "example expertise_treatments 2"
             ],
             "expertise_treatments_cpt": [
                 "example expertise_treatments_cpt 2"
             ],
+            "expertise_treatments_fpage_intro": [
+                "example expertise_treatments_fpage_intro 2"
+            ],
             "expertise_youtube_link": [
                 "example expertise_youtube_link 2"
+            ],
+            "geot_options": [
+                "example geot_options 2"
+            ],
+            "header_dark_text": [
+                "example header_dark_text 2"
             ],
             "hide_from_sub_menu": [
                 "example hide_from_sub_menu 2"
@@ -429,11 +726,50 @@
             "location_expertise": [
                 "example location_expertise 2"
             ],
+            "parent": [
+                null
+            ],
             "physician_expertise": [
                 "example physician_expertise 2"
             ],
+            "physician_full_name": [
+                "example physician_full_name 2"
+            ],
             "post_excerpt": [
                 "example post_excerpt 2"
+            ],
+            "schema_medicalcode": [
+                "1"
+            ],
+            "schema_medicalcode_0_schema_medicalcode_codevalue": [
+                "example schema_medicalcode_0_schema_medicalcode_codevalue 2"
+            ],
+            "schema_medicalcode_0_schema_medicalcode_codingsystem": [
+                "DiseasesDB"
+            ],
+            "schema_medicalcode_0_schema_medicalcode_name": [
+                "example schema_medicalcode_0_schema_medicalcode_name 2"
+            ],
+            "schema_medicalcode_0_schema_medicalcode_url": [
+                "https://example.test/example-expertise-2/"
+            ],
+            "schema_medicalspecialty_multiple": [
+                "a:1:{i:0;s:1:\"0\";}"
+            ],
+            "schema_medicinesystem": [
+                "a:1:{i:0;s:1:\"0\";}"
+            ],
+            "schema_nucc_multiple": [
+                "example schema_nucc_multiple 2"
+            ],
+            "schema_sameas": [
+                "1"
+            ],
+            "schema_sameas_0_schema_sameas_url": [
+                "https://example.test/example-expertise-2/"
+            ],
+            "sidebar": [
+                null
             ]
         },
         "acf": {

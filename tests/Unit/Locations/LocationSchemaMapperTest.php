@@ -59,6 +59,13 @@ it('maps the UAMS brand to false, and distinguishes the none specialty from empt
         ->and(schemaMapper()->map([]))->toBe(['data' => [], 'unreadable' => []]);
 });
 
+it('clears the subtype for the none choice rather than reporting it', function (): void {
+    expect(schemaMapper()->map(['schema_localbusiness_single' => '0']))
+        ->toBe(['data' => ['schema_medicalorganization_subtype' => null], 'unreadable' => []])
+        ->and(schemaMapper()->map(['schema_localbusiness_single' => ' 0 ']))
+        ->toBe(['data' => ['schema_medicalorganization_subtype' => null], 'unreadable' => []]);
+});
+
 it('reports each value the field does not accept', function (): void {
     expect(schemaMapper()->map([
         'schema_brandorg_query' => 'yes',
