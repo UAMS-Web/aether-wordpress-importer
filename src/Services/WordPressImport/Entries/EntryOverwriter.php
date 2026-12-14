@@ -67,8 +67,8 @@ final class EntryOverwriter
 
         try {
             $saved = $entry->save() !== false;
-        } catch (Throwable $failure) {
-            self::restoreFile($previousPath, $previousContents, $failure);
+        } catch (Throwable $throwable) {
+            self::restoreFile($previousPath, $previousContents, $throwable);
 
             // Statamic records the path once it is written. A write that failed part way
             // leaves a file at the path it was building, unless one was there already.
@@ -81,7 +81,7 @@ final class EntryOverwriter
 
             self::forget($entry);
 
-            throw $failure;
+            throw $throwable;
         }
 
         // The working copy's blueprint is remembered under the ID it shares with the entry
