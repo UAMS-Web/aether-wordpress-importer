@@ -47,8 +47,9 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\K
  * `clinical_expertise` through {@see ExpertiseEntryCreator} use the rule too, but
  * only where the entry's blueprint carries the toggle ({@see self::blueprintCarriesToggle()}),
  * because the two take the fieldset differently, which a grep for the handle does
- * not show (#789). Every `clinical_resources` blueprint imports
- * `uamsweb_post_cover_image` wholesale, so it carries the toggle. The
+ * not show (#789). Each `clinical_resources` blueprint the importer writes (`article`,
+ * `document`, `infographic`, `video`) imports `uamsweb_post_cover_image` wholesale,
+ * so it carries the toggle. The
  * `clinical_expertise` blueprint takes only the three image handles by `field:`
  * reference, so it does not, and an area of expertise is saved without it until
  * that blueprint gains the field. `people` is excluded by
