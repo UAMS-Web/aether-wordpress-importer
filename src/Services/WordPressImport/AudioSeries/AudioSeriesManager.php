@@ -15,6 +15,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetUtils;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AudioPostAssetMetadata;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Taxonomies\TermData;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagStripper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogContextHelper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\SiteManager;
@@ -178,17 +179,17 @@ class AudioSeriesManager
      * Create a single audio series taxonomy term.
      *
      * Creates a new taxonomy term in Statamic for the specified audio series,
-     * or updates an existing term if it has incorrect title, blueprint, subtype, or
-     * description values. The term is created without site prefixes as required for
-     * audio series.
+     * or replaces an existing term that holds anything but the series values. The
+     * term is created without site prefixes as required for audio series.
      *
      * The method handles the following scenarios:
      *   1. Creates a new term if none exists
-     *   2. Updates existing term if title, blueprint, subtype, or description is
-     *      incorrect
-     *   3. Skips creation if term already exists with correct values
+     *   2. Replaces an existing term's data when it holds anything else, so a value
+     *      added by hand goes (#819)
+     *   3. Leaves an existing term as it is when it holds only those values, or when
+     *      `$overwrite` is false
      *
-     * `subtype` is reconciled, not just written on create, so a term left over from
+     * `subtype` is written to an existing term too, not just on create, so a term left over from
      * an import that predates wordpress-importer-archive#443 is repaired rather than kept subtype-less — the
      * `audio` blueprint gates its podcast-episode fields and JSON-LD on that value,
      * so an untagged term is silently treated as neither kind.
@@ -199,13 +200,16 @@ class AudioSeriesManager
      * @param  OutputInterface  $output  Console output for user feedback and logging
      * @param  ?string  $termName  Optional custom term name. If not provided, uses the default name from the
      *                             configuration
-     * @return bool True if term was created or updated, false if it already existed with correct values
+     * @param  bool  $overwrite  Whether an existing term's data is replaced. An episode names its series by a
+     *                           fixed slug, so there is no additional copy to make: that choice passes false
+     * @return bool True if term was created or replaced, false if it was left as it was
      */
     public static function createAudioSeriesTerm(
         AudioSeriesConfig $config,
         string $site,
         OutputInterface $output,
-        ?string $termName = null
+        ?string $termName = null,
+        bool $overwrite = true
     ): bool {
         // Get configuration values
         $termSlug = $config->getTermSlug();
@@ -215,9 +219,21 @@ class AudioSeriesManager
                 ? $termName
                 : $config->getTermName()
         );
-        $expectedBlueprint = $config->getTermBlueprint();
-        $expectedSubtype = $config->getSubtype();
-        $expectedDescription = $config->getDescription();
+
+        // Everything the import writes to the term
+        $data = [
+            'title' => $expectedTermName,
+            'blueprint' => $config->getTermBlueprint(),
+            // The kind of series, which the audio blueprint gates its episode fields on
+            'subtype' => $config->getSubtype(),
+        ];
+
+        // Only a series that declares a description writes one
+        $description = $config->getDescription();
+
+        if ($description !== null && $description !== '') {
+            $data['description'] = $description;
+        }
 
         // Check if term already exists. The lookup answers a localized term, so work
         // on the term it localizes (#194)
@@ -229,43 +245,8 @@ class AudioSeriesManager
 
         // Handle existing term
         if ($existingTerm instanceof Term) {
-            // ---
-            // If the existing term has the wrong title, blueprint, subtype, or
-            // description, update it
-            // ---
-            if (
-                self::getTermStringValue(
-                    $existingTerm,
-                    'title'
-                ) !== $expectedTermName
-                || self::getTermStringValue(
-                    $existingTerm,
-                    'blueprint'
-                ) !== $expectedBlueprint
-                || self::getTermListValue(
-                    $existingTerm,
-                    'subtype'
-                ) !== $expectedSubtype
-                || ($expectedDescription !== null
-                    && self::getTermStringValue(
-                        $existingTerm,
-                        'description'
-                    ) !== $expectedDescription)
-            ) {
-                // Update the existing term
-                $existingTerm->set(
-                    'title',
-                    $expectedTermName
-                );
-                $existingTerm->set(
-                    'blueprint',
-                    $expectedBlueprint
-                );
-                self::applySeriesModel(
-                    $existingTerm,
-                    $expectedSubtype,
-                    $expectedDescription
-                );
+            // If the existing term holds anything but the series values, replace it
+            if ($overwrite && TermData::replace($existingTerm, $data)) {
                 $existingTerm->save();
 
                 $output->writeln("<info>Updated audio series taxonomy term: {$taxonomyHandle}::{$termSlug} with title: {$expectedTermName}</info>");
@@ -273,7 +254,7 @@ class AudioSeriesManager
                 return true;
             }
 
-            // Term already exists with correct values
+            // The term already holds those values, or existing terms are not replaced
             $output->writeln("<comment>Audio series taxonomy term already exists: {$taxonomyHandle}::{$termSlug}</comment>");
 
             return false;
@@ -286,21 +267,7 @@ class AudioSeriesManager
         // Configure the new term
         $term->taxonomy($taxonomyHandle);
         $term->slug($termSlug);
-        $term->set(
-            'title',
-            $expectedTermName
-        );
-        $term->set(
-            'blueprint',
-            $expectedBlueprint
-        );
-
-        // Declare the series kind so the audio blueprint gates correctly
-        self::applySeriesModel(
-            $term,
-            $expectedSubtype,
-            $expectedDescription
-        );
+        TermData::replace($term, $data);
 
         // Save the term
         $term->save();
@@ -735,126 +702,6 @@ class AudioSeriesManager
 
         // Clean up local variables that are no longer needed
         unset($metadata);
-    }
-
-    /**
-     * Write the series kind onto a term.
-     *
-     * `subtype` is the multi-select `#1611` introduced on `audio_series`; the
-     * `audio` blueprint gates its podcast-episode fields and the `PodcastEpisode` /
-     * `PodcastSeries` JSON-LD on it containing `podcast`. `description` is the
-     * schema.org text folded onto the term for a podcast series, and the field is
-     * itself conditional on that subtype — so a series that declares none is left
-     * untouched rather than blanked. wordpress-importer-archive#443
-     *
-     * @param  Term  $term  The term to write to
-     * @param  list<string>  $subtype  The series subtype option handles
-     * @param  ?string  $description  The schema.org description, when the series has one
-     */
-    private static function applySeriesModel(
-        Term $term,
-        array $subtype,
-        ?string $description
-    ): void {
-        // Declare the kind(s) of series this term represents
-        $term->set(
-            'subtype',
-            $subtype
-        );
-
-        // Only a series that declares a description writes one
-        if (
-            $description !== null
-            && $description !== ''
-        ) {
-            $term->set(
-                'description',
-                $description
-            );
-        }
-    }
-
-    /**
-     * Read a list field from a term as a list of strings.
-     *
-     * The `subtype` multi-select stores an array. Reading it through the same
-     * default-locale path as `getTermStringValue()` keeps the comparison that
-     * decides whether an existing term needs updating consistent between the two.
-     *
-     * @param  Term  $term  The term to read from
-     * @param  string  $field  The field handle to read
-     * @return list<string> The stored values, or an empty list when unreadable
-     */
-    private static function getTermListValue(
-        Term $term,
-        string $field
-    ): array {
-        // Resolve the default-locale term representation
-        $localizedTerm = $term->inDefaultLocale();
-
-        // A term's default-locale view is always an object that reads fields, so this
-        // only types the call below.
-        // @pest-mutate-ignore: BooleanOrToBooleanAnd, RemoveEarlyReturn
-        if (
-            ! is_object($localizedTerm)
-            || ! method_exists(
-                $localizedTerm,
-                'get'
-            )
-        ) {
-            return [];
-        }
-
-        // Read the requested field value
-        $value = $localizedTerm->get($field);
-
-        // Return an empty list for anything that is not an array
-        if (! is_array($value)) {
-            return [];
-        }
-
-        // Keep only string entries so the comparison cannot trip over stray types
-        return array_values(
-            array_filter(
-                $value,
-                is_string(...)
-            )
-        );
-    }
-
-    /**
-     * Read a string field from a term's default locale.
-     *
-     * @param  Term  $term  The term to read from
-     * @param  string  $field  The field handle to read
-     * @return string The field value, or an empty string when unavailable
-     */
-    private static function getTermStringValue(
-        Term $term,
-        string $field
-    ): string {
-        // Resolve the default-locale term representation
-        $localizedTerm = $term->inDefaultLocale();
-
-        // A term's default-locale view is always an object that reads fields, so this
-        // only types the call below.
-        // @pest-mutate-ignore: BooleanOrToBooleanAnd, RemoveEarlyReturn, EmptyStringToNotEmpty
-        if (
-            ! is_object($localizedTerm)
-            || ! method_exists(
-                $localizedTerm,
-                'get'
-            )
-        ) {
-            return '';
-        }
-
-        // Read the requested field value
-        $value = $localizedTerm->get($field);
-
-        return is_string($value)
-            ? $value
-            : '';
     }
 
     /**

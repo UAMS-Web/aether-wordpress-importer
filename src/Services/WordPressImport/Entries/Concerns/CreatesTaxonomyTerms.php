@@ -18,6 +18,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Taxonomies\BaseTax
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Taxonomies\PostCategoryEntryResolver;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Taxonomies\StructuredTermImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Taxonomies\TaxonomyDispositions;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Taxonomies\TermData;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Taxonomies\TermDestinationRegistry;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\NewsArticleResolver;
@@ -113,14 +114,16 @@ trait CreatesTaxonomyTerms
      * @param  string  $site  The Statamic site handle
      * @param  OutputInterface  $output  Console output for logging
      * @param  string  $termName  Optional term name. If empty or not provided, generates from slug
-     * @return bool True if term was created, false if it already existed
+     * @param  bool  $overwrite  Whether an existing term's data is replaced. False leaves it as it is
+     * @return bool True if term was created or replaced, false if it already existed
      */
     public static function createTaxonomyTerm(
         string $statamicTaxonomyHandle,
         string $termSlug,
         string $site,
         OutputInterface $output,
-        string $termName = ''
+        string $termName = '',
+        bool $overwrite = true
     ): bool {
         // Add site prefix to create site-specific taxonomy slug (handles hierarchy automatically)
         $siteSpecificSlug = TaxonomySlugProcessor::addSitePrefixToSlug(
@@ -195,6 +198,14 @@ trait CreatesTaxonomyTerms
         }
 
         if ($existingTerm instanceof Term) {
+            // Leave the term alone when the caller is not replacing existing ones
+            if (! $overwrite) {
+                $output->writeln("<comment>Taxonomy term already exists: {$statamicTaxonomyHandle}::{$siteSpecificSlug}</comment>");
+                self::$processedTermsCache[$cacheKey] = false;
+
+                return false;
+            }
+
             // Get site name from cache
             $siteName = self::getCachedSiteName($site);
             $expectedTermName = $termName !== ''
@@ -211,25 +222,16 @@ trait CreatesTaxonomyTerms
                 );
             $expectedTitle = "{$siteName} — {$expectedTermName}";
 
-            // If the existing term has the wrong title or blueprint, update it
+            // If the existing term holds anything but what the import writes, replace it
             if (
-                self::getTermStringValue(
+                TermData::replace(
                     $existingTerm,
-                    'title'
-                ) !== $expectedTitle
-                || self::getTermStringValue(
-                    $existingTerm,
-                    'blueprint'
-                ) !== $statamicTaxonomyHandle
+                    [
+                        'title' => $expectedTitle,
+                        'blueprint' => $statamicTaxonomyHandle,
+                    ]
+                )
             ) {
-                $existingTerm->set(
-                    'title',
-                    $expectedTitle
-                );
-                $existingTerm->set(
-                    'blueprint',
-                    $statamicTaxonomyHandle
-                );
                 $saveSuccess = self::saveTaxonomyTermSafely(
                     $existingTerm,
                     $statamicTaxonomyHandle,
@@ -464,6 +466,17 @@ trait CreatesTaxonomyTerms
     }
 
     /**
+     * Whether the term pass left a term as it found it, because the choice was not to overwrite.
+     *
+     * @param  string  $termId  The term id
+     */
+    protected function leftAlone(string $termId): bool
+    {
+        return $this->taxonomyOverwriteBehavior !== 'Overwrite matching terms'
+            && (self::$processedTermsCache[$termId] ?? null) === false;
+    }
+
+    /**
      * Gets site name from cache or Statamic facade.
      *
      * @param  string  $site  The site handle
@@ -489,39 +502,6 @@ trait CreatesTaxonomyTerms
         }
 
         return self::$siteNamesCache[$site];
-    }
-
-    /**
-     * Read a string field from a term's default locale.
-     *
-     * @param  Term  $term  The term to read from
-     * @param  string  $field  The field handle to read
-     * @return string The field value, or an empty string when unavailable
-     */
-    private static function getTermStringValue(
-        Term $term,
-        string $field
-    ): string {
-        // Resolve the default-locale term representation.
-        $localizedTerm = $term->inDefaultLocale();
-
-        // Return an empty string when the localized term cannot be read.
-        if (
-            ! \is_object($localizedTerm)
-            || ! \method_exists(
-                $localizedTerm,
-                'get'
-            )
-        ) {
-            return '';
-        }
-
-        // Read the requested field value.
-        $value = $localizedTerm->get($field);
-
-        return \is_string($value)
-            ? $value
-            : '';
     }
 
     /**
@@ -580,6 +560,7 @@ trait CreatesTaxonomyTerms
     {
         self::$siteNamesCache = [];
         self::$processedTermsCache = [];
+        self::$additionalTermSlugs = [];
         self::$processedTaxonomyImports = [];
         self::$reportedUnmappedTaxonomies = [];
 

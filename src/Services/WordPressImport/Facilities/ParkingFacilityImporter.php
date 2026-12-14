@@ -38,9 +38,10 @@ final class ParkingFacilityImporter extends FacilityEntryWriter
      * @param  list<array<array-key, mixed>>  $terms  The term records, each with its `acf` view
      * @param  array<int, string>  $regionNames  The WordPress `region` term names, keyed by term id
      * @param  string  $site  The Statamic site the entries belong to
+     * @param  bool  $overwrite  Whether a matched entry's data is replaced. False leaves it as it is
      * @return ParkingFacilityResult What was written
      */
-    public function import(array $terms, array $regionNames, string $site): ParkingFacilityResult
+    public function import(array $terms, array $regionNames, string $site, bool $overwrite = true): ParkingFacilityResult
     {
         $collection = CollectionFacade::findByHandle(self::COLLECTION);
 
@@ -62,22 +63,32 @@ final class ParkingFacilityImporter extends FacilityEntryWriter
             $this->facilities[] = ParkingFacilityMapper::map($term);
         }
 
-        $result = $this->write($collection, $this->facilities, $regionNames, $site);
+        $result = $this->write($collection, $this->facilities, $regionNames, $site, $overwrite);
         $photos = [];
         $entries = [];
 
-        foreach ($result['written'] as $index => $entry) {
+        $kept = [];
+
+        foreach ($result['written'] + $result['kept'] as $index => $entry) {
             $facility = $this->facilities[$index];
+            $wasKept = isset($result['kept'][$index]);
 
             // Only a written entry can take the photo by hand
-            if ($facility['photo']) {
+            if ($facility['photo'] && ! $wasKept) {
                 $photos[] = $facility['slug'];
             }
 
             $id = $entry->id();
 
+            // A saved entry's id is always a string, so the check only narrows the type
+            // @pest-mutate-ignore: BooleanAndToBooleanOr
             if ($facility['id'] !== null && \is_string($id)) {
                 $entries[$facility['id']] = $id;
+            }
+
+            // An entry an earlier term of this run created is that term's to place
+            if ($wasKept && \is_string($id) && ! \in_array($entry, $result['written'], true)) {
+                $kept[] = $id;
             }
         }
 
@@ -91,6 +102,7 @@ final class ParkingFacilityImporter extends FacilityEntryWriter
             photos: $photos,
             failed: $result['failed'],
             entries: $entries,
+            kept: $kept,
         );
     }
 

@@ -768,6 +768,38 @@ it('imports pages into the pages collection, building their tree, then runs the 
         ->and(SiteResolver::getCurrentSite())->toBe('default');
 });
 
+it('asks how existing terms are handled once, for every content type the run imports', function (): void {
+    iwriCollection('pages');
+    iwriCollection('posts');
+    [$command] = iwriCommand();
+
+    iwriInteractive($command, [iwriPart($this, ['page', 'post'])], "\n\nyes\n\n\n\n");
+
+    expect(IwriLog::of('types.select'))->toHaveCount(2)
+        ->and(IwriLog::of('taxonomyOverwrite.select'))->toHaveCount(1)
+        ->and(IwriLog::of('entries.taxonomyOverwrite'))->toBe([['Overwrite existing taxonomy terms'], ['Overwrite existing taxonomy terms']]);
+});
+
+it('does not ask how existing terms are handled when the run writes none', function (): void {
+    iwriGlobal('redirects');
+    [$command, $buffer] = iwriCommand();
+
+    iwriRun($command, $buffer, [iwriPart($this, ['redirect_rule'])]);
+
+    expect(IwriLog::of('taxonomyOverwrite.select'))->toBe([]);
+});
+
+it('asks how existing terms are handled again on the next run of the same command', function (): void {
+    iwriCollection('pages');
+    [$command, $buffer] = iwriCommand();
+    $parts = [iwriPart($this, ['page'])];
+
+    iwriRun($command, $buffer, $parts);
+    iwriRun($command, $buffer, $parts);
+
+    expect(IwriLog::of('taxonomyOverwrite.select'))->toHaveCount(2);
+});
+
 it('refuses an unsupported-content policy it does not know, before anything runs', function (): void {
     [$command, $buffer] = iwriCommand(['--unsupported-content' => 'ignore']);
 

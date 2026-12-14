@@ -117,13 +117,13 @@ trait ImportsParkingFacilities
     /**
      * Import the parking terms into the `facilities` collection.
      *
-     * Runs after the content-type loop. The import itself has succeeded by now, so a read or
+     * Runs before the content types, so a post naming a building can link to it. A read or
      * write that fails with an exception is reported and the run goes on to its summary and
      * exit code. A PHP error (a type error, say) is a defect in this code, not a failed read,
      * and is left to stop the run.
      *
      * @param  string  $site  The Statamic site the run imports into
-     * @return array{terms: list<array<array-key, mixed>>, entries: array<int, string>}|null The parking terms read and the entry written for each, for the building import, or null when none were imported
+     * @return array{terms: list<array<array-key, mixed>>, entries: array<int, string>, kept: list<string>}|null The parking terms read, the entry of each and the entries left as they were, for the building import, or null when none were imported
      */
     private function importParkingFacilities(string $site): ?array
     {
@@ -138,7 +138,8 @@ trait ImportsParkingFacilities
             $result = new ParkingFacilityImporter()->import(
                 $read['terms'],
                 $read['regions'],
-                $this->parkingFacilitiesSiteFor($site)
+                $this->parkingFacilitiesSiteFor($site),
+                $this->overwritesTerms()
             );
         } catch (\Exception $exception) {
             $reason = $exception instanceof MigrationApiException
@@ -162,7 +163,7 @@ trait ImportsParkingFacilities
 
         $this->reportParkingFacilities($site, $result);
 
-        return ['terms' => $read['terms'], 'entries' => $result->entries];
+        return ['terms' => $read['terms'], 'entries' => $result->entries, 'kept' => $result->kept];
     }
 
     /**

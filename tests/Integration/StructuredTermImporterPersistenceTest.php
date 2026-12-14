@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Statamic\Contracts\Entries\Entry as EntryContract;
@@ -524,4 +525,126 @@ it('asks for the collection and its structure to be enabled for the site', funct
 
     expect($sites->calls)->toBe([['site' => 'news', 'collection' => 'post_categories', 'output' => $output]])
         ->and($structures->calls)->toBe([['collection' => 'post_categories', 'site' => 'news', 'output' => $output]]);
+});
+
+/**
+ * Import Health, and Cardiology under it, with the given choice about existing entries.
+ *
+ * @param  bool  $overwrite  Whether an existing entry's data is replaced
+ * @param  list<SimpleXMLElement>  $more  Terms to import after them
+ */
+function persistedStructuredImport(
+    bool $overwrite = true,
+    array $more = []
+): void {
+    // Each import is a run of its own
+    StructuredTermImporter::reset();
+    TermDestinationRegistry::clear();
+
+    (new StructuredTermImporter)->import(
+        [persistedStructuredTerm('10', 'health', 'Health'), persistedStructuredTerm('20', 'cardiology', 'Cardiology', 'health'), ...$more],
+        'category',
+        'post_categories',
+        'default',
+        new BufferedOutput,
+        $overwrite
+    );
+}
+
+/**
+ * Change the Cardiology entry by hand, and move it to the root ahead of Health.
+ *
+ * @return array{string, string} The ids of the Health and Cardiology entries
+ */
+function persistedStructuredEdit(): array
+{
+    $importer = new StructuredTermPersistenceImporter;
+    $health = $importer->existingEntry('health', 'post_categories', 'default')?->id();
+    $cardiology = $importer->existingEntry('cardiology', 'post_categories', 'default');
+    $cardiologyId = $cardiology?->id();
+
+    if (! $cardiology instanceof Entry || ! \is_string($health) || ! \is_string($cardiologyId)) {
+        throw new RuntimeException('The terms were not imported.');
+    }
+
+    $cardiology->data(['title' => 'Hearts', 'description' => 'Written by hand.']);
+    $cardiology->published(false);
+    $cardiology->save();
+
+    $structure = CollectionFacade::findByHandle('post_categories')?->structure();
+    $tree = $structure instanceof CollectionStructure ? $structure->in('default') : null;
+
+    if (! $tree instanceof CollectionTree) {
+        throw new RuntimeException('The collection has no tree.');
+    }
+
+    $tree->tree([['entry' => $cardiologyId], ['entry' => $health]]);
+    $tree->save();
+
+    return [$health, $cardiologyId];
+}
+
+it('replaces what was added to an entry by hand, publishes it and rebuilds the tree, when overwriting', function (): void {
+    persistedStructuredImport();
+    [$health, $cardiology] = persistedStructuredEdit();
+
+    persistedStructuredImport();
+
+    $entry = persistedStructuredEntry($cardiology);
+    $data = $entry->data();
+
+    expect($data instanceof Collection ? $data->except(['updated_at', 'updated_by'])->all() : null)->toBe(['title' => 'Cardiology', 'parent' => $health])
+        ->and($entry->slug())->toBe('cardiology')
+        ->and($entry->published())->toBeTrue()
+        ->and(persistedStructuredTree('default'))->toBe([['entry' => $health, 'children' => [['entry' => $cardiology]]]]);
+});
+
+it('leaves an existing entry and its place alone, and places a new one, when not overwriting', function (): void {
+    persistedStructuredImport();
+    [$health, $cardiology] = persistedStructuredEdit();
+
+    persistedStructuredImport(false, [
+        persistedStructuredTerm('30', 'surgery', 'Surgery', 'cardiology'),
+        persistedStructuredTerm('40', 'news', 'News'),
+    ]);
+
+    $entry = persistedStructuredEntry($cardiology);
+    $importer = new StructuredTermPersistenceImporter;
+    $surgery = $importer->existingEntry('surgery', 'post_categories', 'default');
+    $news = $importer->existingEntry('news', 'post_categories', 'default');
+
+    expect($entry->get('title'))->toBe('Hearts')
+        ->and($entry->get('description'))->toBe('Written by hand.')
+        ->and($entry->get('parent'))->toBeNull()
+        ->and($entry->published())->toBeFalse()
+        ->and($surgery?->get('parent'))->toBe($cardiology)
+        ->and($news?->get('parent'))->toBeNull()
+        // A post still finds the entry left alone
+        ->and(TermDestinationRegistry::referenceFor('category', '20'))->toBe($cardiology)
+        ->and(persistedStructuredTree('default'))->toBe([
+            ['entry' => $cardiology, 'children' => [['entry' => $surgery?->id()]]],
+            ['entry' => $health],
+            ['entry' => $news?->id()],
+        ]);
+});
+
+it('saves no tree when every entry was there already and none is overwritten', function (): void {
+    persistedStructuredImport();
+    persistedStructuredEdit();
+    Event::fake([CollectionTreeSaved::class]);
+
+    persistedStructuredImport(false);
+
+    Event::assertNotDispatched(CollectionTreeSaved::class);
+});
+
+it('reports a destination with no structure when it has a new entry to place', function (): void {
+    $flat = CollectionFacade::make('flat_categories');
+    $flat->sites(['default']);
+    $flat->save();
+    $output = new BufferedOutput;
+
+    (new StructuredTermImporter)->import([persistedStructuredTerm('10', 'health', 'Health')], 'category', 'flat_categories', 'default', $output, false);
+
+    expect($output->fetch())->toContain("Collection 'flat_categories' has no structure; term hierarchy not written.");
 });

@@ -272,10 +272,12 @@ function buildingTree(): array
  *
  * @param  list<array<string, mixed>>  $terms  The building term records
  * @param  array<int, string>  $parking  The parking entry ids, keyed by WordPress term id
+ * @param  bool  $overwrite  Whether an existing entry's data is replaced
+ * @param  list<string>  $keptParking  The parking entries the parking import left as they were
  */
-function buildingImport(array $terms, array $parking = []): BuildingFacilityResult
+function buildingImport(array $terms, array $parking = [], bool $overwrite = true, array $keptParking = []): BuildingFacilityResult
 {
-    return new BuildingFacilityImporter()->import($terms, [buildingAdjacentParking()], $parking, [7 => 'Central Arkansas'], 'default');
+    return new BuildingFacilityImporter()->import($terms, [buildingAdjacentParking()], $parking, [7 => 'Central Arkansas'], 'default', $overwrite, $keptParking);
 }
 
 it('creates a building and a complex on the blueprint the subtype names', function (): void {
@@ -802,7 +804,7 @@ it('counts a cleared or a one-item parking link as already written', function ()
 });
 
 it('writes the mapped values as they are when a writer adds none, past a value that clears an empty field', function (): void {
-    // An empty city is already clear; a switch stored as false is not, so null clears it
+    // An empty city says what an absent one does; a switch stored as false is a value, so null clears it
     buildingCurated('annex', 'building', ['title' => 'Annex', 'name' => 'Annex', 'city' => '', 'parking_query' => false]);
 
     $writer = new class extends FacilityEntryWriter
@@ -850,6 +852,74 @@ it('writes the mapped values as they are when a writer adds none, past a value t
 
     expect($writer->run($collection, [$facility]))->toBe(['created' => 0, 'updated' => 1, 'unchanged' => 0])
         ->and(buildingEntry('annex')->get('zip'))->toBe('72205')
-        ->and(buildingEntry('annex')->get('city'))->toBe('')
+        ->and(buildingEntry('annex')->get('city'))->toBeNull()
         ->and(buildingEntry('annex')->get('parking_query'))->toBeNull();
+});
+
+it('replaces what was added by hand on a re-run, keeping the id and blueprint, and publishes the entry', function (): void {
+    $terms = [buildingTerm(1, 'tower', 'Tower', ['facility_city' => 'Little Rock', 'facility_parking' => 50])];
+    $deck = buildingCurated('deck', 'parking_facility', ['title' => 'Deck']);
+    buildingImport($terms, [50 => buildingId($deck)]);
+
+    $entry = buildingEntry('tower');
+    $id = $entry->id();
+    $blueprint = buildingBlueprint($entry);
+    $parking = $entry->get('parking_facility');
+    $entry->set('city', 'Conway');
+    $entry->set('zip', '72205');
+    $entry->set('parking_facility', 'another-deck');
+    $entry->published(false);
+    $entry->save();
+
+    $result = buildingImport($terms, [50 => buildingId($deck)]);
+    $entry = buildingEntry('tower');
+
+    expect([$result->created, $result->updated, $result->unchanged])->toBe([0, 1, 0])
+        ->and($entry->id())->toBe($id)
+        ->and(buildingBlueprint($entry))->toBe($blueprint)
+        ->and($entry->published())->toBeTrue()
+        ->and($entry->get('city'))->toBe('Little Rock')
+        ->and($entry->get('zip'))->toBeNull()
+        ->and($parking)->not->toBeNull()
+        ->and($entry->get('parking_facility'))->toBe($parking);
+});
+
+it('clears a parking link added by hand to a building that names no parking', function (): void {
+    buildingCurated('tower', 'building', ['title' => 'Tower', 'parking_query' => true, 'parking_facility' => 'by-hand']);
+
+    buildingImport([buildingTerm(1, 'tower', 'Tower')]);
+
+    expect(buildingEntry('tower')->get('parking_query'))->toBeNull()
+        ->and(buildingEntry('tower')->get('parking_facility'))->toBeNull();
+});
+
+it('leaves existing buildings and parking, and their places, as they are when terms are not overwritten', function (): void {
+    $grounds = buildingCurated('grounds', 'building', ['title' => 'Grounds']);
+    $tower = buildingCurated('tower', 'building', ['title' => 'Tower', 'city' => 'Conway']);
+    $deck = buildingCurated('deck', 'parking_facility', ['title' => 'Deck']);
+    $lot = buildingCurated('lot', 'parking_facility', ['title' => 'Lot']);
+    buildingSetTree([
+        ['entry' => buildingId($grounds), 'children' => [['entry' => buildingId($tower)], ['entry' => buildingId($deck)]]],
+        ['entry' => buildingId($lot)],
+    ]);
+
+    $result = buildingImport([
+        buildingTerm(1, 'campus', 'Campus'),
+        buildingTerm(2, 'tower', 'Tower Renamed', ['facility_city' => 'Little Rock', 'facility_parking' => 50], 1),
+        buildingTerm(3, 'clinic', 'Clinic', ['facility_parking' => 51], 2),
+    ], [50 => buildingId($deck), 51 => buildingId($lot)], false, [buildingId($deck)]);
+
+    // Only the new buildings, and the parking this run wrote, take a place
+    expect([$result->created, $result->updated, $result->unchanged])->toBe([2, 0, 1])
+        ->and(buildingEntry('tower')->get('title'))->toBe('Tower')
+        ->and(buildingEntry('tower')->get('city'))->toBe('Conway')
+        ->and(buildingTree())->toBe([
+            ['entry' => 'grounds', 'children' => [
+                ['entry' => 'tower', 'children' => [
+                    ['entry' => 'clinic', 'children' => [['entry' => 'lot']]],
+                ]],
+                ['entry' => 'deck'],
+            ]],
+            ['entry' => 'campus'],
+        ]);
 });

@@ -5,7 +5,10 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\File as LaravelFileFacade;
 use Statamic\Facades\Collection as CollectionFacade;
 use Statamic\Facades\Taxonomy as TaxonomyFacade;
+use Statamic\Facades\Term as TermFacade;
+use Statamic\Taxonomies\LocalizedTerm;
 use Statamic\Taxonomies\Taxonomy;
+use Statamic\Taxonomies\Term;
 use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
@@ -148,6 +151,27 @@ it('creates a missing term once per run, and checks what the taxonomy held when 
 
     expect($again)->not->toContain('Creating 1 missing')
         ->and($later)->toContain('Creating 1 missing Classified Category terms');
+});
+
+it('does not replace a term that turns out to exist', function (): void {
+    baseTaxonomyMake();
+
+    // The run looks at the taxonomy before the term is there
+    baseTaxonomyValidate(baseTaxonomyReference('for-sale', 'default_for-sale'));
+
+    $term = TermFacade::make();
+    assert($term instanceof Term);
+    $term->taxonomy('classified_categories');
+    $term->slug('default_jobs');
+    $term->dataForLocale('default', ['title' => 'Named by hand', 'description' => 'Written by hand.']);
+    $term->save();
+
+    $printed = baseTaxonomyValidate(baseTaxonomyReference('jobs', 'default_jobs'));
+    $found = TermFacade::find('classified_categories::default_jobs');
+
+    expect($printed)->toContain('Creating 1 missing Classified Category terms')
+        ->and($found instanceof LocalizedTerm ? $found->get('title') : null)->toBe('Named by hand')
+        ->and($found instanceof LocalizedTerm ? $found->get('description') : null)->toBe('Written by hand.');
 });
 
 it('skips a reference that carries no usable site-specific slug', function (mixed $details): void {

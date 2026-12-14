@@ -192,9 +192,14 @@ final class AudioSeriesManagerRecordingSiteManager extends SiteManager
 final class AudioSeriesManagerTerm extends Term
 {
     /**
-     * @var array<string, mixed> Everything `set()` recorded
+     * @var array<mixed> The data last written
      */
     public array $written = [];
+
+    /**
+     * @var mixed The blueprint the term is saved with
+     */
+    public mixed $savedBlueprint = null;
 
     /**
      * @var int How many times the term was saved
@@ -213,38 +218,53 @@ final class AudioSeriesManagerTerm extends Term
     }
 
     /**
-     * Record a written value.
+     * The one site the term is in.
      *
-     * @param  mixed  $key  The field handle
-     * @param  mixed  $value  The value
-     * @return self This term
+     * @return string The site
      */
-    public function set($key, $value): self
+    public function defaultLocale()
     {
-        $this->written[\is_string($key) ? $key : ''] = $value;
+        return 'default';
+    }
+
+    /**
+     * This term, in the one site it is in.
+     *
+     * @return IlluminateCollection<string, self> The term, keyed by its site
+     */
+    public function localizations()
+    {
+        return new IlluminateCollection(['default' => $this]);
+    }
+
+    /**
+     * Read the seeded data, or record written data.
+     *
+     * @param  mixed  $locale  The site
+     * @param  mixed  $data  The data to write, or nothing to read
+     * @return mixed The seeded data as a collection, or this term
+     */
+    public function dataForLocale($locale, $data = null)
+    {
+        if (\func_num_args() === 1) {
+            return new IlluminateCollection($this->existing);
+        }
+
+        $this->written = \is_array($data) ? $data : [];
 
         return $this;
     }
 
     /**
-     * Read a seeded value.
+     * Record the blueprint the term is saved with.
      *
-     * @param  mixed  $key  The field handle
-     * @param  mixed  $fallback  The value for an unseeded key
-     * @return mixed The value
-     */
-    public function get($key, $fallback = null)
-    {
-        return \is_string($key) ? ($this->existing[$key] ?? $fallback) : $fallback;
-    }
-
-    /**
-     * Read from this term itself.
-     *
+     * @param  mixed  $blueprint  The blueprint handle
      * @return self This term
      */
-    public function inDefaultLocale()
+    public function blueprint($blueprint = null)
     {
+        $this->savedBlueprint = $blueprint;
+
         return $this;
     }
 
@@ -465,6 +485,7 @@ function audioSeriesManagerExpectUpdate(array $existing): void
 
     expect($updated)->toBeTrue()
         ->and($term->written)->toBe(['title' => 'Talk', 'blueprint' => 'audio_series', 'subtype' => ['podcast']])
+        ->and($term->savedBlueprint)->toBe('audio_series')
         ->and($term->saves)->toBe(1)
         ->and($output->fetch())->toBe('Updated audio series taxonomy term: audio_series::talk with title: Talk'.\PHP_EOL);
 }
@@ -477,36 +498,24 @@ it('updates an existing term whose blueprint alone is wrong, and says so', funct
     audioSeriesManagerExpectUpdate(['title' => 'Talk', 'blueprint' => 'other', 'subtype' => ['podcast']]);
 });
 
-it('reads a subtype that is not a list as needing an update', function (): void {
-    $term = new AudioSeriesManagerTerm(['title' => 'Talk', 'blueprint' => 'audio_series', 'subtype' => 'podcast']);
-    TermFacade::shouldReceive('find')->andReturn($term);
+it('updates an existing term holding anything the series does not', function (string $field, mixed $value): void {
+    audioSeriesManagerExpectUpdate([...['title' => 'Talk', 'blueprint' => 'audio_series', 'subtype' => ['podcast']], $field => $value]);
+})->with([
+    'a subtype that is not a list' => ['subtype', 'podcast'],
+    'a subtype list with another entry' => ['subtype', [3, 'podcast']],
+    'a title that is not text' => ['title', ['Talk']],
+    'a field the import does not write' => ['description', 'Written by hand.'],
+]);
 
-    expect(AudioSeriesManager::createAudioSeriesTerm(audioSeriesManagerConfig(), 'default', new BufferedOutput))->toBeTrue();
-});
-
-it('compares only the text entries of a subtype list', function (): void {
-    // A number among the entries is dropped, and the remaining one is renumbered
-    $term = new AudioSeriesManagerTerm(['title' => 'Talk', 'blueprint' => 'audio_series', 'subtype' => [3, 'podcast']]);
+it('leaves an existing term alone when terms are not overwritten', function (): void {
+    $term = new AudioSeriesManagerTerm(['title' => 'Old', 'blueprint' => 'audio_series']);
     TermFacade::shouldReceive('find')->andReturn($term);
     $output = new BufferedOutput;
 
-    expect(AudioSeriesManager::createAudioSeriesTerm(audioSeriesManagerConfig(), 'default', $output))->toBeFalse()
+    expect(AudioSeriesManager::createAudioSeriesTerm(audioSeriesManagerConfig(), 'default', $output, null, false))->toBeFalse()
+        ->and($term->saves)->toBe(0)
+        ->and($term->written)->toBe([])
         ->and($output->fetch())->toBe('Audio series taxonomy term already exists: audio_series::talk'.\PHP_EOL);
-});
-
-it('reads a non-text title on an existing term as needing an update', function (): void {
-    $term = new AudioSeriesManagerTerm(['title' => ['Talk'], 'blueprint' => 'audio_series', 'subtype' => ['podcast']]);
-    TermFacade::shouldReceive('find')->andReturn($term);
-
-    expect(AudioSeriesManager::createAudioSeriesTerm(audioSeriesManagerConfig(), 'default', new BufferedOutput))->toBeTrue();
-});
-
-it('reads a non-text title as empty, which matches a series with no name', function (): void {
-    $config = new AudioSeriesConfig('audio_series', 'Audio Series', 'talk', '', 'audio_series', 'TALK');
-    $term = new AudioSeriesManagerTerm(['title' => ['not text'], 'blueprint' => 'audio_series', 'subtype' => []]);
-    TermFacade::shouldReceive('find')->andReturn($term);
-
-    expect(AudioSeriesManager::createAudioSeriesTerm($config, 'default', new BufferedOutput))->toBeFalse();
 });
 
 it('writes no description for a series whose description is empty', function (): void {

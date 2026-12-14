@@ -71,8 +71,9 @@ trait ImportsBuildingFacilities
      * @param  string  $site  The Statamic site the run imports into
      * @param  list<array<array-key, mixed>>  $parkingTerms  The parking terms the parking import read
      * @param  array<int, string>|null  $parkingEntries  The parking entry ids, keyed by WordPress parking term id, or null when the parking import did not run, so the links are left as they are
+     * @param  list<string>  $keptParking  The parking entry ids the parking import left as they were
      */
-    private function importBuildingFacilities(string $site, array $parkingTerms, ?array $parkingEntries): void
+    private function importBuildingFacilities(string $site, array $parkingTerms, ?array $parkingEntries, array $keptParking = []): void
     {
         try {
             $read = $this->readBuildingFacilities();
@@ -87,7 +88,9 @@ trait ImportsBuildingFacilities
                 $parkingTerms,
                 $parkingEntries,
                 $read['regions'],
-                $this->parkingFacilitiesSiteFor($site)
+                $this->parkingFacilitiesSiteFor($site),
+                $this->overwritesTerms(),
+                $keptParking
             );
         } catch (\Exception $exception) {
             $reason = $exception instanceof MigrationApiException

@@ -313,7 +313,7 @@ it('imports every declared category, used or not, with its plain title and descr
         ->and($output)->toContain("Finished category '".TermDestinationRegistry::referenceFor('advert_category', '44')."' as 'General'.");
 });
 
-it('leaves a category an editor changed alone on re-import, and finishes one still as imported', function (): void {
+it('leaves an existing category alone on re-import when terms are skipped', function (): void {
     advertImportRun();
 
     // An editor renames one category, blanks another's title and writes a description on a third
@@ -322,35 +322,57 @@ it('leaves a category an editor changed alone on re-import, and finishes one sti
     advertEditTerm('26', 'title', 'Auto &amp; Marine');
     advertEditTerm('48', 'description', 'Rules an editor wrote.');
 
-    // Re-import, keeping existing terms rather than overwriting them
     BaseEntryCreator::clearTaxonomyCaches();
     $second = advertImportRun(taxonomyBehavior: 'Skip matching terms')['output'];
 
-    // ---
-    // The rename ends with the WordPress name, which is the case a check that did not
-    // anchor on the importer's own " — " prefix would clobber. The blank title and the
-    // still-encoded one are the importer's to finish; the description is the editor's.
-    // ---
+    // None is finished, not even one whose title the import would have corrected
     expect(advertTerm('44')->get('title'))->toBe('Not General')
-        ->and(advertTerm('40')->get('title'))->toBe('Wanted')
-        ->and(advertTerm('26')->get('title'))->toBe('Auto & Marine')
-        ->and(advertTerm('48')->get('description'))->toBe('Rules an editor wrote.');
-
-    // Only the two terms that needed finishing were written; the rest were left untouched
-    expect(\substr_count($second, 'Finished category'))->toBe(2)
-        ->and($second)->toContain("as 'Wanted'.")
-        ->and($second)->toContain("as 'Auto & Marine'.");
+        ->and(advertTerm('40')->get('title'))->not->toBe('Wanted')
+        ->and(advertTerm('26')->get('title'))->toBe('Auto &amp; Marine')
+        ->and(advertTerm('48')->get('description'))->toBe('Rules an editor wrote.')
+        ->and($second)->not->toContain('Finished category');
 });
 
-it('fills a category description an editor left blank', function (): void {
+it('replaces what an editor changed on a category when terms are overwritten', function (): void {
     advertImportRun();
+    $description = advertTerm('44')->get('description');
 
-    advertEditTerm('48', 'description', '   ');
+    advertEditTerm('44', 'title', 'Not General');
+    advertEditTerm('44', 'note', 'Written by hand.');
+    advertEditTerm('40', 'title', '');
+    advertEditTerm('48', 'description', 'Rules an editor wrote.');
 
     BaseEntryCreator::clearTaxonomyCaches();
-    advertImportRun(taxonomyBehavior: 'Skip matching terms');
+    advertImportRun();
 
-    expect(advertTerm('48')->get('description'))->toBe('Items purchased with UAMS funds, offered to other departments.');
+    expect(advertTerm('44')->get('title'))->toBe('General')
+        ->and(advertTerm('44')->get('note'))->toBeNull()
+        ->and(advertTerm('44')->get('description'))->toBe($description)
+        ->and(advertTerm('40')->get('title'))->toBe('Wanted')
+        ->and(advertTerm('48')->get('description'))->toBe('Items purchased with UAMS funds, offered to other departments.');
+});
+
+it('finishes the copy of a category, and leaves the matching one alone, when an additional term is created', function (): void {
+    advertImportRun();
+
+    advertEditTerm('48', 'title', 'Renamed by hand');
+    advertEditTerm('48', 'description', 'Rules an editor wrote.');
+
+    BaseEntryCreator::clearTaxonomyCaches();
+    advertImportRun(taxonomyBehavior: 'Create an additional term');
+
+    $matching = advertTerm('48');
+    $slug = $matching->slug();
+    $copy = \is_string($slug) ? TermFacade::find('classified_categories::'.$slug.'-1') : null;
+
+    if (! $copy instanceof LocalizedTerm) {
+        throw new RuntimeException('No additional term was created.');
+    }
+
+    expect($matching->get('title'))->toBe('Renamed by hand')
+        ->and($matching->get('description'))->toBe('Rules an editor wrote.')
+        ->and($copy->get('title'))->toBe('UAMS Property Reallocation')
+        ->and($copy->get('description'))->toBe('Items purchased with UAMS funds, offered to other departments.');
 });
 
 it('keeps a category once when a listing names it twice, and carries on to the next', function (): void {
