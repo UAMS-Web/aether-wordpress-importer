@@ -499,6 +499,20 @@ The following classes in `src/Services/WordPressImport/Parsers/Blocks` handle sp
   - `extractFromHtml()`: Takes every embedded form block out of an HTML fragment, returning the sets and the fragment without them.
   - `reportInBard()`: Reports each embedded form block in content that `ContentProcessor` imports as Bard.
 
+#### EmbeddedFormOrigins
+
+- **Purpose**: Reports the origins an import's Embedded Form blocks load their forms from, so a site owner knows what the page builder's `allowed_origins` setting needs before any form renders blank (#732). A form renders in the migrated site only when its origin is on that setting, and the importer does not write it.
+- **File Path**: `src/Services/WordPressImport/Utilities/EmbeddedFormOrigins.php`, run at the end of an import by the command's `ReportsEmbeddedFormOrigins` concern (`src/Console/Commands/Concerns/ReportsEmbeddedFormOrigins.php`).
+- **What it collects**: `EmbeddedFormParser::parse()` records the form address of each block it imports, by page. A page read by more than one pass counts once, by its slug, or by its address when it has none. An origin is read the way the page builder reads one (`UAMSWeb\Aether\PageBuilder\EmbeddedForms\Origins`): an https URL with a host and no credentials, lowercased, with a port kept only when it is not 443. A form address must name its scheme; an allowed-list entry may be a bare host. The page builder is not a dependency, so the rule is restated rather than called.
+- **The source list**: the network option `uamswp_embedded_forms_allowed_origins`, read from the migration API's `/options` once, and only when the run recorded an origin. A network serves it under `network_options` (aether-wordpress-migration-api v0.12.0 and later); a single site serves it as a row under `options`. A payload with `network_options` and no list is an empty list. A payload with no `network_options` comes from an older migration API, which cannot say, so the list is reported as unavailable. A file-sourced run, and a read that fails, report it as unavailable too. The import goes on in every case.
+- **The destination list**: `UAMSWeb\Aether\PageBuilder\EmbeddedForms\AllowedList::origins()`, called when the host app has the page builder. Without it the list is reported as unavailable.
+- **Reported in the warning summary** (category `content`), only when the run imported a form with a valid address:
+  - `embedded_form_source_origins`: the source list, or `available: false` with the reason it is unknown.
+  - `embedded_form_destination_origins`: written only when the destination list is unavailable, with the reason.
+  - `embedded_form_origins`: each origin the pages need, with its page count and whether the source and destination lists hold it (`null` where a list is unavailable).
+  - `embedded_form_origins_missing_from_destination`: each origin the destination list lacks, with its page count. A site owner adds these to the setting; the importer never writes it.
+  - `embedded_form_invalid_address`: a form address that is not a valid https address, with its page. The block is still imported, but the page builder will not render it, and the address is not counted as an origin. Written as the block is parsed, so it appears whether or not any origin was counted.
+
 #### CounterListParser
 
 - **Purpose**: Parses WordPress ACF counter-list blocks into Statamic `uamsweb_block_counter` replicator sets.
