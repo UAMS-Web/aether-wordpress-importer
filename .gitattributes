@@ -16,6 +16,14 @@
 # scripts/check-decision-log.mjs.
 docs/DECISIONS.md merge=union
 
-# The seeded spell-check files stay out of the package archive.
-/cspell.json export-ignore
-/project-words.txt export-ignore
+# The archive Composer installs holds only what the package runs, plus its README and license
+# (#831). This is a keep-list: every top-level entry is left out and each runtime path put back,
+# so a folder added later stays out until it is named here. scripts/check-download-archive.mjs
+# and scripts/download-archive.test.mjs check it.
+/* export-ignore
+/.* export-ignore
+/src -export-ignore
+/data -export-ignore
+/composer.json -export-ignore
+/README.md -export-ignore
+/LICENSE -export-ignore

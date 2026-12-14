@@ -64,6 +64,12 @@
       "always": true
     },
     {
+      "name": "download-archive",
+      "_note": "Mirrors the shared chain's download-archive job, which ci.yml switches on (#831). Remotely it runs on Linux only. It reads the archive of HEAD, so commit a change before trusting it.",
+      "run": "node scripts/check-download-archive.mjs",
+      "always": true
+    },
+    {
       "name": "synced-files",
       "_note": "Local only. A hand edit to a file the shared sync manages fails the run.",
       "run": "node .claude/skills/synced-files/scripts/check-synced-files.mjs && node .claude/skills/synced-files/scripts/check-workflow-copies.mjs",

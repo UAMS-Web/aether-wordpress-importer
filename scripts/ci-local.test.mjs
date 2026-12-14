@@ -120,6 +120,8 @@ describe('local-ci.json against ci.yml', () => {
     // job runs. `validate` runs a fixed command in the chain, not a script.
     const CHAIN_MIRRORS = { pint: 'test:pint', phpstan: 'stan', rector: 'test:refactor', pest: 'test' }
     const CHAIN_VALIDATE = 'composer validate --no-check-publish --no-check-all'
+    // The default command of the chain's `download-archive` job, which the call switches on (#831).
+    const CHAIN_DOWNLOAD_ARCHIVE = 'node scripts/check-download-archive.mjs'
 
     it('reads ci.yml\'s jobs, so an empty comparison cannot pass', () => {
         assert.ok(ciJobs.length >= 5, `read ${ciJobs.length} ci.yml jobs`)
@@ -128,7 +130,7 @@ describe('local-ci.json against ci.yml', () => {
 
     it('runs every plain job, every chain job it mirrors, and nothing else but the declared local-only jobs', () => {
         const names = config.jobs.map((job) => job.name)
-        const mirrored = [...plain, 'validate', ...Object.keys(CHAIN_MIRRORS)]
+        const mirrored = [...plain, 'validate', 'download-archive', ...Object.keys(CHAIN_MIRRORS)]
 
         assert.deepEqual(names.filter((name) => !LOCAL_ONLY.includes(name)).sort(), mirrored.sort())
         assert.deepEqual(names.filter((name) => LOCAL_ONLY.includes(name)).sort(), [...LOCAL_ONLY].sort())
@@ -172,6 +174,7 @@ describe('local-ci.json against ci.yml', () => {
         const run = Object.fromEntries(config.jobs.map((job) => [job.name, job.run]))
 
         assert.equal(run.validate, CHAIN_VALIDATE)
+        assert.equal(run['download-archive'], CHAIN_DOWNLOAD_ARCHIVE)
 
         for (const [name, script] of Object.entries(CHAIN_MIRRORS)) {
             const command = composer.scripts?.[script]
@@ -189,6 +192,13 @@ describe('local-ci.json against ci.yml', () => {
 
     describe('the call to the shared chain', () => {
         const own = jobText(CALL)
+
+        // The archive Composer installs is checked on every pull request (#831), by the command the
+        // local job runs, so the call must not name another one.
+        it('switches on the download-archive job', () => {
+            assert.match(own, /^ {6}download-archive: true$/m)
+            assert.doesNotMatch(own, /download-archive-command/)
+        })
 
         it('pins a release tag, never a branch', () => {
             assert.match(own, /^ {4}uses: UAMS-Web\/uams-ci-workflows\/\.github\/workflows\/ci\.yml@v\d+\.\d+\.\d+$/m)
