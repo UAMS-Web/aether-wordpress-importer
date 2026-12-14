@@ -1514,6 +1514,12 @@ So Pretty Links answers before Redirection, and within one plugin the lowest pos
 
 ## 2026-11-02 Remote CI runs Pest as four serial shards (#376)
 
+**Superseded by #415, recorded 2026-12-14 on #825.** Since `ci.yml` calls the shared chain in `UAMS-Web/uams-ci-workflows`, Pest runs as the chain's `pest` job: one job per operating system, with no shards. The chain has no input that shards it, at `v0.28.2` or at `v0.29.1`. On #814 at `49a38a4b` it took 317s on Linux, 715s on Windows and 426s on macOS.
+
+**Shards are not wanted now.** They would shorten only a run whose `mutate` job finishes first. On a pull request that changes `src/`, mutation sets the wall time: on 2026-12-14 the `Mutation score` job had run 3364s on #814 and 2755s on #805 without finishing, against 715s and 459s for Windows Pest. Where mutation has little to do, Windows Pest is the longest job, but by minutes: on `main` at `528b3a73` mutation took 24s and Windows Pest 498s. So no ticket asks the chain for a shard input. Which legs Pest and the rest keep is #824.
+
+The rest of this entry is the decision as made, for the record.
+
 **Decided 2026-11-02, on #376.** The `pest` job in `ci.yml` is a matrix of four shards on each operating system, each running `--shard=<i>/4` serially on its own runner. `local-ci.json` keeps the whole serial command. `CI` still needs the one `pest` job, whose result covers every leg.
 
 **The measurement.** Each figure is the job's time on one run, so it includes about a minute of setup on Windows.
