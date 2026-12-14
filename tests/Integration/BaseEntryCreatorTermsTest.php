@@ -1519,48 +1519,19 @@ describe('creating a term directly', function (): void {
             ->and($probe->read('processedTermsCache'))->toBe(['no_such_tax::default_news' => true]);
     });
 
-    it('updates an existing term whose title or blueprint differs', function (string $title, string $blueprint): void {
-        termsSave('default_some-old_term', $title, $blueprint);
-        $probe = termsProbe();
-        $output = new BufferedOutput;
-
-        expect(BaseEntryCreator::createTaxonomyTerm('probe_tax', 'some-old_term', 'default', $output))->toBeTrue()
-            ->and(termsLines($output))->toBe(['- Updated taxonomy term: probe_tax::default_some-old_term with title: Default — Some Old Term'])
-            ->and($probe->read('processedTermsCache'))->toBe(['probe_tax::default_some-old_term' => true])
-            ->and(termsSaved())->toBe(['probe_tax::default_some-old_term' => 'Default — Some Old Term'])
-            ->and(termsSaved('blueprint'))->toBe(['probe_tax::default_some-old_term' => 'probe_tax']);
-    })->with([
-        'the title' => ['Old title', 'probe_tax'],
-        'the blueprint' => ['Default — Some Old Term', 'other_blueprint'],
-    ]);
-
-    it('leaves an existing term that differs alone when told not to overwrite', function (): void {
+    it('leaves an existing term that differs alone', function (): void {
         termsSave('default_some-old_term', 'Old title', 'other_blueprint');
         $probe = termsProbe();
         $output = new BufferedOutput;
 
-        expect(BaseEntryCreator::createTaxonomyTerm('probe_tax', 'some-old_term', 'default', $output, 'New', false))->toBeFalse()
+        expect(BaseEntryCreator::createTaxonomyTerm('probe_tax', 'some-old_term', 'default', $output, 'New'))->toBeFalse()
             ->and(termsLines($output))->toBe(['Taxonomy term already exists: probe_tax::default_some-old_term'])
             ->and($probe->read('processedTermsCache'))->toBe(['probe_tax::default_some-old_term' => false])
             ->and(termsSaved())->toBe(['probe_tax::default_some-old_term' => 'Old title'])
             ->and(termsSaved('blueprint'))->toBe(['probe_tax::default_some-old_term' => 'other_blueprint']);
     });
 
-    it('leaves an existing term titled from its slug when no name is given', function (): void {
-        termsSave('default_some-old_term', 'Default — Some Old Term');
-        $probe = termsProbe();
-        $output = new BufferedOutput;
-
-        expect(BaseEntryCreator::createTaxonomyTerm('probe_tax', 'some-old_term', 'default', $output))->toBeFalse()
-            ->and(termsLines($output))->toBe(['Taxonomy term already exists: probe_tax::default_some-old_term'])
-            ->and($probe->read('processedTermsCache'))->toBe(['probe_tax::default_some-old_term' => false]);
-    });
-
-    it('answers false when the term fails to save', function (bool $existing): void {
-        if ($existing) {
-            termsSave('default_failing', 'Old title');
-        }
-
+    it('answers false when the term fails to save', function (): void {
         termsFailSaves(new RuntimeException('Disk full'));
         termsLog();
         $probe = termsProbe();
@@ -1569,7 +1540,7 @@ describe('creating a term directly', function (): void {
         expect(BaseEntryCreator::createTaxonomyTerm('probe_tax', 'failing', 'default', $output, 'Failing'))->toBeFalse()
             ->and(termsLines($output))->toBe(["Error: Failed to save taxonomy term 'probe_tax::default_failing': Disk full"])
             ->and($probe->read('processedTermsCache'))->toBe(['probe_tax::default_failing' => false]);
-    })->with(['an existing term' => [true], 'a new term' => [false]]);
+    });
 });
 
 describe('the deferred term queue', function (): void {

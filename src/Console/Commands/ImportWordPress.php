@@ -317,9 +317,9 @@ class ImportWordPress extends Command
     /**
      * How existing terms are handled in this run.
      *
-     * Asked when the first term or facility is about to be written, and only then: the
-     * facilities come from terms and are written ahead of the content types, and a site's terms
-     * are written once per run, so one answer covers the run.
+     * Asked when the run first has terms or facilities to import, and only then: the facilities
+     * come from terms and are written ahead of the content types, and a site's terms are
+     * written once per run, so one answer covers the run.
      */
     private function taxonomyOverwriteChoice(): string
     {

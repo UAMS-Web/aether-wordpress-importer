@@ -156,7 +156,9 @@ it('creates a missing term once per run, and checks what the taxonomy held when 
 it('does not replace a term that turns out to exist', function (): void {
     baseTaxonomyMake();
 
-    // The run looks at the taxonomy before the term is there
+    // The run looks at the taxonomy before the term is there. Creating a term makes it look
+    // again, so the second reference is the one whose answer it keeps
+    baseTaxonomyValidate(baseTaxonomyReference('for-sale', 'default_for-sale'));
     baseTaxonomyValidate(baseTaxonomyReference('for-sale', 'default_for-sale'));
 
     $term = TermFacade::make();

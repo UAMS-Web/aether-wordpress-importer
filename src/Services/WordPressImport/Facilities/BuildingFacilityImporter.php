@@ -238,7 +238,7 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
 
         // Without the parking import nothing says where the link goes, so the entry keeps its own
         if (! $this->parkingKnown) {
-            return [...$values, 'parking_query' => $entry->get('parking_query'), 'parking_facility' => $entry->get('parking_facility')];
+            return [...$values, ...self::ownParkingLink($entry)];
         }
 
         if ($parkingId === null) {
@@ -253,10 +253,23 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
             $values['parking_query'] = true;
             $values['parking_facility'] = $this->parkingEntries[$parkingId];
         } else {
+            // The parking term was not written, which says nothing about the link the entry has
+            $values = [...$values, ...self::ownParkingLink($entry)];
             $this->unlinkedParking[] = ['slug' => $building['slug'], 'parking_id' => $parkingId];
         }
 
         return $values;
+    }
+
+    /**
+     * The parking link an entry already has.
+     *
+     * @param  Entry  $entry  The entry
+     * @return array{parking_query: mixed, parking_facility: mixed} The two fields of the link
+     */
+    private static function ownParkingLink(Entry $entry): array
+    {
+        return ['parking_query' => $entry->get('parking_query'), 'parking_facility' => $entry->get('parking_facility')];
     }
 
     /**

@@ -232,8 +232,7 @@ abstract class BaseTaxonomyValidator implements TaxonomyValidatorInterface
                 $this->getTaxonomyHandle(),
                 $term,
                 $site,
-                $output,
-                overwrite: false
+                $output
             );
 
             // Mark as processed regardless of creation result

@@ -355,6 +355,10 @@ abstract class FacilityEntryWriter
         // @pest-mutate-ignore: InstanceOfToTrue
         $stored = $stored instanceof Collection ? $stored->all() : [];
 
+        // An entry read from its file holds its blueprint in its data as well as beside it, and
+        // saves the one beside it, so the copy says nothing about the content
+        unset($stored['blueprint']);
+
         $record = \array_intersect_key($stored, \array_flip(self::EDIT_RECORD));
         $current = self::filled(\array_diff_key($stored, $record));
         $new = [];
@@ -414,19 +418,12 @@ abstract class FacilityEntryWriter
     private function toStore(Entry $entry, string $handle, mixed $value, mixed $current): mixed
     {
         if (isset(self::ROW_FIELDS[$handle]) && \is_array($value)) {
-            $column = self::ROW_FIELDS[$handle];
-
-            // Rows are compared by their text, so a re-run keeps each row's id
-            if (self::rowTexts($current, $column) === $value) {
-                return $current;
-            }
-
             // The mapper writes these as lists of strings, so the filter only narrows the type
             // @pest-mutate-ignore: UnwrapArrayFilter, UnwrapArrayValues
-            return \array_map(
-                static fn (string $text): array => ['id' => new RowId()->generate(), $column => $text, 'type' => 'new_set', 'enabled' => true],
-                \array_values(\array_filter($value, \is_string(...)))
-            );
+            $texts = \array_values(\array_filter($value, \is_string(...)));
+            $rows = self::rows($texts, self::ROW_FIELDS[$handle], \is_array($current) ? $current : []);
+
+            return self::comparable($rows) === self::comparable($current) ? $current : $rows;
         }
 
         // A one-item relationship field may hold its value bare or in a one-item list
@@ -490,25 +487,47 @@ abstract class FacilityEntryWriter
     }
 
     /**
-     * Read the text of each row a replicator field holds.
+     * The rows a replicator field holds after the import, one for each text.
      *
-     * @param  mixed  $rows  The stored rows
+     * A row whose text the entry already holds in the same place keeps its id, and nothing else:
+     * a row switched off or given another value by hand is written as the import writes it.
+     *
+     * @param  list<string>  $texts  The texts, in order
      * @param  string  $column  The column holding the text
-     * @return list<string> The texts, in order
+     * @param  array<mixed>  $current  The rows the entry holds
+     * @return list<array<string, mixed>> The rows
      */
-    private static function rowTexts(mixed $rows, string $column): array
+    private static function rows(array $texts, string $column, array $current): array
     {
-        $texts = [];
+        $rows = [];
 
-        foreach (\is_array($rows) ? $rows : [] as $row) {
-            $text = \is_array($row) ? ($row[$column] ?? null) : null;
+        foreach ($texts as $index => $text) {
+            // The id of the row in this place, keyed by its text. Nothing when there is no such
+            // row, or it has no id
+            $ids = \array_column([$current[$index] ?? null], 'id', $column);
 
-            if (\is_string($text)) {
-                $texts[] = $text;
-            }
+            $rows[] = ['id' => $ids[$text] ?? new RowId()->generate(), $column => $text, 'type' => 'new_set', 'enabled' => true];
         }
 
-        return $texts;
+        return $rows;
+    }
+
+    /**
+     * Rows ready to compare: each in key order, and switched on unless it says otherwise.
+     *
+     * @param  mixed  $rows  The rows
+     * @return array<mixed>|null The rows, or null when the field holds none
+     */
+    private static function comparable(mixed $rows): ?array
+    {
+        return \is_array($rows) ? \array_map(static function (mixed $row): mixed {
+            if (\is_array($row)) {
+                $row += ['enabled' => true];
+                \ksort($row);
+            }
+
+            return $row;
+        }, $rows) : null;
     }
 
     /**

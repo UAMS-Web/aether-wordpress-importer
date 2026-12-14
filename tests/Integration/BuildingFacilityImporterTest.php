@@ -578,6 +578,17 @@ it('leaves the parking link alone when the parking import did not run', function
         ->and($result->unlinkedParking)->toBe([]);
 });
 
+it('leaves the parking link alone when the parking term it names was not written, and reports it', function (): void {
+    buildingCurated('tower', 'building', ['title' => 'Tower', 'city' => 'Conway', 'parking_query' => true, 'parking_facility' => 'deck-id']);
+
+    $result = buildingImport([buildingTerm(1, 'tower', 'Tower', ['facility_parking' => 50])]);
+
+    expect(buildingEntry('tower')->get('parking_query'))->toBeTrue()
+        ->and(buildingEntry('tower')->get('parking_facility'))->toBe('deck-id')
+        ->and(buildingEntry('tower')->get('city'))->toBeNull()
+        ->and($result->unlinkedParking)->toBe([['slug' => 'tower', 'parking_id' => 50]]);
+});
+
 it('writes nothing on a re-run that reads the same values', function (): void {
     $deck = buildingCurated('deck', 'parking_facility', ['title' => 'Deck']);
     $terms = [

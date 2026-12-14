@@ -10,9 +10,12 @@ use Statamic\Facades\Blueprint as BlueprintFacade;
 use Statamic\Facades\Collection as CollectionFacade;
 use Statamic\Facades\Entry as EntryFacade;
 use Statamic\Facades\Site;
+use Statamic\Facades\Stache;
 use Statamic\Facades\Taxonomy as TaxonomyFacade;
 use Statamic\Facades\Term as TermFacade;
 use Statamic\Fields\Blueprint;
+use Statamic\Stache\Stores\AggregateStore;
+use Statamic\Stache\Stores\Store;
 use Statamic\Taxonomies\Taxonomy;
 use Statamic\Taxonomies\Term;
 use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
@@ -196,6 +199,22 @@ function parkingRows(Entry $entry, string $handle, string $column): array
 }
 
 /**
+ * Read the facilities entries from their files again, as a later run does.
+ */
+function parkingReadFromFiles(): void
+{
+    $entries = Stache::store('entries');
+    $store = $entries instanceof AggregateStore ? $entries->store('facilities') : null;
+
+    if (! $store instanceof Store) {
+        throw new RuntimeException('No facilities entry store.');
+    }
+
+    $store->clear();
+    $store->warm();
+}
+
+/**
  * Import the terms, with the WordPress regions the cases name.
  *
  * @param  list<array<string, mixed>>  $terms  The term records
@@ -320,6 +339,24 @@ it('writes nothing on a re-run that reads the same values, and keeps each row id
     expect(parkingRows(parkingEntry('kanis-medical-plaza-parking'), 'alternate_name', 'id'))->toBe($rowIds);
 });
 
+it('writes nothing on a re-run over entries read from their files', function (): void {
+    $terms = [parkingTerm(7800, 'deck', 'Deck', [
+        'parking_alternatename' => ['schema_alternatename' => [['schema_alternatename_text' => 'Lot 1']]],
+        'parking_instructions' => 'Park next to the building.',
+        'parking_region' => 5625,
+    ])];
+
+    parkingImport($terms);
+    parkingReadFromFiles();
+
+    // An entry read from its file holds its blueprint in its data, which one just saved does not
+    expect(parkingEntry('deck')->get('blueprint'))->toBe('parking_facility');
+
+    $second = parkingImport($terms);
+
+    expect([$second->created, $second->updated, $second->unchanged])->toBe([0, 0, 1]);
+});
+
 it('counts instructions saved with a non-breaking space as already written', function (): void {
     // The Bard parser writes U+00A0 as `\_`, and a saved entry reads it back as U+00A0 (#698)
     $stored = [['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => "Park\u{00A0}here."]]]];
@@ -356,6 +393,31 @@ it('rewrites the rows when the texts change', function (): void {
     expect(parkingRows(parkingEntry('deck'), 'alternate_name', 'text'))->toBe(['New']);
     expect(parkingRows(parkingEntry('deck'), 'alternate_name', 'id'))->not->toBe(['kept']);
 });
+
+it('counts rows that say the same as already written', function (array $row): void {
+    parkingCurated('deck', 'parking_facility', ['title' => 'Deck', 'name' => 'Deck', 'alternate_name' => [$row]]);
+
+    $result = parkingImport([parkingTerm(7800, 'deck', 'Deck', ['parking_alternatename' => ['schema_alternatename' => [['schema_alternatename_text' => 'Lot 1']]]])]);
+
+    expect([$result->updated, $result->unchanged])->toBe([0, 1])
+        ->and(parkingEntry('deck')->get('alternate_name'))->toBe([$row]);
+})->with([
+    'the keys in another order' => [['type' => 'new_set', 'enabled' => true, 'text' => 'Lot 1', 'id' => 'kept']],
+    'a row that does not say it is on' => [['id' => 'kept', 'text' => 'Lot 1', 'type' => 'new_set']],
+]);
+
+it('rewrites rows changed by hand, keeping the id of each row whose text matches', function (array $rows): void {
+    parkingCurated('deck', 'parking_facility', ['title' => 'Deck', 'name' => 'Deck', 'alternate_name' => $rows]);
+
+    $result = parkingImport([parkingTerm(7800, 'deck', 'Deck', ['parking_alternatename' => ['schema_alternatename' => [['schema_alternatename_text' => 'Lot 1']]]])]);
+
+    expect($result->updated)->toBe(1)
+        ->and(parkingEntry('deck')->get('alternate_name'))->toBe([['id' => 'kept', 'text' => 'Lot 1', 'type' => 'new_set', 'enabled' => true]]);
+})->with([
+    'a row switched off' => [[['id' => 'kept', 'text' => 'Lot 1', 'type' => 'new_set', 'enabled' => false]]],
+    'a value added to a row' => [[['id' => 'kept', 'text' => 'Lot 1', 'type' => 'new_set', 'enabled' => true, 'note' => 'By hand']]],
+    'a row added with no text' => [[['id' => 'kept', 'text' => 'Lot 1', 'type' => 'new_set', 'enabled' => true], ['id' => 'added', 'type' => 'new_set', 'enabled' => true]]],
+]);
 
 it('skips the building-adjacent sentinel and leaves a curated entry no term names alone', function (): void {
     parkingCurated('visitor-lot', 'parking_facility', ['title' => 'Visitor lot', 'city' => 'Conway']);

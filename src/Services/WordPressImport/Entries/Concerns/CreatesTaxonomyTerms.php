@@ -10,7 +10,6 @@ use Statamic\Facades\Collection as CollectionFacade;
 use Statamic\Facades\Site as SiteFacade;
 use Statamic\Facades\Taxonomy as TaxonomyFacade;
 use Statamic\Facades\Term as TermFacade;
-use Statamic\Taxonomies\LocalizedTerm;
 use Statamic\Taxonomies\Term;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
@@ -18,7 +17,6 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Taxonomies\BaseTax
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Taxonomies\PostCategoryEntryResolver;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Taxonomies\StructuredTermImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Taxonomies\TaxonomyDispositions;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Taxonomies\TermData;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Taxonomies\TermDestinationRegistry;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\NewsArticleResolver;
@@ -109,21 +107,22 @@ trait CreatesTaxonomyTerms
      * simple and hierarchical slugs, automatically adding site prefixes while
      * preserving hierarchy structure.
      *
+     * It only fills gaps. A term that exists is left as it is, whatever it holds: replacing one
+     * is the term pass's, which applies the operator's overwrite choice.
+     *
      * @param  string  $statamicTaxonomyHandle  The Statamic taxonomy handle (e.g., 'people_groups', 'logos_item_categories')
      * @param  string  $termSlug  The term slug to create (may be hierarchical or simple)
      * @param  string  $site  The Statamic site handle
      * @param  OutputInterface  $output  Console output for logging
      * @param  string  $termName  Optional term name. If empty or not provided, generates from slug
-     * @param  bool  $overwrite  Whether an existing term's data is replaced. False leaves it as it is
-     * @return bool True if term was created or replaced, false if it already existed
+     * @return bool True if term was created, false if it already existed
      */
     public static function createTaxonomyTerm(
         string $statamicTaxonomyHandle,
         string $termSlug,
         string $site,
         OutputInterface $output,
-        string $termName = '',
-        bool $overwrite = true
+        string $termName = ''
     ): bool {
         // Add site prefix to create site-specific taxonomy slug (handles hierarchy automatically)
         $siteSpecificSlug = TaxonomySlugProcessor::addSitePrefixToSlug(
@@ -136,12 +135,9 @@ trait CreatesTaxonomyTerms
 
         // ---
         // Short-circuit only when this term has already been brought to its
-        // final, correct state (cached `true`). A cached `false` means the term
-        // still needs work — a prior save failed, or it was found with a
-        // slug-as-title / wrong blueprint that was never reconciled — so fall
-        // through and re-attempt rather than returning the stale failure. This
-        // lets a later call with an explicit term name correct an auto-created
-        // term whose title was left as its slug.
+        // final, correct state (cached `true`). A cached `false` means a prior
+        // save failed, or the term was found in place, so fall through and look
+        // again rather than returning a stale failure.
         // ---
         if (
             isset(self::$processedTermsCache[$cacheKey])
@@ -190,69 +186,8 @@ trait CreatesTaxonomyTerms
             return false;
         }
 
-        // Check if term already exists. The lookup answers a localized term, so
-        // work on the term it localizes, as the flat pass does (#188)
-        $existingTerm = TermFacade::find($cacheKey);
-        if ($existingTerm instanceof LocalizedTerm) {
-            $existingTerm = $existingTerm->term();
-        }
-
-        if ($existingTerm instanceof Term) {
-            // Leave the term alone when the caller is not replacing existing ones
-            if (! $overwrite) {
-                $output->writeln("<comment>Taxonomy term already exists: {$statamicTaxonomyHandle}::{$siteSpecificSlug}</comment>");
-                self::$processedTermsCache[$cacheKey] = false;
-
-                return false;
-            }
-
-            // Get site name from cache
-            $siteName = self::getCachedSiteName($site);
-            $expectedTermName = $termName !== ''
-                ? $termName
-                : \ucwords(
-                    \str_replace(
-                        [
-                            '-',
-                            '_',
-                        ],
-                        ' ',
-                        $termSlug
-                    )
-                );
-            $expectedTitle = "{$siteName} — {$expectedTermName}";
-
-            // If the existing term holds anything but what the import writes, replace it
-            if (
-                TermData::replace(
-                    $existingTerm,
-                    [
-                        'title' => $expectedTitle,
-                        'blueprint' => $statamicTaxonomyHandle,
-                    ]
-                )
-            ) {
-                $saveSuccess = self::saveTaxonomyTermSafely(
-                    $existingTerm,
-                    $statamicTaxonomyHandle,
-                    $siteSpecificSlug,
-                    $output
-                );
-
-                // Check if save was successful
-                if ($saveSuccess) {
-                    $output->writeln("  - <info>Updated taxonomy term: {$statamicTaxonomyHandle}::{$siteSpecificSlug} with title: {$expectedTitle}</info>");
-                    self::$processedTermsCache[$cacheKey] = true;
-
-                    return true;
-                }
-
-                // If save failed, return false
-                self::$processedTermsCache[$cacheKey] = false;
-
-                return false;
-            }
-
+        // Leave a term that already exists as it is
+        if (TermFacade::find($cacheKey) !== null) {
             $output->writeln("<comment>Taxonomy term already exists: {$statamicTaxonomyHandle}::{$siteSpecificSlug}</comment>");
             self::$processedTermsCache[$cacheKey] = false;
 
