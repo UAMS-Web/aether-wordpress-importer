@@ -13,13 +13,15 @@ name: CI
 #   `test:pint`, `test:refactor`, `stan` and `test`, and `tests/skip-baseline.json`.
 #   `test:pint` runs `scripts/run-pint.mjs`, so the chain's Pint job lints the dot-directories a
 #   bare `pint --test` skips, as this workflow's own job did.
-# - `with:` keeps the Windows leg (#186). Since `v0.17.0` the chain runs every job on Linux alone
-#   unless the caller names more runners (#605). `linux-only: false` restores each job's own
-#   classification, which runs `pest` and `mutate-ignore` on Linux, Windows and macOS, and
-#   `composer-validate`, `pint`, `rector` and `phpstan` on Linux alone; `all-platform-jobs` puts
-#   those four back on Windows, which also adds a macOS leg. Together they keep every leg the
-#   chain ran before `v0.17.0`. `windows-jobs` would drop the macOS leg; it is not used, so
-#   macOS stays.
+# - `with:` sets the legs. Since `v0.17.0` the chain runs every job on Linux alone unless the
+#   caller names more runners (#605). `linux-only: false` restores each job's own classification,
+#   which runs `pest` and `mutate-ignore` on Linux, Windows and macOS (#186), and
+#   `composer-validate`, `pint`, `rector` and `phpstan` on Linux alone. Those four read the same
+#   bytes on any runner, and their Windows legs delayed Pest and mutation, so they follow the
+#   chain's classification (#824). The accepted cost: `scripts/run-pint.mjs` no longer runs on
+#   Windows in CI.
+# - `guard` fails on a tracked file whose name looks like a secret or personal data (#826). It
+#   reads names, not contents.
 # - Mutation testing is on for pull requests and pushes (#519). The chain's `mutate` job runs on
 #   `ubuntu-latest` alone, mutates only the PHP files under `src` that a pull request or a push
 #   changes, and fails on any survivor. `mutate-timeout-minutes` gives it 240 minutes (#573; the
@@ -35,7 +37,9 @@ name: CI
 #   below does on Linux and Windows.
 #
 # PLAIN JOBS. `mutate-ignore-breadth`, `spell`, `node-test` and `python-test` stay here as jobs of
-# their own, each a matrix over `ubuntu-latest` and `windows-latest`.
+# their own, each a matrix over `ubuntu-latest` and `windows-latest`. `node-test` and
+# `python-test` add `macos-latest`, because the scripts they test branch on the platform and macOS
+# is a supported development platform (#824).
 #
 # REQUIRED CHECKS (#163). A ruleset for this repository requires three contexts
 # on `main`: `CI`, `Attribution footer` and `Closing keywords`, the same three the
@@ -105,9 +109,10 @@ jobs:
     with:
       # Keeps the Windows and macOS legs of `pest` and `mutate-ignore`; see the header (#605).
       linux-only: false
-      all-platform-jobs: 'composer-validate pint rector phpstan'
       mutate: true
       mutate-timeout-minutes: 240
+      # Fails on a tracked file named like a secret or personal data (#826).
+      guard: true
       # The chain's report of changed tests against base reads the suites this package's CI runs (#685).
       changed-tests-paths: 'tests/Unit tests/Integration'
 
@@ -211,7 +216,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@v7
 
@@ -243,7 +248,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@v7
 
