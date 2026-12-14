@@ -159,6 +159,97 @@ describe('build-migration-api-fixtures', () => {
         }
     });
 
+    it('fills a policy type\'s repeater rows and choices, keeping only first rows and no captured value (#776)', () => {
+        const location = (id) => ({
+            ...capturedPost(id),
+            type: 'location',
+            meta: {
+                rep: ['CAPTURED 2'],
+                rep_0_sub: ['CAPTURED row'],
+                rep_1_sub: ['CAPTURED later row'],
+                pick: ['CAPTURED pick'],
+                multi: ['CAPTURED multi'],
+                // Digits in a field name do not make it a row
+                hours_24_7: ['CAPTURED digits'],
+                _rep: ['CAPTURED field key'],
+            },
+        });
+        const capture = fakeCapture({
+            // Only one of four location records carries `pick`, so share thinning alone would drop it
+            'net/site-1/posts/location/page-0001.json': [location(1), { ...location(2), meta: {} }, { ...location(3), meta: {} }, { ...location(4), meta: {} }],
+            'net/site-1/posts/post/page-0001.json': [capturedPost(5, { rare_key: ['CAPTURED'] }), capturedPost(6), capturedPost(7)],
+            'net/site-1/terms/category/page-0001.json': [{ id: 3, taxonomy: 'category' }],
+        });
+        const out = mkdtempSync(join(tmpdir(), 'api-fixtures-out-'));
+        writeFileSync(join(out, 'posts-policy.json'), JSON.stringify({
+            types: {
+                location: {
+                    repeaters: { rep: ['sub'], unfilled: ['a', 'b'] },
+                    choices: {
+                        pick: { choices: ['first', 'second'], multiple: false },
+                        multi: { choices: ['één'], multiple: true },
+                        absent: { choices: ['x'], multiple: false },
+                        // A row of a repeater the record does not hold is not added
+                        gone_0_kind: { choices: ['y'], multiple: false },
+                        gate: { choices: ['0', '1'], multiple: false },
+                    },
+                    values: { gate: '1', start_date: '20260101' },
+                },
+            },
+        }));
+        try {
+            const result = run([capture, '--out', out]);
+            assert.equal(result.status, 0, result.stderr);
+            const text = readFileSync(join(out, 'posts', 'location.json'), 'utf8');
+            const records = JSON.parse(text);
+            assert.equal(records.length, 2);
+            for (const { meta } of records) {
+                assert.deepEqual(meta.rep, ['1']);
+                assert.equal(meta.rep_0_sub.length, 1);
+                assert.ok(!('rep_1_sub' in meta), 'a row past the first is left out');
+                assert.deepEqual(meta.unfilled, ['1'], 'a repeater the capture never filled gets a count');
+                assert.ok(meta.unfilled_0_a[0] !== '' && meta.unfilled_0_b[0] !== '');
+                assert.deepEqual(meta.pick, ['first']);
+                // A field holding several choices is a serialized array, its length in bytes
+                assert.deepEqual(meta.multi, ['a:1:{i:0;s:5:"één";}']);
+                assert.ok('hours_24_7' in meta);
+                assert.deepEqual(meta.absent, ['x'], 'a choice field the capture never carried is added');
+                assert.ok(!('gone_0_kind' in meta) && !('gone' in meta));
+                assert.deepEqual(meta.gate, ['1'], 'a set value replaces the first choice');
+                assert.deepEqual(meta.start_date, ['20260101']);
+                assert.ok(!('_rep' in meta), 'a field-key reference outside the common shape stays out');
+            }
+            // The control: the capture carries the marker, so its absence means something
+            assert.match(JSON.stringify(location(1)), /CAPTURED/);
+            assert.doesNotMatch(text, /CAPTURED/);
+            // A type the policy does not name keeps the common shape only
+            const post = JSON.parse(readFileSync(join(out, 'posts', 'post.json'), 'utf8'))[0].meta;
+            assert.ok(!('rare_key' in post));
+        } finally {
+            rmSync(capture, { recursive: true, force: true });
+            rmSync(out, { recursive: true, force: true });
+        }
+    });
+
+    it('refuses a policy value that is not one of the field\'s declared choices (#776)', () => {
+        const capture = fakeCapture({
+            'net/site-1/posts/location/page-0001.json': [{ ...capturedPost(1), type: 'location', meta: { gate: ['CAPTURED'] } }],
+            'net/site-1/terms/category/page-0001.json': [{ id: 3, taxonomy: 'category' }],
+        });
+        const out = mkdtempSync(join(tmpdir(), 'api-fixtures-out-'));
+        writeFileSync(join(out, 'posts-policy.json'), JSON.stringify({
+            types: { location: { repeaters: {}, choices: { gate: { choices: ['0', '1'], multiple: false } }, values: { gate: 'on' } } },
+        }));
+        try {
+            const result = run([capture, '--out', out]);
+            assert.notEqual(result.status, 0);
+            assert.match(result.stderr, /gate = 'on' is not one of its declared choices/);
+        } finally {
+            rmSync(capture, { recursive: true, force: true });
+            rmSync(out, { recursive: true, force: true });
+        }
+    });
+
     it('refuses to run without a capture root, and fails on a directory that is not one', () => {
         assert.equal(run([]).status, 2);
 

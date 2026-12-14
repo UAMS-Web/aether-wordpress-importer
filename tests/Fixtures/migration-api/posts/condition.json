@@ -112,13 +112,25 @@
                 "example _seopress_titles_title 1"
             ],
             "condition_alternate": [
-                "example condition_alternate 1"
+                "1"
+            ],
+            "condition_alternate_0_text": [
+                "example condition_alternate_0_text 1"
+            ],
+            "condition_clinical_resources": [
+                "example condition_clinical_resources 1"
             ],
             "condition_clinical_trials": [
                 "example condition_clinical_trials 1"
             ],
             "condition_content": [
                 "example condition_content 1"
+            ],
+            "condition_cta": [
+                "example condition_cta 1"
+            ],
+            "condition_cta_0_cta_bar_action_type": [
+                "url"
             ],
             "condition_embed_codes": [
                 "example condition_embed_codes 1"
@@ -135,6 +147,36 @@
             "condition_podcast_name": [
                 "example condition_podcast_name 1"
             ],
+            "condition_schema_additionalType": [
+                "example condition_schema_additionalType 1"
+            ],
+            "condition_schema_code": [
+                "example condition_schema_code 1"
+            ],
+            "condition_schema_infectiousagentclass_schema_infectiousagentclass": [
+                "0"
+            ],
+            "condition_schema_possibletreatment": [
+                "example condition_schema_possibletreatment 1"
+            ],
+            "condition_schema_primaryprevention": [
+                "example condition_schema_primaryprevention 1"
+            ],
+            "condition_schema_sameas": [
+                "example condition_schema_sameas 1"
+            ],
+            "condition_schema_secondaryprevention": [
+                "example condition_schema_secondaryprevention 1"
+            ],
+            "condition_schema_subtype": [
+                "example condition_schema_subtype 1"
+            ],
+            "condition_schema_typicaltest": [
+                "example condition_schema_typicaltest 1"
+            ],
+            "condition_searchable": [
+                "0"
+            ],
             "condition_short_desc": [
                 "example condition_short_desc 1"
             ],
@@ -144,8 +186,89 @@
             "condition_youtube_link": [
                 "example condition_youtube_link 1"
             ],
+            "conditions_content": [
+                "example conditions_content 1"
+            ],
+            "conditions_treatments": [
+                "example conditions_treatments 1"
+            ],
+            "description": [
+                ""
+            ],
+            "display_description": [
+                "example display_description 1"
+            ],
+            "display_title": [
+                "example display_title 1"
+            ],
+            "doctitle": [
+                "example doctitle 1"
+            ],
+            "footnotes": [
+                "example footnotes 1"
+            ],
+            "geot_options": [
+                "example geot_options 1"
+            ],
+            "headline": [
+                "example headline 1"
+            ],
+            "intro_text": [
+                "example intro_text 1"
+            ],
+            "keywords": [
+                "example keywords 1"
+            ],
+            "layout": [
+                "example layout 1"
+            ],
+            "medline_code_id": [
+                "example medline_code_id 1"
+            ],
             "medline_code_type": [
-                "example medline_code_type 1"
+                "none"
+            ],
+            "noarchive": [
+                "example noarchive 1"
+            ],
+            "nofollow": [
+                "example nofollow 1"
+            ],
+            "noindex": [
+                "example noindex 1"
+            ],
+            "physician_full_name": [
+                "example physician_full_name 1"
+            ],
+            "schema_additionalType": [
+                "1"
+            ],
+            "schema_additionalType_0_schema_additionalType_uri": [
+                "example schema_additionalType_0_schema_additionalType_uri 1"
+            ],
+            "schema_medicalcode": [
+                "1"
+            ],
+            "schema_medicalcode_0_schema_medicalcode_codevalue": [
+                "example schema_medicalcode_0_schema_medicalcode_codevalue 1"
+            ],
+            "schema_medicalcode_0_schema_medicalcode_codingsystem": [
+                "DiseasesDB"
+            ],
+            "schema_medicalcode_0_schema_medicalcode_name": [
+                "example schema_medicalcode_0_schema_medicalcode_name 1"
+            ],
+            "schema_medicalcode_0_schema_medicalcode_url": [
+                "https://example.test/example-condition-1/"
+            ],
+            "schema_medicalcondition_subtype": [
+                "0"
+            ],
+            "schema_sameas": [
+                "1"
+            ],
+            "schema_sameas_0_schema_sameas_url": [
+                "https://example.test/example-condition-1/"
             ]
         },
         "acf": {
@@ -362,13 +485,25 @@
                 "example _seopress_titles_title 2"
             ],
             "condition_alternate": [
-                "example condition_alternate 2"
+                "1"
+            ],
+            "condition_alternate_0_text": [
+                "example condition_alternate_0_text 2"
+            ],
+            "condition_clinical_resources": [
+                "example condition_clinical_resources 2"
             ],
             "condition_clinical_trials": [
                 "example condition_clinical_trials 2"
             ],
             "condition_content": [
                 "example condition_content 2"
+            ],
+            "condition_cta": [
+                "example condition_cta 2"
+            ],
+            "condition_cta_0_cta_bar_action_type": [
+                "url"
             ],
             "condition_embed_codes": [
                 "example condition_embed_codes 2"
@@ -385,6 +520,36 @@
             "condition_podcast_name": [
                 "example condition_podcast_name 2"
             ],
+            "condition_schema_additionalType": [
+                "example condition_schema_additionalType 2"
+            ],
+            "condition_schema_code": [
+                "example condition_schema_code 2"
+            ],
+            "condition_schema_infectiousagentclass_schema_infectiousagentclass": [
+                "0"
+            ],
+            "condition_schema_possibletreatment": [
+                "example condition_schema_possibletreatment 2"
+            ],
+            "condition_schema_primaryprevention": [
+                "example condition_schema_primaryprevention 2"
+            ],
+            "condition_schema_sameas": [
+                "example condition_schema_sameas 2"
+            ],
+            "condition_schema_secondaryprevention": [
+                "example condition_schema_secondaryprevention 2"
+            ],
+            "condition_schema_subtype": [
+                "example condition_schema_subtype 2"
+            ],
+            "condition_schema_typicaltest": [
+                "example condition_schema_typicaltest 2"
+            ],
+            "condition_searchable": [
+                "0"
+            ],
             "condition_short_desc": [
                 "example condition_short_desc 2"
             ],
@@ -394,8 +559,89 @@
             "condition_youtube_link": [
                 "example condition_youtube_link 2"
             ],
+            "conditions_content": [
+                "example conditions_content 2"
+            ],
+            "conditions_treatments": [
+                "example conditions_treatments 2"
+            ],
+            "description": [
+                ""
+            ],
+            "display_description": [
+                "example display_description 2"
+            ],
+            "display_title": [
+                "example display_title 2"
+            ],
+            "doctitle": [
+                "example doctitle 2"
+            ],
+            "footnotes": [
+                "example footnotes 2"
+            ],
+            "geot_options": [
+                "example geot_options 2"
+            ],
+            "headline": [
+                "example headline 2"
+            ],
+            "intro_text": [
+                "example intro_text 2"
+            ],
+            "keywords": [
+                "example keywords 2"
+            ],
+            "layout": [
+                "example layout 2"
+            ],
+            "medline_code_id": [
+                "example medline_code_id 2"
+            ],
             "medline_code_type": [
-                "example medline_code_type 2"
+                "none"
+            ],
+            "noarchive": [
+                "example noarchive 2"
+            ],
+            "nofollow": [
+                "example nofollow 2"
+            ],
+            "noindex": [
+                "example noindex 2"
+            ],
+            "physician_full_name": [
+                "example physician_full_name 2"
+            ],
+            "schema_additionalType": [
+                "1"
+            ],
+            "schema_additionalType_0_schema_additionalType_uri": [
+                "example schema_additionalType_0_schema_additionalType_uri 2"
+            ],
+            "schema_medicalcode": [
+                "1"
+            ],
+            "schema_medicalcode_0_schema_medicalcode_codevalue": [
+                "example schema_medicalcode_0_schema_medicalcode_codevalue 2"
+            ],
+            "schema_medicalcode_0_schema_medicalcode_codingsystem": [
+                "DiseasesDB"
+            ],
+            "schema_medicalcode_0_schema_medicalcode_name": [
+                "example schema_medicalcode_0_schema_medicalcode_name 2"
+            ],
+            "schema_medicalcode_0_schema_medicalcode_url": [
+                "https://example.test/example-condition-2/"
+            ],
+            "schema_medicalcondition_subtype": [
+                "0"
+            ],
+            "schema_sameas": [
+                "1"
+            ],
+            "schema_sameas_0_schema_sameas_url": [
+                "https://example.test/example-condition-2/"
             ]
         },
         "acf": {

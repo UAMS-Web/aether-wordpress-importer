@@ -1,0 +1,1371 @@
+{
+    "description": "The Find-a-Doc post types whose fixtures carry filled repeater rows and declared choice values (#776). Each type's repeaters are the ones its importer reads, written by hand from the mappers; each gets one filled row. Its choices are written by scripts/build-find-a-doc-choices.mjs from the plugin's ACF JSON at the source revision below, and are the only values the builder takes from outside the importer.",
+    "source": {
+        "repository": "UAMS-Web/UAMSWP-Find-a-Doc",
+        "revision": "fde3656afc71c7e4666b1e52701a523e139cab96",
+        "path": "assets/json/acf-json"
+    },
+    "types": {
+        "location": {
+            "repeaters": {
+                "location_phone_numbers": [
+                    "location_appointments_phone",
+                    "location_appointments_text",
+                    "location_appointments_additional_text"
+                ],
+                "location_npi": [
+                    "location_npi_item"
+                ],
+                "location_epic_dep_ids": [
+                    "location_epic_dep_id_item"
+                ],
+                "location_scheduling_options": [
+                    "location_scheduling_title",
+                    "location_scheduling_intro",
+                    "location_scheduling_item_title_nested",
+                    "location_scheduling_item_intro_nested",
+                    "location_scheduling_vt",
+                    "location_scheduling_ser",
+                    "location_scheduling_dep",
+                    "location_scheduling_fallback"
+                ],
+                "location_hours_group_location_hours": [
+                    "day",
+                    "closed",
+                    "open",
+                    "close",
+                    "comment"
+                ],
+                "location_hours_group_location_telemed_hours": [
+                    "day",
+                    "closed",
+                    "open",
+                    "close",
+                    "comment"
+                ],
+                "location_hours_group_location_modified_hours_group": [
+                    "location_modified_hours_title",
+                    "location_modified_hours_information",
+                    "location_modified_hours_24_7",
+                    "location_modified_hours_times"
+                ],
+                "location_hours_group_location_modified_hours_group_0_location_modified_hours_times": [
+                    "location_modified_hours_day",
+                    "location_modified_hours_closed",
+                    "location_modified_hours_open",
+                    "location_modified_hours_close",
+                    "location_modified_hours_comment"
+                ],
+                "location_hours_group_location_telemed_modified_hours_times": [
+                    "location_telemed_modified_hours_day",
+                    "location_telemed_modified_hours_closed",
+                    "location_telemed_modified_hours_open",
+                    "location_telemed_modified_hours_close",
+                    "location_telemed_modified_hours_comment"
+                ],
+                "schema_additionalType": [
+                    "schema_additionalType_uri"
+                ],
+                "schema_alternatename": [
+                    "schema_alternatename_text"
+                ],
+                "schema_sameas": [
+                    "schema_sameas_url"
+                ]
+            },
+            "choices": {
+                "has_restroom": {
+                    "choices": [
+                        "0",
+                        "1",
+                        "notapplicable"
+                    ],
+                    "multiple": false
+                },
+                "has_wheelchair_accessible_entrance": {
+                    "choices": [
+                        "0",
+                        "1",
+                        "notapplicable"
+                    ],
+                    "multiple": false
+                },
+                "has_wheelchair_accessible_restroom": {
+                    "choices": [
+                        "0",
+                        "1",
+                        "notapplicable"
+                    ],
+                    "multiple": false
+                },
+                "location_ac_appointments_query": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                },
+                "location_ac_query": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                },
+                "location_address_override_parent": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                },
+                "location_address_override_parent_facility": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                },
+                "location_address_override_parent_map": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                },
+                "location_address_override_parent_street": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                },
+                "location_address_override_parent_unit": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                },
+                "location_alert_color": {
+                    "choices": [
+                        "inherit",
+                        "alert-success",
+                        "alert-danger",
+                        "alert-warning",
+                        "alert-info"
+                    ],
+                    "multiple": false
+                },
+                "location_alert_modification": {
+                    "choices": [
+                        "nothing",
+                        "suppress",
+                        "override",
+                        "prepend",
+                        "append"
+                    ],
+                    "multiple": false
+                },
+                "location_appointment_phone_query": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                },
+                "location_appointments_query": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                },
+                "location_building_floor": {
+                    "choices": [
+                        "0",
+                        "1",
+                        "2",
+                        "3",
+                        "4",
+                        "5",
+                        "6",
+                        "7",
+                        "8",
+                        "9",
+                        "10",
+                        "11",
+                        "12",
+                        "13",
+                        "14",
+                        "15",
+                        "16",
+                        "17",
+                        "18",
+                        "19",
+                        "20",
+                        "",
+                        "B",
+                        "G"
+                    ],
+                    "multiple": true
+                },
+                "location_building_query": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                },
+                "location_clinic_phone_query": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                },
+                "location_closing_length": {
+                    "choices": [
+                        "temporary",
+                        "permanent"
+                    ],
+                    "multiple": false
+                },
+                "location_closing_telemed": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                },
+                "location_gmb_exclude": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                },
+                "location_gmb_exclude_providers": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                },
+                "location_gmb_prefix": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                },
+                "location_hidden": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                },
+                "location_hours_group_location_24_7": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                },
+                "location_hours_group_location_holiday_hours_0_closed": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                },
+                "location_hours_group_location_hours_0_closed": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                },
+                "location_hours_group_location_hours_0_day": {
+                    "choices": [
+                        "Sunday",
+                        "Monday",
+                        "Tuesday",
+                        "Wednesday",
+                        "Thursday",
+                        "Friday",
+                        "Saturday"
+                    ],
+                    "multiple": false
+                },
+                "location_hours_group_location_hours_variable": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                },
+                "location_hours_group_location_modified_hours": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                },
+                "location_hours_group_location_modified_hours_end": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                },
+                "location_hours_group_location_modified_hours_group_0_location_modified_hours_24_7": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                },
+                "location_hours_group_location_modified_hours_group_0_location_modified_hours_times_0_location_modified_hours_closed": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                },
+                "location_hours_group_location_modified_hours_group_0_location_modified_hours_times_0_location_modified_hours_day": {
+                    "choices": [
+                        "Sunday",
+                        "Monday",
+                        "Tuesday",
+                        "Wednesday",
+                        "Thursday",
+                        "Friday",
+                        "Saturday"
+                    ],
+                    "multiple": false
+                },
+                "location_hours_group_location_telemed_24_7": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                },
+                "location_hours_group_location_telemed_hours_0_closed": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                },
+                "location_hours_group_location_telemed_hours_0_day": {
+                    "choices": [
+                        "Sunday",
+                        "Monday",
+                        "Tuesday",
+                        "Wednesday",
+                        "Thursday",
+                        "Friday",
+                        "Saturday"
+                    ],
+                    "multiple": false
+                },
+                "location_hours_group_location_telemed_modified_hours_24_7": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                },
+                "location_hours_group_location_telemed_modified_hours_end": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                },
+                "location_hours_group_location_telemed_modified_hours_query": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                },
+                "location_hours_group_location_telemed_modified_hours_times_0_location_telemed_modified_hours_closed": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                },
+                "location_hours_group_location_telemed_modified_hours_times_0_location_telemed_modified_hours_day": {
+                    "choices": [
+                        "Sunday",
+                        "Monday",
+                        "Tuesday",
+                        "Wednesday",
+                        "Thursday",
+                        "Friday",
+                        "Saturday"
+                    ],
+                    "multiple": false
+                },
+                "location_hours_group_location_telemed_patients": {
+                    "choices": [
+                        "all",
+                        "existing",
+                        "new"
+                    ],
+                    "multiple": false
+                },
+                "location_hours_group_location_telemed_query": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                },
+                "location_image_override_parent": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                },
+                "location_image_override_parent_featured": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                },
+                "location_image_override_parent_gallery": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                },
+                "location_image_override_parent_wayfinding": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                },
+                "location_npi_query": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                },
+                "location_parent": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                },
+                "location_parking_override_parent": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                },
+                "location_parking_override_parent_directions": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                },
+                "location_parking_override_parent_parking": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                },
+                "location_prepend_the": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                },
+                "location_prescription_query": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                },
+                "location_prescription_type": {
+                    "choices": [
+                        "pharm",
+                        "clinic",
+                        "custom"
+                    ],
+                    "multiple": false
+                },
+                "location_reopen_known": {
+                    "choices": [
+                        "tbd",
+                        "date"
+                    ],
+                    "multiple": false
+                },
+                "location_schema_gmb_query": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                },
+                "location_state": {
+                    "choices": [
+                        "AL",
+                        "AK",
+                        "AZ",
+                        "AR",
+                        "CA",
+                        "CO",
+                        "CT",
+                        "DE",
+                        "DC",
+                        "FL",
+                        "GA",
+                        "HI",
+                        "ID",
+                        "IL",
+                        "IN",
+                        "IA",
+                        "KS",
+                        "KY",
+                        "LA",
+                        "ME",
+                        "MD",
+                        "MA",
+                        "MI",
+                        "MN",
+                        "MS",
+                        "MO",
+                        "MT",
+                        "NE",
+                        "NV",
+                        "NH",
+                        "NJ",
+                        "NM",
+                        "NY",
+                        "NC",
+                        "ND",
+                        "OH",
+                        "OK",
+                        "OR",
+                        "PA",
+                        "RI",
+                        "SC",
+                        "SD",
+                        "TN",
+                        "TX",
+                        "UT",
+                        "VT",
+                        "VA",
+                        "WA",
+                        "WV",
+                        "WI",
+                        "WY"
+                    ],
+                    "multiple": false
+                },
+                "requires_appointments": {
+                    "choices": [
+                        "0",
+                        "1",
+                        "notapplicable"
+                    ],
+                    "multiple": false
+                },
+                "schema_brandorg_query": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                },
+                "schema_localbusiness_single": {
+                    "choices": [
+                        "0",
+                        "Hospital",
+                        "MedicalClinic",
+                        "Pharmacy"
+                    ],
+                    "multiple": false
+                },
+                "schema_medicalspecialty_multiple": {
+                    "choices": [
+                        "0",
+                        "Anesthesia",
+                        "Cardiovascular",
+                        "CommunityHealth",
+                        "Dentistry",
+                        "Dermatology",
+                        "DietNutrition",
+                        "Emergency",
+                        "Endocrine",
+                        "Gastroenterologic",
+                        "Genetic",
+                        "Geriatric",
+                        "Gynecologic",
+                        "Hematologic",
+                        "Infectious",
+                        "LaboratoryScience",
+                        "Midwifery",
+                        "Musculoskeletal",
+                        "Neurologic",
+                        "Nursing",
+                        "Obstetric",
+                        "Oncologic",
+                        "Optometric",
+                        "Otolaryngologic",
+                        "Pathology",
+                        "Pediatric",
+                        "PharmacySpecialty",
+                        "Physiotherapy",
+                        "PlasticSurgery",
+                        "Podiatric",
+                        "PrimaryCare",
+                        "Psychiatric",
+                        "PublicHealth",
+                        "Pulmonary",
+                        "Radiography",
+                        "Renal",
+                        "RespiratoryTherapy",
+                        "Rheumatologic",
+                        "SpeechPathology",
+                        "Surgical",
+                        "Toxicologic",
+                        "Urologic"
+                    ],
+                    "multiple": true
+                }
+            },
+            "values": {
+                "location_hours_group_location_modified_hours": "1",
+                "location_hours_group_location_modified_hours_start_date": "20260101",
+                "location_hours_group_location_telemed_modified_hours_query": "1",
+                "location_hours_group_location_telemed_modified_hours_start_date": "20260101",
+                "location_hours_group_location_telemed_query": "1"
+            }
+        },
+        "condition": {
+            "repeaters": {
+                "condition_alternate": [
+                    "text"
+                ],
+                "schema_additionalType": [
+                    "schema_additionalType_uri"
+                ],
+                "schema_medicalcode": [
+                    "schema_medicalcode_codingsystem",
+                    "schema_medicalcode_codevalue",
+                    "schema_medicalcode_name",
+                    "schema_medicalcode_url"
+                ],
+                "schema_sameas": [
+                    "schema_sameas_url"
+                ]
+            },
+            "choices": {
+                "condition_cta_0_cta_bar_action_type": {
+                    "choices": [
+                        "url",
+                        "phone",
+                        "none"
+                    ],
+                    "multiple": false
+                },
+                "condition_schema_infectiousagentclass_schema_infectiousagentclass": {
+                    "choices": [
+                        "0",
+                        "Bacteria",
+                        "Fungus",
+                        "MulticellularParasite",
+                        "Prion",
+                        "Protozoa",
+                        "Virus"
+                    ],
+                    "multiple": false
+                },
+                "condition_searchable": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                },
+                "medline_code_type": {
+                    "choices": [
+                        "none",
+                        "icd",
+                        "ndc",
+                        "lonic"
+                    ],
+                    "multiple": false
+                },
+                "schema_medicalcode_0_schema_medicalcode_codingsystem": {
+                    "choices": [
+                        "DiseasesDB",
+                        "ICD-10-CM",
+                        "ICD-10-PCS",
+                        "ICD-11",
+                        "ICHI",
+                        "ICPC-3",
+                        "MeSH",
+                        "SNOMED-CT",
+                        "RxNorm"
+                    ],
+                    "multiple": false
+                },
+                "schema_medicalcondition_subtype": {
+                    "choices": [
+                        "0",
+                        "InfectiousDisease",
+                        "MedicalSignOrSymptom"
+                    ],
+                    "multiple": false
+                }
+            }
+        },
+        "treatment": {
+            "repeaters": {
+                "treatment_procedure_alternate": [
+                    "text"
+                ],
+                "schema_additionalType": [
+                    "schema_additionalType_uri"
+                ],
+                "schema_medicalcode": [
+                    "schema_medicalcode_codingsystem",
+                    "schema_medicalcode_codevalue",
+                    "schema_medicalcode_name",
+                    "schema_medicalcode_url"
+                ],
+                "schema_medicaldevice": [
+                    "schema_medicaldevice_name",
+                    "schema_medicaldevice_alternatename_schema_alternatename",
+                    "schema_medicaldevice_code_schema_medicalcode"
+                ],
+                "schema_medicaldevice_0_schema_medicaldevice_alternatename_schema_alternatename": [
+                    "schema_alternatename_text"
+                ],
+                "schema_medicaldevice_0_schema_medicaldevice_code_schema_medicalcode": [
+                    "schema_medicalcode_codingsystem",
+                    "schema_medicalcode_codevalue",
+                    "schema_medicalcode_name",
+                    "schema_medicalcode_url"
+                ],
+                "schema_drug": [
+                    "schema_drug_proprietaryname",
+                    "schema_drug_nonproprietaryname",
+                    "schema_drug_prescriptionstatus",
+                    "schema_drug_prescriptionstatus_schema_drugprescriptionstatus",
+                    "schema_drug_rxcui"
+                ],
+                "schema_drug_0_schema_drug_proprietaryname": [
+                    "schema_drug_proprietaryname_text"
+                ],
+                "schema_drug_0_schema_drug_nonproprietaryname": [
+                    "schema_drug_nonproprietaryname_text"
+                ],
+                "schema_sameas": [
+                    "schema_sameas_url"
+                ],
+                "schema_tissuesample": [
+                    "schema_tissuesample_text"
+                ]
+            },
+            "choices": {
+                "medline_code_type": {
+                    "choices": [
+                        "none",
+                        "icd",
+                        "ndc",
+                        "lonic"
+                    ],
+                    "multiple": false
+                },
+                "schema_drug_0_schema_drug_prescriptionstatus": {
+                    "choices": [
+                        "OTC",
+                        "PrescriptionOnly",
+                        "none"
+                    ],
+                    "multiple": false
+                },
+                "schema_drug_0_schema_drug_prescriptionstatus_schema_drugprescriptionstatus": {
+                    "choices": [
+                        "OTC",
+                        "PrescriptionOnly",
+                        "none"
+                    ],
+                    "multiple": false
+                },
+                "schema_medicalcode_0_schema_medicalcode_codingsystem": {
+                    "choices": [
+                        "DiseasesDB",
+                        "ICD-10-CM",
+                        "ICD-10-PCS",
+                        "ICD-11",
+                        "ICHI",
+                        "ICPC-3",
+                        "MeSH",
+                        "SNOMED-CT",
+                        "RxNorm"
+                    ],
+                    "multiple": false
+                },
+                "schema_medicaldevice_0_schema_medicaldevice_code_schema_medicalcode_0_schema_medicalcode_codingsystem": {
+                    "choices": [
+                        "DiseasesDB",
+                        "ICD-10-CM",
+                        "ICD-10-PCS",
+                        "ICD-11",
+                        "ICHI",
+                        "ICPC-3",
+                        "MeSH",
+                        "SNOMED-CT",
+                        "RxNorm"
+                    ],
+                    "multiple": false
+                },
+                "schema_medicalentity_subtype_availableservice": {
+                    "choices": [
+                        "MedicalProcedure",
+                        "MedicalTest"
+                    ],
+                    "multiple": false
+                },
+                "schema_medicalimagingtechnique": {
+                    "choices": [
+                        "0",
+                        "CT",
+                        "MRI",
+                        "PET",
+                        "Radiography",
+                        "Ultrasound",
+                        "XRay"
+                    ],
+                    "multiple": false
+                },
+                "schema_medicalprocedure_subtype": {
+                    "choices": [
+                        "0",
+                        "DiagnosticProcedure",
+                        "PalliativeProcedure",
+                        "PhysicalExam",
+                        "SurgicalProcedure",
+                        "TherapeuticProcedure"
+                    ],
+                    "multiple": false
+                },
+                "schema_medicalproceduretype": {
+                    "choices": [
+                        "0",
+                        "NoninvasiveProcedure",
+                        "PercutaneousProcedure"
+                    ],
+                    "multiple": false
+                },
+                "schema_medicaltest_subtype": {
+                    "choices": [
+                        "0",
+                        "BloodTest",
+                        "ImagingTest",
+                        "MedicalTestPanel",
+                        "PathologyTest"
+                    ],
+                    "multiple": false
+                },
+                "schema_medicaltherapy_subtype": {
+                    "choices": [
+                        "0",
+                        "OccupationalTherapy",
+                        "PalliativeProcedure",
+                        "PhysicalTherapy",
+                        "RadiationTherapy",
+                        "RespiratoryTherapy"
+                    ],
+                    "multiple": false
+                },
+                "schema_therapeuticprocedure_subtype": {
+                    "choices": [
+                        "0",
+                        "MedicalTherapy",
+                        "PsychologicalTreatment"
+                    ],
+                    "multiple": false
+                },
+                "treatment_procedure_cta_0_cta_bar_action_type": {
+                    "choices": [
+                        "url",
+                        "phone",
+                        "none"
+                    ],
+                    "multiple": false
+                },
+                "treatment_procedure_schema_relevantspecialty_schema_medicalspecialty_multiple": {
+                    "choices": [
+                        "0",
+                        "Anesthesia",
+                        "Cardiovascular",
+                        "CommunityHealth",
+                        "Dentistry",
+                        "Dermatology",
+                        "DietNutrition",
+                        "Emergency",
+                        "Endocrine",
+                        "Gastroenterologic",
+                        "Genetic",
+                        "Geriatric",
+                        "Gynecologic",
+                        "Hematologic",
+                        "Infectious",
+                        "LaboratoryScience",
+                        "Midwifery",
+                        "Musculoskeletal",
+                        "Neurologic",
+                        "Nursing",
+                        "Obstetric",
+                        "Oncologic",
+                        "Optometric",
+                        "Otolaryngologic",
+                        "Pathology",
+                        "Pediatric",
+                        "PharmacySpecialty",
+                        "Physiotherapy",
+                        "PlasticSurgery",
+                        "Podiatric",
+                        "PrimaryCare",
+                        "Psychiatric",
+                        "PublicHealth",
+                        "Pulmonary",
+                        "Radiography",
+                        "Renal",
+                        "RespiratoryTherapy",
+                        "Rheumatologic",
+                        "SpeechPathology",
+                        "Surgical",
+                        "Toxicologic",
+                        "Urologic"
+                    ],
+                    "multiple": true
+                },
+                "treatment_procedure_searchable": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                }
+            }
+        },
+        "clinical-resource": {
+            "repeaters": {
+                "clinical_resource_document": [
+                    "document_title",
+                    "document_file"
+                ]
+            },
+            "choices": {
+                "clinical_resource_syndicated": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                },
+                "clinical_resource_text_nci_query": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                },
+                "clinical_resource_type": {
+                    "choices": [
+                        "text",
+                        "infographic",
+                        "video",
+                        "doc",
+                        "provider_spotlight"
+                    ],
+                    "multiple": false
+                }
+            }
+        },
+        "expertise": {
+            "repeaters": {
+                "expertise_alternate_names": [
+                    "text"
+                ],
+                "expertise_cta": [
+                    "cta_bar_heading",
+                    "cta_bar_body",
+                    "cta_bar_action_type",
+                    "cta_bar_button_text",
+                    "cta_bar_button_url",
+                    "cta_bar_button_description",
+                    "cta_bar_phone_prepend",
+                    "cta_bar_phone"
+                ],
+                "schema_medicalcode": [
+                    "schema_medicalcode_codingsystem",
+                    "schema_medicalcode_codevalue",
+                    "schema_medicalcode_name",
+                    "schema_medicalcode_url"
+                ],
+                "schema_sameas": [
+                    "schema_sameas_url"
+                ]
+            },
+            "choices": {
+                "expertise_cta_0_cta_bar_action_type": {
+                    "choices": [
+                        "url",
+                        "phone",
+                        "none"
+                    ],
+                    "multiple": false
+                },
+                "schema_medicalcode_0_schema_medicalcode_codingsystem": {
+                    "choices": [
+                        "DiseasesDB",
+                        "ICD-10-CM",
+                        "ICD-10-PCS",
+                        "ICD-11",
+                        "ICHI",
+                        "ICPC-3",
+                        "MeSH",
+                        "SNOMED-CT",
+                        "RxNorm"
+                    ],
+                    "multiple": false
+                },
+                "schema_medicalspecialty_multiple": {
+                    "choices": [
+                        "0",
+                        "Anesthesia",
+                        "Cardiovascular",
+                        "CommunityHealth",
+                        "Dentistry",
+                        "Dermatology",
+                        "DietNutrition",
+                        "Emergency",
+                        "Endocrine",
+                        "Gastroenterologic",
+                        "Genetic",
+                        "Geriatric",
+                        "Gynecologic",
+                        "Hematologic",
+                        "Infectious",
+                        "LaboratoryScience",
+                        "Midwifery",
+                        "Musculoskeletal",
+                        "Neurologic",
+                        "Nursing",
+                        "Obstetric",
+                        "Oncologic",
+                        "Optometric",
+                        "Otolaryngologic",
+                        "Pathology",
+                        "Pediatric",
+                        "PharmacySpecialty",
+                        "Physiotherapy",
+                        "PlasticSurgery",
+                        "Podiatric",
+                        "PrimaryCare",
+                        "Psychiatric",
+                        "PublicHealth",
+                        "Pulmonary",
+                        "Radiography",
+                        "Renal",
+                        "RespiratoryTherapy",
+                        "Rheumatologic",
+                        "SpeechPathology",
+                        "Surgical",
+                        "Toxicologic",
+                        "Urologic"
+                    ],
+                    "multiple": true
+                },
+                "schema_medicinesystem": {
+                    "choices": [
+                        "0",
+                        "Ayurvedic",
+                        "Chiropractic",
+                        "Homeopathic",
+                        "Osteopathic",
+                        "TraditionalChinese",
+                        "WesternConventional"
+                    ],
+                    "multiple": true
+                }
+            }
+        },
+        "provider": {
+            "repeaters": {
+                "physician_awards": [
+                    "title",
+                    "year",
+                    "information"
+                ],
+                "physician_contact_information": [
+                    "type",
+                    "information"
+                ],
+                "physician_education": [
+                    "education_type",
+                    "school",
+                    "description"
+                ],
+                "physician_select_publications": [
+                    "pubmed_id_pmid"
+                ],
+                "physician_academic_appointment": [
+                    "academic_title_tax",
+                    "department"
+                ],
+                "physician_academic_admin_title": [
+                    "academic_admin_title_tax",
+                    "department"
+                ],
+                "physician_clinical_admin_title": [
+                    "clinical_admin_title_tax",
+                    "physician_clinical_admin_area"
+                ],
+                "schema_alternatename": [
+                    "schema_alternatename_text"
+                ],
+                "schema_google_cid_multiple": [
+                    "schema_google_cid_text"
+                ],
+                "schema_sameas": [
+                    "schema_sameas_url"
+                ]
+            },
+            "choices": {
+                "physician_academic_map": {
+                    "choices": [
+                        "116",
+                        "117",
+                        "118",
+                        "119",
+                        "120",
+                        "121",
+                        "122",
+                        "123",
+                        "124",
+                        "125",
+                        "126",
+                        "127",
+                        "128",
+                        "129",
+                        "130",
+                        "131",
+                        "132",
+                        "133",
+                        "134",
+                        "135",
+                        "136",
+                        "137",
+                        "138",
+                        "139",
+                        "140",
+                        "141",
+                        "142",
+                        "143",
+                        "144",
+                        "145",
+                        "146",
+                        "147",
+                        "148",
+                        "149",
+                        "150",
+                        "151",
+                        "152",
+                        "153",
+                        "154",
+                        "155"
+                    ],
+                    "multiple": false
+                },
+                "physician_accepting_patients": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                },
+                "physician_author_number": {
+                    "choices": [
+                        "1",
+                        "3",
+                        "5",
+                        "9"
+                    ],
+                    "multiple": false
+                },
+                "physician_contact_information_0_type": {
+                    "choices": [
+                        "phone",
+                        "fax",
+                        "mobile",
+                        "email",
+                        "sms"
+                    ],
+                    "multiple": false
+                },
+                "physician_eligible_appointments": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                },
+                "physician_gender": {
+                    "choices": [
+                        "female",
+                        "male",
+                        "other"
+                    ],
+                    "multiple": false
+                },
+                "physician_gmb_exclude": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                },
+                "physician_pedigree": {
+                    "choices": [
+                        "Jr.",
+                        "Sr.",
+                        "II",
+                        "III",
+                        "IV",
+                        "V",
+                        "VI",
+                        "VII",
+                        "VIII",
+                        "IX",
+                        "X"
+                    ],
+                    "multiple": false
+                },
+                "physician_prefix": {
+                    "choices": [
+                        "Dr.",
+                        "Mr.",
+                        "Mrs.",
+                        "Ms."
+                    ],
+                    "multiple": false
+                },
+                "physician_primary_care": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                },
+                "physician_referral_required": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                },
+                "physician_resident_profile_group_physician_resident_hometown_state": {
+                    "choices": [
+                        "Alabama",
+                        "Alaska",
+                        "Arizona",
+                        "Arkansas",
+                        "California",
+                        "Colorado",
+                        "Connecticut",
+                        "Delaware",
+                        "D.C.",
+                        "Florida",
+                        "Georgia",
+                        "Guam",
+                        "Hawaii",
+                        "Idaho",
+                        "Illinois",
+                        "Indiana",
+                        "Iowa",
+                        "Kansas",
+                        "Kentucky",
+                        "Louisiana",
+                        "Maine",
+                        "Maryland",
+                        "Massachusetts",
+                        "Michigan",
+                        "Minnesota",
+                        "Mississippi",
+                        "Missouri",
+                        "Montana",
+                        "Nebraska",
+                        "Nevada",
+                        "New Hampshire",
+                        "New Jersey",
+                        "New Mexico",
+                        "New York",
+                        "North Carolina",
+                        "North Dakota",
+                        "Northern Mariana Islands",
+                        "Ohio",
+                        "Oklahoma",
+                        "Oregon",
+                        "Pennsylvania",
+                        "Puerto Rico",
+                        "Rhode Island",
+                        "South Carolina",
+                        "South Dakota",
+                        "Tennessee",
+                        "Texas",
+                        "Utah",
+                        "Vermont",
+                        "Virgin Islands",
+                        "Virginia",
+                        "Washington",
+                        "West Virginia",
+                        "Wisconsin",
+                        "Wyoming"
+                    ],
+                    "multiple": false
+                },
+                "physician_schema_gmb_query": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                },
+                "physician_second_opinion": {
+                    "choices": [
+                        "0",
+                        "1"
+                    ],
+                    "multiple": false
+                }
+            }
+        }
+    }
+}

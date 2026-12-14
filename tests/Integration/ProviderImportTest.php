@@ -672,17 +672,59 @@ it('matches the migration API fixture taxonomy terms of #36 to #46, and reports 
 it('imports the migration API fixture providers as captured, reporting each value a field refuses', function (): void {
     $run = providerImportRun(path: MigrationApiFixtures::wxr(['provider' => [MigrationApiFixtures::record('posts/provider', [], 0), MigrationApiFixtures::record('posts/provider', [], 1)]]));
 
-    // Both records import; the research bio is the one value a field accepts
+    $reported = static fn (string $postId): array => array_column(array_filter(
+        ImportWarningManager::getWarnings('content', 'provider_values_not_imported'),
+        static fn (mixed $warning): bool => is_array($warning) && ($warning['post_id'] ?? null) === $postId
+    ), 'detail');
+
+    // Both records import, keeping the values their fields accept
     expect(array_keys($run['pageData']))->toBe([1001, 1002])
         ->and(providerEntry('example-provider-1')->get('title'))->toBe('Example Provider 1')
         ->and(providerEntry('example-provider-1')->get('bio_research'))->not->toBeNull()
         ->and(providerEntry('example-provider-2')->get('wordpress_post_id'))->toBe(1002)
-        ->and(ImportWarningManager::getWarnings('content', 'provider_values_to_check'))->toBe([])
-        // The portrait, an attachment the fixture does not carry, is reported
-        ->and(array_column(ImportWarningManager::getWarnings('content', 'provider_values_not_imported'), 'detail'))->toBe([
+        // The award row is reached (#776); its placeholder year is not a date, so it imports undated
+        ->and(array_column(ImportWarningManager::getWarnings('content', 'provider_values_to_check'), 'detail'))->toBe([
+            "physician_awards: 'example physician_awards_0_title 1' has the year 'example physician_awards_0_year 1', which is not a date, and is imported undated",
+            "physician_awards: 'example physician_awards_0_title 2' has the year 'example physician_awards_0_year 2', which is not a date, and is imported undated",
+        ])
+        // Each repeater row the importer reads is reached, and every placeholder value a field refuses is reported (#776)
+        ->and($reported('1001'))->toBe([
+            "physician_hidden: 'example physician_hidden 1' is not 0 or 1",
+            "physician_resident: 'example physician_resident 1' is not 0 or 1",
+            "physician_npi: 'example physician_npi 1' is not a 10-digit NPI",
+            "physician_pid: 'example physician_pid 1' is not an Epic SER id of digits",
+            "physician_workday_universal_id: 'example physician_workday_universal_id 1' is not a Workday id of digits",
+            "physician_workday_employee_id: 'example physician_workday_employee_id 1' is not a Workday id of digits",
+            "physician_workday_contingent_worker_id: 'example physician_workday_contingent_worker_id 1' is not a Workday id of digits",
+            "physician_youtube_link: 'example physician_youtube_link 1' is not a URL",
+            "physician_research_profiles_link: 'example physician_research_profiles_link 1' is not a TRI research profile URL",
+            "physician_languages: 'example physician_languages 1' is not a list of term ids",
+            "physician_degree: 'example physician_degree 1' is not a list of term ids",
+            "physician_patient_types: 'example physician_patient_types 1' is not a list of term ids",
+            "physician_service_line: 'example physician_service_line 1' is not a list of term ids",
+            "physician_title: 'example physician_title 1' is not a list of term ids",
+            "physician_associations: 'example physician_associations 1' is not a list of term ids",
+            "physician_affiliation: 'example physician_affiliation 1' is not a list of term ids",
+            "physician_gmb_cat: 'example physician_gmb_cat 1' is not a list of term ids",
+            "schema_google_cid_multiple: 'example schema_google_cid_multiple_0_schema_google_cid_text 1' is not 14 to 20 digits",
+            "physician_education: row 0 has the type 'example physician_education_0_education_type 1', which is not in the export",
+            'physician_academic_appointment: row 0 has the title example physician_academic_appointment_0_academic_title_tax 1, which is not in the export',
+            'physician_academic_admin_title: row 0 has the title example physician_academic_admin_title_0_academic_admin_title_tax 1, which is not in the export',
+            'physician_clinical_admin_title: row 0 has the title example physician_clinical_admin_title_0_clinical_admin_title_tax 1, which is not in the export',
+            "physician_pubmed_author_id: 'example physician_pubmed_author_id 1' is not a PubMed author name",
+            'physician_select_publications: 1 selected publication, shown only with a PubMed author name',
+            "physician_contact_information: 'example physician_contact_information_0_information 1' is not a valid phone",
+            "physician_boards: 'example physician_boards 1' is not a list of term ids",
+            "physician_recognitions: 'example physician_recognitions 1' is not a list of term ids",
+            "physician_locations: 'example physician_locations 1' is not a list of post ids",
+            "physician_expertise: 'example physician_expertise 1' is not a list of post ids",
+            "physician_conditions_cpt: 'example physician_conditions_cpt 1' is not a list of post ids",
+            "physician_treatments_cpt: 'example physician_treatments_cpt 1' is not a list of post ids",
+            "physician_clinical_resources: 'example physician_clinical_resources 1' is not a list of post ids",
             'portrait: attachment example _thumbnail_id 1 was not imported',
-            'portrait: attachment example _thumbnail_id 2 was not imported',
-        ]);
+            'wide portrait: attachment example physician_image_wide 1 was not imported',
+        ])
+        ->and($reported('1002'))->toHaveCount(34);
 });
 
 /**

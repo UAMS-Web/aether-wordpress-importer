@@ -1669,27 +1669,49 @@ it('imports the migration API fixture locations as captured, reporting each valu
         ->and(locationEntry('example-location-1')->get('title'))->toBe('Example Location 1')
         ->and(locationEntry('example-location-1')->get('wordpress_post_id'))->toBe(1001)
         ->and(array_filter(
-            ['fax', 'hidden_query', 'closing_query', 'alert_modification', 'location_types', 'portals', 'regions', 'facility'],
+            ['fax', 'closing_query', 'location_types', 'portals', 'regions', 'facility'],
             static fn (string $handle): bool => locationEntry('example-location-1')->get($handle) !== null
         ))->toBe([])
+        // A choice field holds one of its declared choices, so it imports (#776)
+        ->and(locationEntry('example-location-1')->get('hidden_query'))->not->toBeNull()
+        ->and(locationEntry('example-location-1')->get('alert_modification'))->not->toBeNull()
         ->and(locationEntry('example-location-2')->get('wordpress_post_id'))->toBe(1002)
         ->and(ImportWarningManager::getWarnings('content', 'location_values_to_check'))->toBe([])
         // Every placeholder value a field refuses is reported, naming its key
+        // Each repeater row the importer reads is reached, and its placeholder values reported (#776)
         ->and($reported('1001'))->toBe([
-            "location_hidden: 'example location_hidden 1' is not 0 or 1",
-            "location_prescription_query: 'example location_prescription_query 1' is not 0 or 1",
-            "location_hours_group_location_hours_variable: 'example location_hours_group_location_hours_variable 1' is not 0 or 1",
-            "location_hours_group_location_telemed_query: 'example location_hours_group_location_telemed_query 1' is not 0 or 1",
+            "location_scheduling_query: 'example location_scheduling_query 1' is not 0 or 1",
             "location_closing: 'example location_closing 1' is not 0 or 1",
+            "location_phone: 'example location_phone 1' is not a U.S. phone number",
+            "location_ac_appointments_primary: 'example location_ac_appointments_primary 1' is not a U.S. phone number",
+            "location_ac_appointments_specialty: 'example location_ac_appointments_specialty 1' is not a U.S. phone number",
+            "location_new_appointments_phone: 'example location_new_appointments_phone 1' is not a U.S. phone number",
+            "location_return_appointments_phone: 'example location_return_appointments_phone 1' is not a U.S. phone number",
             "location_fax: 'example location_fax 1' is not a U.S. phone number",
-            "location_alert_modification: 'example location_alert_modification 1' is not one of nothing, suppress, override, prepend, append",
+            "location_building_floor: 'a:1:{i:0;s:1:\"0\";}' is not a floor the facility level offers",
+            'location_map: the map holds no latitude and longitude',
+            "location_closing_date: 'example location_closing_date 1' is not a date",
+            "location_reopen_date: 'example location_reopen_date 1' is not a date",
+            'in-person row 0: Sunday is open without an opening and closing time',
+            'telemedicine row 0: Sunday is open without an opening and closing time',
+            'modified hours group 0 row 0: Sunday is open without an opening and closing time',
+            'telemedicine modified hours row 0: Sunday is open without an opening and closing time',
+            "location_phone_numbers row 0: 'example location_phone_numbers_0_location_appointments_phone 1' is not a U.S. phone number",
+            "location_npi row 0: 'example location_npi_0_location_npi_item 1' is not a ten-digit NPI",
+            "location_epic_dep_ids row 0: DEP id 'example location_epic_dep_ids_0_location_epic_dep_id_item 1' is not digits",
+            "location_scheduling_options row 0: DEP id 'example location_scheduling_options_0_location_scheduling_dep 1' is not digits",
             "gmb_cat_location 'example-location-1' (Example Location 1) has no matching term in google_business_profile_categories; seed it with clinical_locations in its collections",
             "location_type 'example-location-1' (Example Location 1): the location_types taxonomy does not exist",
             "portal 'example-location-1' (Example Location 1): the portals taxonomy does not exist",
             "region 'example-location-1' (Example Location 1) has no matching term in regions",
             "building 'example-location-1' (Example Location 1) has no facilities entry",
+            "location_service_line: 'example location_service_line 1' is not a list of term ids",
+            "schema_google_cid: 'example schema_google_cid 1' is not digits",
+            "schema_brandorg 'example schema_brandorg 1' is set while schema_brandorg_query is off, so it is not linked",
+            'wayfinding photo: attachment example location_wayfinding_photo 1 was not imported',
+            "location_photo_gallery: 'example location_photo_gallery 1' is not a list of attachment ids",
         ])
-        ->and($reported('1002'))->toHaveCount(12);
+        ->and($reported('1002'))->toHaveCount(30);
 });
 
 /**
