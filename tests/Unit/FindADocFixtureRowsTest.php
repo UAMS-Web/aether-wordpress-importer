@@ -40,11 +40,11 @@ function findADocJson(string $path): array
 /**
  * The posts policy, keyed by post type.
  *
- * @return array<string, array{repeaters: array<string, list<string>>, choices: array<string, array{choices: list<string>, multiple: bool}>}> Each type's repeaters and choice fields
+ * @return array<string, array{repeaters: array<string, list<string>>, choices: array<string, array{choices: list<string>, multiple: bool}>, values?: array<string, string>}> Each type's repeaters, choice fields and set values
  */
 function findADocPolicy(): array
 {
-    /** @var array{types: array<string, array{repeaters: array<string, list<string>>, choices: array<string, array{choices: list<string>, multiple: bool}>}>} $policy */
+    /** @var array{types: array<string, array{repeaters: array<string, list<string>>, choices: array<string, array{choices: list<string>, multiple: bool}>, values?: array<string, string>}>} $policy */
     $policy = findADocJson(__DIR__.'/../Fixtures/migration-api/posts-policy.json');
 
     return $policy['types'];
@@ -131,6 +131,31 @@ function findADocUndeclaredChoices(array $meta, array $choices): array
     return $undeclared;
 }
 
+/**
+ * The choice fields a record's meta should carry and does not.
+ *
+ * A choice field inside a repeater row is expected only when the record holds that repeater.
+ *
+ * @param  array<string, string>  $meta  A record's meta
+ * @param  array<string, array{choices: list<string>, multiple: bool}>  $choices  Each choice field's declared choices
+ * @return list<string> The missing keys
+ */
+function findADocMissingChoices(array $meta, array $choices): array
+{
+    $missing = [];
+    foreach (array_keys($choices) as $key) {
+        // A row of a repeater the record does not hold has nowhere to be
+        if (preg_match('/^(.*?)_0_/', $key, $row) === 1 && ! array_key_exists($row[1], $meta)) {
+            continue;
+        }
+        if (! array_key_exists($key, $meta)) {
+            $missing[] = $key;
+        }
+    }
+
+    return $missing;
+}
+
 it('covers exactly the six Find-a-Doc post types', function (): void {
     $types = array_keys(findADocPolicy());
     sort($types);
@@ -140,15 +165,53 @@ it('covers exactly the six Find-a-Doc post types', function (): void {
 
 it('gives every repeater the importer reads a row count and a filled first row, in every record', function (): void {
     $failures = [];
+    $records = 0;
+    $checked = 0;
     foreach (findADocPolicy() as $type => $entry) {
         foreach (findADocFixtureMeta($type) as $index => $meta) {
+            $records++;
+            $checked += count($entry['repeaters']);
             foreach (findADocMissingRows($meta, $entry['repeaters']) as $missing) {
                 $failures[] = "{$type} record {$index}: {$missing}";
             }
         }
     }
 
+    expect($failures)->toBe([])
+        // The control: two records of each of the six types, each with repeaters to check
+        ->and($records)->toBe(12)
+        ->and($checked)->toBeGreaterThanOrEqual(12);
+});
+
+it('carries every choice field the policy declares, unless it is a row of a repeater the record lacks', function (): void {
+    $failures = [];
+    foreach (findADocPolicy() as $type => $entry) {
+        foreach (findADocFixtureMeta($type) as $index => $meta) {
+            foreach (findADocMissingChoices($meta, $entry['choices']) as $key) {
+                $failures[] = "{$type} record {$index}: {$key} is missing";
+            }
+        }
+    }
+
     expect($failures)->toBe([]);
+});
+
+it('holds each value the policy sets, such as a switch that gates a repeater', function (): void {
+    $failures = [];
+    $checked = 0;
+    foreach (findADocPolicy() as $type => $entry) {
+        foreach (findADocFixtureMeta($type) as $index => $meta) {
+            foreach ($entry['values'] ?? [] as $key => $value) {
+                $checked++;
+                if (($meta[$key] ?? null) !== $value) {
+                    $failures[] = "{$type} record {$index}: {$key} is not '{$value}'";
+                }
+            }
+        }
+    }
+
+    expect($failures)->toBe([])
+        ->and($checked)->toBeGreaterThan(0);
 });
 
 it('holds a declared choice in every choice field, in every record', function (): void {
@@ -175,6 +238,17 @@ it('reports a missing row count, a missing sub-field and a count of zero', funct
         ->and(findADocMissingRows(['physician_awards_0_title' => 'A', 'physician_awards_0_year' => '2020'], $repeaters))->toBe(['physician_awards: no row count'])
         ->and(findADocMissingRows(['physician_awards' => '0', 'physician_awards_0_title' => 'A', 'physician_awards_0_year' => '2020'], $repeaters))->toBe(['physician_awards: no row count'])
         ->and(findADocMissingRows(['physician_awards' => '1', 'physician_awards_0_title' => 'A'], $repeaters))->toBe(['physician_awards_0_year: missing']);
+});
+
+it('reports a missing choice field, but not a row of a repeater the record lacks', function (): void {
+    $choices = [
+        'kind' => ['choices' => ['a'], 'multiple' => false],
+        'cta_0_action' => ['choices' => ['b'], 'multiple' => false],
+    ];
+
+    expect(findADocMissingChoices(['kind' => 'a'], $choices))->toBe([])
+        ->and(findADocMissingChoices([], $choices))->toBe(['kind'])
+        ->and(findADocMissingChoices(['kind' => 'a', 'cta' => '1'], $choices))->toBe(['cta_0_action']);
 });
 
 it('reports a value outside the declared choices, single or serialized', function (): void {

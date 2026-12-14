@@ -234,10 +234,16 @@
             "schema_medicalentity_subtype_availableservice": [
                 "MedicalProcedure"
             ],
+            "schema_medicalimagingtechnique": [
+                "0"
+            ],
             "schema_medicalprocedure_subtype": [
                 "0"
             ],
             "schema_medicalproceduretype": [
+                "0"
+            ],
+            "schema_medicaltest_subtype": [
                 "0"
             ],
             "schema_medicaltherapy_subtype": [
@@ -251,6 +257,12 @@
             ],
             "schema_therapeuticprocedure_subtype": [
                 "0"
+            ],
+            "schema_tissuesample": [
+                "1"
+            ],
+            "schema_tissuesample_0_schema_tissuesample_text": [
+                "example schema_tissuesample_0_schema_tissuesample_text 1"
             ],
             "treatment_conditions": [
                 "example treatment_conditions 1"
@@ -767,10 +779,16 @@
             "schema_medicalentity_subtype_availableservice": [
                 "MedicalProcedure"
             ],
+            "schema_medicalimagingtechnique": [
+                "0"
+            ],
             "schema_medicalprocedure_subtype": [
                 "0"
             ],
             "schema_medicalproceduretype": [
+                "0"
+            ],
+            "schema_medicaltest_subtype": [
                 "0"
             ],
             "schema_medicaltherapy_subtype": [
@@ -784,6 +802,12 @@
             ],
             "schema_therapeuticprocedure_subtype": [
                 "0"
+            ],
+            "schema_tissuesample": [
+                "1"
+            ],
+            "schema_tissuesample_0_schema_tissuesample_text": [
+                "example schema_tissuesample_0_schema_tissuesample_text 2"
             ],
             "treatment_conditions": [
                 "example treatment_conditions 2"

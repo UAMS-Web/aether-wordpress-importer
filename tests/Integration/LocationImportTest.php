@@ -1688,10 +1688,14 @@ it('imports the migration API fixture locations as captured, reporting each valu
             "location_new_appointments_phone: 'example location_new_appointments_phone 1' is not a U.S. phone number",
             "location_return_appointments_phone: 'example location_return_appointments_phone 1' is not a U.S. phone number",
             "location_fax: 'example location_fax 1' is not a U.S. phone number",
+            "location_building_floor: 'a:1:{i:0;s:1:\"0\";}' is not a floor the facility level offers",
             'location_map: the map holds no latitude and longitude',
             "location_closing_date: 'example location_closing_date 1' is not a date",
             "location_reopen_date: 'example location_reopen_date 1' is not a date",
             'in-person row 0: Sunday is open without an opening and closing time',
+            'telemedicine row 0: Sunday is open without an opening and closing time',
+            'modified hours group 0 row 0: Sunday is open without an opening and closing time',
+            'telemedicine modified hours row 0: Sunday is open without an opening and closing time',
             "location_phone_numbers row 0: 'example location_phone_numbers_0_location_appointments_phone 1' is not a U.S. phone number",
             "location_npi row 0: 'example location_npi_0_location_npi_item 1' is not a ten-digit NPI",
             "location_epic_dep_ids row 0: DEP id 'example location_epic_dep_ids_0_location_epic_dep_id_item 1' is not digits",
@@ -1703,12 +1707,11 @@ it('imports the migration API fixture locations as captured, reporting each valu
             "building 'example-location-1' (Example Location 1) has no facilities entry",
             "location_service_line: 'example location_service_line 1' is not a list of term ids",
             "schema_google_cid: 'example schema_google_cid 1' is not digits",
-            "schema_localbusiness_single: '0' is not one of Hospital, MedicalClinic, Pharmacy, Dentist, DiagnosticLab",
             "schema_brandorg 'example schema_brandorg 1' is set while schema_brandorg_query is off, so it is not linked",
             'wayfinding photo: attachment example location_wayfinding_photo 1 was not imported',
             "location_photo_gallery: 'example location_photo_gallery 1' is not a list of attachment ids",
         ])
-        ->and($reported('1002'))->toHaveCount(27);
+        ->and($reported('1002'))->toHaveCount(30);
 });
 
 /**

@@ -653,6 +653,13 @@
                     ],
                     "multiple": true
                 }
+            },
+            "values": {
+                "location_hours_group_location_modified_hours": "1",
+                "location_hours_group_location_modified_hours_start_date": "20260101",
+                "location_hours_group_location_telemed_modified_hours_query": "1",
+                "location_hours_group_location_telemed_modified_hours_start_date": "20260101",
+                "location_hours_group_location_telemed_query": "1"
             }
         },
         "condition": {
@@ -777,6 +784,9 @@
                 ],
                 "schema_sameas": [
                     "schema_sameas_url"
+                ],
+                "schema_tissuesample": [
+                    "schema_tissuesample_text"
                 ]
             },
             "choices": {

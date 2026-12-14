@@ -253,6 +253,9 @@
             "location_brandorg_query": [
                 "example location_brandorg_query 1"
             ],
+            "location_building_floor": [
+                "a:1:{i:0;s:1:\"0\";}"
+            ],
             "location_building_query": [
                 "0"
             ],
@@ -328,6 +331,9 @@
             "location_gmb_exclude": [
                 "0"
             ],
+            "location_gmb_exclude_providers": [
+                "0"
+            ],
             "location_gmb_prefix": [
                 "0"
             ],
@@ -401,7 +407,7 @@
                 "example location_hours_group_location_hours_variable_info 1"
             ],
             "location_hours_group_location_modified_hours": [
-                "0"
+                "1"
             ],
             "location_hours_group_location_modified_hours_end": [
                 "0"
@@ -443,7 +449,7 @@
                 "example location_hours_group_location_modified_hours_reason 1"
             ],
             "location_hours_group_location_modified_hours_start_date": [
-                "example location_hours_group_location_modified_hours_start_date 1"
+                "20260101"
             ],
             "location_hours_group_location_telemed_24_7": [
                 "0"
@@ -476,13 +482,13 @@
                 "example location_hours_group_location_telemed_modified_hours_end_date 1"
             ],
             "location_hours_group_location_telemed_modified_hours_query": [
-                "0"
+                "1"
             ],
             "location_hours_group_location_telemed_modified_hours_reason": [
                 "example location_hours_group_location_telemed_modified_hours_reason 1"
             ],
             "location_hours_group_location_telemed_modified_hours_start_date": [
-                "example location_hours_group_location_telemed_modified_hours_start_date 1"
+                "20260101"
             ],
             "location_hours_group_location_telemed_modified_hours_times": [
                 "1"
@@ -506,7 +512,7 @@
                 "all"
             ],
             "location_hours_group_location_telemed_query": [
-                "0"
+                "1"
             ],
             "location_image_override_parent": [
                 "0"
@@ -1219,6 +1225,9 @@
             "location_brandorg_query": [
                 "example location_brandorg_query 2"
             ],
+            "location_building_floor": [
+                "a:1:{i:0;s:1:\"0\";}"
+            ],
             "location_building_query": [
                 "0"
             ],
@@ -1294,6 +1303,9 @@
             "location_gmb_exclude": [
                 "0"
             ],
+            "location_gmb_exclude_providers": [
+                "0"
+            ],
             "location_gmb_prefix": [
                 "0"
             ],
@@ -1367,7 +1379,7 @@
                 "example location_hours_group_location_hours_variable_info 2"
             ],
             "location_hours_group_location_modified_hours": [
-                "0"
+                "1"
             ],
             "location_hours_group_location_modified_hours_end": [
                 "0"
@@ -1409,7 +1421,7 @@
                 "example location_hours_group_location_modified_hours_reason 2"
             ],
             "location_hours_group_location_modified_hours_start_date": [
-                "example location_hours_group_location_modified_hours_start_date 2"
+                "20260101"
             ],
             "location_hours_group_location_telemed_24_7": [
                 "0"
@@ -1442,13 +1454,13 @@
                 "example location_hours_group_location_telemed_modified_hours_end_date 2"
             ],
             "location_hours_group_location_telemed_modified_hours_query": [
-                "0"
+                "1"
             ],
             "location_hours_group_location_telemed_modified_hours_reason": [
                 "example location_hours_group_location_telemed_modified_hours_reason 2"
             ],
             "location_hours_group_location_telemed_modified_hours_start_date": [
-                "example location_hours_group_location_telemed_modified_hours_start_date 2"
+                "20260101"
             ],
             "location_hours_group_location_telemed_modified_hours_times": [
                 "1"
@@ -1472,7 +1484,7 @@
                 "all"
             ],
             "location_hours_group_location_telemed_query": [
-                "0"
+                "1"
             ],
             "location_image_override_parent": [
                 "0"

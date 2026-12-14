@@ -18,7 +18,8 @@ use Illuminate\Support\Str;
  *   The third-party brand it names (`schema_brandorg`) is linked by `LocationBrandMatcher`.
  * - `schema_google_cid` becomes `google_business_profile_cid` when it is digits.
  * - `schema_localbusiness_single` becomes `schema_medicalorganization_subtype` when it is one
- *   of the field's starting types.
+ *   of the field's starting types. WordPress stores `0` for "none", which clears a saved
+ *   subtype on a rerun.
  * - `schema_medicalspecialty_multiple`, a serialized list of schema.org `MedicalSpecialty`
  *   members, becomes `schema_medicalspecialty`. WordPress stores `0` for "none", which
  *   clears a saved specialty on a rerun.
@@ -102,6 +103,9 @@ final class LocationSchemaMapper
         // @pest-mutate-ignore: TrueToFalse
         if (\in_array($subtype, self::SUBTYPES, true)) {
             $data['schema_medicalorganization_subtype'] = $subtype;
+        } elseif ($subtype === '0') {
+            // The field's "none" choice clears a saved subtype on a rerun
+            $data['schema_medicalorganization_subtype'] = null;
         } elseif ($subtype !== '') {
             $unreadable[] = "schema_localbusiness_single: '{$subtype}' is not one of ".implode(', ', self::SUBTYPES);
         }

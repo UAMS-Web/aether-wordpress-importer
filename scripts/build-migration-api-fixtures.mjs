@@ -17,10 +17,12 @@
  * ever used. Each fixture holds two records built from the template.
  *
  * A post type named in `<out>/posts-policy.json` (the six Find-a-Doc types, #776) keeps every meta
- * key the capture carried rather than the common ones, except ACF field-key references (a leading
- * underscore) and rows past the first of a repeater. It then gets a filled first row and a row count
- * of 1 for every repeater the policy lists, and each choice field the capture carried holds the first
- * of its declared choices, serialized when the field holds several. The policy's repeaters are written by hand from what the importer reads;
+ * key the capture carried rather than the common ones, except keys with a leading underscore (ACF
+ * field-key references, `_wp_page_template`) and rows past the first of a repeater. It then gets a
+ * filled first row and a row count of 1 for every repeater the policy lists, and every choice field
+ * the policy declares holds the first of its choices, serialized when the field holds several. The
+ * policy's `values` then set what the first choice cannot: a switch that gates a repeater the
+ * importer reads, and an invented date the importer can parse. The policy's repeaters are written by hand from what the importer reads;
  * its choices are generated from the plugin's ACF JSON by `scripts/build-find-a-doc-choices.mjs`.
  *
  * A directory whose name ends in `-fallback` is a re-read the capture took one record at a time,
@@ -314,9 +316,10 @@ function isLaterRow(key, keys) {
 
 /**
  * The meta of a record of a type the posts policy names (#776): every key the capture carries for
- * the type except ACF field-key references and rows past the first, one filled row for each repeater the importer reads, `1` for
- * each repeater's row count, and a declared choice for each choice field. Values stay invented
- * otherwise; the only values from outside the importer are the choices, from the plugin's ACF JSON.
+ * the type except keys with a leading underscore and rows past the first, one filled row for each
+ * repeater the importer reads, `1` for each repeater's row count, a declared choice for each choice
+ * field, and the policy's `values` last. Every value is invented except the choices, from the
+ * plugin's ACF JSON, and the policy's `values`, written by hand; none comes from the capture.
  */
 function policyMeta(metaShape, invented, entry, context) {
     const captured = new Set([...(metaShape?.members.keys() ?? [])]);
@@ -339,7 +342,20 @@ function policyMeta(metaShape, invented, entry, context) {
         if (keys.some((k) => k.startsWith(`${key}_0_`))) meta[key] = ['1'];
     }
     for (const [key, { choices, multiple }] of Object.entries(entry.choices ?? {})) {
-        if (key in meta && choices.length > 0) meta[key] = [multiple ? serializeChoices([choices[0]]) : choices[0]];
+        // A choice field the capture never carried is still one the importer reads, unless it is a
+        // row of a repeater the record does not hold
+        const row = key.match(/^(.*?)_0_/);
+        if (choices.length === 0 || (row !== null && !(row[1] in meta))) continue;
+        meta[key] = [multiple ? serializeChoices([choices[0]]) : choices[0]];
+    }
+    // A value the first choice cannot give, such as a switch that gates a repeater, or a date the
+    // importer must be able to read
+    for (const [key, value] of Object.entries(entry.values ?? {})) {
+        const field = entry.choices?.[key];
+        if (field !== undefined && !field.choices.includes(value)) {
+            throw new Error(`posts-policy.json: ${key} = '${value}' is not one of its declared choices`);
+        }
+        meta[key] = [field?.multiple ? serializeChoices([value]) : value];
     }
 
     return Object.fromEntries(Object.entries(meta).sort((a, b) => (a[0] < b[0] ? -1 : 1)));

@@ -129,6 +129,9 @@
             "condition_cta": [
                 "example condition_cta 1"
             ],
+            "condition_cta_0_cta_bar_action_type": [
+                "url"
+            ],
             "condition_embed_codes": [
                 "example condition_embed_codes 1"
             ],
@@ -149,6 +152,9 @@
             ],
             "condition_schema_code": [
                 "example condition_schema_code 1"
+            ],
+            "condition_schema_infectiousagentclass_schema_infectiousagentclass": [
+                "0"
             ],
             "condition_schema_possibletreatment": [
                 "example condition_schema_possibletreatment 1"
@@ -496,6 +502,9 @@
             "condition_cta": [
                 "example condition_cta 2"
             ],
+            "condition_cta_0_cta_bar_action_type": [
+                "url"
+            ],
             "condition_embed_codes": [
                 "example condition_embed_codes 2"
             ],
@@ -516,6 +525,9 @@
             ],
             "condition_schema_code": [
                 "example condition_schema_code 2"
+            ],
+            "condition_schema_infectiousagentclass_schema_infectiousagentclass": [
+                "0"
             ],
             "condition_schema_possibletreatment": [
                 "example condition_schema_possibletreatment 2"
