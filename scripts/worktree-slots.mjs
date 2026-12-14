@@ -84,8 +84,12 @@ const EPHEMERAL = 'ephemeral';
  */
 export const LOCAL_CI_SLOT = 'local-ci';
 
-/** The slots `claim` will attempt, in order. `ci` is runner-owned and never claimed by hand. */
-const CLAIMABLE_SLOTS = Object.freeze(['a', 'b']);
+/**
+ * The slots `claim` will attempt, in order. `ci` is runner-owned and never claimed by hand.
+ *
+ * `c` and `d` are optional per machine (#835): `claim` passes over a slot that is not provisioned.
+ */
+const CLAIMABLE_SLOTS = Object.freeze(['a', 'b', 'c', 'd']);
 
 /**
  * Normalize a filesystem path for comparison.
@@ -1606,7 +1610,7 @@ function commandClaim(repoRoot, argv) {
 
     if (stray.length > 0) {
         process.stderr.write(
-            `claim takes no slot argument (got '${stray.join(' ')}'); it claims the first free slot, A then B.\n`
+            `claim takes no slot argument (got '${stray.join(' ')}'); it claims the first free slot, in the order ${CLAIMABLE_SLOTS.join(', ')}.\n`
             + 'Run it bare, and read the slot it took from the first line of output.\n',
         );
 
