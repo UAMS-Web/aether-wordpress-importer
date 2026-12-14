@@ -336,7 +336,7 @@ it('imports the treatment records of the captured migration API fixture as serve
     }
 
     // The fixture's invented values are not post ids, so each link is reported rather than guessed
-    // at, and its invented alternate-name count is not digits, so that repeater is reported too
+    // at, and the drug row the fixture now fills (#776) has an invented RxCUI that is not digits
     $reported = [];
 
     foreach ($missing as $warning) {
@@ -346,18 +346,36 @@ it('imports the treatment records of the captured migration API fixture as serve
     }
 
     expect($reported)->toBe([
-        '1001 treatment_procedure_alternate',
+        '1001 schema_drug_0_schema_drug_rxcui',
         '1001 treatment_conditions',
+        '1001 treatment_procedure_schema_primaryprevention',
+        '1001 treatment_procedure_schema_secondaryprevention',
+        '1001 treatment_procedure_schema_treatedmedicalcondition',
         '1001 treatment_procedure_expertise',
         '1001 treatment_procedure_locations',
         '1001 treatment_procedure_physicians',
-        '1002 treatment_procedure_alternate',
+        '1001 treatment_procedure_clinical_resources',
+        '1002 schema_drug_0_schema_drug_rxcui',
         '1002 treatment_conditions',
+        '1002 treatment_procedure_schema_primaryprevention',
+        '1002 treatment_procedure_schema_secondaryprevention',
+        '1002 treatment_procedure_schema_treatedmedicalcondition',
         '1002 treatment_procedure_expertise',
         '1002 treatment_procedure_locations',
         '1002 treatment_procedure_physicians',
+        '1002 treatment_procedure_clinical_resources',
     ])
-        ->and(ImportWarningManager::getWarnings('content', 'treatment_values_to_check'))->toBe([]);
+        // The rows and choices the fixture now fills (#776) reach the checks behind them
+        ->and(array_column(ImportWarningManager::getWarnings('content', 'treatment_values_to_check'), 'detail'))->toBe([
+            'treatment_procedure_schema_relevantspecialty_schema_medicalspecialty_multiple: WordPress says None, which schema_relevant_specialty does not offer; left empty',
+            'schema_drug_0: imported without rxcui, which the field requires',
+            "schema_medicaldevice: imported, but schema_uses_device shows only for BloodTest, ImagingTest, MedicalTestPanel, PathologyTest, and an editor's save drops a hidden field",
+            "schema_drug: imported, but schema_drug shows only for TherapeuticProcedure, and an editor's save drops a hidden field",
+            'treatment_procedure_schema_relevantspecialty_schema_medicalspecialty_multiple: WordPress says None, which schema_relevant_specialty does not offer; left empty',
+            'schema_drug_0: imported without rxcui, which the field requires',
+            "schema_medicaldevice: imported, but schema_uses_device shows only for BloodTest, ImagingTest, MedicalTestPanel, PathologyTest, and an editor's save drops a hidden field",
+            "schema_drug: imported, but schema_drug shows only for TherapeuticProcedure, and an editor's save drops a hidden field",
+        ]);
 });
 
 it('maps the values and links of a treatment the migration API serves', function (): void {

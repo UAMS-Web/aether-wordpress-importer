@@ -16,6 +16,13 @@
  * sizes) are thinned that way, so a fixture shows the common shape rather than every key any site
  * ever used. Each fixture holds two records built from the template.
  *
+ * A post type named in `<out>/posts-policy.json` (the six Find-a-Doc types, #776) keeps every meta
+ * key the capture carried rather than the common ones, except ACF field-key references (a leading
+ * underscore) and rows past the first of a repeater. It then gets a filled first row and a row count
+ * of 1 for every repeater the policy lists, and each choice field the capture carried holds the first
+ * of its declared choices, serialized when the field holds several. The policy's repeaters are written by hand from what the importer reads;
+ * its choices are generated from the plugin's ACF JSON by `scripts/build-find-a-doc-choices.mjs`.
+ *
  * A directory whose name ends in `-fallback` is a re-read the capture took one record at a time,
  * not a type, and is skipped.
  *
@@ -288,6 +295,56 @@ function buildForms(roots, out, policy) {
     process.stdout.write(`forms/gravity-feeds: ${feeds.length} add-on feed(s), from ${[...feedShapes.values()].map((e) => e.count).join('+') || 0} captured\n`);
 }
 
+/** A meta value WordPress stores for a field that holds several choices: a serialized array. */
+const serializeChoices = (values) => `a:${values.length}:{${values.map((v, i) => `i:${i};s:${Buffer.byteLength(v)}:"${v}";`).join('')}}`;
+
+/**
+ * Whether a meta key is a repeater row past the first: some `_<n>_` in it, with n above 0, follows a
+ * prefix that is itself a repeater (a key whose first row the capture also holds). Digits alone do
+ * not decide it, since a field name such as `location_modified_hours_24_7` carries them too.
+ */
+function isLaterRow(key, keys) {
+    for (const match of key.matchAll(/_(\d+)_/g)) {
+        const prefix = key.slice(0, match.index);
+        if (Number(match[1]) > 0 && keys.has(prefix) && [...keys].some((k) => k.startsWith(`${prefix}_0_`))) return true;
+    }
+
+    return false;
+}
+
+/**
+ * The meta of a record of a type the posts policy names (#776): every key the capture carries for
+ * the type except ACF field-key references and rows past the first, one filled row for each repeater the importer reads, `1` for
+ * each repeater's row count, and a declared choice for each choice field. Values stay invented
+ * otherwise; the only values from outside the importer are the choices, from the plugin's ACF JSON.
+ */
+function policyMeta(metaShape, invented, entry, context) {
+    const captured = new Set([...(metaShape?.members.keys() ?? [])]);
+    const meta = { ...invented };
+    for (const key of captured) {
+        if (key.startsWith('_') || key in meta || isLaterRow(key, captured)) continue;
+        meta[key] = invent(metaShape.members.get(key), key, context);
+    }
+    for (const [repeater, subs] of Object.entries(entry.repeaters ?? {})) {
+        // A repeater no record ever filled has no count key in the capture
+        meta[repeater] = ['1'];
+        for (const sub of subs) {
+            const key = `${repeater}_0_${sub}`;
+            if (!(key in meta)) meta[key] = [inventString(key, context)];
+        }
+    }
+    // A key whose first row the meta holds is a row count, and the one row is filled
+    const keys = Object.keys(meta);
+    for (const key of keys) {
+        if (keys.some((k) => k.startsWith(`${key}_0_`))) meta[key] = ['1'];
+    }
+    for (const [key, { choices, multiple }] of Object.entries(entry.choices ?? {})) {
+        if (key in meta && choices.length > 0) meta[key] = [multiple ? serializeChoices([choices[0]]) : choices[0]];
+    }
+
+    return Object.fromEntries(Object.entries(meta).sort((a, b) => (a[0] < b[0] ? -1 : 1)));
+}
+
 /** Every directory of records for each name under `posts/` or `terms/`, across every site. */
 function collect(roots, kind) {
     const byName = new Map();
@@ -324,6 +381,10 @@ function main(argv) {
         return 2;
     }
 
+    // The Find-a-Doc types whose fixtures carry repeater rows and declared choices (#776)
+    const postsPolicyPath = join(out, 'posts-policy.json');
+    const postsPolicy = existsSync(postsPolicyPath) ? JSON.parse(readFileSync(postsPolicyPath, 'utf8')) : { types: {} };
+
     for (const kind of ['posts', 'terms']) {
         const byName = collect(roots, kind);
         if (byName.size === 0) {
@@ -359,8 +420,14 @@ function main(argv) {
                 continue;
             }
             const fixture = [];
+            const entry = kind === 'posts' ? postsPolicy.types[name] : undefined;
             for (let n = 1; n <= RECORDS_PER_FIXTURE; n++) {
-                fixture.push(invent(shape, '', { kind, name, n }, true));
+                const context = { kind, name, n };
+                const record = invent(shape, '', context, true);
+                if (entry !== undefined && record.meta && typeof record.meta === 'object' && !Array.isArray(record.meta)) {
+                    record.meta = policyMeta(shape.members.get('meta'), record.meta, entry, context);
+                }
+                fixture.push(record);
             }
             writeFileSync(join(out, kind, `${name}.json`), `${JSON.stringify(fixture, null, 4)}\n`);
             const skipped = unreadable ? `, ${unreadable} page(s) not JSON and skipped` : '';

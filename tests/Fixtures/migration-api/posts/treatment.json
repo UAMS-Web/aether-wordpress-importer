@@ -111,20 +111,188 @@
             "_treatment_procedure_youtube_link": [
                 "example _treatment_procedure_youtube_link 1"
             ],
+            "description": [
+                ""
+            ],
+            "display_description": [
+                "example display_description 1"
+            ],
+            "display_title": [
+                "example display_title 1"
+            ],
+            "doctitle": [
+                "example doctitle 1"
+            ],
+            "footnotes": [
+                "example footnotes 1"
+            ],
+            "geot_options": [
+                "example geot_options 1"
+            ],
+            "headline": [
+                "example headline 1"
+            ],
+            "intro_text": [
+                "example intro_text 1"
+            ],
+            "keywords": [
+                "example keywords 1"
+            ],
+            "layout": [
+                "example layout 1"
+            ],
+            "medline_code_id": [
+                "example medline_code_id 1"
+            ],
             "medline_code_type": [
-                "example medline_code_type 1"
+                "none"
+            ],
+            "noarchive": [
+                "example noarchive 1"
+            ],
+            "nofollow": [
+                "example nofollow 1"
+            ],
+            "noindex": [
+                "example noindex 1"
+            ],
+            "physician_full_name": [
+                "example physician_full_name 1"
+            ],
+            "schema_additionalType": [
+                "1"
+            ],
+            "schema_additionalType_0_schema_additionalType_uri": [
+                "example schema_additionalType_0_schema_additionalType_uri 1"
+            ],
+            "schema_drug": [
+                "1"
+            ],
+            "schema_drug_0_schema_drug_nonproprietaryname": [
+                "1"
+            ],
+            "schema_drug_0_schema_drug_nonproprietaryname_0_schema_drug_nonproprietaryname_text": [
+                "example schema_drug_0_schema_drug_nonproprietaryname_0_schema_drug_nonproprietaryname_text 1"
+            ],
+            "schema_drug_0_schema_drug_prescriptionstatus": [
+                "OTC"
+            ],
+            "schema_drug_0_schema_drug_prescriptionstatus_schema_drugprescriptionstatus": [
+                "OTC"
+            ],
+            "schema_drug_0_schema_drug_proprietaryname": [
+                "1"
+            ],
+            "schema_drug_0_schema_drug_proprietaryname_0_schema_drug_proprietaryname_text": [
+                "example schema_drug_0_schema_drug_proprietaryname_0_schema_drug_proprietaryname_text 1"
+            ],
+            "schema_drug_0_schema_drug_rxcui": [
+                "example schema_drug_0_schema_drug_rxcui 1"
+            ],
+            "schema_medicalcode": [
+                "1"
+            ],
+            "schema_medicalcode_0_schema_medicalcode_codevalue": [
+                "example schema_medicalcode_0_schema_medicalcode_codevalue 1"
+            ],
+            "schema_medicalcode_0_schema_medicalcode_codingsystem": [
+                "DiseasesDB"
+            ],
+            "schema_medicalcode_0_schema_medicalcode_name": [
+                "example schema_medicalcode_0_schema_medicalcode_name 1"
+            ],
+            "schema_medicalcode_0_schema_medicalcode_url": [
+                "https://example.test/example-treatment-1/"
+            ],
+            "schema_medicaldevice": [
+                "1"
+            ],
+            "schema_medicaldevice_0_schema_medicaldevice_alternatename_schema_alternatename": [
+                "1"
+            ],
+            "schema_medicaldevice_0_schema_medicaldevice_alternatename_schema_alternatename_0_schema_alternatename_text": [
+                "example schema_medicaldevice_0_schema_medicaldevice_alternatename_schema_alternatename_0_schema_alternatename_text 1"
+            ],
+            "schema_medicaldevice_0_schema_medicaldevice_code_schema_medicalcode": [
+                "1"
+            ],
+            "schema_medicaldevice_0_schema_medicaldevice_code_schema_medicalcode_0_schema_medicalcode_codevalue": [
+                "example schema_medicaldevice_0_schema_medicaldevice_code_schema_medicalcode_0_schema_medicalcode_codevalue 1"
+            ],
+            "schema_medicaldevice_0_schema_medicaldevice_code_schema_medicalcode_0_schema_medicalcode_codingsystem": [
+                "DiseasesDB"
+            ],
+            "schema_medicaldevice_0_schema_medicaldevice_code_schema_medicalcode_0_schema_medicalcode_name": [
+                "example schema_medicaldevice_0_schema_medicaldevice_code_schema_medicalcode_0_schema_medicalcode_name 1"
+            ],
+            "schema_medicaldevice_0_schema_medicaldevice_code_schema_medicalcode_0_schema_medicalcode_url": [
+                "https://example.test/example-treatment-1/"
+            ],
+            "schema_medicaldevice_0_schema_medicaldevice_name": [
+                "example schema_medicaldevice_0_schema_medicaldevice_name 1"
+            ],
+            "schema_medicalentity_subtype_availableservice": [
+                "MedicalProcedure"
+            ],
+            "schema_medicalprocedure_subtype": [
+                "0"
+            ],
+            "schema_medicalproceduretype": [
+                "0"
+            ],
+            "schema_medicaltherapy_subtype": [
+                "0"
+            ],
+            "schema_sameas": [
+                "1"
+            ],
+            "schema_sameas_0_schema_sameas_url": [
+                "https://example.test/example-treatment-1/"
+            ],
+            "schema_therapeuticprocedure_subtype": [
+                "0"
             ],
             "treatment_conditions": [
                 "example treatment_conditions 1"
             ],
             "treatment_procedure_alternate": [
-                "example treatment_procedure_alternate 1"
+                "1"
+            ],
+            "treatment_procedure_alternate_0_text": [
+                "example treatment_procedure_alternate_0_text 1"
+            ],
+            "treatment_procedure_clinical_resources": [
+                "example treatment_procedure_clinical_resources 1"
             ],
             "treatment_procedure_clinical_trials": [
                 "example treatment_procedure_clinical_trials 1"
             ],
+            "treatment_procedure_conditions": [
+                "example treatment_procedure_conditions 1"
+            ],
             "treatment_procedure_content": [
                 "example treatment_procedure_content 1"
+            ],
+            "treatment_procedure_cta": [
+                "1"
+            ],
+            "treatment_procedure_cta_0_cta_bar_action_type": [
+                "url"
+            ],
+            "treatment_procedure_cta_0_cta_bar_body": [
+                "example treatment_procedure_cta_0_cta_bar_body 1"
+            ],
+            "treatment_procedure_cta_0_cta_bar_button_description": [
+                "example treatment_procedure_cta_0_cta_bar_button_description 1"
+            ],
+            "treatment_procedure_cta_0_cta_bar_button_text": [
+                "example treatment_procedure_cta_0_cta_bar_button_text 1"
+            ],
+            "treatment_procedure_cta_0_cta_bar_button_url": [
+                "https://example.test/example-treatment-1/"
+            ],
+            "treatment_procedure_cta_0_cta_bar_heading": [
+                "example treatment_procedure_cta_0_cta_bar_heading 1"
             ],
             "treatment_procedure_embed_codes": [
                 "example treatment_procedure_embed_codes 1"
@@ -141,11 +309,62 @@
             "treatment_procedure_podcast_name": [
                 "example treatment_procedure_podcast_name 1"
             ],
+            "treatment_procedure_schema_additionalType": [
+                "example treatment_procedure_schema_additionalType 1"
+            ],
+            "treatment_procedure_schema_code": [
+                "example treatment_procedure_schema_code 1"
+            ],
+            "treatment_procedure_schema_drug": [
+                "example treatment_procedure_schema_drug 1"
+            ],
+            "treatment_procedure_schema_medicalentity_subtype": [
+                "example treatment_procedure_schema_medicalentity_subtype 1"
+            ],
+            "treatment_procedure_schema_medicalprocedure_subtype": [
+                "example treatment_procedure_schema_medicalprocedure_subtype 1"
+            ],
+            "treatment_procedure_schema_medicaltherapy_subtype": [
+                "example treatment_procedure_schema_medicaltherapy_subtype 1"
+            ],
+            "treatment_procedure_schema_primaryprevention": [
+                "example treatment_procedure_schema_primaryprevention 1"
+            ],
+            "treatment_procedure_schema_proceduretype": [
+                "example treatment_procedure_schema_proceduretype 1"
+            ],
+            "treatment_procedure_schema_relevantspecialty": [
+                "example treatment_procedure_schema_relevantspecialty 1"
+            ],
+            "treatment_procedure_schema_relevantspecialty_schema_medicalspecialty_multiple": [
+                "a:1:{i:0;s:1:\"0\";}"
+            ],
+            "treatment_procedure_schema_sameas": [
+                "example treatment_procedure_schema_sameas 1"
+            ],
+            "treatment_procedure_schema_secondaryprevention": [
+                "example treatment_procedure_schema_secondaryprevention 1"
+            ],
+            "treatment_procedure_schema_therapeuticprocedure_subtype": [
+                "example treatment_procedure_schema_therapeuticprocedure_subtype 1"
+            ],
+            "treatment_procedure_schema_treatedmedicalcondition": [
+                "example treatment_procedure_schema_treatedmedicalcondition 1"
+            ],
+            "treatment_procedure_searchable": [
+                "0"
+            ],
             "treatment_procedure_short_desc": [
                 "example treatment_procedure_short_desc 1"
             ],
             "treatment_procedure_youtube_link": [
                 "example treatment_procedure_youtube_link 1"
+            ],
+            "treatments_conditions": [
+                "example treatments_conditions 1"
+            ],
+            "treatments_content": [
+                "example treatments_content 1"
             ]
         },
         "acf": {
@@ -425,20 +644,188 @@
             "_treatment_procedure_youtube_link": [
                 "example _treatment_procedure_youtube_link 2"
             ],
+            "description": [
+                ""
+            ],
+            "display_description": [
+                "example display_description 2"
+            ],
+            "display_title": [
+                "example display_title 2"
+            ],
+            "doctitle": [
+                "example doctitle 2"
+            ],
+            "footnotes": [
+                "example footnotes 2"
+            ],
+            "geot_options": [
+                "example geot_options 2"
+            ],
+            "headline": [
+                "example headline 2"
+            ],
+            "intro_text": [
+                "example intro_text 2"
+            ],
+            "keywords": [
+                "example keywords 2"
+            ],
+            "layout": [
+                "example layout 2"
+            ],
+            "medline_code_id": [
+                "example medline_code_id 2"
+            ],
             "medline_code_type": [
-                "example medline_code_type 2"
+                "none"
+            ],
+            "noarchive": [
+                "example noarchive 2"
+            ],
+            "nofollow": [
+                "example nofollow 2"
+            ],
+            "noindex": [
+                "example noindex 2"
+            ],
+            "physician_full_name": [
+                "example physician_full_name 2"
+            ],
+            "schema_additionalType": [
+                "1"
+            ],
+            "schema_additionalType_0_schema_additionalType_uri": [
+                "example schema_additionalType_0_schema_additionalType_uri 2"
+            ],
+            "schema_drug": [
+                "1"
+            ],
+            "schema_drug_0_schema_drug_nonproprietaryname": [
+                "1"
+            ],
+            "schema_drug_0_schema_drug_nonproprietaryname_0_schema_drug_nonproprietaryname_text": [
+                "example schema_drug_0_schema_drug_nonproprietaryname_0_schema_drug_nonproprietaryname_text 2"
+            ],
+            "schema_drug_0_schema_drug_prescriptionstatus": [
+                "OTC"
+            ],
+            "schema_drug_0_schema_drug_prescriptionstatus_schema_drugprescriptionstatus": [
+                "OTC"
+            ],
+            "schema_drug_0_schema_drug_proprietaryname": [
+                "1"
+            ],
+            "schema_drug_0_schema_drug_proprietaryname_0_schema_drug_proprietaryname_text": [
+                "example schema_drug_0_schema_drug_proprietaryname_0_schema_drug_proprietaryname_text 2"
+            ],
+            "schema_drug_0_schema_drug_rxcui": [
+                "example schema_drug_0_schema_drug_rxcui 2"
+            ],
+            "schema_medicalcode": [
+                "1"
+            ],
+            "schema_medicalcode_0_schema_medicalcode_codevalue": [
+                "example schema_medicalcode_0_schema_medicalcode_codevalue 2"
+            ],
+            "schema_medicalcode_0_schema_medicalcode_codingsystem": [
+                "DiseasesDB"
+            ],
+            "schema_medicalcode_0_schema_medicalcode_name": [
+                "example schema_medicalcode_0_schema_medicalcode_name 2"
+            ],
+            "schema_medicalcode_0_schema_medicalcode_url": [
+                "https://example.test/example-treatment-2/"
+            ],
+            "schema_medicaldevice": [
+                "1"
+            ],
+            "schema_medicaldevice_0_schema_medicaldevice_alternatename_schema_alternatename": [
+                "1"
+            ],
+            "schema_medicaldevice_0_schema_medicaldevice_alternatename_schema_alternatename_0_schema_alternatename_text": [
+                "example schema_medicaldevice_0_schema_medicaldevice_alternatename_schema_alternatename_0_schema_alternatename_text 2"
+            ],
+            "schema_medicaldevice_0_schema_medicaldevice_code_schema_medicalcode": [
+                "1"
+            ],
+            "schema_medicaldevice_0_schema_medicaldevice_code_schema_medicalcode_0_schema_medicalcode_codevalue": [
+                "example schema_medicaldevice_0_schema_medicaldevice_code_schema_medicalcode_0_schema_medicalcode_codevalue 2"
+            ],
+            "schema_medicaldevice_0_schema_medicaldevice_code_schema_medicalcode_0_schema_medicalcode_codingsystem": [
+                "DiseasesDB"
+            ],
+            "schema_medicaldevice_0_schema_medicaldevice_code_schema_medicalcode_0_schema_medicalcode_name": [
+                "example schema_medicaldevice_0_schema_medicaldevice_code_schema_medicalcode_0_schema_medicalcode_name 2"
+            ],
+            "schema_medicaldevice_0_schema_medicaldevice_code_schema_medicalcode_0_schema_medicalcode_url": [
+                "https://example.test/example-treatment-2/"
+            ],
+            "schema_medicaldevice_0_schema_medicaldevice_name": [
+                "example schema_medicaldevice_0_schema_medicaldevice_name 2"
+            ],
+            "schema_medicalentity_subtype_availableservice": [
+                "MedicalProcedure"
+            ],
+            "schema_medicalprocedure_subtype": [
+                "0"
+            ],
+            "schema_medicalproceduretype": [
+                "0"
+            ],
+            "schema_medicaltherapy_subtype": [
+                "0"
+            ],
+            "schema_sameas": [
+                "1"
+            ],
+            "schema_sameas_0_schema_sameas_url": [
+                "https://example.test/example-treatment-2/"
+            ],
+            "schema_therapeuticprocedure_subtype": [
+                "0"
             ],
             "treatment_conditions": [
                 "example treatment_conditions 2"
             ],
             "treatment_procedure_alternate": [
-                "example treatment_procedure_alternate 2"
+                "1"
+            ],
+            "treatment_procedure_alternate_0_text": [
+                "example treatment_procedure_alternate_0_text 2"
+            ],
+            "treatment_procedure_clinical_resources": [
+                "example treatment_procedure_clinical_resources 2"
             ],
             "treatment_procedure_clinical_trials": [
                 "example treatment_procedure_clinical_trials 2"
             ],
+            "treatment_procedure_conditions": [
+                "example treatment_procedure_conditions 2"
+            ],
             "treatment_procedure_content": [
                 "example treatment_procedure_content 2"
+            ],
+            "treatment_procedure_cta": [
+                "1"
+            ],
+            "treatment_procedure_cta_0_cta_bar_action_type": [
+                "url"
+            ],
+            "treatment_procedure_cta_0_cta_bar_body": [
+                "example treatment_procedure_cta_0_cta_bar_body 2"
+            ],
+            "treatment_procedure_cta_0_cta_bar_button_description": [
+                "example treatment_procedure_cta_0_cta_bar_button_description 2"
+            ],
+            "treatment_procedure_cta_0_cta_bar_button_text": [
+                "example treatment_procedure_cta_0_cta_bar_button_text 2"
+            ],
+            "treatment_procedure_cta_0_cta_bar_button_url": [
+                "https://example.test/example-treatment-2/"
+            ],
+            "treatment_procedure_cta_0_cta_bar_heading": [
+                "example treatment_procedure_cta_0_cta_bar_heading 2"
             ],
             "treatment_procedure_embed_codes": [
                 "example treatment_procedure_embed_codes 2"
@@ -455,11 +842,62 @@
             "treatment_procedure_podcast_name": [
                 "example treatment_procedure_podcast_name 2"
             ],
+            "treatment_procedure_schema_additionalType": [
+                "example treatment_procedure_schema_additionalType 2"
+            ],
+            "treatment_procedure_schema_code": [
+                "example treatment_procedure_schema_code 2"
+            ],
+            "treatment_procedure_schema_drug": [
+                "example treatment_procedure_schema_drug 2"
+            ],
+            "treatment_procedure_schema_medicalentity_subtype": [
+                "example treatment_procedure_schema_medicalentity_subtype 2"
+            ],
+            "treatment_procedure_schema_medicalprocedure_subtype": [
+                "example treatment_procedure_schema_medicalprocedure_subtype 2"
+            ],
+            "treatment_procedure_schema_medicaltherapy_subtype": [
+                "example treatment_procedure_schema_medicaltherapy_subtype 2"
+            ],
+            "treatment_procedure_schema_primaryprevention": [
+                "example treatment_procedure_schema_primaryprevention 2"
+            ],
+            "treatment_procedure_schema_proceduretype": [
+                "example treatment_procedure_schema_proceduretype 2"
+            ],
+            "treatment_procedure_schema_relevantspecialty": [
+                "example treatment_procedure_schema_relevantspecialty 2"
+            ],
+            "treatment_procedure_schema_relevantspecialty_schema_medicalspecialty_multiple": [
+                "a:1:{i:0;s:1:\"0\";}"
+            ],
+            "treatment_procedure_schema_sameas": [
+                "example treatment_procedure_schema_sameas 2"
+            ],
+            "treatment_procedure_schema_secondaryprevention": [
+                "example treatment_procedure_schema_secondaryprevention 2"
+            ],
+            "treatment_procedure_schema_therapeuticprocedure_subtype": [
+                "example treatment_procedure_schema_therapeuticprocedure_subtype 2"
+            ],
+            "treatment_procedure_schema_treatedmedicalcondition": [
+                "example treatment_procedure_schema_treatedmedicalcondition 2"
+            ],
+            "treatment_procedure_searchable": [
+                "0"
+            ],
             "treatment_procedure_short_desc": [
                 "example treatment_procedure_short_desc 2"
             ],
             "treatment_procedure_youtube_link": [
                 "example treatment_procedure_youtube_link 2"
+            ],
+            "treatments_conditions": [
+                "example treatments_conditions 2"
+            ],
+            "treatments_content": [
+                "example treatments_content 2"
             ]
         },
         "acf": {
