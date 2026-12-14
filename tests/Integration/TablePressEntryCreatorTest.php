@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Statamic\Entries\Entry;
 use Statamic\Events\EntryDeleted;
+use Statamic\Events\EntrySaving;
 use Statamic\Facades\Blueprint as BlueprintFacade;
 use Statamic\Facades\Collection as CollectionFacade;
 use Statamic\Facades\Entry as EntryFacade;
@@ -684,18 +685,22 @@ describe('saving a table', function (): void {
             ->and($run['result'])->toBe([]);
     });
 
-    it('replaces a table that already exists by slug', function (): void {
+    it('updates a table that already exists by slug in place, dropping a field edited by hand', function (): void {
         $export = tablePressExport([['title' => 'First', 'meta' => tablePressMeta()]]);
         tablePressRun($export);
-        $first = tablePressEntry('default_tablepress-12')->id();
+        $existing = tablePressEntry('default_tablepress-12');
+        $first = $existing->id();
+        $existing->set('note', 'By hand');
+        $existing->save();
 
         tablePressRun(tablePressExport([['title' => 'Second', 'meta' => tablePressMeta()]]));
         $entries = tablePressEntries();
 
         expect(\array_keys($entries))->toBe(['default_tablepress-12'])
             ->and($entries['default_tablepress-12']->get('title'))->toBe('Second')
-            ->and($entries['default_tablepress-12']->id())->not->toBe($first)
-            ->and(EntryFacade::find(\is_string($first) ? $first : ''))->toBeNull();
+            ->and($entries['default_tablepress-12']->get('note'))->toBeNull()
+            ->and($entries['default_tablepress-12']->id())->toBe($first)
+            ->and($entries['default_tablepress-12']->get('id'))->toBe($first);
     });
 
     it('creates an additional table beside one that already exists when told to', function (): void {
@@ -1050,7 +1055,7 @@ describe('saving rules', function (): void {
         expect($entry instanceof Entry ? $entry->locale() : null)->toBe('other');
     });
 
-    it('replaces a table that already exists by id under a new slug, deleting the old entry', function (): void {
+    it('updates a table that already exists by id under a new slug, without deleting it', function (): void {
         $method = new ReflectionMethod(TablePressEntryCreator::class, 'saveEntry');
         $creator = new TablePressEntryCreator;
         $method->invoke($creator, 'tables', 'default', 'first-slug', ['id' => 'same-id', 'title' => 'First'], new BufferedOutput);
@@ -1064,7 +1069,48 @@ describe('saving rules', function (): void {
 
         expect(\array_keys($entries))->toBe(['second-slug'])
             ->and($entries['second-slug']->get('title'))->toBe('Second')
-            ->and($deleted->getArrayCopy())->toBe(['first-slug']);
+            ->and($deleted->getArrayCopy())->toBe([]);
+    });
+
+    it('updates the table with the same id and keeps another with the same slug', function (): void {
+        $method = new ReflectionMethod(TablePressEntryCreator::class, 'saveEntry');
+        $creator = new TablePressEntryCreator;
+        $method->invoke($creator, 'tables', 'default', 'by-id', ['id' => 'id-one', 'title' => 'One'], new BufferedOutput);
+        $method->invoke($creator, 'tables', 'default', 'by-slug', ['id' => 'id-two', 'title' => 'Two'], new BufferedOutput);
+
+        $method->invoke($creator, 'tables', 'default', 'by-slug', ['id' => 'id-one', 'title' => 'New'], new BufferedOutput);
+        $one = EntryFacade::find('id-one');
+        $two = EntryFacade::find('id-two');
+
+        expect($one instanceof Entry ? $one->get('title') : null)->toBe('New')
+            ->and($two instanceof Entry ? $two->get('title') : null)->toBe('Two');
+    });
+
+    it('does not report a refused overwrite when there was no table to overwrite', function (): void {
+        $method = new ReflectionMethod(TablePressEntryCreator::class, 'saveEntry');
+        ImportWarningManager::clearWarnings();
+        Event::listen(EntrySaving::class, static fn (): bool => false);
+
+        $result = $method->invoke(new TablePressEntryCreator, 'tables', 'default', 'a-table', ['id' => 'new-id', 'title' => 'New'], new BufferedOutput);
+
+        expect($result)->toBeInstanceOf(Entry::class)
+            ->and(ImportWarningManager::getWarnings('content', 'overwrite_refused'))->toBe([]);
+    });
+
+    it('leaves a table as it was and reports it when the overwrite is refused', function (): void {
+        $method = new ReflectionMethod(TablePressEntryCreator::class, 'saveEntry');
+        $creator = new TablePressEntryCreator;
+        $method->invoke($creator, 'tables', 'default', 'a-table', ['id' => 'same-id', 'title' => 'First'], new BufferedOutput);
+        ImportWarningManager::clearWarnings();
+        Event::listen(EntrySaving::class, static fn (): bool => false);
+        $output = new BufferedOutput;
+
+        $result = $method->invoke($creator, 'tables', 'default', 'a-table', ['id' => 'other-id', 'title' => 'Second'], $output);
+
+        expect($result)->toBeNull()
+            ->and(tablePressEntry('a-table')->get('title'))->toBe('First')
+            ->and(ImportWarningManager::getWarnings('content', 'overwrite_refused'))->toBe([['collection' => 'tables', 'slug' => 'a-table', 'entry_id' => 'same-id']])
+            ->and($output->fetch())->toBe("Left entry 'a-table' in 'tables' as it was: the site refused the overwrite.".PHP_EOL);
     });
 
     it('leaves an entry in another collection with the same slug alone', function (): void {
