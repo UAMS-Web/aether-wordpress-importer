@@ -794,3 +794,100 @@ it('reports a link value that is not a post id with the resource when it is save
         'detail' => "clinical_resource_providers: 'abc' is not a post id",
     ]]);
 });
+
+/**
+ * Give a test blueprint the featured image credit toggle, as every host
+ * `clinical_resources` blueprint carries it through `uamsweb_post_cover_image`.
+ *
+ * @param  string  $handle  The blueprint handle
+ */
+function resourceCreditToggle(string $handle): void
+{
+    $blueprint = BlueprintFacade::find('collections.clinical_resources.'.$handle);
+    expect($blueprint)->toBeInstanceOf(Blueprint::class);
+
+    if ($blueprint instanceof Blueprint) {
+        $blueprint->setContents(['fields' => [
+            ['handle' => 'title', 'field' => ['type' => 'text']],
+            ['handle' => 'featured_image_credit_query', 'field' => ['type' => 'toggle']],
+        ]]);
+        $blueprint->save();
+    }
+}
+
+/**
+ * An attachment record whose file is at the given URL, with a photo credit.
+ *
+ * @param  int  $id  The attachment id
+ * @param  string  $url  The file's URL, empty for one that does not import
+ * @param  string  $credit  The `_media_credit` value
+ * @return array<string, mixed> The record
+ */
+function resourceCreditedAttachment(int $id, string $url, string $credit): array
+{
+    return MigrationApiFixtures::post('attachment', [
+        'id' => $id,
+        'slug' => "file-{$id}",
+        'attachment' => ['url' => $url],
+        // With no file URL the import falls back to the link, so both are empty for one that does not import
+        ...($url === '' ? ['link' => ''] : []),
+        'meta' => ['_media_credit' => [$credit]],
+    ]);
+}
+
+it('sets the credit toggle on a clinical resource whose featured image carries a credit (#789)', function (): void {
+    config(['wordpress-import.upload_images' => false, 'wordpress-import.upload_files' => false]);
+    resourceCreditToggle('article');
+
+    resourceImportRun([resourcePost(621, 'credited', ['clinical_resource_type' => 'text', '_thumbnail_id' => '9301'])], 'Overwrite matching files', [
+        resourceCreditedAttachment(9301, 'https://example.test/wp-content/uploads/credited.jpg', 'A. Photographer'),
+    ]);
+
+    $entry = resourceEntry('credited');
+
+    expect($entry->get('featured_image_16_9'))->toBe('https://example.test/wp-content/uploads/credited.jpg')
+        ->and($entry->get('featured_image_credit_query'))->toBeTrue();
+});
+
+it(
+    'leaves the credit toggle off a clinical resource whose featured image has no credit, or did not import (#789)',
+    function (array $meta, array $attachments): void {
+        /** @var array<string, string> $meta */
+        /** @var list<array<string, mixed>> $attachments */
+        config(['wordpress-import.upload_images' => false, 'wordpress-import.upload_files' => false]);
+        resourceCreditToggle('article');
+
+        resourceImportRun([resourcePost(622, 'uncredited', ['clinical_resource_type' => 'text', ...$meta])], 'Overwrite matching files', $attachments);
+
+        expect(resourceEntry('uncredited')->has('featured_image_credit_query'))->toBeFalse();
+    }
+)->with([
+    'no credit' => [['_thumbnail_id' => '9302'], [resourceAttachment(9302, 'https://example.test/wp-content/uploads/plain.jpg')]],
+    'a blank credit' => [['_thumbnail_id' => '9302'], [resourceCreditedAttachment(9302, 'https://example.test/wp-content/uploads/plain.jpg', '  ')]],
+    'no featured image' => [[], []],
+    'a credited image that does not import' => [['_thumbnail_id' => '9302'], [resourceCreditedAttachment(9302, '', 'A. Photographer')]],
+    'only the square image credited' => [
+        ['_thumbnail_id' => '9302', 'clinical_resource_image_square' => '9303'],
+        [
+            resourceAttachment(9302, 'https://example.test/wp-content/uploads/plain.jpg'),
+            resourceCreditedAttachment(9303, 'https://example.test/wp-content/uploads/square.jpg', 'A. Photographer'),
+        ],
+    ],
+]);
+
+it('leaves the credit toggle off a clinical resource whose blueprint does not carry it (#789)', function (): void {
+    config(['wordpress-import.upload_images' => false, 'wordpress-import.upload_files' => false]);
+
+    // The other type's blueprint carries the toggle; this resource's does not
+    resourceCreditToggle('article');
+
+    resourceImportRun([resourcePost(623, 'bare', ['clinical_resource_type' => 'video', '_thumbnail_id' => '9304'])], 'Overwrite matching files', [
+        resourceCreditedAttachment(9304, 'https://example.test/wp-content/uploads/credited.jpg', 'A. Photographer'),
+    ]);
+
+    $entry = resourceEntry('bare');
+
+    expect(resourceBlueprint($entry))->toBe('video')
+        ->and($entry->get('featured_image_16_9'))->toBe('https://example.test/wp-content/uploads/credited.jpg')
+        ->and($entry->has('featured_image_credit_query'))->toBeFalse();
+});
