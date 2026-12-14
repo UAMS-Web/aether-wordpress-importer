@@ -98,7 +98,7 @@ function buildingCommandRun(?Client $client, string $choice = 'Overwrite matchin
     $command->setOutput(new OutputStyle($input, $buffer));
 
     $parking = new ReflectionMethod(ImportWordPress::class, 'importParkingFacilities')->invoke($command, 'default');
-    new ReflectionMethod(ImportWordPress::class, 'importBuildingFacilities')->invoke($command, 'default', is_array($parking) ? $parking['terms'] : [], is_array($parking) ? $parking['entries'] : null, is_array($parking) ? $parking['kept'] : []);
+    new ReflectionMethod(ImportWordPress::class, 'importBuildingFacilities')->invoke($command, 'default', $parking);
 
     return (string) preg_replace('/\s+/', ' ', $buffer->fetch());
 }

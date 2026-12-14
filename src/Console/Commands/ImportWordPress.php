@@ -1029,8 +1029,8 @@ class ImportWordPress extends Command
         // ParkingFacilitiesCommandTest and BuildingFacilitiesCommandTest cover the methods they call
         $parking = $this->importParkingFacilities($site);
 
-        // @pest-mutate-ignore: RemoveMethodCall, CoalesceRemoveLeft
-        $this->importBuildingFacilities($site, $parking['terms'] ?? [], $parking === null ? null : $parking['entries'], $parking['kept'] ?? []);
+        // @pest-mutate-ignore: RemoveMethodCall
+        $this->importBuildingFacilities($site, $parking);
 
         // ---
         // Loop to process multiple content types. Each pass selects a type not yet
