@@ -12,6 +12,8 @@ declare(strict_types=1);
  */
 
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\ReportsEmbeddedFormOrigins;
+use UAMSWeb\Aether\WordPressImporter\Console\Commands\ImportWordPress;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\Client;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\MigrationApiException;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EmbeddedFormOrigins;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
@@ -76,6 +78,53 @@ final class ReportsEmbeddedFormOriginsTestCommand
     }
 }
 
+/**
+ * Stands in for the migration API, recording what the command reads.
+ */
+final class ReportsEmbeddedFormOriginsTestClient extends Client
+{
+    /**
+     * Each read, as `path@site`.
+     *
+     * @var list<string>
+     */
+    public array $reads = [];
+
+    /**
+     * Point the client at a network no test reaches.
+     */
+    public function __construct()
+    {
+        parent::__construct('https://network.test', 'shhh');
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function get(string $path, ?int $site = null, array $query = []): array
+    {
+        $this->reads[] = "{$path}@{$site}";
+
+        return ['network_options' => ['served' => true]];
+    }
+}
+
+/**
+ * Stands in for the page builder's `AllowedList`, under the page builder's own class name.
+ */
+final class ReportsEmbeddedFormOriginsTestAllowedList
+{
+    /**
+     * The saved setting.
+     *
+     * @return list<string> The entries
+     */
+    public static function origins(): array
+    {
+        return ['forms.example.org'];
+    }
+}
+
 beforeEach(function (): void {
     ImportWarningManager::clearWarnings();
     EmbeddedFormOrigins::clear();
@@ -132,3 +181,33 @@ it('reports the source list as unavailable and why', function (array|MigrationAp
     'older migration API' => [['options' => []], "The migration API did not serve uamswp_embedded_forms_allowed_origins (it is older than v0.12.0), so the source network's allowed origins are unknown."],
     'failed read' => [new MigrationApiException('HTTP 503'), "The source network's allowed origins could not be read from the migration API: HTTP 503"],
 ]);
+
+it('reads the options of the site the run imports, through the run\'s own client', function (): void {
+    $command = new ReflectionClass(ImportWordPress::class)->newInstanceWithoutConstructor();
+    $client = new ReportsEmbeddedFormOriginsTestClient;
+    new ReflectionMethod(ImportWordPress::class, 'setEmbeddedFormOriginsSource')->invoke($command, $client, 50);
+
+    expect(new ReflectionMethod(ImportWordPress::class, 'readEmbeddedFormOriginsPayload')->invoke($command))
+        ->toBe(['network_options' => ['served' => true]])
+        ->and($client->reads)->toBe(['options@50']);
+});
+
+it('reads no options on a file-sourced run', function (): void {
+    $command = new ReflectionClass(ImportWordPress::class)->newInstanceWithoutConstructor();
+    new ReflectionMethod(ImportWordPress::class, 'setEmbeddedFormOriginsSource')->invoke($command, null);
+
+    expect(new ReflectionMethod(ImportWordPress::class, 'readEmbeddedFormOriginsPayload')->invoke($command))->toBeNull();
+});
+
+// The alias stays for the rest of the process, so no other test may assume the page builder is
+// missing under its own name; they pass the report its destination list instead
+it('reads the destination list from the page builder under its own class name', function (): void {
+    if (! class_exists(EmbeddedFormOrigins::DESTINATION_READER)) {
+        class_alias(ReportsEmbeddedFormOriginsTestAllowedList::class, EmbeddedFormOrigins::DESTINATION_READER);
+    }
+
+    $command = new ReflectionClass(ImportWordPress::class)->newInstanceWithoutConstructor();
+
+    expect(new ReflectionMethod(ImportWordPress::class, 'readEmbeddedFormDestinationOrigins')->invoke($command))
+        ->toBe(['https://forms.example.org']);
+});

@@ -177,6 +177,34 @@ it('counts a page by its address when it has no slug', function (): void {
     expect(EmbeddedFormOrigins::pageCounts())->toBe(['https://forms.example.org' => 2]);
 });
 
+it('counts two pages that share a slug under different parents as two', function (): void {
+    EmbeddedFormOrigins::record('https://forms.example.org/x', 'contact', 'https://example.test/a/contact/');
+    EmbeddedFormOrigins::record('https://forms.example.org/x', 'contact', 'https://example.test/b/contact/');
+
+    expect(EmbeddedFormOrigins::pageCounts())->toBe(['https://forms.example.org' => 2]);
+});
+
+it('counts a page by its slug when it has no address', function (?string $address): void {
+    EmbeddedFormOrigins::record('https://forms.example.org/x', 'about', $address);
+    EmbeddedFormOrigins::record('https://forms.example.org/y', 'about', $address);
+    EmbeddedFormOrigins::record('https://forms.example.org/x', 'careers', $address);
+
+    expect(EmbeddedFormOrigins::pageCounts())->toBe(['https://forms.example.org' => 2]);
+})->with([
+    'none' => [null],
+    'an empty one' => [''],
+]);
+
+it('reports the origins in order, whichever page came first', function (): void {
+    importEmbeddedFormOn('https://b.example.org/x', 'first');
+    importEmbeddedFormOn('https://a.example.org/x', 'second');
+
+    EmbeddedFormOrigins::report([], 'unused', []);
+
+    expect(array_column(embeddedFormOriginWarnings('embedded_form_origins'), 'origin'))
+        ->toBe(['https://a.example.org', 'https://b.example.org']);
+});
+
 it('forgets the origins on clear', function (): void {
     importEmbeddedFormOn('https://forms.example.org/refer', 'about');
     EmbeddedFormOrigins::clear();
@@ -198,6 +226,7 @@ it('reads an origin the way the page builder does', function (string $entry, ?st
     'password only refused' => ['https://:b@forms.example.org', null],
     'unicode host refused' => ['https://formś.example.org', null],
     'unparsable' => ['https://', null],
+    'no host before the path' => ['https:forms://x', null],
 ]);
 
 it('requires a form address to name its scheme', function (): void {

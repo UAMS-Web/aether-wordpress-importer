@@ -35,9 +35,10 @@ final class EmbeddedFormOrigins
     public const string DESTINATION_READER = 'UAMSWeb\Aether\PageBuilder\EmbeddedForms\AllowedList';
 
     /**
-     * The pages each origin is used on, keyed by origin and then by page.
+     * The page of each form recorded for an origin, keyed by origin. A page is listed once
+     * for each form and pass that recorded it.
      *
-     * @var array<string, array<string, true>>
+     * @var array<string, list<?string>>
      */
     private static array $origins = [];
 
@@ -64,7 +65,10 @@ final class EmbeddedFormOrigins
      */
     public static function pageCounts(): array
     {
-        return \array_map(\count(...), self::$origins);
+        return \array_map(
+            static fn (array $pages): int => \count(\array_unique($pages)),
+            self::$origins
+        );
     }
 
     /**
@@ -97,8 +101,9 @@ final class EmbeddedFormOrigins
             return;
         }
 
-        // Count the page once, by its slug or, without one, its address
-        self::$origins[$origin][$pageSlug ?? $pageUrl ?? ''] = true;
+        // Name the page by its address, since two pages under different parents can share a
+        // slug, or by its slug when it has no address
+        self::$origins[$origin][] = ($pageUrl ?? '') === '' ? $pageSlug : $pageUrl;
     }
 
     /**
@@ -178,17 +183,18 @@ final class EmbeddedFormOrigins
             return null;
         }
 
+        // Key each origin by itself, so a repeated one is kept once, at its first place
         $origins = [];
 
         foreach ($entries as $entry) {
             $origin = \is_string($entry) ? self::originOf($entry) : null;
 
-            if ($origin !== null && ! \in_array($origin, $origins, true)) {
-                $origins[] = $origin;
+            if ($origin !== null) {
+                $origins[$origin] = $origin;
             }
         }
 
-        return $origins;
+        return \array_values($origins);
     }
 
     /**
@@ -278,12 +284,19 @@ final class EmbeddedFormOrigins
         \ksort($counts);
 
         foreach ($counts as $origin => $pages) {
+            // Every origin starts with `https://`, so in_array()'s strict flag, which
+            // phpstan-strict-rules requires, changes no result
+            // @pest-mutate-ignore: TrueToFalse
+            $onSource = $source === null ? null : \in_array($origin, $source, true);
+
+            // The same holds for the destination list
+            // @pest-mutate-ignore: TrueToFalse
             $onDestination = $destination === null ? null : \in_array($origin, $destination, true);
 
             ImportWarningManager::addWarning('content', 'embedded_form_origins', [
                 'origin' => $origin,
                 'pages' => $pages,
-                'on_source_list' => $source === null ? null : \in_array($origin, $source, true),
+                'on_source_list' => $onSource,
                 'on_destination_list' => $onDestination,
             ]);
 
