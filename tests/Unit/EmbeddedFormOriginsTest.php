@@ -219,19 +219,23 @@ it('reads the source list from a network, a single site, a network with no list 
     expect(EmbeddedFormOrigins::sourceOriginsFromPayload($payload))->toBe($origins);
 })->with([
     'network' => [
-        ['options' => [EmbeddedFormOrigins::SOURCE_OPTION => ['https://site.example.org']], 'network_options' => [EmbeddedFormOrigins::SOURCE_OPTION => ['https://forms.example.org', 'https://forms.example.org']]],
+        ['options' => ['uamswp_embedded_forms_allowed_origins' => ['https://site.example.org']], 'network_options' => ['uamswp_embedded_forms_allowed_origins' => ['https://forms.example.org', 'https://forms.example.org']]],
         ['https://forms.example.org'],
     ],
     'single site' => [
-        ['options' => [EmbeddedFormOrigins::SOURCE_OPTION => ['https://forms.example.org']], 'network_options' => []],
+        ['options' => ['uamswp_embedded_forms_allowed_origins' => ['https://forms.example.org']], 'network_options' => []],
         ['https://forms.example.org'],
     ],
     'network with no list' => [['options' => [], 'network_options' => []], []],
     'older API' => [['options' => ['blogname' => 'A site']], null],
-    'older API on a single site with the row' => [['options' => [EmbeddedFormOrigins::SOURCE_OPTION => "forms.example.org\n"]], ['https://forms.example.org']],
-    'stored value not a list' => [['network_options' => [EmbeddedFormOrigins::SOURCE_OPTION => 5]], null],
+    'older API on a single site with the row' => [['options' => ['uamswp_embedded_forms_allowed_origins' => "forms.example.org\n"]], ['https://forms.example.org']],
+    'stored value not a list' => [['network_options' => ['uamswp_embedded_forms_allowed_origins' => 5]], null],
     'empty payload' => [[], null],
 ]);
+
+it('names the network option the migration API serves', function (): void {
+    expect(EmbeddedFormOrigins::SOURCE_OPTION)->toBe('uamswp_embedded_forms_allowed_origins');
+});
 
 it('reads the destination list through the page builder when it is installed', function (): void {
     expect(EmbeddedFormOrigins::destinationOrigins(EmbeddedFormOriginsTestAllowedList::class))->toBe(['https://forms.example.org'])
