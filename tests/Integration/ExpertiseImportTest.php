@@ -602,3 +602,88 @@ function expertiseSameAs(Entry $entry): array
 
     return is_array($rows) ? array_values(array_filter($rows, is_array(...))) : [];
 }
+
+/**
+ * Give the `clinical_expertise` test blueprint the featured image credit toggle.
+ */
+function expertiseCreditToggle(): void
+{
+    $blueprint = BlueprintFacade::find('collections.clinical_expertise.clinical_expertise');
+    expect($blueprint)->toBeInstanceOf(Blueprint::class);
+
+    if ($blueprint instanceof Blueprint) {
+        $blueprint->setContents(['fields' => [
+            ['handle' => 'title', 'field' => ['type' => 'text']],
+            ['handle' => 'featured_image_credit_query', 'field' => ['type' => 'toggle']],
+        ]]);
+        $blueprint->save();
+    }
+}
+
+/**
+ * An attachment record whose file is at the given URL, with an optional photo credit.
+ *
+ * @param  int  $id  The attachment id
+ * @param  string  $url  The file's URL, empty for one that does not import
+ * @param  ?string  $credit  The `_media_credit` value, or null for none
+ * @return array<string, mixed> The record
+ */
+function expertiseImage(int $id, string $url, ?string $credit = null): array
+{
+    return MigrationApiFixtures::post('attachment', [
+        'id' => $id,
+        'slug' => "image-{$id}",
+        'attachment' => ['url' => $url],
+        // With no file URL the import falls back to the link, so both are empty for one that does not import
+        ...($url === '' ? ['link' => ''] : []),
+        ...($credit === null ? [] : ['meta' => ['_media_credit' => [$credit]]]),
+    ]);
+}
+
+it('sets the credit toggle on an area of expertise whose featured image carries a credit, where the blueprint carries it (#789)', function (): void {
+    expertiseCreditToggle();
+
+    expertiseImportRun([expertisePost(531, 'credited', ['_thumbnail_id' => '9401'])], 'Overwrite matching files', [
+        expertiseImage(9401, 'https://example.test/wp-content/uploads/credited.jpg', 'A. Photographer'),
+    ]);
+
+    $entry = expertiseEntry('credited');
+
+    expect($entry->get('featured_image_16_9'))->toBe('https://example.test/wp-content/uploads/credited.jpg')
+        ->and($entry->get('featured_image_credit_query'))->toBeTrue();
+});
+
+it(
+    'leaves the credit toggle off an area of expertise whose featured image has no credit, or did not import (#789)',
+    function (array $meta, array $attachments): void {
+        /** @var array<string, string> $meta */
+        /** @var list<array<string, mixed>> $attachments */
+        expertiseCreditToggle();
+
+        expertiseImportRun([expertisePost(532, 'uncredited', $meta)], 'Overwrite matching files', $attachments);
+
+        expect(expertiseEntry('uncredited')->has('featured_image_credit_query'))->toBeFalse();
+    }
+)->with([
+    'no credit' => [['_thumbnail_id' => '9402'], [expertiseImage(9402, 'https://example.test/wp-content/uploads/plain.jpg')]],
+    'no featured image' => [[], []],
+    'a credited image that does not import' => [['_thumbnail_id' => '9402'], [expertiseImage(9402, '', 'A. Photographer')]],
+    'only a section image credited' => [
+        ['_thumbnail_id' => '9402', 'expertise_locations_fpage_featured_image' => '9403'],
+        [
+            expertiseImage(9402, 'https://example.test/wp-content/uploads/plain.jpg'),
+            expertiseImage(9403, 'https://example.test/wp-content/uploads/section.jpg', 'A. Photographer'),
+        ],
+    ],
+]);
+
+it('leaves the credit toggle off an area of expertise whose blueprint does not carry it, as the host blueprint does not (#789)', function (): void {
+    expertiseImportRun([expertisePost(533, 'bare', ['_thumbnail_id' => '9404'])], 'Overwrite matching files', [
+        expertiseImage(9404, 'https://example.test/wp-content/uploads/credited.jpg', 'A. Photographer'),
+    ]);
+
+    $entry = expertiseEntry('bare');
+
+    expect($entry->get('featured_image_16_9'))->toBe('https://example.test/wp-content/uploads/credited.jpg')
+        ->and($entry->has('featured_image_credit_query'))->toBeFalse();
+});

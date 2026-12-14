@@ -16,6 +16,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Concerns\R
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\ContentStreamFactory;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\FeaturedImageCreditResolver;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\FileProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagStripper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportProgress;
@@ -238,6 +239,16 @@ class ClinicalResourceEntryCreator extends BaseEntryCreator
             }
 
             $data[$field] = $path;
+        }
+
+        // Surface the featured image's photo credit, where the blueprint carries the toggle
+        // and the imported image has a credit (#789)
+        if (
+            isset($data['featured_image_16_9'], $fields['images']['featured_image_16_9'])
+            && FeaturedImageCreditResolver::blueprintCarriesToggle($collectionHandle, $blueprint)
+            && FeaturedImageCreditResolver::hasCredit($fields['images']['featured_image_16_9'], $xmlParser->getAttachments())
+        ) {
+            $data['featured_image_credit_query'] = true;
         }
 
         // Import each document row's PDF, leaving out a row whose file does not import

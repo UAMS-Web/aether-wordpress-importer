@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities;
 
+use Statamic\Facades\Collection as CollectionFacade;
+use Statamic\Fields\Blueprint;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\ClinicalResourceEntryCreator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\ExpertiseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\KbEntryCreator;
 
 /**
@@ -39,13 +43,17 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\K
  * would previously have sat beside an orphaned image, exactly the inert toggle
  * wordpress-importer-archive#439 rules out. wordpress-importer-archive#603 extended the rule to them once that landed.
  *
- * The other collections divide on how they take the fieldset, which a grep for
- * the handle does not show. `clinical_resources` imports
- * `uamsweb_post_cover_image` wholesale, so it carries the toggle — but has no
- * importer featured-image write path to set it from. `clinical_expertise`
- * cherry-picks only the three image handles by `field:` reference and so does
- * **not** carry the toggle at all. `people` is excluded by
- * `UAMS-Web/uams-statamic-archive#1532` — portraits are not editorial media.
+ * `clinical_resources` through {@see ClinicalResourceEntryCreator} and
+ * `clinical_expertise` through {@see ExpertiseEntryCreator} use the rule too, but
+ * only where the entry's blueprint carries the toggle ({@see self::blueprintCarriesToggle()}),
+ * because the two take the fieldset differently, which a grep for the handle does
+ * not show (#789). Each `clinical_resources` blueprint the importer writes (`article`,
+ * `document`, `infographic`, `video`) imports `uamsweb_post_cover_image` wholesale,
+ * so it carries the toggle. The
+ * `clinical_expertise` blueprint takes only the three image handles by `field:`
+ * reference, so it does not, and an area of expertise is saved without it until
+ * that blueprint gains the field. `people` is excluded by
+ * `UAMS-Web/uams-statamic-archive#1532`: portraits are not editorial media.
  */
 class FeaturedImageCreditResolver
 {
@@ -102,5 +110,22 @@ class FeaturedImageCreditResolver
         );
 
         return $metadata['creator'] ?? '';
+    }
+
+    /**
+     * Determine whether an entry blueprint carries the credit toggle.
+     *
+     * @param  string  $collection  The collection handle
+     * @param  string  $blueprint  The entry blueprint handle
+     * @return bool True when the blueprint has a `featured_image_credit_query` field
+     */
+    public static function blueprintCarriesToggle(
+        string $collection,
+        string $blueprint
+    ): bool {
+        $entryBlueprint = CollectionFacade::find($collection)?->entryBlueprint($blueprint);
+
+        return $entryBlueprint instanceof Blueprint
+            && $entryBlueprint->hasField('featured_image_credit_query') === true;
     }
 }
