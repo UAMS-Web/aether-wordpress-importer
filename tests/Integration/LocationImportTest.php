@@ -522,6 +522,7 @@ it('matches the migration API fixture terms and brands, and reports those the ho
             'region' => [$assigned('region', 0)],
             'location_type' => [$assigned('location_type', 0), $assigned('location_type', 1)],
             'gmb_cat_location' => [$assigned('gmb_cat_location', 0), $assigned('gmb_cat_location', 1)],
+            'patient_type' => [$assigned('patient_type', 0)],
         ],
     ]);
     $second = MigrationApiFixtures::post('location', [
@@ -548,7 +549,7 @@ it('matches the migration API fixture terms and brands, and reports those the ho
 
     $terms = ['brand_organization' => [MigrationApiFixtures::record('terms/brand_organization', [], 0), MigrationApiFixtures::record('terms/brand_organization', [], 1)]];
 
-    foreach (array_keys($fixtures) as $wordpress) {
+    foreach ([...array_keys($fixtures), 'patient_type'] as $wordpress) {
         $terms[$wordpress] = [MigrationApiFixtures::record("terms/{$wordpress}", [], 0), MigrationApiFixtures::record("terms/{$wordpress}", [], 1)];
     }
 
@@ -576,6 +577,8 @@ it('matches the migration API fixture terms and brands, and reports those the ho
         ->and($details)->toContain("gmb_cat_location 'example-gmb-cat-location-2' (Example Gmb Cat Location 2) has no matching term in google_business_profile_categories; seed it with clinical_locations in its collections")
         ->and($details)->toContain("portal 'example-portal-2' (Example Portal 2) has no matching term in portals; portal_url 'https://example.test/example-portal-2/', portal_content '{$shortened}'")
         ->and($details)->toContain("region 'example-region-2' (Example Region 2) has no matching term in regions")
+        ->and($details)->toContain("patient_type 'example-patient-type-1' (Example Patient Type 1): no location field holds patient_type terms")
+        ->and($clinic->has('patient_types'))->toBeFalse()
         ->and($clinic->get('brand_organization'))->toBe('org-fixture-brand')
         ->and($annex->has('brand_organization'))->toBeFalse()
         ->and($details)->toContain("brand_organization 'example-brand-organization-2' (Example Brand Organization 2) has no third_party brand organization")

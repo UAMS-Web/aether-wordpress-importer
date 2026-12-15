@@ -113,3 +113,23 @@ it('reports every term of a taxonomy that does not exist', function (): void {
     expect(new LocationTermMatcher(static fn (): ?array => null)->map([termCategory('region', 'central', 'Central Arkansas')]))
         ->toBe(['data' => [], 'unreadable' => ["region 'central' (Central Arkansas): the regions taxonomy does not exist"]]);
 });
+
+it('reports each term of a taxonomy no location field holds, and imports none of it', function (): void {
+    expect(termMatcher()->map([
+        termCategory('patient_type', 'seniors', 'Seniors'),
+        termCategory('region', 'central', 'Central Arkansas'),
+        termCategory('patient_type', 'children', 'Children'),
+        termCategory('category', 'news', 'News'),
+    ]))->toBe([
+        'data' => ['regions' => 'central-arkansas'],
+        'unreadable' => [
+            "patient_type 'seniors' (Seniors): no location field holds patient_type terms",
+            "patient_type 'children' (Children): no location field holds patient_type terms",
+        ],
+    ]);
+});
+
+it('leaves a taxonomy out unreported when it is not named as unplaced', function (): void {
+    expect(new LocationTermMatcher(static fn (): array => [], LocationTermMatcher::TAXONOMIES, [])->map([termCategory('patient_type', 'seniors', 'Seniors')]))
+        ->toBe(['data' => [], 'unreadable' => []]);
+});
