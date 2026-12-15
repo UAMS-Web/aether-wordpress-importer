@@ -66,6 +66,39 @@ function providerEntriesSave(string $collection, string $id, string $slug, array
     }
 }
 
+it('lists every origin entry carrying each value (#92)', function (): void {
+    providerEntriesSave('clinical_specializations', 'cs-pa-one', 'physician-assistant', ['code' => '363A00000X'], copySlug: 'asistente');
+    providerEntriesSave('clinical_specializations', 'cs-pa-two', '363a00000x', ['code' => '363A00000X']);
+    providerEntriesSave('clinical_specializations', 'cs-im', 'internal-medicine', ['code' => '207R00000X']);
+    providerEntriesSave('clinical_specializations', 'cs-grouping', 'nursing-staff');
+
+    $lists = ProviderTermMapper::entryIdLists('clinical_specializations', static fn (Entry $entry): mixed => $entry->get('code'));
+    \ksort($lists);
+    $lists = \array_map(static function (array $ids): array {
+        \sort($ids);
+
+        return $ids;
+    }, $lists);
+
+    expect($lists)->toBe(['207R00000X' => ['cs-im'], '363A00000X' => ['cs-pa-one', 'cs-pa-two']]);
+});
+
+it('reports a clinical title whose code two entries carry, through the entries Statamic holds (#92)', function (): void {
+    providerEntriesSave('clinical_specializations', 'cs-pa-one', 'physician-assistant', ['code' => '363A00000X']);
+    providerEntriesSave('clinical_specializations', 'cs-pa-two', '363a00000x', ['code' => '363A00000X']);
+    $terms = ['clinical_title' => ['3' => ['slug' => 'pa', 'name' => 'Certified PA']]];
+
+    $mapped = new ProviderTermMapper(serviceLines: new LocationServiceLineMatcher(static fn (): array => []))->map(
+        ['physician_title' => '3'],
+        static fn (string $taxonomy): array => $terms[$taxonomy] ?? [],
+        static fn (string $taxonomy, string $key): array => $taxonomy === 'clinical_title' && $key === 'clinical_specialization_code' ? ['3' => '363A00000X'] : []
+    );
+
+    expect($mapped['data'])->toBe([])
+        ->and($mapped['unreadable'])->toHaveCount(1)
+        ->and($mapped['unreadable'][0] ?? '')->toStartWith("physician_title: clinical title 'pa' (Certified PA) has the taxonomy code 363A00000X, which 2 clinical_specializations entries carry (");
+});
+
 it('lists only the origin entries of a collection that have a value, by that value', function (): void {
     providerEntriesSave('patient_types', 'pt-adults', 'adults', copySlug: 'adultos');
     providerEntriesSave('patient_types', 'pt-children', 'children');
