@@ -820,6 +820,8 @@ class AssetDownloader
         // Retry download until max retries reached
         while ($attempt < $maxRetries) {
             // Increment attempt counter
+            // A decrement never ends the loop, so every covering test whose download fails runs to the mutation timeout; 'stops after the attempts allowed' pins the count
+            // @pest-mutate-ignore: PostIncrementToPostDecrement
             $attempt++;
 
             // Reset current URL to original for this attempt
