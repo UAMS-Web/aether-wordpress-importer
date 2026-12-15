@@ -615,7 +615,7 @@ it('writes nothing to a resource skipped under "Skip matching files" (#795)', fu
         ->and(ImportWarningManager::getWarnings('content', 'clinical_resource_values_not_imported'))->toBe([]);
 });
 
-it('keeps another site\'s resources for its own pass (#795)', function (): void {
+it("keeps another site's resources for its own pass (#795)", function (): void {
     resourceImportRun([resourcePost(437, 'other-guide', ['clinical_resource_type' => 'text', 'clinical_resource_providers' => serialize(['4891'])])]);
 
     DeferredClinicalResourceLinks::resolve('elsewhere', new BufferedOutput);
@@ -961,6 +961,27 @@ it('links a spotlight to its featured provider imported after it in the same run
         ->and(resourceEntry('meet-dr-later')->get('featured_provider'))->toBe(['dr-later'])
         ->and(ImportWarningManager::getWarnings('content', 'clinical_resource_values_not_imported'))->toBe([])
         ->and($output->fetch())->toContain("Linked Clinical resource 441 'Meet Dr Later' to entries imported after it.");
+});
+
+it("keeps a spotlight's WordPress title and slug, not the form the host app derives from its provider (#66)", function (): void {
+    // The host app derives "Get to Know {provider}" on save, and passes the import over,
+    // so the importer is the only writer of an imported spotlight's title and slug
+    resourceTarget('people', 4401, 'dr-jane-smith');
+
+    resourceImportRun([resourcePost(443, 'our-heart-expert', [
+        'clinical_resource_type' => 'provider_spotlight',
+        'clinical_resource_spotlight_provider' => '4401',
+    ], ['title' => 'Our Heart Expert'])]);
+
+    $entries = resourceEntries('our-heart-expert');
+    $entry = $entries[0] ?? null;
+
+    expect($entries)->toHaveCount(1)
+        ->and($entry instanceof Entry ? resourceBlueprint($entry) : null)->toBe('provider_spotlight')
+        ->and($entry?->slug())->toBe('our-heart-expert')
+        ->and($entry?->get('title'))->toBe('Our Heart Expert')
+        ->and($entry?->get('featured_provider'))->toBe(['dr-jane-smith'])
+        ->and(resourceEntries('get-to-know'))->toBe([]);
 });
 
 it('reports a spotlight whose featured provider never imports, naming the post (#58)', function (): void {
