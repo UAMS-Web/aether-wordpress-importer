@@ -22,7 +22,7 @@ function providerTermMapper(): ProviderTermMapper
             ['id' => 'org-msk', 'slug' => 'musculoskeletal-service-line', 'title' => 'Musculoskeletal Service Line'],
         ]),
         static fn (): array => ['adults' => 'pt-adults', 'children-and-adolescents' => 'pt-children'],
-        static fn (): array => ['207R00000X' => 'cs-internal-medicine', '363LF0000X' => 'cs-family-np'],
+        static fn (): array => providerSpecializationEntries(),
         new LocationTermMatcher(
             static fn (string $taxonomy): ?array => [
                 'membership_organizations' => ['american-medical-association' => 'American Medical Association'],
@@ -139,10 +139,92 @@ it('reports a clinical title whose code no entry carries, or that has none', fun
         'data' => [],
         'unreadable' => [
             "physician_title: clinical title 'dietitian' (Dietitian) has the taxonomy code 133V00000X, which no clinical_specializations entry carries",
-            "physician_title: clinical title 'scholar' (Scholar) has no taxonomy code",
+            "physician_title: clinical title 'scholar' (Scholar) has no taxonomy code, and no clinical_specializations entry has its slug or title",
         ],
         'notes' => [],
-    ])->and($unread['unreadable'])->toBe(["physician_title: clinical title 'internist' (Internist) has no taxonomy code"]);
+    ])->and($unread['unreadable'])->toBe(["physician_title: clinical title 'internist' (Internist) has no taxonomy code, and no clinical_specializations entry has its slug or title"]);
+});
+
+/**
+ * The `clinical_specializations` entries the fixture mapper matches against: two coded
+ * ones titled unlike the WordPress terms, and one UAMS grouping with no code.
+ *
+ * @return list<array{id: string, code: string, slug: string, title: string}> The entries
+ */
+function providerSpecializationEntries(): array
+{
+    return [
+        ['id' => 'cs-internal-medicine', 'code' => '207R00000X', 'slug' => '207r00000x', 'title' => 'Internal Medicine'],
+        ['id' => 'cs-family-np', 'code' => '363LF0000X', 'slug' => '363lf0000x', 'title' => 'Family Nurse Practitioner'],
+        ['id' => 'cs-nursing-staff', 'code' => '', 'slug' => 'nursing-staff', 'title' => 'Nursing Staff'],
+    ];
+}
+
+/**
+ * Map one `physician_title` over the given entries and term codes.
+ *
+ * @param  list<array{id: string, code: string, slug: string, title: string}>  $entries  The `clinical_specializations` entries
+ * @param  array<array-key, array{slug: string, name: string}>  $titles  The export's `clinical_title` terms, by id
+ * @param  array<array-key, string>  $codes  Each term's NUCC code, by id
+ * @return array{data: array<string, mixed>, unreadable: list<string>} What the mapper wrote and reported
+ */
+function providerSpecializationMap(array $entries, array $titles, array $codes): array
+{
+    $mapper = new ProviderTermMapper(
+        new LocationTermMatcher(static fn (): array => [], ['degree' => ['field' => 'credentials', 'taxonomy' => 'credentials', 'single' => false]]),
+        new LocationServiceLineMatcher(static fn (): array => []),
+        static fn (): array => [],
+        static fn (): array => $entries,
+        new LocationTermMatcher(static fn (): array => [], ProviderTermMapper::MATCHED_TARGETS)
+    );
+    $mapped = $mapper->map(
+        ['physician_title' => serialize(array_map(strval(...), array_keys($titles)))],
+        static fn (string $taxonomy): array => $taxonomy === 'clinical_title' ? $titles : [],
+        static fn (string $taxonomy, string $key): array => $taxonomy === 'clinical_title' && $key === 'clinical_specialization_code' ? $codes : []
+    );
+
+    return ['data' => $mapped['data'], 'unreadable' => $mapped['unreadable']];
+}
+
+it('matches a coded clinical title by its code even when the titles differ, and never by title (#92)', function (): void {
+    // "Physician Assistant" is the entry for 363A00000X; WordPress names the same code for the occupation
+    $entries = [
+        ['id' => 'cs-pa', 'code' => '363A00000X', 'slug' => '363a00000x', 'title' => 'Physician Assistant'],
+        ['id' => 'cs-titled-alike', 'code' => '', 'slug' => 'pa-c', 'title' => 'PA-C'],
+    ];
+
+    expect(providerSpecializationMap($entries, ['1' => ['slug' => 'pa-c', 'name' => 'PA-C']], ['1' => '363A00000X']))
+        ->toBe(['data' => ['clinical_specializations' => ['cs-pa']], 'unreadable' => []])
+        ->and(providerSpecializationMap($entries, ['2' => ['slug' => 'pa-c', 'name' => 'PA-C']], ['2' => '363AM0700X']))
+        ->toBe(['data' => [], 'unreadable' => ["physician_title: clinical title 'pa-c' (PA-C) has the taxonomy code 363AM0700X, which no clinical_specializations entry carries"]]);
+});
+
+it('matches a clinical title with no code by slug, then by title (#92)', function (string $slug, string $name, string $code): void {
+    expect(providerSpecializationMap(providerSpecializationEntries(), ['1' => ['slug' => $slug, 'name' => $name]], ['1' => $code]))
+        ->toBe(['data' => ['clinical_specializations' => ['cs-nursing-staff']], 'unreadable' => []]);
+})->with([
+    'by slug' => ['nursing-staff', 'Nurses', ''],
+    'by title, case and spacing aside' => ['nurses', ' nursing  STAFF ', ''],
+    'a blank code is no code' => ['nursing-staff', 'Nursing Staff', '  '],
+]);
+
+it('reports a clinical title more than one entry could be, linking none (#92)', function (): void {
+    $entries = [
+        ['id' => 'cs-a', 'code' => '207R00000X', 'slug' => 'internal-medicine', 'title' => 'Internal Medicine'],
+        ['id' => 'cs-b', 'code' => '207R00000X', 'slug' => 'general-internal-medicine', 'title' => 'Internal Medicine'],
+    ];
+
+    expect(providerSpecializationMap($entries, ['1' => ['slug' => 'internist', 'name' => 'Internist']], ['1' => '207R00000X']))
+        ->toBe(['data' => [], 'unreadable' => ["physician_title: clinical title 'internist' (Internist) has the taxonomy code 207R00000X, which 2 clinical_specializations entries carry (cs-a, cs-b); none is linked"]])
+        ->and(providerSpecializationMap($entries, ['2' => ['slug' => 'im', 'name' => 'Internal Medicine']], []))
+        ->toBe(['data' => [], 'unreadable' => ["physician_title: clinical title 'im' (Internal Medicine) has no taxonomy code, and 2 clinical_specializations entries have its slug or title (cs-a, cs-b); none is linked"]]);
+});
+
+it('never matches a blank slug or title', function (): void {
+    $entries = [['id' => 'cs-blank', 'code' => '', 'slug' => '', 'title' => '']];
+
+    expect(providerSpecializationMap($entries, ['1' => ['slug' => '', 'name' => '']], []))
+        ->toBe(['data' => [], 'unreadable' => ["physician_title: clinical title '' () has no taxonomy code, and no clinical_specializations entry has its slug or title"]]);
 });
 
 it('matches memberships, hospital affiliations and categories to existing terms, in order', function (): void {
@@ -188,7 +270,7 @@ it('reads the patient types and clinical specializations once per mapper', funct
         static function () use (&$reads): array {
             $reads['specialization']++;
 
-            return ['207R00000X' => 'cs-internal-medicine'];
+            return [['id' => 'cs-internal-medicine', 'code' => '207R00000X', 'slug' => '207r00000x', 'title' => 'Internal Medicine']];
         },
         new LocationTermMatcher(static fn (): array => [], ProviderTermMapper::MATCHED_TARGETS)
     );
@@ -270,7 +352,7 @@ it('reads no clinical specializations for a post with no clinical title', functi
         static function () use (&$reads): array {
             $reads++;
 
-            return ['207R00000X' => 'cs-internal-medicine'];
+            return [['id' => 'cs-internal-medicine', 'code' => '207R00000X', 'slug' => '207r00000x', 'title' => 'Internal Medicine']];
         },
         new LocationTermMatcher(static fn (): array => [], ProviderTermMapper::MATCHED_TARGETS)
     );

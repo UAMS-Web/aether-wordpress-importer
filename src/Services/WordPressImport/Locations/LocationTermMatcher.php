@@ -222,7 +222,7 @@ final class LocationTermMatcher
      * @param  string  $title  The title
      * @return string The title in lower case, with curly quotes straightened and runs of space, non-breaking ones included, made one space
      */
-    private static function normalize(
+    public static function normalize(
         string $title
     ): string {
         $title = str_replace(["\u{2018}", "\u{2019}", "\u{201C}", "\u{201D}"], ["'", "'", '"', '"'], html_entity_decode($title, ENT_QUOTES | ENT_HTML5, 'UTF-8'));

@@ -132,3 +132,26 @@ it('reads credentials, patient types and clinical specializations from Statamic 
     expect($mapped['data'])->toBe(['credentials' => ['m-d'], 'patient_types' => ['pt-adults'], 'clinical_specializations' => ['cs-im']])
         ->and($mapped['unreadable'])->toBe([]);
 });
+
+it('lists each origin clinical specialization with its id, trimmed code, slug and title (#92)', function (): void {
+    providerEntriesSave('clinical_specializations', 'cs-pa', '363a00000x', ['code' => ' 363A00000X ', 'title' => 'Physician Assistant'], copySlug: 'asistente');
+    providerEntriesSave('clinical_specializations', 'cs-nursing', 'nursing-staff', ['code_query' => false, 'title' => 'Nursing Staff']);
+
+    expect(ProviderTermMapper::specializationEntries())->toEqualCanonicalizing([
+        ['id' => 'cs-pa', 'code' => '363A00000X', 'slug' => '363a00000x', 'title' => 'Physician Assistant'],
+        ['id' => 'cs-nursing', 'code' => '', 'slug' => 'nursing-staff', 'title' => 'Nursing Staff'],
+    ]);
+
+    // An uncoded term reaches the grouping by title through the default lister
+    $unreadable = [];
+    $titles = ['clinical_title' => ['9' => ['slug' => 'nurses', 'name' => 'Nursing Staff']]];
+
+    expect(new ProviderTermMapper(serviceLines: new LocationServiceLineMatcher(static fn (): array => []))->specializations(
+        ['physician_title' => '9'],
+        'physician_title',
+        static fn (string $taxonomy): array => $titles[$taxonomy] ?? [],
+        static fn (): array => [],
+        $unreadable
+    ))->toBe(['cs-nursing'])
+        ->and($unreadable)->toBe([]);
+});

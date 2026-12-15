@@ -29,8 +29,10 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryQue
  * - `physician_service_line` becomes `service_line`, the one `organizations` entry with
  *   the service-line role it matches.
  * - `physician_title` becomes `clinical_specializations`, the entry carrying the NUCC
- *   taxonomy code the `clinical_title` term stores as `clinical_specialization_code`. No
- *   entry is created, so a code the host does not have is reported.
+ *   taxonomy code the `clinical_title` term stores as `clinical_specialization_code`,
+ *   whatever either title says. A term with no code (a grouping or a UAMS extension)
+ *   matches by slug, then by title (#92). No entry is created, so a term the host does
+ *   not have, or one more than one entry could be, is reported.
  * - `physician_associations`, `physician_affiliation` and `physician_gmb_cat` become
  *   `member_of`, `clinical_hospital_affiliation` and
  *   `google_business_profile_clinical_category`, matched to existing terms by slug or
@@ -100,18 +102,18 @@ final class ProviderTermMapper
     private ?array $patientTypeIds = null;
 
     /**
-     * Lists the `clinical_specializations` entries as taxonomy code to id.
+     * Lists the `clinical_specializations` entries, each with its id, code, slug and title.
      *
-     * @var Closure(): array<string, string>
+     * @var Closure(): list<array{id: string, code: string, slug: string, title: string}>
      */
     private readonly Closure $specializations;
 
     /**
-     * The `clinical_specializations` entries, once read.
+     * The `clinical_specializations` entry ids by code, by slug and by normalized title, once read.
      *
-     * @var ?array<string, string>
+     * @var ?array{codes: array<string, list<string>>, slugs: array<string, list<string>>, titles: array<string, list<string>>}
      */
-    private ?array $specializationIds = null;
+    private ?array $specializationIndex = null;
 
     /**
      * Create the mapper.
@@ -119,7 +121,7 @@ final class ProviderTermMapper
      * @param  LocationTermMatcher  $credentials  Matches degrees to `credentials` terms
      * @param  LocationServiceLineMatcher  $serviceLines  Matches service lines to `organizations` entries
      * @param  (Closure(): array<string, string>)|null  $patientTypes  Lists the `patient_types` entries as slug to id; reads Statamic when null
-     * @param  (Closure(): array<string, string>)|null  $specializations  Lists the `clinical_specializations` entries as taxonomy code to id; reads Statamic when null
+     * @param  (Closure(): list<array{id: string, code: string, slug: string, title: string}>)|null  $specializations  Lists the `clinical_specializations` entries with their id, code, slug and title; reads Statamic when null
      * @param  LocationTermMatcher  $matched  Matches the `MATCHED` taxonomies to existing terms
      */
     public function __construct(
@@ -130,7 +132,7 @@ final class ProviderTermMapper
         private readonly LocationTermMatcher $matched = new LocationTermMatcher(null, self::MATCHED_TARGETS)
     ) {
         $this->patientTypes = $patientTypes ?? static fn (): array => self::entryIds('patient_types', static fn (Entry $entry): mixed => $entry->slug());
-        $this->specializations = $specializations ?? static fn (): array => self::entryIds('clinical_specializations', static fn (Entry $entry): mixed => $entry->get('code'));
+        $this->specializations = $specializations ?? self::specializationEntries(...);
     }
 
     /**
@@ -265,10 +267,11 @@ final class ProviderTermMapper
     }
 
     /**
-     * Resolve a field of `clinical_title` term ids to the `clinical_specializations`
-     * entries carrying each term's NUCC taxonomy code. No entry is created: a term with
-     * no code, or with a code no entry carries, is reported. Shared with the areas of
-     * expertise, whose `schema_nucc_multiple` holds the same terms.
+     * Resolve a field of `clinical_title` term ids to `clinical_specializations` entries.
+     * A term with a NUCC taxonomy code matches the entry carrying that code, and only
+     * that; a term with none matches by slug, then by title (#92). No entry is created:
+     * a term nothing matches, or more than one entry could be, is reported. Shared with
+     * the areas of expertise, whose `schema_nucc_multiple` holds the same terms.
      *
      * @param  array<string, string>  $meta  The post's postmeta, one value per key
      * @param  string  $key  The meta key holding the term ids
@@ -286,23 +289,108 @@ final class ProviderTermMapper
         }
 
         $termCodes = $termMeta instanceof Closure ? $termMeta('clinical_title', 'clinical_specialization_code') : [];
-        $this->specializationIds ??= ($this->specializations)();
+        $this->specializationIndex ??= self::indexSpecializations(($this->specializations)());
+        $index = $this->specializationIndex;
         $specializations = [];
 
         foreach ($titles as $term) {
             $code = trim($termCodes[$term['id']] ?? '');
-            $id = $this->specializationIds[$code] ?? null;
+            $label = "{$key}: clinical title '{$term['slug']}' ({$term['name']})";
 
-            if ($code === '') {
-                $unreadable[] = "{$key}: clinical title '{$term['slug']}' ({$term['name']}) has no taxonomy code";
-            } elseif ($id === null) {
-                $unreadable[] = "{$key}: clinical title '{$term['slug']}' ({$term['name']}) has the taxonomy code {$code}, which no clinical_specializations entry carries";
+            // A coded term matches by its code alone; an uncoded one by slug, then by title
+            if ($code !== '') {
+                $ids = $index['codes'][$code] ?? [];
+                $missing = "{$label} has the taxonomy code {$code}, which no clinical_specializations entry carries";
+                $shared = "{$label} has the taxonomy code {$code}, which %d clinical_specializations entries carry (%s); none is linked";
             } else {
-                $specializations[] = $id;
+                $ids = $index['slugs'][$term['slug']] ?? $index['titles'][LocationTermMatcher::normalize($term['name'])] ?? [];
+                $missing = "{$label} has no taxonomy code, and no clinical_specializations entry has its slug or title";
+                $shared = "{$label} has no taxonomy code, and %d clinical_specializations entries have its slug or title (%s); none is linked";
+            }
+
+            if ($ids === []) {
+                $unreadable[] = $missing;
+            } elseif (\count($ids) > 1) {
+                $unreadable[] = \sprintf($shared, \count($ids), implode(', ', $ids));
+            } else {
+                $specializations[] = $ids[0];
             }
         }
 
         return array_values(array_unique($specializations));
+    }
+
+    /**
+     * Index the `clinical_specializations` entries by code, by slug and by normalized title.
+     *
+     * @param  list<array{id: string, code: string, slug: string, title: string}>  $entries  The entries
+     * @return array{codes: array<string, list<string>>, slugs: array<string, list<string>>, titles: array<string, list<string>>} The entry ids under each key
+     */
+    private static function indexSpecializations(array $entries): array
+    {
+        $index = ['codes' => [], 'slugs' => [], 'titles' => []];
+
+        foreach ($entries as $entry) {
+            // An entry with no code is reached only through its slug or title
+            if ($entry['code'] !== '') {
+                $index['codes'][$entry['code']][] = $entry['id'];
+            }
+
+            // A blank slug or title is never a match
+            if ($entry['slug'] !== '') {
+                $index['slugs'][$entry['slug']][] = $entry['id'];
+            }
+
+            $title = LocationTermMatcher::normalize($entry['title']);
+
+            if ($title !== '') {
+                $index['titles'][$title][] = $entry['id'];
+            }
+        }
+
+        return $index;
+    }
+
+    /**
+     * The origin `clinical_specializations` entries, each with its id, code, slug and title.
+     *
+     * @return list<array{id: string, code: string, slug: string, title: string}> The entries
+     */
+    public static function specializationEntries(): array
+    {
+        $query = EntryQueryHelper::query();
+        $query->where('collection', 'clinical_specializations');
+
+        $found = $query->get();
+        $entries = [];
+
+        // An entry query answers with a collection of entries; the checks only narrow the types
+        // @pest-mutate-ignore: InstanceOfToTrue
+        $all = $found instanceof Collection ? $found->all() : [];
+
+        // A localized copy shares its origin's values, so only origins are read
+        foreach ($all as $entry) {
+            // @pest-mutate-ignore: InstanceOfToTrue
+            if (! $entry instanceof Entry || $entry->hasOrigin() === true) {
+                continue;
+            }
+
+            $id = $entry->id();
+            $code = $entry->get('code');
+            $slug = $entry->slug();
+            $title = $entry->get('title');
+
+            if (\is_string($id)) {
+                $entries[] = [
+                    'id' => $id,
+                    'code' => \is_string($code) ? trim($code) : '',
+                    'slug' => \is_string($slug) ? $slug : '',
+                    'title' => \is_string($title) ? $title : '',
+                ];
+            }
+        }
+
+        return $entries;
     }
 
     /**
