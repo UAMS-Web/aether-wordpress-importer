@@ -613,6 +613,12 @@
             "location_prescription_type": [
                 "pharm"
             ],
+            "location_press_ganey_ids": [
+                "1"
+            ],
+            "location_press_ganey_ids_0_location_press_ganey_id_item": [
+                "example location_press_ganey_ids_0_location_press_ganey_id_item 1"
+            ],
             "location_region": [
                 "example location_region 1"
             ],
@@ -1584,6 +1590,12 @@
             ],
             "location_prescription_type": [
                 "pharm"
+            ],
+            "location_press_ganey_ids": [
+                "1"
+            ],
+            "location_press_ganey_ids_0_location_press_ganey_id_item": [
+                "example location_press_ganey_ids_0_location_press_ganey_id_item 2"
             ],
             "location_region": [
                 "example location_region 2"
