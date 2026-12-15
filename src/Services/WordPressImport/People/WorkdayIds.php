@@ -262,8 +262,9 @@ final class WorkdayIds
             }
 
             foreach ($group as $id) {
-                // The first entry read keeps an id two entries already share
-                if (\is_string($id) && trim($id) !== '') {
+                // The first entry read keeps an id two entries already share. A blank
+                // id is recorded too, and is never asked about: `read()` drops blanks
+                if (\is_string($id)) {
                     $holders[self::compared($id)] ??= $entryId;
                 }
             }

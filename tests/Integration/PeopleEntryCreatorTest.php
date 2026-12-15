@@ -36,6 +36,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\People\WorkdayIds;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Taxonomies\TermDestinationRegistry;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryQueryHelper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
@@ -463,6 +464,25 @@ function peopleEntryData(Entry $entry): array
     $data = $entry->data();
 
     return $data instanceof Collection ? $data->all() : [];
+}
+
+/**
+ * Save a `people` entry with the given Workday id group, as the Control Panel or an
+ * earlier run would have left it.
+ *
+ * @param  string  $id  The entry id
+ * @param  mixed  $group  The `uams_workday_id` value, or null for an entry without one
+ */
+function peopleHolderEntry(string $id, mixed $group): void
+{
+    $entry = EntryFacade::make();
+    assert($entry instanceof Entry);
+    $entry->collection('people');
+    $entry->locale('default');
+    $entry->id($id);
+    $entry->slug($id);
+    $entry->data(['title' => $id] + ($group === null ? [] : ['uams_workday_id' => $group]));
+    $entry->save();
 }
 
 /**
@@ -1191,6 +1211,48 @@ describe('the Workday id holders (#78)', function (): void {
         $elsewhere->save();
 
         expect(WorkdayIds::claim('people', 'person', ['workday_employee_id' => 'T-1']))->toBe(['ids' => ['workday_employee_id' => 'T-1'], 'held' => []]);
+    });
+
+    it('reads past entries that hold no Workday ids', function (): void {
+        // Group-less entries on both sides of the holder, whichever order the query answers in
+        peopleHolderEntry('a-without', null);
+        peopleHolderEntry('m-holder', ['workday_employee_id' => 'M-1']);
+        peopleHolderEntry('z-without', 'not a group');
+
+        expect(WorkdayIds::claim('people', 'newcomer', ['workday_employee_id' => 'M-1'])['held'])
+            ->toBe(["workday_employee_id: 'M-1' is already the Workday id of entry m-holder"]);
+    });
+
+    it('holds an id stored with padding or other capitalization', function (): void {
+        peopleHolderEntry('padded', ['workday_employee_id' => ' p-9 ']);
+
+        expect(WorkdayIds::claim('people', 'newcomer', ['workday_employee_id' => 'P-9'])['held'])
+            ->toBe(["workday_employee_id: 'P-9' is already the Workday id of entry padded"]);
+    });
+
+    it('ignores a value in the group that is not a string', function (): void {
+        peopleHolderEntry('numeric', ['workday_employee_id' => 77]);
+
+        expect(WorkdayIds::claim('people', 'newcomer', ['workday_employee_id' => '77']))
+            ->toBe(['ids' => ['workday_employee_id' => '77'], 'held' => []]);
+    });
+
+    it('leaves an id two entries share with the first entry read', function (): void {
+        peopleHolderEntry('shared-one', ['workday_employee_id' => 'S-1']);
+        peopleHolderEntry('shared-two', ['workday_employee_id' => 'S-1']);
+
+        // The first entry the same query answers, not an assumed order
+        $query = EntryQueryHelper::query();
+        $query->where('collection', 'people');
+        $entries = $query->get();
+        assert($entries instanceof Collection);
+        $first = $entries->first();
+        assert($first instanceof Entry);
+        $firstId = $first->id();
+        assert(is_string($firstId));
+
+        expect(WorkdayIds::claim('people', 'newcomer', ['workday_employee_id' => 'S-1'])['held'])
+            ->toBe(["workday_employee_id: 'S-1' is already the Workday id of entry {$firstId}"]);
     });
 });
 
