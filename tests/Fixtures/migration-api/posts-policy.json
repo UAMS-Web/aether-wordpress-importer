@@ -19,6 +19,9 @@
                 "location_epic_dep_ids": [
                     "location_epic_dep_id_item"
                 ],
+                "location_press_ganey_ids": [
+                    "location_press_ganey_id_item"
+                ],
                 "location_scheduling_options": [
                     "location_scheduling_title",
                     "location_scheduling_intro",

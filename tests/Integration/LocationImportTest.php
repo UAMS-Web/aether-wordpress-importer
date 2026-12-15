@@ -408,6 +408,74 @@ it('writes the repeaters as replicator rows', function (): void {
         ])->and(locationEntry('pharmacy')->has('phone_additional'))->toBeFalse();
 });
 
+it('writes the Press Ganey ids in order as press_ganey_id, and nothing for a location without one', function (string $source): void {
+    [$path, $with, $without] = locationPressGaneyExport($source, ['7730702', '1150044']);
+
+    locationImportRun(path: $path);
+
+    expect(locationPressGaneyItems(locationEntry($with)))->toBe(['7730702', '1150044'])
+        ->and(locationEntry($without)->has('press_ganey_id'))->toBeFalse()
+        ->and(ImportWarningManager::getWarnings('content', 'location_values_to_check'))->toBe([]);
+})->with(['file' => ['file'], 'migration API' => ['api']]);
+
+it('keeps a different saved press_ganey_id on a re-import and reports the difference', function (string $source): void {
+    [$path, $with] = locationPressGaneyExport($source, ['7730702', '1150044']);
+    locationImportRun(path: $path);
+
+    // Set in the Control Panel after the first import
+    $entry = locationEntry($with);
+    $saved = [['id' => 'cp-row', 'type' => 'new_set', 'enabled' => true, 'item' => '5550001']];
+    $entry->set('press_ganey_id', $saved);
+    $entry->save();
+    ImportWarningManager::clearWarnings();
+
+    $run = locationImportRun(path: $path);
+
+    expect(locationEntry($with)->get('press_ganey_id'))->toBe($saved)
+        ->and(array_column(ImportWarningManager::getWarnings('content', 'location_values_to_check'), 'detail'))->toBe([
+            "press_ganey_id: the entry holds '5550001' and WordPress holds '7730702, 1150044', so the entry's value is kept",
+        ])
+        ->and($run['output'])->toContain("so the entry's value is kept.");
+})->with(['file' => ['file'], 'migration API' => ['api']]);
+
+it('keeps the saved press_ganey_id rows without a report when a re-import holds the same ids', function (string $source): void {
+    [$path, $with] = locationPressGaneyExport($source, ['7730702']);
+    locationImportRun(path: $path);
+    $saved = locationEntry($with)->get('press_ganey_id');
+    ImportWarningManager::clearWarnings();
+
+    locationImportRun(path: $path);
+
+    expect($saved)->toHaveCount(1)
+        ->and(locationEntry($with)->get('press_ganey_id'))->toBe($saved)
+        ->and(ImportWarningManager::getWarnings('content', 'location_values_to_check'))->toBe([]);
+})->with(['file' => ['file'], 'migration API' => ['api']]);
+
+it('writes press_ganey_id on a re-import of an entry that holds none', function (string $source): void {
+    [$path, $with] = locationPressGaneyExport($source, ['7730702']);
+    locationImportRun(path: $path);
+    $entry = locationEntry($with);
+    $entry->remove('press_ganey_id');
+    $entry->save();
+
+    locationImportRun(path: $path);
+
+    expect(locationPressGaneyItems(locationEntry($with)))->toBe(['7730702']);
+})->with(['file' => ['file'], 'migration API' => ['api']]);
+
+it('leaves a saved press_ganey_id alone on a re-import of a location that holds none', function (string $source): void {
+    [$path, $with] = locationPressGaneyExport($source, []);
+    locationImportRun(path: $path);
+    $saved = [['id' => 'cp-row', 'type' => 'new_set', 'enabled' => true, 'item' => '5550001']];
+    $entry = locationEntry($with);
+    $entry->set('press_ganey_id', $saved);
+    $entry->save();
+
+    locationImportRun(path: $path);
+
+    expect(locationEntry($with)->get('press_ganey_id'))->toBe($saved);
+})->with(['file' => ['file'], 'migration API' => ['api']]);
+
 it('splits the description into the lead and its sections, with the affiliation last', function (): void {
     locationImportRun();
 
@@ -1685,6 +1753,8 @@ it('imports the migration API fixture locations as captured, reporting each valu
         ->and(locationEntry('example-location-1')->get('hidden_query'))->not->toBeNull()
         ->and(locationEntry('example-location-1')->get('alert_modification'))->not->toBeNull()
         ->and(locationEntry('example-location-2')->get('wordpress_post_id'))->toBe(1002)
+        // The Press Ganey id is plain text, so the placeholder imports as written (#863)
+        ->and(locationPressGaneyItems(locationEntry('example-location-1')))->toBe(['example location_press_ganey_ids_0_location_press_ganey_id_item 1'])
         ->and(ImportWarningManager::getWarnings('content', 'location_values_to_check'))->toBe([])
         // Every placeholder value a field refuses is reported, naming its key
         // Each repeater row the importer reads is reached, and its placeholder values reported (#776)
@@ -1794,6 +1864,54 @@ function locationUrlMap(): array
 function locationUrlMapReset(): void
 {
     new ReflectionProperty(LinkProcessor::class, 'urlToPostIdMap')->setValue(null, []);
+}
+
+/**
+ * An export with one location holding the given Press Ganey ids and one holding none.
+ *
+ * @param  string  $source  `file` for a WXR export, `api` for migration API records
+ * @param  list<string>  $ids  The first location's Press Ganey ids, in order
+ * @return array{0: string, 1: string, 2: string} The export path, the slug of the location with the ids, and the slug of the one without
+ */
+function locationPressGaneyExport(string $source, array $ids): array
+{
+    $meta = $ids === [] ? [] : ['location_press_ganey_ids' => (string) count($ids)];
+
+    foreach ($ids as $row => $id) {
+        $meta["location_press_ganey_ids_{$row}_location_press_ganey_id_item"] = $id;
+    }
+
+    if ($source === 'file') {
+        return [locationExport(extraMeta: $meta), 'main-clinic', 'pharmacy'];
+    }
+
+    $with = MigrationApiFixtures::post('location', [
+        'id' => 401,
+        'slug' => 'fixture-clinic',
+        'title' => 'Fixture Clinic',
+        'meta' => array_map(static fn (string $value): array => [$value], $meta),
+    ]);
+    $without = MigrationApiFixtures::post('location', [
+        'id' => 402,
+        'slug' => 'fixture-annex',
+        'title' => 'Fixture Annex',
+        'meta' => [],
+    ]);
+
+    return [MigrationApiFixtures::wxr(['location' => [$with, $without]]), 'fixture-clinic', 'fixture-annex'];
+}
+
+/**
+ * The Press Ganey ids an entry holds, in order.
+ *
+ * @return list<mixed> Each row's item
+ */
+function locationPressGaneyItems(Entry $entry): array
+{
+    return array_values(array_map(
+        static fn (mixed $row): mixed => is_array($row) ? ($row['item'] ?? null) : null,
+        locationFieldArray($entry->get('press_ganey_id'))
+    ));
 }
 
 /**
