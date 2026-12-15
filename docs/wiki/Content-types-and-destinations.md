@@ -30,7 +30,9 @@ The command asks how an item that already exists is handled, for each kind of da
 | Tables | The same choices, when TablePress content applies |
 | Redirects | Choices for matching source URLs in the redirect globals |
 
-**Overwriting a term, an entry built from a term, or a facility** keeps the item, so its id and every link to it still work, and replaces what it holds with what the import writes. Anything added or edited by hand in Statamic is lost: a description, an image, a facility's photo, a value WordPress leaves blank, or an unpublished state. The item keeps its slug, and an entry keeps its blueprint. A collection tree of entries built from terms is rebuilt from WordPress.
+**Overwriting an entry or a table updates the item that is already there.** It keeps its ID, so links to it still work, and it is never deleted first. Its content is replaced with what the import writes: a field changed or filled in by hand does not survive, even where WordPress has nothing for it. If the site refuses the save, or the save fails, the item stays as it was, and a refused save is listed in the run's summary as `overwrite_refused`.
+
+**Overwriting a term, an entry built from a term, or a facility** keeps the item, so its ID and every link to it still work, and replaces what it holds with what the import writes. Anything added or edited by hand in Statamic is lost: a description, an image, a facility's photo, a value WordPress leaves blank, or an unpublished state. The item keeps its slug, and an entry keeps its blueprint. A collection tree of entries built from terms is rebuilt from WordPress.
 
 **Skipping** leaves an existing one as it is, with its place in the tree. New ones are still created.
 

@@ -678,7 +678,7 @@ class TablePressEntryCreator extends BaseEntryCreator
      * Saves a Statamic entry with overwrite behavior handling.
      *
      * Checks for existing entries with matching IDs or slugs and applies the
-     * configured overwrite behavior: overwrite, skip, or create additional entries
+     * configured overwrite behavior: update in place, skip, or create additional entries
      * with modified slugs. Determines the published status from
      * `$data['published']` if $published is null; an absent value reads as
      * unpublished. The value is the entry's own state, so it is not saved as data.
@@ -698,7 +698,8 @@ class TablePressEntryCreator extends BaseEntryCreator
      * @param  ?bool  $published  Whether the entry is published, or null to infer
      * @param  ?string  $postDateStr  Optional WordPress post date string to use if collection is dated but
      *                                $entryDate is null
-     * @return ?Entry The created entry object, or null if skipped
+     * @return ?Entry The saved entry object, or null if it was skipped or its overwrite
+     *                was refused
      */
     protected function saveEntry(
         string $collectionHandle,
@@ -721,29 +722,12 @@ class TablePressEntryCreator extends BaseEntryCreator
 
         $entryId = $data['id'];
 
-        // Initialize the Statamic entry
         $collection = CollectionFacade::findByHandle($collectionHandle);
-        $entry = EntryFacade::make();
-
-        // The facade always builds an Entry; the guard narrows the type it returns
-        // @pest-mutate-ignore: InstanceOfToTrue
-        if (! $entry instanceof Entry) {
-            throw new \RuntimeException(
-                'TablePressEntryCreator::saveEntry: Failed to instantiate Statamic entry.'
-            );
-        }
-
-        $entry->collection($collection);
-        $entry->locale($site);
-        $entry->slug($entrySlug);
-        $entry->id($entryId);
 
         // Without an explicit status, read the one the status mapping wrote; the caller
         // leaves it null only when that value is set
         $published ??= ($data['published'] ?? false) === true;
         unset($data['published']);
-
-        $entry->published($published);
 
         // ---
         // Check for existing entry with matching ID or slug. Statamic keeps entry ids
@@ -773,9 +757,8 @@ class TablePressEntryCreator extends BaseEntryCreator
             $entrySlug
         );
         // ---
-        // Leave out the entry the id query already found. Without this the same entry
-        // is found twice and deleted twice under an overwrite, which Statamic allows,
-        // so the clause changes no outcome.
+        // Leave out the entry the id query already found. An overwrite takes that one
+        // first anyway, so the clause changes no outcome.
         // ---
         // @pest-mutate-ignore: RemoveMethodCall
         $existingBySlugQuery->where(
@@ -787,6 +770,8 @@ class TablePressEntryCreator extends BaseEntryCreator
 
         // Handle overwrite behavior
         $savedSlug = $entrySlug;
+        $entry = null;
+        $overwrittenEntry = null;
 
         if ($existingById !== null || $existingBySlug !== null) {
             switch ($this->overwriteBehavior) {
@@ -816,26 +801,46 @@ class TablePressEntryCreator extends BaseEntryCreator
                         $savedSlug = "{$entrySlug}_copy-$counter";
                     }
 
-                    $entry->slug($savedSlug);
                     $entryId = $this->generateUniqueId(
                         $savedSlug,
                         $entryId
                     );
-                    $entry->id($entryId);
                     $data['id'] = $entryId;
                     break;
                 case 'Overwrite matching files':
-                    if ($existingById instanceof Entry) {
-                        $existingById->delete();
-                    }
+                    // Update the matched entry under the ID it already has, so a
+                    // reference to the table still resolves
+                    $overwrittenEntry = $existingById ?? $existingBySlug;
 
-                    if ($existingBySlug instanceof Entry) {
-                        $existingBySlug->delete();
+                    // A query for entries returns entries; this only narrows the type
+                    // @pest-mutate-ignore: InstanceOfToTrue
+                    if ($overwrittenEntry instanceof Entry) {
+                        $entry = $this->prepareEntryForOverwrite($overwrittenEntry);
+                        $existingEntryId = $overwrittenEntry->id();
+                        // A saved entry always has a string ID; the fallback only narrows the type
+                        $entryId = \is_string($existingEntryId) ? $existingEntryId : $entryId;
+                        $data['id'] = $entryId;
                     }
 
                     break;
             }
         }
+
+        $entry ??= EntryFacade::make();
+
+        // The facade always builds an Entry; the guard narrows the type it returns
+        // @pest-mutate-ignore: InstanceOfToTrue
+        if (! $entry instanceof Entry) {
+            throw new \RuntimeException(
+                'TablePressEntryCreator::saveEntry: Failed to instantiate Statamic entry.'
+            );
+        }
+
+        $entry->collection($collection);
+        $entry->locale($site);
+        $entry->slug($savedSlug);
+        $entry->id($entryId);
+        $entry->published($published);
 
         // Check if the collection is dated based on configuration
         $isCollectionDated = $collection !== null && $collection->dated() === true;
@@ -905,7 +910,14 @@ class TablePressEntryCreator extends BaseEntryCreator
 
         // Save the entry
         $entry->data($data);
-        $entry->save();
+        $saved = $this->persistImportedEntry($entry);
+
+        // A listener refused the overwrite, so the existing table stands
+        if (! $saved && $overwrittenEntry !== null) {
+            $this->reportRefusedOverwrite($collectionHandle, $savedSlug, $entryId, $output);
+
+            return null;
+        }
 
         $output->writeln("  - <info>Saving entry with slug '$savedSlug' for collection '$collectionHandle'</info>");
 

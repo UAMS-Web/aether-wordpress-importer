@@ -120,6 +120,8 @@ describe('local-ci.json against ci.yml', () => {
     // job runs. `validate` runs a fixed command in the chain, not a script.
     const CHAIN_MIRRORS = { pint: 'test:pint', phpstan: 'stan', rector: 'test:refactor', pest: 'test' }
     const CHAIN_VALIDATE = 'composer validate --no-check-publish --no-check-all'
+    // The default command of the chain's `download-archive` job, which the call switches on (#831).
+    const CHAIN_DOWNLOAD_ARCHIVE = 'node scripts/check-download-archive.mjs'
     // The chain's changed-tests report, which the call points at the suites that run without the
     // host app (#685). A plain job ran the same script beside it until #823.
     const CHAIN_REPORT = 'changed-tests'
@@ -131,7 +133,7 @@ describe('local-ci.json against ci.yml', () => {
 
     it('runs every plain job, every chain job it mirrors, and nothing else but the declared local-only jobs', () => {
         const names = config.jobs.map((job) => job.name)
-        const mirrored = [...plain, 'validate', ...Object.keys(CHAIN_MIRRORS), CHAIN_REPORT]
+        const mirrored = [...plain, 'validate', 'download-archive', ...Object.keys(CHAIN_MIRRORS), CHAIN_REPORT]
 
         assert.deepEqual(names.filter((name) => !LOCAL_ONLY.includes(name)).sort(), mirrored.sort())
         assert.deepEqual(names.filter((name) => LOCAL_ONLY.includes(name)).sort(), [...LOCAL_ONLY].sort())
@@ -176,6 +178,7 @@ describe('local-ci.json against ci.yml', () => {
         const run = Object.fromEntries(config.jobs.map((job) => [job.name, job.run]))
 
         assert.equal(run.validate, CHAIN_VALIDATE)
+        assert.equal(run['download-archive'], CHAIN_DOWNLOAD_ARCHIVE)
 
         for (const [name, script] of Object.entries(CHAIN_MIRRORS)) {
             const command = composer.scripts?.[script]
@@ -194,20 +197,35 @@ describe('local-ci.json against ci.yml', () => {
     describe('the call to the shared chain', () => {
         const own = jobText(CALL)
 
+        // The archive Composer installs is checked on every pull request (#831), by the command the
+        // local job runs, so the call must not name another one.
+        it('switches on the download-archive job', () => {
+            assert.match(own, /^ {6}download-archive: true$/m)
+            assert.doesNotMatch(own, /download-archive-command/)
+        })
+
         it('pins a release tag, never a branch', () => {
             assert.match(own, /^ {4}uses: UAMS-Web\/uams-ci-workflows\/\.github\/workflows\/ci\.yml@v\d+\.\d+\.\d+$/m)
         })
 
-        // The Windows leg (#186). The chain runs these four on Linux alone unless they are named.
         // Since `v0.17.0` an absent `linux-only` means true, which drops the Windows and macOS legs
-        // of `pest` and `mutate-ignore`, so the call must pass false explicitly (#605).
-        it('keeps every chain job on Windows', () => {
-            const listed = (/^ {6}all-platform-jobs: '([^']*)'$/m.exec(own)?.[1] ?? '').split(/\s+/)
-
-            for (const job of ['composer-validate', 'pint', 'rector', 'phpstan']) {
-                assert.ok(listed.includes(job), `${job} is not in all-platform-jobs`)
-            }
+        // of `pest` and `mutate-ignore`, so the call must pass false explicitly (#605). The four
+        // static jobs follow the chain's Linux-only classification (#824), so no input raises them.
+        it('keeps pest and mutate-ignore on every runner and the static jobs on Linux', () => {
             assert.match(own, /^ {6}linux-only: false$/m)
+
+            for (const input of ['all-platform-jobs', 'windows-jobs']) {
+                const listed = (new RegExp(`^ {6}${input}: '([^']*)'$`, 'm').exec(own)?.[1] ?? '').split(/\s+/)
+
+                for (const job of ['composer-validate', 'pint', 'rector', 'phpstan']) {
+                    assert.ok(!listed.includes(job), `${job} is raised past Linux by ${input}`)
+                }
+            }
+        })
+
+        // Tracked secret and personal-data file names fail the run (#826).
+        it('switches on the guard job', () => {
+            assert.match(own, /^ {6}guard: true$/m)
         })
 
         // The changed-tests report runs on Linux alone in the chain unless it is named (#823).
@@ -253,16 +271,21 @@ describe('local-ci.json against ci.yml', () => {
             }
         })
 
-        // The Windows leg (#186). A matrix keeps one `needs:` entry per job, so this is what
-        // fails when a job stops running on Windows: nothing in `needs:` would change.
-        it('runs every plain job on both operating systems, each leg reporting', () => {
+        // The Windows leg (#186), and macOS for the script tests (#824). A matrix keeps one
+        // `needs:` entry per job, so this is what fails when a job stops running on a runner:
+        // nothing in `needs:` would change.
+        const MACOS_TOO = ['node-test', 'python-test']
+
+        it('runs every plain job on Linux and Windows, and the script tests on macOS too, each leg reporting', () => {
             assert.ok(plain.length >= 3, `read ${plain.length} plain jobs`)
+            assert.deepEqual(MACOS_TOO.filter((job) => !plain.includes(job)), [], 'a script-test job is missing')
 
             for (const job of plain) {
                 const own = jobText(job)
+                const runners = MACOS_TOO.includes(job) ? 'ubuntu-latest, windows-latest, macos-latest' : 'ubuntu-latest, windows-latest'
 
                 assert.match(own, /^ {4}runs-on: \$\{\{ matrix\.os \}\}$/m, `${job} does not run on the matrix`)
-                assert.match(own, /^ {8}os: \[ubuntu-latest, windows-latest\]$/m, `${job} does not list both operating systems`)
+                assert.ok(own.includes(`\n        os: [${runners}]\n`), `${job} does not list exactly ${runners}`)
                 assert.match(own, /^ {6}fail-fast: false$/m, `${job} lets one leg cancel the other`)
                 assert.doesNotMatch(own, /^\s*(?:exclude|include):/m, `${job} narrows its matrix`)
                 assert.match(own, /^ {4}name: .*\(\$\{\{ matrix\.os \}\}\)$/m, `${job}'s checks do not name their operating system`)

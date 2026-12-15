@@ -1488,6 +1488,19 @@ So Pretty Links answers before Redirection, and within one plugin the lowest pos
 
 ## 2026-10-31 Remote CI runs every job on Windows as well as Linux (#186)
 
+**Narrowed 2026-12-14, on #824.** The deferral below ("narrowing is a later decision") is settled, from the per-leg timings of the run on #814 at `49a38a4b`:
+
+- `composer-validate`, `pint`, `rector` and `phpstan` run on Linux only, the shared chain's own classification. They read the same bytes on any runner (`.gitattributes` pins LF), and their Windows legs (26s, 237s, 77s and 157s) were on the slow path, which Pest and mutation wait on. Their macOS legs go with them.
+- `node-test` and `python-test` gain a macOS leg: `scripts/spawn-helpers.mjs` and the tests of `python-tests` and `worktree-slots` branch on the platform, and macOS is a supported development platform.
+- `spell` and `mutate-ignore-breadth` stay on Linux and Windows; neither delays the run.
+- `pest` and `mutate-ignore` keep Linux, Windows and macOS.
+
+**Rejected:** Linux and Windows for the four static jobs, which saves no real time; keeping all three legs for them; leaving `node-test` and `python-test` without macOS.
+
+**Accepted cost:** `scripts/run-pint.mjs`, which the chain's Pint job runs, no longer runs on Windows in CI.
+
+The rest of this entry is the decision as made in October.
+
 **Decided 2026-10-31, on #186.** Every job in `.github/workflows/ci.yml` but `CI` is a matrix over `ubuntu-latest` and `windows-latest`, with `fail-fast: false` so that both legs report. The whole workflow runs its steps in bash, because a Windows runner defaults to PowerShell. The ruleset does not change: it requires `CI`, and `CI` still needs each job once, because a matrix job's result covers all of its legs.
 
 **Why.** Every remote job ran on Linux, so a Windows-only defect surfaced only when someone next worked on a Windows machine. Standard Windows runners are free on a public repository; the cost is a longer queue under the organization's concurrent-job limit.
@@ -1756,3 +1769,13 @@ A title cannot take an entry another term holds by slug, or one a term already w
 
 **Rejected: not importing the item.** Its content would be lost to the run, where an unpublished entry keeps it for its owner to decide how it migrates.
 
+
+## 2026-12-14 Which of the shared chain's optional jobs run (#826)
+
+**Decided 2026-12-14, on #826.** Of the optional jobs in `UAMS-Web/uams-ci-workflows`, which all stayed off until now:
+
+- `guard` is switched on (#830). It fails on a tracked file whose name looks like a secret or personal data (`wp-config.php`, `.sql`, `.csv`, `.tsv`, `.xlsx`, `.env`, `.pem`, `.key`). It reads names, not contents. The repository is public, and the same kind of check otherwise ran only in the local pre-commit hook, which a contributor can skip or never wire up. None of the 1674 files tracked on `main` at `528b3a73` matches.
+- `download-archive` waits for the archive to be fixed, then is switched on (#831). `git archive` at `528b3a73` ships `tests`, `.claude`, `.agents`, `.github`, `docs` and `scripts`, so turning the check on first would only fail.
+- `dev-lint`, `floor-lint`, `phpcs`, `vitest`, `vite-build`, `mutation-smoke` and `encoding-guard` stay off. `config.platform.php` is `8.4.27`, the floor of `^8.4`, so the chain already runs on the floor; there is no WordPress code, JavaScript build or encoding-sensitive output here.
+
+**Rejected:** `guard` alone, leaving the archive as it is; switching on no optional job.
