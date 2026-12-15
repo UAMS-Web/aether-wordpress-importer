@@ -744,6 +744,39 @@ it('saves the short title on the entry', function (): void {
     expect(resourceEntry('sleep-apnea')->get('title_short'))->toBe('Sleep apnea basics');
 });
 
+it('writes no clinical_expertise to a resource with no area of expertise, missing or blank (#62)', function (?string $expertise): void {
+    // An area of expertise is on hand, so a resource that named none could only gain it by mistake
+    resourceTarget('clinical_expertise', 4103, 'cardiology');
+
+    $meta = ['clinical_resource_type' => 'text'];
+
+    if ($expertise !== null) {
+        $meta['clinical_resource_aoe'] = $expertise;
+    }
+
+    resourceImportRun([resourcePost(615, 'no-expertise-guide', $meta)]);
+    DeferredClinicalResourceLinks::resolve('default', new BufferedOutput);
+
+    expect(resourceEntry('no-expertise-guide')->has('clinical_expertise'))->toBeFalse()
+        ->and(ImportWarningManager::getWarnings('content', 'clinical_resource_values_not_imported'))->toBe([]);
+})->with([
+    'missing' => [null],
+    'blank' => [''],
+]);
+
+it('reports an area of expertise that never imports, naming the resource and the post (#62)', function (): void {
+    resourceImportRun([resourcePost(616, 'unlinked-expertise-guide', ['clinical_resource_type' => 'text', 'clinical_resource_aoe' => '4778'])]);
+    DeferredClinicalResourceLinks::resolve('default', new BufferedOutput);
+
+    // One warning, on the area of expertise field, for this resource
+    $warnings = ImportWarningManager::getWarnings('content', 'clinical_resource_values_not_imported');
+
+    expect(array_column($warnings, 'post_id'))->toBe(['616'])
+        ->and(array_column($warnings, 'site'))->toBe(['default'])
+        ->and(array_column($warnings, 'detail')[0] ?? null)->toBeString()->toStartWith('clinical_resource_aoe: ')
+        ->and(resourceEntry('unlinked-expertise-guide')->has('clinical_expertise'))->toBeFalse();
+});
+
 /**
  * Run a callback and record each clinical resource it saves, with the related
  * resources the save carried.
