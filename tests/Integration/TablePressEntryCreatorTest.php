@@ -685,6 +685,16 @@ describe('saving a table', function (): void {
             ->and($run['result'])->toBe([]);
     });
 
+    it('creates a table that does not exist yet when told to skip', function (): void {
+        $creator = new TablePressEntryCreator;
+        $creator->setOverwriteBehavior('Skip matching files');
+
+        $run = tablePressRun(tablePressExport([['meta' => tablePressMeta()]]), $creator);
+
+        expect(\array_keys(tablePressEntries()))->toBe(['default_tablepress-12'])
+            ->and($run['output'])->not->toContain('Skipped entry');
+    });
+
     it('updates a table that already exists by slug in place, dropping a field edited by hand', function (): void {
         $export = tablePressExport([['title' => 'First', 'meta' => tablePressMeta()]]);
         tablePressRun($export);
@@ -1069,7 +1079,9 @@ describe('saving rules', function (): void {
 
         expect(\array_keys($entries))->toBe(['second-slug'])
             ->and($entries['second-slug']->get('title'))->toBe('Second')
-            ->and($deleted->getArrayCopy())->toBe([]);
+            ->and($deleted->getArrayCopy())->toBe([])
+            ->and(\file_exists(ContentRoot::collectionEntry('tables', 'default', 'second-slug')))->toBeTrue()
+            ->and(\file_exists(ContentRoot::collectionEntry('tables', 'default', 'first-slug')))->toBeFalse();
     });
 
     it('updates the table with the same id and keeps another with the same slug', function (): void {
@@ -1130,8 +1142,12 @@ describe('saving rules', function (): void {
         $method = new ReflectionMethod(TablePressEntryCreator::class, 'saveEntry');
 
         $method->invoke(new TablePressEntryCreator, 'tables', 'default', 'default_tablepress-12', ['id' => 'shared-id'], new BufferedOutput);
+        $kept = EntryFacade::find('other-id');
+        $table = EntryFacade::find('shared-id');
 
-        expect(EntryFacade::find('other-id'))->toBeInstanceOf(Entry::class);
+        expect($kept)->toBeInstanceOf(Entry::class)
+            ->and($kept instanceof Entry ? $kept->collectionHandle() : null)->toBe('other_items')
+            ->and($table instanceof Entry ? $table->collectionHandle() : null)->toBe('tables');
 
         BlueprintFacade::find('collections.other_items.other_item')?->delete();
     });

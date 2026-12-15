@@ -117,7 +117,11 @@ trait ProcessesKbTopics
                 ''
             );
 
-            // Mark this topic as waiting on its parent
+            // ---
+            // Mark this topic as waiting on its parent. Only isset() reads the map, and
+            // it holds for false as well as true, so the stored value is never read.
+            // ---
+            // @pest-mutate-ignore: TrueToFalse
             $inProgress[$termId] = true;
 
             // A parent still waiting on this topic can never be created first (#281)
