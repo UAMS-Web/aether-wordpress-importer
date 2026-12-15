@@ -731,7 +731,10 @@ class ImportWordPress extends Command
         // Clear failed asset URLs from any previous import sessions
         FailedAssetCollector::clearFailedUrls();
 
-        // Forget the Find-a-Doc posts and unresolved links a previous run held (#816)
+        // Forget the Find-a-Doc posts and unresolved links a previous run held (#816).
+        // Only the host app's command test runs importParts(); the reset itself is
+        // covered by UnresolvedFindADocLinksTest's "forgets the posts read when cleared"
+        // @pest-mutate-ignore: RemoveMethodCall
         UnresolvedFindADocLinks::clear();
 
         // Clear processed terms cache for a fresh import session

@@ -142,6 +142,16 @@ it('keeps another site\'s links for its own pass, and reports each link once', f
     expect(array_column(ImportWarningManager::getWarnings('content', 'condition_values_not_imported'), 'post_ids'))->toBe([['900'], ['901']]);
 });
 
+it('reports this site\'s links held after another site\'s', function (): void {
+    unresolvedConditionLinks('2', ['901'], 'other');
+    unresolvedConditionLinks('1', ['900']);
+
+    UnresolvedFindADocLinks::resolve('default', new BufferedOutput);
+
+    expect(array_column(ImportWarningManager::getWarnings('content', 'condition_values_not_imported'), 'post_ids'))->toBe([['900']])
+        ->and(array_column(UnresolvedFindADocLinks::all(), 'site'))->toBe(['other']);
+});
+
 it('lists the ids in numeric order', function (): void {
     unresolvedConditionLinks('1', ['1000', '99', '200']);
 

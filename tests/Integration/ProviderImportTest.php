@@ -1290,3 +1290,15 @@ final class ProviderEmptyPathImporter extends AssetImporter
         return \in_array($url, $this->emptyFor, true) ? '' : $url;
     }
 }
+
+it('notes each provider it reads, so a link to one is reported against the item that holds it (#816)', function (): void {
+    providerImportRun();
+    UnresolvedFindADocLinks::add('treatment_values_not_imported', 'clinical_services', 'Treatment', 'default', '9', 'Treatment 9', [
+        ['key' => 'treatment_link', 'collection' => 'people', 'posts' => ['301']],
+    ]);
+
+    UnresolvedFindADocLinks::resolve('default', new BufferedOutput);
+
+    expect(array_column(ImportWarningManager::getWarnings('content', 'treatment_values_not_imported'), 'detail'))
+        ->toBe(['treatment_link: post 301 has no people entry']);
+});

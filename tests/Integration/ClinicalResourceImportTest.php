@@ -1057,3 +1057,32 @@ it('still imports the providers and ontology links of a resource that is not a s
     expect($entry->get('clinical_providers'))->toBe(['dr-article'])
         ->and($entry->has('featured_provider'))->toBeFalse();
 });
+
+it('notes each resource it reads, so a link to one is reported against the item that holds it (#816)', function (): void {
+    resourceImportRun([resourcePost(437, 'noted-guide', ['clinical_resource_type' => 'text'], ['status' => 'draft'])]);
+    UnresolvedFindADocLinks::add('treatment_values_not_imported', 'clinical_services', 'Treatment', 'default', '9', 'Treatment 9', [
+        ['key' => 'treatment_link', 'collection' => 'clinical_resources', 'posts' => ['437']],
+    ]);
+
+    UnresolvedFindADocLinks::resolve('default', new BufferedOutput);
+
+    expect(array_column(ImportWarningManager::getWarnings('content', 'treatment_values_not_imported'), 'detail'))
+        ->toBe(['treatment_link: post 437 has no clinical_resources entry']);
+});
+
+it('reports a post two entries carry when the final pass finishes the field, naming the resource (#816)', function (): void {
+    resourceImportRun([resourcePost(436, 'twin-guide', ['clinical_resource_type' => 'text', 'clinical_resource_providers' => serialize(['4890'])])]);
+
+    // Two providers carrying post 4890 import after the resource
+    resourceTarget('people', 4890, 'twin-one');
+    resourceTarget('people', 4890, 'twin-two');
+    $output = new BufferedOutput;
+    DeferredClinicalResourceLinks::resolve('default', $output);
+    $warnings = ImportWarningManager::getWarnings('content', 'clinical_resource_values_not_imported');
+    $first = $warnings[0] ?? [];
+
+    expect($warnings)->toHaveCount(1)
+        ->and(\is_array($first) ? array_diff_key($first, ['detail' => true]) : [])->toBe(['site' => 'default', 'post_id' => '436', 'title' => 'Twin Guide'])
+        ->and(\is_array($first) ? $first['detail'] ?? '' : '')->toStartWith('clinical_resource_providers: post 4890 is carried by more than one people entry (')
+        ->and($output->fetch())->toContain("Clinical resource 436 'Twin Guide': clinical_resource_providers: post 4890 is carried by more than one people entry (");
+});

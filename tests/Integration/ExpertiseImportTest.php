@@ -693,3 +693,23 @@ it('leaves the credit toggle off an area of expertise whose blueprint does not c
     expect($entry->get('featured_image_16_9'))->toBe('https://example.test/wp-content/uploads/credited.jpg')
         ->and($entry->has('featured_image_credit_query'))->toBeFalse();
 });
+
+it('notes each area of expertise it reads, so a link to one is reported against the item that holds it (#816)', function (): void {
+    expertiseImportRun([expertisePost(521, 'noted-area', [], ['status' => 'draft'])]);
+    UnresolvedFindADocLinks::add('treatment_values_not_imported', 'clinical_services', 'Treatment', 'default', '9', 'Treatment 9', [
+        ['key' => 'treatment_link', 'collection' => 'clinical_expertise', 'posts' => ['521']],
+    ]);
+
+    UnresolvedFindADocLinks::resolve('default', new BufferedOutput);
+
+    expect(array_column(ImportWarningManager::getWarnings('content', 'treatment_values_not_imported'), 'detail'))
+        ->toBe(['treatment_link: post 521 has no clinical_expertise entry']);
+});
+
+it('reports a link value that is not a list of post ids, naming the area (#816)', function (): void {
+    expertiseImportRun([expertisePost(522, 'gout-care', ['expertise_associated' => 'not-a-list'])]);
+
+    expect(array_column(ImportWarningManager::getWarnings('content', 'expertise_values_not_imported'), 'detail'))
+        ->toBe(["expertise_associated: 'not-a-list' is not a list of post ids"])
+        ->and(array_column(ImportWarningManager::getWarnings('content', 'expertise_values_not_imported'), 'post_id'))->toBe(['522']);
+});

@@ -49,6 +49,8 @@ class UnresolvedFindADocLinks
         string $site,
         string $postId
     ): void {
+        // Only isset() reads the map, and it is true for a stored false as well
+        // @pest-mutate-ignore: TrueToFalse
         self::$posts["{$collection}::{$site}::{$postId}"] = true;
     }
 
@@ -137,8 +139,10 @@ class UnresolvedFindADocLinks
                     $carried[] = $post;
                 } else {
                     $group = "{$link['type']}::{$link['source']}::{$link['key']}::{$link['collection']}";
-                    $groups[$group] ??= ['link' => $link, 'links' => 0, 'posts' => []];
+                    $groups[$group] ??= ['link' => $link, 'links' => 0];
                     $groups[$group]['links']++;
+                    // Only the keys are read, so the value does not matter
+                    // @pest-mutate-ignore: TrueToFalse
                     $groups[$group]['posts'][$post] = true;
                 }
             }

@@ -27,6 +27,7 @@ use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\UnresolvedFindADocLinks;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\LocationEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
@@ -57,6 +58,7 @@ uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
  * @command  php vendor/bin/pest tests/Integration/LocationImportTest.php
  */
 beforeEach(function (): void {
+    UnresolvedFindADocLinks::clear();
     config(['statamic.search.indexes' => []]);
 
     Site::setSites([
@@ -161,6 +163,7 @@ beforeEach(function (): void {
 });
 
 afterEach(function (): void {
+    UnresolvedFindADocLinks::clear();
     LinkProcessor::clearDeferredData();
     BaseEntryCreator::clearTaxonomyCaches();
     ImportWarningManager::clearWarnings();
@@ -2300,3 +2303,15 @@ final class LocationBodyConverter extends ContentProcessor
         return ['content' => $content === $this->emptyFor ? [] : locationBody(), 'page_builder' => []];
     }
 }
+
+it('notes each location it reads, so a link to one is reported against the item that holds it (#816)', function (): void {
+    locationImportRun();
+    UnresolvedFindADocLinks::add('treatment_values_not_imported', 'clinical_services', 'Treatment', 'default', '9', 'Treatment 9', [
+        ['key' => 'treatment_link', 'collection' => 'clinical_locations', 'posts' => ['201']],
+    ]);
+
+    UnresolvedFindADocLinks::resolve('default', new BufferedOutput);
+
+    expect(array_column(ImportWarningManager::getWarnings('content', 'treatment_values_not_imported'), 'detail'))
+        ->toBe(['treatment_link: post 201 has no clinical_locations entry']);
+});

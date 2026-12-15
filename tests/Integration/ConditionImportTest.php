@@ -387,3 +387,23 @@ it('links each related post to the entry it was imported as, and reports a post 
         ->and(array_column($missing, 'collection'))->toBe(['clinical_conditions'])
         ->and(array_column($missing, 'post_ids'))->toBe([['4999']]);
 });
+
+it('notes each condition it reads, so a link to one is reported against the item that holds it (#816)', function (): void {
+    conditionImportRun([MigrationApiFixtures::post('condition', ['id' => 321, 'slug' => 'noted', 'title' => 'Noted', 'status' => 'draft', 'meta' => []])]);
+    UnresolvedFindADocLinks::add('treatment_values_not_imported', 'clinical_services', 'Treatment', 'default', '9', 'Treatment 9', [
+        ['key' => 'treatment_link', 'collection' => 'clinical_conditions', 'posts' => ['321']],
+    ]);
+
+    UnresolvedFindADocLinks::resolve('default', new BufferedOutput);
+
+    expect(array_column(ImportWarningManager::getWarnings('content', 'treatment_values_not_imported'), 'detail'))
+        ->toBe(['treatment_link: post 321 has no clinical_conditions entry']);
+});
+
+it('reports a link value that is not a list of post ids, naming the condition (#816)', function (): void {
+    conditionImportRun([MigrationApiFixtures::post('condition', ['id' => 322, 'slug' => 'gout', 'title' => 'Gout', 'meta' => ['condition_treatments' => 'not-a-list']])]);
+
+    expect(ImportWarningManager::getWarnings('content', 'condition_values_not_imported'))->toBe([
+        ['site' => 'default', 'post_id' => '322', 'title' => 'Gout', 'detail' => "condition_treatments: 'not-a-list' is not a list of post ids"],
+    ]);
+});
