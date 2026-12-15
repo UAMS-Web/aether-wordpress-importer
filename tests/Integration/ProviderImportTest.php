@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Event;
 use Statamic\Entries\Entry;
+use Statamic\Events\EntrySaving;
 use Statamic\Facades\Blueprint as BlueprintFacade;
 use Statamic\Facades\Collection as CollectionFacade;
 use Statamic\Facades\Entry as EntryFacade;
@@ -1235,3 +1237,13 @@ final class ProviderEmptyPathImporter extends AssetImporter
         return \in_array($url, $this->emptyFor, true) ? '' : $url;
     }
 }
+
+it('leaves a provider the site refused to save out of the page data, reporting it (#837)', function (): void {
+    Event::listen(EntrySaving::class, static fn (): bool => false);
+
+    $run = providerImportRun();
+
+    expect($run['pageData'])->toBe([])
+        ->and(ImportWarningManager::getWarnings('content', 'save_refused'))->toHaveCount(2)
+        ->and($run['output'])->not->toContain('Created entry');
+});

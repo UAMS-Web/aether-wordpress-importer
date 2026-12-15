@@ -316,8 +316,6 @@ class ClinicalResourceEntryCreator extends BaseEntryCreator
             $postDate
         );
 
-        // saveEntry() returns null only for an empty entry id, and the id above is never empty
-        // @pest-mutate-ignore: InstanceOfToTrue
         if ($entry instanceof Entry) {
             // Leave each link to a post no entry carries yet to the final pass, keyed by
             // the id the entry was saved under, which an additional file changes
