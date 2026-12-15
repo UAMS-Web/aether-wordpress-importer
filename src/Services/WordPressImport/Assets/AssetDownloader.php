@@ -99,6 +99,9 @@ class AssetDownloader
         // @pest-mutate-ignore: IncrementInteger, DecrementInteger
         int $timeout = 60,
         int $maxRetries = 3,
+        // A default value is never a covered line. 'returns null after a failure when not
+        // told to continue past it' asserts it
+        // @pest-mutate-ignore: FalseToTrue
         bool $skipOnFailure = false,
         ?string $pageUrl = null
     ): ?string {
