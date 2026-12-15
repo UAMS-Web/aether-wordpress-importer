@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Event;
 use Statamic\Entries\Entry;
+use Statamic\Events\EntrySaving;
 use Statamic\Facades\Blueprint as BlueprintFacade;
 use Statamic\Facades\Collection as CollectionFacade;
 use Statamic\Facades\Entry as EntryFacade;
@@ -589,3 +591,13 @@ function treatmentRecords(): array
         ], ['status' => 'draft']),
     ];
 }
+
+it('leaves a treatment the site refused to save out of the page data, reporting it (#837)', function (): void {
+    Event::listen(EntrySaving::class, static fn (): bool => false);
+
+    $run = treatmentImportRun();
+
+    expect($run['pageData'])->toBe([])
+        ->and(ImportWarningManager::getWarnings('content', 'save_refused'))->not->toBe([])
+        ->and($run['output'])->not->toContain('Created entry');
+});

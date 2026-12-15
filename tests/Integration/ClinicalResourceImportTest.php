@@ -6,6 +6,7 @@ use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Event;
 use Statamic\Entries\Entry;
 use Statamic\Events\EntrySaved;
+use Statamic\Events\EntrySaving;
 use Statamic\Facades\Blueprint as BlueprintFacade;
 use Statamic\Facades\Collection as CollectionFacade;
 use Statamic\Facades\Entry as EntryFacade;
@@ -480,6 +481,7 @@ it('links each related post to the entry it was imported as, and reports a post 
     $missing = ImportWarningManager::getWarnings('content', 'clinical_resource_values_not_imported');
 
     expect($entry->get('clinical_providers'))->toBe(['people-target'])
+        ->and($entry->has('publish_depends_on'))->toBeFalse()
         ->and($entry->get('clinical_locations'))->toBe(['clinical_locations-target'])
         ->and($entry->get('clinical_expertise'))->toBe(['clinical_expertise-target'])
         ->and($entry->get('clinical_conditions'))->toBe(['clinical_conditions-target'])
@@ -957,6 +959,7 @@ it('imports a Provider Spotlight on its blueprint with its featured provider, qu
     expect(resourceBlueprint($entry))->toBe('provider_spotlight')
         ->and($entry->get('title'))->toBe('Meet Dr Smith')
         ->and($entry->get('featured_provider'))->toBe(['dr-smith'])
+        ->and($entry->get('publish_depends_on'))->toBe(['dr-smith'])
         ->and($entry->get('clinical_resources'))->toBe(['a-related-guide'])
         ->and(is_array($qa) ? array_column($qa, 'spotlight_qa_question') : $qa)->toBe(['Why medicine?', 'What do you enjoy?'])
         ->and(is_array($qa) ? array_column($qa, 'spotlight_qa_answer') : $qa)->toBe([ResourceBodyConverter::bard('<p>Family.</p>'), ResourceBodyConverter::bard('<p>Hiking.</p>')])
@@ -984,6 +987,7 @@ it('links a spotlight to its featured provider imported after it in the same run
     ])]);
 
     $before = resourceEntry('meet-dr-later')->get('featured_provider');
+    $tetherBefore = resourceEntry('meet-dr-later')->get('publish_depends_on');
 
     // The provider's own import runs after the resources
     resourceTarget('people', 4201, 'dr-later');
@@ -991,7 +995,9 @@ it('links a spotlight to its featured provider imported after it in the same run
     DeferredClinicalResourceLinks::resolve('default', $output);
 
     expect($before)->toBeNull()
+        ->and($tetherBefore)->toBeNull()
         ->and(resourceEntry('meet-dr-later')->get('featured_provider'))->toBe(['dr-later'])
+        ->and(resourceEntry('meet-dr-later')->get('publish_depends_on'))->toBe(['dr-later'])
         ->and(ImportWarningManager::getWarnings('content', 'clinical_resource_values_not_imported'))->toBe([])
         ->and($output->fetch())->toContain("Linked Clinical resource 441 'Meet Dr Later' to entries imported after it.");
 });
@@ -1030,6 +1036,7 @@ it('reports a spotlight whose featured provider never imports, naming the post (
     $missing = ImportWarningManager::getWarnings('content', 'clinical_resource_values_not_imported');
 
     expect(resourceEntry('meet-nobody')->has('featured_provider'))->toBeFalse()
+        ->and(resourceEntry('meet-nobody')->has('publish_depends_on'))->toBeFalse()
         ->and(array_column($missing, 'detail'))->toBe(['clinical_resource_spotlight_provider: post 4299 has no people entry'])
         ->and(array_column($missing, 'post_id'))->toBe(['442']);
 });
@@ -1047,4 +1054,14 @@ it('still imports the providers and ontology links of a resource that is not a s
 
     expect($entry->get('clinical_providers'))->toBe(['dr-article'])
         ->and($entry->has('featured_provider'))->toBeFalse();
+});
+
+it('leaves a resource the site refused to save out of the page data, reporting it (#837)', function (): void {
+    Event::listen(EntrySaving::class, static fn (): bool => false);
+
+    $run = resourceImportRun([resourcePost(409, 'refused', ['clinical_resource_type' => 'text'])]);
+
+    expect($run['pageData'])->toBe([])
+        ->and(ImportWarningManager::getWarnings('content', 'save_refused'))->toHaveCount(1)
+        ->and($run['output'])->not->toContain("Created entry 'refused'");
 });
