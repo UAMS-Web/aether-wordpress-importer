@@ -53,6 +53,7 @@ function nestedUploadPng(): string
 beforeEach(function (): void {
     Sleep::fake();
     FailedAssetCollector::clearFailedUrls();
+    NestedUploadServed::$faked = false;
 
     // A fresh local disk with nothing under it, and a container on it
     File::deleteDirectory(nestedUploadDiskRoot());
@@ -103,14 +104,38 @@ it('writes a second file beside the first in the folder the first created', func
 });
 
 /**
+ * What the faked URL serves to a download in the overwrite tests.
+ */
+final class NestedUploadServed
+{
+    /**
+     * The bytes served.
+     */
+    public static string $body = '';
+
+    /**
+     * Whether this test has faked the URL yet.
+     */
+    public static bool $faked = false;
+}
+
+/**
  * Download the file at the given URL to `news/x.png`, serving the given bytes.
+ *
+ * The URL is faked once per test: a second `Http::fake()` is checked after the first,
+ * so it would never be reached.
  *
  * @param  string  $bytes  The file the URL serves
  * @return ?string The saved path
  */
 function nestedUploadDownloadAgain(string $bytes): ?string
 {
-    Http::fake(static fn () => Http::response($bytes, 200));
+    NestedUploadServed::$body = $bytes;
+
+    if (! NestedUploadServed::$faked) {
+        Http::fake(static fn () => Http::response(NestedUploadServed::$body, 200));
+        NestedUploadServed::$faked = true;
+    }
 
     return (new AssetDownloader)->download('https://93.184.216.34/x.png', 'news/x.png', 'nested_upload', new BufferedOutput, 60, 1);
 }
