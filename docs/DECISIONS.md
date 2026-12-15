@@ -1756,3 +1756,14 @@ A title cannot take an entry another term holds by slug, or one a term already w
 
 **Rejected: not importing the item.** Its content would be lost to the run, where an unpublished entry keeps it for its owner to decide how it migrates.
 
+## 2026-12-15 A Workday id another `people` entry holds is left out and reported (#78)
+
+**Decided 2026-12-15 by the project owner, on #78.** The importer writes a person's four Workday ids, from a Find-a-Doc `provider` or a People Showcase `uamspeople` post, onto that post's own `people` entry. When another entry of the collection already holds an id, compared ignoring capitalization and surrounding spaces, the id is left out of the later entry and reported as a content warning naming the entry that holds it. The first entry to write an id keeps it, and an entry re-imported under "Overwrite matching files" keeps its own ids.
+
+**Why.** The importer never merges people: a provider and a `uamspeople` post describing one person become two entries, and so does a person listed on several sites. The host refuses a Workday id another entry of the collection already uses (`uams-statamic-archive#2152`), so writing every id would leave both entries failing their next Control Panel save. Leaving the later copy out keeps every entry saveable, and the warning plus the add-on's duplicate detector point an editor at the pair to merge.
+
+**Rejected: writing every id anyway.** Both entries then fail the uniqueness rule, which is the collision #78 was written to prevent.
+
+**Rejected: matching the two posts to one entry.** It is the real fix for duplicate people, and a person-matching feature larger than #78, with its own question of which source wins.
+
+**Also decided on #78: an id is written verbatim.** The provider mapper's earlier digits-only check dropped every Universal id, which is a 32-character GUID; the host's fields take any text.

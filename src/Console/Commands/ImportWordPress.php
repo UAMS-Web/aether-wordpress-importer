@@ -41,6 +41,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\Fin
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\LogoListParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\SplitExportPartLocator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\People\WorkdayIds;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\ContentTypeSelector;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\Loaders\FormidableFormsLoader;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\Loaders\GravityFormsLoader;
@@ -726,6 +727,9 @@ class ImportWordPress extends Command
 
         // Forget the ids and fragment links a previous run recorded (#502)
         DroppedAnchorTracker::clear();
+
+        // Forget the Workday ids a previous run held, so this one reads them afresh (#78)
+        WorkdayIds::clear();
 
         // Clear failed asset URLs from any previous import sessions
         FailedAssetCollector::clearFailedUrls();

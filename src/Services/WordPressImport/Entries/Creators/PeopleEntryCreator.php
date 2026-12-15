@@ -13,12 +13,14 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImport
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\ContentStreamFactory;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\People\WorkdayIds;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Taxonomies\TermDestinationRegistry;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Taxonomies\Validators\PeopleGroupValidator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\FileProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagStripper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportProgress;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\TaxonomySlugProcessor;
@@ -590,6 +592,9 @@ class PeopleEntryCreator extends BaseEntryCreator
             $youtubeVideoUrl = null;
             $vimeoVideoUrl = null;
 
+            // The Workday ids, by meta key suffix, resolved once the meta loop has finished (#78)
+            $workdayValues = [];
+
             // Map postmeta fields
             $metaNodes = XpathHelper::xpathElements($person, 'wp:postmeta');
 
@@ -770,6 +775,17 @@ class PeopleEntryCreator extends BaseEntryCreator
                             // Exit this case
                             break;
 
+                            // Handle the four Workday id fields
+                        case 'workdayuniversalid':
+                        case 'workdayemployeeid':
+                        case 'workdaycontingentworkerid':
+                        case 'workdaystudentid':
+                            // Capture only; read and claimed after the loop
+                            $workdayValues[$suffix] = $value;
+
+                            // Exit this case
+                            break;
+
                             // Handle sort priority field
                         case 'sortpriority':
                             // Set the priority as an integer
@@ -869,6 +885,17 @@ class PeopleEntryCreator extends BaseEntryCreator
                 $vimeoVideoUrl
             );
 
+            // Write the Workday ids, leaving out each one another entry already holds (#78)
+            $workday = WorkdayIds::claimIn(
+                WorkdayIds::fields(WorkdayIds::read(
+                    static fn (string $kind): string => $workdayValues['workday'.str_replace('_', '', $kind).'id'] ?? ''
+                )),
+                $collectionHandle,
+                $this->idTheSaveWillUse($collectionHandle, $site, $entryId, $entrySlug)
+            );
+            $data = [...$data, ...$workday['data']];
+            $this->reportWorkdayIdsLeftOut($workday['held'], $site, $postId, $title, $output);
+
             // Parse <content:encoded> for bio
             $parsedBio = $contentProcessor->process(
                 $contentEncoded,
@@ -965,7 +992,9 @@ class PeopleEntryCreator extends BaseEntryCreator
                 $postPassword,
                 $slug,
                 $status,
-                $title
+                $title,
+                $workday,
+                $workdayValues
             );
         }
 
@@ -984,6 +1013,28 @@ class PeopleEntryCreator extends BaseEntryCreator
 
         // Return the collected page data for tree building
         return $this->pageData;
+    }
+
+    /**
+     * Report each Workday id left out because another entry already holds it (#78).
+     *
+     * @param  list<string>  $details  A description of each id left out
+     * @param  string  $site  The Statamic site handle
+     * @param  string  $postId  The WordPress post id
+     * @param  string  $title  The post title
+     * @param  OutputInterface  $output  Console output
+     */
+    private function reportWorkdayIdsLeftOut(array $details, string $site, string $postId, string $title, OutputInterface $output): void
+    {
+        foreach ($details as $detail) {
+            ImportWarningManager::addWarning('content', 'person_values_not_imported', [
+                'site' => $site,
+                'post_id' => $postId,
+                'title' => $title,
+                'detail' => $detail,
+            ]);
+            $output->writeln("<comment>Person {$postId} '{$title}': {$detail}; not imported.</comment>");
+        }
     }
 
     /**

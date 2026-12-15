@@ -103,7 +103,7 @@ it('reports each value its field would refuse, and writes none of them', functio
         'physician_second_opinion' => 'yes',
         'physician_npi' => '12345',
         'physician_pid' => 'A1',
-        'physician_workday_employee_id' => 'E-2',
+        'physician_workday_employee_id' => '',
         'physician_youtube_link' => 'not a url',
     ]));
 
@@ -113,7 +113,6 @@ it('reports each value its field would refuse, and writes none of them', functio
         "physician_second_opinion: 'yes' is not 0 or 1",
         "physician_npi: '12345' is not a 10-digit NPI",
         "physician_pid: 'A1' is not an Epic SER id of digits",
-        "physician_workday_employee_id: 'E-2' is not a Workday id of digits",
         "physician_youtube_link: 'not a url' is not a URL",
     ])
         ->and($mapped['data'])->not->toHaveKeys(['gender', 'second_opinions_query', 'npi', 'epic_ser_id', 'clinical_video_url', 'uams_worker_subtype'])
@@ -243,15 +242,32 @@ it('builds a name from any one name part', function (string $key): void {
     expect($mapped['data'])->toHaveKey('person_name');
 })->with(['physician_first_name', 'physician_middle_name', 'physician_last_name', 'physician_pedigree']);
 
-it('keeps reading the Workday ids after an unreadable one', function (): void {
+it('writes each Workday id verbatim, as a string, whatever its shape (#78)', function (): void {
     $mapped = (new ProviderFieldMapper)->map(providerMeta([
-        'physician_workday_universal_id' => 'abc',
-        'physician_workday_employee_id' => '',
-        'physician_workday_contingent_worker_id' => '333',
+        'physician_workday_universal_id' => ' 0a1B2c3D4e5F60718293a4b5c6d7e8f9 ',
+        'physician_workday_employee_id' => '000123',
+        'physician_workday_contingent_worker_id' => 'E-2',
+        'physician_workday_student_id' => '0042',
     ]));
 
-    expect($mapped['data']['uams_workday_id'])->toBe(['workday_contingent_worker_id' => '333'])
-        ->and($mapped['unreadable'])->toBe(["physician_workday_universal_id: 'abc' is not a Workday id of digits"]);
+    expect($mapped['data']['uams_workday_id'])->toBe([
+        'workday_universal_id' => '0a1B2c3D4e5F60718293a4b5c6d7e8f9',
+        'workday_employee_id' => '000123',
+        'workday_contingent_worker_id' => 'E-2',
+        'workday_student_id' => '0042',
+    ])
+        ->and($mapped['unreadable'])->toBe([]);
+});
+
+it('makes a provider with only a student id a UAMS worker with no subtype', function (): void {
+    $data = (new ProviderFieldMapper)->map(providerMeta([
+        'physician_workday_universal_id' => '',
+        'physician_workday_employee_id' => '',
+        'physician_workday_student_id' => '777',
+    ]))['data'];
+
+    expect($data)->toMatchArray(['uams_worker_query' => true, 'uams_workday_id' => ['workday_student_id' => '777']])
+        ->and($data)->not->toHaveKey('uams_worker_subtype');
 });
 
 it('counts the clinical focus as decoded, trimmed text', function (string $focus, bool $over): void {

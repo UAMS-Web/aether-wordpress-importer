@@ -996,3 +996,110 @@ describe('the class itself', function (): void {
         expect(\class_exists('UAMSWeb\\Aether\\WordPressImporter\\Services\\WordPressImport\\Entries\\Creators\\'.$name, false))->toBeTrue();
     });
 });
+
+describe('the Workday ids (#78)', function (): void {
+    it('writes all four Workday ids verbatim, as strings, with the worker switch and subtype', function (): void {
+        peopleEntryRun(peopleEntryExport([[
+            'slug' => 'worker',
+            'meta' => [
+                '_psworkdayuniversalid' => ' 0a1B2c3D4e5F60718293a4b5c6d7e8f9 ',
+                '_psworkdayemployeeid' => '000123',
+                '_psworkdaycontingentworkerid' => 'CW-9',
+                '_psworkdaystudentid' => '0042',
+            ],
+        ]]), PeopleEntryTestConverter::returning(peopleEntryBody()));
+
+        expect(peopleEntryData(peopleEntry('worker')))->toMatchArray([
+            'uams_worker_query' => true,
+            'uams_worker_subtype' => 'employee',
+            'uams_workday_id' => [
+                'workday_universal_id' => '0a1B2c3D4e5F60718293a4b5c6d7e8f9',
+                'workday_employee_id' => '000123',
+                'workday_contingent_worker_id' => 'CW-9',
+                'workday_student_id' => '0042',
+            ],
+        ]);
+    });
+
+    it('writes none of the worker fields for a person whose Workday ids are all blank', function (): void {
+        peopleEntryRun(peopleEntryExport([[
+            'slug' => 'blank',
+            'meta' => [
+                '_psworkdayuniversalid' => '',
+                '_psworkdayemployeeid' => ' ',
+                '_psworkdaycontingentworkerid' => '0',
+                '_psworkdaystudentid' => '',
+            ],
+        ]]), PeopleEntryTestConverter::returning(peopleEntryBody()));
+
+        expect(peopleEntryData(peopleEntry('blank')))->not->toHaveKeys(['uams_worker_query', 'uams_worker_subtype', 'uams_workday_id'])
+            ->and(ImportWarningManager::getWarnings('content', 'person_values_not_imported'))->toBe([]);
+    });
+
+    it('leaves a Workday id another person already holds off the later person, and reports it naming both', function (): void {
+        $run = peopleEntryRun(peopleEntryExport([
+            ['id' => '601', 'slug' => 'first', 'meta' => ['_psworkdayemployeeid' => '555']],
+            ['id' => '602', 'slug' => 'second', 'title' => 'Second', 'meta' => ['_psworkdayemployeeid' => ' 555 ', '_psworkdaystudentid' => '9']],
+        ]), PeopleEntryTestConverter::returning(peopleEntryBody()));
+        $first = peopleEntry('first')->id();
+        assert(is_string($first));
+
+        expect(peopleEntryData(peopleEntry('first'))['uams_workday_id'] ?? null)->toBe(['workday_employee_id' => '555'])
+            ->and(peopleEntryData(peopleEntry('second'))['uams_workday_id'] ?? null)->toBe(['workday_student_id' => '9'])
+            ->and(ImportWarningManager::getWarnings('content', 'person_values_not_imported'))->toBe([[
+                'site' => 'default',
+                'post_id' => '602',
+                'title' => 'Second',
+                'detail' => "workday_employee_id: '555' is already the Workday id of entry {$first}",
+            ]])
+            ->and($run['output'])->toContain("Person 602 'Second': workday_employee_id: '555' is already the Workday id of entry {$first}; not imported.");
+    });
+
+    it('compares Workday ids ignoring capitalization, as the host does', function (): void {
+        peopleEntryRun(peopleEntryExport([
+            ['slug' => 'upper', 'meta' => ['_psworkdayuniversalid' => 'ABCDEF']],
+            ['slug' => 'lower', 'meta' => ['_psworkdayuniversalid' => 'abcdef']],
+        ]), PeopleEntryTestConverter::returning(peopleEntryBody()));
+
+        expect(peopleEntryData(peopleEntry('lower')))->not->toHaveKey('uams_workday_id')
+            ->and(ImportWarningManager::getWarnings('content', 'person_values_not_imported'))->toHaveCount(1);
+    });
+
+    it('leaves out a Workday id the same person carries in an earlier field', function (): void {
+        peopleEntryRun(peopleEntryExport([[
+            'slug' => 'twice',
+            'meta' => ['_psworkdayemployeeid' => '77', '_psworkdaystudentid' => '77'],
+        ]]), PeopleEntryTestConverter::returning(peopleEntryBody()));
+
+        expect(peopleEntryData(peopleEntry('twice'))['uams_workday_id'] ?? null)->toBe(['workday_employee_id' => '77'])
+            ->and(array_column(ImportWarningManager::getWarnings('content', 'person_values_not_imported'), 'detail'))
+            ->toBe(["workday_student_id: '77' is already this person's workday_employee_id"]);
+    });
+
+    it('leaves out a Workday id an entry already saved holds', function (): void {
+        $held = EntryFacade::make();
+        assert($held instanceof Entry);
+        $held->collection('people');
+        $held->locale('default');
+        $held->id('held-by-earlier-run');
+        $held->slug('earlier');
+        $held->data(['title' => 'Earlier', 'uams_workday_id' => ['workday_universal_id' => 'g-1']]);
+        $held->save();
+
+        peopleEntryRun(peopleEntryExport([['slug' => 'later', 'meta' => ['_psworkdayuniversalid' => 'G-1 ']]]), PeopleEntryTestConverter::returning(peopleEntryBody()));
+
+        expect(peopleEntryData(peopleEntry('later')))->not->toHaveKey('uams_workday_id')
+            ->and(array_column(ImportWarningManager::getWarnings('content', 'person_values_not_imported'), 'detail'))
+            ->toBe(["workday_universal_id: 'G-1' is already the Workday id of entry held-by-earlier-run"]);
+    });
+
+    it('keeps a person\'s own Workday ids when the same record is imported again', function (): void {
+        $export = peopleEntryExport([['slug' => 'again', 'meta' => ['_psworkdayemployeeid' => '31']]]);
+
+        peopleEntryRun($export, PeopleEntryTestConverter::returning(peopleEntryBody()));
+        peopleEntryRun($export, PeopleEntryTestConverter::returning(peopleEntryBody()));
+
+        expect(peopleEntryData(peopleEntry('again'))['uams_workday_id'] ?? null)->toBe(['workday_employee_id' => '31'])
+            ->and(ImportWarningManager::getWarnings('content', 'person_values_not_imported'))->toBe([]);
+    });
+});

@@ -54,6 +54,23 @@ it('maps each repeater row to a new_set row', function (): void {
         ->and($result['unreadable'])->toBe([]);
 });
 
+it('writes every DEP row in source order, as strings, leading zeros kept (#78)', function (): void {
+    $map = static function (): array {
+        $rows = repeaterMapper()->map([
+            'location_epic_dep_ids' => '3',
+            'location_epic_dep_ids_0_location_epic_dep_id_item' => '300',
+            'location_epic_dep_ids_1_location_epic_dep_id_item' => '0101',
+            'location_epic_dep_ids_2_location_epic_dep_id_item' => '200',
+        ])['data']['epic_dep_ids'] ?? [];
+
+        return \is_array($rows) ? $rows : [];
+    };
+
+    // Mapped again, as an overwriting re-import maps it, the rows are the same three
+    expect(array_column($map(), 'dep'))->toBe(['300', '0101', '200'])
+        ->and(array_column($map(), 'dep'))->toBe(['300', '0101', '200']);
+});
+
 it('skips empty rows and writes nothing for empty repeaters', function (): void {
     expect(repeaterMapper()->map([
         'location_phone_numbers' => '1',

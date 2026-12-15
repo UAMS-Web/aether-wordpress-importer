@@ -1158,6 +1158,7 @@ The following classes in `src/Services/WordPressImport/Entries/Creators` extend 
   - Handles people-specific fields and metadata.
   - Manages people group taxonomy relationships.
   - Processes people content and shortcodes.
+  - Writes the four People Showcase Workday ids (`_ps`-prefixed postmeta) verbatim into the `uams_workday_id` group through `WorkdayIds`, which the provider import shares (#78). An id another `people` entry already holds is left out and reported as `person_values_not_imported`, naming that entry; a provider reports it as `provider_values_not_imported`.
   - Uses streaming parser for memory-efficient processing of attachments and terms.
 - **Methods**:
   - `buildTermMap()`: Builds a map of term slugs to their full slugs and parent slugs.

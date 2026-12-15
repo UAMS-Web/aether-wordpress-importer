@@ -1,0 +1,265 @@
+<?php
+
+declare(strict_types=1);
+
+namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\People;
+
+use Illuminate\Support\Collection;
+use Statamic\Entries\Entry;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryQueryHelper;
+
+/**
+ * Reads a person's four Workday ids and keeps each one held by a single entry of a
+ * collection (#78).
+ *
+ * Both WordPress sources of a person carry the ids: a Find-a-Doc `provider` under
+ * `physician_workday_{kind}_id` and a People Showcase `uamspeople` post under
+ * `_psworkday{kind}id`. Each id is a plain string, written verbatim: a Universal id is a
+ * 32-character GUID, and an employee id may carry leading zeros. An empty value, and the
+ * `0` WordPress stores for an unset field, read as absent, so a person without an id
+ * writes none rather than an empty string every blank record would share.
+ *
+ * The importer never merges people: a provider and a `uamspeople` post describing the
+ * same person become two `people` entries, and so does one person listed on several
+ * sites. The host refuses a Workday id another entry of the collection already uses, so
+ * an id already held by another entry is left out of the later one and reported, and the
+ * first entry to write it keeps it. Values are compared as the host compares them,
+ * ignoring capitalization and surrounding spaces. The holders are read from the
+ * collection the first time it is asked about in a run, and every claim made since is
+ * added to them; `clear()` forgets them at the start of a run.
+ */
+final class WorkdayIds
+{
+    /**
+     * The four Workday id kinds, in the order the `uams_workday_id` group lists them.
+     *
+     * @var list<string>
+     */
+    public const array KINDS = ['universal', 'employee', 'contingent_worker', 'student'];
+
+    /**
+     * The group the ids are written to.
+     */
+    public const string GROUP = 'uams_workday_id';
+
+    /**
+     * Each collection's held ids: the compared value, mapped to the id of the entry that holds it.
+     *
+     * @var array<string, array<string, string>>
+     */
+    private static array $holders = [];
+
+    /**
+     * Read the four ids.
+     *
+     * @param  callable(string): string  $value  Reads the raw value for one kind, such as `universal`
+     * @return array<string, string> Each id present, keyed by its field handle (`workday_universal_id`)
+     */
+    public static function read(callable $value): array
+    {
+        $ids = [];
+
+        foreach (self::KINDS as $kind) {
+            $id = trim($value($kind));
+
+            // An empty value, or the `0` WordPress stores for an unset field, is no id
+            if ($id === '' || $id === '0') {
+                continue;
+            }
+
+            $ids["workday_{$kind}_id"] = $id;
+        }
+
+        return $ids;
+    }
+
+    /**
+     * The fields the ids are written with: the worker switch that shows them, the group,
+     * and the worker subtype an employee or contingent-worker id requires.
+     *
+     * @param  array<string, string>  $ids  The ids, keyed by field handle
+     * @return array<string, mixed> The fields, or nothing when there are no ids
+     */
+    public static function fields(array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+
+        $data = ['uams_worker_query' => true, self::GROUP => $ids];
+
+        // The subtype the employee or contingent-worker id requires
+        if (isset($ids['workday_employee_id'])) {
+            $data['uams_worker_subtype'] = 'employee';
+        } elseif (isset($ids['workday_contingent_worker_id'])) {
+            $data['uams_worker_subtype'] = 'contingent_worker';
+        }
+
+        return $data;
+    }
+
+    /**
+     * Claim the ids for one entry, leaving out each id another entry already holds.
+     *
+     * The entry's own earlier claims are released first, so importing the same record
+     * again keeps its ids, and an id the record no longer carries is freed.
+     *
+     * @param  string  $collection  The collection the entry belongs to
+     * @param  string  $entryId  The id of the entry the ids are written to
+     * @param  array<string, string>  $ids  The ids, keyed by field handle
+     * @return array{ids: array<string, string>, held: list<string>} The ids the entry keeps, and a description of each left out
+     */
+    public static function claim(string $collection, string $entryId, array $ids): array
+    {
+        $holders = self::holders($collection);
+
+        // Release what this entry held before, so a re-import claims its ids afresh
+        $holders = array_filter($holders, static fn (string $holder): bool => $holder !== $entryId);
+
+        $kept = [];
+        $held = [];
+        $claimedBy = [];
+
+        foreach ($ids as $handle => $id) {
+            $compared = self::compared($id);
+
+            if (isset($holders[$compared])) {
+                $held[] = "{$handle}: '{$id}' is already the Workday id of entry {$holders[$compared]}";
+
+                continue;
+            }
+
+            if (isset($claimedBy[$compared])) {
+                $held[] = "{$handle}: '{$id}' is already this person's {$claimedBy[$compared]}";
+
+                continue;
+            }
+
+            $kept[$handle] = $id;
+            $claimedBy[$compared] = $handle;
+        }
+
+        // Record the ids this entry now holds
+        foreach (array_keys($claimedBy) as $compared) {
+            $holders[$compared] = $entryId;
+        }
+
+        self::$holders[$collection] = $holders;
+
+        return ['ids' => $kept, 'held' => $held];
+    }
+
+    /**
+     * Claim the ids in an entry's mapped fields, leaving out of its group each id another
+     * entry already holds.
+     *
+     * The worker switch and subtype are left as mapped: they describe the person, whose
+     * ids exist whichever entry holds them.
+     *
+     * @param  array<string, mixed>  $data  The entry's mapped fields
+     * @param  string  $collection  The collection the entry belongs to
+     * @param  string  $entryId  The id of the entry
+     * @return array{data: array<string, mixed>, held: list<string>} The fields with the group the entry keeps, and a description of each id left out
+     */
+    public static function claimIn(array $data, string $collection, string $entryId): array
+    {
+        $group = $data[self::GROUP] ?? null;
+
+        if (! \is_array($group)) {
+            return ['data' => $data, 'held' => []];
+        }
+
+        $ids = [];
+
+        foreach ($group as $handle => $id) {
+            if (\is_string($handle) && \is_string($id)) {
+                $ids[$handle] = $id;
+            }
+        }
+
+        $claim = self::claim($collection, $entryId, $ids);
+
+        unset($data[self::GROUP]);
+
+        if ($claim['ids'] !== []) {
+            $data[self::GROUP] = $claim['ids'];
+        }
+
+        return ['data' => $data, 'held' => $claim['held']];
+    }
+
+    /**
+     * Forget every collection's holders, so the next run reads them again.
+     */
+    public static function clear(): void
+    {
+        self::$holders = [];
+    }
+
+    /**
+     * A collection's holders, read from its entries the first time it is asked about.
+     *
+     * @param  string  $collection  The collection handle
+     * @return array<string, string> The compared value, mapped to the id of the entry holding it
+     */
+    private static function holders(string $collection): array
+    {
+        if (isset(self::$holders[$collection])) {
+            return self::$holders[$collection];
+        }
+
+        $holders = [];
+
+        $query = EntryQueryHelper::query();
+        $query->where('collection', $collection);
+
+        $entries = $query->get();
+
+        // A Stache query always answers a collection of concrete entries, so these
+        // narrowings only type what follows
+        // @pest-mutate-ignore: InstanceOfToTrue
+        $entries = $entries instanceof Collection ? $entries->all() : [];
+
+        foreach ($entries as $entry) {
+            // @pest-mutate-ignore: InstanceOfToTrue, ContinueToBreak
+            if (! $entry instanceof Entry) {
+                continue;
+            }
+
+            $entryId = $entry->id();
+
+            // The group is not localizable, so a localization carries its origin's ids
+            if ($entry->hasOrigin() === true || ! \is_string($entryId)) {
+                continue;
+            }
+
+            $group = $entry->get(self::GROUP);
+
+            if (! \is_array($group)) {
+                continue;
+            }
+
+            foreach ($group as $id) {
+                // The first entry read keeps an id two entries already share
+                if (\is_string($id) && trim($id) !== '') {
+                    $holders[self::compared($id)] ??= $entryId;
+                }
+            }
+        }
+
+        self::$holders[$collection] = $holders;
+
+        return $holders;
+    }
+
+    /**
+     * The form two ids are compared in: trimmed, and ignoring capitalization.
+     *
+     * @param  string  $id  The id
+     * @return string The compared form
+     */
+    private static function compared(string $id): string
+    {
+        return mb_strtolower(trim($id));
+    }
+}
