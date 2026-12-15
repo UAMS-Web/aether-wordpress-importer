@@ -21,6 +21,8 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Statamic\Entries\Entry;
 use Statamic\Events\EntryDeleted;
+use Statamic\Events\EntrySaved;
+use Statamic\Events\EntrySaving;
 use Statamic\Facades\Blueprint as BlueprintFacade;
 use Statamic\Facades\Collection as CollectionFacade;
 use Statamic\Facades\Entry as EntryFacade;
@@ -1213,17 +1215,68 @@ describe('the entry half, more closely', function (): void {
             ->and(baseEntryLogged($warnings)[0][1] ?? null)->toBe(['post_date_gmt' => '', 'post_date' => '2030-01-02 03:04:05', 'publish_at' => '2030-01-02 03:04']);
     });
 
-    it('deletes the entry it overwrites', function (): void {
-        baseEntryCollection();
-        baseEntryMake('thing-7-AAAAAAAAAAAAAAAA', 'thing');
+    it('updates the entry it overwrites in place, dropping a field edited by hand', function (): void {
+        baseEntryCollection(['note']);
+        $existing = baseEntryMake('thing-7-AAAAAAAAAAAAAAAA', 'thing');
+        $existing->set('note', 'By hand');
+        $existing->save();
         $deleted = new ArrayObject;
-        Event::listen(EntryDeleted::class, static function (EntryDeleted $event) use ($deleted): void {
-            $deleted->append($event->entry instanceof Entry ? $event->entry->id() : null);
+        Event::listen(EntryDeleted::class, static function () use ($deleted): void {
+            $deleted->append(true);
         });
 
-        baseEntryProbe()->call('saveEntry', 'things', 'default', 'thing', ['title' => 'New', 'id' => 'thing-7-BBBBBBBBBBBBBBBB'], new BufferedOutput);
+        $output = new BufferedOutput;
+        baseEntryProbe()->call('saveEntry', 'things', 'default', 'thing', ['title' => 'New', 'id' => 'thing-7-BBBBBBBBBBBBBBBB'], $output);
+        $saved = EntryFacade::find('thing-7-AAAAAAAAAAAAAAAA');
 
-        expect($deleted->getArrayCopy())->toBe(['thing-7-AAAAAAAAAAAAAAAA']);
+        expect($deleted->getArrayCopy())->toBe([])
+            ->and(baseEntrySlugs())->toBe(['thing-7-AAAAAAAAAAAAAAAA' => 'thing'])
+            ->and($saved instanceof Entry ? [$saved->get('title'), $saved->get('note')] : null)->toBe(['New', null])
+            ->and($output->fetch())->toContain("Created entry 'thing'");
+    });
+
+    it('leaves the existing entry as it was and reports it when the overwrite is refused', function (): void {
+        baseEntryCollection();
+        baseEntryMake('thing-7-AAAAAAAAAAAAAAAA', 'thing');
+        ImportWarningManager::clearWarnings();
+        $warnings = baseEntryWarnings();
+        Event::listen(EntrySaving::class, static fn (): bool => false);
+        $output = new BufferedOutput;
+
+        $result = baseEntryProbe()->call('saveEntry', 'things', 'default', 'thing', ['title' => 'New', 'id' => 'thing-7-BBBBBBBBBBBBBBBB'], $output);
+        $details = ['collection' => 'things', 'slug' => 'thing', 'entry_id' => 'thing-7-AAAAAAAAAAAAAAAA'];
+        $saved = EntryFacade::find('thing-7-AAAAAAAAAAAAAAAA');
+
+        expect($result instanceof Entry ? [$result->id(), $result->get('title')] : null)->toBe(['thing-7-AAAAAAAAAAAAAAAA', 'thing'])
+            ->and($saved instanceof Entry ? $saved->get('title') : null)->toBe('thing')
+            ->and(ImportWarningManager::getWarnings('content', 'overwrite_refused'))->toBe([$details])
+            ->and(baseEntryLogged($warnings)[0][0] ?? null)->toContain('BaseEntryCreator::saveEntry: The site refused the overwrite, so the existing entry was left as it was')
+            ->and(baseEntryLogged($warnings)[0][1] ?? null)->toMatchArray($details)
+            ->and($output->fetch())->toBe("Left entry 'thing' in 'things' as it was: the site refused the overwrite.".PHP_EOL);
+    });
+
+    it('leaves the existing entry as it was when its overwrite fails', function (): void {
+        baseEntryCollection();
+        baseEntryMake('thing-7-AAAAAAAAAAAAAAAA', 'thing');
+        Event::listen(EntrySaved::class, static fn (): never => throw new RuntimeException('Listener failed.'));
+
+        expect(fn () => baseEntryProbe()->call('saveEntry', 'things', 'default', 'thing', ['title' => 'New', 'id' => 'thing-7-BBBBBBBBBBBBBBBB'], new BufferedOutput))
+            ->toThrow(RuntimeException::class, 'Listener failed.');
+
+        $saved = EntryFacade::find('thing-7-AAAAAAAAAAAAAAAA');
+
+        expect($saved instanceof Entry ? $saved->get('title') : null)->toBe('thing');
+    });
+
+    it('does not report a refused overwrite when there was no entry to overwrite', function (): void {
+        baseEntryCollection();
+        ImportWarningManager::clearWarnings();
+        Event::listen(EntrySaving::class, static fn (): bool => false);
+
+        $result = baseEntryProbe()->call('saveEntry', 'things', 'default', 'thing', ['title' => 'New', 'id' => 'thing-7-BBBBBBBBBBBBBBBB'], new BufferedOutput);
+
+        expect($result)->toBeInstanceOf(Entry::class)
+            ->and(ImportWarningManager::getWarnings('content', 'overwrite_refused'))->toBe([]);
     });
 
     it('reports a new unmapped taxonomy after one already reported', function (): void {

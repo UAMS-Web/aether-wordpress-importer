@@ -1478,14 +1478,8 @@ class KbEntryCreator extends BaseEntryCreator
         // `$entryId`. Overwriting a matched entry preserves its existing id (wordpress-importer-archive#767),
         // so the lookup below, `addEntryToTree()`, `articleIdMap`, the deferred
         // related-articles pass keyed on it, and `KbLinkRegistry::registerKbPostMapping()`
-        // would otherwise all name an entry that was just deleted. That is the
+        // would otherwise all name an entry that does not exist. That is the
         // stale-id failure wordpress-importer-archive#761 fixed, arriving by a different route.
-        //
-        // It also matters more than a missing lookup: Statamic's `Entry::delete()`
-        // on a structured collection moves every child page up to the parent and
-        // removes the node before saving the tree, so the pre-existing hierarchy is
-        // actively pruned rather than left stale — with nothing to rebuild it if
-        // `addEntryToTree()` is skipped.
         //
         // An article that was not saved keeps the generated id and stays out of the tree.
         // ---

@@ -769,9 +769,14 @@ class LocationEntryCreator extends BaseEntryCreator
         return clone $existingEntry;
     }
 
-    protected function persistImportedEntry(Entry $entry): void
+    /**
+     * Save through the location writer, which throws when the save is refused.
+     */
+    protected function persistImportedEntry(Entry $entry): bool
     {
         LocationEntryWriter::save($entry);
+
+        return true;
     }
 
     /**

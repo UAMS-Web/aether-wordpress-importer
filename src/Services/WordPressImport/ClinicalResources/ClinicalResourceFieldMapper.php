@@ -14,9 +14,11 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Utilities\
  * The field map is the one recorded on #5 from the blueprint normalization
  * (`UAMS-Web/uams-statamic-archive#799`). The collection has one blueprint per resource
  * type and no stored type field, so `clinical_resource_type` chooses the blueprint:
- * `text` is `article`, `doc` is `document`, and `infographic` and `video` keep their
- * names. A resource of any other type, `provider_spotlight` included, has no field map
+ * `text` is `article`, `doc` is `document`, and `infographic`, `video` and
+ * `provider_spotlight` keep their names. A resource of any other type has no field map
  * and is not imported.
+ *
+ * On every blueprint but `provider_spotlight`, which the second list below covers:
  *
  * - `clinical_resource_title_short` becomes `title_short` on every blueprint, as written;
  *   one longer than the field's 43 characters is noted.
@@ -49,6 +51,23 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Utilities\
  *   row without a file is left out and reported, as the set requires one; a row without
  *   a title is kept and noted.
  *
+ * A Provider Spotlight (#58) maps only the values an editor enters on its own blueprint,
+ * as the site derives the rest from the featured provider:
+ *
+ * - `clinical_resource_spotlight_qa` becomes the `spotlight_qa` replicator, a `qa` row
+ *   for each row with a question, in order: the question as `spotlight_qa_question` and
+ *   the answer returned as HTML for the creator to convert as
+ *   `spotlight_qa.<n>.spotlight_qa_answer`. A row with an answer and no question is left
+ *   out and reported; a row with neither is skipped.
+ * - `clinical_resource_spotlight_phone` becomes `spotlight_phone`, as written.
+ * - `clinical_resource_spotlight_image_wide` is returned as an attachment id for the
+ *   creator to import into `spotlight_image_wide`.
+ * - The short title, the excerpt and the providers and ontology links are not mapped:
+ *   the blueprint hides those fields and the site derives them from the featured
+ *   provider. The featured provider itself is a link the creator resolves.
+ * - The featured images and the syndication fields have no field on the blueprint, so
+ *   a stored value is reported rather than written.
+ *
  * The digital source type is not imported: WordPress never released its field (#775).
  * A value the field does not accept is left out and reported; a value imported as
  * written but worth an editor's check is noted. An empty value is not written.
@@ -65,7 +84,23 @@ final class ClinicalResourceFieldMapper
         'infographic' => 'infographic',
         'video' => 'video',
         'doc' => 'document',
+        'provider_spotlight' => self::SPOTLIGHT,
     ];
+
+    /**
+     * The Provider Spotlight blueprint (#58).
+     */
+    public const string SPOTLIGHT = 'provider_spotlight';
+
+    /**
+     * The WordPress key of a Provider Spotlight's question-and-answer repeater.
+     */
+    private const string SPOTLIGHT_QA = 'clinical_resource_spotlight_qa';
+
+    /**
+     * The WordPress key of a Provider Spotlight's featured provider.
+     */
+    public const string SPOTLIGHT_PROVIDER = 'clinical_resource_spotlight_provider';
 
     /**
      * The longest excerpt the `excerpt` field accepts.
@@ -163,6 +198,11 @@ final class ClinicalResourceFieldMapper
                 : "clinical_resource_type: '{$type}' has no field map, so no blueprint applies";
 
             return ['blueprint' => null, 'data' => [], 'bodies' => [], 'images' => [], 'documents' => [], 'unreadable' => [$reason], 'notes' => []];
+        }
+
+        // A Provider Spotlight carries its own fields
+        if ($blueprint === self::SPOTLIGHT) {
+            return $this->spotlight($meta);
         }
 
         $data = [];
@@ -269,6 +309,133 @@ final class ClinicalResourceFieldMapper
         $documents = $blueprint === 'document' ? $this->documents($meta, $unreadable, $notes) : [];
 
         return ['blueprint' => $blueprint, 'data' => $data, 'bodies' => $bodies, 'images' => $images, 'documents' => $documents, 'unreadable' => $unreadable, 'notes' => $notes];
+    }
+
+    /**
+     * Map a Provider Spotlight's values (#58).
+     *
+     * @param  array<string, string>  $meta  The resource's postmeta, one value per key
+     * @return array{blueprint: string, data: array<string, mixed>, bodies: array<string, string>, images: array<string, string>, documents: list<array{key: string, attachment: string, row: array<string, mixed>}>, unreadable: list<string>, notes: list<string>} The same shape `map()` returns
+     */
+    private function spotlight(
+        array $meta
+    ): array {
+        $data = [];
+        $bodies = [];
+        $unreadable = [];
+        $notes = [];
+
+        // The featured provider is resolved by the creator, and the blueprint requires one
+        if (trim($meta[self::SPOTLIGHT_PROVIDER] ?? '') === '') {
+            $notes[] = 'featured_provider: no featured provider, which the blueprint requires';
+        }
+
+        // The question-and-answer rows, each answer for the creator to convert
+        foreach ($this->spotlightRows($meta, $unreadable, $notes) as $index => ['row' => $row, 'answer' => $answer]) {
+            $data['spotlight_qa'][] = $row;
+
+            if ($answer !== '') {
+                $bodies["spotlight_qa.{$index}.spotlight_qa_answer"] = $answer;
+            }
+        }
+
+        if (! isset($data['spotlight_qa'])) {
+            $notes[] = 'spotlight_qa: no question, and the blueprint requires at least one';
+        }
+
+        // The appointment phone, as written
+        $phone = trim($meta['clinical_resource_spotlight_phone'] ?? '');
+
+        if ($phone !== '') {
+            $data['spotlight_phone'] = $phone;
+        }
+
+        // The wide image override, for the creator to import
+        $images = [];
+        $image = self::attachmentId($meta, 'clinical_resource_spotlight_image_wide', $unreadable);
+
+        if ($image !== null) {
+            $images['spotlight_image_wide'] = $image;
+        }
+
+        // The images and the syndication the blueprint has no field for
+        foreach (self::IMAGES as $key => $field) {
+            $id = trim($meta[$key] ?? '');
+
+            if ($id !== '' && $id !== '0') {
+                $unreadable[] = "{$key}: the provider_spotlight blueprint has no {$field} field";
+            }
+        }
+
+        if (isset($meta['clinical_resource_syndicated']) && trim($meta['clinical_resource_syndicated']) === '1') {
+            $unreadable[] = 'clinical_resource_syndicated: the provider_spotlight blueprint has no syndication fields';
+        }
+
+        return ['blueprint' => self::SPOTLIGHT, 'data' => $data, 'bodies' => $bodies, 'images' => $images, 'documents' => [], 'unreadable' => $unreadable, 'notes' => $notes];
+    }
+
+    /**
+     * Build a Provider Spotlight's `spotlight_qa` rows from its repeater.
+     *
+     * @param  array<string, string>  $meta  The resource's postmeta, one value per key
+     * @param  list<string>  $unreadable  Each value left out, appended to
+     * @param  list<string>  $notes  Each value to check, appended to
+     * @return list<array{row: array<string, mixed>, answer: string}> Each row, with its answer's HTML
+     */
+    private function spotlightRows(
+        array $meta,
+        array &$unreadable,
+        array &$notes
+    ): array {
+        $count = trim($meta[self::SPOTLIGHT_QA] ?? '');
+
+        // A blank count reads no rows; any other count that is not digits is reported, as its rows go unread
+        if (! ctype_digit($count)) {
+            if ($count !== '') {
+                $unreadable[] = self::SPOTLIGHT_QA.": row count '{$count}' is not digits";
+            }
+
+            return [];
+        }
+
+        $rows = [];
+
+        // A string of digits compares as the number it holds
+        // @pest-mutate-ignore: RemoveIntegerCast
+        $total = (int) $count;
+
+        // A hand-written loop bound could only be mutated into an endless loop
+        foreach ($total > 0 ? range(0, $total - 1) : [] as $index) {
+            $key = self::SPOTLIGHT_QA."_{$index}";
+            $question = trim($meta["{$key}_spotlight_qa_question"] ?? '');
+            $answer = $meta["{$key}_spotlight_qa_answer"] ?? '';
+            $hasAnswer = trim($answer) !== '';
+
+            // A row with no question is skipped, and reported when it holds an answer
+            if ($question === '') {
+                if ($hasAnswer) {
+                    $unreadable[] = "{$key}: no spotlight_qa_question, so the row and its answer are not imported";
+                }
+
+                continue;
+            }
+
+            if (! $hasAnswer) {
+                $notes[] = "{$key}: imported without spotlight_qa_answer, which the set requires";
+            }
+
+            $rows[] = [
+                'row' => [
+                    'id' => ($this->rowId)(),
+                    'type' => 'qa',
+                    'enabled' => true,
+                    'spotlight_qa_question' => $question,
+                ],
+                'answer' => $hasAnswer ? $answer : '',
+            ];
+        }
+
+        return $rows;
     }
 
     /**

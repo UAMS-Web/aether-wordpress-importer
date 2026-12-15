@@ -1179,6 +1179,104 @@ describe('claim — atomic under real concurrency (wordpress-importer-archive#11
     });
 });
 
+describe('claim hands out the optional slots c and d (#835)', () => {
+    const script = join(fileURLToPath(new URL('.', import.meta.url)), 'worktree-slots.mjs');
+
+    // A repository with an `origin`, which `release` fetches from, and the slots it is given
+    function fixture(slots) {
+        const root = mkdtempSync(join(tmpdir(), 'wt-claim-cd-'));
+        const repo = join(root, 'demo');
+        const git = (args, cwd) => spawnSync('git', args, { cwd, encoding: 'utf8' });
+
+        mkdirSync(repo, { recursive: true });
+        git(['init', '-q', '-b', 'main'], repo);
+        git(['config', 'user.email', 't@t'], repo);
+        git(['config', 'user.name', 't'], repo);
+        writeFileSync(join(repo, 'f.txt'), 'hi\n');
+        git(['add', 'f.txt'], repo);
+        git(['commit', '-qm', 'init'], repo);
+        git(['clone', '-q', '--bare', repo, join(root, 'origin.git')], root);
+        git(['remote', 'add', 'origin', join(root, 'origin.git')], repo);
+        git(['fetch', '-q', 'origin'], repo);
+
+        for (const slot of slots) {
+            git(['worktree', 'add', '-q', '--detach', join(root, `demo-${slot}`), 'main'], repo);
+        }
+
+        const slotsCommand = (...args) => spawnSync(process.execPath, [script, ...args], { cwd: repo, encoding: 'utf8' });
+
+        return {
+            root,
+            claim: () => slotsCommand('claim', '--owner', 'me'),
+            release: (slot) => slotsCommand('release', slot, '--owner', 'me'),
+            statusLine: (slot) => slotsCommand('status').stdout.split('\n').find((line) => line.includes(`demo-${slot}`)),
+        };
+    }
+
+    it('takes a, b, c, then d, and then says every slot is held', () => {
+        const { root, claim } = fixture(['d', 'c', 'b', 'a']);
+
+        try {
+            const taken = [claim(), claim(), claim(), claim()].map((result) => result.stdout.split('\n')[0]);
+
+            assert.deepEqual(taken, ['a', 'b', 'c', 'd']);
+
+            const fifth = claim();
+
+            assert.equal(fifth.status, 3, fifth.stderr);
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    it('takes d where c is not provisioned', () => {
+        const { root, claim } = fixture(['a', 'b', 'd']);
+
+        try {
+            const taken = [claim(), claim(), claim()].map((result) => result.stdout.split('\n')[0]);
+
+            assert.deepEqual(taken, ['a', 'b', 'd']);
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    it('says every slot is held once a and b are, on a machine with only those', () => {
+        const { root, claim } = fixture(['a', 'b']);
+
+        try {
+            assert.equal(claim().status, 0);
+            assert.equal(claim().status, 0);
+
+            const third = claim();
+
+            assert.equal(third.status, 3, third.stderr);
+            assert.match(third.stderr, /Every provisioned slot is held/);
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    for (const slot of ['c', 'd']) {
+        it(`shows a claim on ${slot} as held, and release clears it`, () => {
+            const { root, claim, release, statusLine } = fixture([slot]);
+
+            try {
+                assert.match(statusLine(slot), /\bfree\b/);
+                assert.equal(claim().stdout.split('\n')[0], slot);
+                assert.match(statusLine(slot), /\bheld\b/);
+
+                const released = release(slot);
+
+                assert.equal(released.status, 0, released.stderr);
+                assert.match(statusLine(slot), /\bfree\b/);
+            } finally {
+                rmSync(root, { recursive: true, force: true });
+            }
+        });
+    }
+});
+
 describe('claim takes no slot argument (wordpress-importer-archive#1198)', () => {
     it('reads a stray word as positional, and a flag value as not', () => {
         assert.deepEqual(claimPositionals(['b']), ['b']);

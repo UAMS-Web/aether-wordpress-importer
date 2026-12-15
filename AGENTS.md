@@ -144,7 +144,7 @@ Distinct from [`current-content-is-not-the-corpus`](.claude/rules/current-conten
 
 ## Worktree slots
 
-Branch work happens in one of a fixed set of long-lived, **pre-bootstrapped worktree slots**, never in the primary checkout, which holds `main` as the diff base. `../wordpress-importer-a` and `../wordpress-importer-b` rest detached at `origin/main` and are claimed one at a time; `../wordpress-importer-local-ci` belongs to the shared local CI runner, and `../wordpress-importer-ci` is the retired private runner's tree. **Claim with `claim`, which is atomic, rather than reading `status` and acting on it; refresh a slot whenever its base moves, before trusting a check run in it; and release it as the last act on a ticket.**
+Branch work happens in one of a fixed set of long-lived, **pre-bootstrapped worktree slots**, never in the primary checkout, which holds `main` as the diff base. `../wordpress-importer-a`, `../wordpress-importer-b`, `../wordpress-importer-c` and `../wordpress-importer-d` rest detached at `origin/main` and are claimed one at a time, in that order. `c` and `d` are optional per machine, and `claim` passes over a slot that is not provisioned (`provision c` creates one); `../wordpress-importer-local-ci` belongs to the shared local CI runner, and `../wordpress-importer-ci` is the retired private runner's tree. **Claim with `claim`, which is atomic, rather than reading `status` and acting on it; refresh a slot whenever its base moves, before trusting a check run in it; and release it as the last act on a ticket.**
 
 ```bash
 node scripts/worktree-slots.mjs claim --branch <N>-<slug>   # atomic; prints slot, then label
