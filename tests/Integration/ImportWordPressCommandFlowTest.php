@@ -364,6 +364,7 @@ it('forgets any migration API source and scope before a file-sourced run', funct
     iwcfCall($command, 'setPostsPageSource', new Client('https://network.test', 'shhh'), 12);
     iwcfCall($command, 'setParkingFacilitiesSource', new Client('https://network.test', 'shhh'), 12);
     iwcfCall($command, 'setFindADocSettingsSource', new Client('https://network.test', 'shhh'), 12);
+    iwcfCall($command, 'setEmbeddedFormOriginsSource', new Client('https://network.test', 'shhh'), 12);
 
     iwcfCall($command, 'runImport');
 
@@ -374,7 +375,9 @@ it('forgets any migration API source and scope before a file-sourced run', funct
         // And the parking facilities' source (#56)
         ->and((new ReflectionProperty(ImportWordPress::class, 'parkingFacilitiesClient'))->getValue($command))->toBeNull()
         // And the Find-a-Doc removal rules' source (#71)
-        ->and(iwcfCall($command, 'hasFindADocSettingsSource'))->toBeFalse();
+        ->and(iwcfCall($command, 'hasFindADocSettingsSource'))->toBeFalse()
+        // And the Embedded Form allowed origins' source (#732)
+        ->and((new ReflectionProperty(ImportWordPress::class, 'embeddedFormOriginsClient'))->getValue($command))->toBeNull();
 });
 
 it('refuses a file-sourced run with no file', function (array $parameters): void {

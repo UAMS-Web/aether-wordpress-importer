@@ -45,6 +45,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Taxonomies\BaseTax
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\CollectionStructureManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentRoot;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\DroppedAnchorTracker;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EmbeddedFormOrigins;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
@@ -1284,6 +1285,22 @@ it('forgets the dropped ids and links a previous run recorded', function (): voi
 
     expect($output)->not->toContain('from-before');
     DroppedAnchorTracker::clear();
+});
+
+it('reports the Embedded Form origins the run recorded, and none from a previous run', function (): void {
+    iwriCollection('pages');
+    EmbeddedFormOrigins::record('https://before.example.org/x', 'stale', null);
+    IwriEntries::$onCreate = static function (): void {
+        EmbeddedFormOrigins::record('https://during.example.org/x', 'page', null);
+    };
+    [$command, $buffer] = iwriCommand();
+
+    [, $output] = iwriRun($command, $buffer, [iwriPart($this, ['page'])]);
+
+    expect($output)->toContain("content - embedded_form_origins:\n")
+        ->and($output)->toContain('during.example.org')
+        ->and($output)->not->toContain('before.example.org');
+    EmbeddedFormOrigins::clear();
 });
 
 it('reports the failed asset downloads of a content type, then forgets them', function (): void {

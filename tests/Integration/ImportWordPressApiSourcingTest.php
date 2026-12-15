@@ -467,6 +467,13 @@ it('materializes the site into the named directory, pointing every loader at the
     expect($settingsClient)->toBeInstanceOf(Client::class)
         ->and(iwasBaseUrl($settingsClient))->toBe('https://network.test')
         ->and((new ReflectionProperty(ImportWordPress::class, 'findADocSettingsSite'))->getValue($command))->toBe(12);
+
+    // And the Embedded Form allowed origins (#732)
+    $originsClient = (new ReflectionProperty(ImportWordPress::class, 'embeddedFormOriginsClient'))->getValue($command);
+
+    expect($originsClient)->toBeInstanceOf(Client::class)
+        ->and(iwasBaseUrl($originsClient))->toBe('https://network.test')
+        ->and((new ReflectionProperty(ImportWordPress::class, 'embeddedFormOriginsSite'))->getValue($command))->toBe(12);
 });
 
 it('reads the whole site, unbounded, into a new temporary directory when nothing narrows it', function (array $more): void {
