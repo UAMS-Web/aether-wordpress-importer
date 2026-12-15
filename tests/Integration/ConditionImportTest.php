@@ -403,7 +403,9 @@ it('notes each condition it reads, so a link to one is reported against the item
 it('reports a link value that is not a list of post ids, naming the condition (#816)', function (): void {
     conditionImportRun([MigrationApiFixtures::post('condition', ['id' => 322, 'slug' => 'gout', 'title' => 'Gout', 'meta' => ['condition_treatments' => 'not-a-list']])]);
 
+    // The fixture's empty body is reported first, by the fields the post maps
     expect(ImportWarningManager::getWarnings('content', 'condition_values_not_imported'))->toBe([
+        ['site' => 'default', 'post_id' => '322', 'title' => 'Gout', 'detail' => 'post body: the clinical_condition blueprint has no body field'],
         ['site' => 'default', 'post_id' => '322', 'title' => 'Gout', 'detail' => "condition_treatments: 'not-a-list' is not a list of post ids"],
     ]);
 });

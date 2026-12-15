@@ -774,14 +774,18 @@ it('writes no clinical_expertise to a resource with no area of expertise, missin
 
 it('reports an area of expertise that never imports, naming the resource and the post (#62)', function (): void {
     resourceImportRun([resourcePost(616, 'unlinked-expertise-guide', ['clinical_resource_type' => 'text', 'clinical_resource_aoe' => '4778'])]);
+
+    // The run read area of expertise 4778, and it did not import (#816)
+    UnresolvedFindADocLinks::recordPost('clinical_expertise', 'default', '4778');
     DeferredClinicalResourceLinks::resolve('default', new BufferedOutput);
+    UnresolvedFindADocLinks::resolve('default', new BufferedOutput);
 
     // One warning, on the area of expertise field, for this resource
     $warnings = ImportWarningManager::getWarnings('content', 'clinical_resource_values_not_imported');
 
     expect(array_column($warnings, 'post_id'))->toBe(['616'])
         ->and(array_column($warnings, 'site'))->toBe(['default'])
-        ->and(array_column($warnings, 'detail')[0] ?? null)->toBeString()->toStartWith('clinical_resource_aoe: ')
+        ->and(array_column($warnings, 'detail'))->toBe(['clinical_resource_aoe: post 4778 has no clinical_expertise entry'])
         ->and(resourceEntry('unlinked-expertise-guide')->has('clinical_expertise'))->toBeFalse();
 });
 
