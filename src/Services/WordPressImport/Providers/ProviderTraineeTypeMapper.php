@@ -60,6 +60,8 @@ final class ProviderTraineeTypeMapper
             return ['data' => [self::FIELD => 'none'], 'unreadable' => []];
         }
 
+        // Every key is a non-numeric string, which PHP compares the same loosely as strictly
+        // @pest-mutate-ignore: TrueToFalse
         if (\in_array($stored, self::KEYS, true)) {
             return ['data' => [self::FIELD => $stored], 'unreadable' => []];
         }
