@@ -361,6 +361,45 @@ it('imports an existing provider again under "Overwrite matching files"', functi
         ->and($second['converted'])->toBe(['<p>Bio.</p>', '<p>Focus.</p>']);
 });
 
+it('imports an inactive provider as not a UAMS worker and with no profile page, with a Workday id or as a resident (#815)', function (): void {
+    providerImportRun(path: providerInactiveExport());
+    $mccoy = providerEntry('leonard-mccoy');
+    $chapel = providerEntry('christine-chapel');
+
+    // McCoy carries Workday ids and Chapel is a resident: each rule would otherwise make them workers
+    expect($mccoy->get('uams_workday_id'))->toBe(['workday_universal_id' => '111', 'workday_employee_id' => '222'])
+        ->and($chapel->get('resident_query'))->toBeTrue()
+        ->and($mccoy->get('uams_worker_query'))->toBeFalse()
+        ->and($mccoy->get('profile_page_query'))->toBeFalse()
+        ->and($chapel->get('uams_worker_query'))->toBeFalse()
+        ->and($chapel->get('profile_page_query'))->toBeFalse()
+        ->and($mccoy->published())->toBeFalse();
+});
+
+it('keeps an active provider a UAMS worker, and sets both switches off when a rerun finds it inactive, keeping its Workday values (#815)', function (): void {
+    providerImportRun();
+    $active = providerEntry('leonard-mccoy');
+    $worker = static fn (Entry $entry): array => [
+        'uams_worker_subtype' => $entry->get('uams_worker_subtype'),
+        'uams_employee_subtype' => $entry->get('uams_employee_subtype'),
+        'uams_workday_id' => $entry->get('uams_workday_id'),
+    ];
+    $activeWorker = $worker($active);
+
+    // A published provider with a Workday id is a worker, and its profile page switch is left to the blueprint
+    expect($active->get('uams_worker_query'))->toBeTrue()
+        ->and($active->has('profile_page_query'))->toBeFalse()
+        ->and($activeWorker['uams_workday_id'])->toBe(['workday_universal_id' => '111', 'workday_employee_id' => '222'])
+        ->and($activeWorker['uams_worker_subtype'])->toBe('employee');
+
+    providerImportRun(path: providerInactiveExport());
+    $inactive = providerEntry('leonard-mccoy');
+
+    expect($inactive->get('uams_worker_query'))->toBeFalse()
+        ->and($inactive->get('profile_page_query'))->toBeFalse()
+        ->and($worker($inactive))->toBe($activeWorker);
+});
+
 it('registers each provider\'s URL and page link, and prints each provider it processes', function (): void {
     $run = providerImportRun();
 
@@ -1030,6 +1069,30 @@ function providerExport(): string
 </channel>
 </rss>
 XML);
+
+    return $path;
+}
+
+/**
+ * Write the fixture export with every provider marked `inactive` (#815).
+ *
+ * @return string The export path
+ */
+function providerInactiveExport(): string
+{
+    $export = file_get_contents(providerExport());
+
+    if (! is_string($export)) {
+        throw new RuntimeException('Could not read the fixture export.');
+    }
+
+    // Both providers, the published one and the draft, become inactive
+    $inactive = str_replace(['<wp:status>publish</wp:status>', '<wp:status>draft</wp:status>'], '<wp:status>inactive</wp:status>', $export, $count);
+
+    expect($count)->toBe(2);
+
+    $path = TemporaryFileRegistry::create('provider-import-inactive');
+    file_put_contents($path, $inactive);
 
     return $path;
 }

@@ -58,6 +58,11 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  * as a `provider_values_not_imported` content warning naming the site, the WordPress
  * post id and title, and the value, so the run's summary lists it. A value imported
  * as written but worth an editor's check is recorded as `provider_values_to_check`.
+ *
+ * A provider WordPress marks `inactive` is no longer a UAMS worker and has no profile
+ * page, so its entry gets `uams_worker_query` and `profile_page_query` set to `false`,
+ * whatever its Workday ids or resident switch say (#815). Its worker subtypes and
+ * Workday ids are still written, so the record of who the worker was survives.
  */
 class ProviderEntryCreator extends BaseEntryCreator
 {
@@ -77,6 +82,11 @@ class ProviderEntryCreator extends BaseEntryCreator
      * What a provider is called in a console line and an untitled entry.
      */
     public const string ITEM_LABEL = 'Provider';
+
+    /**
+     * The WordPress status of a provider who is no longer a UAMS worker (#815).
+     */
+    public const string INACTIVE_STATUS = 'inactive';
 
     /**
      * The portrait fields, by WordPress key: the handle, the container and the description.
@@ -279,6 +289,12 @@ class ProviderEntryCreator extends BaseEntryCreator
             // Loose keys the migration redirect generator reads (wordpress-importer-archive#446)
             ...XpathHelper::extractMigrationRedirectMetadata($provider),
         ];
+
+        // An inactive provider is not a UAMS worker and has no profile page, whatever the mappers set
+        if ($status === self::INACTIVE_STATUS) {
+            $data['uams_worker_query'] = false;
+            $data['profile_page_query'] = false;
+        }
 
         // Convert each rich-text value to Bard
         foreach ($fields['richText'] as $handle => $html) {
