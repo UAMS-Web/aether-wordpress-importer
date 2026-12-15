@@ -22,7 +22,7 @@ function providerTermMapper(): ProviderTermMapper
             ['id' => 'org-msk', 'slug' => 'musculoskeletal-service-line', 'title' => 'Musculoskeletal Service Line'],
         ]),
         static fn (): array => ['adults' => 'pt-adults', 'children-and-adolescents' => 'pt-children'],
-        static fn (): array => ['207R00000X' => 'cs-internal-medicine', '363LF0000X' => 'cs-family-np'],
+        static fn (): array => ['207R00000X' => ['cs-internal-medicine'], '363LF0000X' => ['cs-family-np'], '363A00000X' => ['cs-pa-one', 'cs-pa-two']],
         new LocationTermMatcher(
             static fn (string $taxonomy): ?array => [
                 'membership_organizations' => ['american-medical-association' => 'American Medical Association'],
@@ -49,7 +49,7 @@ function providerExportTerms(): Closure
         'association' => ['40' => ['slug' => 'american-medical-association', 'name' => 'American Medical Association'], '41' => ['slug' => 'asthma', 'name' => 'Asthma']],
         'affiliation' => ['50' => ['slug' => 'ach', 'name' => "Arkansas Children's Hospital"], '51' => ['slug' => 'uams', 'name' => 'UAMS Medical Center']],
         'gmb_cat_provider' => array_combine(array_map(static fn (int $i): string => (string) (600 + $i), range(1, 12)), array_map(static fn (int $i): array => ['slug' => "cat-{$i}", 'name' => "Category {$i}"], range(1, 12))),
-        'clinical_title' => ['300' => ['slug' => 'internist', 'name' => 'Internist'], '301' => ['slug' => 'dietitian', 'name' => 'Dietitian'], '302' => ['slug' => 'scholar', 'name' => 'Scholar'], '303' => ['slug' => 'np', 'name' => 'Nurse Practitioner']],
+        'clinical_title' => ['300' => ['slug' => 'internist', 'name' => 'Internist'], '301' => ['slug' => 'dietitian', 'name' => 'Dietitian'], '302' => ['slug' => 'scholar', 'name' => 'Scholar'], '303' => ['slug' => 'np', 'name' => 'Nurse Practitioner'], '304' => ['slug' => 'pa', 'name' => 'Physician Assistant']],
     ];
 
     return static fn (string $taxonomy): array => $terms[$taxonomy] ?? [];
@@ -118,7 +118,7 @@ it('reports a value that is not a list of ids, and writes nothing for an empty o
 function providerExportTermMeta(): Closure
 {
     return static fn (string $taxonomy, string $key): array => $taxonomy === 'clinical_title' && $key === 'clinical_specialization_code'
-        ? ['300' => '207R00000X', '301' => '133V00000X', '302' => ' ', '303' => ' 363LF0000X ']
+        ? ['300' => '207R00000X', '301' => '133V00000X', '302' => ' ', '303' => ' 363LF0000X ', '304' => '363A00000X']
         : [];
 }
 
@@ -143,6 +143,14 @@ it('reports a clinical title whose code no entry carries, or that has none', fun
         ],
         'notes' => [],
     ])->and($unread['unreadable'])->toBe(["physician_title: clinical title 'internist' (Internist) has no taxonomy code"]);
+});
+
+it('reports a clinical title whose code more than one entry carries, and imports neither (#92)', function (): void {
+    expect(providerTermMapper()->map(['physician_title' => serialize(['304', '300'])], providerExportTerms(), providerExportTermMeta()))->toBe([
+        'data' => ['clinical_specializations' => ['cs-internal-medicine']],
+        'unreadable' => ["physician_title: clinical title 'pa' (Physician Assistant) has the taxonomy code 363A00000X, which 2 clinical_specializations entries carry ('cs-pa-one', 'cs-pa-two')"],
+        'notes' => [],
+    ]);
 });
 
 it('matches memberships, hospital affiliations and categories to existing terms, in order', function (): void {
@@ -188,7 +196,7 @@ it('reads the patient types and clinical specializations once per mapper', funct
         static function () use (&$reads): array {
             $reads['specialization']++;
 
-            return ['207R00000X' => 'cs-internal-medicine'];
+            return ['207R00000X' => ['cs-internal-medicine']];
         },
         new LocationTermMatcher(static fn (): array => [], ProviderTermMapper::MATCHED_TARGETS)
     );
@@ -270,7 +278,7 @@ it('reads no clinical specializations for a post with no clinical title', functi
         static function () use (&$reads): array {
             $reads++;
 
-            return ['207R00000X' => 'cs-internal-medicine'];
+            return ['207R00000X' => ['cs-internal-medicine']];
         },
         new LocationTermMatcher(static fn (): array => [], ProviderTermMapper::MATCHED_TARGETS)
     );
