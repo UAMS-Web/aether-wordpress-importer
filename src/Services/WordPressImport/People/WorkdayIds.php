@@ -157,7 +157,6 @@ final class WorkdayIds
     public static function hold(string $collection, mixed $entryId, mixed $group): void
     {
         // A saved entry always has a string id; this only narrows the type
-        // @pest-mutate-ignore: RemoveEarlyReturn
         if (! \is_string($entryId)) {
             return;
         }
