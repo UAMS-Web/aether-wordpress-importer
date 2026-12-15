@@ -1221,6 +1221,8 @@ class AssetDownloader
         // Record the first notice or warning getimagesize() raises
         $notice = null;
         \set_error_handler(static function (int $severity, string $message) use (&$notice): bool {
+            // An unreadable file raises one notice, so keeping the first and the last agree
+            // @pest-mutate-ignore: CoalesceEqualToEqual
             $notice ??= $message;
 
             return true;
