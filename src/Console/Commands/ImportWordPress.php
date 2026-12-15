@@ -25,6 +25,7 @@ use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\PreparesImportSit
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\ReportsImportResults;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\ScansImportContent;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\SourcesImportFromApi;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetDownloader;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\FailedAssetCollector;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\DeferredProcessingCoordinator;
@@ -729,6 +730,9 @@ class ImportWordPress extends Command
 
         // Clear failed asset URLs from any previous import sessions
         FailedAssetCollector::clearFailedUrls();
+
+        // Forget the assets a previous run wrote, so this run replaces their details (#820)
+        AssetDownloader::forgetWrittenAssets();
 
         // Clear processed terms cache for a fresh import session
         BaseTaxonomyValidator::clearCaches();

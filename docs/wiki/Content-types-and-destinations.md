@@ -31,6 +31,8 @@ For each kind of data a content type carries, the command asks how an item that 
 
 **Overwriting an entry or a table updates the item that is already there.** It keeps its ID, so links to it still work, and it is never deleted first. Its content is replaced with what the import writes: a field changed or filled in by hand does not survive, even where WordPress has nothing for it. If the site refuses the save, or the save fails, the item stays as it was, and a refused save is listed in the run's summary as `overwrite_refused`.
 
+**Overwriting an asset replaces its file in place.** The asset keeps its path and ID, so every entry that uses it still does, and it is never deleted first. Its details are written again from the import: alt text, a caption or a focal point added by hand does not survive. Details the same run already wrote, for an image imported both as a featured image and in a post body, are kept. If the download fails, the file cannot be written, or a download meant for an image is not one, the asset stays as it was and the URL is listed with the run's failed assets.
+
 ## Collections, globals and taxonomies enabled for the site
 
 The importer enables a collection, global set or taxonomy for the selected site when the content needs it. For example:
