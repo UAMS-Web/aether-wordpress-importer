@@ -281,6 +281,8 @@ it('maps the resident profile group and medical school', function (): void {
         ->and($chapel->get('resident_academic_department'))->toBe('org-im')
         ->and($chapel->get('resident_chief_query'))->toBeFalse()
         ->and($chapel->get('resident_academic_year'))->toBe('pgy-2')
+        ->and($chapel->get('trainee_type'))->toBe('resident')
+        ->and(providerEntry('leonard-mccoy')->has('trainee_type'))->toBeFalse()
         ->and(array_map(static fn (mixed $row): mixed => \is_array($row) ? array_diff_key($row, ['id' => true]) : $row, (array) $chapel->get('education')))
         ->toBe([['type' => 'post_secondary', 'enabled' => true, 'organization' => 'university-of-arkansas-for-medical-sciences', 'activity' => 'md']]);
 });
@@ -300,6 +302,7 @@ it('reports each value it left out, naming the provider', function (): void {
     expect(ImportWarningManager::getWarnings('content', 'provider_values_not_imported'))->toBe([
         ['site' => 'default', 'post_id' => '301', 'title' => 'Leonard H. McCoy, M.D.', 'detail' => "physician_education: school 'starfleet-medical' (Starfleet Medical) has no education_organizations term"],
         ['site' => 'default', 'post_id' => '301', 'title' => 'Leonard H. McCoy, M.D.', 'detail' => "physician_academic_admin_title: department 'musculoskeletal-service-line' (Musculoskeletal Service Line) has no academic-unit organizations entry"],
+        ['site' => 'default', 'post_id' => '301', 'title' => 'Leonard H. McCoy, M.D.', 'detail' => "physician_trainee_type: 'attending' is not none, resident, fellow, intern or student"],
         ['site' => 'default', 'post_id' => '301', 'title' => 'Leonard H. McCoy, M.D.', 'detail' => 'physician_locations: post 901 has no clinical_locations entry'],
         ['site' => 'default', 'post_id' => '302', 'title' => 'Christine Chapel', 'detail' => "physician_gender: 'unknown' is not female, male or other"],
         ['site' => 'default', 'post_id' => '302', 'title' => 'Christine Chapel', 'detail' => "physician_npi: '12345' is not a 10-digit NPI"],
@@ -885,6 +888,7 @@ function providerExport(): string
         'physician_last_name' => 'McCoy',
         'physician_pedigree' => 'Jr.',
         'physician_gender' => 'male',
+        'physician_trainee_type' => 'attending',
         'physician_eligible_appointments' => '1',
         'physician_npi' => '1234567890',
         'physician_pid' => '98765',
