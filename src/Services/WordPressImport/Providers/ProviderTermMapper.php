@@ -100,16 +100,16 @@ final class ProviderTermMapper
     private ?array $patientTypeIds = null;
 
     /**
-     * Lists the `clinical_specializations` entries as taxonomy code to id.
+     * Lists the `clinical_specializations` entries as taxonomy code to the ids carrying it.
      *
-     * @var Closure(): array<string, string>
+     * @var Closure(): array<string, list<string>>
      */
     private readonly Closure $specializations;
 
     /**
      * The `clinical_specializations` entries, once read.
      *
-     * @var ?array<string, string>
+     * @var ?array<string, list<string>>
      */
     private ?array $specializationIds = null;
 
@@ -119,7 +119,7 @@ final class ProviderTermMapper
      * @param  LocationTermMatcher  $credentials  Matches degrees to `credentials` terms
      * @param  LocationServiceLineMatcher  $serviceLines  Matches service lines to `organizations` entries
      * @param  (Closure(): array<string, string>)|null  $patientTypes  Lists the `patient_types` entries as slug to id; reads Statamic when null
-     * @param  (Closure(): array<string, string>)|null  $specializations  Lists the `clinical_specializations` entries as taxonomy code to id; reads Statamic when null
+     * @param  (Closure(): array<string, list<string>>)|null  $specializations  Lists the `clinical_specializations` entries as taxonomy code to the ids carrying it; reads Statamic when null
      * @param  LocationTermMatcher  $matched  Matches the `MATCHED` taxonomies to existing terms
      */
     public function __construct(
@@ -130,7 +130,7 @@ final class ProviderTermMapper
         private readonly LocationTermMatcher $matched = new LocationTermMatcher(null, self::MATCHED_TARGETS)
     ) {
         $this->patientTypes = $patientTypes ?? static fn (): array => self::entryIds('patient_types', static fn (Entry $entry): mixed => $entry->slug());
-        $this->specializations = $specializations ?? static fn (): array => self::entryIds('clinical_specializations', static fn (Entry $entry): mixed => $entry->get('code'));
+        $this->specializations = $specializations ?? static fn (): array => self::entryIdLists('clinical_specializations', static fn (Entry $entry): mixed => $entry->get('code'));
     }
 
     /**
@@ -267,8 +267,9 @@ final class ProviderTermMapper
     /**
      * Resolve a field of `clinical_title` term ids to the `clinical_specializations`
      * entries carrying each term's NUCC taxonomy code. No entry is created: a term with
-     * no code, or with a code no entry carries, is reported. Shared with the areas of
-     * expertise, whose `schema_nucc_multiple` holds the same terms.
+     * no code, with a code no entry carries, or with a code more than one entry carries,
+     * is reported. Shared with the areas of expertise, whose `schema_nucc_multiple` holds
+     * the same terms.
      *
      * @param  array<string, string>  $meta  The post's postmeta, one value per key
      * @param  string  $key  The meta key holding the term ids
@@ -291,14 +292,17 @@ final class ProviderTermMapper
 
         foreach ($titles as $term) {
             $code = trim($termCodes[$term['id']] ?? '');
-            $id = $this->specializationIds[$code] ?? null;
+            $ids = $this->specializationIds[$code] ?? [];
 
             if ($code === '') {
                 $unreadable[] = "{$key}: clinical title '{$term['slug']}' ({$term['name']}) has no taxonomy code";
-            } elseif ($id === null) {
+            } elseif ($ids === []) {
                 $unreadable[] = "{$key}: clinical title '{$term['slug']}' ({$term['name']}) has the taxonomy code {$code}, which no clinical_specializations entry carries";
+            } elseif (\count($ids) > 1) {
+                // A code two entries carry names no one specialization, so neither is chosen
+                $unreadable[] = "{$key}: clinical title '{$term['slug']}' ({$term['name']}) has the taxonomy code {$code}, which ".\count($ids)." clinical_specializations entries carry ('".implode("', '", $ids)."')";
             } else {
-                $specializations[] = $id;
+                $specializations[] = $ids[0];
             }
         }
 
@@ -310,9 +314,21 @@ final class ProviderTermMapper
      *
      * @param  string  $collection  The collection handle
      * @param  Closure(Entry): mixed  $key  Reads the value an entry is listed under
-     * @return array<string, string> The ids, by that value
+     * @return array<string, string> The ids, by that value; of several carrying one value, the last
      */
     public static function entryIds(string $collection, Closure $key): array
+    {
+        return array_map(static fn (array $ids): string => $ids[\count($ids) - 1], self::entryIdLists($collection, $key));
+    }
+
+    /**
+     * The origin entries of a collection, as one of their values to every id carrying it.
+     *
+     * @param  string  $collection  The collection handle
+     * @param  Closure(Entry): mixed  $key  Reads the value an entry is listed under
+     * @return array<string, list<string>> The ids, by that value, in the order the query answered
+     */
+    public static function entryIdLists(string $collection, Closure $key): array
     {
         $query = EntryQueryHelper::query();
         $query->where('collection', $collection);
@@ -335,7 +351,7 @@ final class ProviderTermMapper
             $value = $key($entry);
 
             if (\is_string($id) && \is_string($value) && $value !== '') {
-                $ids[$value] = $id;
+                $ids[$value][] = $id;
             }
         }
 
