@@ -169,6 +169,9 @@ class TreatmentEntryCreator extends BaseEntryCreator
         $title = HtmlTagStripper::strip(XpathHelper::getStringValue($treatment, 'title'));
         $slug = XpathHelper::getStringValue($treatment, 'wp:post_name');
         $postId = XpathHelper::getStringValue($treatment, 'wp:post_id');
+
+        // Note the post as one the run carries, so a link to it is not read as a link to nothing (#816)
+        $this->recordRunPost($collectionHandle, $site, $postId);
         $status = XpathHelper::getStringValue($treatment, 'wp:status');
         $menuOrder = (int) XpathHelper::getStringValue($treatment, 'wp:menu_order', '0');
         $postDate = $this->extractPostDateString($treatment);
@@ -213,6 +216,9 @@ class TreatmentEntryCreator extends BaseEntryCreator
 
         // Report every value left out, and every value to check
         $this->report('treatment_values_not_imported', '; not imported', [...$fields['unreadable'], ...$relationships['unreadable']], $site, $postId, $title, $output);
+
+        // Leave each link to a post no entry carries to the final pass, which reports it (#816)
+        $this->holdUnresolvedLinks('treatment_values_not_imported', $collectionHandle, $site, $postId, $title, $relationships['missing']);
         $this->report('treatment_values_to_check', '', $fields['notes'], $site, $postId, $title, $output);
 
         // Record when WordPress last modified the treatment

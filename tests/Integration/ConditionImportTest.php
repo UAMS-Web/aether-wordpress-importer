@@ -11,6 +11,7 @@ use Statamic\Fields\Blueprint;
 use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
 use Symfony\Component\Console\Output\BufferedOutput;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\UnresolvedFindADocLinks;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\ConditionEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
@@ -36,6 +37,7 @@ use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
 uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
 
 beforeEach(function (): void {
+    UnresolvedFindADocLinks::clear();
     config(['statamic.search.indexes' => []]);
 
     Site::setSites([
@@ -58,6 +60,7 @@ beforeEach(function (): void {
 });
 
 afterEach(function (): void {
+    UnresolvedFindADocLinks::clear();
     LinkProcessor::clearDeferredData();
     BaseEntryCreator::clearTaxonomyCaches();
     ImportWarningManager::clearWarnings();
@@ -366,6 +369,8 @@ it('links each related post to the entry it was imported as, and reports a post 
         ],
     ])]);
 
+    // The final pass reports the link to a post the run never read (#816)
+    UnresolvedFindADocLinks::resolve('default', new BufferedOutput);
     $entry = conditionEntry('asthma');
     $missing = ImportWarningManager::getWarnings('content', 'condition_values_not_imported');
 
@@ -378,6 +383,7 @@ it('links each related post to the entry it was imported as, and reports a post 
         ->and($entry->get('schema_secondary_prevention'))->toBe(['clinical_services-target'])
         ->and($entry->get('schema_possible_treatment'))->toBe(['clinical_services-target'])
         ->and($entry->get('schema_typical_test'))->toBe(['clinical_services-target'])
-        ->and(array_column($missing, 'detail'))->toBe(['condition_treatments: post 4999 has no clinical_services entry'])
-        ->and(array_column($missing, 'post_id'))->toBe(['310']);
+        ->and(array_column($missing, 'detail'))->toBe(['condition_treatments: 1 link to posts that are not clinical_services posts in this run'])
+        ->and(array_column($missing, 'collection'))->toBe(['clinical_conditions'])
+        ->and(array_column($missing, 'post_ids'))->toBe([['4999']]);
 });

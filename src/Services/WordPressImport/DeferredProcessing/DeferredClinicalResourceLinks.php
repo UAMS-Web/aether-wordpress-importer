@@ -22,8 +22,8 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWa
  *
  * Only a resource the run saved is recorded, so the pass writes nothing to one the run
  * skipped under "Skip matching files". A link the pass resolves is written onto the
- * saved entry; one still without an entry is reported then, once, as the main pass
- * would have reported it.
+ * saved entry; one still without an entry is handed to UnresolvedFindADocLinks, which
+ * reports it once the run's links are all known (#816).
  *
  * Mirrors DeferredKnowledgeBaseMounts.
  */
@@ -123,7 +123,10 @@ class DeferredClinicalResourceLinks
                 self::write($resource, $links['data'], $output);
             }
 
-            // Report each link still left out, as the main pass reports one
+            // Leave each link still without an entry to UnresolvedFindADocLinks (#816)
+            UnresolvedFindADocLinks::add(self::WARNING_TYPE, $resource['collection'], $resource['label'], $site, $resource['post_id'], $resource['title'], $links['missing']);
+
+            // Report each other link left out, as the main pass reports one
             foreach ($links['unreadable'] as $detail) {
                 ImportWarningManager::addWarning('content', self::WARNING_TYPE, [
                     'site' => $site,

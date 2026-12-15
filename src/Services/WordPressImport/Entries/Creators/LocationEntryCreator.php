@@ -251,6 +251,9 @@ class LocationEntryCreator extends BaseEntryCreator
         $title = HtmlTagStripper::strip(XpathHelper::getStringValue($location, 'title'));
         $slug = Str::trim(XpathHelper::getStringValue($location, 'wp:post_name'));
         $postId = XpathHelper::getStringValue($location, 'wp:post_id');
+
+        // Note the post as one the run carries, so a link to it is not read as a link to nothing (#816)
+        $this->recordRunPost($collectionHandle, $site, $postId);
         $status = Str::trim(XpathHelper::getStringValue($location, 'wp:status'));
         $menuOrder = (int) XpathHelper::getStringValue($location, 'wp:menu_order', '0');
         $postDate = $this->extractPostDateString($location);

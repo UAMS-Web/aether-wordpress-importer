@@ -28,6 +28,7 @@ use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\SourcesImportFrom
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\FailedAssetCollector;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\DeferredProcessingCoordinator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\UnresolvedFindADocLinks;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\KbEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\EntryCreator;
@@ -729,6 +730,9 @@ class ImportWordPress extends Command
 
         // Clear failed asset URLs from any previous import sessions
         FailedAssetCollector::clearFailedUrls();
+
+        // Forget the Find-a-Doc posts and unresolved links a previous run held (#816)
+        UnresolvedFindADocLinks::clear();
 
         // Clear processed terms cache for a fresh import session
         BaseTaxonomyValidator::clearCaches();

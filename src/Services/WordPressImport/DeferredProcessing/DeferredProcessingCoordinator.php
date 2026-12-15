@@ -273,6 +273,15 @@ class DeferredProcessingCoordinator
             $output
         );
 
+        // ---
+        // Report the Find-a-Doc links no entry resolved, now that the run has read every
+        // post: one at a time where the run carried the post, grouped where it did not (#816)
+        // ---
+        UnresolvedFindADocLinks::resolve(
+            $site,
+            $output
+        );
+
         // Clear deferred processing data after all imports are complete
         LinkProcessor::clearDeferredData();
     }

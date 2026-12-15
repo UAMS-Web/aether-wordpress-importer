@@ -148,6 +148,9 @@ class ConditionEntryCreator extends BaseEntryCreator
         $title = HtmlTagStripper::strip(XpathHelper::getStringValue($condition, 'title'));
         $slug = XpathHelper::getStringValue($condition, 'wp:post_name');
         $postId = XpathHelper::getStringValue($condition, 'wp:post_id');
+
+        // Note the post as one the run carries, so a link to it is not read as a link to nothing (#816)
+        $this->recordRunPost($collectionHandle, $site, $postId);
         $status = XpathHelper::getStringValue($condition, 'wp:status');
         $menuOrder = (int) XpathHelper::getStringValue($condition, 'wp:menu_order', '0');
         $postDate = $this->extractPostDateString($condition);
@@ -198,6 +201,9 @@ class ConditionEntryCreator extends BaseEntryCreator
 
         // Report every value left out, and every value to check
         $this->report('condition_values_not_imported', '; not imported', [...$fields['unreadable'], ...$links['unreadable']], $site, $postId, $title, $output);
+
+        // Leave each link to a post no entry carries to the final pass, which reports it (#816)
+        $this->holdUnresolvedLinks('condition_values_not_imported', $collectionHandle, $site, $postId, $title, $links['missing']);
         $this->report('condition_values_to_check', '', $fields['notes'], $site, $postId, $title, $output);
 
         // Record when WordPress last modified the condition

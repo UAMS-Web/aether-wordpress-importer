@@ -17,6 +17,7 @@ use Statamic\Taxonomies\Term;
 use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
 use Symfony\Component\Console\Output\BufferedOutput;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\UnresolvedFindADocLinks;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\ExpertiseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
@@ -56,6 +57,7 @@ if (! class_exists(BardContentSanitizer::class)) {
 const EXPERTISE_BLUEPRINTS = ['another', 'clinical_expertise'];
 
 beforeEach(function (): void {
+    UnresolvedFindADocLinks::clear();
     config(['statamic.search.indexes' => []]);
 
     Site::setSites([
@@ -80,6 +82,7 @@ beforeEach(function (): void {
 });
 
 afterEach(function (): void {
+    UnresolvedFindADocLinks::clear();
     LinkProcessor::clearDeferredData();
     BaseEntryCreator::clearTaxonomyCaches();
     ImportWarningManager::clearWarnings();
@@ -450,6 +453,8 @@ it('links each related post to the entry it was imported as, and reports a post 
         'expertise_treatments_cpt' => serialize(['6006']),
     ])]);
 
+    // The final pass reports the link to a provider the run never read (#816)
+    UnresolvedFindADocLinks::resolve('default', new BufferedOutput);
     $entry = expertiseEntry('cardiology');
     $missing = ImportWarningManager::getWarnings('content', 'expertise_values_not_imported');
 
@@ -459,8 +464,9 @@ it('links each related post to the entry it was imported as, and reports a post 
         ->and($entry->get('clinical_resources'))->toBe(['clinical_resources-target'])
         ->and($entry->get('clinical_conditions'))->toBe(['clinical_conditions-target'])
         ->and($entry->get('clinical_services'))->toBe(['clinical_services-target'])
-        ->and(array_column($missing, 'detail'))->toBe(['physician_expertise: post 6999 has no people entry'])
-        ->and(array_column($missing, 'post_id'))->toBe(['519']);
+        ->and(array_column($missing, 'detail'))->toBe(['physician_expertise: 1 link to posts that are not people posts in this run'])
+        ->and(array_column($missing, 'collection'))->toBe(['clinical_expertise'])
+        ->and(array_column($missing, 'post_ids'))->toBe([['6999']]);
 });
 
 it('resolves the clinical titles to the specializations carrying their NUCC codes, and reports a code no entry carries', function (): void {
