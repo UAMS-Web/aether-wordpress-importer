@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Log;
 use Statamic\Entries\Entry;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\ClinicalRelationshipMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\ClinicalResources\ClinicalResourceFieldMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryFinder;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 
@@ -129,7 +130,8 @@ class DeferredClinicalResourceLinks
 
             // Write the fields that gained an entry onto the saved resource
             if ($links['data'] !== []) {
-                self::write($resource, $links['data'], $output);
+                // A spotlight's tether follows its featured provider (#65)
+                self::write($resource, ClinicalResourceFieldMapper::withPublishDependency($links['data']), $output);
             }
 
             // Report each link still left out, as the main pass reports one

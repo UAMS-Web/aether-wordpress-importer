@@ -396,7 +396,7 @@ it('maps a Provider Spotlight onto its own blueprint, each question in order wit
     ]);
 });
 
-it('maps none of the values the site derives from a spotlight\'s featured provider (#58)', function (): void {
+it("maps none of the values the site derives from a spotlight's featured provider (#58)", function (): void {
     $result = resourceMap(spotlightMeta([
         'clinical_resource_title_short' => 'Dr. Smith',
         'clinical_resource_excerpt' => 'Meet Dr. Smith.',
@@ -502,3 +502,28 @@ it('reports the featured images, the syndication and an unreadable image on a sp
 it('reports nothing for a spotlight whose featured images are stored as none (#58)', function (string $none): void {
     expect(resourceMap(spotlightMeta(['_thumbnail_id' => $none, 'clinical_resource_image_square' => $none, 'clinical_resource_spotlight_image_wide' => $none]))['unreadable'])->toBe([]);
 })->with(['empty' => [' '], 'zero' => ['0']]);
+
+it('records the publish-dependency tether as the one Statamic-native field, with no WordPress source (#65)', function (): void {
+    expect(ClinicalResourceFieldMapper::STATAMIC_NATIVE)->toBe(['publish_depends_on'])
+        ->and(array_keys(resourceMap(spotlightMeta())['data']))->not->toContain('publish_depends_on')
+        ->and(array_keys(resourceMap(['clinical_resource_type' => 'text', 'clinical_resource_title_short' => 'Short'])['data']))->not->toContain('publish_depends_on');
+});
+
+it('seeds the tether from the featured provider, beside the links it was given (#65)', function (): void {
+    expect(ClinicalResourceFieldMapper::withPublishDependency([
+        'featured_provider' => ['dr-smith'],
+        'clinical_resources' => ['a-guide'],
+    ]))->toBe([
+        'featured_provider' => ['dr-smith'],
+        'clinical_resources' => ['a-guide'],
+        'publish_depends_on' => ['dr-smith'],
+    ]);
+});
+
+it('leaves links without a featured provider unchanged, so the tether stays empty (#65)', function (array $links): void {
+    /** @var array<string, list<string>> $links */
+    expect(ClinicalResourceFieldMapper::withPublishDependency($links))->toBe($links);
+})->with([
+    'no links' => [[]],
+    "an article's providers" => [['clinical_providers' => ['dr-smith'], 'clinical_locations' => ['a-clinic']]],
+]);
