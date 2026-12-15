@@ -13,13 +13,15 @@ name: CI
 #   `test:pint`, `test:refactor`, `stan` and `test`, and `tests/skip-baseline.json`.
 #   `test:pint` runs `scripts/run-pint.mjs`, so the chain's Pint job lints the dot-directories a
 #   bare `pint --test` skips, as this workflow's own job did.
-# - `with:` keeps the Windows leg (#186). Since `v0.17.0` the chain runs every job on Linux alone
-#   unless the caller names more runners (#605). `linux-only: false` restores each job's own
-#   classification, which runs `pest` and `mutate-ignore` on Linux, Windows and macOS, and
-#   `composer-validate`, `pint`, `rector` and `phpstan` on Linux alone; `all-platform-jobs` puts
-#   those four back on Windows, which also adds a macOS leg. Together they keep every leg the
-#   chain ran before `v0.17.0`. `windows-jobs` would drop the macOS leg; it is not used, so
-#   macOS stays.
+# - `with:` sets the legs. Since `v0.17.0` the chain runs every job on Linux alone unless the
+#   caller names more runners (#605). `linux-only: false` restores each job's own classification,
+#   which runs `pest` and `mutate-ignore` on Linux, Windows and macOS (#186), and
+#   `composer-validate`, `pint`, `rector` and `phpstan` on Linux alone. Those four read the same
+#   bytes on any runner, and their Windows legs delayed Pest and mutation, so they follow the
+#   chain's classification (#824). The accepted cost: `scripts/run-pint.mjs` no longer runs on
+#   Windows in CI.
+# - `guard` fails on a tracked file whose name looks like a secret or personal data (#826). It
+#   reads names, not contents.
 # - Mutation testing is on for pull requests and pushes (#519). The chain's `mutate` job runs on
 #   `ubuntu-latest` alone, mutates only the PHP files under `src` that a pull request or a push
 #   changes, and fails on any survivor. `mutate-timeout-minutes` gives it 240 minutes (#573; the
@@ -31,11 +33,14 @@ name: CI
 #   `mutate-ignore` runs only while `mutate` is on.
 # - Since `v0.28.0` the chain runs `changed-tests` by default, on Linux, over `tests/Unit` unless
 #   the caller names other directories (#685). `changed-tests-paths` names `tests/Unit` and
-#   `tests/Integration`, the suites that run without the host app, as the plain `changed-tests` job
-#   below does on Linux and Windows.
+#   `tests/Integration`, the suites that run without the host app. `windows-jobs` adds a Windows
+#   leg to it alone, with no macOS leg (#186). A plain job of this repository's own ran the same
+#   script beside it until #823, so one defect failed twice.
 #
 # PLAIN JOBS. `mutate-ignore-breadth`, `spell`, `node-test` and `python-test` stay here as jobs of
-# their own, each a matrix over `ubuntu-latest` and `windows-latest`.
+# their own, each a matrix over `ubuntu-latest` and `windows-latest`. `node-test` and
+# `python-test` add `macos-latest`, because the scripts they test branch on the platform and macOS
+# is a supported development platform (#824).
 #
 # REQUIRED CHECKS (#163). A ruleset for this repository requires three contexts
 # on `main`: `CI`, `Attribution footer` and `Closing keywords`, the same three the
@@ -64,10 +69,10 @@ name: CI
 #     why the ruleset requires `CI` and never a gated job.
 #
 # PARITY: `local-ci.json`, the shared local CI runner's job list (wordpress-importer-archive#1319),
-# reproduces the plain jobs below and the chain's `pint`, `phpstan`, `rector`, `pest` and
-# `validate` for local runs. The plain jobs' `run` steps are flagged `# PARITY:`; the chain's jobs
-# run the Composer scripts, and `scripts/ci-local.test.mjs` checks that each local command is the
-# script it mirrors. A pre-commit hook (`.githooks/pre-commit`, auto-wired by composer) blocks a
+# reproduces the plain jobs below and the chain's `pint`, `phpstan`, `rector`, `pest`,
+# `changed-tests` and `validate` for local runs. The plain jobs' `run` steps are flagged
+# `# PARITY:`; the chain's jobs run the Composer scripts and its changed-tests report, and
+# `scripts/ci-local.test.mjs` checks that each local command is the one it mirrors. A pre-commit hook (`.githooks/pre-commit`, auto-wired by composer) blocks a
 # commit that stages only one of `ci.yml` and `local-ci.json`; bypass with `--no-verify`. See
 # `.claude/skills/local-ci/SKILL.md`.
 
@@ -105,11 +110,17 @@ jobs:
     with:
       # Keeps the Windows and macOS legs of `pest` and `mutate-ignore`; see the header (#605).
       linux-only: false
-      all-platform-jobs: 'composer-validate pint rector phpstan'
       mutate: true
       mutate-timeout-minutes: 240
+      # Fails on a tracked file named like a secret or personal data (#826).
+      guard: true
       # The chain's report of changed tests against base reads the suites this package's CI runs (#685).
       changed-tests-paths: 'tests/Unit tests/Integration'
+      # Fails when the archive Composer installs holds tests, docs, scripts or tooling (#831).
+      # PARITY: mirrored by the `download-archive` job in local-ci.json.
+      download-archive: true
+      # Keeps the report's Windows leg (#186, #823); the chain runs it on Linux alone otherwise.
+      windows-jobs: 'changed-tests'
 
   mutate-ignore-breadth:
     name: Mutation annotation breadth (${{ matrix.os }})
@@ -127,33 +138,6 @@ jobs:
       # PARITY: mirrored by the mutate-ignore-breadth job in local-ci.json.
       - name: Measure mutation annotation breadth
         run: php .claude/skills/pest-testing/scripts/check-mutate-ignore-breadth.php
-
-  changed-tests:
-    name: Changed tests against base (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    if: vars.RUN_REMOTE_CI != 'false'
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
-      - name: Set up Node
-        uses: actions/setup-node@v7
-        with:
-          node-version: '22'
-
-      - uses: ./.github/actions/setup
-
-      # Feature tests require the host app and are excluded from this standalone report.
-      # Test failures against base are reported, not rejected. An unavailable comparison fails.
-      # PARITY: mirrored by the `changed-tests` job in local-ci.json.
-      - name: Report changed tests against base
-        run: node .claude/skills/pest-testing/scripts/changed-tests-against-base.mjs --tests tests/Unit --tests tests/Integration
 
   spell:
     name: Spell check (${{ matrix.os }})
@@ -211,7 +195,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@v7
 
@@ -243,7 +227,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@v7
 
@@ -270,7 +254,6 @@ jobs:
     needs:
       - checks
       - mutate-ignore-breadth
-      - changed-tests
       - spell
       - node-test
       - python-test
