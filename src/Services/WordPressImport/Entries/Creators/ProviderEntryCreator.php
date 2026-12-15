@@ -24,6 +24,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\Provider
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderResidentMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderTermMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderTitleMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderTraineeTypeMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\FileProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagStripper;
@@ -45,7 +46,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  * training from `ProviderEducationMapper`, its faculty and leadership titles from
  * `ProviderTitleMapper`, its PubMed values from `ProviderPublicationMapper`, its contact
  * information from `ProviderContactMapper`, a resident's profile group from
- * `ProviderResidentMapper`, its board certifications from `ProviderCertificationMapper`,
+ * `ProviderResidentMapper`, its `trainee_type` from `ProviderTraineeTypeMapper`, its board certifications from `ProviderCertificationMapper`,
  * its recognition lists from `ProviderRecognitionMapper`, its links to locations,
  * expertise, conditions, treatments and clinical resources from
  * `ProviderRelationshipMapper`, and its rich text is converted to Bard. Its headshot
@@ -102,6 +103,7 @@ class ProviderEntryCreator extends BaseEntryCreator
      * @param  ProviderRecognitionMapper  $recognitionMapper  Maps the recognition lists
      * @param  ProviderRelationshipMapper  $relationshipMapper  Maps the links to other Find-a-Doc posts
      * @param  ProviderCertifyingBodyReport  $certifyingBodyReport  Lists the certifying bodies the host does not have
+     * @param  ProviderTraineeTypeMapper  $traineeTypeMapper  Maps the trainee type
      */
     public function __construct(
         private readonly ProviderFieldMapper $fieldMapper = new ProviderFieldMapper,
@@ -115,7 +117,8 @@ class ProviderEntryCreator extends BaseEntryCreator
         private readonly ProviderCertificationMapper $certificationMapper = new ProviderCertificationMapper,
         private readonly ProviderRecognitionMapper $recognitionMapper = new ProviderRecognitionMapper,
         private readonly ProviderRelationshipMapper $relationshipMapper = new ProviderRelationshipMapper,
-        private readonly ProviderCertifyingBodyReport $certifyingBodyReport = new ProviderCertifyingBodyReport
+        private readonly ProviderCertifyingBodyReport $certifyingBodyReport = new ProviderCertifyingBodyReport,
+        private readonly ProviderTraineeTypeMapper $traineeTypeMapper = new ProviderTraineeTypeMapper
     ) {}
 
     /**
@@ -246,6 +249,7 @@ class ProviderEntryCreator extends BaseEntryCreator
             \is_array($credentials) ? $credentials : []
         );
         $resident = $this->residentMapper->map($meta, fn (string $taxonomy): array => $this->exportTerms($xmlParser, $taxonomy));
+        $traineeType = $this->traineeTypeMapper->map($meta);
         $titles = $this->titleMapper->map($meta, fn (string $taxonomy): array => $this->exportTerms($xmlParser, $taxonomy));
         $publications = $this->publicationMapper->map($meta);
         $contact = $this->contactMapper->map($meta);
@@ -266,6 +270,7 @@ class ProviderEntryCreator extends BaseEntryCreator
             ...$publications['data'],
             ...$contact['data'],
             ...$resident['data'],
+            ...$traineeType['data'],
             ...$certifications['data'],
             ...$recognitions['data'],
             ...$relationships['data'],
@@ -285,7 +290,7 @@ class ProviderEntryCreator extends BaseEntryCreator
         }
 
         // Report every value left out, and every value to check
-        $this->report('provider_values_not_imported', '; not imported', [...$fields['unreadable'], ...$terms['unreadable'], ...$repeaters['unreadable'], ...$education['unreadable'], ...$titles['unreadable'], ...$publications['unreadable'], ...$contact['unreadable'], ...$resident['unreadable'], ...$certifications['unreadable'], ...$recognitions['unreadable'], ...$relationships['unreadable'], ...$portraits['unreadable']], $site, $postId, $title, $output);
+        $this->report('provider_values_not_imported', '; not imported', [...$fields['unreadable'], ...$terms['unreadable'], ...$repeaters['unreadable'], ...$education['unreadable'], ...$titles['unreadable'], ...$publications['unreadable'], ...$contact['unreadable'], ...$resident['unreadable'], ...$traineeType['unreadable'], ...$certifications['unreadable'], ...$recognitions['unreadable'], ...$relationships['unreadable'], ...$portraits['unreadable']], $site, $postId, $title, $output);
 
         // Leave each link to a post no entry carries to the final pass, which reports it (#816)
         $this->holdUnresolvedLinks('provider_values_not_imported', $collectionHandle, $site, $postId, $title, $relationships['missing']);

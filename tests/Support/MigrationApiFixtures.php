@@ -173,13 +173,15 @@ final class MigrationApiFixtures
      * @param  array<string, list<array<string, mixed>>>  $posts  Records by post type
      * @param  array<string, list<array<string, mixed>>>  $terms  Records by taxonomy
      * @param  string  $baseBlogUrl  The site's `base_blog_url`
+     * @param  ?string  $baseSiteUrl  The network root's `base_site_url`; the site's own when null
      * @return list<string> The written part paths
      */
     public static function materialize(
         string $directory,
         array $posts,
         array $terms = [],
-        string $baseBlogUrl = self::BASE_URL.'/'
+        string $baseBlogUrl = self::BASE_URL.'/',
+        ?string $baseSiteUrl = null
     ): array {
         // Expose exactly the given types; an unlisted type is never requested
         $routes = [
@@ -190,7 +192,7 @@ final class MigrationApiFixtures
                 'description' => 'Example description',
                 'language' => 'en-US',
                 'wxr_version' => '1.2',
-                'base_site_url' => $baseBlogUrl,
+                'base_site_url' => $baseSiteUrl ?? $baseBlogUrl,
                 'base_blog_url' => $baseBlogUrl,
             ]], 200),
             '*/post-types*' => Http::response(\array_map(
@@ -227,9 +229,10 @@ final class MigrationApiFixtures
      * @param  array<string, list<array<string, mixed>>>  $posts  Records by post type
      * @param  array<string, list<array<string, mixed>>>  $terms  Records by taxonomy
      * @param  string  $baseBlogUrl  The site's `base_blog_url`
+     * @param  ?string  $baseSiteUrl  The network root's `base_site_url`; the site's own when null
      * @return string The path of the single part written
      */
-    public static function wxr(array $posts, array $terms = [], string $baseBlogUrl = self::BASE_URL.'/'): string
+    public static function wxr(array $posts, array $terms = [], string $baseBlogUrl = self::BASE_URL.'/', ?string $baseSiteUrl = null): string
     {
         // A directory of its own, so the manifest and part cannot meet another run's
         $directory = \sys_get_temp_dir().\DIRECTORY_SEPARATOR.\uniqid('migration_api_fixture_', true);
@@ -249,7 +252,7 @@ final class MigrationApiFixtures
             \rmdir($directory);
         });
 
-        $paths = self::materialize($directory, $posts, $terms, $baseBlogUrl);
+        $paths = self::materialize($directory, $posts, $terms, $baseBlogUrl, $baseSiteUrl);
 
         // One part is all a fixture this small produces; more would mean the read went wrong
         if (\count($paths) !== 1) {

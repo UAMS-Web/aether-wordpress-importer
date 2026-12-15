@@ -274,12 +274,25 @@ it('exposes the parsed XML, and refuses before a parse', function (): void {
     expect(fn () => $xmlParser->getXml())
         ->toThrow(RuntimeException::class, 'XML has not been parsed yet.')
         ->and(fn () => $xmlParser->getBaseBlogUrl())
+        ->toThrow(RuntimeException::class, 'XML has not been parsed yet.')
+        ->and(fn () => $xmlParser->getBaseSiteUrl())
         ->toThrow(RuntimeException::class, 'XML has not been parsed yet.');
 
     $xmlParser->parse($this->xmlPath);
 
     expect((string) $xmlParser->getXml()->channel->item[0]->title)->toBe('Page A')
         ->and($xmlParser->getBaseBlogUrl())->toBe('https://example.uams.edu');
+});
+
+it('prefers a base site URL that was set over the one in the XML', function (): void {
+    $xmlParser = new XmlParser;
+    $xmlParser->setBaseSiteUrl('https://root.uams.edu');
+
+    expect($xmlParser->getBaseSiteUrl())->toBe('https://root.uams.edu');
+
+    $xmlParser->parse($this->xmlPath);
+
+    expect($xmlParser->getBaseSiteUrl())->toBe('https://root.uams.edu');
 });
 
 it('prefers a base blog URL that was set over the one in the XML', function (): void {

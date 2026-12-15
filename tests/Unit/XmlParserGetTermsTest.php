@@ -210,6 +210,16 @@ it('extracts uamspeople-categories terms specifically', function (): void {
         ->and(count($uamspeopleTerms))->toBeGreaterThan(0);
 });
 
+it('answers a second call from the terms it already read', function (): void {
+    $xmlParser = new XmlParser;
+    $xmlParser->parse($this->testXmlPath);
+    $first = $xmlParser->getTerms();
+    \file_put_contents($this->testXmlPath, '<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:wp="http://wordpress.org/export/1.2/"><channel></channel></rss>');
+
+    expect($first)->toHaveCount(3)
+        ->and($xmlParser->getTerms())->toBe($first);
+});
+
 it('returns an empty array when no file path is set', function (): void {
     $xmlParser = new XmlParser;
 
