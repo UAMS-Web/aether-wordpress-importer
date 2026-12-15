@@ -133,3 +133,11 @@ it('leaves a taxonomy out unreported when it is not named as unplaced', function
     expect(new LocationTermMatcher(static fn (): array => [], LocationTermMatcher::TAXONOMIES, [])->map([termCategory('patient_type', 'seniors', 'Seniors')]))
         ->toBe(['data' => [], 'unreadable' => []]);
 });
+
+it('names an unplaced taxonomy by its exact handle, not one that only compares equal as a number', function (): void {
+    // `1e1` and `10` are equal under loose comparison, so only the exact handle is reported
+    expect(new LocationTermMatcher(static fn (): array => [], LocationTermMatcher::TAXONOMIES, ['10'])->map([
+        termCategory('1e1', 'seniors', 'Seniors'),
+        termCategory('10', 'children', 'Children'),
+    ]))->toBe(['data' => [], 'unreadable' => ["10 'children' (Children): no location field holds 10 terms"]]);
+});
