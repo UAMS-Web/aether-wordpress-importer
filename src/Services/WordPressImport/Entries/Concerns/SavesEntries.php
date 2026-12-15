@@ -61,7 +61,8 @@ trait SavesEntries
      * @param  ?string  $postDateStr  Optional WordPress post date string to use if collection is dated but
      *                                $entryDate is null
      * @return ?Entry The saved entry object, the existing entry if it was skipped or
-     *                its overwrite was refused, or null if skipped for other reasons
+     *                its overwrite was refused, or null if the site refused to save a
+     *                new entry
      */
     protected function saveEntry(
         string $collectionHandle,
@@ -274,6 +275,13 @@ trait SavesEntries
             return $overwrittenEntry;
         }
 
+        // A listener refused the new entry, so nothing was created
+        if (! $saved) {
+            $this->reportRefusedNewEntry($collectionHandle, $entrySlug, $entryId, $output);
+
+            return null;
+        }
+
         // ---
         // Refresh Stache cache to ensure the entry is available for immediate queries.
         // This is necessary because file watchers may not have updated the cache yet;
@@ -340,6 +348,39 @@ trait SavesEntries
         );
 
         $output->writeln("<comment>Left entry '$entrySlug' in '$collectionHandle' as it was: the site refused the overwrite.</comment>");
+    }
+
+    /**
+     * Report a new entry a listener refused, on the console, in the log and in the run's summary.
+     *
+     * @param  string  $collectionHandle  The collection handle
+     * @param  string  $entrySlug  The slug of the entry that was not created
+     * @param  string  $entryId  Its ID
+     * @param  OutputInterface  $output  Console output
+     */
+    protected function reportRefusedNewEntry(
+        string $collectionHandle,
+        string $entrySlug,
+        string $entryId,
+        OutputInterface $output
+    ): void {
+        $details = [
+            'collection' => $collectionHandle,
+            'slug' => $entrySlug,
+            'entry_id' => $entryId,
+        ];
+        ImportWarningManager::addWarning('content', 'save_refused', $details);
+
+        $logData = LogContextHelper::enhanceWithEntryContext($details);
+        Log::warning(
+            LogContextHelper::formatMessageWithEntry(
+                'BaseEntryCreator::saveEntry: The site refused to save the new entry, so it was not created',
+                $logData['page_url']
+            ),
+            $logData['context']
+        );
+
+        $output->writeln("<comment>Did not create entry '$entrySlug' in '$collectionHandle': the site refused the save.</comment>");
     }
 
     /**
