@@ -69,6 +69,12 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Utilities\
  *   a stored value is reported rather than written.
  *
  * The digital source type is not imported: WordPress never released its field (#775).
+ *
+ * `publish_depends_on`, the publish-dependency tether every blueprint carries
+ * (`UAMS-Web/uams-statamic-archive#1593`), is Statamic-native: WordPress has no source
+ * for it, so no WordPress value maps to it (#65). A Provider Spotlight is the one
+ * exception, and only through `withPublishDependency()`: the tether is seeded with
+ * the spotlight's featured provider, the provider the spotlight exists for.
  * A value the field does not accept is left out and reported; a value imported as
  * written but worth an editor's check is noted. An empty value is not written.
  */
@@ -101,6 +107,26 @@ final class ClinicalResourceFieldMapper
      * The WordPress key of a Provider Spotlight's featured provider.
      */
     public const string SPOTLIGHT_PROVIDER = 'clinical_resource_spotlight_provider';
+
+    /**
+     * The field a Provider Spotlight's featured provider is written to.
+     */
+    public const string FEATURED_PROVIDER = 'featured_provider';
+
+    /**
+     * The publish-dependency tether every blueprint carries (`UAMS-Web/uams-statamic-archive#1593`):
+     * the `people` entries whose unpublishing suppresses the resource on the site.
+     */
+    public const string PUBLISH_DEPENDENCY = 'publish_depends_on';
+
+    /**
+     * The fields every blueprint carries that WordPress has no source for, left unmapped
+     * on purpose rather than missed (#65). A Provider Spotlight's tether is seeded from
+     * its featured provider by `withPublishDependency()`, not from a WordPress value.
+     *
+     * @var list<string>
+     */
+    public const array STATAMIC_NATIVE = [self::PUBLISH_DEPENDENCY];
 
     /**
      * The longest excerpt the `excerpt` field accepts.
@@ -165,6 +191,26 @@ final class ClinicalResourceFieldMapper
      * @var Closure(): string
      */
     private readonly Closure $rowId;
+
+    /**
+     * Seed a Provider Spotlight's publish-dependency tether from its featured provider (#65).
+     *
+     * A spotlight exists for its featured provider, so the tether names the same `people`
+     * entries and the site suppresses the spotlight when that provider goes dark. Links
+     * without a featured provider are returned unchanged, so a spotlight whose provider
+     * did not resolve keeps an empty tether, and every other resource type is untouched.
+     *
+     * @param  array<string, list<string>>  $links  The resolved links, by entry field
+     * @return array<string, list<string>> The links, with the tether beside a featured provider
+     */
+    public static function withPublishDependency(array $links): array
+    {
+        if (! isset($links[self::FEATURED_PROVIDER])) {
+            return $links;
+        }
+
+        return [...$links, self::PUBLISH_DEPENDENCY => $links[self::FEATURED_PROVIDER]];
+    }
 
     /**
      * Create the mapper.
