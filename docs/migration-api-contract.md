@@ -204,7 +204,7 @@ Core fields (`id`, `type`, `slug`, `status`, `title`, `content`, `excerpt`, `par
 
 Every record of every type carries all 25 members. That is measured on the 2026-11-21 and 2026-11-22 capture of every live site, not read from source, and the committed fixtures under [`tests/Fixtures/migration-api/`](../tests/Fixtures/migration-api) pin it ([`MigrationApiFixtureShapeTest`](../tests/Unit/MigrationApiFixtureShapeTest.php), #70).
 
-**`meta` is the WXR-equivalent shape and `acf` is the structured one.** Existing importers read `meta` in the flattened form they already parse. For `location` and `provider`, `meta` is **stale** — Find-a-Doc routes ACF writes to custom tables and bypasses core postmeta, so those rows are frozen at whatever they held when that filter was first enabled. Read `acf` for those two post types.
+**`meta` is the WXR-equivalent shape and `acf` is the structured one.** Existing importers read `meta` in the flattened form they already parse. For `location` and `provider`, `meta` is current. Until the production cutover recorded in `UAMS-Web/UAMSWP-Find-a-Doc#1537`, Find-a-Doc routed ACF writes for those two post types to custom tables and bypassed core postmeta. After the 2026-12-04 backfill, ACF Custom Database Tables was deactivated, and Find a Doc `v2.6.0` reads provider and location links from post meta (`UAMS-Web/UAMSWP-Find-a-Doc#1539` removed the custom-table code). A capture taken before 2026-12-04 may still carry `meta` values for those two post types that differ from `acf`.
 
 ### Sites
 
