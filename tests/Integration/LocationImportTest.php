@@ -1474,6 +1474,15 @@ it('keeps the title, URL, slug and published state when the rerun has no values 
         ->and($saved->get('phone'))->toBe('+15015550109');
 });
 
+it('does not report a location it overwrote as refused (#817)', function (): void {
+    locationImportRun();
+
+    $output = locationImportRun()['output'];
+
+    expect($output)->toContain("Created entry '")
+        ->and(ImportWarningManager::getWarnings('content', 'overwrite_refused'))->toBe([]);
+});
+
 it('keeps the saved location when a reimport save is refused', function (): void {
     locationImportRun();
     $original = locationEntry('main-clinic');

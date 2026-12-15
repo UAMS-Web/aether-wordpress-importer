@@ -29,6 +29,8 @@ For each kind of data a content type carries, the command asks how an item that 
 | Tables | The same choices, when TablePress content applies |
 | Redirects | Choices for matching source URLs in the redirect globals |
 
+**Overwriting an entry or a table updates the item that is already there.** It keeps its ID, so links to it still work, and it is never deleted first. Its content is replaced with what the import writes: a field changed or filled in by hand does not survive, even where WordPress has nothing for it. If the site refuses the save, or the save fails, the item stays as it was, and a refused save is listed in the run's summary as `overwrite_refused`.
+
 ## Collections, globals and taxonomies enabled for the site
 
 The importer enables a collection, global set or taxonomy for the selected site when the content needs it. For example:

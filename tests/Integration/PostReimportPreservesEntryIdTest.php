@@ -152,7 +152,7 @@ it('leaves the id written by the first import still resolvable', function (): vo
 
     // ---
     // The same guard. Without it this case has no discriminating power: under
-    // `Skip matching files` nothing is deleted, so the reference resolves whatever
+    // `Skip matching files` nothing is saved, so the reference resolves whatever
     // the adoption does, and the case would pass with the adoption removed.
     // ---
     postReimportExpectOverwrote($second);
@@ -165,14 +165,34 @@ it('leaves the id written by the first import still resolvable', function (): vo
     expect(EntryFacade::find($reference))->not->toBeNull();
 });
 
+it('drops a field filled in by hand when the post is imported again (#817)', function (): void {
+    $export = postReimportExport();
+    $first = postReimportRun($export);
+    $entry = EntryFacade::find($first['persisted']);
+
+    if (! $entry instanceof Entry) {
+        throw new RuntimeException('The first import saved no entry.');
+    }
+
+    $entry->set('title', 'Edited by hand');
+    $entry->set('note', 'Added by hand');
+    $entry->save();
+
+    $second = postReimportRun($export);
+    $updated = EntryFacade::find($first['persisted']);
+
+    postReimportExpectOverwrote($second);
+    expect($updated instanceof Entry ? [$updated->get('title'), $updated->get('note')] : null)->toBe(['Hello World', null]);
+});
+
 /**
  * Assert a pass overwrote the existing entry rather than skipping it.
  *
  * The entry count alone cannot establish this. Under `Skip matching files`
- * `saveEntry()` returns the pre-existing entry before deleting or re-saving
+ * `saveEntry()` returns the pre-existing entry before saving
  * anything, so the count is still one and the id is trivially stable — both
  * cases here pass with the adoption removed unless the branch itself is
- * asserted. The console separates them directly: overwriting re-creates the
+ * asserted. The console separates them directly: overwriting saves the
  * entry and logs `Created entry`, skipping logs `Skipped entry` and returns.
  *
  * @param  array{persisted: string, reported: string, console: string}  $pass  The pass to check

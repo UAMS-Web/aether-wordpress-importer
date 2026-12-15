@@ -8,11 +8,8 @@ use Illuminate\Support\Facades\File as LocalFile;
 use RuntimeException;
 use Statamic\Entries\Entry;
 use Statamic\Entries\RemoveSuffixFromPath;
-use Statamic\Facades\Stache;
-use Statamic\Stache\Stores\CollectionEntriesStore;
-use Statamic\Stache\Stores\EntriesStore;
-use Statamic\Stache\Stores\Keys;
 use Throwable;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\EntryOverwriter;
 
 /**
  * Writes locations without losing the old file if Statamic rejects or fails the update.
@@ -92,7 +89,7 @@ final class LocationEntryWriter
                 try {
                     self::removeReplacementFile($previousPath, $replacementPath, $failure);
                 } finally {
-                    self::forgetEntry($entry);
+                    EntryOverwriter::forget($entry);
                 }
 
                 throw $failure;
@@ -156,34 +153,5 @@ final class LocationEntryWriter
         if ($replacementPath !== $previousPath && LocalFile::exists($replacementPath) && ! LocalFile::delete($replacementPath)) {
             throw new RuntimeException("Restored '{$previousPath}', but could not remove '{$replacementPath}'.", previous: $failure);
         }
-    }
-
-    /**
-     * Drop the entry from the Stache, so it is read again from its restored file.
-     *
-     * @param  Entry  $entry  The entry
-     */
-    private static function forgetEntry(Entry $entry): void
-    {
-        // Statamic registers these store classes; the checks are for the analyzer
-        $entries = Stache::store('entries');
-        // @pest-mutate-ignore: InstanceOfToTrue
-        $store = $entries instanceof EntriesStore ? $entries->store($entry->collectionHandle()) : null;
-
-        // @pest-mutate-ignore: InstanceOfToTrue
-        if (! $store instanceof CollectionEntriesStore) {
-            throw new RuntimeException('Could not find the location entries in the Stache.');
-        }
-
-        $keys = $store->keys();
-
-        // @pest-mutate-ignore: InstanceOfToTrue
-        if (! $keys instanceof Keys) {
-            throw new RuntimeException('Could not find the location entry keys in the Stache.');
-        }
-
-        // The entry's key still names the file the failed save wrote, so it is forgotten first
-        $keys->forget($entry->id());
-        $store->clear();
     }
 }

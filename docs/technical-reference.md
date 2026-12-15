@@ -1024,7 +1024,7 @@ The `src/Services/WordPressImport/Entries` directory contains several classes th
 
     `editors_only` is written only where the blueprint has the field. Where it does not, an item the table makes Editors Only imports unpublished instead, and the run names it: a gated item as `Imported as unpublished: WP-Members gates …`, a `private` one as `Imported as unpublished: WordPress keeps … private …`, each also listed in the summary under `content`, as `gated_without_editors_only` or `private_without_editors_only`. A `future` item imports unpublished with `publish_at` where the blueprint has that field, published with its post date in a dated collection that keeps future entries private, and unpublished, reported, anywhere else (#742). A `future` item WP-Members gates, scheduled through `publish_at`, imports with `editors_only` on so the host's scheduled job publishes it as Editors Only; where the blueprint has no `editors_only` it imports unpublished with `publish_at` left unset, so nothing publishes it, named as `Imported as unpublished and unscheduled: WP-Members gates …` and listed under `gated_without_editors_only` (#786). `saveEntry()` reads the published flag from `$data['published']`.
   - `generateSlugAndId()`: Creates unique slugs and IDs for entries.
-  - `saveEntry()`: Handles entry saving with overwrite behavior options.
+  - `saveEntry()`: Handles entry saving with overwrite behavior options. An overwrite updates the existing entry in place: the entry keeps its ID, its data is replaced, and a refused or failed save leaves it as it was (#817).
   - `addPageData()`: Stores metadata for tree building.
   - `isEmptyContent()`: Validates content emptiness.
 
@@ -1198,7 +1198,7 @@ The following classes in `src/Services/WordPressImport/Entries/Creators` extend 
   - `setOverwriteBehavior()`: Configures how to handle existing table entries.
   - `createEntries()`: Creates Statamic entries from WordPress TablePress content.
   - `generateSlugAndId()`: Generates unique slugs and IDs for table entries.
-  - `saveEntry()`: Saves table entries with overwrite behavior handling.
+  - `saveEntry()`: Saves table entries with overwrite behavior handling, updating an existing table in place as `BaseEntryCreator` does.
   - `generateUniqueId()`: Generates unique IDs for table entries.
   - `hasShowPeople()`: Returns false as tables don't use show-people shortcodes.
   - `getPostCategories()`: Returns empty array as tables don't use post categories.
