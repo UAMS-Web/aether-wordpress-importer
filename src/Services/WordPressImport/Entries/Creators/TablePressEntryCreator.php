@@ -698,8 +698,8 @@ class TablePressEntryCreator extends BaseEntryCreator
      * @param  ?bool  $published  Whether the entry is published, or null to infer
      * @param  ?string  $postDateStr  Optional WordPress post date string to use if collection is dated but
      *                                $entryDate is null
-     * @return ?Entry The saved entry object, or null if it was skipped or its overwrite
-     *                was refused
+     * @return ?Entry The saved entry object, or null if it was skipped or the site
+     *                refused its save
      */
     protected function saveEntry(
         string $collectionHandle,
@@ -915,6 +915,13 @@ class TablePressEntryCreator extends BaseEntryCreator
         // A listener refused the overwrite, so the existing table stands
         if (! $saved && $overwrittenEntry !== null) {
             $this->reportRefusedOverwrite($collectionHandle, $savedSlug, $entryId, $output);
+
+            return null;
+        }
+
+        // A listener refused the new table, so nothing was created
+        if (! $saved) {
+            $this->reportRefusedNewEntry($collectionHandle, $savedSlug, $entryId, $output);
 
             return null;
         }

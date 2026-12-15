@@ -6,6 +6,7 @@ use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Event;
 use Statamic\Entries\Entry;
 use Statamic\Events\EntrySaved;
+use Statamic\Events\EntrySaving;
 use Statamic\Facades\Blueprint as BlueprintFacade;
 use Statamic\Facades\Collection as CollectionFacade;
 use Statamic\Facades\Entry as EntryFacade;
@@ -1089,4 +1090,14 @@ it('reports a post two entries carry when the final pass finishes the field, nam
         ->and(\is_array($first) ? array_diff_key($first, ['detail' => true]) : [])->toBe(['site' => 'default', 'post_id' => '436', 'title' => 'Twin Guide'])
         ->and(\is_array($first) ? $first['detail'] ?? '' : '')->toStartWith('clinical_resource_providers: post 4890 is carried by more than one people entry (')
         ->and($output->fetch())->toContain("Clinical resource 436 'Twin Guide': clinical_resource_providers: post 4890 is carried by more than one people entry (");
+});
+
+it('leaves a resource the site refused to save out of the page data, reporting it (#837)', function (): void {
+    Event::listen(EntrySaving::class, static fn (): bool => false);
+
+    $run = resourceImportRun([resourcePost(409, 'refused', ['clinical_resource_type' => 'text'])]);
+
+    expect($run['pageData'])->toBe([])
+        ->and(ImportWarningManager::getWarnings('content', 'save_refused'))->toHaveCount(1)
+        ->and($run['output'])->not->toContain("Created entry 'refused'");
 });

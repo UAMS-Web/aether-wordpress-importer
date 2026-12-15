@@ -825,9 +825,8 @@ class PageEntryCreator extends BaseEntryCreator
             );
 
             // ---
-            // Check if the entry was successfully saved or found saveEntry now returns the
-            // existing entry when found with "Skip matching files" behavior, so we always
-            // have an entry to add to pageData
+            // Add the entry saved, or the existing one kept under "Skip matching files", to
+            // pageData. A new entry the site refused to save comes back null and is left out.
             // ---
             if ($entry instanceof Entry) {
                 // Add page data to tracking arrays for hierarchy management

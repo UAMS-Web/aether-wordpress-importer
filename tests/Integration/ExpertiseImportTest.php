@@ -3,8 +3,10 @@
 declare(strict_types=1);
 
 use App\Services\BardContentSanitizer;
+use Illuminate\Support\Facades\Event;
 use Statamic\Contracts\Entries\Collection;
 use Statamic\Entries\Entry;
+use Statamic\Events\EntrySaving;
 use Statamic\Facades\Blueprint as BlueprintFacade;
 use Statamic\Facades\Collection as CollectionFacade;
 use Statamic\Facades\Entry as EntryFacade;
@@ -712,4 +714,14 @@ it('reports a link value that is not a list of post ids, naming the area (#816)'
     expect(array_column(ImportWarningManager::getWarnings('content', 'expertise_values_not_imported'), 'detail'))
         ->toBe(["expertise_associated: 'not-a-list' is not a list of post ids"])
         ->and(array_column(ImportWarningManager::getWarnings('content', 'expertise_values_not_imported'), 'post_id'))->toBe(['522']);
+});
+
+it('leaves an area the site refused to save out of the tree, reporting it (#837)', function (): void {
+    Event::listen(EntrySaving::class, static fn (): bool => false);
+
+    $run = expertiseImportRun([expertisePost(509, 'refused')]);
+
+    expect($run['pages'])->toBe([])
+        ->and(ImportWarningManager::getWarnings('content', 'save_refused'))->toHaveCount(1)
+        ->and($run['output'])->not->toContain("Created entry 'refused'");
 });

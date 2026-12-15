@@ -334,8 +334,6 @@ class ProviderEntryCreator extends BaseEntryCreator
             $postDate
         );
 
-        // saveEntry() returns null only for an empty entry id, and the id above is never empty
-        // @pest-mutate-ignore: InstanceOfToTrue
         if ($entry instanceof Entry) {
             $this->addPageData(
                 $postId,
