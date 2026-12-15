@@ -367,7 +367,7 @@ final class ClinicalResourceFieldMapper
             }
         }
 
-        if (trim($meta['clinical_resource_syndicated'] ?? '') === '1') {
+        if (isset($meta['clinical_resource_syndicated']) && trim($meta['clinical_resource_syndicated']) === '1') {
             $unreadable[] = 'clinical_resource_syndicated: the provider_spotlight blueprint has no syndication fields';
         }
 

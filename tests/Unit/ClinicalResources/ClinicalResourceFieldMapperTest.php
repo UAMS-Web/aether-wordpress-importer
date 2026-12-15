@@ -439,20 +439,54 @@ it('notes a spotlight with no question or no featured provider, which the bluepr
 ]);
 
 it('reports a spotlight question count that is not digits, reading no rows (#58)', function (): void {
+    // A count that casts to a number, so reading on would find the row
     $result = resourceMap(spotlightMeta([
-        'clinical_resource_spotlight_qa' => 'two',
+        'clinical_resource_spotlight_qa' => '1 row',
         'clinical_resource_spotlight_qa_0_spotlight_qa_question' => 'Unread?',
     ]));
 
     expect($result['data'])->toBe([])
-        ->and($result['unreadable'])->toBe(["clinical_resource_spotlight_qa: row count 'two' is not digits"]);
+        ->and($result['unreadable'])->toBe(["clinical_resource_spotlight_qa: row count '1 row' is not digits"]);
+});
+
+it('reads exactly the spotlight question rows the count names, from a padded count (#58)', function (string $count, array $questions): void {
+    $result = resourceMap(spotlightMeta([
+        'clinical_resource_spotlight_qa' => $count,
+        'clinical_resource_spotlight_qa_-1_spotlight_qa_question' => 'Before the first?',
+        'clinical_resource_spotlight_qa_0_spotlight_qa_question' => 'First?',
+        'clinical_resource_spotlight_qa_0_spotlight_qa_answer' => '<p>One.</p>',
+        'clinical_resource_spotlight_qa_1_spotlight_qa_question' => 'Second?',
+        'clinical_resource_spotlight_qa_1_spotlight_qa_answer' => '<p>Two.</p>',
+        'clinical_resource_spotlight_qa_2_spotlight_qa_question' => 'Past the count?',
+        'clinical_resource_spotlight_qa_2_spotlight_qa_answer' => '<p>Three.</p>',
+    ]));
+    $rows = $result['data']['spotlight_qa'] ?? [];
+
+    expect(\is_array($rows) ? array_column($rows, 'spotlight_qa_question') : $rows)->toBe($questions);
+})->with([
+    'none' => ['0', []],
+    'one' => ['1', ['First?']],
+    'two, padded' => [' 2 ', ['First?', 'Second?']],
+]);
+
+it('reports a spotlight row with an answer and no question key, and notes one with a question and no answer key (#58)', function (): void {
+    $result = resourceMap(spotlightMeta([
+        'clinical_resource_spotlight_qa' => '2',
+        'clinical_resource_spotlight_qa_0_spotlight_qa_answer' => '<p>Orphaned.</p>',
+        'clinical_resource_spotlight_qa_1_spotlight_qa_question' => 'Unanswered?',
+    ]));
+
+    expect($result['data'])->toBe(['spotlight_qa' => [['id' => 'row-1', 'type' => 'qa', 'enabled' => true, 'spotlight_qa_question' => 'Unanswered?']]])
+        ->and($result['bodies'])->toBe([])
+        ->and($result['unreadable'])->toBe(['clinical_resource_spotlight_qa_0: no spotlight_qa_question, so the row and its answer are not imported'])
+        ->and($result['notes'])->toBe(['clinical_resource_spotlight_qa_1: imported without spotlight_qa_answer, which the set requires']);
 });
 
 it('reports the featured images, the syndication and an unreadable image on a spotlight, which has no field for them (#58)', function (): void {
     $result = resourceMap(spotlightMeta([
         '_thumbnail_id' => '9101',
         'clinical_resource_image_square' => '9102',
-        'clinical_resource_syndicated' => '1',
+        'clinical_resource_syndicated' => ' 1 ',
         'clinical_resource_spotlight_image_wide' => 'wide.jpg',
     ]));
 

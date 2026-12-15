@@ -899,6 +899,7 @@ it('imports a Provider Spotlight on its blueprint with its featured provider, qu
     resourceTarget('people', 4101, 'dr-smith');
     resourceTarget('people', 4102, 'dr-jones');
     resourceTarget('clinical_locations', 4103, 'a-clinic');
+    resourceTarget('clinical_resources', 4104, 'a-related-guide');
 
     $run = resourceImportRun([resourcePost(440, 'meet-dr-smith', [
         'clinical_resource_type' => 'provider_spotlight',
@@ -914,6 +915,7 @@ it('imports a Provider Spotlight on its blueprint with its featured provider, qu
         'clinical_resource_excerpt' => 'Meet Dr. Smith.',
         'clinical_resource_providers' => serialize(['4101', '4102']),
         'clinical_resource_locations' => serialize(['4103']),
+        'clinical_resource_related' => serialize(['4104']),
     ])], 'Overwrite matching files', [resourceAttachment(9301, 'https://example.test/wp-content/uploads/smith-wide.jpg')]);
 
     $entry = resourceEntry('meet-dr-smith');
@@ -922,6 +924,7 @@ it('imports a Provider Spotlight on its blueprint with its featured provider, qu
     expect(resourceBlueprint($entry))->toBe('provider_spotlight')
         ->and($entry->get('title'))->toBe('Meet Dr Smith')
         ->and($entry->get('featured_provider'))->toBe(['dr-smith'])
+        ->and($entry->get('clinical_resources'))->toBe(['a-related-guide'])
         ->and(is_array($qa) ? array_column($qa, 'spotlight_qa_question') : $qa)->toBe(['Why medicine?', 'What do you enjoy?'])
         ->and(is_array($qa) ? array_column($qa, 'spotlight_qa_answer') : $qa)->toBe([ResourceBodyConverter::bard('<p>Family.</p>'), ResourceBodyConverter::bard('<p>Hiking.</p>')])
         ->and(is_array($qa) ? array_column($qa, 'type') : $qa)->toBe(['qa', 'qa'])
