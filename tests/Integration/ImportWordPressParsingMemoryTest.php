@@ -254,7 +254,7 @@ function iwpmWarnings(int $found): string
 }
 
 it('counts each content type across every part, and reads the base blog URL from the first', function (): void {
-    $first = iwpmPart($this, '<wp:base_blog_url>https://first.test</wp:base_blog_url>'.iwpmItem(1).iwpmItem(1).iwpmItem(1, 'post').iwpmItem(1, ''));
+    $first = iwpmPart($this, '<wp:base_site_url>https://root.test</wp:base_site_url><wp:base_blog_url>https://first.test</wp:base_blog_url>'.iwpmItem(1).iwpmItem(1).iwpmItem(1, 'post').iwpmItem(1, ''));
     $second = iwpmPart($this, '<wp:base_blog_url>https://second.test</wp:base_blog_url>'.iwpmItem(1).iwpmItem(1, 'kb'));
     [$command, $buffer, $parser] = iwpmCommand();
 
@@ -263,7 +263,8 @@ it('counts each content type across every part, and reads the base blog URL from
     expect($buffer->fetch())->toBe('Using streaming parser for memory efficiency.'.PHP_EOL)
         ->and((new ReflectionProperty(XmlParser::class, 'contentTypes'))->getValue($parser))->toBe(['page' => 3, 'post' => 1, 'kb' => 1])
         ->and($parser->getFilePaths())->toBe([$first, $second])
-        ->and($parser->getBaseBlogUrl())->toBe('https://first.test');
+        ->and($parser->getBaseBlogUrl())->toBe('https://first.test')
+        ->and($parser->getBaseSiteUrl())->toBe('https://root.test');
 });
 
 it('reads the base blog URL, or none when the export names none', function (string $channel, string $url): void {
@@ -275,6 +276,15 @@ it('reads the base blog URL, or none when the export names none', function (stri
     'named twice' => ['<wp:base_blog_url>https://old.test</wp:base_blog_url><wp:base_blog_url>https://new.test</wp:base_blog_url>', 'https://old.test'],
     'named empty' => ['<wp:base_blog_url></wp:base_blog_url>', ''],
     'not named' => [iwpmItem(1).'<wp:base_site_url>https://old.test</wp:base_site_url>', ''],
+]);
+
+it('reads the base site URL by naming its element', function (string $channel, string $url): void {
+    [$command] = iwpmCommand();
+
+    expect(iwpmCall($command, 'getBaseBlogUrlFromStream', iwpmPart($this, $channel), 'wp:base_site_url'))->toBe($url);
+})->with([
+    'named before the blog URL' => ['<wp:base_site_url>https://root.test</wp:base_site_url><wp:base_blog_url>https://sub.test</wp:base_blog_url>', 'https://root.test'],
+    'not named' => ['<wp:base_blog_url>https://sub.test</wp:base_blog_url>', ''],
 ]);
 
 it('reads no base blog URL from an export it cannot open', function (): void {
