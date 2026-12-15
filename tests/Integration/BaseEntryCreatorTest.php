@@ -1268,15 +1268,39 @@ describe('the entry half, more closely', function (): void {
         expect($saved instanceof Entry ? $saved->get('title') : null)->toBe('thing');
     });
 
-    it('does not report a refused overwrite when there was no entry to overwrite', function (): void {
+    it('reports a new entry the site refused to save, not as created and not as a refused overwrite (#837)', function (): void {
         baseEntryCollection();
+        ImportWarningManager::clearWarnings();
+        $warnings = baseEntryWarnings();
+        Event::listen(EntrySaving::class, static fn (): bool => false);
+        $output = new BufferedOutput;
+
+        $result = baseEntryProbe()->call('saveEntry', 'things', 'default', 'thing', ['title' => 'New', 'id' => 'thing-7-BBBBBBBBBBBBBBBB'], $output);
+        $details = ['collection' => 'things', 'slug' => 'thing', 'entry_id' => 'thing-7-BBBBBBBBBBBBBBBB'];
+
+        expect($result)->toBeNull()
+            ->and(EntryFacade::find('thing-7-BBBBBBBBBBBBBBBB'))->toBeNull()
+            ->and(ImportWarningManager::getWarnings('content', 'save_refused'))->toBe([$details])
+            ->and(ImportWarningManager::getWarnings('content', 'overwrite_refused'))->toBe([])
+            ->and(baseEntryLogged($warnings)[0][0] ?? null)->toContain('BaseEntryCreator::saveEntry: The site refused to save the new entry, so it was not created')
+            ->and(baseEntryLogged($warnings)[0][1] ?? null)->toMatchArray($details)
+            ->and($output->fetch())->toBe("Did not create entry 'thing' in 'things': the site refused the save.".PHP_EOL);
+    });
+
+    it('reports a refused additional copy under the copy slug it would have taken (#837)', function (): void {
+        baseEntryCollection();
+        baseEntryMake('thing-7-AAAAAAAAAAAAAAAA', 'thing');
         ImportWarningManager::clearWarnings();
         Event::listen(EntrySaving::class, static fn (): bool => false);
 
-        $result = baseEntryProbe()->call('saveEntry', 'things', 'default', 'thing', ['title' => 'New', 'id' => 'thing-7-BBBBBBBBBBBBBBBB'], new BufferedOutput);
+        $creator = baseEntryProbe();
+        $creator->setEntryOverwriteBehavior('Create an additional file');
 
-        expect($result)->toBeInstanceOf(Entry::class)
-            ->and(ImportWarningManager::getWarnings('content', 'overwrite_refused'))->toBe([]);
+        $result = $creator->call('saveEntry', 'things', 'default', 'thing', ['title' => 'New', 'id' => 'thing-7-BBBBBBBBBBBBBBBB'], new BufferedOutput);
+
+        expect($result)->toBeNull()
+            ->and(baseEntrySlugs())->toBe(['thing-7-AAAAAAAAAAAAAAAA' => 'thing'])
+            ->and(ImportWarningManager::getWarnings('content', 'save_refused'))->toBe([['collection' => 'things', 'slug' => 'thing_copy-1', 'entry_id' => 'thing-7-BBBBBBBBBBBBBBBB']]);
     });
 
     it('reports a new unmapped taxonomy after one already reported', function (): void {

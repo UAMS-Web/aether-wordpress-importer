@@ -1114,15 +1114,28 @@ describe('saving rules', function (): void {
             ->and($two instanceof Entry ? $two->get('title') : null)->toBe('Two');
     });
 
-    it('does not report a refused overwrite when there was no table to overwrite', function (): void {
+    it('reports a new table the site refused to save, not as created and not as a refused overwrite (#837)', function (): void {
         $method = new ReflectionMethod(TablePressEntryCreator::class, 'saveEntry');
         ImportWarningManager::clearWarnings();
         Event::listen(EntrySaving::class, static fn (): bool => false);
+        $output = new BufferedOutput;
 
-        $result = $method->invoke(new TablePressEntryCreator, 'tables', 'default', 'a-table', ['id' => 'new-id', 'title' => 'New'], new BufferedOutput);
+        $result = $method->invoke(new TablePressEntryCreator, 'tables', 'default', 'a-table', ['id' => 'new-id', 'title' => 'New'], $output);
 
-        expect($result)->toBeInstanceOf(Entry::class)
-            ->and(ImportWarningManager::getWarnings('content', 'overwrite_refused'))->toBe([]);
+        expect($result)->toBeNull()
+            ->and(EntryFacade::find('new-id'))->toBeNull()
+            ->and(ImportWarningManager::getWarnings('content', 'save_refused'))->toBe([['collection' => 'tables', 'slug' => 'a-table', 'entry_id' => 'new-id']])
+            ->and(ImportWarningManager::getWarnings('content', 'overwrite_refused'))->toBe([])
+            ->and($output->fetch())->toBe("Did not create entry 'a-table' in 'tables': the site refused the save.".PHP_EOL);
+    });
+
+    it('leaves a table the site refused to save out of the page data (#837)', function (): void {
+        Event::listen(EntrySaving::class, static fn (): bool => false);
+
+        $run = tablePressRun(tablePressExport([['id' => '601', 'title' => 'Fees', 'meta' => tablePressMeta()]]));
+
+        expect($run['result'])->toBe([])
+            ->and($run['output'])->not->toContain('Saving entry with slug');
     });
 
     it('leaves a table as it was and reports it when the overwrite is refused', function (): void {

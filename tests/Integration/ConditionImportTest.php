@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Event;
 use Statamic\Entries\Entry;
+use Statamic\Events\EntrySaving;
 use Statamic\Facades\Blueprint as BlueprintFacade;
 use Statamic\Facades\Collection as CollectionFacade;
 use Statamic\Facades\Entry as EntryFacade;
@@ -380,4 +382,14 @@ it('links each related post to the entry it was imported as, and reports a post 
         ->and($entry->get('schema_typical_test'))->toBe(['clinical_services-target'])
         ->and(array_column($missing, 'detail'))->toBe(['condition_treatments: post 4999 has no clinical_services entry'])
         ->and(array_column($missing, 'post_id'))->toBe(['310']);
+});
+
+it('leaves a condition the site refused to save out of the page data, reporting it (#837)', function (): void {
+    Event::listen(EntrySaving::class, static fn (): bool => false);
+
+    $run = conditionImportPages([MigrationApiFixtures::post('condition', ['id' => 310, 'slug' => 'refused', 'title' => 'Refused'])]);
+
+    expect($run['pageData'])->toBe([])
+        ->and(ImportWarningManager::getWarnings('content', 'save_refused'))->toHaveCount(1)
+        ->and($run['output'])->not->toContain("Created entry 'refused'");
 });

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks;
 
 use Statamic\Fieldtypes\RowId;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EmbeddedFormOrigins;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 
@@ -188,6 +189,9 @@ class EmbeddedFormParser
 
             return null;
         }
+
+        // Record the address's origin for the run's report of what the allowed list needs (#732)
+        EmbeddedFormOrigins::record($url, $pageSlug, ProcessingContext::getWordPressPageLink());
 
         // Start with the fields both sets share
         $set = [
