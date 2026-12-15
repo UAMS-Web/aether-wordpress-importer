@@ -654,6 +654,26 @@ describe('a successful download', function (): void {
             ->and($existing->reuploads)->toHaveCount(1);
     });
 
+    it('stamps a new audio file\'s duration in whole seconds', function (): void {
+        Http::fake(['https://93.184.216.34/x.jpg' => Http::response(assetDownloaderPathsWav(), 200)]);
+        $asset = new AssetDownloaderPathsAsset(media: true);
+        assetDownloaderPathsContainer($asset);
+
+        assetDownloaderPathsDownload('https://93.184.216.34/x.jpg', new BufferedOutput);
+
+        expect($asset->written)->toBe([['duration' => 1, 'original_wordpress_url' => 'https://93.184.216.34/x.jpg']]);
+    });
+
+    it('stamps no duration on a new file that is not audio or video', function (): void {
+        Http::fake(['https://93.184.216.34/x.jpg' => Http::response(assetDownloaderPathsWav(), 200)]);
+        $asset = new AssetDownloaderPathsAsset;
+        assetDownloaderPathsContainer($asset);
+
+        assetDownloaderPathsDownload('https://93.184.216.34/x.jpg', new BufferedOutput);
+
+        expect($asset->written)->toBe([['original_wordpress_url' => 'https://93.184.216.34/x.jpg']]);
+    });
+
     it('stamps no duration on audio that has none', function (): void {
         Http::fake(['https://93.184.216.34/x.jpg' => Http::response('not audio', 200)]);
         $asset = new AssetDownloaderPathsAsset(media: true);
@@ -666,7 +686,7 @@ describe('a successful download', function (): void {
 });
 
 describe('a failed replacement', function (): void {
-    it('leaves the existing asset as it was when the file cannot be written (#820)', function (bool $skip, ?string $expected): void {
+    it('leaves the existing asset as it was when the file cannot be written (#820)', function (bool $skip, ?string $expected, array $extra): void {
         Http::fake(['https://93.184.216.34/x.jpg' => Http::response('bytes', 200)]);
         $log = assetDownloaderPathsLog();
         $existing = new AssetDownloaderPathsExisting(new Collection(['alt' => 'Kept']), reuploadFailure: new RuntimeException('Disk full'));
@@ -678,12 +698,16 @@ describe('a failed replacement', function (): void {
             ->and($existing->written)->toBe([])
             ->and($existing->saves)->toBe(0)
             ->and(FailedAssetCollector::getFailedUrls())->toBe(['https://93.184.216.34/x.jpg'])
-            ->and(assetDownloaderPathsLines($output)[0] ?? null)->toBe("      - Failed to replace asset 'news/x.jpg', so it was left as it was: Disk full")
-            ->and($log->entries[0][1] ?? null)->toContain('The existing asset was left as it was: Disk full')
+            ->and(assetDownloaderPathsLines($output))->toBe(["      - Failed to replace asset 'news/x.jpg', so it was left as it was: Disk full", ...$extra])
+            ->and($log->entries)->toBe([[
+                'error',
+                'AssetDownloader::download: The existing asset was left as it was: Disk full (from entry: https://uams.edu/page)',
+                ['url' => 'https://93.184.216.34/x.jpg', 'path' => 'news/x.jpg', 'container' => 'images', 'error' => 'Disk full', 'entry_url' => 'https://uams.edu/page'],
+            ]])
             ->and(\file_exists($existing->reuploadedFrom))->toBeFalse();
     })->with([
-        'stopping at the failure' => [false, null],
-        'continuing past it' => [true, 'https://93.184.216.34/x.jpg'],
+        'stopping at the failure' => [false, null, []],
+        'continuing past it' => [true, 'https://93.184.216.34/x.jpg', ['      - Continuing with original URL due to skip-failed-assets setting.']],
     ]);
 
     it('does not replace an image with a download that is not one (#820)', function (): void {
@@ -737,6 +761,15 @@ describe('a failed download', function (): void {
             ]);
 
         Http::assertNothingSent();
+    });
+
+    it('returns null after a failure when not told to continue past it', function (): void {
+        Http::fake(['https://93.184.216.34/x.jpg' => Http::response('bytes', 200)]);
+        AssetContainerFacade::shouldReceive('find')->with('images')->andReturn(null);
+        AssetFacade::shouldReceive('find')->andReturn(null);
+        assetDownloaderPathsLog();
+
+        expect((new AssetDownloader)->download('https://93.184.216.34/x.jpg', 'news/x.jpg', 'images', new BufferedOutput, 60, 1))->toBeNull();
     });
 
     it('tries three times, and returns null, by default', function (): void {
@@ -1034,6 +1067,33 @@ describe('checking whether the source was stored', function (): void {
             }
         }, false],
     ]);
+});
+
+describe('reading an image\'s size', function (): void {
+    it('throws the notice getimagesize() raises, and leaves the error handler and the last error as they were', function (): void {
+        $path = assetDownloaderPathsFile('');
+        $previous = static fn (): bool => false;
+        \set_error_handler($previous);
+        \error_clear_last();
+        $thrown = null;
+
+        try {
+            assetDownloaderPathsCall('readImageSize', $path);
+        } catch (ErrorException $exception) {
+            $thrown = $exception->getMessage();
+        } finally {
+            // Read the handler in place, then take off the one read and the one set here
+            $current = \set_error_handler(null);
+            \restore_error_handler();
+            \restore_error_handler();
+            $last = \error_get_last();
+            \unlink($path);
+        }
+
+        expect($thrown)->toStartWith('getimagesize(): Error reading from')
+            ->and($current)->toBe($previous)
+            ->and($last)->toBeNull();
+    });
 });
 
 describe('describing an invalid image', function (): void {

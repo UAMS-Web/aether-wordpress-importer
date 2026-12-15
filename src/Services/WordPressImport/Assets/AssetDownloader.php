@@ -334,6 +334,8 @@ class AssetDownloader
 
             // A later pass over this asset in the same run keeps what this run wrote
             if ($finalPath !== null) {
+                // The map is read with isset(), which is true for any value it holds
+                // @pest-mutate-ignore: TrueToFalse
                 self::$writtenThisRun["{$container}::{$finalPath}"] = true;
             }
 
@@ -687,7 +689,9 @@ class AssetDownloader
             return null;
         }
 
-        // A later pass over this asset in the same run keeps what this run wrote
+        // A later pass over this asset in the same run keeps what this run wrote. The map is
+        // read with isset(), which is true for any value it holds
+        // @pest-mutate-ignore: TrueToFalse
         self::$writtenThisRun[$assetKey] = true;
 
         if (\file_exists($tempPath)) {

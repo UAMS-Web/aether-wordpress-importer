@@ -731,7 +731,9 @@ class ImportWordPress extends Command
         // Clear failed asset URLs from any previous import sessions
         FailedAssetCollector::clearFailedUrls();
 
-        // Forget the assets a previous run wrote, so this run replaces their details (#820)
+        // Forget the assets a previous run wrote, so this run replaces their details (#820).
+        // Only the host app's command test runs importParts()
+        // @pest-mutate-ignore: RemoveMethodCall
         AssetDownloader::forgetWrittenAssets();
 
         // Clear processed terms cache for a fresh import session

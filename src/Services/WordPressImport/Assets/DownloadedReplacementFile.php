@@ -29,6 +29,8 @@ class DownloadedReplacementFile extends ReplacementFile
         private readonly string $sourcePath,
         private readonly string $targetPath
     ) {
+        // The parent keeps the path only for the methods this class overrides
+        // @pest-mutate-ignore: RemoveMethodCall
         parent::__construct($sourcePath);
     }
 
@@ -70,8 +72,9 @@ class DownloadedReplacementFile extends ReplacementFile
             throw new RuntimeException('The asset path to write the downloaded file to is not a string.');
         }
 
-        // Stream the file so a large one is not read into memory
-        $stream = \fopen($this->sourcePath, 'rb');
+        // Stream the file so a large one is not read into memory; a file that cannot be
+        // opened is reported below, by name, rather than as fopen()'s warning
+        $stream = @\fopen($this->sourcePath, 'rb');
 
         if ($stream === false) {
             throw new RuntimeException("The downloaded file '{$this->sourcePath}' could not be opened.");
