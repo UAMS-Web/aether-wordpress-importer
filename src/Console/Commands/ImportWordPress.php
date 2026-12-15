@@ -22,6 +22,7 @@ use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\ImportsFindADocSe
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\ImportsParkingFacilities;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\ImportWordPressMappings;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\PreparesImportSite;
+use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\ReportsEmbeddedFormOrigins;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\ReportsImportResults;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\ScansImportContent;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\SourcesImportFromApi;
@@ -61,6 +62,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Collecti
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentRoot;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\DatalessEntrySweeper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\DroppedAnchorTracker;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EmbeddedFormOrigins;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningDisplayService;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
@@ -173,6 +175,11 @@ class ImportWordPress extends Command
      * Include the PreparesImportSite trait for the site, navigation and department organization setup (#546).
      */
     use PreparesImportSite;
+
+    /**
+     * Include the ReportsEmbeddedFormOrigins trait for the report of the Embedded Form origins the pages need (#732).
+     */
+    use ReportsEmbeddedFormOrigins;
 
     /**
      * Include the ReportsImportResults trait for the Bard sanitization and the content size report (#546).
@@ -573,6 +580,7 @@ class ImportWordPress extends Command
         $this->setPostsPageSource(null);
         $this->setParkingFacilitiesSource(null);
         $this->setFindADocSettingsSource(null);
+        $this->setEmbeddedFormOriginsSource(null);
 
         // A file-sourced export is whatever the operator exported, so no scope applies to it.
         // Cleared for the same reason as the seams above: it is process-global (wordpress-importer-archive#1179).
@@ -755,6 +763,9 @@ class ImportWordPress extends Command
 
         // Forget the ids and fragment links a previous run recorded (#502)
         DroppedAnchorTracker::clear();
+
+        // Forget the Embedded Form origins a previous run recorded (#732)
+        EmbeddedFormOrigins::clear();
 
         // Clear failed asset URLs from any previous import sessions
         FailedAssetCollector::clearFailedUrls();
@@ -2042,6 +2053,9 @@ class ImportWordPress extends Command
         // Report each link that names an id the import dropped, now that every page
         // this run imports has recorded its ids (#502)
         DroppedAnchorTracker::reportLinksToDroppedIds();
+
+        // Report the Embedded Form origins the pages need on the destination's allowed list (#732)
+        $this->reportEmbeddedFormOrigins();
 
         // Display all import warnings
         ImportWarningDisplayService::displayAllWarnings($this->output);

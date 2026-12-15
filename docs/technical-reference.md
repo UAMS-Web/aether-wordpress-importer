@@ -499,6 +499,20 @@ The following classes in `src/Services/WordPressImport/Parsers/Blocks` handle sp
   - `extractFromHtml()`: Takes every embedded form block out of an HTML fragment, returning the sets and the fragment without them.
   - `reportInBard()`: Reports each embedded form block in content that `ContentProcessor` imports as Bard.
 
+#### EmbeddedFormOrigins
+
+- **Purpose**: Reports the origins an import's Embedded Form blocks load their forms from, so a site owner knows what the page builder's `allowed_origins` setting needs before any form renders blank (#732). A form renders in the migrated site only when its origin is on that setting, and the importer does not write it.
+- **File Path**: `src/Services/WordPressImport/Utilities/EmbeddedFormOrigins.php`, run at the end of an import by the command's `ReportsEmbeddedFormOrigins` concern (`src/Console/Commands/Concerns/ReportsEmbeddedFormOrigins.php`).
+- **What it collects**: `EmbeddedFormParser::parse()` records the form address of each block it imports, by page. A page read by more than one pass counts once, by its WordPress address, or by its slug when it has none, so two pages under different parents that share a slug count as two. An origin is read the way the page builder reads one (`UAMSWeb\Aether\PageBuilder\EmbeddedForms\Origins`): an https URL with a host and no credentials, lowercased, with a port kept only when it is not 443. A form address must name its scheme; an allowed-list entry may be a bare host. The page builder is not a dependency, so the rule is restated rather than called.
+- **The source list**: the network option `uamswp_embedded_forms_allowed_origins`, read from the migration API's `/options` once, and only when the run recorded an origin. A network serves it under `network_options` (aether-wordpress-migration-api v0.12.0 and later); a single site serves it as a row under `options`. A payload with `network_options` and no list is an empty list. A payload with no `network_options` comes from an older migration API, which cannot say, so the list is reported as unavailable. A file-sourced run, and a read that fails, report it as unavailable too. The import goes on in every case.
+- **The destination list**: `UAMSWeb\Aether\PageBuilder\EmbeddedForms\AllowedList::origins()`, called when the host app has the page builder. Without it the list is reported as unavailable.
+- **Reported in the warning summary** (category `content`), only when the run imported a form with a valid address:
+  - `embedded_form_source_origins`: the source list, or `available: false` with the reason it is unknown.
+  - `embedded_form_destination_origins`: written only when the destination list is unavailable, with the reason.
+  - `embedded_form_origins`: each origin the pages need, with its page count and whether the source and destination lists hold it (`null` where a list is unavailable).
+  - `embedded_form_origins_missing_from_destination`: each origin the destination list lacks, with its page count. A site owner adds these to the setting; the importer never writes it.
+  - `embedded_form_invalid_address`: a form address that is not a valid https address, with its page. The block is still imported, but the page builder will not render it, and the address is not counted as an origin. Written as the block is parsed, so it appears whether or not any origin was counted.
+
 #### CounterListParser
 
 - **Purpose**: Parses WordPress ACF counter-list blocks into Statamic `uamsweb_block_counter` replicator sets.
@@ -1105,6 +1119,7 @@ The following classes in `src/Services/WordPressImport/Entries/Creators` extend 
   - Reports, as `clinical_resource_values_not_imported`, each value it cannot read; an excerpt longer than 160 characters is reported as `clinical_resource_values_to_check`.
   - Resolves the links of every blueprint but `provider_spotlight` (`clinical_resource_providers`, `clinical_resource_locations`, `clinical_resource_aoe`, `clinical_resource_conditions`, `clinical_resource_treatments`, `clinical_resource_related`) with `ClinicalRelationshipMapper` to the entries those posts were imported as, writing `clinical_providers` (from `people`), `clinical_locations`, `clinical_expertise`, `clinical_conditions`, `clinical_services` and `clinical_resources`. A linked post no entry carries yet is left to the final deferred pass (`DeferredClinicalResourceLinks`, #795): once every content type has imported, the pass resolves it again, writes each field that gained an entry onto the saved resource in WordPress order, each entry once, and reports only a post that still has no entry, as `clinical_resource_values_not_imported`. So a resource links to a related resource imported after it in the same run. A resource skipped under "Skip matching files" is not recorded, so the pass writes nothing to it. A post carried by more than one entry is reported at once and not retried.
   - The digital source type is not imported: WordPress never released its field (#775).
+  - A link the final deferred pass finishes is added to the links the field already holds, after the resource's own, and none is removed: the host relates each pair on both sides, and a target imported after the resource has already added itself (#700).
 
 #### ExpertiseEntryCreator
 
