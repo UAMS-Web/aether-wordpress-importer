@@ -254,7 +254,7 @@ class ProviderEntryCreator extends BaseEntryCreator
         $portraits = $this->portraits($meta, $site, $xmlParser, $assetImporter, $output, $link);
 
         // Leave out each Workday id another entry already holds (#78)
-        $workday = WorkdayIds::claimIn($fields['data'], $collectionHandle, $this->idTheSaveWillUse($collectionHandle, $site, $entryId, $entrySlug));
+        $workday = WorkdayIds::claimIn($fields['data'], $collectionHandle, $this->idTheSaveWillUse($existing, $entryId));
 
         $data = [
             'blueprint' => self::BLUEPRINT,
@@ -315,6 +315,9 @@ class ProviderEntryCreator extends BaseEntryCreator
         // saveEntry() returns null only for an empty entry id, and the id above is never empty
         // @pest-mutate-ignore: InstanceOfToTrue
         if ($entry instanceof Entry) {
+            // Record the Workday ids the saved entry holds (#78)
+            WorkdayIds::hold($collectionHandle, $entry->id(), $entry->get(WorkdayIds::GROUP));
+
             $this->addPageData(
                 $postId,
                 $entryId,

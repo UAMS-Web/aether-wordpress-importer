@@ -1103,3 +1103,32 @@ describe('the Workday ids (#78)', function (): void {
             ->and(ImportWarningManager::getWarnings('content', 'person_values_not_imported'))->toBe([]);
     });
 });
+
+describe('the Workday ids under "Skip matching files" (#78)', function (): void {
+    it('claims nothing for a skipped person, so it neither warns about itself nor holds an id it never saved', function (): void {
+        // An entry imported before the Workday ids existed, so it carries none
+        peopleEntryRun(peopleEntryExport([['id' => '701', 'slug' => 'skipped']]), PeopleEntryTestConverter::returning(peopleEntryBody()));
+
+        $skipping = peopleEntryTestCreator();
+        $skipping->setEntryOverwriteBehavior('Skip matching files');
+        peopleEntryRun(peopleEntryExport([
+            ['id' => '701', 'slug' => 'skipped', 'meta' => ['_psworkdayemployeeid' => '555']],
+            ['id' => '702', 'slug' => 'next', 'meta' => ['_psworkdayemployeeid' => '555']],
+        ]), PeopleEntryTestConverter::returning(peopleEntryBody()), $skipping);
+
+        expect(peopleEntryData(peopleEntry('skipped')))->not->toHaveKey('uams_workday_id')
+            ->and(peopleEntryData(peopleEntry('next'))['uams_workday_id'] ?? null)->toBe(['workday_employee_id' => '555'])
+            ->and(ImportWarningManager::getWarnings('content', 'person_values_not_imported'))->toBe([]);
+    });
+
+    it('does not report a skipped person\'s Workday id as held by that same person', function (): void {
+        peopleEntryRun(peopleEntryExport([['id' => '711', 'slug' => 'holder', 'meta' => ['_psworkdayemployeeid' => '556']]]), PeopleEntryTestConverter::returning(peopleEntryBody()));
+
+        $skipping = peopleEntryTestCreator();
+        $skipping->setEntryOverwriteBehavior('Skip matching files');
+        peopleEntryRun(peopleEntryExport([['id' => '711', 'slug' => 'holder', 'meta' => ['_psworkdayemployeeid' => '556']]]), PeopleEntryTestConverter::returning(peopleEntryBody()), $skipping);
+
+        expect(peopleEntryData(peopleEntry('holder'))['uams_workday_id'] ?? null)->toBe(['workday_employee_id' => '556'])
+            ->and(ImportWarningManager::getWarnings('content', 'person_values_not_imported'))->toBe([]);
+    });
+});

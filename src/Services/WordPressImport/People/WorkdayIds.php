@@ -14,7 +14,8 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryQue
  *
  * Both WordPress sources of a person carry the ids: a Find-a-Doc `provider` under
  * `physician_workday_{kind}_id` and a People Showcase `uamspeople` post under
- * `_psworkday{kind}id`. Each id is a plain string, written verbatim: a Universal id is a
+ * `_psworkday{kind}id`, with the kind's underscores removed (`_psworkdaycontingentworkerid`).
+ * Each id is a plain string, written verbatim: a Universal id is a
  * 32-character GUID, and an employee id may carry leading zeros. An empty value, and the
  * `0` WordPress stores for an unset field, read as absent, so a person without an id
  * writes none rather than an empty string every blank record would share.
@@ -25,8 +26,14 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryQue
  * an id already held by another entry is left out of the later one and reported, and the
  * first entry to write it keeps it. Values are compared as the host compares them,
  * ignoring capitalization and surrounding spaces. The holders are read from the
- * collection the first time it is asked about in a run, and every claim made since is
- * added to them; `clear()` forgets them at the start of a run.
+ * collection the first time it is asked about in a run, and each entry saved since is
+ * recorded with `hold()`; `clear()` forgets them at the start of a run.
+ *
+ * The first writer is decided by import order, which leaves one accepted gap: within a
+ * run, when an id moves from one record to another and the record that newly carries it
+ * is imported first, it is left out there while the earlier holder still has it, and the
+ * earlier holder's re-import then drops it, so the id ends the run on neither entry. The
+ * warning names both, and the next run writes it.
  */
 final class WorkdayIds
 {
@@ -99,13 +106,13 @@ final class WorkdayIds
     }
 
     /**
-     * Claim the ids for one entry, leaving out each id another entry already holds.
+     * Check the ids for one entry, leaving out each id another entry already holds.
      *
-     * The entry's own earlier claims are released first, so importing the same record
-     * again keeps its ids, and an id the record no longer carries is freed.
+     * Nothing is recorded: `hold()` records the ids once the entry is saved, so an entry
+     * that is skipped, or whose save fails, holds nothing.
      *
      * @param  string  $collection  The collection the entry belongs to
-     * @param  string  $entryId  The id of the entry the ids are written to
+     * @param  string  $entryId  The id the entry will be saved under; ids it already holds are its own
      * @param  array<string, string>  $ids  The ids, keyed by field handle
      * @return array{ids: array<string, string>, held: list<string>} The ids the entry keeps, and a description of each left out
      */
@@ -113,18 +120,16 @@ final class WorkdayIds
     {
         $holders = self::holders($collection);
 
-        // Release what this entry held before, so a re-import claims its ids afresh
-        $holders = array_filter($holders, static fn (string $holder): bool => $holder !== $entryId);
-
         $kept = [];
         $held = [];
         $claimedBy = [];
 
         foreach ($ids as $handle => $id) {
             $compared = self::compared($id);
+            $holder = $holders[$compared] ?? $entryId;
 
-            if (isset($holders[$compared])) {
-                $held[] = "{$handle}: '{$id}' is already the Workday id of entry {$holders[$compared]}";
+            if ($holder !== $entryId) {
+                $held[] = "{$handle}: '{$id}' is already the Workday id of entry {$holder}";
 
                 continue;
             }
@@ -139,14 +144,33 @@ final class WorkdayIds
             $claimedBy[$compared] = $handle;
         }
 
-        // Record the ids this entry now holds
-        foreach (array_keys($claimedBy) as $compared) {
-            $holders[$compared] = $entryId;
+        return ['ids' => $kept, 'held' => $held];
+    }
+
+    /**
+     * Record the ids a saved entry holds, releasing any it held before and no longer carries.
+     *
+     * @param  string  $collection  The collection the entry belongs to
+     * @param  mixed  $entryId  The id the entry was saved under
+     * @param  mixed  $group  The `uams_workday_id` group it was saved with
+     */
+    public static function hold(string $collection, mixed $entryId, mixed $group): void
+    {
+        // A saved entry always has a string id; this only narrows the type
+        // @pest-mutate-ignore: RemoveEarlyReturn
+        if (! \is_string($entryId)) {
+            return;
+        }
+
+        $holders = array_filter(self::holders($collection), static fn (string $holder): bool => $holder !== $entryId);
+
+        foreach (\is_array($group) ? $group : [] as $id) {
+            if (\is_string($id)) {
+                $holders[self::compared($id)] ??= $entryId;
+            }
         }
 
         self::$holders[$collection] = $holders;
-
-        return ['ids' => $kept, 'held' => $held];
     }
 
     /**
@@ -158,14 +182,15 @@ final class WorkdayIds
      *
      * @param  array<string, mixed>  $data  The entry's mapped fields
      * @param  string  $collection  The collection the entry belongs to
-     * @param  string  $entryId  The id of the entry
+     * @param  ?string  $entryId  The id the entry will be saved under, or null when it will not be saved
      * @return array{data: array<string, mixed>, held: list<string>} The fields with the group the entry keeps, and a description of each id left out
      */
-    public static function claimIn(array $data, string $collection, string $entryId): array
+    public static function claimIn(array $data, string $collection, ?string $entryId): array
     {
         $group = $data[self::GROUP] ?? null;
 
-        if (! \is_array($group)) {
+        // An entry that will not be saved claims nothing
+        if ($entryId === null || ! \is_array($group)) {
             return ['data' => $data, 'held' => []];
         }
 

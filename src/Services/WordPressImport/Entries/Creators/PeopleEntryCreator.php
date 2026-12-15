@@ -891,7 +891,7 @@ class PeopleEntryCreator extends BaseEntryCreator
                     static fn (string $kind): string => $workdayValues['workday'.str_replace('_', '', $kind).'id'] ?? ''
                 )),
                 $collectionHandle,
-                $this->idTheSaveWillUse($collectionHandle, $site, $entryId, $entrySlug)
+                $this->idTheSaveWillUse($this->findExistingEntry($collectionHandle, $site, $entryId, $entrySlug), $entryId)
             );
             $data = [...$data, ...$workday['data']];
             $this->reportWorkdayIdsLeftOut($workday['held'], $site, $postId, $title, $output);
@@ -958,6 +958,9 @@ class PeopleEntryCreator extends BaseEntryCreator
 
             // Check if the entry was successfully saved
             if ($entry instanceof Entry) {
+                // Record the Workday ids the saved entry holds (#78)
+                WorkdayIds::hold($collectionHandle, $entry->id(), $entry->get(WorkdayIds::GROUP));
+
                 // Add the entry data to the page data array
                 $this->addPageData(
                     $postId,
