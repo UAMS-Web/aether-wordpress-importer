@@ -1709,7 +1709,7 @@ describe('Find-a-Doc posts on a subsite (#813)', function (): void {
         $rig->creator->createEntries('default', 'condition', 'clinical_conditions', $parser('https://example.test'), new AssetImporter, new BufferedOutput);
         $rig->creator->createEntries('default', 'condition', 'clinical_conditions', $parser('https://example.org'), new AssetImporter, new BufferedOutput);
 
-        expect(array_column($stub->calls, 0))->toBe(['entries', 'terms', 'create'])
+        expect(array_column($stub->calls, 0))->toBe(['entries', 'terms', 'create', 'flush', 'validate'])
             ->and($rig->creator->getPageData())->toBe([])
             ->and(ImportWarningManager::getWarnings('content', 'find_a_doc_posts_on_subsite'))->toBe([
                 ['site' => 'default', 'source' => 'https://example.test', 'post_type' => 'condition', 'post_id' => '446', 'title' => 'Stray Condition'],
@@ -1723,7 +1723,7 @@ describe('Find-a-Doc posts on a subsite (#813)', function (): void {
 
         $rig->creator->createEntries('default', 'condition', 'clinical_conditions', $parser('https://example.test/'), new AssetImporter, new BufferedOutput);
 
-        expect(array_column($stub->calls, 0))->toBe(['entries', 'terms', 'create'])
+        expect(array_column($stub->calls, 0))->toBe(['entries', 'terms', 'create', 'flush', 'validate'])
             ->and($rig->creator->getPageData())->toBe(['446' => ['title' => 'Stray Condition']])
             ->and(ImportWarningManager::getWarnings('content', 'find_a_doc_posts_on_subsite'))->toBe([]);
     });
