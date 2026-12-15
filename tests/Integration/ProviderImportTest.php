@@ -20,6 +20,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\SameSitePol
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\ProviderEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\People\WorkdayIds;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderFieldMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentRoot;
@@ -749,6 +750,15 @@ it('leaves out a Workday id another people entry already holds, and reports it n
             'detail' => "workday_employee_id: '222' is already the Workday id of entry uamspeople-mccoy",
         ])
         ->and($run['output'])->toContain("Provider 301 'Leonard H. McCoy, M.D.': workday_employee_id: '222' is already the Workday id of entry uamspeople-mccoy; not imported.");
+});
+
+it('records the Workday ids a saved provider holds, for the entries imported after it (#78)', function (): void {
+    providerImportRun();
+    $mccoy = providerEntry('leonard-mccoy')->id();
+    assert(is_string($mccoy));
+
+    expect(WorkdayIds::claim('people', 'a-later-person', ['workday_employee_id' => '222'])['held'])
+        ->toBe(["workday_employee_id: '222' is already the Workday id of entry {$mccoy}"]);
 });
 
 /**

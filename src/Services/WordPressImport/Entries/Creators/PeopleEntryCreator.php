@@ -576,7 +576,10 @@ class PeopleEntryCreator extends BaseEntryCreator
             // Set the people_groups field directly in the data array for immediate saving
             $data['people_groups'] = $peopleGroups;
 
-            // Check if entry date was not set and add date string if needed
+            // Check if entry date was not set and add date string if needed. A scheduled
+            // person, the only one with an entry date, already carries the same date string
+            // from the status mapping, so writing it here too changes nothing
+            // @pest-mutate-ignore: InstanceOfToFalse
             if (! $entryDate instanceof \DateTime) {
                 // Set the date string in the data array
                 $data['date'] = $postDate;

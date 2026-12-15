@@ -165,7 +165,7 @@ final class WorkdayIds
 
         foreach (\is_array($group) ? $group : [] as $id) {
             if (\is_string($id)) {
-                $holders[self::compared($id)] ??= $entryId;
+                $holders[self::compared($id)] = $entryId;
             }
         }
 
@@ -196,6 +196,8 @@ final class WorkdayIds
         $ids = [];
 
         foreach ($group as $handle => $id) {
+            // The mapped group is always string handles to string ids; this only narrows the type
+            // @pest-mutate-ignore: BooleanAndToBooleanOr
             if (\is_string($handle) && \is_string($id)) {
                 $ids[$handle] = $id;
             }
@@ -250,16 +252,12 @@ final class WorkdayIds
                 continue;
             }
 
+            // `get()` reads the entry's own data, so a localization, whose group is its
+            // origin's because the group is not localizable, holds nothing of its own
+            $group = $entry->get(self::GROUP);
             $entryId = $entry->id();
 
-            // The group is not localizable, so a localization carries its origin's ids
-            if ($entry->hasOrigin() === true || ! \is_string($entryId)) {
-                continue;
-            }
-
-            $group = $entry->get(self::GROUP);
-
-            if (! \is_array($group)) {
+            if (! \is_array($group) || ! \is_string($entryId)) {
                 continue;
             }
 
