@@ -1781,6 +1781,7 @@ A title cannot take an entry another term holds by slug, or one a term already w
 **Rejected: the location writes its list as the whole field.** Under the host's sync that strips every link only the other side carried, on the first import and not only on a rerun.
 
 **Accepted cost.** A link WordPress removed from a location is not removed on a rerun by the location's import; it goes when the other side's import is rerun without it, or by hand. How far the two WordPress sides actually disagree on uamshealth.com is not measured: the exports corpus has no Find-a-Doc site.
+
 ## 2026-12-14 Which of the shared chain's optional jobs run (#826)
 
 **Decided 2026-12-14, on #826.** Of the optional jobs in `UAMS-Web/uams-ci-workflows`, which all stayed off until now:
