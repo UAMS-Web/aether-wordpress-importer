@@ -463,6 +463,20 @@ it('writes press_ganey_id on a re-import of an entry that holds none', function 
     expect(locationPressGaneyItems(locationEntry($with)))->toBe(['7730702']);
 })->with(['file' => ['file'], 'migration API' => ['api']]);
 
+it('writes press_ganey_id on a re-import of an entry whose saved rows hold no id', function (string $source): void {
+    [$path, $with] = locationPressGaneyExport($source, ['7730702']);
+    locationImportRun(path: $path);
+    $entry = locationEntry($with);
+    $entry->set('press_ganey_id', [['id' => 'cp-row', 'type' => 'new_set', 'enabled' => true, 'item' => ''], ['id' => 'cp-row-2', 'type' => 'new_set', 'enabled' => true]]);
+    $entry->save();
+    ImportWarningManager::clearWarnings();
+
+    locationImportRun(path: $path);
+
+    expect(locationPressGaneyItems(locationEntry($with)))->toBe(['7730702'])
+        ->and(ImportWarningManager::getWarnings('content', 'location_values_to_check'))->toBe([]);
+})->with(['file' => ['file'], 'migration API' => ['api']]);
+
 it('leaves a saved press_ganey_id alone on a re-import of a location that holds none', function (string $source): void {
     [$path, $with] = locationPressGaneyExport($source, []);
     locationImportRun(path: $path);
