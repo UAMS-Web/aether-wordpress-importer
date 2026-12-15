@@ -47,7 +47,7 @@ uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
  *
  * @var list<string>
  */
-const RESOURCE_BLUEPRINTS = ['another', 'article', 'document', 'infographic', 'video'];
+const RESOURCE_BLUEPRINTS = ['another', 'article', 'document', 'infographic', 'provider_spotlight', 'video'];
 
 beforeEach(function (): void {
     config(['statamic.search.indexes' => []]);
@@ -262,18 +262,18 @@ it('maps the values and converts each rich-text value to Bard', function (): voi
 
 it('leaves out a resource whose type has no blueprint, and reports it by name', function (): void {
     $run = resourceImportRun([
-        resourcePost(407, 'spotlight', ['clinical_resource_type' => 'provider_spotlight']),
+        resourcePost(407, 'a-podcast', ['clinical_resource_type' => 'audio']),
         resourcePost(408, 'kept', ['clinical_resource_type' => 'text']),
     ]);
 
     $warnings = ImportWarningManager::getWarnings('content', 'clinical_resource_values_not_imported');
 
-    expect(resourceEntries('spotlight'))->toBe([])
+    expect(resourceEntries('a-podcast'))->toBe([])
         ->and(resourceEntries('kept'))->toHaveCount(1)
-        ->and(array_column($warnings, 'detail'))->toBe(["clinical_resource_type: 'provider_spotlight' has no field map, so no blueprint applies"])
+        ->and(array_column($warnings, 'detail'))->toBe(["clinical_resource_type: 'audio' has no field map, so no blueprint applies"])
         ->and(array_column($warnings, 'post_id'))->toBe(['407'])
-        ->and(array_column($warnings, 'title'))->toBe(['Spotlight'])
-        ->and($run['output'])->toContain("Clinical resource 407 'Spotlight': clinical_resource_type: 'provider_spotlight' has no field map, so no blueprint applies; the resource is not imported.");
+        ->and(array_column($warnings, 'title'))->toBe(['A Podcast'])
+        ->and($run['output'])->toContain("Clinical resource 407 'A Podcast': clinical_resource_type: 'audio' has no field map, so no blueprint applies; the resource is not imported.");
 });
 
 it('reports each value left out and each value to check, naming the resource', function (): void {
@@ -890,4 +890,107 @@ it('leaves the credit toggle off a clinical resource whose blueprint does not ca
     expect(resourceBlueprint($entry))->toBe('video')
         ->and($entry->get('featured_image_16_9'))->toBe('https://example.test/wp-content/uploads/credited.jpg')
         ->and($entry->has('featured_image_credit_query'))->toBeFalse();
+});
+
+it('imports a Provider Spotlight on its blueprint with its featured provider, questions, phone and image, and none of the derived values (#58)', function (): void {
+    // Uploads are off, so the image resolves to its attachment URL without a download
+    config(['wordpress-import.upload_images' => false, 'wordpress-import.upload_files' => false]);
+
+    resourceTarget('people', 4101, 'dr-smith');
+    resourceTarget('people', 4102, 'dr-jones');
+    resourceTarget('clinical_locations', 4103, 'a-clinic');
+    resourceTarget('clinical_resources', 4104, 'a-related-guide');
+
+    $run = resourceImportRun([resourcePost(440, 'meet-dr-smith', [
+        'clinical_resource_type' => 'provider_spotlight',
+        'clinical_resource_spotlight_provider' => '4101',
+        'clinical_resource_spotlight_qa' => '2',
+        'clinical_resource_spotlight_qa_0_spotlight_qa_question' => 'Why medicine?',
+        'clinical_resource_spotlight_qa_0_spotlight_qa_answer' => '<p>Family.</p>',
+        'clinical_resource_spotlight_qa_1_spotlight_qa_question' => 'What do you enjoy?',
+        'clinical_resource_spotlight_qa_1_spotlight_qa_answer' => '<p>Hiking.</p>',
+        'clinical_resource_spotlight_phone' => '501-686-8000',
+        'clinical_resource_spotlight_image_wide' => '9301',
+        'clinical_resource_title_short' => 'Dr. Smith',
+        'clinical_resource_excerpt' => 'Meet Dr. Smith.',
+        'clinical_resource_providers' => serialize(['4101', '4102']),
+        'clinical_resource_locations' => serialize(['4103']),
+        'clinical_resource_related' => serialize(['4104']),
+    ])], 'Overwrite matching files', [resourceAttachment(9301, 'https://example.test/wp-content/uploads/smith-wide.jpg')]);
+
+    $entry = resourceEntry('meet-dr-smith');
+    $qa = $entry->get('spotlight_qa');
+
+    expect(resourceBlueprint($entry))->toBe('provider_spotlight')
+        ->and($entry->get('title'))->toBe('Meet Dr Smith')
+        ->and($entry->get('featured_provider'))->toBe(['dr-smith'])
+        ->and($entry->get('clinical_resources'))->toBe(['a-related-guide'])
+        ->and(is_array($qa) ? array_column($qa, 'spotlight_qa_question') : $qa)->toBe(['Why medicine?', 'What do you enjoy?'])
+        ->and(is_array($qa) ? array_column($qa, 'spotlight_qa_answer') : $qa)->toBe([ResourceBodyConverter::bard('<p>Family.</p>'), ResourceBodyConverter::bard('<p>Hiking.</p>')])
+        ->and(is_array($qa) ? array_column($qa, 'type') : $qa)->toBe(['qa', 'qa'])
+        ->and($entry->get('spotlight_phone'))->toBe('501-686-8000')
+        ->and($entry->get('spotlight_image_wide'))->toBe('https://example.test/wp-content/uploads/smith-wide.jpg')
+        ->and($entry->has('title_short'))->toBeFalse()
+        ->and($entry->has('excerpt'))->toBeFalse()
+        ->and($entry->has('intro'))->toBeFalse()
+        ->and($entry->has('clinical_providers'))->toBeFalse()
+        ->and($entry->has('clinical_locations'))->toBeFalse()
+        ->and($run['converted'])->toBe(['<p>Family.</p>', '<p>Hiking.</p>'])
+        ->and(ImportWarningManager::getWarnings('content', 'clinical_resource_values_not_imported'))->toBe([])
+        ->and(ImportWarningManager::getWarnings('content', 'clinical_resource_values_to_check'))->toBe([])
+        ->and(DeferredClinicalResourceLinks::all())->toBe([]);
+});
+
+it('links a spotlight to its featured provider imported after it in the same run (#58)', function (): void {
+    resourceImportRun([resourcePost(441, 'meet-dr-later', [
+        'clinical_resource_type' => 'provider_spotlight',
+        'clinical_resource_spotlight_provider' => '4201',
+        'clinical_resource_spotlight_qa' => '1',
+        'clinical_resource_spotlight_qa_0_spotlight_qa_question' => 'Why?',
+        'clinical_resource_spotlight_qa_0_spotlight_qa_answer' => '<p>Because.</p>',
+    ])]);
+
+    $before = resourceEntry('meet-dr-later')->get('featured_provider');
+
+    // The provider's own import runs after the resources
+    resourceTarget('people', 4201, 'dr-later');
+    $output = new BufferedOutput;
+    DeferredClinicalResourceLinks::resolve('default', $output);
+
+    expect($before)->toBeNull()
+        ->and(resourceEntry('meet-dr-later')->get('featured_provider'))->toBe(['dr-later'])
+        ->and(ImportWarningManager::getWarnings('content', 'clinical_resource_values_not_imported'))->toBe([])
+        ->and($output->fetch())->toContain("Linked Clinical resource 441 'Meet Dr Later' to entries imported after it.");
+});
+
+it('reports a spotlight whose featured provider never imports, naming the post (#58)', function (): void {
+    resourceImportRun([resourcePost(442, 'meet-nobody', [
+        'clinical_resource_type' => 'provider_spotlight',
+        'clinical_resource_spotlight_provider' => '4299',
+        'clinical_resource_spotlight_qa' => '1',
+        'clinical_resource_spotlight_qa_0_spotlight_qa_question' => 'Who?',
+        'clinical_resource_spotlight_qa_0_spotlight_qa_answer' => '<p>Nobody.</p>',
+    ])]);
+
+    DeferredClinicalResourceLinks::resolve('default', new BufferedOutput);
+    $missing = ImportWarningManager::getWarnings('content', 'clinical_resource_values_not_imported');
+
+    expect(resourceEntry('meet-nobody')->has('featured_provider'))->toBeFalse()
+        ->and(array_column($missing, 'detail'))->toBe(['clinical_resource_spotlight_provider: post 4299 has no people entry'])
+        ->and(array_column($missing, 'post_id'))->toBe(['442']);
+});
+
+it('still imports the providers and ontology links of a resource that is not a spotlight (#58)', function (): void {
+    resourceTarget('people', 4301, 'dr-article');
+
+    resourceImportRun([resourcePost(443, 'an-article-with-a-provider', [
+        'clinical_resource_type' => 'text',
+        'clinical_resource_providers' => serialize(['4301']),
+        'clinical_resource_spotlight_provider' => '4301',
+    ])]);
+
+    $entry = resourceEntry('an-article-with-a-provider');
+
+    expect($entry->get('clinical_providers'))->toBe(['dr-article'])
+        ->and($entry->has('featured_provider'))->toBeFalse();
 });

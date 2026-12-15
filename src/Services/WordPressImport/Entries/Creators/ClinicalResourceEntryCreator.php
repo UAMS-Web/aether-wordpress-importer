@@ -42,6 +42,12 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  * import is reported, and a document row whose file does not import is left out. The
  * digital source type is not imported, as WordPress never released its field (#775).
  *
+ * A Provider Spotlight (#58) links only its featured provider, as `featured_provider`,
+ * and its related resources. The site mirrors the featured provider into
+ * `clinical_providers` and copies the provider's ontology onto the spotlight on save, so
+ * the providers and ontology links WordPress stored are not imported. A featured
+ * provider imported later in the run is linked by the same deferred pass.
+ *
  * A resource left out, or a value the mapper could not read or this version does not
  * write, is recorded as a `clinical_resource_values_not_imported` content warning naming
  * the site, the WordPress post id and title, and the value, so the run's summary lists
@@ -79,14 +85,27 @@ class ClinicalResourceEntryCreator extends BaseEntryCreator
     ];
 
     /**
+     * Each link a Provider Spotlight imports (#58): its featured provider and its related
+     * resources. The site derives its providers and ontology from the featured provider.
+     *
+     * @var array<string, array{field: string, collection: string}>
+     */
+    public const array SPOTLIGHT_RELATIONSHIPS = [
+        ClinicalResourceFieldMapper::SPOTLIGHT_PROVIDER => ['field' => 'featured_provider', 'collection' => 'people'],
+        'clinical_resource_related' => ['field' => 'clinical_resources', 'collection' => 'clinical_resources'],
+    ];
+
+    /**
      * Create the creator.
      *
      * @param  ClinicalResourceFieldMapper  $fieldMapper  Maps the values
      * @param  ClinicalRelationshipMapper  $relationshipMapper  Resolves the links to other Find-a-Doc posts, leaving a post no entry carries yet pending
+     * @param  ClinicalRelationshipMapper  $spotlightRelationshipMapper  Resolves a Provider Spotlight's links, leaving a post no entry carries yet pending
      */
     public function __construct(
         private readonly ClinicalResourceFieldMapper $fieldMapper = new ClinicalResourceFieldMapper,
-        private readonly ClinicalRelationshipMapper $relationshipMapper = new ClinicalRelationshipMapper(self::RELATIONSHIPS, deferMissing: true)
+        private readonly ClinicalRelationshipMapper $relationshipMapper = new ClinicalRelationshipMapper(self::RELATIONSHIPS, deferMissing: true),
+        private readonly ClinicalRelationshipMapper $spotlightRelationshipMapper = new ClinicalRelationshipMapper(self::SPOTLIGHT_RELATIONSHIPS, deferMissing: true)
     ) {}
 
     /**
@@ -198,8 +217,9 @@ class ClinicalResourceEntryCreator extends BaseEntryCreator
 
         $output->writeln("Processing clinical resource '$entrySlug'...");
 
-        // Resolve the links to the entries their posts were imported as
-        $links = $this->relationshipMapper->map($meta, $site);
+        // Resolve the links to the entries their posts were imported as, a spotlight's own
+        $relationshipMapper = $blueprint === ClinicalResourceFieldMapper::SPOTLIGHT ? $this->spotlightRelationshipMapper : $this->relationshipMapper;
+        $links = $relationshipMapper->map($meta, $site);
 
         $data = [
             'blueprint' => $blueprint,
@@ -304,7 +324,7 @@ class ClinicalResourceEntryCreator extends BaseEntryCreator
             $savedId = $entry->id();
 
             if ($links['pending'] !== [] && \is_string($savedId)) {
-                DeferredClinicalResourceLinks::defer($collectionHandle, $savedId, $site, $postId, $title, self::ITEM_LABEL, $links['pending'], $this->relationshipMapper);
+                DeferredClinicalResourceLinks::defer($collectionHandle, $savedId, $site, $postId, $title, self::ITEM_LABEL, $links['pending'], $relationshipMapper);
             }
 
             $this->addPageData(
