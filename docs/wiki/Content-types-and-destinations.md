@@ -29,7 +29,7 @@ For each kind of data a content type carries, the command asks how an item that 
 | Tables | The same choices, when TablePress content applies |
 | Redirects | Choices for matching source URLs in the redirect globals |
 
-**Overwriting an entry or a table updates the item that is already there.** It keeps its ID, so links to it still work, and it is never deleted first. Its content is replaced with what the import writes: a field changed or filled in by hand does not survive, even where WordPress has nothing for it. If the site refuses the save, or the save fails, the item stays as it was, and a refused save is listed in the run's summary as `overwrite_refused`.
+**Overwriting an entry or a table updates the item that is already there.** It keeps its ID, so links to it still work, and it is never deleted first. Its content is replaced with what the import writes: a field changed or filled in by hand does not survive, even where WordPress has nothing for it. If the site refuses the save, or the save fails, the item stays as it was, and a refused save is listed in the run's summary as `overwrite_refused`. A new entry or table the site refuses to save is not created: the run prints `Did not create entry`, leaves it out of the tree, and lists it in the summary as `save_refused`, with its collection, slug and ID.
 
 ## Collections, globals and taxonomies enabled for the site
 
@@ -52,6 +52,8 @@ Before import, the command warns about content patterns that usually need review
 - MinervaKB entries without required topic assignments
 
 An unattended run answers with `--unsupported-content` ([Command reference](Command-reference.md#options)).
+
+**Find-a-Doc posts import only from the network's root site.** The `location`, `provider`, `condition`, `treatment`, `expertise` and `clinical-resource` post types belong to the uamshealth.com root site. An export from any other site, whether a WXR file or the migration API, imports none of them: the run says so, and names each post it skipped, with its site, post type, post id and title, on screen and in the warning summary (`find_a_doc_posts_on_subsite`). The root is the site whose `base_blog_url` matches the export's `base_site_url`.
 
 ## What a run does, in order
 

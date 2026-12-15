@@ -6,6 +6,7 @@ use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Event;
 use Statamic\Entries\Entry;
 use Statamic\Events\EntrySaved;
+use Statamic\Events\EntrySaving;
 use Statamic\Facades\Blueprint as BlueprintFacade;
 use Statamic\Facades\Collection as CollectionFacade;
 use Statamic\Facades\Entry as EntryFacade;
@@ -616,7 +617,7 @@ it('writes nothing to a resource skipped under "Skip matching files" (#795)', fu
         ->and(ImportWarningManager::getWarnings('content', 'clinical_resource_values_not_imported'))->toBe([]);
 });
 
-it('keeps another site\'s resources for its own pass (#795)', function (): void {
+it("keeps another site's resources for its own pass (#795)", function (): void {
     resourceImportRun([resourcePost(437, 'other-guide', ['clinical_resource_type' => 'text', 'clinical_resource_providers' => serialize(['4891'])])]);
 
     DeferredClinicalResourceLinks::resolve('elsewhere', new BufferedOutput);
@@ -743,6 +744,39 @@ it('saves the short title on the entry', function (): void {
     ])]);
 
     expect(resourceEntry('sleep-apnea')->get('title_short'))->toBe('Sleep apnea basics');
+});
+
+it('writes no clinical_expertise to a resource with no area of expertise, missing or blank (#62)', function (?string $expertise): void {
+    // An area of expertise is on hand, so a resource that named none could only gain it by mistake
+    resourceTarget('clinical_expertise', 4103, 'cardiology');
+
+    $meta = ['clinical_resource_type' => 'text'];
+
+    if ($expertise !== null) {
+        $meta['clinical_resource_aoe'] = $expertise;
+    }
+
+    resourceImportRun([resourcePost(615, 'no-expertise-guide', $meta)]);
+    DeferredClinicalResourceLinks::resolve('default', new BufferedOutput);
+
+    expect(resourceEntry('no-expertise-guide')->has('clinical_expertise'))->toBeFalse()
+        ->and(ImportWarningManager::getWarnings('content', 'clinical_resource_values_not_imported'))->toBe([]);
+})->with([
+    'missing' => [null],
+    'blank' => [''],
+]);
+
+it('reports an area of expertise that never imports, naming the resource and the post (#62)', function (): void {
+    resourceImportRun([resourcePost(616, 'unlinked-expertise-guide', ['clinical_resource_type' => 'text', 'clinical_resource_aoe' => '4778'])]);
+    DeferredClinicalResourceLinks::resolve('default', new BufferedOutput);
+
+    // One warning, on the area of expertise field, for this resource
+    $warnings = ImportWarningManager::getWarnings('content', 'clinical_resource_values_not_imported');
+
+    expect(array_column($warnings, 'post_id'))->toBe(['616'])
+        ->and(array_column($warnings, 'site'))->toBe(['default'])
+        ->and(array_column($warnings, 'detail')[0] ?? null)->toBeString()->toStartWith('clinical_resource_aoe: ')
+        ->and(resourceEntry('unlinked-expertise-guide')->has('clinical_expertise'))->toBeFalse();
 });
 
 /**
@@ -968,6 +1002,27 @@ it('links a spotlight to its featured provider imported after it in the same run
         ->and($output->fetch())->toContain("Linked Clinical resource 441 'Meet Dr Later' to entries imported after it.");
 });
 
+it("keeps a spotlight's WordPress title and slug, not the form the host app derives from its provider (#66)", function (): void {
+    // The host app derives "Get to Know {provider}" on save, and passes the import over,
+    // so the importer is the only writer of an imported spotlight's title and slug
+    resourceTarget('people', 4401, 'dr-jane-smith');
+
+    resourceImportRun([resourcePost(443, 'our-heart-expert', [
+        'clinical_resource_type' => 'provider_spotlight',
+        'clinical_resource_spotlight_provider' => '4401',
+    ], ['title' => 'Our Heart Expert'])]);
+
+    $entries = resourceEntries('our-heart-expert');
+    $entry = $entries[0] ?? null;
+
+    expect($entries)->toHaveCount(1)
+        ->and($entry instanceof Entry ? resourceBlueprint($entry) : null)->toBe('provider_spotlight')
+        ->and($entry?->slug())->toBe('our-heart-expert')
+        ->and($entry?->get('title'))->toBe('Our Heart Expert')
+        ->and($entry?->get('featured_provider'))->toBe(['dr-jane-smith'])
+        ->and(resourceEntries('get-to-know'))->toBe([]);
+});
+
 it('reports a spotlight whose featured provider never imports, naming the post (#58)', function (): void {
     resourceImportRun([resourcePost(442, 'meet-nobody', [
         'clinical_resource_type' => 'provider_spotlight',
@@ -999,4 +1054,14 @@ it('still imports the providers and ontology links of a resource that is not a s
 
     expect($entry->get('clinical_providers'))->toBe(['dr-article'])
         ->and($entry->has('featured_provider'))->toBeFalse();
+});
+
+it('leaves a resource the site refused to save out of the page data, reporting it (#837)', function (): void {
+    Event::listen(EntrySaving::class, static fn (): bool => false);
+
+    $run = resourceImportRun([resourcePost(409, 'refused', ['clinical_resource_type' => 'text'])]);
+
+    expect($run['pageData'])->toBe([])
+        ->and(ImportWarningManager::getWarnings('content', 'save_refused'))->toHaveCount(1)
+        ->and($run['output'])->not->toContain("Created entry 'refused'");
 });
