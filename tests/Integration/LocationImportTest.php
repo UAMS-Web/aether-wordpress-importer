@@ -27,6 +27,7 @@ use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\DeferredClinicalResourceLinks;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\UnresolvedFindADocLinks;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\LocationEntryCreator;
@@ -164,6 +165,7 @@ beforeEach(function (): void {
 
 afterEach(function (): void {
     UnresolvedFindADocLinks::clear();
+    DeferredClinicalResourceLinks::clear();
     LinkProcessor::clearDeferredData();
     BaseEntryCreator::clearTaxonomyCaches();
     ImportWarningManager::clearWarnings();
@@ -895,7 +897,7 @@ it('imports exactly the parking part a child overrides and inherits the rest', f
     ],
 ]);
 
-it('imports a top-level location\'s address and parking as before and writes no override switch', function (): void {
+it("imports a top-level location's address and parking as before and writes no override switch", function (): void {
     locationImportRun();
     $before = locationOverrideFields(locationEntry('main-clinic'));
 
@@ -1722,8 +1724,14 @@ it('imports the migration API fixture locations as captured, reporting each valu
             "schema_brandorg 'example schema_brandorg 1' is set while schema_brandorg_query is off, so it is not linked",
             'wayfinding photo: attachment example location_wayfinding_photo 1 was not imported',
             "location_photo_gallery: 'example location_photo_gallery 1' is not a list of attachment ids",
+            // The fixture's links are placeholders, not post ids (#700)
+            "physician_locations: 'example physician_locations 1' is not a list of post ids",
+            "location_expertise: 'example location_expertise 1' is not a list of post ids",
+            "location_conditions_cpt: 'example location_conditions_cpt 1' is not a list of post ids",
+            "location_treatments_cpt: 'example location_treatments_cpt 1' is not a list of post ids",
+            "location_clinical_resources: 'example location_clinical_resources 1' is not a list of post ids",
         ])
-        ->and($reported('1002'))->toHaveCount(30);
+        ->and($reported('1002'))->toHaveCount(35);
 });
 
 /**
@@ -1751,6 +1759,131 @@ final class LocationGalleryWakeup
     {
         self::$woke = true;
     }
+}
+
+it('links a location to the entries its WordPress post links to, in WordPress order, reporting a post that never imports (#700)', function (): void {
+    locationLinkTarget('people', 902, 'person-902');
+    locationLinkTarget('people', 901, 'person-901');
+    locationLinkTarget('clinical_expertise', 911, 'expertise-911');
+    locationLinkTarget('clinical_conditions', 921, 'condition-921');
+    locationLinkTarget('clinical_services', 931, 'treatment-931');
+    locationLinkTarget('clinical_resources', 941, 'resource-941');
+
+    locationImportRun(path: locationExport(extraMeta: locationLinkMeta()));
+
+    // The post with no entry waits for the final pass, so nothing is reported yet
+    $before = locationLinkWarnings();
+    $output = new BufferedOutput;
+
+    // The run read clinical resource 949, and it did not import (#816)
+    UnresolvedFindADocLinks::recordPost('clinical_resources', 'default', '949');
+    DeferredClinicalResourceLinks::resolve('default', $output);
+    UnresolvedFindADocLinks::resolve('default', $output);
+    $entry = locationEntry('main-clinic');
+
+    expect($entry->get('physician_locations'))->toBe(['person-902', 'person-901'])
+        ->and($entry->get('expertise'))->toBe(['expertise-911'])
+        ->and($entry->get('conditions'))->toBe(['condition-921'])
+        ->and($entry->get('treatments'))->toBe(['treatment-931'])
+        ->and($entry->get('clinical_resources'))->toBe(['resource-941'])
+        ->and($before)->toBe([])
+        ->and(locationLinkWarnings())->toBe([['site' => 'default', 'post_id' => '201', 'title' => 'Main Clinic', 'detail' => 'location_clinical_resources: post 949 has no clinical_resources entry']])
+        ->and($output->fetch())->toContain("Location 201 'Main Clinic': location_clinical_resources: post 949 has no clinical_resources entry; not imported.");
+});
+
+it('finishes a link to a post imported after the location, keeping a link the host added from the other side (#700)', function (): void {
+    locationImportRun(path: locationExport(extraMeta: ['physician_locations' => serialize(['903', '904'])]));
+
+    // The providers import after the location, and one provider's own import links it from its side
+    locationLinkTarget('people', 904, 'person-904');
+    locationLinkTarget('people', 903, 'person-903');
+    $saved = locationEntry('main-clinic');
+    $saved->set('physician_locations', ['person-other', 'person-904']);
+
+    expect($saved->save())->not->toBeFalse();
+
+    DeferredClinicalResourceLinks::resolve('default', new BufferedOutput);
+
+    expect(locationEntry('main-clinic')->get('physician_locations'))->toBe(['person-903', 'person-904', 'person-other'])
+        ->and(locationLinkWarnings())->toBe([])
+        ->and(DeferredClinicalResourceLinks::all())->toBe([]);
+});
+
+it('adds its links to the saved ones on a rerun, removing none the host added from the other side (#700)', function (): void {
+    locationLinkTarget('people', 901, 'person-901');
+    locationLinkTarget('people', 902, 'person-902');
+    locationImportRun(path: locationExport(extraMeta: ['physician_locations' => serialize(['901'])]));
+
+    $saved = locationEntry('main-clinic');
+    $saved->set('physician_locations', ['person-901', 'person-other']);
+
+    expect($saved->save())->not->toBeFalse();
+
+    locationImportRun(path: locationExport(extraMeta: ['physician_locations' => serialize(['902', '901'])]));
+
+    expect(locationEntry('main-clinic')->get('physician_locations'))->toBe(['person-902', 'person-901', 'person-other'])
+        ->and(DeferredClinicalResourceLinks::all())->toBe([]);
+});
+
+/**
+ * The location's links: two providers, out of id order; an area of expertise; a condition
+ * stored as one bare id; a treatment; and two clinical resources, one of which never imports.
+ *
+ * @return array<string, string> The postmeta, by key
+ */
+function locationLinkMeta(): array
+{
+    return [
+        'physician_locations' => serialize(['902', '901']),
+        'location_expertise' => serialize(['911']),
+        'location_conditions_cpt' => '921',
+        'location_treatments_cpt' => serialize(['931']),
+        'location_clinical_resources' => serialize(['941', '949']),
+    ];
+}
+
+/**
+ * The link reports the run recorded, without the location values the shared export leaves out.
+ *
+ * @return list<mixed> The warnings naming a link
+ */
+function locationLinkWarnings(): array
+{
+    $links = array_keys(LocationEntryCreator::RELATIONSHIPS);
+
+    return array_values(array_filter(
+        ImportWarningManager::getWarnings('content', 'location_values_not_imported'),
+        static fn (mixed $warning): bool => \is_array($warning) && \is_string($warning['detail'] ?? null) && \in_array(strstr($warning['detail'], ':', true), $links, true)
+    ));
+}
+
+/**
+ * Save an entry carrying a WordPress post id, as another post type's import would.
+ *
+ * @param  string  $collection  The collection, made when it does not exist
+ * @param  int  $postId  The WordPress post id
+ * @param  string  $id  The entry id
+ */
+function locationLinkTarget(string $collection, int $postId, string $id): void
+{
+    if (CollectionFacade::find($collection) === null) {
+        $made = CollectionFacade::make($collection);
+        $made->sites(['default']);
+        $made->save();
+    }
+
+    $entry = EntryFacade::make();
+
+    if (! $entry instanceof Entry) {
+        throw new RuntimeException('Could not make an entry.');
+    }
+
+    $entry->id($id);
+    $entry->collection($collection);
+    $entry->locale('default');
+    $entry->slug($id);
+    $entry->data(['title' => $id, 'wordpress_post_id' => $postId]);
+    $entry->save();
 }
 
 /**
