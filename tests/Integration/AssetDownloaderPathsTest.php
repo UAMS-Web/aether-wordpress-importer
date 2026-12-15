@@ -816,6 +816,22 @@ describe('a failed download', function (): void {
 
         Http::assertSentCount(2);
     });
+
+    it('stops after the attempts allowed, however the requests fail', function (): void {
+        // An Error passes every catch in the retry loop, so a loop that never ends fails here at once rather than by timing out
+        $requests = 0;
+        Http::fake(static function () use (&$requests): PromiseInterface {
+            $requests++;
+            if ($requests > 3) {
+                throw new AssertionError('The download was tried more than three times');
+            }
+
+            return Http::response('', 500);
+        });
+
+        expect(assetDownloaderPathsDownload('https://93.184.216.34/x.jpg', new BufferedOutput, 3))->toBeNull()
+            ->and($requests)->toBe(3);
+    });
 });
 
 describe('retrying', function (): void {
