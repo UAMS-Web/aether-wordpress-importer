@@ -1,5 +1,5 @@
 {
-    "_hash": "bcb3bbdfb1b6121f7daf3566b079c833d3293a719c335e2dfbaa6034df74add7",
+    "_hash": "bfd2b36248c82ad1d0c0f6a509e2bfd93fb18c81a27aab6a4b253d3001fdd1b2",
     "patches": {
         "pestphp/pest-plugin-mutate": [
             {
@@ -114,9 +114,9 @@
             },
             {
                 "package": "pestphp/pest-plugin-mutate",
-                "description": "Size a mutant child's time limit from the serial work the initial suite stands for, using the worker count the initial run used (`--max-processes` included), so a --parallel run cannot score a mutant a timeout that no test caused; a mutant that loops is stopped at that limit, so it takes about N times as long to score in a --parallel run (between 2N and 3N times with the retry patch applied too), and a serial run is unchanged (temporary; see UAMS-Web/patches-pest-plugin-mutate#2, UAMS-Web/patches-pest-plugin-mutate#126)",
+                "description": "Size a mutant child's time limit from the serial work the initial suite stands for, using the worker count the initial run used (`--max-processes` included), so a --parallel run cannot score a mutant a timeout that no test caused; a mutant that loops is stopped at that limit, so it takes up to N times as long to score in a --parallel run (two to three times that limit with the retry patch applied too), and a serial run is unchanged (temporary; see UAMS-Web/patches-pest-plugin-mutate#2, UAMS-Web/patches-pest-plugin-mutate#126)",
                 "url": "vendor/uams-web/patches-pest-plugin-mutate/patches/pest-plugin-mutate-mutant-timeout.patch",
-                "sha256": "eb30ae2609d1cbed5dc6f291460646b6b5a3047e695573ee27261d6d46774670",
+                "sha256": "776e27508486742c7e2087764b84a6dce13a28fdd8531e58463e7663b289000c",
                 "depth": 1,
                 "extra": {
                     "provenance": "patches-file:patches.json"
@@ -134,9 +134,9 @@
             },
             {
                 "package": "pestphp/pest-plugin-mutate",
-                "description": "Run a mutant child again when it times out once, and score a timeout only when the second attempt times out too and a third run without the mutation finishes a passing report inside the limit; a mutant that a slow covering test file overruns, or whose third run ends any other way, is scored untested, so a surviving mutant is not scored caught by a one-off slowdown; a looping mutant costs two more runs, about 16.4 to 17.5 s against about 9.8 s at a 5 s limit, measured serial on Windows (temporary; see UAMS-Web/patches-pest-plugin-mutate#30, #56, #127)",
+                "description": "Run a mutant child again when it times out once, and score a timeout only when the second attempt times out too and a third run without the mutation finishes a passing report inside the limit; a mutant that a slow covering test file overruns, or whose third run ends any other way, is scored untested, so a surviving mutant is not scored caught by a one-off slowdown; a child whose launch itself passes the limit counts as one of those timeouts instead of ending the run, and no timeout is scored for a mutant that had such a launch with the mutation on; a looping mutant costs two more runs, about 16.4 to 17.5 s against about 9.8 s at a 5 s limit, measured serial on Windows (temporary; see UAMS-Web/patches-pest-plugin-mutate#30, #56, #127, #204)",
                 "url": "vendor/uams-web/patches-pest-plugin-mutate/patches/pest-plugin-mutate-mutant-timeout-retry.patch",
-                "sha256": "6eacb9710f37e48fb602c9a2f01a7050de21d26e305a9a9b70040716f3e1a0b2",
+                "sha256": "9e2b70011ea02fd8d03d3d538dcd5c521e656593ba5b30b133e730edb37ba86a",
                 "depth": 1,
                 "extra": {
                     "provenance": "patches-file:patches.json"
