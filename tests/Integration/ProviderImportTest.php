@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Collection;
 use Statamic\Entries\Entry;
 use Statamic\Facades\Blueprint as BlueprintFacade;
 use Statamic\Facades\Collection as CollectionFacade;
@@ -10,6 +11,7 @@ use Statamic\Facades\Site;
 use Statamic\Facades\Taxonomy as TaxonomyFacade;
 use Statamic\Facades\Term as TermFacade;
 use Statamic\Fields\Blueprint;
+use Statamic\Taxonomies\LocalizedTerm;
 use Statamic\Taxonomies\Taxonomy;
 use Statamic\Taxonomies\Term;
 use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
@@ -279,6 +281,8 @@ it('maps the resident profile group and medical school', function (): void {
         ->and($chapel->get('resident_academic_department'))->toBe('org-im')
         ->and($chapel->get('resident_chief_query'))->toBeFalse()
         ->and($chapel->get('resident_academic_year'))->toBe('pgy-2')
+        ->and($chapel->get('trainee_type'))->toBe('resident')
+        ->and(providerEntry('leonard-mccoy')->has('trainee_type'))->toBeFalse()
         ->and(array_map(static fn (mixed $row): mixed => \is_array($row) ? array_diff_key($row, ['id' => true]) : $row, (array) $chapel->get('education')))
         ->toBe([['type' => 'post_secondary', 'enabled' => true, 'organization' => 'university-of-arkansas-for-medical-sciences', 'activity' => 'md']]);
 });
@@ -298,6 +302,7 @@ it('reports each value it left out, naming the provider', function (): void {
     expect(ImportWarningManager::getWarnings('content', 'provider_values_not_imported'))->toBe([
         ['site' => 'default', 'post_id' => '301', 'title' => 'Leonard H. McCoy, M.D.', 'detail' => "physician_education: school 'starfleet-medical' (Starfleet Medical) has no education_organizations term"],
         ['site' => 'default', 'post_id' => '301', 'title' => 'Leonard H. McCoy, M.D.', 'detail' => "physician_academic_admin_title: department 'musculoskeletal-service-line' (Musculoskeletal Service Line) has no academic-unit organizations entry"],
+        ['site' => 'default', 'post_id' => '301', 'title' => 'Leonard H. McCoy, M.D.', 'detail' => "physician_trainee_type: 'attending' is not none, resident, fellow, intern or student"],
         ['site' => 'default', 'post_id' => '301', 'title' => 'Leonard H. McCoy, M.D.', 'detail' => 'physician_locations: post 901 has no clinical_locations entry'],
         ['site' => 'default', 'post_id' => '302', 'title' => 'Christine Chapel', 'detail' => "physician_gender: 'unknown' is not female, male or other"],
         ['site' => 'default', 'post_id' => '302', 'title' => 'Christine Chapel', 'detail' => "physician_npi: '12345' is not a 10-digit NPI"],
@@ -539,15 +544,19 @@ it('matches the migration API fixture degree, service line, category and departm
 });
 
 it('matches the migration API fixture taxonomy terms of #36 to #46, and reports those the host lacks', function (): void {
-    // The host holds the first fixture term of each taxonomy, and none of the second
+    // The host holds the first fixture term of each taxonomy, and none of the second. Each
+    // carries values an editor curates, which the import must leave as they are (#856): the
+    // board is a focused practice designation with no board flag or specialty type
+    $curated = ['official_website' => 'https://example.test/curated', 'alternate_name' => 'Curated Name'];
+
     foreach ([
-        'affiliations_hospital' => ['example-affiliation-1', 'Example Affiliation 1'],
-        'membership_organizations' => ['example-association-1', 'Example Association 1'],
-        'education_organizations' => ['example-school-1', 'Example School 1'],
-        'residency_years' => ['example-residency-year-1', 'Example Residency Year 1'],
-        'certifications' => ['example-board-1', 'Example Board 1'],
-        'certification_organizations' => ['example-certifying-body-1', 'Example Certifying Body 1'],
-    ] as $handle => [$slug, $title]) {
+        'affiliations_hospital' => ['example-affiliation-1', 'Example Affiliation 1', $curated],
+        'membership_organizations' => ['example-association-1', 'Example Association 1', $curated],
+        'education_organizations' => ['example-school-1', 'Example School 1', $curated],
+        'residency_years' => ['example-residency-year-1', 'Example Residency Year 1', []],
+        'certifications' => ['example-board-1', 'Example Board 1', ['credential_kind' => 'focused_practice_designation']],
+        'certification_organizations' => ['example-certifying-body-1', 'Example Certifying Body 1', []],
+    ] as $handle => [$slug, $title, $values]) {
         $taxonomy = TaxonomyFacade::find($handle) ?? TaxonomyFacade::make($handle);
 
         if (! $taxonomy instanceof Taxonomy) {
@@ -566,12 +575,17 @@ it('matches the migration API fixture taxonomy terms of #36 to #46, and reports 
         $term->taxonomy($handle);
         $term->slug($slug);
         $term->set('title', $title);
+
+        foreach ($values as $field => $value) {
+            $term->set($field, $value);
+        }
+
         $term->save();
     }
 
     foreach ([
         ['patient_types', 'pt-fixture', 'example-patient-type-1', 'Example Patient Type 1', []],
-        ['clinical_specializations', 'cs-fixture', 'example-clinical-title-1', 'Example Clinical Title 1', ['code' => 'example clinical_specialization_code 1']],
+        ['clinical_specializations', 'cs-fixture', 'example-clinical-title-1', 'Example Clinical Title 1', ['code' => 'example clinical_specialization_code 1', 'description' => 'Curated description']],
         ['recognition_lists', 'list-fixture', 'example-recognition-1', 'Example Recognition 1', []],
     ] as [$handle, $id, $slug, $title, $values]) {
         $entry = EntryFacade::make();
@@ -587,6 +601,30 @@ it('matches the migration API fixture taxonomy terms of #36 to #46, and reports 
         $entry->data(['title' => $title, ...$values]);
         $entry->save();
     }
+
+    /**
+     * What each matched term and entry holds, read from the store.
+     *
+     * @return array<string, array<mixed>|null>
+     */
+    $matched = static function (): array {
+        $values = [];
+
+        foreach (['affiliations_hospital::example-affiliation-1', 'membership_organizations::example-association-1', 'education_organizations::example-school-1', 'residency_years::example-residency-year-1', 'certifications::example-board-1', 'certification_organizations::example-certifying-body-1'] as $id) {
+            $term = TermFacade::find($id);
+            $data = $term instanceof LocalizedTerm ? $term->data() : null;
+            $values[$id] = $data instanceof Collection ? $data->all() : null;
+        }
+
+        foreach (['pt-fixture', 'cs-fixture', 'list-fixture'] as $id) {
+            $entry = EntryFacade::find($id);
+            $data = $entry instanceof Entry ? $entry->data() : null;
+            $values[$id] = $data instanceof Collection ? $data->all() : null;
+        }
+
+        return $values;
+    };
+    $before = $matched();
 
     // Two residents, each naming the fixture terms with its own index by term id
     $providers = [];
@@ -667,6 +705,17 @@ it('matches the migration API fixture taxonomy terms of #36 to #46, and reports 
         ->and(EntryFacade::whereCollection('patient_types')->count())->toBe(2)
         ->and(EntryFacade::whereCollection('clinical_specializations')->count())->toBe(2)
         ->and(EntryFacade::whereCollection('recognition_lists')->count())->toBe(2);
+
+    // Each matched term and entry holds exactly what was seeded, curated values included:
+    // nothing was written onto it, so the board gained no flag or specialty type (#856)
+    $after = $matched();
+
+    expect($before['affiliations_hospital::example-affiliation-1'] ?? [])->toHaveKey('official_website', 'https://example.test/curated')
+        ->and($before['certifications::example-board-1'] ?? [])->toHaveKey('credential_kind', 'focused_practice_designation')
+        ->and($before['cs-fixture'] ?? [])->toHaveKey('description', 'Curated description')
+        ->and(array_filter($before, static fn (mixed $values): bool => $values === null))->toBe([])
+        ->and($after)->toBe($before)
+        ->and($after['certifications::example-board-1'] ?? [])->not->toHaveKeys(['board_certification_query', 'specialty_subspecialty_type']);
 });
 
 it('imports the migration API fixture providers as captured, reporting each value a field refuses', function (): void {
@@ -839,6 +888,7 @@ function providerExport(): string
         'physician_last_name' => 'McCoy',
         'physician_pedigree' => 'Jr.',
         'physician_gender' => 'male',
+        'physician_trainee_type' => 'attending',
         'physician_eligible_appointments' => '1',
         'physician_npi' => '1234567890',
         'physician_pid' => '98765',

@@ -71,6 +71,15 @@
                 "organised",
                 "paralyse"
             ]
+        },
+        {
+            "filename": [
+                ".claude/skills/marketplace-review/**",
+                ".agents/skills/marketplace-review/**"
+            ],
+            "words": [
+                "stablecoins"
+            ]
         }
     ]
 }
