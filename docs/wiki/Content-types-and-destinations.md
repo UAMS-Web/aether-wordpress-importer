@@ -53,6 +53,8 @@ Before import, the command warns about content patterns that usually need review
 
 An unattended run answers with `--unsupported-content` ([Command reference](Command-reference.md#options)).
 
+**Find-a-Doc posts import only from the network's root site.** The `location`, `provider`, `condition`, `treatment`, `expertise` and `clinical-resource` post types belong to the uamshealth.com root site. An export from any other site, whether a WXR file or the migration API, imports none of them: the run says so, and names each post it skipped, with its site, post type, post id and title, on screen and in the warning summary (`find_a_doc_posts_on_subsite`). The root is the site whose `base_blog_url` matches the export's `base_site_url`.
+
 ## What a run does, in order
 
 1. Validates the export path.
