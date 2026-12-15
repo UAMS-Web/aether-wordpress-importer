@@ -90,6 +90,9 @@ trait ChecksImportMemory
         // Get base blog URL from a quick XMLReader scan of the first part
         $this->xmlParser->setBaseBlogUrl($this->getBaseBlogUrlFromStream($parts[0]));
 
+        // And the network root's URL, which tells a subsite's export from the root's
+        $this->xmlParser->setBaseSiteUrl($this->getBaseBlogUrlFromStream($parts[0], 'wp:base_site_url'));
+
         // Clean up variables to free up memory
         unset(
             $streamParser,
@@ -103,13 +106,15 @@ trait ChecksImportMemory
     }
 
     /**
-     * Get base blog URL from XML file using streaming.
+     * Get base blog URL, or another channel URL, from XML file using streaming.
      *
      * @param  string  $filePath  Path to the XML file
+     * @param  string  $element  The channel element to read
      * @return string Base blog URL
      */
     private function getBaseBlogUrlFromStream(
-        string $filePath
+        string $filePath,
+        string $element = 'wp:base_blog_url'
     ): string {
         // Open XML file for reading with appropriate flags
         $reader = \XMLReader::open(
@@ -129,7 +134,7 @@ trait ChecksImportMemory
                 // Check if current node is the base_blog_url element
                 if (
                     $reader->nodeType === \XMLReader::ELEMENT
-                    && $reader->name === 'wp:base_blog_url'
+                    && $reader->name === $element
                 ) {
                     // Read the element value
                     $reader->read();

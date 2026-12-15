@@ -1682,3 +1682,49 @@ describe('what the review asked about', function (): void {
         expect(File::exists($old))->toBeFalse();
     });
 });
+
+describe('Find-a-Doc posts on a subsite (#813)', function (): void {
+    /**
+     * A parsed export of one condition, from a site under the given network root.
+     *
+     * @param  string  $baseSiteUrl  The network root's `wp:base_site_url`
+     * @return XmlParser The parser
+     */
+    $parser = static function (string $baseSiteUrl): XmlParser {
+        $export = entryCreatorExport([['type' => 'condition', 'id' => '446', 'title' => 'Stray Condition']]);
+        $xml = (string) file_get_contents($export);
+        file_put_contents($export, str_replace('<wp:base_blog_url>', "<wp:base_site_url>{$baseSiteUrl}</wp:base_site_url><wp:base_blog_url>", $xml));
+        $parser = new XmlParser;
+        $parser->parse($export);
+
+        return $parser;
+    };
+
+    it('creates no entry for a Find-a-Doc post type from a subsite, and reports each post', function () use ($parser): void {
+        entryCreatorCollection('clinical_conditions', ['condition']);
+        $rig = entryCreatorRig();
+        $rig->creator->stub = $stub = new EntryCreatorTestStubCreator(['stale' => true]);
+
+        // The root's run leaves its page data, which the subsite's run must not report as its own
+        $rig->creator->createEntries('default', 'condition', 'clinical_conditions', $parser('https://example.test'), new AssetImporter, new BufferedOutput);
+        $rig->creator->createEntries('default', 'condition', 'clinical_conditions', $parser('https://example.org'), new AssetImporter, new BufferedOutput);
+
+        expect(array_column($stub->calls, 0))->toBe(['entries', 'terms', 'create'])
+            ->and($rig->creator->getPageData())->toBe([])
+            ->and(ImportWarningManager::getWarnings('content', 'find_a_doc_posts_on_subsite'))->toBe([
+                ['site' => 'default', 'source' => 'https://example.test', 'post_type' => 'condition', 'post_id' => '446', 'title' => 'Stray Condition'],
+            ]);
+    });
+
+    it('creates the entries of a Find-a-Doc post type from the root site', function () use ($parser): void {
+        entryCreatorCollection('clinical_conditions', ['condition']);
+        $rig = entryCreatorRig();
+        $rig->creator->stub = $stub = new EntryCreatorTestStubCreator(['446' => ['title' => 'Stray Condition']]);
+
+        $rig->creator->createEntries('default', 'condition', 'clinical_conditions', $parser('https://example.test/'), new AssetImporter, new BufferedOutput);
+
+        expect(array_column($stub->calls, 0))->toBe(['entries', 'terms', 'create'])
+            ->and($rig->creator->getPageData())->toBe(['446' => ['title' => 'Stray Condition']])
+            ->and(ImportWarningManager::getWarnings('content', 'find_a_doc_posts_on_subsite'))->toBe([]);
+    });
+});

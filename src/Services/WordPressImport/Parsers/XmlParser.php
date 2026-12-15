@@ -82,6 +82,11 @@ class XmlParser implements ContentSource
     protected ?string $baseBlogUrl = null;
 
     /**
+     * Base site URL from the XML (for streaming parser compatibility).
+     */
+    protected ?string $baseSiteUrl = null;
+
+    /**
      * Parse a WordPress XML export file and extract content type counts.
      *
      * Loads the XML file, registers 'wp' and 'content' namespaces for XPath queries,
@@ -523,6 +528,34 @@ class XmlParser implements ContentSource
     }
 
     /**
+     * Get the base site URL from the XML channel.
+     *
+     * Retrieves the <wp:base_site_url> value, the URL of the network's root site. It
+     * equals the base blog URL on the root site, and on a single-site install.
+     *
+     * @return string The base site URL (e.g., 'https://uamshealth.com'), or '' when the export names none
+     *
+     * @throws \RuntimeException If the XML has not been parsed yet
+     */
+    public function getBaseSiteUrl(): string
+    {
+        // Return stored value if available (for streaming parser)
+        if ($this->baseSiteUrl !== null) {
+            return $this->baseSiteUrl;
+        }
+
+        if (! $this->xml instanceof SimpleXMLElement) {
+            throw new \RuntimeException('XML has not been parsed yet.');
+        }
+
+        // Extract the base site URL from WordPress XML channel
+        return XpathHelper::getStringValue(
+            $this->xml->channel,
+            'wp:base_site_url'
+        );
+    }
+
+    /**
      * Set specific items to process, overriding default retrieval.
      *
      * Allows temporary override of items returned by getItems for targeted
@@ -637,5 +670,17 @@ class XmlParser implements ContentSource
     ): void {
         // Store the base blog URL for later retrieval
         $this->baseBlogUrl = $baseBlogUrl;
+    }
+
+    /**
+     * Set base site URL manually (for streaming parser compatibility).
+     *
+     * @param  string  $baseSiteUrl  The base site URL
+     */
+    public function setBaseSiteUrl(
+        string $baseSiteUrl
+    ): void {
+        // Store the base site URL for later retrieval
+        $this->baseSiteUrl = $baseSiteUrl;
     }
 }
