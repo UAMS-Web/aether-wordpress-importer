@@ -389,6 +389,9 @@ trait ChecksImportMemory
      */
     private function analyzeContentItemSizes(
         string $filePath,
+        // A default value is never a covered line. 'measures items against a 50KB threshold
+        // by default' asserts it
+        // @pest-mutate-ignore: MultiplicationToDivision
         int $thresholdBytes = 50 * 1024
     ): array {
         // Open XML file for reading with appropriate flags

@@ -60,6 +60,7 @@ it('tells the root site from a subsite by its channel URLs', function (string $b
 })->with([
     'the root' => ['https://uamshealth.com', 'https://uamshealth.com', true],
     'the root, written differently' => ['HTTPS://UAMSHealth.com/', 'http://uamshealth.com', true],
+    'the root, one URL with no scheme' => ['uamshealth.com', 'https://uamshealth.com/', true],
     'a subsite' => ['https://uamshealth.com/ar-connectnow', 'https://uamshealth.com', false],
     'a subsite, with a trailing slash' => ['https://uamshealth.com/stroke-program/', 'https://uamshealth.com/', false],
     'a subdomain site' => ['https://news.uams.edu', 'https://uams.edu', false],

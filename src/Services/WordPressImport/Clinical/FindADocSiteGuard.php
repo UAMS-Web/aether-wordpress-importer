@@ -65,6 +65,8 @@ final class FindADocSiteGuard
      */
     public static function skips(string $contentType, string $site, XmlParser $xmlParser, OutputInterface $output): bool
     {
+        // Every post type is a non-numeric string, which PHP compares the same loosely as strictly
+        // @pest-mutate-ignore: TrueToFalse
         if (! \in_array($contentType, self::POST_TYPES, true)) {
             return false;
         }
@@ -108,6 +110,8 @@ final class FindADocSiteGuard
      */
     private static function normalize(string $url): string
     {
+        // preg_replace() returns null only for a broken pattern, and this one is fixed
+        // @pest-mutate-ignore: RemoveStringCast
         return rtrim(strtolower((string) preg_replace('~^[a-z][a-z0-9+.-]*://~i', '', trim($url))), '/');
     }
 }
