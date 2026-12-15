@@ -33,8 +33,9 @@ name: CI
 #   `mutate-ignore` runs only while `mutate` is on.
 # - Since `v0.28.0` the chain runs `changed-tests` by default, on Linux, over `tests/Unit` unless
 #   the caller names other directories (#685). `changed-tests-paths` names `tests/Unit` and
-#   `tests/Integration`, the suites that run without the host app, as the plain `changed-tests` job
-#   below does on Linux and Windows.
+#   `tests/Integration`, the suites that run without the host app. `windows-jobs` adds a Windows
+#   leg to it alone, with no macOS leg (#186). A plain job of this repository's own ran the same
+#   script beside it until #823, so one defect failed twice.
 #
 # PLAIN JOBS. `mutate-ignore-breadth`, `spell`, `node-test` and `python-test` stay here as jobs of
 # their own, each a matrix over `ubuntu-latest` and `windows-latest`. `node-test` and
@@ -68,10 +69,10 @@ name: CI
 #     why the ruleset requires `CI` and never a gated job.
 #
 # PARITY: `local-ci.json`, the shared local CI runner's job list (wordpress-importer-archive#1319),
-# reproduces the plain jobs below and the chain's `pint`, `phpstan`, `rector`, `pest` and
-# `validate` for local runs. The plain jobs' `run` steps are flagged `# PARITY:`; the chain's jobs
-# run the Composer scripts, and `scripts/ci-local.test.mjs` checks that each local command is the
-# script it mirrors. A pre-commit hook (`.githooks/pre-commit`, auto-wired by composer) blocks a
+# reproduces the plain jobs below and the chain's `pint`, `phpstan`, `rector`, `pest`,
+# `changed-tests` and `validate` for local runs. The plain jobs' `run` steps are flagged
+# `# PARITY:`; the chain's jobs run the Composer scripts and its changed-tests report, and
+# `scripts/ci-local.test.mjs` checks that each local command is the one it mirrors. A pre-commit hook (`.githooks/pre-commit`, auto-wired by composer) blocks a
 # commit that stages only one of `ci.yml` and `local-ci.json`; bypass with `--no-verify`. See
 # `.claude/skills/local-ci/SKILL.md`.
 
@@ -105,7 +106,7 @@ jobs:
   # The shared chain. Keep the reference a release tag.
   checks:
     if: vars.RUN_REMOTE_CI != 'false'
-    uses: UAMS-Web/uams-ci-workflows/.github/workflows/ci.yml@v0.28.2
+    uses: UAMS-Web/uams-ci-workflows/.github/workflows/ci.yml@v0.29.1
     with:
       # Keeps the Windows and macOS legs of `pest` and `mutate-ignore`; see the header (#605).
       linux-only: false
@@ -115,6 +116,8 @@ jobs:
       guard: true
       # The chain's report of changed tests against base reads the suites this package's CI runs (#685).
       changed-tests-paths: 'tests/Unit tests/Integration'
+      # Keeps the report's Windows leg (#186, #823); the chain runs it on Linux alone otherwise.
+      windows-jobs: 'changed-tests'
 
   mutate-ignore-breadth:
     name: Mutation annotation breadth (${{ matrix.os }})
@@ -132,33 +135,6 @@ jobs:
       # PARITY: mirrored by the mutate-ignore-breadth job in local-ci.json.
       - name: Measure mutation annotation breadth
         run: php .claude/skills/pest-testing/scripts/check-mutate-ignore-breadth.php
-
-  changed-tests:
-    name: Changed tests against base (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    if: vars.RUN_REMOTE_CI != 'false'
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
-      - name: Set up Node
-        uses: actions/setup-node@v7
-        with:
-          node-version: '22'
-
-      - uses: ./.github/actions/setup
-
-      # Feature tests require the host app and are excluded from this standalone report.
-      # Test failures against base are reported, not rejected. An unavailable comparison fails.
-      # PARITY: mirrored by the `changed-tests` job in local-ci.json.
-      - name: Report changed tests against base
-        run: node .claude/skills/pest-testing/scripts/changed-tests-against-base.mjs --tests tests/Unit --tests tests/Integration
 
   spell:
     name: Spell check (${{ matrix.os }})
@@ -275,7 +251,6 @@ jobs:
     needs:
       - checks
       - mutate-ignore-breadth
-      - changed-tests
       - spell
       - node-test
       - python-test

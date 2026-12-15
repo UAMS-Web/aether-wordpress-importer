@@ -120,6 +120,9 @@ describe('local-ci.json against ci.yml', () => {
     // job runs. `validate` runs a fixed command in the chain, not a script.
     const CHAIN_MIRRORS = { pint: 'test:pint', phpstan: 'stan', rector: 'test:refactor', pest: 'test' }
     const CHAIN_VALIDATE = 'composer validate --no-check-publish --no-check-all'
+    // The chain's changed-tests report, which the call points at the suites that run without the
+    // host app (#685). A plain job ran the same script beside it until #823.
+    const CHAIN_REPORT = 'changed-tests'
 
     it('reads ci.yml\'s jobs, so an empty comparison cannot pass', () => {
         assert.ok(ciJobs.length >= 5, `read ${ciJobs.length} ci.yml jobs`)
@@ -128,7 +131,7 @@ describe('local-ci.json against ci.yml', () => {
 
     it('runs every plain job, every chain job it mirrors, and nothing else but the declared local-only jobs', () => {
         const names = config.jobs.map((job) => job.name)
-        const mirrored = [...plain, 'validate', ...Object.keys(CHAIN_MIRRORS)]
+        const mirrored = [...plain, 'validate', ...Object.keys(CHAIN_MIRRORS), CHAIN_REPORT]
 
         assert.deepEqual(names.filter((name) => !LOCAL_ONLY.includes(name)).sort(), mirrored.sort())
         assert.deepEqual(names.filter((name) => LOCAL_ONLY.includes(name)).sort(), [...LOCAL_ONLY].sort())
@@ -149,21 +152,22 @@ describe('local-ci.json against ci.yml', () => {
         const run = Object.fromEntries(config.jobs.map((job) => [job.name, job.run]))
         const ciLines = ci.split('\n').map((line) => line.trim())
 
-        for (const name of ['mutate-ignore-breadth', 'node-test', 'python-test', 'changed-tests']) {
+        for (const name of ['mutate-ignore-breadth', 'node-test', 'python-test']) {
             // A whole line, not a substring, so a narrowed command cannot pass.
             assert.ok(ciLines.includes(`run: ${run[name]}`), `${name}: ci.yml does not run \`${run[name]}\``)
         }
     })
 
-    it('runs the shared changed-tests report with history and independent dependencies', () => {
-        const own = jobText('changed-tests')
-        const job = config.jobs.find((job) => job.name === 'changed-tests')
+    // The chain builds the command from `changed-tests-paths`, one `--tests` per directory.
+    it('runs the chain\'s changed-tests report over the directories the call names, and no plain copy of it', () => {
+        const paths = (/^ {6}changed-tests-paths: '([^']*)'$/m.exec(jobText(CALL))?.[1] ?? '').split(/\s+/).filter(Boolean)
+        const job = config.jobs.find((job) => job.name === CHAIN_REPORT)
 
-        assert.equal(job.run, 'node .claude/skills/pest-testing/scripts/changed-tests-against-base.mjs --tests tests/Unit --tests tests/Integration')
+        assert.deepEqual(paths, ['tests/Unit', 'tests/Integration'])
+        assert.equal(job?.run, ['node .claude/skills/pest-testing/scripts/changed-tests-against-base.mjs', ...paths.map((path) => `--tests ${path}`)].join(' '))
         assert.equal(config.base, 'main', 'the local fallback must match the configured base')
-        assert.match(own, /^ {10}fetch-depth: 0$/m)
-        assert.match(own, /^ {6}- uses: \.\/\.github\/actions\/setup$/m)
-        assert.doesNotMatch(own, /--install none|continue-on-error|\|\| true/)
+        assert.ok(!ciJobs.includes(CHAIN_REPORT), 'ci.yml runs a plain changed-tests job beside the chain\'s')
+        assert.doesNotMatch(ci, /changed-tests-against-base\.mjs/, 'ci.yml runs the changed-tests script itself')
     })
 
     // The called chain runs Composer scripts from this repository's checkout, so a local command
@@ -212,6 +216,13 @@ describe('local-ci.json against ci.yml', () => {
         // Tracked secret and personal-data file names fail the run (#826).
         it('switches on the guard job', () => {
             assert.match(own, /^ {6}guard: true$/m)
+        })
+
+        // The changed-tests report runs on Linux alone in the chain unless it is named (#823).
+        it('keeps the changed-tests report on Windows', () => {
+            const listed = (/^ {6}windows-jobs: '([^']*)'$/m.exec(own)?.[1] ?? '').split(/\s+/)
+
+            assert.ok(listed.includes(CHAIN_REPORT), `${CHAIN_REPORT} is not in windows-jobs`)
         })
 
         // Mutation testing runs in the chain on pull requests and pushes. No schedule: the full
