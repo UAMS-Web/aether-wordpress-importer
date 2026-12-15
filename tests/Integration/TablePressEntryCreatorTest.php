@@ -192,6 +192,21 @@ function tablePressRun(string $export, ?TablePressEntryCreator $creator = null, 
 }
 
 /**
+ * The file an entry is stored in.
+ *
+ * @param  Entry  $entry  The entry
+ * @return string The absolute path
+ *
+ * @throws RuntimeException When the entry has no path
+ */
+function tablePressPath(Entry $entry): string
+{
+    $path = $entry->path();
+
+    return \is_string($path) ? $path : throw new RuntimeException('The entry has no file path.');
+}
+
+/**
  * An entry's slug.
  *
  * @param  Entry  $entry  The entry
@@ -1069,6 +1084,7 @@ describe('saving rules', function (): void {
         $method = new ReflectionMethod(TablePressEntryCreator::class, 'saveEntry');
         $creator = new TablePressEntryCreator;
         $method->invoke($creator, 'tables', 'default', 'first-slug', ['id' => 'same-id', 'title' => 'First'], new BufferedOutput);
+        $firstPath = tablePressPath(tablePressEntry('first-slug'));
         $deleted = new ArrayObject;
         Event::listen(EntryDeleted::class, static function (EntryDeleted $event) use ($deleted): void {
             $deleted->append($event->entry instanceof Entry ? tablePressSlug($event->entry) : null);
@@ -1080,8 +1096,8 @@ describe('saving rules', function (): void {
         expect(\array_keys($entries))->toBe(['second-slug'])
             ->and($entries['second-slug']->get('title'))->toBe('Second')
             ->and($deleted->getArrayCopy())->toBe([])
-            ->and(\file_exists(ContentRoot::collectionEntry('tables', 'default', 'second-slug')))->toBeTrue()
-            ->and(\file_exists(ContentRoot::collectionEntry('tables', 'default', 'first-slug')))->toBeFalse();
+            ->and(\file_exists(tablePressPath($entries['second-slug'])))->toBeTrue()
+            ->and(\file_exists($firstPath))->toBeFalse();
     });
 
     it('updates the table with the same id and keeps another with the same slug', function (): void {
