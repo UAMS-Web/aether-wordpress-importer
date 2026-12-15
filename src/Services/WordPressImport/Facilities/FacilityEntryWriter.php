@@ -97,7 +97,7 @@ abstract class FacilityEntryWriter
      *                           found by its slug, so an additional copy would never be used (#819)
      * @return Written What was written, with each written entry, and each one left as it is, keyed by the facility's index
      */
-    protected function write(StatamicCollection $collection, array $facilities, array $regionNames, string $site, bool $overwrite = true): array
+    protected function write(StatamicCollection $collection, array $facilities, array $regionNames, string $site, bool $overwrite): array
     {
         $existing = $this->existingEntries($site);
         $regionSlugs = $this->regionSlugsByTitle();
@@ -426,7 +426,9 @@ abstract class FacilityEntryWriter
             return self::comparable($rows) === self::comparable($current) ? $current : $rows;
         }
 
-        // A one-item relationship field may hold its value bare or in a one-item list
+        // A one-item relationship field may hold its value bare or in a one-item list. The
+        // handle is never numeric, so a loose search finds the same as a strict one
+        // @pest-mutate-ignore: TrueToFalse
         if (\in_array($handle, ['regions', 'parking_facility'], true) && $current === [$value]) {
             return $current;
         }

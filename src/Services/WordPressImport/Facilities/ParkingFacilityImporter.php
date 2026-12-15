@@ -41,7 +41,7 @@ final class ParkingFacilityImporter extends FacilityEntryWriter
      * @param  bool  $overwrite  Whether a matched entry's data is replaced. False leaves it as it is
      * @return ParkingFacilityResult What was written
      */
-    public function import(array $terms, array $regionNames, string $site, bool $overwrite = true): ParkingFacilityResult
+    public function import(array $terms, array $regionNames, string $site, bool $overwrite): ParkingFacilityResult
     {
         $collection = CollectionFacade::findByHandle(self::COLLECTION);
 
@@ -86,8 +86,12 @@ final class ParkingFacilityImporter extends FacilityEntryWriter
                 $entries[$facility['id']] = $id;
             }
 
-            // An entry an earlier term of this run created is that term's to place
-            if ($wasKept && \is_string($id) && ! \in_array($entry, $result['written'], true)) {
+            // ---
+            // An entry an earlier term of this run created is that term's to place. Two entries
+            // differ in their ids, so a loose search finds only the same entry, as a strict one does
+            // ---
+            // @pest-mutate-ignore: TrueToFalse
+            if ($wasKept && ! \in_array($entry, $result['written'], true) && \is_string($id)) {
                 $kept[] = $id;
             }
         }

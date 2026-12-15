@@ -209,6 +209,10 @@ class AudioSeriesManager
         string $site,
         OutputInterface $output,
         ?string $termName = null,
+        // PCOV records no line for a parameter default, so the mutation plugin never runs a
+        // mutant of it; AudioSeriesExistingTermTest calls without the argument and asserts the
+        // existing term is updated, which false would leave as it is
+        // @pest-mutate-ignore: TrueToFalse
         bool $overwrite = true
     ): bool {
         // Get configuration values

@@ -708,6 +708,9 @@ class AdvertEntryCreator extends BaseEntryCreator
                 continue;
             }
 
+            // Every term reaching here carries the term pass's "Site — Name" title, which the
+            // plain name never equals, so the title check below always sets the flag
+            // @pest-mutate-ignore: FalseToTrue
             $changed = false;
 
             // Replace the importer's prefixed, still-encoded title with the plain name
@@ -723,6 +726,9 @@ class AdvertEntryCreator extends BaseEntryCreator
             // Write the description WordPress carries. The term pass left the term without one
             $description = \trim(XpathHelper::getStringValue($wpTerm, 'wp:term_description'));
 
+            // Statamic drops an empty string when it writes the term, so setting one stores
+            // what leaving it unset stores, and the flag is already set by the title
+            // @pest-mutate-ignore: EmptyStringToNotEmpty
             if ($description !== '') {
                 $localized->set('description', $description);
                 $changed = true;

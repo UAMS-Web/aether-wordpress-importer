@@ -333,6 +333,28 @@ it('leaves an existing category alone on re-import when terms are skipped', func
         ->and($second)->not->toContain('Finished category');
 });
 
+it('finishes a category the run creates after the ones it leaves alone, when terms are skipped', function (): void {
+    advertImportRun();
+    advertEditTerm('44', 'title', 'Not General');
+
+    // The export lists term 41 last, so every category before it already exists
+    $kids = advertTerm('41')->term();
+
+    if (! $kids instanceof Term) {
+        throw new RuntimeException('No term 41 was written.');
+    }
+
+    $kids->delete();
+
+    BaseEntryCreator::clearTaxonomyCaches();
+    $second = advertImportRun(taxonomyBehavior: 'Skip matching terms')['output'];
+
+    expect(advertTerm('41')->get('title'))->toBe("Kids' Stuff")
+        ->and(advertTerm('44')->get('title'))->toBe('Not General')
+        ->and($second)->toContain("Finished category '".TermDestinationRegistry::referenceFor('advert_category', '41')."' as 'Kids' Stuff'.")
+        ->not->toContain("Finished category '".TermDestinationRegistry::referenceFor('advert_category', '44')."'");
+});
+
 it('replaces what an editor changed on a category when terms are overwritten', function (): void {
     advertImportRun();
     $description = advertTerm('44')->get('description');

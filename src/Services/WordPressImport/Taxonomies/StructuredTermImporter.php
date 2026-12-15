@@ -93,7 +93,7 @@ class StructuredTermImporter
         string $collectionHandle,
         string $site,
         OutputInterface $output,
-        bool $overwrite = true
+        bool $overwrite
     ): int {
         // A missing destination is a configuration problem in the host app, not
         // a reason to abort the whole import — report it and skip the taxonomy.
@@ -277,6 +277,9 @@ class StructuredTermImporter
         $parents = [];
 
         foreach ($nodes as $termId => $node) {
+            // Statamic gives an entry a UUID, never a numeric string, so a loose search finds the
+            // same as a strict one
+            // @pest-mutate-ignore: TrueToFalse
             if ($only !== null && ! \in_array($node['entry'], $only, true)) {
                 continue;
             }

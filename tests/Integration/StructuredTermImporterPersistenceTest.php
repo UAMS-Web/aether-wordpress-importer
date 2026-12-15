@@ -491,7 +491,8 @@ it('imports terms as entries with their parents and tree', function (): void {
         'category',
         'post_categories',
         'default',
-        $output
+        $output,
+        true
     );
 
     $health = (new StructuredTermPersistenceImporter)->existingEntry('health', 'post_categories', 'default');
@@ -513,7 +514,8 @@ it('asks for the collection and its structure to be enabled for the site', funct
         'category',
         'post_categories',
         'news',
-        $output
+        $output,
+        true
     );
 
     $sites = app(SiteManager::class);
@@ -626,6 +628,16 @@ it('leaves an existing entry and its place alone, and places a new one, when not
             ['entry' => $health],
             ['entry' => $news?->id()],
         ]);
+});
+
+it('saves the tree once it places a new entry, when not overwriting', function (): void {
+    persistedStructuredImport();
+    persistedStructuredEdit();
+    Event::fake([CollectionTreeSaved::class]);
+
+    persistedStructuredImport(false, [persistedStructuredTerm('40', 'news', 'News')]);
+
+    Event::assertDispatchedTimes(CollectionTreeSaved::class, 1);
 });
 
 it('saves no tree when every entry was there already and none is overwritten', function (): void {

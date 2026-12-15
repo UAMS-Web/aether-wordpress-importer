@@ -98,7 +98,7 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
      * @param  list<string>  $keptParking  The parking entry ids the parking import left as they were, which keep their place too
      * @return BuildingFacilityResult What was written
      */
-    public function import(array $terms, array $parkingTerms, ?array $parkingEntries, array $regionNames, string $site, bool $overwrite = true, array $keptParking = []): BuildingFacilityResult
+    public function import(array $terms, array $parkingTerms, ?array $parkingEntries, array $regionNames, string $site, bool $overwrite, array $keptParking = []): BuildingFacilityResult
     {
         $collection = CollectionFacade::findByHandle(self::COLLECTION);
 

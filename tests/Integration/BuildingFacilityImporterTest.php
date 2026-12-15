@@ -566,14 +566,16 @@ it('leaves the parking link alone when the parking import did not run', function
     buildingCurated('annex', 'building', ['title' => 'Annex', 'parking_query' => true, 'parking_facility' => 'old-deck']);
 
     $result = new BuildingFacilityImporter()->import(
-        [buildingTerm(1, 'annex', 'Annex', ['facility_parking' => 50]), buildingTerm(2, 'clinic', 'Clinic', ['facility_parking' => 51])],
+        [buildingTerm(1, 'annex', 'Annex', ['facility_city' => 'Little Rock', 'facility_parking' => 50]), buildingTerm(2, 'clinic', 'Clinic', ['facility_parking' => 51])],
         [],
         null,
         [],
-        'default'
+        'default',
+        true
     );
 
     expect(buildingEntry('annex')->get('parking_facility'))->toBe('old-deck')
+        ->and(buildingEntry('annex')->get('city'))->toBe('Little Rock')
         ->and(buildingEntry('clinic')->get('parking_query'))->toBeNull()
         ->and($result->unlinkedParking)->toBe([]);
 });
@@ -581,11 +583,11 @@ it('leaves the parking link alone when the parking import did not run', function
 it('leaves the parking link alone when the parking term it names was not written, and reports it', function (): void {
     buildingCurated('tower', 'building', ['title' => 'Tower', 'city' => 'Conway', 'parking_query' => true, 'parking_facility' => 'deck-id']);
 
-    $result = buildingImport([buildingTerm(1, 'tower', 'Tower', ['facility_parking' => 50])]);
+    $result = buildingImport([buildingTerm(1, 'tower', 'Tower', ['facility_city' => 'Little Rock', 'facility_parking' => 50])]);
 
     expect(buildingEntry('tower')->get('parking_query'))->toBeTrue()
         ->and(buildingEntry('tower')->get('parking_facility'))->toBe('deck-id')
-        ->and(buildingEntry('tower')->get('city'))->toBeNull()
+        ->and(buildingEntry('tower')->get('city'))->toBe('Little Rock')
         ->and($result->unlinkedParking)->toBe([['slug' => 'tower', 'parking_id' => 50]]);
 });
 
@@ -607,6 +609,23 @@ it('writes nothing on a re-run that reads the same values', function (): void {
         ->and($result->treeSaved)->toBeFalse()
         ->and(buildingCount())->toBe(4)
         ->and(buildingTree())->toBe($tree);
+});
+
+it('writes nothing on a re-run to an entry whose only addition is the record of an edit', function (): void {
+    $terms = [buildingTerm(1, 'tower', 'Tower', ['facility_city' => 'Little Rock'])];
+    buildingImport($terms);
+
+    $entry = buildingEntry('tower');
+    $entry->set('updated_at', 1_765_000_000);
+    $entry->set('updated_by', 'editor-id');
+    $entry->save();
+
+    $result = buildingImport($terms);
+    $entry = buildingEntry('tower');
+
+    expect([$result->created, $result->updated, $result->unchanged])->toBe([0, 0, 1])
+        ->and($entry->get('updated_at'))->toBe(1_765_000_000)
+        ->and($entry->get('updated_by'))->toBe('editor-id');
 });
 
 it('writes nothing when the facilities collection is missing', function (): void {
@@ -847,7 +866,7 @@ it('writes the mapped values as they are when a writer adds none, past a value t
          */
         public function run(StatamicCollection $collection, array $facilities): array
         {
-            $result = $this->write($collection, $facilities, [], 'default');
+            $result = $this->write($collection, $facilities, [], 'default', true);
 
             return ['created' => $result['created'], 'updated' => $result['updated'], 'unchanged' => $result['unchanged']];
         }
