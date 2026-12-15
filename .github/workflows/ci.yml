@@ -116,6 +116,9 @@ jobs:
       guard: true
       # The chain's report of changed tests against base reads the suites this package's CI runs (#685).
       changed-tests-paths: 'tests/Unit tests/Integration'
+      # Fails when the archive Composer installs holds tests, docs, scripts or tooling (#831).
+      # PARITY: mirrored by the `download-archive` job in local-ci.json.
+      download-archive: true
       # Keeps the report's Windows leg (#186, #823); the chain runs it on Linux alone otherwise.
       windows-jobs: 'changed-tests'
 
