@@ -279,6 +279,8 @@ it('maps the resident profile group and medical school', function (): void {
         ->and($chapel->get('resident_academic_department'))->toBe('org-im')
         ->and($chapel->get('resident_chief_query'))->toBeFalse()
         ->and($chapel->get('resident_academic_year'))->toBe('pgy-2')
+        ->and($chapel->get('trainee_type'))->toBe('resident')
+        ->and(providerEntry('leonard-mccoy')->get('trainee_type'))->toBe('none')
         ->and(array_map(static fn (mixed $row): mixed => \is_array($row) ? array_diff_key($row, ['id' => true]) : $row, (array) $chapel->get('education')))
         ->toBe([['type' => 'post_secondary', 'enabled' => true, 'organization' => 'university-of-arkansas-for-medical-sciences', 'activity' => 'md']]);
 });
