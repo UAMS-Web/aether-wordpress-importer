@@ -46,7 +46,10 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  * and its related resources. The site mirrors the featured provider into
  * `clinical_providers` and copies the provider's ontology onto the spotlight on save, so
  * the providers and ontology links WordPress stored are not imported. A featured
- * provider imported later in the run is linked by the same deferred pass.
+ * provider imported later in the run is linked by the same deferred pass. Wherever the
+ * featured provider is written, the spotlight's `publish_depends_on` tether is written
+ * with the same provider (#65), so the site suppresses the spotlight when the provider
+ * goes dark; every other resource type leaves the tether to editors.
  *
  * A resource left out, or a value the mapper could not read or this version does not
  * write, is recorded as a `clinical_resource_values_not_imported` content warning naming
@@ -91,7 +94,7 @@ class ClinicalResourceEntryCreator extends BaseEntryCreator
      * @var array<string, array{field: string, collection: string}>
      */
     public const array SPOTLIGHT_RELATIONSHIPS = [
-        ClinicalResourceFieldMapper::SPOTLIGHT_PROVIDER => ['field' => 'featured_provider', 'collection' => 'people'],
+        ClinicalResourceFieldMapper::SPOTLIGHT_PROVIDER => ['field' => ClinicalResourceFieldMapper::FEATURED_PROVIDER, 'collection' => 'people'],
         'clinical_resource_related' => ['field' => 'clinical_resources', 'collection' => 'clinical_resources'],
     ];
 
@@ -226,7 +229,7 @@ class ClinicalResourceEntryCreator extends BaseEntryCreator
             'id' => $entryId,
             'title' => $title,
             ...$fields['data'],
-            ...$links['data'],
+            ...ClinicalResourceFieldMapper::withPublishDependency($links['data']),
             'original_wordpress_url' => $link,
             // Loose keys the migration redirect generator reads (wordpress-importer-archive#446)
             ...XpathHelper::extractMigrationRedirectMetadata($resource),
