@@ -318,6 +318,35 @@ class ImportWordPress extends Command
     private bool $importing = false;
 
     /**
+     * How existing terms, term-built entries and facilities are handled, once the run has asked (#819).
+     */
+    private ?string $taxonomyOverwriteChoice = null;
+
+    /**
+     * How existing terms are handled in this run.
+     *
+     * Asked when the run first has terms or facilities to import, and only then: the facilities
+     * come from terms and are written ahead of the content types, and a site's terms are
+     * written once per run, so one answer covers the run.
+     */
+    private function taxonomyOverwriteChoice(): string
+    {
+        return $this->taxonomyOverwriteChoice ??= $this->taxonomyOverwriteBehaviorSelector->select(
+            $this->input,
+            $this->output,
+            $this
+        );
+    }
+
+    /**
+     * Whether an existing facility is overwritten in this run.
+     */
+    private function overwritesTerms(): bool
+    {
+        return $this->taxonomyOverwriteChoice() === 'Overwrite matching terms';
+    }
+
+    /**
      * Remove entry files this run materialized with no data in them, and report them.
      *
      * **The defect this answers wrote into a site the run never named** — 37 `knowledge_bases`
@@ -1006,6 +1035,9 @@ class ImportWordPress extends Command
         /** @var list<string> $skippedAtGate */
         $skippedAtGate = [];
 
+        // The answer about existing terms is this run's own
+        $this->taxonomyOverwriteChoice = null;
+
         // Import the Find-a-Doc parking facilities (#56), then the buildings that link to them
         // (#55). They are a network-wide list kept by one WordPress site, so every API-sourced
         // run asks, whatever content types it selected. They come before the content types so
@@ -1015,8 +1047,8 @@ class ImportWordPress extends Command
         // ParkingFacilitiesCommandTest and BuildingFacilitiesCommandTest cover the methods they call
         $parking = $this->importParkingFacilities($site);
 
-        // @pest-mutate-ignore: RemoveMethodCall, CoalesceRemoveLeft
-        $this->importBuildingFacilities($site, $parking['terms'] ?? [], $parking === null ? null : $parking['entries']);
+        // @pest-mutate-ignore: RemoveMethodCall
+        $this->importBuildingFacilities($site, $parking);
 
         // ---
         // Loop to process multiple content types. Each pass selects a type not yet
@@ -1572,15 +1604,8 @@ class ImportWordPress extends Command
                 \assert(is_string($entryOverwriteChoice));
                 $this->entryCreator->setEntryOverwriteBehavior($entryOverwriteChoice);
 
-                // Prompt for taxonomy overwrite behavior
-                $taxonomyOverwriteChoice = $this->taxonomyOverwriteBehaviorSelector->select(
-                    $this->input,
-                    $this->output,
-                    $this
-                );
-
-                // Set the taxonomy overwrite behavior for the entry creator
-                $this->entryCreator->setTaxonomyOverwriteBehavior($taxonomyOverwriteChoice);
+                // Set the taxonomy overwrite behavior, asked once per run, for the entry creator
+                $this->entryCreator->setTaxonomyOverwriteBehavior($this->taxonomyOverwriteChoice());
 
                 // ---
                 // Prompt for asset overwrite behavior
@@ -1770,7 +1795,7 @@ class ImportWordPress extends Command
                     // ---
                 } elseif ($contentType === 'kb') { // Process knowledge base content with specialized KbEntryCreator
                     // Set taxonomy overwrite behavior for KbEntryCreator
-                    $this->kbEntryCreator->setTaxonomyOverwriteBehavior($taxonomyOverwriteChoice);
+                    $this->kbEntryCreator->setTaxonomyOverwriteBehavior($this->taxonomyOverwriteChoice());
 
                     // Process KbEntry content
                     $this->kbEntryCreator->process(

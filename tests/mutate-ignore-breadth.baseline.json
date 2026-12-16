@@ -31,12 +31,6 @@
             "detail": "DecrementInteger=3, IncrementInteger=3, IdenticalToNotIdentical=1, IfNegated=1, ModulusToMultiplication=1, PlusToMinus=1, RemoveIntegerCast=1"
         },
         {
-            "path": "src/Services/WordPressImport/Entries/Creators/AdvertEntryCreator.php",
-            "marker": "// @pest-mutate-ignore: EmptyStringToNotEmpty, BooleanAndToBooleanOr",
-            "finding": "removes MORE than one mutant of a named mutator",
-            "detail": "EmptyStringToNotEmpty=2, BooleanAndToBooleanOr=2"
-        },
-        {
             "path": "src/Services/WordPressImport/Entries/Creators/KbEntryCreator.php",
             "marker": "// @pest-mutate-ignore: InstanceOfToTrue",
             "finding": "removes NO mutant",

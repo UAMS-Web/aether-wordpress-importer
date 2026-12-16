@@ -84,11 +84,13 @@ final class BuildingFacilitiesClient extends Client
  * command does, and answer what it printed on one line.
  *
  * @param  ?Client  $client  The client, or null for a file-sourced run
+ * @param  string  $choice  How existing terms are handled
  */
-function buildingCommandRun(?Client $client): string
+function buildingCommandRun(?Client $client, string $choice = 'Overwrite matching terms'): string
 {
     $command = new ReflectionClass(ImportWordPress::class)->newInstanceWithoutConstructor();
     new ReflectionMethod(ImportWordPress::class, 'setParkingFacilitiesSource')->invoke($command, $client, 50);
+    new ReflectionProperty(ImportWordPress::class, 'taxonomyOverwriteChoice')->setValue($command, $choice);
 
     $input = new ArrayInput([]);
     $buffer = new BufferedOutput;
@@ -96,7 +98,7 @@ function buildingCommandRun(?Client $client): string
     $command->setOutput(new OutputStyle($input, $buffer));
 
     $parking = new ReflectionMethod(ImportWordPress::class, 'importParkingFacilities')->invoke($command, 'default');
-    new ReflectionMethod(ImportWordPress::class, 'importBuildingFacilities')->invoke($command, 'default', is_array($parking) ? $parking['terms'] : [], is_array($parking) ? $parking['entries'] : null);
+    new ReflectionMethod(ImportWordPress::class, 'importBuildingFacilities')->invoke($command, 'default', $parking);
 
     return (string) preg_replace('/\s+/', ' ', $buffer->fetch());
 }
@@ -376,3 +378,29 @@ it('names a facilities tree that could not be placed', function (): void {
     expect(buildingCommandRun($client))->toContain('The facilities tree could not be placed - The tree is locked.')
         ->and(ImportWarningManager::getWarnings('content', 'building_tree_not_placed'))->toBe([['site' => 'default', 'error' => 'The tree is locked.']]);
 });
+
+it('replaces existing facilities, and moves them, only when terms are overwritten', function (string $choice, string $printed, string $title, bool $under): void {
+    $first = new BuildingFacilitiesClient([
+        'terms/parking' => [buildingCommandParking(7800, 'deck')],
+        'terms/building' => [buildingCommandTerm(1, 'tower')],
+    ]);
+    buildingCommandRun($first);
+    $tower = buildingCommandEntry('tower');
+    $tower->set('title', 'Renamed by hand');
+    $tower->save();
+
+    // WordPress now puts the deck under the tower
+    $second = new BuildingFacilitiesClient([
+        'terms/parking' => [buildingCommandParking(7800, 'deck')],
+        'terms/building' => [buildingCommandTerm(1, 'tower', ['facility_parking' => 7800])],
+    ]);
+    $output = buildingCommandRun($second, $choice);
+    $parent = buildingCommandEntry('deck')->parent();
+
+    expect($output)->toContain($printed)
+        ->and(buildingCommandEntry('tower')->get('title'))->toBe($title)
+        ->and($parent instanceof Page && $parent->id() === $tower->id())->toBe($under);
+})->with([
+    ['Overwrite matching terms', 'Building facilities: 0 created, 1 updated, 0 unchanged.', 'tower', true],
+    ['Skip matching terms', 'Building facilities: 0 created, 0 updated, 1 unchanged.', 'Renamed by hand', false],
+]);
