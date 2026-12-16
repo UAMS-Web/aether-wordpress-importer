@@ -16,6 +16,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Taxonomies\StructuredTermImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Taxonomies\TaxonomyDispositions;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Taxonomies\TermData;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportProgress;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\StacheIndexUpdateToggle;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\TaxonomySlugProcessor;
@@ -66,6 +67,7 @@ trait PersistsStoredTaxonomyTerms
      *
      * Processes multiple taxonomy terms one at a time to avoid memory issues.
      * Uses caching to avoid duplicate operations and Statamic facade calls.
+     * An overwrite replaces everything the term holds, so a value added by hand goes (#819).
      * Groups terms by operation type (create, update, already exist) for
      * efficient processing with proper memory management.
      *
@@ -244,6 +246,9 @@ trait PersistsStoredTaxonomyTerms
                         // @pest-mutate-ignore: TrueToFalse
                         $reservedKeys[$newCacheKey] = true;
 
+                        // Where the copy of the matching term goes. A repeated slug keeps the first
+                        self::$additionalTermSlugs[$cacheKey] ??= $newSlug;
+
                         // Exit the switch statement after processing additional term creation
                         // PHP runs continue inside a switch as break (with a compile warning), so
                         // the mutant imports the same terms
@@ -275,16 +280,15 @@ trait PersistsStoredTaxonomyTerms
                         // Create expected title with site name prefix
                         $expectedTitle = "{$siteName} — {$expectedTermName}";
 
-                        // Check if the existing term needs updating
+                        // Replace what the term holds, and queue it when that changed anything
                         if (
-                            self::getTermStringValue(
+                            TermData::replace(
                                 $existingTerm,
-                                'title'
-                            ) !== $expectedTitle
-                            || self::getTermStringValue(
-                                $existingTerm,
-                                'blueprint'
-                            ) !== $statamicTaxonomyHandle
+                                [
+                                    'title' => $expectedTitle,
+                                    'blueprint' => $statamicTaxonomyHandle,
+                                ]
+                            )
                         ) {
                             // Add term to update queue if changes are needed
                             $termsToUpdate[] = [
@@ -349,6 +353,12 @@ trait PersistsStoredTaxonomyTerms
                 // @pest-mutate-ignore: RemoveFunctionCall
                 gc_collect_cycles();
             }
+        }
+
+        // A matching term that got a copy stays as it is, and a later pass makes no other copy.
+        // Marked only now, so a slug this pass was handed twice gets a copy for each name
+        foreach (\array_keys(self::$additionalTermSlugs) as $copiedTermId) {
+            self::$processedTermsCache[$copiedTermId] = false;
         }
 
         // Persist the queued updates and creations with Stache index updating paused (when
@@ -435,23 +445,7 @@ trait PersistsStoredTaxonomyTerms
                 continue;
             }
 
-            // ---
-            // Set the data directly on the term
-            // ---
-
-            // Set the title on the term from the term data
-            $termData['term']->set(
-                'title',
-                $termData['title']
-            );
-
-            // Set the blueprint on the term to match the taxonomy handle
-            $termData['term']->set(
-                'blueprint',
-                $statamicTaxonomyHandle
-            );
-
-            // Save the term safely, handling search index JSON errors gracefully
+            // Save the term, which already holds its new data, safely, handling search index JSON errors gracefully
             $saveSuccess = self::saveTaxonomyTermSafely(
                 $termData['term'],
                 $statamicTaxonomyHandle,

@@ -633,9 +633,8 @@ class AdvertEntryCreator extends BaseEntryCreator
      *     their descriptions, and the `classified_category` term blueprint has a
      *     `description` field for exactly that.
      *
-     * A title is reset only while it is still the one the importer wrote, and a
-     * description only while the term has none, so an editor's change survives a
-     * re-import.
+     * A term the overwrite choice left alone is not touched. When the choice was an
+     * additional term, the copy is finished and the matching term is left (#819).
      *
      * @param  XmlParser  $xmlParser  Parser instance for accessing WordPress XML data
      * @param  string  $site  The Statamic site handle
@@ -675,7 +674,21 @@ class AdvertEntryCreator extends BaseEntryCreator
                 continue;
             }
 
-            $term = TermFacade::find($destination['handle'].'::'.$destination['reference']);
+            $termId = $destination['handle'].'::'.$destination['reference'];
+
+            // Only an overwrite writes to a term that was there before this run. Another choice
+            // finishes the copy the term pass made, or nothing where it made none
+            if ($this->leftAlone($termId)) {
+                $copy = self::$additionalTermSlugs[$termId] ?? null;
+
+                if ($copy === null) {
+                    continue;
+                }
+
+                $termId = $destination['handle'].'::'.$copy;
+            }
+
+            $term = TermFacade::find($termId);
 
             // A recorded destination was written to disk and the store rebuilt from it,
             // so the lookup resolves; the type test narrows it for the analyzer, and the
@@ -695,40 +708,28 @@ class AdvertEntryCreator extends BaseEntryCreator
                 continue;
             }
 
+            // Every term reaching here carries the term pass's "Site — Name" title, which the
+            // plain name never equals, so the title check below always sets the flag
+            // @pest-mutate-ignore: FalseToTrue
             $changed = false;
 
             // Replace the importer's prefixed, still-encoded title with the plain name
             $storedName = XpathHelper::getStringValue($wpTerm, 'wp:term_name');
             $plainName = \trim(html_entity_decode($storedName, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
-            $title = $localized->get('title');
-            // A saved term's title is always a string; the fallback is for the analyser
-            // @pest-mutate-ignore: EmptyStringToNotEmpty
-            $title = \is_string($title) ? $title : '';
 
-            // WordPress refuses a term without a name, so `$plainName` is never empty and
-            // the first conjunct, and any rewiring of it, cannot change the outcome
-            // @pest-mutate-ignore: EmptyStringToNotEmpty, BooleanAndToBooleanOr
-            if (
-                $plainName !== ''
-                && $title !== $plainName
-                && (
-                    $title === ''
-                    || $title === $storedName
-                    || \str_ends_with($title, ' — '.$storedName)
-                )
-            ) {
+            // WordPress refuses a term without a name, so `$plainName` is never empty
+            if ($localized->get('title') !== $plainName) {
                 $localized->set('title', $plainName);
                 $changed = true;
             }
 
-            // Write the description WordPress carries, unless the term already has one
+            // Write the description WordPress carries. The term pass left the term without one
             $description = \trim(XpathHelper::getStringValue($wpTerm, 'wp:term_description'));
-            $current = $localized->get('description');
 
-            if (
-                $description !== ''
-                && (! \is_string($current) || \trim($current) === '')
-            ) {
+            // Statamic drops an empty string when it writes the term, so setting one stores
+            // what leaving it unset stores, and the flag is already set by the title
+            // @pest-mutate-ignore: EmptyStringToNotEmpty
+            if ($description !== '') {
                 $localized->set('description', $description);
                 $changed = true;
             }

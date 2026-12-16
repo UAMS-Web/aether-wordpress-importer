@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Collection;
 use Statamic\Facades\Term as TermFacade;
 use Statamic\Taxonomies\Term;
 use Symfony\Component\Console\Output\BufferedOutput;
@@ -37,9 +38,14 @@ afterEach(function (): void {
 final class AudioSeriesProbeTerm extends Term
 {
     /**
-     * @var array<string, mixed> Everything `set()` recorded
+     * @var array<mixed> The data last written
      */
     public array $written = [];
+
+    /**
+     * @var mixed The blueprint the term is saved with
+     */
+    public mixed $savedBlueprint = null;
 
     /**
      * @var int How many times the manager persisted this term
@@ -64,45 +70,53 @@ final class AudioSeriesProbeTerm extends Term
     }
 
     /**
-     * Record a written value instead of mutating real term data.
+     * The one site the term is in.
      *
-     * @param  mixed  $key  The field handle
-     * @param  mixed  $value  The value written
-     * @return self This probe
+     * @return string The site
      */
-    public function set($key, $value): self
+    public function defaultLocale()
     {
-        $key = \is_string($key) ? $key : (string) (\is_scalar($key) ? $key : '');
+        return 'default';
+    }
 
-        $this->written[$key] = $value;
+    /**
+     * This term, in the one site it is in.
+     *
+     * @return Collection<string, self> The term, keyed by its site
+     */
+    public function localizations()
+    {
+        return new Collection(['default' => $this]);
+    }
+
+    /**
+     * Read the seeded data, or record written data.
+     *
+     * @param  mixed  $locale  The site
+     * @param  mixed  $data  The data to write, or nothing to read
+     * @return mixed The seeded data as a collection, or this term
+     */
+    public function dataForLocale($locale, $data = null)
+    {
+        if (\func_num_args() === 1) {
+            return new Collection($this->existing);
+        }
+
+        $this->written = \is_array($data) ? $data : [];
 
         return $this;
     }
 
     /**
-     * Read a seeded value, so the "does this term need updating" comparison sees
-     * the state a pre-existing term would present.
+     * Record the blueprint the term is saved with.
      *
-     * @param  mixed  $key  The field handle
-     * @param  mixed  $fallback  The value to return when the key is unseeded
-     * @return mixed The seeded value or the fallback
+     * @param  mixed  $blueprint  The blueprint handle
+     * @return self This term
      */
-    public function get($key, $fallback = null)
+    public function blueprint($blueprint = null)
     {
-        if (! \is_string($key)) {
-            return $fallback;
-        }
+        $this->savedBlueprint = $blueprint;
 
-        return $this->existing[$key] ?? $fallback;
-    }
-
-    /**
-     * Read from this same probe rather than resolving a real localization.
-     *
-     * @return self This probe
-     */
-    public function inDefaultLocale()
-    {
         return $this;
     }
 
