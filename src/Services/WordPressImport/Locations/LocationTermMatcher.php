@@ -18,7 +18,9 @@ use Statamic\Taxonomies\LocalizedTerm;
  * sides were seeded separately, so most slugs differ (`central` against
  * `central-arkansas`) while the titles agree. A term with no match, or whose
  * title matches more than one term, is left out and reported, as is every term
- * of a taxonomy that does not exist in Statamic.
+ * of a taxonomy that does not exist in Statamic. A term of a taxonomy a location
+ * carries in WordPress but no location field holds, `patient_type` among them, is
+ * reported too rather than left out unseen (wordpress-importer#36).
  */
 final class LocationTermMatcher
 {
@@ -33,6 +35,13 @@ final class LocationTermMatcher
         'region' => ['field' => 'regions', 'taxonomy' => 'regions', 'single' => true],
         'gmb_cat_location' => ['field' => 'google_business_profile_categories', 'taxonomy' => 'google_business_profile_categories', 'single' => false],
     ];
+
+    /**
+     * The WordPress taxonomies a location carries that no location field holds, so each term is reported.
+     *
+     * @var list<string>
+     */
+    public const array UNPLACED = ['patient_type'];
 
     /**
      * Lists a Statamic taxonomy's terms as slug to title, or returns null when the taxonomy does not exist.
@@ -51,10 +60,12 @@ final class LocationTermMatcher
      *
      * @param  ?Closure  $termsFor  Lists a taxonomy's terms as slug to title, or returns null when it does not exist; reads Statamic when null
      * @param  array<string, array{field: string, taxonomy: string, single: bool}>  $taxonomies  The WordPress taxonomies read, each with its field, its Statamic taxonomy and whether the field holds one term
+     * @param  list<string>  $unplaced  The WordPress taxonomies no location field holds, whose terms are reported
      */
     public function __construct(
         ?Closure $termsFor = null,
-        private readonly array $taxonomies = self::TAXONOMIES
+        private readonly array $taxonomies = self::TAXONOMIES,
+        private readonly array $unplaced = self::UNPLACED
     ) {
         $this->termsFor = $termsFor ?? self::hostTerms(...);
     }
@@ -112,6 +123,11 @@ final class LocationTermMatcher
             $target = $this->taxonomies[$category['taxonomy']] ?? null;
 
             if ($target === null) {
+                // A taxonomy no location field holds is reported, so its terms are not lost unseen
+                if (\in_array($category['taxonomy'], $this->unplaced, true)) {
+                    $unreadable[] = "{$category['taxonomy']} '{$category['slug']}' ({$category['name']}): no location field holds {$category['taxonomy']} terms";
+                }
+
                 continue;
             }
 
