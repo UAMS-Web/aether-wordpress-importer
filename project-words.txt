@@ -90,6 +90,9 @@ FQCN
 # The YAML header of a skill file, as the synced code-quality skill names it (wordpress-importer-archive#1320).
 # Tool vocabulary, not a spelling.
 frontmatter
+# Press Ganey, the patient-experience vendor whose location IDs a location carries (#863).
+# A company name, not a spelling.
+Ganey
 getid
 GFAPI
 gitdir

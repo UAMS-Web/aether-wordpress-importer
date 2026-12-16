@@ -90,6 +90,12 @@ Once the import has finished, run these in the host application you imported int
 2. `php artisan queue:work --stop-when-empty` runs the queued jobs and exits. Skip it when `QUEUE_CONNECTION` is `sync`: each job then runs as soon as it is queued.
 3. `php artisan content:backfill-location-regions --dry-run` lists the locations still without a region and queues nothing. Each one left has a coordinate that falls in no region, or a job that failed, which the application log records as `BackfillLocationRegion: failed to backfill region`.
 
+## A location's Press Ganey IDs
+
+A WordPress location's **Press Ganey Location ID(s)** (`location_press_ganey_ids`, a repeater of `location_press_ganey_id_item` values) import into the location entry's `press_ganey_id` list, one row per ID, in WordPress order and as written. This works the same for a WXR file and the migration API. A location with no ID writes nothing to the field.
+
+**An ID already on the entry is kept.** When you overwrite a location whose entry already holds Press Ganey IDs, the import leaves them as they are, because they may have been set in the Control Panel. When WordPress holds different IDs, the run names the location and both lists, on screen and in the warning summary (`location_values_to_check`), so you can choose which list is right. To take the WordPress IDs instead, clear the field on the entry and import again.
+
 ## Two types with their own flow
 
 - [Importing navigation menus](Importing-navigation-menus.md): `nav_menu_item`.

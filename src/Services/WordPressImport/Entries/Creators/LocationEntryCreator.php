@@ -48,7 +48,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  * from `LocationFieldMapper`, its rich text is converted to Bard, and its weekly
  * hours become `regular_hours` rules through `LocationRegularHoursMapper`, and its
  * current modified hours `special_hours` sets through `LocationSpecialHoursMapper`.
- * Its repeaters (additional phones, NPI, Epic DEP ids, MyChart scheduling options)
+ * Its repeaters (additional phones, NPI, Epic DEP ids, Press Ganey ids, MyChart scheduling options)
  * become replicators through `LocationRepeaterMapper`, and its terms are matched to
  * existing Statamic terms through `LocationTermMatcher`, and its building to its
  * `facilities` entry through `LocationFacilityMatcher`, and its service lines to
@@ -492,6 +492,23 @@ class LocationEntryCreator extends BaseEntryCreator
             }
         }
 
+        // A Press Ganey id the entry already holds is kept, since it may have been set in the
+        // Control Panel; a different one from WordPress is reported for review (#863)
+        $pressGaneyNotes = [];
+        $savedPressGaney = self::rowItems($previous?->get('press_ganey_id'));
+        $incomingPressGaney = self::rowItems($data['press_ganey_id'] ?? null);
+        if ($savedPressGaney !== [] && $incomingPressGaney !== []) {
+            if ($savedPressGaney !== $incomingPressGaney) {
+                $pressGaneyNotes[] = \sprintf(
+                    "press_ganey_id: the entry holds '%s' and WordPress holds '%s', so the entry's value is kept",
+                    implode(', ', $savedPressGaney),
+                    implode(', ', $incomingPressGaney)
+                );
+            }
+
+            unset($data['press_ganey_id']);
+        }
+
         // Report every value left out, and every value to check
         $this->report(
             'location_values_not_imported',
@@ -502,7 +519,7 @@ class LocationEntryCreator extends BaseEntryCreator
             $title,
             $output
         );
-        $this->report('location_values_to_check', '', [...$special['notes'], ...$facility['notes']], $site, $postId, $title, $output);
+        $this->report('location_values_to_check', '', [...$special['notes'], ...$facility['notes'], ...$pressGaneyNotes], $site, $postId, $title, $output);
 
         // Record when WordPress last modified the location
         $this->addUpdatedAtField(
@@ -669,6 +686,27 @@ class LocationEntryCreator extends BaseEntryCreator
         }
 
         return $rows;
+    }
+
+    /**
+     * The `item` value of each row of a list field, in order.
+     *
+     * @param  mixed  $rows  The field's saved or mapped rows
+     * @return list<string> Each row's item, leaving out a row without one
+     */
+    private static function rowItems(mixed $rows): array
+    {
+        $items = [];
+
+        foreach (\is_array($rows) ? $rows : [] as $row) {
+            $item = \is_array($row) ? ($row['item'] ?? null) : null;
+
+            if (\is_string($item) && $item !== '') {
+                $items[] = $item;
+            }
+        }
+
+        return $items;
     }
 
     private static function weeklyHoursMode(mixed $row): string

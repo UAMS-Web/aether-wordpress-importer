@@ -16,6 +16,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\UsPhoneN
  * - `location_phone_numbers` to `phone_additional` (`text`, `phone`, `description`)
  * - `location_npi` to `npi` (`item`)
  * - `location_epic_dep_ids` to `epic_dep_ids` (`dep`), turning `epic_dep_ids_query` on
+ * - `location_press_ganey_ids` to `press_ganey_id` (`item`), in their WordPress order
  * - `location_scheduling_options` to `mychart_scheduling_options`, whose `dep` is
  *   itself an `epic_dep_ids` replicator and whose `fallback` is rich text, returned
  *   by row for the creator to convert to Bard
@@ -112,6 +113,22 @@ final class LocationRepeaterMapper
         if ($deps !== []) {
             $data['epic_dep_ids_query'] = true;
             $data['epic_dep_ids'] = $deps;
+        }
+
+        // Press Ganey location ids, kept as written: the field is plain text, and the id is
+        // compared against Press Ganey's directory rather than checked here
+        $pressGaneyIds = [];
+
+        foreach ($this->rows($meta, 'location_press_ganey_ids') as $key) {
+            $id = trim($meta["{$key}_location_press_ganey_id_item"] ?? '');
+
+            if ($id !== '') {
+                $pressGaneyIds[] = $this->set(['item' => $id]);
+            }
+        }
+
+        if ($pressGaneyIds !== []) {
+            $data['press_ganey_id'] = $pressGaneyIds;
         }
 
         // MyChart scheduling options
