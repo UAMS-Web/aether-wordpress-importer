@@ -289,6 +289,35 @@ it('maps the resident profile group and medical school', function (): void {
         ->toBe([['type' => 'post_secondary', 'enabled' => true, 'organization' => 'university-of-arkansas-for-medical-sciences', 'activity' => 'md']]);
 });
 
+it('reads the stored trainee type radio first, and the old resident toggle only without it (#873)', function (string $slug, array $meta, ?string $expected, ?string $detail): void {
+    providerImportRun(path: providerTraineeTypeExport($slug, $meta));
+    $entry = providerEntry($slug);
+    $postId = $slug === 'leonard-mccoy' ? '301' : '302';
+    $details = [];
+
+    // Only this provider's trainee type lines: the other provider keeps its own
+    foreach (ImportWarningManager::getWarnings('content', 'provider_values_not_imported') as $warning) {
+        $line = \is_array($warning) && ($warning['post_id'] ?? null) === $postId ? ($warning['detail'] ?? null) : null;
+
+        if (\is_string($line) && str_starts_with($line, 'physician_trainee_type')) {
+            $details[] = $line;
+        }
+    }
+
+    expect($expected === null ? $entry->has('trainee_type') : $entry->get('trainee_type'))->toBe($expected ?? false)
+        ->and($details)->toBe($detail === null ? [] : [$detail]);
+})->with([
+    'a stored resident with no toggle' => ['leonard-mccoy', ['physician_trainee_type' => 'resident'], 'resident', null],
+    'the toggle on with no radio' => ['christine-chapel', ['physician_resident' => '1'], 'resident', null],
+    'the toggle on with a stored fellow' => ['christine-chapel', ['physician_resident' => '1', 'physician_trainee_type' => 'fellow'], 'fellow', null],
+    'the toggle on with a stored intern' => ['christine-chapel', ['physician_resident' => '1', 'physician_trainee_type' => 'intern'], 'intern', null],
+    'the toggle on with a stored student' => ['christine-chapel', ['physician_resident' => '1', 'physician_trainee_type' => 'student'], 'student', null],
+    'the toggle on with a stored none' => ['christine-chapel', ['physician_resident' => '1', 'physician_trainee_type' => 'none'], 'none', null],
+    'a stored resident with the toggle off' => ['christine-chapel', ['physician_resident' => '0', 'physician_trainee_type' => 'resident'], 'resident', null],
+    'a stored value outside the keys' => ['leonard-mccoy', ['physician_trainee_type' => 'attending'], null, "physician_trainee_type: 'attending' is not none, resident, fellow, intern or student"],
+    'neither field' => ['leonard-mccoy', [], 'none', null],
+]);
+
 it('imports the headshot and the wide image into their containers', function (): void {
     providerImportRun();
     $mccoy = providerEntry('leonard-mccoy');
@@ -1090,6 +1119,44 @@ function providerInactiveExport(): string
 
     $path = TemporaryFileRegistry::create('provider-import-inactive');
     file_put_contents($path, $inactive);
+
+    return $path;
+}
+
+/**
+ * Write the fixture export with one provider's trainee type postmeta replaced (#873).
+ *
+ * McCoy's stored `physician_trainee_type` row, or Chapel's `physician_resident` row, is
+ * swapped for the rows given; neither provider carries the other field in the base fixture.
+ *
+ * @param  string  $slug  `leonard-mccoy` or `christine-chapel`
+ * @param  array<array-key, mixed>  $meta  The trainee type rows to write in its place, key to value
+ * @return string The export path
+ */
+function providerTraineeTypeExport(string $slug, array $meta): string
+{
+    $export = file_get_contents(providerExport());
+
+    if (! is_string($export)) {
+        throw new RuntimeException('Could not read the fixture export.');
+    }
+
+    $row = static fn (string $key, string $value): string => "  <wp:postmeta><wp:meta_key>{$key}</wp:meta_key><wp:meta_value><![CDATA[{$value}]]></wp:meta_value></wp:postmeta>\n";
+    $anchor = $slug === 'leonard-mccoy' ? $row('physician_trainee_type', 'attending') : $row('physician_resident', '1');
+    $replacement = '';
+
+    foreach ($meta as $key => $value) {
+        expect($key)->toBeString()->and($value)->toBeString();
+        $replacement .= $row((string) $key, \is_string($value) ? $value : '');
+    }
+
+    // The anchor row is in the export exactly once, so the swap reaches one provider
+    $swapped = str_replace($anchor, $replacement, $export, $count);
+
+    expect($count)->toBe(1);
+
+    $path = TemporaryFileRegistry::create('provider-import-trainee-type');
+    file_put_contents($path, $swapped);
 
     return $path;
 }
