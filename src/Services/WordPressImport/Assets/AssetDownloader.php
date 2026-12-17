@@ -47,6 +47,17 @@ class AssetDownloader
     public const CONNECT_TIMEOUT_SECONDS = 30;
 
     /**
+     * The assets this run has written, as `container::path` keys.
+     *
+     * An overwrite keeps the details only of an asset in here, so a second pass over one
+     * attachment in a run keeps what the first wrote while edits made by hand before the
+     * run are replaced (#820). The import command clears it at the start of each run.
+     *
+     * @var array<string, true>
+     */
+    private static array $writtenThisRun = [];
+
+    /**
      * Initializes the AssetDownloader, ensuring getID3 is available.
      *
      * @throws RuntimeException If getID3 library is not installed
@@ -89,6 +100,9 @@ class AssetDownloader
         // @pest-mutate-ignore: IncrementInteger, DecrementInteger
         int $timeout = 60,
         int $maxRetries = 3,
+        // A default value is never a covered line. 'returns null after a failure when not
+        // told to continue past it' asserts it
+        // @pest-mutate-ignore: FalseToTrue
         bool $skipOnFailure = false,
         ?string $pageUrl = null
     ): ?string {
@@ -174,24 +188,18 @@ class AssetDownloader
             'AssetDownloader::download'
         );
 
-        // ---
-        // Carry the existing asset's metadata across the overwrite. Replacing the
-        // binary must not discard what earlier import paths resolved onto the asset —
-        // `title` (file path only), `wordpress_attachment_page_url`, `alt`, `caption`,
-        // `creator`, `focus`. Without this, an attachment imported as a featured image
-        // and then again as an inline body image loses everything the first pass
-        // wrote, because the delete below takes the meta file with it and the write
-        // further down replaces rather than merges (wordpress-importer-archive#489).
-        // ---
-        $preservedData = [];
-
-        // Check if asset already exists in the container
+        // An existing asset takes the new file in place, keeping its ID and path (#820)
         if ($existingAsset instanceof Asset) {
-            // Read the metadata off the asset before it is destroyed
-            $preservedData = self::readAssetData($existingAsset);
-
-            // Delete existing asset to ensure overwrite
-            $existingAsset->delete();
+            return $this->replaceExistingAsset(
+                $existingAsset,
+                $tempPath,
+                $url,
+                $path,
+                $container,
+                $output,
+                $skipOnFailure,
+                $pageUrl
+            );
         }
 
         // ---
@@ -306,11 +314,8 @@ class AssetDownloader
                 // Set original WordPress URL metadata
                 $metadata['original_wordpress_url'] = $url;
 
-                // Set metadata on asset, keeping what the overwritten asset carried
-                $asset->data([
-                    ...$preservedData,
-                    ...$metadata,
-                ]);
+                // Set metadata on the new asset
+                $asset->data($metadata);
 
                 // Clean up variables to free up memory
                 unset(
@@ -318,10 +323,8 @@ class AssetDownloader
                     $getId3
                 );
             } else { // Handle non-audio/video files
-                // Set original WordPress URL metadata for non-audio/video files,
-                // keeping what the overwritten asset carried
+                // Set original WordPress URL metadata for non-audio/video files
                 $asset->data([
-                    ...$preservedData,
                     'original_wordpress_url' => $url,
                 ]);
             }
@@ -332,6 +335,13 @@ class AssetDownloader
             // Get the actual final path that Statamic created (after sanitization)
             $savedPath = $asset->path();
             $finalPath = is_string($savedPath) ? $savedPath : null;
+
+            // A later pass over this asset in the same run keeps what this run wrote
+            if ($finalPath !== null) {
+                // The map is read with isset(), which is true for any value it holds
+                // @pest-mutate-ignore: TrueToFalse
+                self::$writtenThisRun["{$container}::{$finalPath}"] = true;
+            }
 
             // Free asset object immediately after use
             unset(
@@ -574,6 +584,130 @@ class AssetDownloader
     }
 
     /**
+     * Forget which assets this run has written, at the start of a run.
+     */
+    public static function forgetWrittenAssets(): void
+    {
+        self::$writtenThisRun = [];
+    }
+
+    /**
+     * Replace an existing asset's file in place and write its details from this import (#820).
+     *
+     * The asset keeps its ID and path, so references to it still resolve, and it is never
+     * deleted. Its details are replaced: what was added to it by hand does not survive. What
+     * this run already wrote to it does, so an attachment imported as a featured image and
+     * again as an inline body image keeps what the first pass wrote
+     * (wordpress-importer-archive#489).
+     *
+     * A download that is not a readable image does not replace an image, and a file that
+     * cannot be written leaves the asset as it was.
+     *
+     * @param  Asset  $asset  The existing asset
+     * @param  string  $tempPath  The downloaded file
+     * @param  string  $url  The URL it was downloaded from
+     * @param  string  $path  The asset's path in its container
+     * @param  string  $container  The asset container handle
+     * @param  OutputInterface  $output  Console output
+     * @param  bool  $skipOnFailure  Whether a failure returns the URL instead of null
+     * @param  ?string  $pageUrl  The page the asset was referenced from
+     * @return ?string The asset's path, the URL after a failure when told to continue past
+     *                 failures, or null after a failure
+     */
+    private function replaceExistingAsset(
+        Asset $asset,
+        string $tempPath,
+        string $url,
+        string $path,
+        string $container,
+        OutputInterface $output,
+        bool $skipOnFailure,
+        ?string $pageUrl
+    ): ?string {
+        $assetKey = "{$container}::{$path}";
+
+        // Keep what this run wrote; anything else, edits by hand included, is replaced
+        $carried = isset(self::$writtenThisRun[$assetKey]) ? self::readAssetData($asset) : [];
+
+        try {
+            // An image keeps its file unless the download really is one
+            if ($asset->isImage() && $this->readImageSize($tempPath) === false) {
+                throw new RuntimeException('The downloaded file does not appear to be a valid image.');
+            }
+
+            // Write the new file over the old one, under the same path
+            $asset->reupload(new DownloadedReplacementFile($tempPath, $path));
+
+            // Write the details from this import
+            $metadata = $carried;
+
+            if ($asset->isAudio() || $asset->isVideo()) {
+                $fileInfo = (new getID3)->analyze($tempPath);
+
+                if (isset($fileInfo['playtime_seconds']) && is_numeric($fileInfo['playtime_seconds'])) {
+                    $metadata['duration'] = (int) $fileInfo['playtime_seconds'];
+                }
+
+                unset($fileInfo);
+            }
+
+            $metadata['original_wordpress_url'] = $url;
+            $asset->data($metadata);
+            $asset->save();
+        } catch (Exception $exception) {
+            $logData = LogContextHelper::enhanceWithEntryContext(
+                [
+                    'url' => $url,
+                    'path' => $path,
+                    'container' => $container,
+                    'error' => $exception->getMessage(),
+                ],
+                $pageUrl
+            );
+
+            Log::error(
+                LogContextHelper::formatMessageWithEntry(
+                    "AssetDownloader::download: The existing asset was left as it was: {$exception->getMessage()}",
+                    $logData['page_url']
+                ),
+                $logData['context']
+            );
+
+            $output->writeln("      - <error>Failed to replace asset '$path', so it was left as it was: {$exception->getMessage()}</error>");
+
+            FailedAssetCollector::addFailedUrl(
+                $url,
+                $pageUrl
+            );
+
+            if (\file_exists($tempPath)) {
+                unlink($tempPath);
+            }
+
+            if ($skipOnFailure) {
+                $output->writeln('      - <comment>Continuing with original URL due to skip-failed-assets setting.</comment>');
+
+                return $url;
+            }
+
+            return null;
+        }
+
+        // A later pass over this asset in the same run keeps what this run wrote. The map is
+        // read with isset(), which is true for any value it holds
+        // @pest-mutate-ignore: TrueToFalse
+        self::$writtenThisRun[$assetKey] = true;
+
+        if (\file_exists($tempPath)) {
+            unlink($tempPath);
+        }
+
+        $output->writeln('      - <info>Asset replaced successfully.</info>');
+
+        return $path;
+    }
+
+    /**
      * Remove the derivative cache a failed Glide write left behind.
      *
      * A preset write that fails still creates its directory under the glide cache root, leaving a
@@ -687,6 +821,8 @@ class AssetDownloader
         // Retry download until max retries reached
         while ($attempt < $maxRetries) {
             // Increment attempt counter
+            // A decrement never ends the loop, so every covering test whose download fails runs to the mutation timeout; 'stops after the attempts allowed' pins the count
+            // @pest-mutate-ignore: PostIncrementToPostDecrement
             $attempt++;
 
             // Reset current URL to original for this attempt
@@ -1095,6 +1231,8 @@ class AssetDownloader
         // Record the first notice or warning getimagesize() raises
         $notice = null;
         \set_error_handler(static function (int $severity, string $message) use (&$notice): bool {
+            // An unreadable file raises one notice, so keeping the first and the last agree
+            // @pest-mutate-ignore: CoalesceEqualToEqual
             $notice ??= $message;
 
             return true;
@@ -1250,8 +1388,8 @@ class AssetDownloader
     /**
      * Reads an asset's metadata as a plain array.
      *
-     * Used to capture what an asset carries before an overwrite destroys it, so the
-     * replacement can be given the same metadata back (wordpress-importer-archive#489).
+     * Used to keep what this run already wrote to an asset when a later pass replaces
+     * its file (wordpress-importer-archive#489, #820).
      *
      * @param  Asset  $asset  The asset whose data should be read
      * @return array<int|string, mixed> The asset's data, or an empty array when unreadable

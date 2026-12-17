@@ -64,6 +64,7 @@ it('maps a provider who takes appointments, turning on every switch that gates t
         'second_opinions_query' => true,
         'hidden_from_provider_list_query' => false,
         'resident_query' => false,
+        'treatment_team_query' => false,
         'npi_query' => true,
         'npi' => '1234567890',
         'epic_ser_id_query' => true,
@@ -191,7 +192,7 @@ it('notes a clinical focus over the limit, counting text rather than markup', fu
 it('writes no name for a provider with no name parts', function (): void {
     $data = (new ProviderFieldMapper)->map(['physician_gender' => 'female'])['data'];
 
-    expect($data)->toBe(['gender' => 'Female', 'npi_query' => false, 'epic_ser_id_query' => false]);
+    expect($data)->toBe(['gender' => 'Female', 'treatment_team_query' => false, 'npi_query' => false, 'epic_ser_id_query' => false]);
 });
 
 it('keeps every generational suffix the name field offers', function (string $suffix): void {
@@ -286,3 +287,108 @@ it('counts the clinical focus as decoded, trimmed text', function (string $focus
 it('counts a clinical focus that is not valid UTF-8 as empty', function (): void {
     expect((new ProviderFieldMapper)->map(providerMeta(['physician_clinical_focus' => "\xff"]))['notes'])->toBe([]);
 });
+
+it('maps a treatment team member to the team member switches (#872)', function (string $appointments, string $toggle, string $traineeType): void {
+    $data = (new ProviderFieldMapper)->map(providerMeta([
+        'physician_treatment_team' => '1',
+        'physician_eligible_appointments' => $appointments,
+        'physician_resident' => $toggle,
+        'physician_trainee_type' => $traineeType,
+    ]))['data'];
+
+    expect($data)->toMatchArray([
+        'treatment_team_query' => true,
+        'clinical_role_query' => true,
+        'direct_patient_care_query' => true,
+        'appointments_query' => true,
+        'appointments_individual_query' => false,
+    ]);
+})->with([
+    'no individual appointments' => '0',
+    'an empty appointments value' => '',
+])->with([
+    'the toggle off' => ['0', ''],
+    'no resident value' => ['', ''],
+    'a stored none beside the toggle on' => ['1', 'none'],
+    'a stored fellow' => ['0', 'fellow'],
+]);
+
+it('maps a provider who is not on a treatment team as before, with the switch off (#872)', function (string $team, string $appointments): void {
+    $meta = providerMeta(['physician_eligible_appointments' => $appointments]);
+    $without = (new ProviderFieldMapper)->map($meta)['data'];
+    unset($without['treatment_team_query']);
+
+    $meta['physician_treatment_team'] = $team;
+
+    if ($team === 'absent') {
+        unset($meta['physician_treatment_team']);
+    }
+
+    $mapped = (new ProviderFieldMapper)->map($meta);
+    $data = $mapped['data'];
+
+    expect($data['treatment_team_query'])->toBeFalse()
+        ->and(array_diff_key($data, ['treatment_team_query' => true]))->toBe($without)
+        ->and($mapped['unreadable'])->toBe([]);
+})->with([
+    'switch off' => '0',
+    'switch empty' => '',
+    'switch absent' => 'absent',
+])->with([
+    'taking appointments' => '1',
+    'no individual appointments' => '0',
+]);
+
+it('ignores a stored treatment team switch on a provider who takes appointments or is a resident (#872)', function (string $appointments, string $toggle, string $traineeType): void {
+    $base = providerMeta([
+        'physician_eligible_appointments' => $appointments,
+        'physician_resident' => $toggle,
+        'physician_trainee_type' => $traineeType,
+    ]);
+    $without = (new ProviderFieldMapper)->map($base)['data'];
+    $data = (new ProviderFieldMapper)->map([...$base, 'physician_treatment_team' => '1'])['data'];
+
+    expect($data['treatment_team_query'])->toBeFalse()
+        ->and($data)->toBe($without);
+})->with([
+    'taking individual appointments' => ['1', '0', ''],
+    'a resident by the toggle' => ['0', '1', ''],
+    'a resident by the trainee type' => ['0', '0', 'resident'],
+]);
+
+it('reports a treatment team switch it cannot read, and writes no team value (#872)', function (): void {
+    $mapped = (new ProviderFieldMapper)->map(providerMeta([
+        'physician_treatment_team' => 'yes',
+        'physician_eligible_appointments' => '0',
+    ]));
+
+    expect($mapped['unreadable'])->toBe(["physician_treatment_team: 'yes' is not 0 or 1"])
+        ->and($mapped['data'])->not->toHaveKeys(['treatment_team_query', 'clinical_role_query', 'direct_patient_care_query', 'appointments_individual_query'])
+        ->and($mapped['data']['appointments_query'])->toBeFalse();
+});
+
+it('leaves the team value open beside an appointments value or resident toggle it cannot read (#872)', function (string $appointments, string $toggle, string $report): void {
+    $mapped = (new ProviderFieldMapper)->map(providerMeta([
+        'physician_treatment_team' => '1',
+        'physician_eligible_appointments' => $appointments,
+        'physician_resident' => $toggle,
+    ]));
+
+    expect($mapped['unreadable'])->toBe([$report])
+        ->and($mapped['data'])->not->toHaveKeys(['treatment_team_query', 'clinical_role_query', 'direct_patient_care_query', 'appointments_individual_query']);
+})->with([
+    'appointments' => ['maybe', '0', "physician_eligible_appointments: 'maybe' is not 0 or 1"],
+    'resident toggle' => ['0', 'maybe', "physician_resident: 'maybe' is not 0 or 1"],
+]);
+
+it('leaves the team value open beside a stored trainee type outside the keys, which the trainee type mapper reports (#872)', function (string $toggle): void {
+    $mapped = (new ProviderFieldMapper)->map(providerMeta([
+        'physician_treatment_team' => '1',
+        'physician_eligible_appointments' => '0',
+        'physician_resident' => $toggle,
+        'physician_trainee_type' => 'attending',
+    ]));
+
+    expect($mapped['unreadable'])->toBe([])
+        ->and($mapped['data'])->not->toHaveKeys(['treatment_team_query', 'clinical_role_query', 'direct_patient_care_query', 'appointments_individual_query']);
+})->with(['the toggle off' => '0', 'no toggle' => '']);
