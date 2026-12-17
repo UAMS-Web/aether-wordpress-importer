@@ -22,8 +22,11 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
+use Statamic\Assets\Asset;
 use Statamic\Assets\AssetContainer as ConcreteAssetContainer;
+use Statamic\Facades\Asset as AssetFacade;
 use Statamic\Facades\AssetContainer;
+use Statamic\Facades\YAML;
 use Symfony\Component\Console\Output\BufferedOutput;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetDownloader;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\FailedAssetCollector;
@@ -50,6 +53,7 @@ function nestedUploadPng(): string
 beforeEach(function (): void {
     Sleep::fake();
     FailedAssetCollector::clearFailedUrls();
+    NestedUploadServed::$faked = false;
 
     // A fresh local disk with nothing under it, and a container on it
     File::deleteDirectory(nestedUploadDiskRoot());
@@ -64,6 +68,7 @@ beforeEach(function (): void {
 
 afterEach(function (): void {
     FailedAssetCollector::clearFailedUrls();
+    AssetDownloader::forgetWrittenAssets();
     AssetContainer::find('nested_upload')?->delete();
     File::deleteDirectory(nestedUploadDiskRoot());
 });
@@ -96,4 +101,106 @@ it('writes a second file beside the first in the folder the first created', func
         ->and(\is_file($root.'/news/2024/05/a.png'))->toBeTrue()
         ->and(\is_file($root.'/news/2024/05/b.png'))->toBeTrue()
         ->and(\is_file($root.'/news/2024/05/.meta/b.png.yaml'))->toBeTrue();
+});
+
+/**
+ * What the faked URL serves to a download in the overwrite tests.
+ */
+final class NestedUploadServed
+{
+    /**
+     * The bytes served.
+     */
+    public static string $body = '';
+
+    /**
+     * Whether this test has faked the URL yet.
+     */
+    public static bool $faked = false;
+}
+
+/**
+ * Download the file at the given URL to `news/x.png`, serving the given bytes.
+ *
+ * The URL is faked once per test: a second `Http::fake()` is checked after the first,
+ * so it would never be reached.
+ *
+ * @param  string  $bytes  The file the URL serves
+ * @return ?string The saved path
+ */
+function nestedUploadDownloadAgain(string $bytes): ?string
+{
+    NestedUploadServed::$body = $bytes;
+
+    if (! NestedUploadServed::$faked) {
+        Http::fake(static fn () => Http::response(NestedUploadServed::$body, 200));
+        NestedUploadServed::$faked = true;
+    }
+
+    return (new AssetDownloader)->download('https://93.184.216.34/x.png', 'news/x.png', 'nested_upload', new BufferedOutput, 60, 1);
+}
+
+/**
+ * The data the asset's meta file holds on disk.
+ *
+ * @return array<int|string, mixed> The data
+ */
+function nestedUploadMetaData(): array
+{
+    $meta = YAML::parse((string) \file_get_contents(nestedUploadDiskRoot().'/news/.meta/x.png.yaml'));
+    $data = $meta['data'] ?? [];
+
+    return \is_array($data) ? $data : [];
+}
+
+it('replaces an imported file in place on a later run, keeping the asset and dropping an edit by hand (#820)', function (): void {
+    AssetDownloader::forgetWrittenAssets();
+    nestedUploadDownloadAgain(nestedUploadPng());
+    $asset = AssetFacade::find('nested_upload::news/x.png');
+    \assert($asset instanceof Asset);
+    $id = $asset->id();
+    $asset->set('alt', 'By hand');
+    $asset->save();
+
+    // A new run, serving a changed file
+    AssetDownloader::forgetWrittenAssets();
+    $saved = nestedUploadDownloadAgain(nestedUploadPng().'changed');
+    $after = AssetFacade::find('nested_upload::news/x.png');
+
+    expect($saved)->toBe('news/x.png')
+        ->and($after instanceof Asset ? $after->id() : null)->toBe($id)
+        ->and(\file_get_contents(nestedUploadDiskRoot().'/news/x.png'))->toBe(nestedUploadPng().'changed')
+        ->and(\glob(nestedUploadDiskRoot().'/news/*.png'))->toHaveCount(1)
+        ->and(nestedUploadMetaData())->toBe(['original_wordpress_url' => 'https://93.184.216.34/x.png'])
+        ->and(FailedAssetCollector::getFailedUrls())->toBe([]);
+});
+
+it('keeps what the same run wrote to an asset when a later pass replaces its file (#820)', function (): void {
+    AssetDownloader::forgetWrittenAssets();
+    nestedUploadDownloadAgain(nestedUploadPng());
+    $asset = AssetFacade::find('nested_upload::news/x.png');
+    \assert($asset instanceof Asset);
+    $asset->set('alt', 'From the first pass');
+    $asset->save();
+
+    nestedUploadDownloadAgain(nestedUploadPng());
+
+    expect(nestedUploadMetaData())->toBe(['original_wordpress_url' => 'https://93.184.216.34/x.png', 'alt' => 'From the first pass']);
+});
+
+it('leaves an imported image as it was when a later download is not an image (#820)', function (): void {
+    AssetDownloader::forgetWrittenAssets();
+    nestedUploadDownloadAgain(nestedUploadPng());
+    $asset = AssetFacade::find('nested_upload::news/x.png');
+    \assert($asset instanceof Asset);
+    $asset->set('alt', 'Kept');
+    $asset->save();
+    AssetDownloader::forgetWrittenAssets();
+
+    $saved = nestedUploadDownloadAgain('<html>not an image</html>');
+
+    expect($saved)->toBeNull()
+        ->and(\file_get_contents(nestedUploadDiskRoot().'/news/x.png'))->toBe(nestedUploadPng())
+        ->and(nestedUploadMetaData())->toBe(['original_wordpress_url' => 'https://93.184.216.34/x.png', 'alt' => 'Kept'])
+        ->and(FailedAssetCollector::getFailedUrls())->toBe(['https://93.184.216.34/x.png']);
 });
