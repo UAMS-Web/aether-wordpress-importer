@@ -318,6 +318,27 @@ it('reads the stored trainee type radio first, and the old resident toggle only 
     'neither field' => ['leonard-mccoy', [], 'none', null],
 ]);
 
+it('imports a resident recorded only by the trainee type radio as a resident (#874)', function (): void {
+    providerImportRun(path: providerTraineeTypeExport('christine-chapel', ['physician_trainee_type' => 'resident']));
+    $chapel = providerEntry('christine-chapel');
+
+    expect($chapel->get('resident_query'))->toBeTrue()
+        ->and($chapel->get('uams_worker_query'))->toBeTrue()
+        ->and($chapel->get('hometown_us'))->toBe(['preset' => 'american', 'city' => 'Conway'])
+        ->and($chapel->get('resident_academic_year'))->toBe('pgy-2')
+        ->and(array_column((array) $chapel->get('education'), 'organization'))->toBe(['university-of-arkansas-for-medical-sciences']);
+});
+
+it('imports a provider the trainee type radio says is not a resident as not one, whatever the old toggle holds (#874)', function (): void {
+    providerImportRun(path: providerTraineeTypeExport('christine-chapel', ['physician_resident' => '1', 'physician_trainee_type' => 'fellow']));
+    $chapel = providerEntry('christine-chapel');
+
+    expect($chapel->get('resident_query'))->toBeFalse()
+        ->and($chapel->has('hometown_us'))->toBeFalse()
+        ->and($chapel->has('resident_academic_year'))->toBeFalse()
+        ->and($chapel->has('education'))->toBeFalse();
+});
+
 it('imports the headshot and the wide image into their containers', function (): void {
     providerImportRun();
     $mccoy = providerEntry('leonard-mccoy');

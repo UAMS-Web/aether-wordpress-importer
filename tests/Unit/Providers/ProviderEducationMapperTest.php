@@ -165,6 +165,15 @@ it("adds a resident's medical school, with an M.D. or a D.O.", function (array $
     'a D.O., with no D.O. term' => [['do'], [], ['physician_education: 1 education row imported without the degree the set requires']],
 ]);
 
+it('adds the medical school of a resident recorded only by the trainee type radio, and not one the radio says is not (#874)', function (): void {
+    $school = ['physician_resident_profile_group_physician_resident_school' => '21'];
+
+    expect(array_column(providerEducationMapper()->map([...$school, 'physician_trainee_type' => 'resident'], providerEducationTerms(), ['md'])['data']['education'] ?? [], 'organization'))
+        ->toBe(['harding'])
+        ->and(providerEducationMapper()->map([...$school, 'physician_resident' => '1', 'physician_trainee_type' => 'student'], providerEducationTerms(), ['md']))
+        ->toBe(['data' => [], 'unreadable' => [], 'notes' => []]);
+});
+
 it('adds no resident school row for a school already listed, one with no term, or a non-resident', function (): void {
     $listed = [...providerEducationMeta([['1480', '20', 'Doctor of Medicine']]), 'physician_resident' => '1', 'physician_resident_profile_group_physician_resident_school' => '20'];
 
