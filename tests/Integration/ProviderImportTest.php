@@ -297,10 +297,10 @@ it('reads the stored trainee type radio first, and the old resident toggle only 
 
     // Only this provider's trainee type lines: the other provider keeps its own
     foreach (ImportWarningManager::getWarnings('content', 'provider_values_not_imported') as $warning) {
-        $detail = \is_array($warning) && ($warning['post_id'] ?? null) === $postId ? ($warning['detail'] ?? null) : null;
+        $line = \is_array($warning) && ($warning['post_id'] ?? null) === $postId ? ($warning['detail'] ?? null) : null;
 
-        if (\is_string($detail) && str_starts_with($detail, 'physician_trainee_type')) {
-            $details[] = $detail;
+        if (\is_string($line) && str_starts_with($line, 'physician_trainee_type')) {
+            $details[] = $line;
         }
     }
 
