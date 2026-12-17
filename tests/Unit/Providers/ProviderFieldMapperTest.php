@@ -64,6 +64,7 @@ it('maps a provider who takes appointments, turning on every switch that gates t
         'second_opinions_query' => true,
         'hidden_from_provider_list_query' => false,
         'resident_query' => false,
+        'treatment_team_query' => false,
         'npi_query' => true,
         'npi' => '1234567890',
         'epic_ser_id_query' => true,
@@ -286,3 +287,87 @@ it('counts the clinical focus as decoded, trimmed text', function (string $focus
 it('counts a clinical focus that is not valid UTF-8 as empty', function (): void {
     expect((new ProviderFieldMapper)->map(providerMeta(['physician_clinical_focus' => "\xff"]))['notes'])->toBe([]);
 });
+
+it('maps a treatment team member to the team member switches (#872)', function (string $appointments, array $resident): void {
+    $data = (new ProviderFieldMapper)->map(providerMeta([
+        'physician_treatment_team' => '1',
+        'physician_eligible_appointments' => $appointments,
+        ...$resident,
+    ]))['data'];
+
+    expect($data)->toMatchArray([
+        'treatment_team_query' => true,
+        'clinical_role_query' => true,
+        'direct_patient_care_query' => true,
+        'appointments_query' => true,
+        'appointments_individual_query' => false,
+    ]);
+})->with([
+    'no individual appointments' => '0',
+    'an empty appointments value' => '',
+])->with([
+    'the toggle off' => [['physician_resident' => '0']],
+    'no resident value' => [['physician_resident' => '']],
+    'a stored none beside the toggle on' => [['physician_resident' => '1', 'physician_trainee_type' => 'none']],
+    'a stored fellow' => [['physician_resident' => '0', 'physician_trainee_type' => 'fellow']],
+]);
+
+it('maps a provider who is not on a treatment team as before, with the switch off (#872)', function (string $team, string $appointments): void {
+    $meta = providerMeta(['physician_eligible_appointments' => $appointments]);
+    $without = (new ProviderFieldMapper)->map($meta)['data'];
+    unset($without['treatment_team_query']);
+
+    $meta['physician_treatment_team'] = $team;
+
+    if ($team === 'absent') {
+        unset($meta['physician_treatment_team']);
+    }
+
+    $mapped = (new ProviderFieldMapper)->map($meta);
+    $data = $mapped['data'];
+
+    expect($data['treatment_team_query'])->toBeFalse()
+        ->and(array_diff_key($data, ['treatment_team_query' => true]))->toBe($without)
+        ->and($mapped['unreadable'])->toBe([]);
+})->with([
+    'switch off' => '0',
+    'switch empty' => '',
+    'switch absent' => 'absent',
+])->with([
+    'taking appointments' => '1',
+    'no individual appointments' => '0',
+]);
+
+it('ignores a stored treatment team switch on a provider who takes appointments or is a resident (#872)', function (array $meta): void {
+    $base = providerMeta($meta);
+    $without = (new ProviderFieldMapper)->map($base)['data'];
+    $data = (new ProviderFieldMapper)->map([...$base, 'physician_treatment_team' => '1'])['data'];
+
+    expect($data['treatment_team_query'])->toBeFalse()
+        ->and($data)->toBe($without);
+})->with([
+    'taking individual appointments' => [['physician_eligible_appointments' => '1']],
+    'a resident by the toggle' => [['physician_eligible_appointments' => '0', 'physician_resident' => '1']],
+    'a resident by the trainee type' => [['physician_eligible_appointments' => '0', 'physician_resident' => '0', 'physician_trainee_type' => 'resident']],
+]);
+
+it('reports a treatment team switch it cannot read, and writes no team value (#872)', function (): void {
+    $mapped = (new ProviderFieldMapper)->map(providerMeta([
+        'physician_treatment_team' => 'yes',
+        'physician_eligible_appointments' => '0',
+    ]));
+
+    expect($mapped['unreadable'])->toBe(["physician_treatment_team: 'yes' is not 0 or 1"])
+        ->and($mapped['data'])->not->toHaveKeys(['treatment_team_query', 'clinical_role_query', 'direct_patient_care_query', 'appointments_individual_query'])
+        ->and($mapped['data']['appointments_query'])->toBeFalse();
+});
+
+it('leaves the team value open beside an appointments value or resident toggle it cannot read (#872)', function (array $meta, string $report): void {
+    $mapped = (new ProviderFieldMapper)->map(providerMeta(['physician_treatment_team' => '1', ...$meta]));
+
+    expect($mapped['unreadable'])->toBe([$report])
+        ->and($mapped['data'])->not->toHaveKeys(['treatment_team_query', 'clinical_role_query', 'direct_patient_care_query', 'appointments_individual_query']);
+})->with([
+    'appointments' => [['physician_eligible_appointments' => 'maybe'], "physician_eligible_appointments: 'maybe' is not 0 or 1"],
+    'resident toggle' => [['physician_eligible_appointments' => '0', 'physician_resident' => 'maybe'], "physician_resident: 'maybe' is not 0 or 1"],
+]);
