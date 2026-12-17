@@ -79,6 +79,16 @@ it('reads nothing for a provider who is not a resident', function (string $resid
         ->toBe(['data' => [], 'unreadable' => []]);
 })->with(['not a resident' => '0', 'unset' => '']);
 
+it('reads the group for a resident recorded only by the trainee type radio, and not for one the radio says is not (#874)', function (): void {
+    $group = providerResidentMeta(['hometown_city' => 'Conway', 'academic_department' => '10']);
+    unset($group['physician_resident']);
+
+    expect(providerResidentMapper()->map([...$group, 'physician_trainee_type' => 'resident'], providerResidentTerms())['data'])
+        ->toBe(['home_country_query' => 'us', 'hometown_us' => ['preset' => 'american', 'city' => 'Conway'], 'resident_academic_department' => 'org-fpm'])
+        ->and(providerResidentMapper()->map([...$group, 'physician_resident' => '1', 'physician_trainee_type' => 'fellow'], providerResidentTerms()))
+        ->toBe(['data' => [], 'unreadable' => []]);
+});
+
 it("leaves out a state with no city, the select's default", function (): void {
     expect(providerResidentMapper()->map(providerResidentMeta(['hometown_international' => '0', 'hometown_state' => 'Alabama']), providerResidentTerms()))
         ->toBe(['data' => ['home_country_query' => 'us'], 'unreadable' => []]);
