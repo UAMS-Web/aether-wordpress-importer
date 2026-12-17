@@ -138,13 +138,16 @@ final class StructuredTermImporterProbe extends StructuredTermImporter
      * @param  string  $collectionHandle  The destination collection handle
      * @param  string  $site  The Statamic site handle
      * @param  OutputInterface  $output  Console output
+     * @return bool Always true: every destination is treated as enabled
      */
     protected function enableDestinationForSite(
         string $collectionHandle,
         string $site,
         OutputInterface $output
-    ): void {
+    ): bool {
         $this->enabled[] = $collectionHandle.'::'.$site;
+
+        return true;
     }
 
     /**

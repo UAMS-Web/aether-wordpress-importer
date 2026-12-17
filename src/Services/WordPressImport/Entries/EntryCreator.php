@@ -41,6 +41,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportPr
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogContextHelper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\PeopleSite;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\TablePressShortcodeProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\SiteManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\SlugGenerator;
@@ -826,13 +827,20 @@ class EntryCreator
             return;
         }
 
-        // Enable collection and initialize structure based on content type
-        $this->enableCollectionAndStructureForContentType(
-            $site,
-            $output,
-            $contentType,
-            $collectionHandle
-        );
+        // Check the destination and initialize its structure. A collection not enabled for
+        // the site takes nothing, and the site manager has reported it (#887)
+        if (
+            ! $this->enableCollectionAndStructureForContentType(
+                $site,
+                $output,
+                $contentType,
+                $collectionHandle
+            )
+        ) {
+            $this->pageData = [];
+
+            return;
+        }
 
         // Get the appropriate creator (getCreator() throws for unsupported types)
         $creator = $this->getCreator($contentType);
@@ -973,21 +981,26 @@ class EntryCreator
         if ($contentType !== 'tablepress_table') {
             // Cache table IDs before import
             $cachedTableIds = TablePressShortcodeProcessor::getTableIds();
-            $this->importTables(
-                $site,
-                $output,
-                $contentType
-            );
 
-            // Enable 'tables' collection if TablePress content is detected
-            if ($cachedTableIds !== []) {
-                // Enable the tables collection for the site
-                $this->siteManager->enableCollectionForSite(
+            // Referenced tables are written only where the tables collection is enabled
+            // for the site, which a run checks and never widens (#887)
+            $tablesWritable = $cachedTableIds === []
+                || $this->siteManager->enableCollectionForSite(
                     $site,
                     'tables',
                     $output
                 );
 
+            if ($tablesWritable) {
+                $this->importTables(
+                    $site,
+                    $output,
+                    $contentType
+                );
+            }
+
+            // Prepare the tables collection's structure if TablePress content was imported
+            if ($cachedTableIds !== [] && $tablesWritable) {
                 // Initialize structure for the tables collection
                 $this->collectionStructureManager->initializeStructureForSite(
                     'tables',
@@ -1284,40 +1297,31 @@ class EntryCreator
      * @param  OutputInterface  $output  Console output interface for logging
      * @param  string  $contentType  The content type (e.g., 'tables', 'people', 'pages')
      * @param  string  $collectionHandle  The collection handle
+     * @return bool False when the destination is a collection not enabled for the site, so
+     *              nothing is written to it there (#887); true otherwise
      */
     private function enableCollectionAndStructureForContentType(
         string $site,
         OutputInterface $output,
         string $contentType,
         string $collectionHandle
-    ): void {
+    ): bool {
         // Check if we're processing tables content type
         if ($contentType === 'tables') {
-            // Enable the tables collection for the specified site
-            $this->siteManager->enableCollectionForSite(
-                $site,
-                'tables',
-                $output
-            );
-
-            // Initialize the structure for the tables collection
-            $this->collectionStructureManager->initializeStructureForSite(
+            return $this->enableCollectionAndStructure(
                 'tables',
                 $site,
                 $output
             );
-        } elseif ($contentType === 'people') { // Check if we're processing people content type
-            // Enable the people collection for the specified site
-            $this->siteManager->enableCollectionForSite(
-                $site,
-                'people',
-                $output
-            );
+        }
 
-            // Initialize the structure for the people collection
-            $this->collectionStructureManager->initializeStructureForSite(
+        // Check if we're processing people content type
+        if ($contentType === 'people') {
+            // People entries belong to the default site whatever site the run targets, so
+            // the collection is checked, and its structure prepared, there (#887)
+            $enabled = $this->enableCollectionAndStructure(
                 'people',
-                $site,
+                PeopleSite::for('people', $site),
                 $output
             );
 
@@ -1327,7 +1331,12 @@ class EntryCreator
                 'people_groups',
                 $output
             );
-        } elseif (AudioSeriesManager::isAudioSeriesTaxonomy($contentType)) { // Check if we're processing an audio series taxonomy
+
+            return $enabled;
+        }
+
+        // Check if we're processing an audio series taxonomy
+        if (AudioSeriesManager::isAudioSeriesTaxonomy($contentType)) {
             // Delegate audio series taxonomy enabling to AudioSeriesManager
             AudioSeriesManager::enableAudioSeriesTaxonomy(
                 $contentType,
@@ -1335,20 +1344,53 @@ class EntryCreator
                 $output,
                 $this->siteManager
             );
-        } else { // Handle all other content types (pages, posts, etc.)
-            // Enable the specified collection for the site
-            $this->siteManager->enableCollectionForSite(
-                $site,
-                $collectionHandle,
-                $output
-            );
 
-            // Initialize the structure for the specified collection
-            $this->collectionStructureManager->initializeStructureForSite(
-                $collectionHandle,
-                $site,
-                $output
-            );
+            return true;
         }
+
+        // Handle all other content types (pages, posts, etc.)
+        return $this->enableCollectionAndStructure(
+            $collectionHandle,
+            $site,
+            $output
+        );
+    }
+
+    /**
+     * Check a collection is enabled for a site and prepare its structure there.
+     *
+     * A collection not enabled for the site is reported by the site manager and gets no
+     * structure. A handle that names no collection is left as before: the creator that
+     * writes it reports what it cannot find.
+     *
+     * @param  string  $collectionHandle  The collection handle
+     * @param  string  $site  The site handle
+     * @param  OutputInterface  $output  Console output interface for logging
+     * @return bool False when the collection exists and is not enabled for the site
+     */
+    private function enableCollectionAndStructure(
+        string $collectionHandle,
+        string $site,
+        OutputInterface $output
+    ): bool {
+        // Check the collection, which never widens its sites (#887)
+        $enabled = $this->siteManager->enableCollectionForSite(
+            $site,
+            $collectionHandle,
+            $output
+        );
+
+        if (! $enabled && Collection::findByHandle($collectionHandle) !== null) {
+            return false;
+        }
+
+        // Initialize the structure for the collection
+        $this->collectionStructureManager->initializeStructureForSite(
+            $collectionHandle,
+            $site,
+            $output
+        );
+
+        return true;
     }
 }

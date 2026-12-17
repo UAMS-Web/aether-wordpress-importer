@@ -1791,3 +1791,13 @@ A title cannot take an entry another term holds by slug, or one a term already w
 - `dev-lint`, `floor-lint`, `phpcs`, `vitest`, `vite-build`, `mutation-smoke` and `encoding-guard` stay off. `config.platform.php` is `8.4.27`, the floor of `^8.4`, so the chain already runs on the floor; there is no WordPress code, JavaScript build or encoding-sensitive output here.
 
 **Rejected:** `guard` alone, leaving the archive as it is; switching on no optional job.
+
+## 2026-12-17 A run never widens a collection's sites, and people stay on the default site (#887)
+
+**Decided 2026-12-17, on #887.** A run no longer adds the site it targets to a collection's `sites` list. `SiteManager::enableCollectionForSite()` now only checks: a collection not enabled for the site is reported on screen and once in the run's warnings (`content` / `collection_not_enabled_for_site`), and answered false. The command skips a content type whose collection fails the check, names it with the types skipped at a gate, and exits non-zero. Every other writer that checked a collection (referenced tables, reusable content, logo list items, the knowledge base, structured term destinations) writes nothing there. Global sets and taxonomies are still enabled as before.
+
+**Why a refusal and not an opt-in flag.** The ticket left the choice open. A collection's `sites` list is the host's configuration, reviewed and committed there; a flag would let an unattended run change it again, the failure the pilot import hit when a run into `default` added `default` to `clinical_conditions`. A refusal names the collection and the site, so the fix is one line in the host's collection file. The flag can be added later if a real case needs it; removing one once runs depend on it is harder.
+
+**People.** Providers, people showcase and team showcase posts are written to the `people` collection on the default site whatever site the run targets, and a clinical item's link to a provider is looked up there (`PeopleSite`). A page's `show-people` shortcode checks `people` on the default site too.
+
+**Accepted cost.** A first import into a new site now fails until each destination collection lists that site. The wiki's enabling section was rewritten to say so, beyond the command reference the ticket expected to change.

@@ -149,14 +149,14 @@ it('asks the site manager whether a collection is enabled for a site', function 
         ->and($siteManager->calls)->toBe([['isCollectionEnabledForSite', 'other', 'pages', null]]);
 })->with([true, false]);
 
-it('has the site manager enable a collection for a site, reporting to the command\'s output', function (): void {
+it('has the site manager check a collection for a site, reporting to the command\'s output and passing on its answer', function (bool $answer): void {
     $siteManager = new IwseSiteManager;
+    $siteManager->answer = $answer;
     [$command, , $output] = iwseCommand($siteManager);
 
-    iwseCall($command, 'enableCollectionForSite', 'other', 'pages');
-
-    expect($siteManager->calls)->toBe([['enableCollectionForSite', 'other', 'pages', $output]]);
-});
+    expect(iwseCall($command, 'enableCollectionForSite', 'other', 'pages'))->toBe($answer)
+        ->and($siteManager->calls)->toBe([['enableCollectionForSite', 'other', 'pages', $output]]);
+})->with([true, false]);
 
 it('says a global set is enabled for a site only when it is localized there', function (string $sites, bool $enabled): void {
     $sites = explode(',', $sites);

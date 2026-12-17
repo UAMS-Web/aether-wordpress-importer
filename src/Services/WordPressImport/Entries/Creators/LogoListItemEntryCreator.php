@@ -123,12 +123,17 @@ class LogoListItemEntryCreator extends BaseEntryCreator
         // Display progress message to inform user of current operation
         $output->writeln('Processing logo list items...');
 
-        // Enable the logo_list_items collection for the site
-        $this->siteManager->enableCollectionForSite(
-            $site,
-            'logo_list_items',
-            $output
-        );
+        // Check the logo_list_items collection is enabled for the site; a run never
+        // widens its sites, so one that is not takes no items there (#887)
+        if (
+            ! $this->siteManager->enableCollectionForSite(
+                $site,
+                'logo_list_items',
+                $output
+            )
+        ) {
+            return [];
+        }
 
         // Initialize structure for the logo_list_items collection
         $this->collectionStructureManager->initializeStructureForSite(

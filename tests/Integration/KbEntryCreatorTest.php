@@ -456,7 +456,13 @@ function kbEntryRun(string $export, ?array $settings = null, ?KbEntryTestCreator
 {
     $creator ??= new KbEntryTestCreator;
     $output = new BufferedOutput;
-    $siteManager ??= Mockery::mock(SiteManager::class)->shouldIgnoreMissing();
+    // An ignoring mock answers false for a bool, which would read as a collection not enabled
+    // for the site and end the run before anything is written (#887)
+    if (! $siteManager instanceof SiteManager) {
+        $siteManager = Mockery::mock(SiteManager::class)->shouldIgnoreMissing();
+        $siteManager->allows('enableCollectionForSite')->andReturnTrue();
+    }
+
     $structureManager ??= Mockery::mock(CollectionStructureManager::class)->shouldIgnoreMissing();
 
     if (! $siteManager instanceof SiteManager || ! $structureManager instanceof CollectionStructureManager) {

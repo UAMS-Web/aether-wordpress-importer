@@ -49,17 +49,19 @@ trait PreparesImportSite
     }
 
     /**
-     * Enable a collection for a site.
+     * Confirm a collection is enabled for a site, reporting it when it is not. The
+     * collection's sites are never widened (#887).
      *
      * @param  string  $site  The site handle
      * @param  string  $collectionHandle  The collection handle
+     * @return bool True if the collection is enabled for the site
      */
     private function enableCollectionForSite(
         string $site,
         string $collectionHandle
-    ): void {
-        // Enable collection for the site using SiteManager
-        $this->siteManager->enableCollectionForSite(
+    ): bool {
+        // Check the collection through SiteManager, which reports a mismatch
+        return $this->siteManager->enableCollectionForSite(
             $site,
             $collectionHandle,
             $this->output

@@ -14,9 +14,7 @@ use RuntimeException;
 use Statamic\Facades\Collection;
 use Statamic\Facades\Entry;
 use Statamic\Facades\GlobalSet;
-use Statamic\Facades\Site;
 use Statamic\Facades\Stache;
-use Statamic\Sites\Site as StatamicSite;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\ChecksImportMemory;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\DesignatesDepartmentHubPage;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\ImportsBuildingFacilities;
@@ -68,6 +66,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Embedded
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningDisplayService;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\PeopleSite;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\PeopleShortcodeProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\SearchIndexUpdates;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\SiteManager;
@@ -197,11 +196,6 @@ class ImportWordPress extends Command
      * Include the SourcesImportFromApi trait for the migration API materialization and its reports (#546).
      */
     use SourcesImportFromApi;
-
-    /**
-     * The collection whose entries belong to the default site only (#887).
-     */
-    private const string PEOPLE_COLLECTION = 'people';
 
     /**
      * The name and signature of the console command.
@@ -494,16 +488,9 @@ class ImportWordPress extends Command
      */
     private function siteForContentType(string $contentType, string $runSite): string
     {
-        if (($this->defaultMappings[$contentType]['handle'] ?? null) !== self::PEOPLE_COLLECTION) {
-            return $runSite;
-        }
+        $handle = $this->defaultMappings[$contentType]['handle'] ?? null;
 
-        // Statamic always has a default site, so the fallback only types the facade's answer
-        $defaultSite = Site::default();
-
-        $defaultHandle = $defaultSite instanceof StatamicSite ? $defaultSite->handle() : null;
-
-        return \is_string($defaultHandle) && $defaultHandle !== '' ? $defaultHandle : $runSite;
+        return \is_string($handle) ? PeopleSite::for($handle, $runSite) : $runSite;
     }
 
     /**
@@ -1448,14 +1435,18 @@ class ImportWordPress extends Command
                             $defaultHandle
                         )
                     ) {
-                        // Enable collection for the site
+                        // Report the mismatch; the collection's sites are the host's to
+                        // change, so the run never widens them (#887)
                         $this->enableCollectionForSite(
                             $site,
                             $defaultHandle
                         );
 
-                        // Confirm to user that collection was enabled
-                        $this->info("Enabled '$site' for collection '$defaultHandle'.");
+                        // Record the abandonment so the exit code reflects it (#291)
+                        $skippedAtGate[] = "$contentType (the '$defaultHandle' collection is not enabled for the '$site' site)";
+
+                        // Skip to next iteration of loop
+                        continue;
                     }
                 } elseif ($defaultType === 'global') { // Check if default type is global
                     // Find global set by handle
@@ -2186,13 +2177,13 @@ class ImportWordPress extends Command
         // missing behind an exit 0 (wordpress-importer-archive#704) — name what was dropped and fail.
         if ($skippedAtGate !== []) {
             $this->newLine();
-            $this->error('Nothing was imported for the following content types, because a destination was missing:');
+            $this->error('Nothing was imported for the following content types, because a destination was missing or not enabled for the site:');
 
             foreach ($skippedAtGate as $skipped) {
                 $this->line("  - $skipped");
             }
 
-            $this->warn('Create the missing destinations and re-run; the import is incomplete.');
+            $this->warn('Create the missing destinations, or enable them for the site, and re-run; the import is incomplete.');
 
             // Return failure so a caller, a script or CI cannot read this as a success.
             return 1;

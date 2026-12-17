@@ -3,7 +3,8 @@ The package registers one console command, `statamic:import:wordpress`, through 
 ## Signature
 
 ```bash
-statamic:import:wordpress [<file>] [--source=wxr|api] [--site=<id>] [--modified-after=<when>]
+statamic:import:wordpress [<file>] [--source=wxr|api] [--site=<id>] [--statamic-site=<handle>]
+                          [--modified-after=<when>]
                           [--network=<url>] [--key-from-stdin]
                           [--unsupported-content=abort|skip|import] [--content-type=<type>]
                           [--minerva-generation=v1|v2] [--verify]
@@ -17,6 +18,7 @@ statamic:import:wordpress [<file>] [--source=wxr|api] [--site=<id>] [--modified-
 | --- | --- | --- |
 | `--source` | `wxr` | Where content comes from: `wxr` (a local export file) or `api` (the migration API). Form definitions are read only with `api`. |
 | `--site` | none | The network site id to read, with `--source=api`. A positive whole number; anything else refuses the run. |
+| `--statamic-site` | none | The Statamic site to import into, by handle, supplying without a prompt what the run would otherwise ask for. A handle that is not a configured site refuses the run before anything is written. Without it, an interactive run asks and a non-interactive one takes the default site. |
 | `--modified-after` | none | Read only posts modified after this timestamp, with `--source=api`. `YYYY-MM-DD`, `"YYYY-MM-DD HH:MM"` (GMT, seconds optional), or ISO 8601; anything else is refused by the API. |
 | `--network` | none | The network's WordPress address, with `--source=api`. An absolute `https://` URL, supplying without a prompt what the run would otherwise ask for. Required by `--key-from-stdin`. |
 | `--key-from-stdin` | off | Read the network's migration API key from the first line of standard input instead of asking for it, so an API-sourced run needs no terminal. Requires `--network`. |
@@ -26,6 +28,8 @@ statamic:import:wordpress [<file>] [--source=wxr|api] [--site=<id>] [--modified-
 | `--verify` | off | Run the whole import against a temporary copy of the content and assets, print the same counts, and leave the application's own directories unchanged. See [Previewing an import with verify](Previewing-an-import-with-verify.md). |
 
 **`--site` does not name a network**, only a site within one: a blog id is unique only inside its own network, so the same id means a different site on each. The network comes from `--network`, or from the address you paste at the prompt when that option is absent.
+
+**People always go to the default site.** Providers, people showcase posts and team showcase posts are written to the `people` collection on the default Statamic site, whatever site `--statamic-site` or the prompt names, and a clinical item imported into another site links to its providers there. Every other content type goes to the site the run targets.
 
 **Form definitions come only from the migration API.** On a `--source=api` run the Gravity Forms, Formidable Forms and Ninja Forms definitions are read from the site itself; there is no form export file to supply. A `--source=wxr` run still imports the pages that embed forms, imports no form definitions, and says so on screen and in the run's warning summary.
 

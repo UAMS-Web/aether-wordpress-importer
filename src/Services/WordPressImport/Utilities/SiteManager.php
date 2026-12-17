@@ -122,12 +122,17 @@ class SiteManager
     }
 
     /**
-     * Enable a site for a collection if not already enabled.
+     * Confirm a collection is enabled for a site, without ever enabling it (#887).
+     *
+     * The collection's `sites` list is the host's configuration, so an import never
+     * widens it. A collection not enabled for the site is reported, to the console and
+     * to the run's warnings, and answered false, so a caller writes nothing to it there.
+     * Until #887 this added the site to the list and saved the collection.
      *
      * @param  string  $site  The site handle
      * @param  string  $collectionHandle  The collection handle
      * @param  ?OutputInterface  $output  Console output interface for logging (optional)
-     * @return bool True if enabled or already enabled, false if collection not found
+     * @return bool True if the collection is enabled for the site, false if it is not or does not exist
      */
     public function enableCollectionForSite(
         string $site,
@@ -162,25 +167,14 @@ class SiteManager
                 $collectionHandle
             )
         ) {
-            // Add site to the collection's sites (Statamic v6: sites array on collection)
-            $collection->sites(
-                $this->mergeSiteIntoList(
-                    $collection->sites(),
-                    $site
-                )
+            // Report the mismatch rather than widening the collection's sites (#887)
+            $this->reportCollectionNotEnabled(
+                $site,
+                $collectionHandle,
+                $output
             );
 
-            // Persist collection so the new site is enabled
-            $collection->save();
-
-            // Check if output interface is available for success logging
-            if ($output instanceof OutputInterface) {
-                // Log success message about enabling the collection
-                $output->writeln("  - <info>Enabled the '$collectionHandle' Statamic collection for the '$site' site.</info>");
-            }
-
-            // Return true to indicate successful enablement
-            return true;
+            return false;
         }
 
         // Otherwise, the collection is already enabled for the site
@@ -192,6 +186,32 @@ class SiteManager
 
         // Return true to indicate the collection is already enabled
         return true;
+    }
+
+    /**
+     * Report a collection the run cannot write to on a site, once per collection and site.
+     *
+     * @param  string  $site  The site handle
+     * @param  string  $collectionHandle  The collection handle
+     * @param  ?OutputInterface  $output  Console output interface for logging (optional)
+     */
+    private function reportCollectionNotEnabled(
+        string $site,
+        string $collectionHandle,
+        ?OutputInterface $output
+    ): void {
+        if ($output instanceof OutputInterface) {
+            $output->writeln("  - <error>The '$collectionHandle' Statamic collection is not enabled for the '$site' site, so nothing is imported into it there. Add '$site' to the collection's sites to import it.</error>");
+        }
+
+        $warning = ['site' => $site, 'collection' => $collectionHandle];
+
+        // One warning per collection and site, however many items asked
+        if (\in_array($warning, ImportWarningManager::getWarnings('content', 'collection_not_enabled_for_site'), true)) {
+            return;
+        }
+
+        ImportWarningManager::addWarning('content', 'collection_not_enabled_for_site', $warning);
     }
 
     /**

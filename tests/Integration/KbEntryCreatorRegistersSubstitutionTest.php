@@ -185,6 +185,8 @@ function kbSubstitutionImport(
     // host-app import tests; here they only need to accept the calls.
     // ---
     $siteManager = Mockery::mock(SiteManager::class)->shouldIgnoreMissing();
+    // Ignored, the check would answer false, read as a collection not enabled for the site (#887)
+    $siteManager->allows('enableCollectionForSite')->andReturnTrue();
     $structureManager = Mockery::mock(CollectionStructureManager::class)->shouldIgnoreMissing();
 
     if (
