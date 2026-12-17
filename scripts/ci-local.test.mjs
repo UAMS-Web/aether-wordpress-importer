@@ -125,6 +125,11 @@ describe('local-ci.json against ci.yml', () => {
     // The chain's changed-tests report, which the call points at the suites that run without the
     // host app (#685). A plain job ran the same script beside it until #823.
     const CHAIN_REPORT = 'changed-tests'
+    // The chain's breadth check, which a plain job of this repository ran beside it until #871.
+    // With no `mutate-ignore-paths` the chain passes the script's own default roots, plus `src`
+    // from the default `mutate-paths`, so the local command takes no arguments.
+    const CHAIN_BREADTH = 'mutate-ignore-breadth'
+    const CHAIN_BREADTH_COMMAND = 'php .claude/skills/pest-testing/scripts/check-mutate-ignore-breadth.php'
 
     it('reads ci.yml\'s jobs, so an empty comparison cannot pass', () => {
         assert.ok(ciJobs.length >= 5, `read ${ciJobs.length} ci.yml jobs`)
@@ -133,7 +138,7 @@ describe('local-ci.json against ci.yml', () => {
 
     it('runs every plain job, every chain job it mirrors, and nothing else but the declared local-only jobs', () => {
         const names = config.jobs.map((job) => job.name)
-        const mirrored = [...plain, 'validate', 'download-archive', ...Object.keys(CHAIN_MIRRORS), CHAIN_REPORT]
+        const mirrored = [...plain, 'validate', 'download-archive', ...Object.keys(CHAIN_MIRRORS), CHAIN_REPORT, CHAIN_BREADTH]
 
         assert.deepEqual(names.filter((name) => !LOCAL_ONLY.includes(name)).sort(), mirrored.sort())
         assert.deepEqual(names.filter((name) => LOCAL_ONLY.includes(name)).sort(), [...LOCAL_ONLY].sort())
@@ -154,7 +159,7 @@ describe('local-ci.json against ci.yml', () => {
         const run = Object.fromEntries(config.jobs.map((job) => [job.name, job.run]))
         const ciLines = ci.split('\n').map((line) => line.trim())
 
-        for (const name of ['mutate-ignore-breadth', 'node-test', 'python-test']) {
+        for (const name of ['node-test', 'python-test']) {
             // A whole line, not a substring, so a narrowed command cannot pass.
             assert.ok(ciLines.includes(`run: ${run[name]}`), `${name}: ci.yml does not run \`${run[name]}\``)
         }
@@ -233,6 +238,20 @@ describe('local-ci.json against ci.yml', () => {
             const listed = (/^ {6}windows-jobs: '([^']*)'$/m.exec(own)?.[1] ?? '').split(/\s+/)
 
             assert.ok(listed.includes(CHAIN_REPORT), `${CHAIN_REPORT} is not in windows-jobs`)
+        })
+
+        // The breadth check runs in the chain on Linux alone unless it is named, and a plain job
+        // ran it on Linux and Windows until #871. The local command reads the paths the chain
+        // reads only while the call names none.
+        it('runs the chain\'s breadth check on Windows, over its default paths, and no plain copy of it', () => {
+            const listed = (/^ {6}windows-jobs: '([^']*)'$/m.exec(own)?.[1] ?? '').split(/\s+/)
+            const job = config.jobs.find((job) => job.name === CHAIN_BREADTH)
+
+            assert.ok(listed.includes(CHAIN_BREADTH), `${CHAIN_BREADTH} is not in windows-jobs`)
+            assert.doesNotMatch(own, /^ {6}mutate-(?:ignore-)?paths:/m)
+            assert.equal(job?.run, CHAIN_BREADTH_COMMAND)
+            assert.ok(!ciJobs.includes(CHAIN_BREADTH), `ci.yml runs a plain ${CHAIN_BREADTH} job beside the chain's`)
+            assert.doesNotMatch(ci, /check-mutate-ignore-breadth\.php/, 'ci.yml runs the breadth script itself')
         })
 
         // Mutation testing runs in the chain on pull requests and pushes. No schedule: the full
