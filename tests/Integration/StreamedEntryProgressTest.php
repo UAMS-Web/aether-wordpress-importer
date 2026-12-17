@@ -213,8 +213,16 @@ it('reports progress through the streamed logo list items', function (): void {
     streamedProgressCollection('logo_list_items', 'logo_list_item');
     $output = new BufferedOutput;
 
+    // Ignored, the check answers false, read as a collection not enabled for the site (#887)
+    $sites = Mockery::mock(SiteManager::class)->shouldIgnoreMissing();
+    $sites->allows('enableCollectionForSite')->andReturnTrue();
+
+    if (! $sites instanceof SiteManager) {
+        throw new RuntimeException('Could not build the site manager.');
+    }
+
     (new LogoListItemEntryCreator(
-        streamedProgressIgnoringMock(SiteManager::class),
+        $sites,
         streamedProgressIgnoringMock(CollectionStructureManager::class)
     ))->createEntries(
         'default',

@@ -1088,6 +1088,8 @@ describe('an import', function (): void {
     });
 
     it('writes an entry under the site it is handed, by file path (#887)', function (string $site): void {
+        // A site folder appears in the path only with multisite on, as the host runs it
+        config(['statamic.system.multisite' => true]);
         Site::setSites([
             'default' => ['name' => 'Default', 'locale' => 'en_US', 'url' => '/'],
             'health' => ['name' => 'Health', 'locale' => 'en_US', 'url' => '/health/'],

@@ -2010,7 +2010,7 @@ it('refuses a --statamic-site that is not a configured site, naming the configur
 
     expect($answer)->toBeFalse()
         ->and(str_replace(PHP_EOL, "\n", $buffer->fetch()))
-        ->toBe("The --statamic-site 'nowhere' is not a configured Statamic site. Configured sites: default. Nothing was imported.\n")
+        ->toBe("The --statamic-site 'nowhere' is not a configured Statamic site. Configured sites: default, other. Nothing was imported.\n")
         ->and(IwriLog::of('entries.create'))->toBe([]);
 });
 
