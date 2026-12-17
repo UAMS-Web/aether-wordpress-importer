@@ -32,6 +32,8 @@ The command asks how an item that already exists is handled, for each kind of da
 
 **Overwriting an entry or a table updates the item that is already there.** It keeps its ID, so links to it still work, and it is never deleted first. Its content is replaced with what the import writes: a field changed or filled in by hand does not survive, even where WordPress has nothing for it. If the site refuses the save, or the save fails, the item stays as it was, and a refused save is listed in the run's summary as `overwrite_refused`. A new entry or table the site refuses to save is not created: the run prints `Did not create entry`, leaves it out of the tree, and lists it in the summary as `save_refused`, with its collection, slug and ID.
 
+**Overwriting a location follows the same rule.** Its links to providers, areas of expertise, conditions, treatments and clinical resources are replaced with the ones its WordPress post holds, so a link WordPress removed is removed from both entries. So are its repeater rows, description sections, weekly hours and modified-hours sets, including holiday hours added in the Control Panel. It keeps its slug and its place in the tree when the post has none, and its title and WordPress URL when the post carries none. Press Ganey IDs set in the Control Panel are replaced too (see [A location's Press Ganey IDs](#a-locations-press-ganey-ids)).
+
 **Overwriting a term, an entry built from a term, or a facility** keeps the item, so its ID and every link to it still work, and replaces what it holds with what the import writes. Anything added or edited by hand in Statamic is lost: a description, an image, a facility's photo, a value WordPress leaves blank, or an unpublished state. The item keeps its slug, and an entry keeps its blueprint. A collection tree of entries built from terms is rebuilt from WordPress.
 
 **Skipping** leaves an existing one as it is, with its place in the tree. New ones are still created.
@@ -99,7 +101,7 @@ Once the import has finished, run these in the host application you imported int
 
 A WordPress location's **Press Ganey Location ID(s)** (`location_press_ganey_ids`, a repeater of `location_press_ganey_id_item` values) import into the location entry's `press_ganey_id` list, one row per ID, in WordPress order and as written. This works the same for a WXR file and the migration API. A location with no ID writes nothing to the field.
 
-**An ID already on the entry is kept.** When you overwrite a location whose entry already holds Press Ganey IDs, the import leaves them as they are, because they may have been set in the Control Panel. When WordPress holds different IDs, the run names the location and both lists, on screen and in the warning summary (`location_values_to_check`), so you can choose which list is right. To take the WordPress IDs instead, clear the field on the entry and import again.
+**Overwriting replaces the IDs on the entry.** When you overwrite a location, its `press_ganey_id` list becomes the IDs WordPress holds, and is cleared when WordPress holds none, as every other field is. IDs entered in the Control Panel do not survive: enter them in WordPress, or skip the location rather than overwrite it.
 
 ## Two types with their own flow
 
