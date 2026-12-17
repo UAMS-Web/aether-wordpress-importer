@@ -1644,7 +1644,7 @@ it('keeps explicit copies separate when the original is replaced', function (): 
     \assert($copy instanceof Entry);
     expect(locationEntry('renamed-clinic')->id())->toBe($originalId)
         ->and(locationEntry('renamed-clinic')->get('phone'))->toBe('+15015550109')
-        ->and(locationEntry('renamed-clinic')->get('system_closures'))->toBe('suppress')
+        ->and(locationEntry('renamed-clinic')->get('system_closures'))->toBeNull()
         ->and($copy->get('phone'))->toBe('+15015550100')
         ->and($copy->get('system_closures'))->toBeNull();
 });
