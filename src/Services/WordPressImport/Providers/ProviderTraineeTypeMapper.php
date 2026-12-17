@@ -87,6 +87,8 @@ final class ProviderTraineeTypeMapper
      */
     public static function storedResident(array $meta): ?bool
     {
+        // A missing row reads as no key, as any default outside the keys would
+        // @pest-mutate-ignore: EmptyStringToNotEmpty
         $stored = trim($meta[self::META_KEY] ?? '');
 
         // Every key is a non-numeric string, which PHP compares the same loosely as strictly
