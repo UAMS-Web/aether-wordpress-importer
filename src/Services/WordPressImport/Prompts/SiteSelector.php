@@ -214,6 +214,16 @@ class SiteSelector
     }
 
     /**
+     * Get the configured site handles, sorted, for a message that names them.
+     *
+     * @return array<int, string> Available site handles
+     */
+    public function availableSiteHandles(): array
+    {
+        return $this->getAvailableSiteHandles();
+    }
+
+    /**
      * Get the default site handle from Statamic or sites.yaml.
      *
      * @return ?string The default site handle, or null if none found
