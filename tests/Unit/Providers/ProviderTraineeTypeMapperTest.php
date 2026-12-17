@@ -16,36 +16,42 @@ function providerTraineeMeta(?string $resident, ?string $stored): array
     return array_filter(['physician_resident' => $resident, 'physician_trainee_type' => $stored], is_string(...));
 }
 
-it('maps a resident to resident, with or without a stored trainee type', function (string $resident, ?string $stored): void {
+it('maps a stored trainee type to itself, whatever the old toggle holds', function (?string $resident, string $stored): void {
     expect(new ProviderTraineeTypeMapper()->map(providerTraineeMeta($resident, $stored)))
+        ->toBe(['data' => ['trainee_type' => trim($stored)], 'unreadable' => []]);
+})->with([
+    'no toggle' => null,
+    'toggle off' => '0',
+    'toggle blank' => '',
+    'toggle on' => '1',
+])->with(['resident', 'fellow', 'intern', 'student', 'none', ' resident ']);
+
+it('maps a resident saved before the radio was added from the old toggle', function (?string $stored): void {
+    expect(new ProviderTraineeTypeMapper()->map(providerTraineeMeta('1', $stored)))
         ->toBe(['data' => ['trainee_type' => 'resident'], 'unreadable' => []]);
 })->with([
-    'saved before the select was added' => ['1', null],
-    'saved since, as resident' => ['1', 'resident'],
-    'saved since, with a hidden leftover' => ['1', 'fellow'],
-    'with an unknown leftover' => ['1', 'attending'],
-    'a padded flag' => [' 1 ', null],
+    'no radio row' => null,
+    'a blank radio' => '  ',
 ]);
 
-it('maps a stored trainee type for a provider who is not a resident', function (string $resident, string $stored): void {
-    expect(new ProviderTraineeTypeMapper()->map(['physician_resident' => $resident, 'physician_trainee_type' => $stored]))
-        ->toBe(['data' => ['trainee_type' => trim($stored)], 'unreadable' => []]);
-})->with(['not a resident' => '0', 'no flag' => ''])->with(['fellow', 'intern', 'student', 'none', ' fellow ']);
+it('reads a padded toggle as on', function (): void {
+    expect(new ProviderTraineeTypeMapper()->map(['physician_resident' => ' 1 ']))
+        ->toBe(['data' => ['trainee_type' => 'resident'], 'unreadable' => []]);
+});
 
 it('maps a provider with neither field stored to none', function (?string $resident, ?string $stored): void {
     expect(new ProviderTraineeTypeMapper()->map(providerTraineeMeta($resident, $stored)))
         ->toBe(['data' => ['trainee_type' => 'none'], 'unreadable' => []]);
 })->with([
     'no meta' => [null, null],
-    'not a resident' => ['0', null],
-    'a blank select' => ['0', '  '],
+    'toggle off' => ['0', null],
+    'toggle off, a blank radio' => ['0', '  '],
 ]);
 
-it('reports a stored value it cannot read, and writes nothing', function (string $stored, string $detail): void {
-    expect(new ProviderTraineeTypeMapper()->map(['physician_resident' => '0', 'physician_trainee_type' => $stored]))
-        ->toBe(['data' => [], 'unreadable' => [$detail]]);
+it('reports a stored value it cannot read, and writes nothing', function (?string $resident, string $stored): void {
+    expect(new ProviderTraineeTypeMapper()->map(providerTraineeMeta($resident, $stored)))
+        ->toBe(['data' => [], 'unreadable' => ["physician_trainee_type: '{$stored}' is not none, resident, fellow, intern or student"]]);
 })->with([
-    'outside the keys' => ['attending', "physician_trainee_type: 'attending' is not none, resident, fellow, intern or student"],
-    'a key in another case' => ['Fellow', "physician_trainee_type: 'Fellow' is not none, resident, fellow, intern or student"],
-    'resident with the switch off' => ['resident', "physician_trainee_type: 'resident' while physician_resident is not 1"],
-]);
+    'toggle off' => '0',
+    'toggle on' => '1',
+])->with(['attending', 'Fellow', 'Resident']);
