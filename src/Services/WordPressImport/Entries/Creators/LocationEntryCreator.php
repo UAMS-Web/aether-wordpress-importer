@@ -12,6 +12,8 @@ use Statamic\Entries\Entry;
 use Statamic\Facades\Entry as EntryFacade;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\ClinicalRelationshipMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\DeferredClinicalResourceLinks;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Concerns\ReadsFindADocItems;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationBrandMatcher;
@@ -46,7 +48,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  * from `LocationFieldMapper`, its rich text is converted to Bard, and its weekly
  * hours become `regular_hours` rules through `LocationRegularHoursMapper`, and its
  * current modified hours `special_hours` sets through `LocationSpecialHoursMapper`.
- * Its repeaters (additional phones, NPI, Epic DEP ids, MyChart scheduling options)
+ * Its repeaters (additional phones, NPI, Epic DEP ids, Press Ganey ids, MyChart scheduling options)
  * become replicators through `LocationRepeaterMapper`, and its terms are matched to
  * existing Statamic terms through `LocationTermMatcher`, and its building to its
  * `facilities` entry through `LocationFacilityMatcher`, and its service lines to
@@ -61,6 +63,15 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  * than stored as a field. A child location writes only the address and parking parts
  * its override switches turn on, and inherits the rest from its parent, through
  * `LocationParentOverrides` (wordpress-importer#84).
+ *
+ * Its links to providers, areas of expertise, conditions, treatments and clinical
+ * resources are resolved through `ClinicalRelationshipMapper` to the entries those
+ * imports made, in WordPress order (#700). Most of those post types import after
+ * locations, so a post no entry carries yet is finished in the final deferred pass
+ * (`DeferredClinicalResourceLinks`), and one still without an entry is reported then.
+ * The host keeps each link on both sides, and a target's own import may already have
+ * added itself to the field, so the location's links are added to the saved ones rather
+ * than replacing them.
  *
  * A value a mapper could not read, or chose not to import, is left out and recorded
  * as a `location_values_not_imported` content warning naming the site, the WordPress
@@ -87,6 +98,20 @@ class LocationEntryCreator extends BaseEntryCreator
     public const string ITEM_LABEL = 'Location';
 
     /**
+     * Each link to another Find-a-Doc post: its meta key, as its entry field and the
+     * collection its posts are imported into (#700).
+     *
+     * @var array<string, array{field: string, collection: string}>
+     */
+    public const array RELATIONSHIPS = [
+        'physician_locations' => ['field' => 'physician_locations', 'collection' => 'people'],
+        'location_expertise' => ['field' => 'expertise', 'collection' => 'clinical_expertise'],
+        'location_conditions_cpt' => ['field' => 'conditions', 'collection' => 'clinical_conditions'],
+        'location_treatments_cpt' => ['field' => 'treatments', 'collection' => 'clinical_services'],
+        'location_clinical_resources' => ['field' => 'clinical_resources', 'collection' => 'clinical_resources'],
+    ];
+
+    /**
      * The export's portal details for the term report, by parser, so they are read once.
      *
      * @var array<int, array<string, string>>
@@ -108,6 +133,7 @@ class LocationEntryCreator extends BaseEntryCreator
      * @param  LocationBrandMatcher  $brandMatcher  Matches the third-party brand
      * @param  LocationDescriptionMapper  $descriptionMapper  Splits the description into the lead and its sections
      * @param  LocationParentOverrides  $parentOverrides  Keeps only the address and parking a child location overrides
+     * @param  ClinicalRelationshipMapper  $relationshipMapper  Resolves the links to other Find-a-Doc posts, leaving a post no entry carries yet for the final pass
      */
     public function __construct(
         private readonly LocationFieldMapper $fieldMapper = new LocationFieldMapper,
@@ -121,7 +147,8 @@ class LocationEntryCreator extends BaseEntryCreator
         private readonly LocationSchemaMapper $schemaMapper = new LocationSchemaMapper,
         private readonly LocationBrandMatcher $brandMatcher = new LocationBrandMatcher,
         private readonly LocationDescriptionMapper $descriptionMapper = new LocationDescriptionMapper,
-        private readonly LocationParentOverrides $parentOverrides = new LocationParentOverrides
+        private readonly LocationParentOverrides $parentOverrides = new LocationParentOverrides,
+        private readonly ClinicalRelationshipMapper $relationshipMapper = new ClinicalRelationshipMapper(self::RELATIONSHIPS, deferMissing: true)
     ) {}
 
     /**
@@ -336,6 +363,7 @@ class LocationEntryCreator extends BaseEntryCreator
         $schema = $this->schemaMapper->map($meta);
         $brand = $this->brandMatcher->map($meta, $this->exportTerms($xmlParser, 'brand_organization'));
         $images = $this->images($meta, $site, $xmlParser, $assetImporter, $output, $link);
+        $links = $this->relationshipMapper->map($meta, $site);
 
         $data = [
             'blueprint' => self::BLUEPRINT,
@@ -350,6 +378,7 @@ class LocationEntryCreator extends BaseEntryCreator
             ...$schema['data'],
             ...$brand['data'],
             ...$images['data'],
+            ...$links['data'],
             'original_wordpress_url' => $link,
             // Loose keys the migration redirect generator reads (wordpress-importer-archive#446)
             ...$migrationMetadata,
@@ -463,17 +492,34 @@ class LocationEntryCreator extends BaseEntryCreator
             }
         }
 
+        // A Press Ganey id the entry already holds is kept, since it may have been set in the
+        // Control Panel; a different one from WordPress is reported for review (#863)
+        $pressGaneyNotes = [];
+        $savedPressGaney = self::rowItems($previous?->get('press_ganey_id'));
+        $incomingPressGaney = self::rowItems($data['press_ganey_id'] ?? null);
+        if ($savedPressGaney !== [] && $incomingPressGaney !== []) {
+            if ($savedPressGaney !== $incomingPressGaney) {
+                $pressGaneyNotes[] = \sprintf(
+                    "press_ganey_id: the entry holds '%s' and WordPress holds '%s', so the entry's value is kept",
+                    implode(', ', $savedPressGaney),
+                    implode(', ', $incomingPressGaney)
+                );
+            }
+
+            unset($data['press_ganey_id']);
+        }
+
         // Report every value left out, and every value to check
         $this->report(
             'location_values_not_imported',
             '; not imported',
-            [...$fields['unreadable'], ...$description['unreadable'], ...$hours['unreadable'], ...$special['unreadable'], ...$repeaters['unreadable'], ...$terms['unreadable'], ...$facility['unreadable'], ...$serviceLines['unreadable'], ...$languages['unreadable'], ...$interpreter['unreadable'], ...$schema['unreadable'], ...$brand['unreadable'], ...$images['unreadable']],
+            [...$fields['unreadable'], ...$description['unreadable'], ...$hours['unreadable'], ...$special['unreadable'], ...$repeaters['unreadable'], ...$terms['unreadable'], ...$facility['unreadable'], ...$serviceLines['unreadable'], ...$languages['unreadable'], ...$interpreter['unreadable'], ...$schema['unreadable'], ...$brand['unreadable'], ...$images['unreadable'], ...$links['unreadable']],
             $site,
             $postId,
             $title,
             $output
         );
-        $this->report('location_values_to_check', '', [...$special['notes'], ...$facility['notes']], $site, $postId, $title, $output);
+        $this->report('location_values_to_check', '', [...$special['notes'], ...$facility['notes'], ...$pressGaneyNotes], $site, $postId, $title, $output);
 
         // Record when WordPress last modified the location
         $this->addUpdatedAtField(
@@ -520,6 +566,12 @@ class LocationEntryCreator extends BaseEntryCreator
                 $pageLink,
                 $entry
             );
+
+            // Finish the links to posts imported after the location once every collection exists
+            $savedId = $entry->id();
+            if ($links['pending'] !== [] && \is_string($savedId)) {
+                DeferredClinicalResourceLinks::defer($collectionHandle, $savedId, $site, $postId, $title, self::ITEM_LABEL, $links['pending'], $this->relationshipMapper, 'location_values_not_imported');
+            }
         }
     }
 
@@ -590,6 +642,14 @@ class LocationEntryCreator extends BaseEntryCreator
             ));
         }
 
+        // The host adds a link from the other side too, so a location's links join the saved ones
+        foreach (self::RELATIONSHIPS as ['field' => $field]) {
+            $links = $updates[$field] ?? null;
+            if (\is_array($links)) {
+                $updates[$field] = DeferredClinicalResourceLinks::withSavedLinks(array_values(array_filter($links, \is_string(...))), $saved[$field] ?? null);
+            }
+        }
+
         return array_replace($saved, $updates);
     }
 
@@ -626,6 +686,27 @@ class LocationEntryCreator extends BaseEntryCreator
         }
 
         return $rows;
+    }
+
+    /**
+     * The `item` value of each row of a list field, in order.
+     *
+     * @param  mixed  $rows  The field's saved or mapped rows
+     * @return list<string> Each row's item, leaving out a row without one
+     */
+    private static function rowItems(mixed $rows): array
+    {
+        $items = [];
+
+        foreach (\is_array($rows) ? $rows : [] as $row) {
+            $item = \is_array($row) ? ($row['item'] ?? null) : null;
+
+            if (\is_string($item) && $item !== '') {
+                $items[] = $item;
+            }
+        }
+
+        return $items;
     }
 
     private static function weeklyHoursMode(mixed $row): string
@@ -769,9 +850,14 @@ class LocationEntryCreator extends BaseEntryCreator
         return clone $existingEntry;
     }
 
-    protected function persistImportedEntry(Entry $entry): void
+    /**
+     * Save through the location writer, which throws when the save is refused.
+     */
+    protected function persistImportedEntry(Entry $entry): bool
     {
         LocationEntryWriter::save($entry);
+
+        return true;
     }
 
     /**

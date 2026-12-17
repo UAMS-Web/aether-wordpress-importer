@@ -18,6 +18,7 @@ use Statamic\Facades\Entry as EntryFacade;
 use Statamic\Facades\Site;
 use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
 use Symfony\Component\Console\Output\BufferedOutput;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\DeferredClinicalResourceLinks;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\LocationEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationSpecialHoursMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
@@ -262,4 +263,17 @@ it('drops the WordPress telemedicine notice when WordPress canceled it', functio
     $merged = locationLookupMerge(['special_hours' => [$notice, $holiday]], ['special_hours' => [$change]], canceled: true);
 
     expect($merged)->toBe(['special_hours' => [$holiday, $change]]);
+});
+
+it('adds the saved links after the new ones, reading the new ones as a list of ids', function (): void {
+    $merged = locationLookupMerge(
+        ['conditions' => ['kept', 'added']],
+        ['conditions' => [3 => 'new', 4 => 7, 5 => 'added']]
+    );
+
+    expect($merged)->toBe(['conditions' => ['new', 'added', 'kept']]);
+});
+
+it('keeps a saved link whose id only reads as the same number as a new one', function (): void {
+    expect(DeferredClinicalResourceLinks::withSavedLinks(['10'], ['1e1', '10', 7]))->toBe(['10', '1e1']);
 });

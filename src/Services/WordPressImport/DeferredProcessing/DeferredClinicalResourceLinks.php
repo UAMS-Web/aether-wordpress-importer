@@ -8,17 +8,24 @@ use Illuminate\Support\Facades\Log;
 use Statamic\Entries\Entry;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\ClinicalRelationshipMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\ClinicalResources\ClinicalResourceFieldMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryFinder;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 
 /**
- * Registry of clinical resource links to finish after all content is imported (#795).
+ * Registry of Find-a-Doc links to finish after all content is imported (#795, #700).
  *
  * A clinical resource links to providers, locations, areas of expertise, conditions,
- * treatments and other resources. A linked post imported later in the run has no entry
- * when the resource is saved, and a resource can never link to one imported after it.
- * So the resource's fields still waiting on a post are recorded here when it is saved,
+ * treatments and other resources, and a location to providers, areas of expertise,
+ * conditions, treatments and clinical resources. A linked post imported later in the run
+ * has no entry when the item is saved, and an item can never link to one imported after
+ * it. So the item's fields still waiting on a post are recorded here when it is saved,
  * and finished in the final deferred pass, once every collection has been imported.
+ *
+ * A finished field adds its entries to what the saved entry already holds rather than
+ * replacing it. The host keeps each of these links on both sides, so a target imported
+ * after the item has already added itself to the item's field; replacing the field would
+ * make the host remove that link from both sides (#700).
  *
  * Only a resource the run saved is recorded, so the pass writes nothing to one the run
  * skipped under "Skip matching files". A link the pass resolves is written onto the
@@ -37,7 +44,7 @@ class DeferredClinicalResourceLinks
     /**
      * Pending resources, each with the mapper that left its fields waiting.
      *
-     * @var list<array{collection: string, entry_id: string, site: string, post_id: string, title: string, label: string, pending: array<string, array{field: string, collection: string, slots: list<array{entry: string}|array{post: string}>}>, mapper: ClinicalRelationshipMapper}>
+     * @var list<array{collection: string, entry_id: string, site: string, post_id: string, title: string, label: string, pending: array<string, array{field: string, collection: string, slots: list<array{entry: string}|array{post: string}>}>, mapper: ClinicalRelationshipMapper, warning_type: string}>
      */
     private static array $resources = [];
 
@@ -52,6 +59,7 @@ class DeferredClinicalResourceLinks
      * @param  string  $label  What the item is called in a console line
      * @param  array<string, array{field: string, collection: string, slots: list<array{entry: string}|array{post: string}>}>  $pending  The fields the mapper returned as pending, by meta key
      * @param  ClinicalRelationshipMapper  $mapper  The mapper that returned them, which finishes them
+     * @param  string  $warningType  The warning type a link left out is recorded under
      */
     public static function defer(
         string $collection,
@@ -61,7 +69,8 @@ class DeferredClinicalResourceLinks
         string $title,
         string $label,
         array $pending,
-        ClinicalRelationshipMapper $mapper
+        ClinicalRelationshipMapper $mapper,
+        string $warningType = self::WARNING_TYPE
     ): void {
         self::$resources[] = [
             'collection' => $collection,
@@ -72,13 +81,14 @@ class DeferredClinicalResourceLinks
             'label' => $label,
             'pending' => $pending,
             'mapper' => $mapper,
+            'warning_type' => $warningType,
         ];
     }
 
     /**
      * Return all pending resources (for tests and inspection).
      *
-     * @return list<array{collection: string, entry_id: string, site: string, post_id: string, title: string, label: string, pending: array<string, array{field: string, collection: string, slots: list<array{entry: string}|array{post: string}>}>, mapper: ClinicalRelationshipMapper}>
+     * @return list<array{collection: string, entry_id: string, site: string, post_id: string, title: string, label: string, pending: array<string, array{field: string, collection: string, slots: list<array{entry: string}|array{post: string}>}>, mapper: ClinicalRelationshipMapper, warning_type: string}>
      */
     public static function all(): array
     {
@@ -120,12 +130,13 @@ class DeferredClinicalResourceLinks
 
             // Write the fields that gained an entry onto the saved resource
             if ($links['data'] !== []) {
-                self::write($resource, $links['data'], $output);
+                // A spotlight's tether follows its featured provider (#65)
+                self::write($resource, ClinicalResourceFieldMapper::withPublishDependency($links['data']), $output);
             }
 
             // Report each link still left out, as the main pass reports one
             foreach ($links['unreadable'] as $detail) {
-                ImportWarningManager::addWarning('content', self::WARNING_TYPE, [
+                ImportWarningManager::addWarning('content', $resource['warning_type'], [
                     'site' => $site,
                     'post_id' => $resource['post_id'],
                     'title' => $resource['title'],
@@ -141,7 +152,7 @@ class DeferredClinicalResourceLinks
     /**
      * Write finished fields onto a saved resource, saving it only when one changed.
      *
-     * @param  array{collection: string, entry_id: string, site: string, post_id: string, title: string, label: string, pending: array<string, array{field: string, collection: string, slots: list<array{entry: string}|array{post: string}>}>, mapper: ClinicalRelationshipMapper}  $resource  The pending resource
+     * @param  array{collection: string, entry_id: string, site: string, post_id: string, title: string, label: string, pending: array<string, array{field: string, collection: string, slots: list<array{entry: string}|array{post: string}>}>, mapper: ClinicalRelationshipMapper, warning_type: string}  $resource  The pending resource
      * @param  array<string, list<string>>  $fields  The finished fields
      * @param  OutputInterface  $output  Console output interface
      */
@@ -163,7 +174,7 @@ class DeferredClinicalResourceLinks
         // The run saved this entry, so it is missing only if something removed it since
         if (! $entry instanceof Entry) {
             $detail = "its entry '{$resource['entry_id']}' was not found, so the links resolved after it was saved (".implode(', ', array_keys($fields)).') are not written';
-            ImportWarningManager::addWarning('content', self::WARNING_TYPE, [
+            ImportWarningManager::addWarning('content', $resource['warning_type'], [
                 'site' => $resource['site'],
                 'post_id' => $resource['post_id'],
                 'title' => $resource['title'],
@@ -178,8 +189,11 @@ class DeferredClinicalResourceLinks
         $changed = false;
 
         foreach ($fields as $field => $entryIds) {
-            if ($entry->get($field) !== $entryIds) {
-                $entry->set($field, $entryIds);
+            // Keep the links the host added from the other side after the entry's own, in place
+            $merged = self::withSavedLinks($entryIds, $entry->get($field));
+
+            if ($entry->get($field) !== $merged) {
+                $entry->set($field, $merged);
                 $changed = true;
             }
         }
@@ -188,5 +202,27 @@ class DeferredClinicalResourceLinks
             $entry->save();
             $output->writeln("Linked {$resource['label']} {$resource['post_id']} '{$resource['title']}' to entries imported after it.");
         }
+    }
+
+    /**
+     * Add the links a saved field already holds after the item's own, each once.
+     *
+     * @param  list<string>  $entryIds  The item's own links, in WordPress order
+     * @param  mixed  $saved  The field's saved value
+     * @return list<string> The item's links, then each saved link it does not hold, in saved order
+     */
+    public static function withSavedLinks(
+        array $entryIds,
+        mixed $saved
+    ): array {
+        $merged = $entryIds;
+
+        foreach (\is_array($saved) ? $saved : [] as $entryId) {
+            if (\is_string($entryId) && ! \in_array($entryId, $merged, true)) {
+                $merged[] = $entryId;
+            }
+        }
+
+        return $merged;
     }
 }

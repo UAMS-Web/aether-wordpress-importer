@@ -45,6 +45,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Taxonomies\BaseTax
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\CollectionStructureManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentRoot;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\DroppedAnchorTracker;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EmbeddedFormOrigins;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
@@ -768,6 +769,38 @@ it('imports pages into the pages collection, building their tree, then runs the 
         ->and(SiteResolver::getCurrentSite())->toBe('default');
 });
 
+it('asks how existing terms are handled once, for every content type the run imports', function (): void {
+    iwriCollection('pages');
+    iwriCollection('posts');
+    [$command] = iwriCommand();
+
+    iwriInteractive($command, [iwriPart($this, ['page', 'post'])], "\n\nyes\n\n\n\n");
+
+    expect(IwriLog::of('types.select'))->toHaveCount(2)
+        ->and(IwriLog::of('taxonomyOverwrite.select'))->toHaveCount(1)
+        ->and(IwriLog::of('entries.taxonomyOverwrite'))->toBe([['Overwrite existing taxonomy terms'], ['Overwrite existing taxonomy terms']]);
+});
+
+it('does not ask how existing terms are handled when the run writes none', function (): void {
+    iwriGlobal('redirects');
+    [$command, $buffer] = iwriCommand();
+
+    iwriRun($command, $buffer, [iwriPart($this, ['redirect_rule'])]);
+
+    expect(IwriLog::of('taxonomyOverwrite.select'))->toBe([]);
+});
+
+it('asks how existing terms are handled again on the next run of the same command', function (): void {
+    iwriCollection('pages');
+    [$command, $buffer] = iwriCommand();
+    $parts = [iwriPart($this, ['page'])];
+
+    iwriRun($command, $buffer, $parts);
+    iwriRun($command, $buffer, $parts);
+
+    expect(IwriLog::of('taxonomyOverwrite.select'))->toHaveCount(2);
+});
+
 it('refuses an unsupported-content policy it does not know, before anything runs', function (): void {
     [$command, $buffer] = iwriCommand(['--unsupported-content' => 'ignore']);
 
@@ -1284,6 +1317,22 @@ it('forgets the dropped ids and links a previous run recorded', function (): voi
 
     expect($output)->not->toContain('from-before');
     DroppedAnchorTracker::clear();
+});
+
+it('reports the Embedded Form origins the run recorded, and none from a previous run', function (): void {
+    iwriCollection('pages');
+    EmbeddedFormOrigins::record('https://before.example.org/x', 'stale', null);
+    IwriEntries::$onCreate = static function (): void {
+        EmbeddedFormOrigins::record('https://during.example.org/x', 'page', null);
+    };
+    [$command, $buffer] = iwriCommand();
+
+    [, $output] = iwriRun($command, $buffer, [iwriPart($this, ['page'])]);
+
+    expect($output)->toContain("content - embedded_form_origins:\n")
+        ->and($output)->toContain('during.example.org')
+        ->and($output)->not->toContain('before.example.org');
+    EmbeddedFormOrigins::clear();
 });
 
 it('reports the failed asset downloads of a content type, then forgets them', function (): void {

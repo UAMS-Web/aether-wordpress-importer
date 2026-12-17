@@ -75,11 +75,13 @@ final class ParkingFacilitiesClient extends Client
  *
  * @param  ?Client  $client  The client, or null for a file-sourced run
  * @param  string  $site  The Statamic site the run imports into
+ * @param  string  $choice  How existing terms are handled
  */
-function parkingCommandRun(?Client $client, string $site = 'default'): string
+function parkingCommandRun(?Client $client, string $site = 'default', string $choice = 'Overwrite matching terms'): string
 {
     $command = new ReflectionClass(ImportWordPress::class)->newInstanceWithoutConstructor();
     new ReflectionMethod(ImportWordPress::class, 'setParkingFacilitiesSource')->invoke($command, $client, 50);
+    new ReflectionProperty(ImportWordPress::class, 'taxonomyOverwriteChoice')->setValue($command, $choice);
 
     $input = new ArrayInput([]);
     $buffer = new BufferedOutput;
@@ -316,3 +318,18 @@ it('writes to the collection\'s first site even when the run\'s site is one of i
 
     expect(parkingCommandEntry()->locale())->toBe('other');
 });
+
+it('replaces an existing parking entry only when terms are overwritten', function (string $choice, string $printed, string $title): void {
+    $client = new ParkingFacilitiesClient(['terms/parking' => [parkingCommandTerm(7800, 'deck')]]);
+    parkingCommandRun($client);
+    $entry = parkingCommandEntry();
+    $entry->set('title', 'Renamed by hand');
+    $entry->save();
+
+    expect(parkingCommandRun($client, choice: $choice))->toContain($printed)
+        ->and(parkingCommandEntry()->get('title'))->toBe($title);
+})->with([
+    ['Overwrite matching terms', 'Parking facilities: 0 created, 1 updated, 0 unchanged.', 'deck'],
+    ['Skip matching terms', 'Parking facilities: 0 created, 0 updated, 1 unchanged.', 'Renamed by hand'],
+    ['Create an additional term', 'Parking facilities: 0 created, 0 updated, 1 unchanged.', 'Renamed by hand'],
+]);

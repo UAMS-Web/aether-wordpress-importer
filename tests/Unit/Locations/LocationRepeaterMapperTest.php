@@ -223,3 +223,27 @@ it('reads no row for a count of zero, and only the counted rows otherwise', func
     'one' => ['1', ['1000000000']],
     'two' => ['2', ['1000000000', '1000000001']],
 ]);
+
+it('maps the Press Ganey ids to press_ganey_id rows in their WordPress order, trimmed', function (): void {
+    $result = repeaterMapper()->map([
+        'location_press_ganey_ids' => '3',
+        'location_press_ganey_ids_0_location_press_ganey_id_item' => ' 7730702 ',
+        'location_press_ganey_ids_1_location_press_ganey_id_item' => '',
+        'location_press_ganey_ids_2_location_press_ganey_id_item' => '1150044',
+    ]);
+
+    expect($result)->toBe(['data' => ['press_ganey_id' => [
+        ['id' => 'id1', 'type' => 'new_set', 'enabled' => true, 'item' => '7730702'],
+        ['id' => 'id2', 'type' => 'new_set', 'enabled' => true, 'item' => '1150044'],
+    ]], 'fallbacks' => [], 'unreadable' => []]);
+});
+
+it('writes no press_ganey_id when the location holds no Press Ganey id', function (array $meta): void {
+    /** @var array<string, string> $meta */
+    expect(repeaterMapper()->map($meta))->toBe(['data' => [], 'fallbacks' => [], 'unreadable' => []]);
+})->with([
+    'no repeater' => [[]],
+    'zero rows' => [['location_press_ganey_ids' => '0', 'location_press_ganey_ids_0_location_press_ganey_id_item' => '7730702']],
+    'blank row' => [['location_press_ganey_ids' => '1', 'location_press_ganey_ids_0_location_press_ganey_id_item' => '  ']],
+    'counted row with no value' => [['location_press_ganey_ids' => '1']],
+]);

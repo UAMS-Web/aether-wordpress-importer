@@ -117,7 +117,11 @@ trait ProcessesKbTopics
                 ''
             );
 
-            // Mark this topic as waiting on its parent
+            // ---
+            // Mark this topic as waiting on its parent. Only isset() reads the map, and
+            // it holds for false as well as true, so the stored value is never read.
+            // ---
+            // @pest-mutate-ignore: TrueToFalse
             $inProgress[$termId] = true;
 
             // A parent still waiting on this topic can never be created first (#281)
@@ -377,8 +381,8 @@ trait ProcessesKbTopics
         // Adopt the id the entry was SAVED under, before anything downstream reads
         // `$entryId`. Overwriting a matched entry preserves its existing id (wordpress-importer-archive#767),
         // so the lookup below, `addEntryToTree()`, `topicIdMap` and the two
-        // `KbLinkRegistry` registrations would otherwise all name an entry that was
-        // just deleted — and `LinkProcessor::convertKbLink()` reads that registry to
+        // `KbLinkRegistry` registrations would otherwise all name an entry that does
+        // not exist, and `LinkProcessor::convertKbLink()` reads that registry to
         // emit `statamic://entry::<id>`, so the dangling reference wordpress-importer-archive#767 exists to
         // remove would simply reappear for knowledge-base content.
         //

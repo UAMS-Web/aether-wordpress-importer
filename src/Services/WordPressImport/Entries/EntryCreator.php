@@ -15,6 +15,7 @@ use Statamic\Stache\Stores\Store;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\AudioSeries\AudioSeriesManager;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\FindADocSiteGuard;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\DeferredProcessingCoordinator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\AdvertEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\ClinicalResourceEntryCreator;
@@ -816,6 +817,13 @@ class EntryCreator
 
             // Clear tracked wp_block post IDs
             $this->reusableBlockCoordinator->clearWpBlockPostIds();
+        }
+
+        // Import no Find-a-Doc post from a subsite, reporting each one (wordpress-importer#813)
+        if (FindADocSiteGuard::skips($contentType, $site, $xmlParser, $output)) {
+            $this->pageData = [];
+
+            return;
         }
 
         // Enable collection and initialize structure based on content type

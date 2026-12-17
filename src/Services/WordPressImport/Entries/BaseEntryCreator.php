@@ -209,6 +209,13 @@ abstract class BaseEntryCreator
     private static array $processedTermsCache = [];
 
     /**
+     * The slug of the additional term made beside each matching one, keyed by the matching term's id.
+     *
+     * @var array<string, string>
+     */
+    protected static array $additionalTermSlugs = [];
+
+    /**
      * Cache for processed taxonomy imports to avoid duplicate processing.
      *
      * @var array<string, bool>

@@ -10,7 +10,6 @@ use Statamic\Facades\Collection as CollectionFacade;
 use Statamic\Facades\Site as SiteFacade;
 use Statamic\Facades\Taxonomy as TaxonomyFacade;
 use Statamic\Facades\Term as TermFacade;
-use Statamic\Taxonomies\LocalizedTerm;
 use Statamic\Taxonomies\Term;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
@@ -108,6 +107,9 @@ trait CreatesTaxonomyTerms
      * simple and hierarchical slugs, automatically adding site prefixes while
      * preserving hierarchy structure.
      *
+     * It only fills gaps. A term that exists is left as it is, whatever it holds: replacing one
+     * is the term pass's, which applies the operator's overwrite choice.
+     *
      * @param  string  $statamicTaxonomyHandle  The Statamic taxonomy handle (e.g., 'people_groups', 'logos_item_categories')
      * @param  string  $termSlug  The term slug to create (may be hierarchical or simple)
      * @param  string  $site  The Statamic site handle
@@ -133,12 +135,9 @@ trait CreatesTaxonomyTerms
 
         // ---
         // Short-circuit only when this term has already been brought to its
-        // final, correct state (cached `true`). A cached `false` means the term
-        // still needs work — a prior save failed, or it was found with a
-        // slug-as-title / wrong blueprint that was never reconciled — so fall
-        // through and re-attempt rather than returning the stale failure. This
-        // lets a later call with an explicit term name correct an auto-created
-        // term whose title was left as its slug.
+        // final, correct state (cached `true`). A cached `false` means a prior
+        // save failed, or the term was found in place, so fall through and look
+        // again rather than returning a stale failure.
         // ---
         if (
             isset(self::$processedTermsCache[$cacheKey])
@@ -187,70 +186,8 @@ trait CreatesTaxonomyTerms
             return false;
         }
 
-        // Check if term already exists. The lookup answers a localized term, so
-        // work on the term it localizes, as the flat pass does (#188)
-        $existingTerm = TermFacade::find($cacheKey);
-        if ($existingTerm instanceof LocalizedTerm) {
-            $existingTerm = $existingTerm->term();
-        }
-
-        if ($existingTerm instanceof Term) {
-            // Get site name from cache
-            $siteName = self::getCachedSiteName($site);
-            $expectedTermName = $termName !== ''
-                ? $termName
-                : \ucwords(
-                    \str_replace(
-                        [
-                            '-',
-                            '_',
-                        ],
-                        ' ',
-                        $termSlug
-                    )
-                );
-            $expectedTitle = "{$siteName} — {$expectedTermName}";
-
-            // If the existing term has the wrong title or blueprint, update it
-            if (
-                self::getTermStringValue(
-                    $existingTerm,
-                    'title'
-                ) !== $expectedTitle
-                || self::getTermStringValue(
-                    $existingTerm,
-                    'blueprint'
-                ) !== $statamicTaxonomyHandle
-            ) {
-                $existingTerm->set(
-                    'title',
-                    $expectedTitle
-                );
-                $existingTerm->set(
-                    'blueprint',
-                    $statamicTaxonomyHandle
-                );
-                $saveSuccess = self::saveTaxonomyTermSafely(
-                    $existingTerm,
-                    $statamicTaxonomyHandle,
-                    $siteSpecificSlug,
-                    $output
-                );
-
-                // Check if save was successful
-                if ($saveSuccess) {
-                    $output->writeln("  - <info>Updated taxonomy term: {$statamicTaxonomyHandle}::{$siteSpecificSlug} with title: {$expectedTitle}</info>");
-                    self::$processedTermsCache[$cacheKey] = true;
-
-                    return true;
-                }
-
-                // If save failed, return false
-                self::$processedTermsCache[$cacheKey] = false;
-
-                return false;
-            }
-
+        // Leave a term that already exists as it is
+        if (TermFacade::find($cacheKey) !== null) {
             $output->writeln("<comment>Taxonomy term already exists: {$statamicTaxonomyHandle}::{$siteSpecificSlug}</comment>");
             self::$processedTermsCache[$cacheKey] = false;
 
@@ -464,6 +401,17 @@ trait CreatesTaxonomyTerms
     }
 
     /**
+     * Whether the term pass left a term as it found it, because the choice was not to overwrite.
+     *
+     * @param  string  $termId  The term id
+     */
+    protected function leftAlone(string $termId): bool
+    {
+        return $this->taxonomyOverwriteBehavior !== 'Overwrite matching terms'
+            && (self::$processedTermsCache[$termId] ?? null) === false;
+    }
+
+    /**
      * Gets site name from cache or Statamic facade.
      *
      * @param  string  $site  The site handle
@@ -489,39 +437,6 @@ trait CreatesTaxonomyTerms
         }
 
         return self::$siteNamesCache[$site];
-    }
-
-    /**
-     * Read a string field from a term's default locale.
-     *
-     * @param  Term  $term  The term to read from
-     * @param  string  $field  The field handle to read
-     * @return string The field value, or an empty string when unavailable
-     */
-    private static function getTermStringValue(
-        Term $term,
-        string $field
-    ): string {
-        // Resolve the default-locale term representation.
-        $localizedTerm = $term->inDefaultLocale();
-
-        // Return an empty string when the localized term cannot be read.
-        if (
-            ! \is_object($localizedTerm)
-            || ! \method_exists(
-                $localizedTerm,
-                'get'
-            )
-        ) {
-            return '';
-        }
-
-        // Read the requested field value.
-        $value = $localizedTerm->get($field);
-
-        return \is_string($value)
-            ? $value
-            : '';
     }
 
     /**
@@ -580,6 +495,7 @@ trait CreatesTaxonomyTerms
     {
         self::$siteNamesCache = [];
         self::$processedTermsCache = [];
+        self::$additionalTermSlugs = [];
         self::$processedTaxonomyImports = [];
         self::$reportedUnmappedTaxonomies = [];
 

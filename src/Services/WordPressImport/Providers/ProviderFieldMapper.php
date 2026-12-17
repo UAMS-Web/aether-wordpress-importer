@@ -16,8 +16,9 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\People\WorkdayIds;
  * (the clinical, academic and research bios and the clinical focus) is returned for
  * the creator to convert. Each switch the blueprint gates behind
  * another is set along with the switch that gates it: an appointment-taking provider
- * is in a clinical role giving direct patient care, a resident is a UAMS worker, and
- * a provider with Workday ids is a UAMS worker.
+ * is in a clinical role giving direct patient care, a treatment team member is too, with
+ * patients appointed to the team, a resident is a UAMS worker, and a provider with
+ * Workday ids is a UAMS worker.
  *
  * WordPress stores `0` in place of an absent NPI or Epic SER id; that reads as absent.
  * The four Workday ids are read by `WorkdayIds`, as strings and verbatim.
@@ -141,8 +142,9 @@ class ProviderFieldMapper
             }
         }
 
-        // A resident is a UAMS worker
-        $resident = $this->flag($value('physician_resident'), 'physician_resident', $unreadable);
+        // A resident is a UAMS worker. The stored trainee type radio decides when it holds a
+        // key, and the old toggle only without it (#874)
+        $resident = ProviderTraineeTypeMapper::storedResident($meta) ?? $this->flag($value('physician_resident'), 'physician_resident', $unreadable);
 
         if ($resident !== null) {
             $data['resident_query'] = $resident;
@@ -150,6 +152,31 @@ class ProviderFieldMapper
 
         if ($resident === true) {
             $data['uams_worker_query'] = true;
+        }
+
+        // A treatment team member is seen as part of a team, so patients are appointed to the
+        // team rather than to the provider. WordPress shows the switch only to a provider who is
+        // not a resident and takes no individual appointments, and a hidden switch keeps its
+        // stored value, so both are checked again here. A team member needs the same clinical
+        // switches as a provider who takes appointments, less the individual one (#872)
+        $treatmentTeam = $this->treatmentTeam(
+            $this->flag($value('physician_treatment_team'), 'physician_treatment_team', $unreadable),
+            $value('physician_treatment_team') === '',
+            $appointments,
+            $value('physician_eligible_appointments') === '',
+            $resident,
+            ($value(ProviderTraineeTypeMapper::META_KEY) !== '' && ProviderTraineeTypeMapper::storedResident($meta) === null) || ($resident === null && $value('physician_resident') !== ''),
+        );
+
+        if ($treatmentTeam !== null) {
+            $data['treatment_team_query'] = $treatmentTeam;
+        }
+
+        if ($treatmentTeam === true) {
+            $data['clinical_role_query'] = true;
+            $data['direct_patient_care_query'] = true;
+            $data['appointments_query'] = true;
+            $data['appointments_individual_query'] = false;
         }
 
         // The identifiers, each with the switch that shows it
@@ -254,6 +281,39 @@ class ProviderFieldMapper
             'no_generational_suffix' => $suffix === '',
             'generational_suffix' => $suffix === '' ? null : $suffix,
         ];
+    }
+
+    /**
+     * Decide whether a provider is a treatment team member.
+     *
+     * An unset switch reads as not a team member, and one that could not be read leaves the
+     * answer open. When the switch is on, an appointments value, a trainee type or a
+     * resident toggle that could not be read leaves it open too, since any of them could
+     * rule the provider out; each is already reported.
+     *
+     * @param  ?bool  $switch  The treatment team switch, or null when unset or unreadable
+     * @param  bool  $switchUnset  Whether the switch is unset rather than unreadable
+     * @param  ?bool  $appointments  Whether patients are appointed to the provider, or null when unset or unreadable
+     * @param  bool  $appointmentsUnset  Whether the appointments value is unset rather than unreadable
+     * @param  ?bool  $resident  Whether the provider is a resident, or null when unset or unreadable
+     * @param  bool  $residentUnread  Whether a stored trainee type, or a resident toggle that decides, could not be read
+     * @return ?bool Whether the provider is a team member, or null when that cannot be decided
+     */
+    private function treatmentTeam(?bool $switch, bool $switchUnset, ?bool $appointments, bool $appointmentsUnset, ?bool $resident, bool $residentUnread): ?bool
+    {
+        if ($switch === null) {
+            return $switchUnset ? false : null;
+        }
+
+        if ($switch === false || $appointments === true || $resident === true) {
+            return false;
+        }
+
+        if (($appointments === null && ! $appointmentsUnset) || $residentUnread) {
+            return null;
+        }
+
+        return true;
     }
 
     /**

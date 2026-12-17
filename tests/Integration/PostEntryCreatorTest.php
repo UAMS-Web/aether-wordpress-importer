@@ -26,7 +26,9 @@ use Statamic\Facades\Site;
 use Statamic\Facades\Taxonomy as TaxonomyFacade;
 use Statamic\Facades\Term as TermFacade;
 use Statamic\Fields\Blueprint;
+use Statamic\Taxonomies\LocalizedTerm;
 use Statamic\Taxonomies\Taxonomy;
+use Statamic\Taxonomies\Term;
 use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -820,6 +822,36 @@ describe('an audio post', function (): void {
         'a standard post' => [[]],
         'a news release' => [['meta' => ['media_contact' => 'Pat']]],
         'a video post' => [['formats' => ['post-format-video']]],
+    ]);
+
+    it('replaces an existing series term only for an overwrite', function (string $behavior, bool $replaced): void {
+        $term = TermFacade::make();
+
+        if (! $term instanceof Term) {
+            throw new RuntimeException('Expected a term.');
+        }
+
+        $term->taxonomy('audio_series');
+        $term->slug('heres-to-your-health');
+        $term->dataForLocale('default', ['title' => 'Renamed by hand', 'note' => 'Written by hand.']);
+        $term->save();
+
+        $creator = new PostEntryCreator;
+        $creator->setTaxonomyOverwriteBehavior($behavior);
+        postEntryRun(postEntryExport([['slug' => 'episode', 'formats' => ['post-format-audio'], 'categories' => ['heres-to-your-health'], 'content' => 'Welcome.']]), PostEntryTestConverter::returning(postEntryBody()), $creator);
+
+        $found = TermFacade::find('audio_series::heres-to-your-health');
+
+        if (! $found instanceof LocalizedTerm) {
+            throw new RuntimeException('No series term.');
+        }
+
+        expect($found->get('title') === 'Renamed by hand')->toBe(! $replaced)
+            ->and($found->get('note'))->toBe($replaced ? null : 'Written by hand.');
+    })->with([
+        ['Overwrite matching terms', true],
+        ['Skip matching terms', false],
+        ['Create an additional term', false],
     ]);
 
     it('creates no series term when no post names a series', function (): void {

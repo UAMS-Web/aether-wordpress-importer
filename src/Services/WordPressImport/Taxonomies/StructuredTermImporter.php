@@ -13,6 +13,7 @@ use Statamic\Facades\Entry as EntryFacade;
 use Statamic\Structures\CollectionStructure;
 use Statamic\Structures\CollectionTree;
 use Symfony\Component\Console\Output\OutputInterface;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Facilities\FacilityTreePlacer;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Structures\TreeBuilder;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\CollectionStructureManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryQueryHelper;
@@ -81,6 +82,9 @@ class StructuredTermImporter
      * @param  string  $collectionHandle  The destination Statamic collection handle
      * @param  string  $site  The Statamic site handle
      * @param  OutputInterface  $output  Console output for logging
+     * @param  bool  $overwrite  Whether an existing entry's data is replaced. False leaves the entry, and its
+     *                           place in the tree, as they are. A post finds its category by slug, so an
+     *                           additional copy would never be used: that choice passes false too (#819)
      * @return int The number of terms imported
      */
     public function import(
@@ -88,7 +92,8 @@ class StructuredTermImporter
         string $wordpressTaxonomy,
         string $collectionHandle,
         string $site,
-        OutputInterface $output
+        OutputInterface $output,
+        bool $overwrite
     ): int {
         // A missing destination is a configuration problem in the host app, not
         // a reason to abort the whole import — report it and skip the taxonomy.
@@ -143,9 +148,13 @@ class StructuredTermImporter
         }
 
         $treeData = [];
+        $writtenEntries = [];
 
         foreach (ImportProgress::track($output, "{$collectionHandle} terms saved", $parsedTerms) as $termId => $parsedTerm) {
-            $entryId = $this->createOrUpdateEntry(
+            // Without an overwrite, an entry that was there before this run is only pointed at
+            $kept = $overwrite ? null : $this->findExistingEntry($parsedTerm['slug'], $collectionHandle, $site)?->id();
+
+            $entryId = \is_string($kept) ? $kept : $this->createOrUpdateEntry(
                 $parsedTerm['slug'],
                 $parsedTerm['name'],
                 $collectionHandle,
@@ -154,6 +163,12 @@ class StructuredTermImporter
 
             if ($entryId === null) {
                 continue;
+            }
+
+            // Only an entry this pass wrote has its parent and its place in the tree set. One an
+            // earlier taxonomy of this run created is found as existing, and that pass placed it
+            if ($kept === null) {
+                $writtenEntries[] = $entryId;
             }
 
             // Record where this term landed so entry/nav/Bard wiring can point
@@ -207,14 +222,19 @@ class StructuredTermImporter
         // Runs after every entry exists, since a child can be parsed before its
         // parent and needs the parent's entry id, not its term id.
         // ---
-        $this->stampParents(self::$treeNodes[$destinationKey]);
+        $parents = $this->stampParents(self::$treeNodes[$destinationKey], $overwrite ? null : $writtenEntries);
 
-        $this->saveTree(
-            $collectionHandle,
-            $site,
-            self::$treeNodes[$destinationKey],
-            $output
-        );
+        // An overwrite rebuilds the whole tree; otherwise only the new entries take a place in it
+        if ($overwrite) {
+            $this->saveTree(
+                $collectionHandle,
+                $site,
+                self::$treeNodes[$destinationKey],
+                $output
+            );
+        } else {
+            $this->placeInTree($collectionHandle, $site, $parents, $output);
+        }
 
         $imported = \count($treeData);
 
@@ -247,11 +267,24 @@ class StructuredTermImporter
      * Control Panel's nesting while returning nothing to the front end.
      *
      * @param  array<int|string, array{entry: string, parent: string, title: string}>  $nodes  Flat nodes keyed by term id
+     * @param  list<string>|null  $only  The entries to write to, or null for every node's
+     * @return array<string, string|null> The parent entry id of each entry written to, keyed by entry id; null for a root
      */
     protected function stampParents(
-        array $nodes
-    ): void {
+        array $nodes,
+        ?array $only = null
+    ): array {
+        $parents = [];
+
         foreach ($nodes as $termId => $node) {
+            // Statamic gives an entry a UUID, never a numeric string, so a loose search finds the
+            // same as a strict one
+            // @pest-mutate-ignore: TrueToFalse
+            if ($only !== null && ! \in_array($node['entry'], $only, true)) {
+                continue;
+            }
+
+            $parents[$node['entry']] = null;
             $parentTermId = $node['parent'];
 
             // ---
@@ -276,11 +309,14 @@ class StructuredTermImporter
             }
 
             // Resolve the parent TERM id to the parent ENTRY id the query needs.
+            $parents[$node['entry']] = $nodes[$parentTermId]['entry'];
             $this->setEntryParent(
                 $node['entry'],
                 $nodes[$parentTermId]['entry']
             );
         }
+
+        return $parents;
     }
 
     /**
@@ -299,8 +335,8 @@ class StructuredTermImporter
             return;
         }
 
-        // Skip the write when it would not change anything, so a re-import does
-        // not re-save every nested term.
+        // Skip the write when it would not change anything: a second taxonomy
+        // sharing the destination stamps the first one's entries again.
         if ($entry->get('parent') === $parentEntryId) {
             return;
         }
@@ -523,6 +559,66 @@ class StructuredTermImporter
         array $nodes,
         OutputInterface $output
     ): void {
+        $tree = $this->destinationTree($collectionHandle, $site, $output);
+
+        if (! $tree instanceof CollectionTree) {
+            return;
+        }
+
+        $tree->tree(self::buildNestedTree($nodes));
+        $tree->save();
+    }
+
+    /**
+     * Give each new entry its place in the tree, and leave every other entry where it is.
+     *
+     * Used when existing terms are not overwritten (#819), where rebuilding the tree would
+     * move the entries that choice leaves alone.
+     *
+     * @param  string  $collectionHandle  The destination Statamic collection handle
+     * @param  string  $site  The Statamic site handle
+     * @param  array<string, string|null>  $parents  The parent entry id of each new entry, keyed by entry id; null for a root
+     * @param  OutputInterface  $output  Console output for logging
+     */
+    protected function placeInTree(
+        string $collectionHandle,
+        string $site,
+        array $parents,
+        OutputInterface $output
+    ): void {
+        if ($parents === []) {
+            return;
+        }
+
+        $tree = $this->destinationTree($collectionHandle, $site, $output);
+
+        if (! $tree instanceof CollectionTree) {
+            return;
+        }
+
+        $current = $tree->tree();
+
+        // A stored tree is already a list, so this only narrows the type
+        // @pest-mutate-ignore: UnwrapArrayValues
+        $current = \is_array($current) ? \array_values($current) : [];
+
+        $tree->tree(new FacilityTreePlacer()->place($current, $parents));
+        $tree->save();
+    }
+
+    /**
+     * The tree a destination collection keeps for a site.
+     *
+     * @param  string  $collectionHandle  The destination Statamic collection handle
+     * @param  string  $site  The Statamic site handle
+     * @param  OutputInterface  $output  Console output for logging
+     * @return ?CollectionTree The tree, or null when the collection has no structure
+     */
+    private function destinationTree(
+        string $collectionHandle,
+        string $site,
+        OutputInterface $output
+    ): ?CollectionTree {
         $collection = CollectionFacade::findByHandle($collectionHandle);
 
         if ($collection === null || $collection->hasStructure() !== true) {
@@ -530,7 +626,7 @@ class StructuredTermImporter
                 "  - <comment>Collection '{$collectionHandle}' has no structure; term hierarchy not written.</comment>"
             );
 
-            return;
+            return null;
         }
 
         $structure = $collection->structure();
@@ -539,26 +635,18 @@ class StructuredTermImporter
         // narrowing only types the calls below and its return is never reached.
         // @pest-mutate-ignore: InstanceOfToTrue, RemoveEarlyReturn
         if (! $structure instanceof CollectionStructure) {
-            return;
+            return null;
         }
 
         $tree = $structure->in($site);
 
-        // `in()` already makes a tree for a site the collection is enabled for,
-        // and the whole tree is replaced below, so a fresh tree in place of an
-        // existing one writes the same file.
+        // `in()` already makes a tree for a site the collection is enabled for
         // @pest-mutate-ignore: CoalesceEqualToEqual
         $tree ??= $structure->makeTree($site, []);
 
-        // Both calls answer with a CollectionTree, so the narrowing only types
-        // the two calls below.
+        // Both calls answer with a CollectionTree, so the narrowing only types the return.
         // @pest-mutate-ignore: InstanceOfToTrue
-        if (! $tree instanceof CollectionTree) {
-            return;
-        }
-
-        $tree->tree(self::buildNestedTree($nodes));
-        $tree->save();
+        return $tree instanceof CollectionTree ? $tree : null;
     }
 
     /**
@@ -610,7 +698,11 @@ class StructuredTermImporter
     }
 
     /**
-     * Create the collection entry for a term, or update the one already there.
+     * Create the collection entry for a term, or replace the one already there.
+     *
+     * A replaced entry keeps its id, slug and blueprint, and loses every value the import does
+     * not write (#819). Its parent is one of those: {@see self::stampParents()} writes it back
+     * once every entry exists.
      *
      * @param  string  $slug  The term slug, used as the entry slug
      * @param  string  $title  The term name, used as the entry title
@@ -650,13 +742,10 @@ class StructuredTermImporter
             $entry->collection($collectionHandle);
             $entry->locale($site);
             $entry->slug($slug);
-            // A new entry is already published (`Publishable::$published` is
-            // true), so this states the intent and cannot be observed.
-            // @pest-mutate-ignore: RemoveMethodCall
-            $entry->published(true);
         }
 
-        $entry->set('title', $title);
+        $entry->data(['title' => $title]);
+        $entry->published(true);
         $entry->save();
 
         $entryId = $entry->id();

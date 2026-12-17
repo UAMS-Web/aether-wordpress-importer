@@ -18,8 +18,8 @@ use Statamic\Support\Str;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\ImportWordPress;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Taxonomies\PostCategoryEntryResolver;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Taxonomies\StructuredTermImporter;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\EntryOverwriter;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogContextHelper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\SlugGenerator;
 
@@ -36,7 +36,8 @@ trait SavesEntries
      * Save an entry with date handling and overwrite behavior.
      *
      * Handles entry saving based on the configured overwrite behavior:
-     *   - "Overwrite": Replaces the existing entry using the same ID.
+     *   - "Overwrite": Updates the existing entry in place, replacing its data. A
+     *     refused or failed save leaves it as it was.
      *   - "Skip": Skips saving if entry exists.
      *   - "Create an additional file": Saves a new entry under `{slug}_copy-{n}`, with
      *     a new ID if the existing entry holds the one given.
@@ -59,8 +60,9 @@ trait SavesEntries
      * @param  ?bool  $published  Published status, or null to read it from `$data['published']`
      * @param  ?string  $postDateStr  Optional WordPress post date string to use if collection is dated but
      *                                $entryDate is null
-     * @return ?Entry The created entry object, the existing entry if found with
-     *                "Skip matching files" behavior, or null if skipped for other reasons
+     * @return ?Entry The saved entry object, the existing entry if it was skipped or
+     *                its overwrite was refused, or null if the site refused to save a
+     *                new entry
      */
     protected function saveEntry(
         string $collectionHandle,
@@ -79,6 +81,7 @@ trait SavesEntries
 
         $entryId = $entryIdValue;
         $entry = null;
+        $overwrittenEntry = null;
 
         // Without an explicit status, read the one the status mapping wrote, or leave it unpublished
         $published ??= ($data['published'] ?? false) === true;
@@ -143,21 +146,18 @@ trait SavesEntries
                     // resolved post N to an id, the post pass replaced that entry
                     // with another, and the run ended with the page naming an entry
                     // that no longer existed. Re-running never converged, because
-                    // every run repeated the delete-and-recreate.
+                    // every run gave the entry another id.
                     //
                     // Preserving the id fixes references written by PREVIOUS runs
                     // too, which re-resolving at the end of a run would not: those
-                    // ids stay valid because the entry keeps them.
-                    //
-                    // `PostCategoryEntryResolver`'s ids were never affected for the
-                    // mirror-image reason — `StructuredTermImporter::createOrUpdateEntry()`
-                    // re-saves in place. The difference was the entry-creation model,
-                    // not the lookups (wordpress-importer-archive#767).
+                    // ids stay valid because the entry keeps them
+                    // (wordpress-importer-archive#767).
                     // ---
                     $existingEntryId = $existingEntry->id();
                     $entryId = \is_string($existingEntryId) ? $existingEntryId : $entryId;
 
                     $entry = $this->prepareEntryForOverwrite($existingEntry);
+                    $overwrittenEntry = $existingEntry;
 
                     // Exit switch statement after handling overwrite
                     break;
@@ -266,7 +266,21 @@ trait SavesEntries
 
         // Save the entry with all data
         $entry->data($data);
-        $this->persistImportedEntry($entry);
+        $saved = $this->persistImportedEntry($entry);
+
+        // A listener refused the overwrite, so the existing entry stands
+        if (! $saved && $overwrittenEntry instanceof Entry) {
+            $this->reportRefusedOverwrite($collectionHandle, $entrySlug, $entryId, $output);
+
+            return $overwrittenEntry;
+        }
+
+        // A listener refused the new entry, so nothing was created
+        if (! $saved) {
+            $this->reportRefusedNewEntry($collectionHandle, $entrySlug, $entryId, $output);
+
+            return null;
+        }
 
         // ---
         // Refresh Stache cache to ensure the entry is available for immediate queries.
@@ -286,21 +300,87 @@ trait SavesEntries
     }
 
     /**
-     * Prepare an existing entry for replacement. Creators can return a working copy to update in place.
+     * Make the working copy an overwrite writes onto, leaving the existing entry alone.
      */
-    protected function prepareEntryForOverwrite(Entry $existingEntry): ?Entry
+    protected function prepareEntryForOverwrite(Entry $existingEntry): Entry
     {
-        $existingEntry->delete();
-
-        return null;
+        return EntryOverwriter::prepare($existingEntry);
     }
 
     /**
      * Persist the prepared entry.
+     *
+     * @return bool Whether it was saved; false when a listener refused it
      */
-    protected function persistImportedEntry(Entry $entry): void
+    protected function persistImportedEntry(Entry $entry): bool
     {
-        $entry->save();
+        return EntryOverwriter::save($entry);
+    }
+
+    /**
+     * Report an overwrite a listener refused, on the console, in the log and in the run's summary.
+     *
+     * @param  string  $collectionHandle  The collection handle
+     * @param  string  $entrySlug  The slug of the entry left as it was
+     * @param  string  $entryId  Its ID
+     * @param  OutputInterface  $output  Console output
+     */
+    protected function reportRefusedOverwrite(
+        string $collectionHandle,
+        string $entrySlug,
+        string $entryId,
+        OutputInterface $output
+    ): void {
+        $details = [
+            'collection' => $collectionHandle,
+            'slug' => $entrySlug,
+            'entry_id' => $entryId,
+        ];
+        ImportWarningManager::addWarning('content', 'overwrite_refused', $details);
+
+        $logData = LogContextHelper::enhanceWithEntryContext($details);
+        Log::warning(
+            LogContextHelper::formatMessageWithEntry(
+                'BaseEntryCreator::saveEntry: The site refused the overwrite, so the existing entry was left as it was',
+                $logData['page_url']
+            ),
+            $logData['context']
+        );
+
+        $output->writeln("<comment>Left entry '$entrySlug' in '$collectionHandle' as it was: the site refused the overwrite.</comment>");
+    }
+
+    /**
+     * Report a new entry a listener refused, on the console, in the log and in the run's summary.
+     *
+     * @param  string  $collectionHandle  The collection handle
+     * @param  string  $entrySlug  The slug of the entry that was not created
+     * @param  string  $entryId  Its ID
+     * @param  OutputInterface  $output  Console output
+     */
+    protected function reportRefusedNewEntry(
+        string $collectionHandle,
+        string $entrySlug,
+        string $entryId,
+        OutputInterface $output
+    ): void {
+        $details = [
+            'collection' => $collectionHandle,
+            'slug' => $entrySlug,
+            'entry_id' => $entryId,
+        ];
+        ImportWarningManager::addWarning('content', 'save_refused', $details);
+
+        $logData = LogContextHelper::enhanceWithEntryContext($details);
+        Log::warning(
+            LogContextHelper::formatMessageWithEntry(
+                'BaseEntryCreator::saveEntry: The site refused to save the new entry, so it was not created',
+                $logData['page_url']
+            ),
+            $logData['context']
+        );
+
+        $output->writeln("<comment>Did not create entry '$entrySlug' in '$collectionHandle': the site refused the save.</comment>");
     }
 
     /**

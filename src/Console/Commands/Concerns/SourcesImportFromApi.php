@@ -194,6 +194,13 @@ trait SourcesImportFromApi
                 $siteId
             );
 
+            // And the Embedded Form allowed origins (#732), a network option the report
+            // of the origins the pages need compares against.
+            $this->setEmbeddedFormOriginsSource(
+                $client,
+                $siteId
+            );
+
             $this->info('Reading the migration API...');
 
             // The destination is currently the only sign a run is alive, and with no

@@ -20,7 +20,8 @@ final class ParkingFacilityResult
      * @param  list<array{slug: string, region: string}>  $unmatchedRegions  Terms whose region has no `regions` term of the same title
      * @param  list<string>  $photos  The slugs of written terms carrying a photo, which is not imported
      * @param  list<array{slug: string, term_id: int|null, error: string}>  $failed  Terms that could not be written, with their WordPress term id, and why
-     * @param  array<int, string>  $entries  The id of each written entry, keyed by its WordPress term id
+     * @param  array<int, string>  $entries  The id of each term's entry, keyed by its WordPress term id
+     * @param  list<string>  $kept  The ids of the entries left as they were, because existing items are not overwritten
      */
     public function __construct(
         public readonly bool $collectionMissing,
@@ -32,5 +33,6 @@ final class ParkingFacilityResult
         public readonly array $photos = [],
         public readonly array $failed = [],
         public readonly array $entries = [],
+        public readonly array $kept = [],
     ) {}
 }

@@ -226,7 +226,8 @@ abstract class BaseTaxonomyValidator implements TaxonomyValidatorInterface
             // Create cache key for this term and site
             $termKey = "{$site}:{$term}";
 
-            // Create the missing term using BaseEntryCreator
+            // Create the missing term using BaseEntryCreator. This step only fills gaps: a term
+            // that turns out to exist is the term pass's, which applied the overwrite choice
             $created = BaseEntryCreator::createTaxonomyTerm(
                 $this->getTaxonomyHandle(),
                 $term,

@@ -262,3 +262,51 @@ it('finds the terms it saved straight after the pass, when the store warms its t
     'the title index warmed' => [['title']],
     'only the default indexes warmed' => [[]],
 ]);
+
+/**
+ * Change an imported term by hand.
+ */
+function flatTermEdit(string $slug): void
+{
+    $term = flatTermNamed($slug);
+    $term->set('title', 'Renamed by hand');
+    $term->set('description', 'Written by hand.');
+    $term->save();
+}
+
+it('replaces what was added to a term by hand on a re-import', function (): void {
+    flatTermImport([['original' => 'news', 'name' => 'News']]);
+    flatTermEdit('default_news');
+
+    flatTermImport([['original' => 'news', 'name' => 'News']]);
+
+    expect(flatTermTitles())->toBe(['default_news' => 'Default — News'])
+        ->and(flatTermNamed('default_news')->get('description'))->toBeNull();
+});
+
+it('corrects the blueprint of a term read from its file', function (): void {
+    flatTermImport([['original' => 'news', 'name' => 'News']]);
+    $term = flatTermNamed('default_news');
+    $term->set('blueprint', 'other');
+    $term->save();
+
+    // The store reads the file again, and gives the term the blueprint the file names
+    flatTermTitles();
+    flatTermImport([['original' => 'news', 'name' => 'News']]);
+    flatTermTitles();
+
+    expect(flatTermNamed('default_news')->get('blueprint'))->toBe('tags');
+});
+
+it('leaves a term changed by hand as it is, under Skip matching terms and Create an additional term', function (string $behavior, array $titles): void {
+    flatTermImport([['original' => 'news', 'name' => 'News']]);
+    flatTermEdit('default_news');
+
+    flatTermImport([['original' => 'news', 'name' => 'News']], $behavior);
+
+    expect(flatTermTitles())->toBe($titles)
+        ->and(flatTermNamed('default_news')->get('description'))->toBe('Written by hand.');
+})->with([
+    ['Skip matching terms', ['default_news' => 'Renamed by hand']],
+    ['Create an additional term', ['default_news' => 'Renamed by hand', 'default_news-1' => 'Default — News']],
+]);

@@ -22,9 +22,11 @@ use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\ImportsFindADocSe
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\ImportsParkingFacilities;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\ImportWordPressMappings;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\PreparesImportSite;
+use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\ReportsEmbeddedFormOrigins;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\ReportsImportResults;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\ScansImportContent;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\SourcesImportFromApi;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetDownloader;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\FailedAssetCollector;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\DeferredProcessingCoordinator;
@@ -62,6 +64,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Collecti
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentRoot;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\DatalessEntrySweeper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\DroppedAnchorTracker;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EmbeddedFormOrigins;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningDisplayService;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
@@ -174,6 +177,11 @@ class ImportWordPress extends Command
      * Include the PreparesImportSite trait for the site, navigation and department organization setup (#546).
      */
     use PreparesImportSite;
+
+    /**
+     * Include the ReportsEmbeddedFormOrigins trait for the report of the Embedded Form origins the pages need (#732).
+     */
+    use ReportsEmbeddedFormOrigins;
 
     /**
      * Include the ReportsImportResults trait for the Bard sanitization and the content size report (#546).
@@ -309,6 +317,35 @@ class ImportWordPress extends Command
     // true before any command can finish, so the starting value is never read.
     // @pest-mutate-ignore: FalseToTrue
     private bool $importing = false;
+
+    /**
+     * How existing terms, term-built entries and facilities are handled, once the run has asked (#819).
+     */
+    private ?string $taxonomyOverwriteChoice = null;
+
+    /**
+     * How existing terms are handled in this run.
+     *
+     * Asked when the run first has terms or facilities to import, and only then: the facilities
+     * come from terms and are written ahead of the content types, and a site's terms are
+     * written once per run, so one answer covers the run.
+     */
+    private function taxonomyOverwriteChoice(): string
+    {
+        return $this->taxonomyOverwriteChoice ??= $this->taxonomyOverwriteBehaviorSelector->select(
+            $this->input,
+            $this->output,
+            $this
+        );
+    }
+
+    /**
+     * Whether an existing facility is overwritten in this run.
+     */
+    private function overwritesTerms(): bool
+    {
+        return $this->taxonomyOverwriteChoice() === 'Overwrite matching terms';
+    }
 
     /**
      * Remove entry files this run materialized with no data in them, and report them.
@@ -545,6 +582,7 @@ class ImportWordPress extends Command
         $this->setPostsPageSource(null);
         $this->setParkingFacilitiesSource(null);
         $this->setFindADocSettingsSource(null);
+        $this->setEmbeddedFormOriginsSource(null);
 
         // A file-sourced export is whatever the operator exported, so no scope applies to it.
         // Cleared for the same reason as the seams above: it is process-global (wordpress-importer-archive#1179).
@@ -728,6 +766,9 @@ class ImportWordPress extends Command
         // Forget the ids and fragment links a previous run recorded (#502)
         DroppedAnchorTracker::clear();
 
+        // Forget the Embedded Form origins a previous run recorded (#732)
+        EmbeddedFormOrigins::clear();
+
         // ---
         // Forget the Workday ids a previous run held, so this one reads them afresh (#78).
         // A run is one process outside the host-app suite, so only a second run in the same
@@ -738,6 +779,11 @@ class ImportWordPress extends Command
 
         // Clear failed asset URLs from any previous import sessions
         FailedAssetCollector::clearFailedUrls();
+
+        // Forget the assets a previous run wrote, so this run replaces their details (#820).
+        // Only the host app's command test runs importParts()
+        // @pest-mutate-ignore: RemoveMethodCall
+        AssetDownloader::forgetWrittenAssets();
 
         // Clear processed terms cache for a fresh import session
         BaseTaxonomyValidator::clearCaches();
@@ -997,6 +1043,9 @@ class ImportWordPress extends Command
         /** @var list<string> $skippedAtGate */
         $skippedAtGate = [];
 
+        // The answer about existing terms is this run's own
+        $this->taxonomyOverwriteChoice = null;
+
         // Import the Find-a-Doc parking facilities (#56), then the buildings that link to them
         // (#55). They are a network-wide list kept by one WordPress site, so every API-sourced
         // run asks, whatever content types it selected. They come before the content types so
@@ -1006,8 +1055,8 @@ class ImportWordPress extends Command
         // ParkingFacilitiesCommandTest and BuildingFacilitiesCommandTest cover the methods they call
         $parking = $this->importParkingFacilities($site);
 
-        // @pest-mutate-ignore: RemoveMethodCall, CoalesceRemoveLeft
-        $this->importBuildingFacilities($site, $parking['terms'] ?? [], $parking === null ? null : $parking['entries']);
+        // @pest-mutate-ignore: RemoveMethodCall
+        $this->importBuildingFacilities($site, $parking);
 
         // ---
         // Loop to process multiple content types. Each pass selects a type not yet
@@ -1563,15 +1612,8 @@ class ImportWordPress extends Command
                 \assert(is_string($entryOverwriteChoice));
                 $this->entryCreator->setEntryOverwriteBehavior($entryOverwriteChoice);
 
-                // Prompt for taxonomy overwrite behavior
-                $taxonomyOverwriteChoice = $this->taxonomyOverwriteBehaviorSelector->select(
-                    $this->input,
-                    $this->output,
-                    $this
-                );
-
-                // Set the taxonomy overwrite behavior for the entry creator
-                $this->entryCreator->setTaxonomyOverwriteBehavior($taxonomyOverwriteChoice);
+                // Set the taxonomy overwrite behavior, asked once per run, for the entry creator
+                $this->entryCreator->setTaxonomyOverwriteBehavior($this->taxonomyOverwriteChoice());
 
                 // ---
                 // Prompt for asset overwrite behavior
@@ -1761,7 +1803,7 @@ class ImportWordPress extends Command
                     // ---
                 } elseif ($contentType === 'kb') { // Process knowledge base content with specialized KbEntryCreator
                     // Set taxonomy overwrite behavior for KbEntryCreator
-                    $this->kbEntryCreator->setTaxonomyOverwriteBehavior($taxonomyOverwriteChoice);
+                    $this->kbEntryCreator->setTaxonomyOverwriteBehavior($this->taxonomyOverwriteChoice());
 
                     // Process KbEntry content
                     $this->kbEntryCreator->process(
@@ -2026,6 +2068,9 @@ class ImportWordPress extends Command
         // Report each link that names an id the import dropped, now that every page
         // this run imports has recorded its ids (#502)
         DroppedAnchorTracker::reportLinksToDroppedIds();
+
+        // Report the Embedded Form origins the pages need on the destination's allowed list (#732)
+        $this->reportEmbeddedFormOrigins();
 
         // Display all import warnings
         ImportWarningDisplayService::displayAllWarnings($this->output);
