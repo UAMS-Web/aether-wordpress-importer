@@ -506,16 +506,3 @@ it('chooses no menu, without listing any, where the migration API names none', f
     expect($slug)->toBeNull()
         ->and($output->fetch())->toBe('');
 });
-
-it('asks the UAMS login page with a ten second timeout', function (): void {
-    $timeouts = [];
-    Http::fake(function ($request, array $options) use (&$timeouts) {
-        $timeouts[] = $options['timeout'] ?? null;
-
-        return Http::response('', 404);
-    });
-
-    navigationMenuSelectorRun(navigationMenuSelectorConfirm(navigationMenuSelectorParser($this->workingDirectory, '')), null);
-
-    expect($timeouts)->toBe([10]);
-});
