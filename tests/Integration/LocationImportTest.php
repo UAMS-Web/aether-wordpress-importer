@@ -318,7 +318,7 @@ it('saves a telemedicine notice only when its text converts', function (bool $co
         ->and($run['output'])->toContain('imported as written');
 })->with(['converted text' => [true], 'empty conversion' => [false]]);
 
-it('cancels an imported telemedicine notice only on an explicit no', function (?string $service, ?string $modified, bool $canceled): void {
+it('drops an imported telemedicine notice on an overwrite unless WordPress still holds it (#818)', function (?string $service, ?string $modified): void {
     $prefix = 'location_hours_group_location_telemed_modified_hours';
     $first = [
         'location_hours_group_location_modified_hours' => '0',
@@ -344,21 +344,34 @@ it('cancels an imported telemedicine notice only on an explicit no', function (?
     locationImportRun(path: $second);
 
     $saved = locationEntry('main-clinic');
-    expect($saved->id())->toBe($original->id());
-    if ($canceled) {
-        expect($saved->get('special_hours') ?? [])->toBe([]);
-
-        return;
-    }
-
-    expect($saved->get('special_hours'))->toBe($before);
+    expect($saved->id())->toBe($original->id())
+        ->and($saved->has('special_hours'))->toBeFalse();
 })->with([
-    'service turned off' => ['0', null, true],
-    'notice turned off' => ['1', '0', true],
-    'notice turned off in a partial export' => [null, '0', true],
-    'no switches in the export' => [null, null, false],
-    'blank switches' => ['', '', false],
+    'service turned off' => ['0', null],
+    'notice turned off' => ['1', '0'],
+    'notice turned off in a partial export' => [null, '0'],
+    'no switches in the export' => [null, null],
+    'blank switches' => ['', ''],
 ]);
+
+it('keeps an imported telemedicine notice on an overwrite while WordPress still holds it', function (): void {
+    $prefix = 'location_hours_group_location_telemed_modified_hours';
+    $meta = [
+        'location_hours_group_location_modified_hours' => '0',
+        'location_hours_group_location_telemed_query' => '1',
+        "{$prefix}_query" => '1',
+        "{$prefix}_start_date" => date('Ymd'),
+        "{$prefix}_end" => '0',
+        "{$prefix}_reason" => '<p>Call before a video visit.</p>',
+    ];
+    locationImportRun(path: locationExport(extraMeta: $meta));
+    $before = locationEntry('main-clinic')->get('special_hours');
+
+    locationImportRun(path: locationExport(extraMeta: $meta));
+
+    expect($before)->toHaveCount(1)
+        ->and(locationEntry('main-clinic')->get('special_hours'))->toBe($before);
+});
 
 it('drops an older telemedicine notice on an overwrite, whatever its origin (#818)', function (bool $replaced): void {
     $prefix = 'location_hours_group_location_telemed_modified_hours';

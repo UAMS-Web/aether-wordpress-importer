@@ -505,7 +505,7 @@ class LocationEntryCreator extends BaseEntryCreator
         // location without them could not be named or found again (#818)
         if ($previous instanceof Entry) {
             foreach (['title' => $title, 'original_wordpress_url' => $link] as $handle => $incoming) {
-                if ($incoming === '') {
+                if (Str::trim($incoming) === '') {
                     $data[$handle] = $previous->get($handle);
                 }
             }
