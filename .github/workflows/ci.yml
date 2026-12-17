@@ -120,7 +120,7 @@ jobs:
       # PARITY: mirrored by the `download-archive` job in local-ci.json.
       download-archive: true
       # Keeps the report's Windows leg (#186, #823); the chain runs it on Linux alone otherwise.
-      windows-jobs: 'changed-tests'
+      windows-jobs: 'changed-tests mutate-ignore-breadth'
 
   mutate-ignore-breadth:
     name: Mutation annotation breadth (${{ matrix.os }})
