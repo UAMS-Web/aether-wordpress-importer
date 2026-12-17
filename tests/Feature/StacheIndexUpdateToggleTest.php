@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 use Statamic\Facades\Stache as StacheFacade;
 use Statamic\Stache\Stores\Store;
+use Tests\TestCase;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\StacheIndexUpdateToggle;
-use UAMSWeb\Aether\WordPressImporter\Tests\Feature\HostAppTestCase as TestCase;
 
 uses(TestCase::class);
 

@@ -101,8 +101,10 @@ abstract class StatamicTestCase extends AddonTestCase
     {
         parent::setUp();
 
-        // No test reaches the network: a request with no matching `Http::fake()` throws,
-        // naming the URL, instead of being sent to whatever host the input names (#881)
+        // No test reaches the network: a request no `Http::fake()` answers is refused before
+        // it is sent (#881). The guarded redirect walk and the asset download retries rethrow
+        // the refusal rather than reading it as a transport failure, so a missing fake fails
+        // the test at the request
         Http::preventStrayRequests();
 
         $this->isolateWorkbench();

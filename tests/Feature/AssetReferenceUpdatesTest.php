@@ -6,8 +6,8 @@ use Illuminate\Events\Dispatcher;
 use PHPUnit\Framework\Assert;
 use Statamic\Events\AssetDeleted;
 use Statamic\Listeners\UpdateAssetReferences;
+use Tests\TestCase;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\AssetReferenceUpdates;
-use UAMSWeb\Aether\WordPressImporter\Tests\Feature\HostAppTestCase as TestCase;
 
 uses(TestCase::class);
 

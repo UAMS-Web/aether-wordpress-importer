@@ -8,6 +8,7 @@ use Closure;
 use GuzzleHttp\Psr7\Uri;
 use GuzzleHttp\Psr7\UriResolver;
 use Illuminate\Http\Client\Response;
+use Illuminate\Http\Client\StrayRequestException;
 use Illuminate\Support\Facades\Http;
 use Throwable;
 
@@ -285,6 +286,13 @@ class GuardedRedirectWalk
                 ? $request->get($currentUrl)
                 : $request->head($currentUrl);
         } catch (Throwable $throwable) {
+            // A request a test left unfaked is refused by the stray-request guard. Let that
+            // through rather than reporting it as a transport failure, so the test fails at
+            // the request instead of passing on whatever the fallback produced (#881)
+            if ($throwable instanceof StrayRequestException) {
+                throw $throwable;
+            }
+
             // The asset download path reads `ConnectionException` to decide
             // whether to retry and whether to fall back from HTTPS to HTTP, so
             // swallowing it there would silently disable both

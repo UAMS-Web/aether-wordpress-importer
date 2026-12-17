@@ -2,8 +2,8 @@
 
 declare(strict_types=1);
 
+use Tests\TestCase;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\GravityForms\FieldtypeMapping;
-use UAMSWeb\Aether\WordPressImporter\Tests\Feature\HostAppTestCase as TestCase;
 
 uses(TestCase::class);
 

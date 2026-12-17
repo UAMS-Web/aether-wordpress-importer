@@ -5,8 +5,8 @@ declare(strict_types=1);
 use Illuminate\Events\Dispatcher;
 use Statamic\Events\TermSaved;
 use Statamic\Search\UpdateItemIndexes;
+use Tests\TestCase;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\SearchIndexUpdates;
-use UAMSWeb\Aether\WordPressImporter\Tests\Feature\HostAppTestCase as TestCase;
 
 uses(TestCase::class);
 

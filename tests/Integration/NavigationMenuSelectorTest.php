@@ -11,7 +11,6 @@ use Symfony\Component\Console\Input\ArrayInput;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\Client;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\NavigationMenuSelector;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\OutboundUrlGuard;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\LfBufferedOutput;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
@@ -27,19 +26,9 @@ uses(StatamicTestCase::class);
 beforeEach(function (): void {
     $this->workingDirectory = \sys_get_temp_dir().\DIRECTORY_SEPARATOR.\uniqid('nav_selector_', true);
     \mkdir($this->workingDirectory);
-
-    // Answer DNS for `example.test` here, so no client the selector builds performs a lookup
-    OutboundUrlGuard::resolveUsing(
-        static fn (string $host, int $type): array => $type === DNS_A
-            ? ['93.184.216.34']
-            : []
-    );
 });
 
 afterEach(function (): void {
-    // Restore the system resolver, or the fake leaks into every later test
-    OutboundUrlGuard::resolveUsing(null);
-
     app()['env'] = 'testing';
 
     $entries = \glob($this->workingDirectory.\DIRECTORY_SEPARATOR.'*');

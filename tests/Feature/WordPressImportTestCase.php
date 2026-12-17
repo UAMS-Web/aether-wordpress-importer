@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace UAMSWeb\Aether\WordPressImporter\Tests\Feature;
 
+use Tests\TestCase;
+
 /**
  * Base class for the `tests/Feature` files that use the import helpers.
- *
- * It extends {@see HostAppTestCase}, so outbound HTTP is refused here too (#881).
  *
  * A file opts in with `uses(WordPressImportTestCase::class)`, adding
  * `RefreshDatabase::class` or any other trait after it. `Tests\TestCase` is
@@ -27,7 +27,7 @@ namespace UAMSWeb\Aether\WordPressImporter\Tests\Feature;
  * a private member of a trait used here is private to this class, and the
  * generated test class Pest binds each closure to cannot call it.
  */
-abstract class WordPressImportTestCase extends HostAppTestCase
+abstract class WordPressImportTestCase extends TestCase
 {
     use WordPressImportTestTrait;
 }
