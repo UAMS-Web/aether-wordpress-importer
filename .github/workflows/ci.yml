@@ -3,8 +3,8 @@ name: CI
 # THE SHARED CHAIN (#415). The `checks` job calls the reusable workflow in
 # UAMS-Web/uams-ci-workflows, whose source is `.claude/skills/code-quality/templates/ci-reusable.yml`
 # in UAMS-Web/uams-claude-skills. It runs Composer validate, synced files, no-emoji, aggregate-needs,
-# Pint, Rector, PHPStan, mutate-ignore, mutate and Pest, and ends in a `Chain result` job that fails
-# unless each of them succeeded. Its checks report as `checks / <job name> (<operating system>)`.
+# Pint, Rector, PHPStan, mutate-ignore, mutate-ignore-breadth, mutate and Pest, and ends in a
+# `Chain result` job that fails unless each of them succeeded. Its checks report as `checks / <job name> (<operating system>)`.
 #
 # - `uses:` names a release tag, never a branch, so a change to the chain reaches this repository
 #   only when the tag here moves. Dependabot does not move it.
@@ -34,11 +34,15 @@ name: CI
 # - Since `v0.28.0` the chain runs `changed-tests` by default, on Linux, over `tests/Unit` unless
 #   the caller names other directories (#685). `changed-tests-paths` names `tests/Unit` and
 #   `tests/Integration`, the suites that run without the host app. `windows-jobs` adds a Windows
-#   leg to it alone, with no macOS leg (#186). A plain job of this repository's own ran the same
+#   leg to it, with no macOS leg (#186). A plain job of this repository's own ran the same
 #   script beside it until #823, so one defect failed twice.
+# - The chain's `mutate-ignore-breadth` job runs whenever `mutate` does, after `rector` and
+#   `phpstan`, on Linux alone unless named. `windows-jobs` names it, so it keeps the Windows leg the
+#   plain job of the same name had. That plain job ran the same script over the same paths and
+#   baseline until #871, which measured the two as equivalent.
 #
-# PLAIN JOBS. `mutate-ignore-breadth`, `spell`, `node-test` and `python-test` stay here as jobs of
-# their own, each a matrix over `ubuntu-latest` and `windows-latest`. `node-test` and
+# PLAIN JOBS. `spell`, `node-test` and `python-test` stay here as jobs of their own, each a
+# matrix over `ubuntu-latest` and `windows-latest`. `node-test` and
 # `python-test` add `macos-latest`, because the scripts they test branch on the platform and macOS
 # is a supported development platform (#824).
 #
@@ -70,8 +74,9 @@ name: CI
 #
 # PARITY: `local-ci.json`, the shared local CI runner's job list (wordpress-importer-archive#1319),
 # reproduces the plain jobs below and the chain's `pint`, `phpstan`, `rector`, `pest`,
-# `changed-tests` and `validate` for local runs. The plain jobs' `run` steps are flagged
-# `# PARITY:`; the chain's jobs run the Composer scripts and its changed-tests report, and
+# `changed-tests`, `mutate-ignore-breadth` and `validate` for local runs. The plain jobs' `run`
+# steps are flagged `# PARITY:`; the chain's jobs run the Composer scripts, its changed-tests
+# report and its breadth check, and
 # `scripts/ci-local.test.mjs` checks that each local command is the one it mirrors. A pre-commit hook (`.githooks/pre-commit`, auto-wired by composer) blocks a
 # commit that stages only one of `ci.yml` and `local-ci.json`; bypass with `--no-verify`. See
 # `.claude/skills/local-ci/SKILL.md`.
@@ -119,25 +124,10 @@ jobs:
       # Fails when the archive Composer installs holds tests, docs, scripts or tooling (#831).
       # PARITY: mirrored by the `download-archive` job in local-ci.json.
       download-archive: true
-      # Keeps the report's Windows leg (#186, #823); the chain runs it on Linux alone otherwise.
-      windows-jobs: 'changed-tests'
-
-  mutate-ignore-breadth:
-    name: Mutation annotation breadth (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    if: vars.RUN_REMOTE_CI != 'false'
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/setup
-
-      # PARITY: mirrored by the mutate-ignore-breadth job in local-ci.json.
-      - name: Measure mutation annotation breadth
-        run: php .claude/skills/pest-testing/scripts/check-mutate-ignore-breadth.php
+      # Keeps the Windows legs of the changed-tests report (#186, #823) and of the breadth check
+      # (#871); the chain runs each on Linux alone otherwise.
+      # PARITY: the breadth check is mirrored by the mutate-ignore-breadth job in local-ci.json.
+      windows-jobs: 'changed-tests mutate-ignore-breadth'
 
   spell:
     name: Spell check (${{ matrix.os }})
@@ -253,7 +243,6 @@ jobs:
     name: CI
     needs:
       - checks
-      - mutate-ignore-breadth
       - spell
       - node-test
       - python-test
