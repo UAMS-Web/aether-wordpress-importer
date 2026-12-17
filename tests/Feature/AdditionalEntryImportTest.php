@@ -70,9 +70,9 @@ it('saves each additional copy of a page under a slug of its own', function (): 
     $slug = 'zz-additional-entry';
     $item = '<item>
         <title><![CDATA['.$slug.']]></title>
-        <link>https://supplychain.uams.edu/'.$slug.'/</link>
+        <link>https://supplychain.example.test/'.$slug.'/</link>
         <dc:creator><![CDATA[uamsonline]]></dc:creator>
-        <guid isPermaLink="false">https://supplychain.uams.edu/?p=94601</guid>
+        <guid isPermaLink="false">https://supplychain.example.test/?p=94601</guid>
         <content:encoded><![CDATA[<!-- wp:paragraph --><p>Page.</p><!-- /wp:paragraph -->]]></content:encoded>
         <excerpt:encoded><![CDATA[]]></excerpt:encoded>
         <wp:post_id>94601</wp:post_id>

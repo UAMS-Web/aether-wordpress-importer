@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\PendingCommand;
-use Tests\TestCase;
+use UAMSWeb\Aether\WordPressImporter\Tests\Feature\HostAppTestCase as TestCase;
 
 /**
  * Source selection on the import command (issue wordpress-importer-archive#587).

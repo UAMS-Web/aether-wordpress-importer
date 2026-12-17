@@ -7,10 +7,10 @@ use PHPUnit\Framework\Assert;
 use Statamic\Facades\Form as FormFacade;
 use Statamic\Forms\Form;
 use Symfony\Component\Yaml\Yaml;
-use Tests\TestCase;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\FormidableForms\FormConfigurationManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\Loaders\FormidableFormsLoader;
+use UAMSWeb\Aether\WordPressImporter\Tests\Feature\HostAppTestCase as TestCase;
 
 // Shared formAuditFormidableFixturesDir() resolver — the committed corpus by
 // default, overridable host-side. See the file header for the full contract.

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace UAMSWeb\Aether\WordPressImporter\Tests;
 
 use Illuminate\Foundation\Application;
+use Illuminate\Support\Facades\Http;
 use Statamic\Facades\Stache;
 use Statamic\Fields\BlueprintRepository;
 use Statamic\Testing\AddonTestCase;
@@ -99,6 +100,10 @@ abstract class StatamicTestCase extends AddonTestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        // No test reaches the network: a request with no matching `Http::fake()` throws,
+        // naming the URL, instead of being sent to whatever host the input names (#881)
+        Http::preventStrayRequests();
 
         $this->isolateWorkbench();
 
