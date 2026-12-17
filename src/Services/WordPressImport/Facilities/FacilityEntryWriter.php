@@ -22,12 +22,14 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryQue
  * Each term is matched to the entry of its family whose slug equals its slug, then to the
  * one whose title equals its name, and an entry is created only when neither exists. A
  * matched entry keeps its blueprint, so a division stays one, and a value is written only
- * where that blueprint has the field. An entry is saved only when a value changed, so a
- * re-run that reads the same values writes nothing. The import owns only the entries it
- * imports: an entry no term matches is not read or written.
+ * where that blueprint has the field. Its data is replaced, so a value added by hand does not
+ * survive, unless the run leaves existing items alone, when a matched entry is only pointed at
+ * (#819). An entry is saved only when its data changed, so a re-run that reads the same values
+ * writes nothing. The import owns only the entries it imports: an entry no term matches is not
+ * read or written.
  *
  * @phpstan-type Facility array{id: int|null, slug: string, title: string, termName: string, regionId: int|null, values: array<string, mixed>, ...}
- * @phpstan-type Written array{created: int, updated: int, unchanged: int, unmatchedRegions: list<array{slug: string, region: string}>, failed: list<array{slug: string, term_id: int|null, error: string}>, written: array<int, Entry>}
+ * @phpstan-type Written array{created: int, updated: int, unchanged: int, unmatchedRegions: list<array{slug: string, region: string}>, failed: list<array{slug: string, term_id: int|null, error: string}>, written: array<int, Entry>, kept: array<int, Entry>}
  */
 abstract class FacilityEntryWriter
 {
@@ -51,6 +53,13 @@ abstract class FacilityEntryWriter
         'same_as' => 'url',
         'additional_type' => 'uri',
     ];
+
+    /**
+     * The keys the Control Panel writes to record an edit, which are not part of the content.
+     *
+     * @var list<string>
+     */
+    private const array EDIT_RECORD = ['updated_at', 'updated_by'];
 
     /**
      * The blueprint handle prefix of this importer's family, and the word its reports use.
@@ -84,9 +93,11 @@ abstract class FacilityEntryWriter
      * @param  list<Facility>  $facilities  The mapped terms
      * @param  array<int, string>  $regionNames  The WordPress `region` term names, keyed by term id
      * @param  string  $site  The Statamic site the entries belong to
-     * @return Written What was written, with each written entry keyed by the facility's index
+     * @param  bool  $overwrite  Whether a matched entry's data is replaced. False leaves it as it is: a facility is
+     *                           found by its slug, so an additional copy would never be used (#819)
+     * @return Written What was written, with each written entry, and each one left as it is, keyed by the facility's index
      */
-    protected function write(StatamicCollection $collection, array $facilities, array $regionNames, string $site): array
+    protected function write(StatamicCollection $collection, array $facilities, array $regionNames, string $site, bool $overwrite): array
     {
         $existing = $this->existingEntries($site);
         $regionSlugs = $this->regionSlugsByTitle();
@@ -96,6 +107,7 @@ abstract class FacilityEntryWriter
         $unmatchedRegions = [];
         $failed = [];
         $written = [];
+        $kept = [];
 
         // An entry holding another term's slug is that term's, so no title can take it
         $termSlugs = \array_flip(\array_column($facilities, 'slug'));
@@ -111,20 +123,6 @@ abstract class FacilityEntryWriter
                 continue;
             }
 
-            $values = $facility['values'];
-
-            // A region is matched by title, because the WordPress and Statamic slugs differ
-            if ($facility['regionId'] !== null) {
-                $regionName = $regionNames[$facility['regionId']] ?? null;
-                $regionSlug = $regionName === null ? null : ($regionSlugs[self::key($regionName)] ?? null);
-
-                if ($regionSlug !== null) {
-                    $values['regions'] = $regionSlug;
-                } else {
-                    $unmatchedRegions[] = ['slug' => $facility['slug'], 'region' => $regionName ?? "term {$facility['regionId']}"];
-                }
-            }
-
             try {
                 $match = $this->match($facility, $existing, $termSlugs, $claimed);
 
@@ -135,6 +133,15 @@ abstract class FacilityEntryWriter
                 }
 
                 $isNew = ! $match instanceof Entry;
+
+                if (! $isNew && ! $overwrite) {
+                    $claimed->attach($match);
+                    $kept[$index] = $match;
+                    $unchanged++;
+
+                    continue;
+                }
+
                 $entry = $match ?? $this->make($collection, $this->blueprintFor($index), $facility['slug'], $site);
 
                 if (! $entry instanceof Entry) {
@@ -143,9 +150,11 @@ abstract class FacilityEntryWriter
                     continue;
                 }
 
-                $changed = $this->apply($entry, $this->valuesFor($index, $entry, $values));
+                $values = [...$facility['values'], ...$this->region($facility, $regionNames, $regionSlugs, $unmatchedRegions)];
+                $changed = $this->replace($entry, $this->valuesFor($index, $entry, $values));
 
-                if ($isNew || $changed) {
+                if ($isNew || $changed || $entry->published() !== true) {
+                    $entry->published(true);
                     $entry->save();
                     $isNew ? $created++ : $updated++;
                 } else {
@@ -177,7 +186,35 @@ abstract class FacilityEntryWriter
             'unmatchedRegions' => $unmatchedRegions,
             'failed' => $failed,
             'written' => $written,
+            'kept' => $kept,
         ];
+    }
+
+    /**
+     * The region a facility names, matched by title, because the WordPress and Statamic slugs differ.
+     *
+     * @param  Facility  $facility  The mapped term
+     * @param  array<int, string>  $regionNames  The WordPress `region` term names, keyed by term id
+     * @param  array<string, string>  $regionSlugs  The `regions` term slugs, keyed by normalized title
+     * @param  list<array{slug: string, region: string}>  $unmatched  The regions with no term, added to
+     * @return array{regions?: string} The value to write, or nothing when no region matches
+     */
+    private function region(array $facility, array $regionNames, array $regionSlugs, array &$unmatched): array
+    {
+        if ($facility['regionId'] === null) {
+            return [];
+        }
+
+        $name = $regionNames[$facility['regionId']] ?? null;
+        $slug = $name === null ? null : ($regionSlugs[self::key($name)] ?? null);
+
+        if ($slug !== null) {
+            return ['regions' => $slug];
+        }
+
+        $unmatched[] = ['slug' => $facility['slug'], 'region' => $name ?? "term {$facility['regionId']}"];
+
+        return [];
     }
 
     /**
@@ -303,18 +340,30 @@ abstract class FacilityEntryWriter
     }
 
     /**
-     * Set each value the entry's blueprint has a field for, where it differs.
+     * Replace the entry's data with the values its blueprint has a field for.
      *
      * @param  Entry  $entry  The entry
      * @param  array<string, mixed>  $values  The values, keyed by field handle
-     * @return bool Whether any value changed
+     * @return bool Whether the entry held anything else
      */
-    private function apply(Entry $entry, array $values): bool
+    private function replace(Entry $entry, array $values): bool
     {
         $blueprint = $entry->blueprint();
-        $changed = false;
+        $stored = $entry->data();
 
-        foreach ($values as $handle => $value) {
+        // An entry always answers a collection, so the check only narrows the type
+        // @pest-mutate-ignore: InstanceOfToTrue
+        $stored = $stored instanceof Collection ? $stored->all() : [];
+
+        // An entry read from its file holds its blueprint in its data as well as beside it, and
+        // saves the one beside it, so the copy says nothing about the content
+        unset($stored['blueprint']);
+
+        $record = \array_intersect_key($stored, \array_flip(self::EDIT_RECORD));
+        $current = self::filled(\array_diff_key($stored, $record));
+        $new = [];
+
+        foreach (self::filled($values) as $handle => $value) {
             // The title is the entry's own; every other field must be on the blueprint. An entry
             // in a collection with blueprints always resolves one, so the type check only narrows
             // @pest-mutate-ignore: InstanceOfToTrue
@@ -322,41 +371,78 @@ abstract class FacilityEntryWriter
                 continue;
             }
 
-            $current = $entry->get($handle);
-
-            if (isset(self::ROW_FIELDS[$handle]) && \is_array($value)) {
-                $column = self::ROW_FIELDS[$handle];
-
-                // Rows are compared by their text, so a re-run keeps each row's id
-                if (self::rowTexts($current, $column) === $value) {
-                    continue;
-                }
-
-                // The mapper writes these as lists of strings, so the filter only narrows the type
-                // @pest-mutate-ignore: UnwrapArrayFilter, UnwrapArrayValues
-                $value = \array_map(
-                    static fn (string $text): array => ['id' => new RowId()->generate(), $column => $text, 'type' => 'new_set', 'enabled' => true],
-                    \array_values(\array_filter($value, \is_string(...)))
-                );
-            } elseif ($value === null && \in_array($current, [[], ''], true)) {
-                // A value written as null clears the field, and an empty field is already clear.
-                // An absent field reads as null, which the last comparison below matches
-                continue;
-            } elseif (($handle === 'regions' || $handle === 'parking_facility') && (\is_array($current) ? $current === [$value] : $current === $value)) {
-                // A one-item relationship field may hold its value bare or in a one-item list
-                continue;
-            } elseif ($current === $value || $current === self::asStored($value)) {
-                continue;
-            } elseif ($handle === 'title' && \is_string($value) && \is_string($current) && $this->isDisambiguated($entry, $current, $value)) {
-                // The host numbers a title another entry already holds, so the numbered one is current
-                continue;
-            }
-
-            $entry->set($handle, $value);
-            $changed = true;
+            $new[$handle] = $this->toStore($entry, $handle, $value, $current[$handle] ?? null);
         }
 
-        return $changed;
+        // The order the fields are stored in says nothing about the values
+        \ksort($current);
+        $sorted = $new;
+        \ksort($sorted);
+
+        if ($sorted === $current) {
+            return false;
+        }
+
+        $entry->data([...$new, ...$record]);
+
+        return true;
+    }
+
+    /**
+     * The values that hold something. An empty field and an absent one say the same.
+     *
+     * @param  array<array-key, mixed>  $values  The values, keyed by field handle
+     * @return array<string, mixed> The values that are not null, an empty string or an empty list
+     */
+    private static function filled(array $values): array
+    {
+        $filled = [];
+
+        foreach ($values as $handle => $value) {
+            if (\is_string($handle) && ! \in_array($value, [null, '', []], true)) {
+                $filled[$handle] = $value;
+            }
+        }
+
+        return $filled;
+    }
+
+    /**
+     * The form of a value to store: the stored one where it already says the same.
+     *
+     * @param  Entry  $entry  The entry
+     * @param  string  $handle  The field
+     * @param  mixed  $value  The value the import writes
+     * @param  mixed  $current  The value the entry holds
+     */
+    private function toStore(Entry $entry, string $handle, mixed $value, mixed $current): mixed
+    {
+        if (isset(self::ROW_FIELDS[$handle]) && \is_array($value)) {
+            // The mapper writes these as lists of strings, so the filter only narrows the type
+            // @pest-mutate-ignore: UnwrapArrayFilter, UnwrapArrayValues
+            $texts = \array_values(\array_filter($value, \is_string(...)));
+            $rows = self::rows($texts, self::ROW_FIELDS[$handle], \is_array($current) ? $current : []);
+
+            return self::comparable($rows) === self::comparable($current) ? $current : $rows;
+        }
+
+        // A one-item relationship field may hold its value bare or in a one-item list. The
+        // handle is never numeric, so a loose search finds the same as a strict one
+        // @pest-mutate-ignore: TrueToFalse
+        if (\in_array($handle, ['regions', 'parking_facility'], true) && $current === [$value]) {
+            return $current;
+        }
+
+        if ($current === self::asStored($value)) {
+            return $current;
+        }
+
+        // The host numbers a title another entry already holds, so the numbered one is current
+        if ($handle === 'title' && \is_string($value) && \is_string($current) && $this->isDisambiguated($entry, $current, $value)) {
+            return $current;
+        }
+
+        return $value;
     }
 
     /**
@@ -403,25 +489,47 @@ abstract class FacilityEntryWriter
     }
 
     /**
-     * Read the text of each row a replicator field holds.
+     * The rows a replicator field holds after the import, one for each text.
      *
-     * @param  mixed  $rows  The stored rows
+     * A row whose text the entry already holds in the same place keeps its id, and nothing else:
+     * a row switched off or given another value by hand is written as the import writes it.
+     *
+     * @param  list<string>  $texts  The texts, in order
      * @param  string  $column  The column holding the text
-     * @return list<string> The texts, in order
+     * @param  array<mixed>  $current  The rows the entry holds
+     * @return list<array<string, mixed>> The rows
      */
-    private static function rowTexts(mixed $rows, string $column): array
+    private static function rows(array $texts, string $column, array $current): array
     {
-        $texts = [];
+        $rows = [];
 
-        foreach (\is_array($rows) ? $rows : [] as $row) {
-            $text = \is_array($row) ? ($row[$column] ?? null) : null;
+        foreach ($texts as $index => $text) {
+            // The id of the row in this place, keyed by its text. Nothing when there is no such
+            // row, or it has no id
+            $ids = \array_column([$current[$index] ?? null], 'id', $column);
 
-            if (\is_string($text)) {
-                $texts[] = $text;
-            }
+            $rows[] = ['id' => $ids[$text] ?? new RowId()->generate(), $column => $text, 'type' => 'new_set', 'enabled' => true];
         }
 
-        return $texts;
+        return $rows;
+    }
+
+    /**
+     * Rows ready to compare: each in key order, and switched on unless it says otherwise.
+     *
+     * @param  mixed  $rows  The rows
+     * @return array<mixed>|null The rows, or null when the field holds none
+     */
+    private static function comparable(mixed $rows): ?array
+    {
+        return \is_array($rows) ? \array_map(static function (mixed $row): mixed {
+            if (\is_array($row)) {
+                $row += ['enabled' => true];
+                \ksort($row);
+            }
+
+            return $row;
+        }, $rows) : null;
     }
 
     /**

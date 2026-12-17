@@ -238,11 +238,7 @@ final class ProviderEducationMapper
         // A resident's medical school, unless an education row already names it
         $residentSchoolId = trim($meta[ProviderResidentMapper::PREFIX.'school'] ?? '');
 
-        // A missing flag reads as not a resident, as any value but "1" does
-        // @pest-mutate-ignore: EmptyStringToNotEmpty
-        $resident = trim($meta['physician_resident'] ?? '');
-
-        if ($resident === '1' && $residentSchoolId !== '') {
+        if ($residentSchoolId !== '' && ProviderTraineeTypeMapper::isResident($meta)) {
             $school = $terms('school')[$residentSchoolId] ?? null;
             $organization = $school === null ? null : $this->match('education_organizations', $school['slug'], $school['name']);
             // Slugs are strings, which no loose comparison confuses with each other

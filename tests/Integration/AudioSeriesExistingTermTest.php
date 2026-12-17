@@ -50,9 +50,9 @@ function audioSeriesTermDirectory(string $store, ?string $directory = null): str
 }
 
 /**
- * Save the term the series config describes, with the given title and an extra field.
+ * Save the term the series config describes, with the given title and, when given, a note added by hand.
  */
-function audioSeriesTermSave(AudioSeriesConfig $config, string $title): void
+function audioSeriesTermSave(AudioSeriesConfig $config, string $title, ?string $note = null): void
 {
     $term = TermFacade::make();
 
@@ -65,7 +65,11 @@ function audioSeriesTermSave(AudioSeriesConfig $config, string $title): void
     $term->set('title', $title);
     $term->set('blueprint', $config->getTermBlueprint());
     $term->set('subtype', $config->getSubtype());
-    $term->set('editor_note', 'kept');
+
+    if ($note !== null) {
+        $term->set('editor_note', $note);
+    }
+
     $term->save();
 }
 
@@ -134,14 +138,30 @@ it('finds a term holding the expected values and does not save it', function ():
         ->and($output->fetch())->toBe('Audio series taxonomy term already exists: '.$this->config->getTaxonomyHandle().'::'.$this->config->getTermSlug().\PHP_EOL);
 });
 
-it('updates a term with another title in place, keeping what it does not set', function (): void {
-    audioSeriesTermSave($this->config, 'An older title');
+it('replaces a term with another title in place, dropping what was added by hand', function (): void {
+    audioSeriesTermSave($this->config, 'An older title', 'By hand');
     $output = new BufferedOutput;
 
     $changed = AudioSeriesManager::createAudioSeriesTerm($this->config, 'default', $output);
 
     expect($changed)->toBeTrue()
         ->and(audioSeriesTermValue($this->config, 'title'))->toBe($this->config->getTermName())
-        ->and(audioSeriesTermValue($this->config, 'editor_note'))->toBe('kept')
+        ->and(audioSeriesTermValue($this->config, 'editor_note'))->toBeNull()
         ->and($output->fetch())->toBe('Updated audio series taxonomy term: '.$this->config->getTaxonomyHandle().'::'.$this->config->getTermSlug().' with title: '.$this->config->getTermName().\PHP_EOL);
+});
+
+it('replaces a term whose only difference was added by hand', function (): void {
+    audioSeriesTermSave($this->config, $this->config->getTermName(), 'By hand');
+
+    expect(AudioSeriesManager::createAudioSeriesTerm($this->config, 'default', new BufferedOutput))->toBeTrue()
+        ->and(audioSeriesTermValue($this->config, 'editor_note'))->toBeNull()
+        ->and(audioSeriesTermValue($this->config, 'title'))->toBe($this->config->getTermName());
+});
+
+it('leaves a term as it is when terms are not overwritten', function (): void {
+    audioSeriesTermSave($this->config, 'An older title', 'By hand');
+
+    expect(AudioSeriesManager::createAudioSeriesTerm($this->config, 'default', new BufferedOutput, null, false))->toBeFalse()
+        ->and(audioSeriesTermValue($this->config, 'title'))->toBe('An older title')
+        ->and(audioSeriesTermValue($this->config, 'editor_note'))->toBe('By hand');
 });

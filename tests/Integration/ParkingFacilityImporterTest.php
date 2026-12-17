@@ -10,9 +10,12 @@ use Statamic\Facades\Blueprint as BlueprintFacade;
 use Statamic\Facades\Collection as CollectionFacade;
 use Statamic\Facades\Entry as EntryFacade;
 use Statamic\Facades\Site;
+use Statamic\Facades\Stache;
 use Statamic\Facades\Taxonomy as TaxonomyFacade;
 use Statamic\Facades\Term as TermFacade;
 use Statamic\Fields\Blueprint;
+use Statamic\Stache\Stores\AggregateStore;
+use Statamic\Stache\Stores\Store;
 use Statamic\Taxonomies\Taxonomy;
 use Statamic\Taxonomies\Term;
 use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
@@ -196,13 +199,30 @@ function parkingRows(Entry $entry, string $handle, string $column): array
 }
 
 /**
+ * Read the facilities entries from their files again, as a later run does.
+ */
+function parkingReadFromFiles(): void
+{
+    $entries = Stache::store('entries');
+    $store = $entries instanceof AggregateStore ? $entries->store('facilities') : null;
+
+    if (! $store instanceof Store) {
+        throw new RuntimeException('No facilities entry store.');
+    }
+
+    $store->clear();
+    $store->warm();
+}
+
+/**
  * Import the terms, with the WordPress regions the cases name.
  *
  * @param  list<array<string, mixed>>  $terms  The term records
+ * @param  bool  $overwrite  Whether an existing entry's data is replaced
  */
-function parkingImport(array $terms): ParkingFacilityResult
+function parkingImport(array $terms, bool $overwrite = true): ParkingFacilityResult
 {
-    return new ParkingFacilityImporter()->import($terms, [5625 => 'Central Arkansas', 5629 => 'Northwest Arkansas'], 'default');
+    return new ParkingFacilityImporter()->import($terms, [5625 => 'Central Arkansas', 5629 => 'Northwest Arkansas'], 'default', $overwrite);
 }
 
 it('overwrites the curated entry with the same slug, keeping its id and blueprint', function (): void {
@@ -232,7 +252,7 @@ it('overwrites the curated entry with the same slug, keeping its id and blueprin
     expect($entry->get('title'))->toBe('Parking 1');
     expect($entry->get('name'))->toBe('Parking 1');
     expect($entry->get('city'))->toBe('Little Rock');
-    expect($entry->get('zip'))->toBe('72205');
+    expect($entry->get('zip'))->toBeNull();
     expect($entry->get('regions'))->toBe('central-arkansas');
     expect($entry->get('map'))->toBe(['lat' => 34.75, 'lng' => -92.32]);
     expect($entry->get('google_business_profile_cid_query'))->toBeTrue();
@@ -319,6 +339,24 @@ it('writes nothing on a re-run that reads the same values, and keeps each row id
     expect(parkingRows(parkingEntry('kanis-medical-plaza-parking'), 'alternate_name', 'id'))->toBe($rowIds);
 });
 
+it('writes nothing on a re-run over entries read from their files', function (): void {
+    $terms = [parkingTerm(7800, 'deck', 'Deck', [
+        'parking_alternatename' => ['schema_alternatename' => [['schema_alternatename_text' => 'Lot 1']]],
+        'parking_instructions' => 'Park next to the building.',
+        'parking_region' => 5625,
+    ])];
+
+    parkingImport($terms);
+    parkingReadFromFiles();
+
+    // An entry read from its file holds its blueprint in its data, which one just saved does not
+    expect(parkingEntry('deck')->get('blueprint'))->toBe('parking_facility');
+
+    $second = parkingImport($terms);
+
+    expect([$second->created, $second->updated, $second->unchanged])->toBe([0, 0, 1]);
+});
+
 it('counts instructions saved with a non-breaking space as already written', function (): void {
     // The Bard parser writes U+00A0 as `\_`, and a saved entry reads it back as U+00A0 (#698)
     $stored = [['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => "Park\u{00A0}here."]]]];
@@ -355,6 +393,31 @@ it('rewrites the rows when the texts change', function (): void {
     expect(parkingRows(parkingEntry('deck'), 'alternate_name', 'text'))->toBe(['New']);
     expect(parkingRows(parkingEntry('deck'), 'alternate_name', 'id'))->not->toBe(['kept']);
 });
+
+it('counts rows that say the same as already written', function (array $row): void {
+    parkingCurated('deck', 'parking_facility', ['title' => 'Deck', 'name' => 'Deck', 'alternate_name' => [$row]]);
+
+    $result = parkingImport([parkingTerm(7800, 'deck', 'Deck', ['parking_alternatename' => ['schema_alternatename' => [['schema_alternatename_text' => 'Lot 1']]]])]);
+
+    expect([$result->updated, $result->unchanged])->toBe([0, 1])
+        ->and(parkingEntry('deck')->get('alternate_name'))->toBe([$row]);
+})->with([
+    'the keys in another order' => [['type' => 'new_set', 'enabled' => true, 'text' => 'Lot 1', 'id' => 'kept']],
+    'a row that does not say it is on' => [['id' => 'kept', 'text' => 'Lot 1', 'type' => 'new_set']],
+]);
+
+it('rewrites rows changed by hand, keeping the id of each row whose text matches', function (array $rows): void {
+    parkingCurated('deck', 'parking_facility', ['title' => 'Deck', 'name' => 'Deck', 'alternate_name' => $rows]);
+
+    $result = parkingImport([parkingTerm(7800, 'deck', 'Deck', ['parking_alternatename' => ['schema_alternatename' => [['schema_alternatename_text' => 'Lot 1']]]])]);
+
+    expect($result->updated)->toBe(1)
+        ->and(parkingEntry('deck')->get('alternate_name'))->toBe([['id' => 'kept', 'text' => 'Lot 1', 'type' => 'new_set', 'enabled' => true]]);
+})->with([
+    'a row switched off' => [[['id' => 'kept', 'text' => 'Lot 1', 'type' => 'new_set', 'enabled' => false]]],
+    'a value added to a row' => [[['id' => 'kept', 'text' => 'Lot 1', 'type' => 'new_set', 'enabled' => true, 'note' => 'By hand']]],
+    'a row added with no text' => [[['id' => 'kept', 'text' => 'Lot 1', 'type' => 'new_set', 'enabled' => true], ['id' => 'added', 'type' => 'new_set', 'enabled' => true]]],
+]);
 
 it('skips the building-adjacent sentinel and leaves a curated entry no term names alone', function (): void {
     parkingCurated('visitor-lot', 'parking_facility', ['title' => 'Visitor lot', 'city' => 'Conway']);
@@ -652,4 +715,77 @@ it('keys no written entry under a term with no id', function (): void {
 
     expect($result->created)->toBe(2)
         ->and(array_keys($result->entries))->toBe([8100]);
+});
+
+it('replaces what was added by hand on a re-run, and publishes the entry', function (): void {
+    $terms = [parkingTerm(7800, 'deck', 'Deck', ['parking_city' => 'Little Rock'])];
+    parkingImport($terms);
+
+    $entry = parkingEntry('deck');
+    $id = $entry->id();
+    $entry->set('city', 'Conway');
+    $entry->set('zip', '72205');
+    $entry->set('photo', 'by-hand.jpg');
+    $entry->set('updated_by', 'an-editor');
+    $entry->published(false);
+    $entry->save();
+
+    $result = parkingImport($terms);
+    $entry = parkingEntry('deck');
+
+    expect([$result->created, $result->updated, $result->unchanged])->toBe([0, 1, 0])
+        ->and($result->kept)->toBe([])
+        ->and($entry->id())->toBe($id)
+        ->and($entry->published())->toBeTrue()
+        ->and($entry->get('city'))->toBe('Little Rock')
+        ->and($entry->get('zip'))->toBeNull()
+        ->and($entry->get('photo'))->toBeNull()
+        ->and($entry->get('updated_by'))->toBe('an-editor');
+});
+
+it('publishes an entry whose data already matches', function (): void {
+    $terms = [parkingTerm(7800, 'deck', 'Deck')];
+    parkingImport($terms);
+    $entry = parkingEntry('deck');
+    $entry->published(false);
+    $entry->save();
+
+    expect(parkingImport($terms)->updated)->toBe(1)
+        ->and(parkingEntry('deck')->published())->toBeTrue();
+});
+
+it('leaves existing entries as they are when terms are not overwritten, and still creates new ones', function (): void {
+    $curated = parkingCurated('deck', 'parking_facility', ['title' => 'Deck', 'city' => 'Conway']);
+    $curated->published(false);
+    $curated->save();
+
+    $result = parkingImport([
+        parkingTerm(7800, 'deck', 'Renamed', ['parking_city' => 'Little Rock', 'parking_photo' => 812]),
+        parkingTerm(7801, 'lot', 'Lot', ['parking_city' => 'Little Rock']),
+        // A second term for the entry this run created, which is not one it found
+        parkingTerm(7802, 'lot', 'Lot', ['parking_city' => 'Conway']),
+    ], false);
+
+    expect([$result->created, $result->updated, $result->unchanged])->toBe([1, 0, 2])
+        ->and($result->kept)->toBe([$curated->id()])
+        ->and($result->photos)->toBe([])
+        ->and($result->entries[7800] ?? null)->toBe($curated->id())
+        ->and($result->entries[7802] ?? null)->toBe(parkingEntry('lot')->id())
+        ->and(parkingEntry('deck')->get('title'))->toBe('Deck')
+        ->and(parkingEntry('deck')->get('city'))->toBe('Conway')
+        ->and(parkingEntry('deck')->published())->toBeFalse()
+        ->and(parkingEntry('lot')->get('city'))->toBe('Little Rock');
+});
+
+it('gives an entry left as it is to one term only', function (): void {
+    parkingCurated('curated-deck', 'parking_facility', ['title' => 'Deck', 'city' => 'Conway']);
+
+    $result = parkingImport([
+        parkingTerm(8420, 'deck-east', 'Deck', ['parking_city' => 'Little Rock']),
+        parkingTerm(8421, 'deck-west', 'Deck', ['parking_city' => 'Benton']),
+    ], false);
+
+    expect([$result->created, $result->unchanged])->toBe([1, 1])
+        ->and(parkingEntry('curated-deck')->get('city'))->toBe('Conway')
+        ->and(parkingEntry('deck-west')->get('city'))->toBe('Benton');
 });

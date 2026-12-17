@@ -94,9 +94,11 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
      * @param  array<int, string>|null  $parkingEntries  The parking entry ids, keyed by WordPress parking term id, or null when the parking import did not run, so the parking link is left as it is
      * @param  array<int, string>  $regionNames  The WordPress `region` term names, keyed by term id
      * @param  string  $site  The Statamic site the entries belong to
+     * @param  bool  $overwrite  Whether a matched entry's data is replaced. False leaves it, and its place in the tree, as they are
+     * @param  list<string>  $keptParking  The parking entry ids the parking import left as they were, which keep their place too
      * @return BuildingFacilityResult What was written
      */
-    public function import(array $terms, array $parkingTerms, ?array $parkingEntries, array $regionNames, string $site): BuildingFacilityResult
+    public function import(array $terms, array $parkingTerms, ?array $parkingEntries, array $regionNames, string $site, bool $overwrite, array $keptParking = []): BuildingFacilityResult
     {
         $collection = CollectionFacade::findByHandle(self::COLLECTION);
 
@@ -134,7 +136,7 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
             $this->buildings[] = BuildingFacilityMapper::map($term);
         }
 
-        $result = $this->write($collection, $this->buildings, $regionNames, $site);
+        $result = $this->write($collection, $this->buildings, $regionNames, $site, $overwrite);
         $photos = [];
         $brands = [];
 
@@ -158,7 +160,7 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
 
         // The entries are saved by now, so a tree that cannot be placed is reported beside them
         try {
-            [$treeSaved, $cycles, $unplaced] = $this->placeInTree($collection, $result['written'], $site);
+            [$treeSaved, $cycles, $unplaced] = $this->placeInTree($collection, $result['written'], $result['kept'], $keptParking, $site);
             $treeError = null;
         } catch (\Exception $exception) {
             [$treeSaved, $cycles, $unplaced] = [false, [], []];
@@ -230,7 +232,16 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
         // Only a blueprint that asks whether there is parking takes the link
         $parkingId = $building['parkingId'];
 
-        if ($parkingId === null || ! $this->parkingKnown || $blueprint->hasField('parking_query') !== true) {
+        if ($blueprint->hasField('parking_query') !== true) {
+            return $values;
+        }
+
+        // Without the parking import nothing says where the link goes, so the entry keeps its own
+        if (! $this->parkingKnown) {
+            return [...$values, ...self::ownParkingLink($entry)];
+        }
+
+        if ($parkingId === null) {
             return $values;
         }
 
@@ -242,10 +253,23 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
             $values['parking_query'] = true;
             $values['parking_facility'] = $this->parkingEntries[$parkingId];
         } else {
+            // The parking term was not written, which says nothing about the link the entry has
+            $values = [...$values, ...self::ownParkingLink($entry)];
             $this->unlinkedParking[] = ['slug' => $building['slug'], 'parking_id' => $parkingId];
         }
 
         return $values;
+    }
+
+    /**
+     * The parking link an entry already has.
+     *
+     * @param  Entry  $entry  The entry
+     * @return array{parking_query: mixed, parking_facility: mixed} The two fields of the link
+     */
+    private static function ownParkingLink(Entry $entry): array
+    {
+        return ['parking_query' => $entry->get('parking_query'), 'parking_facility' => $entry->get('parking_facility')];
     }
 
     /**
@@ -283,12 +307,14 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
      *
      * @param  StatamicCollection  $collection  The facilities collection
      * @param  array<int, Entry>  $written  The written entries, keyed by the building's index
+     * @param  array<int, Entry>  $kept  The entries left as they were, keyed by the building's index
+     * @param  list<string>  $keptParking  The parking entry ids left as they were
      * @param  string  $site  The Statamic site
      * @return array{0: bool, 1: list<string>, 2: list<array{slug: string, parent_id: int}>} Whether the tree was saved, the slugs placed at the root to avoid a cycle, and the buildings whose parent term has no entry
      *
      * @throws \Exception When the stored tree is not valid or cannot be saved
      */
-    private function placeInTree(StatamicCollection $collection, array $written, string $site): array
+    private function placeInTree(StatamicCollection $collection, array $written, array $kept, array $keptParking, string $site): array
     {
         $structure = $collection->structure();
 
@@ -313,11 +339,12 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
         $placer = new FacilityTreePlacer;
         $currentParents = $placer->parentsOf($current);
 
-        // Each written building's entry id, keyed by its WordPress term id
+        // Each building's entry id, keyed by its WordPress term id. One left as it was is here
+        // too, so a new building finds it as a parent
         $entryByTerm = [];
         $slugs = [];
 
-        foreach ($written as $index => $entry) {
+        foreach ($written + $kept as $index => $entry) {
             $id = $entry->id();
             $termId = $this->buildings[$index]['id'];
 
@@ -363,7 +390,7 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
         /** @var array<string, list<string>> $namedBy */
         $namedBy = [];
 
-        foreach ($written as $index => $entry) {
+        foreach (\array_keys($written + $kept) as $index) {
             $building = $this->buildings[$index];
             $parkingId = $building['parkingId'];
             $id = $building['id'] === null ? null : ($entryByTerm[$building['id']] ?? null);
@@ -374,7 +401,7 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
         }
 
         // A parking entry no building names goes to the root
-        foreach ($this->parkingEntries as $parking) {
+        foreach (\array_diff($this->parkingEntries, $keptParking) as $parking) {
             $parents[$parking] = isset($namedBy[$parking]) ? self::commonAncestor($namedBy[$parking], $parentOf) : null;
         }
 

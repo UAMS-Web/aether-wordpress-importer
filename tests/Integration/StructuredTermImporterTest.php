@@ -226,7 +226,8 @@ function runStructuredTermImport(
         $wordpressTaxonomy,
         $collectionHandle,
         'default',
-        new BufferedOutput
+        new BufferedOutput,
+        true
     );
 
     return ['importer' => $importer, 'tree' => $importer, 'imported' => $imported];
@@ -462,7 +463,8 @@ it('claims each destination and site pair it writes into', function (): void {
         'category',
         'post_categories',
         'news',
-        new BufferedOutput
+        new BufferedOutput,
+        true
     );
 
     expect($importer->enabled)->toBe([
@@ -484,7 +486,8 @@ it('reports progress as it saves the terms (#103)', function (): void {
         'category',
         'post_categories',
         'default',
-        $output
+        $output,
+        true
     );
 
     $lines = \array_values(\array_filter(
@@ -522,7 +525,8 @@ it('does not merge one site\'s terms into another site\'s tree', function (): vo
         'category',
         'post_categories',
         'default',
-        new BufferedOutput
+        new BufferedOutput,
+        true
     );
 
     $importer->import(
@@ -530,7 +534,8 @@ it('does not merge one site\'s terms into another site\'s tree', function (): vo
         'category',
         'post_categories',
         'news',
-        new BufferedOutput
+        new BufferedOutput,
+        true
     );
 
     expect($importer->captured)->toHaveCount(1)
@@ -688,7 +693,8 @@ it('reports a missing destination collection on the console and in the log', fun
         'category',
         'post_categories',
         'default',
-        $output
+        $output,
+        true
     );
 
     expect($imported)->toBe(0)
@@ -717,7 +723,8 @@ it('claims no site and prints nothing when the export carries no usable terms', 
         'category',
         'post_categories',
         'default',
-        $output
+        $output,
+        true
     );
 
     expect($imported)->toBe(0)
@@ -738,7 +745,8 @@ it('reports how many terms it imported into the collection', function (): void {
         'category',
         'post_categories',
         'default',
-        $output
+        $output,
+        true
     );
 
     expect(\explode(\PHP_EOL, $output->fetch()))
@@ -759,7 +767,8 @@ it('skips a term whose entry was not saved and imports the terms after it', func
         'category',
         'post_categories',
         'default',
-        new BufferedOutput
+        new BufferedOutput,
+        true
     );
 
     expect($imported)->toBe(1)
@@ -782,7 +791,8 @@ it('writes no tree and reports nothing when no entry was saved', function (): vo
         'category',
         'post_categories',
         'default',
-        $output
+        $output,
+        true
     );
 
     expect($imported)->toBe(0)
@@ -809,7 +819,8 @@ it('stamps the later children when an earlier one names an unsaved parent', func
         'category',
         'post_categories',
         'default',
-        new BufferedOutput
+        new BufferedOutput,
+        true
     );
 
     expect($importer->parents)->toBe(['entry-cardiology' => 'entry-health']);
@@ -828,7 +839,8 @@ it('stamps the later children when an earlier term names itself', function (): v
         'category',
         'post_categories',
         'default',
-        new BufferedOutput
+        new BufferedOutput,
+        true
     );
 
     expect($importer->parents)->toBe(['entry-cardiology' => 'entry-health']);

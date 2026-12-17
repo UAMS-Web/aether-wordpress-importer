@@ -531,6 +531,17 @@ function termsStache(mixed $termStore): void
 }
 
 /**
+ * Whether each handover to the structured importer was to replace existing entries.
+ */
+final class TermsOverwriteLog
+{
+    /**
+     * @var list<bool> The choices, in order
+     */
+    public static array $choices = [];
+}
+
+/**
  * Make the structured importer record what it is handed instead of importing it.
  *
  * @return ArrayObject<int, mixed> Each handover's WordPress taxonomy, destination and term slugs, filled as they arrive
@@ -539,6 +550,7 @@ function termsHanded(): ArrayObject
 {
     /** @var ArrayObject<int, mixed> $handed */
     $handed = new ArrayObject;
+    TermsOverwriteLog::$choices = [];
 
     app()->instance(StructuredTermImporter::class, new class($handed) extends StructuredTermImporter
     {
@@ -557,11 +569,13 @@ function termsHanded(): ArrayObject
          * @param  string  $collectionHandle  The collection
          * @param  string  $site  The site
          * @param  OutputInterface  $output  Console output
+         * @param  bool  $overwrite  Whether existing entries are replaced
          * @return int No entries imported
          */
-        public function import(array $terms, string $wordpressTaxonomy, string $collectionHandle, string $site, OutputInterface $output): int
+        public function import(array $terms, string $wordpressTaxonomy, string $collectionHandle, string $site, OutputInterface $output, bool $overwrite = true): int
         {
             $this->handed->append([$wordpressTaxonomy, $collectionHandle, termsSlugs($terms)]);
+            TermsOverwriteLog::$choices[] = $overwrite;
 
             return 0;
         }
@@ -856,6 +870,33 @@ describe('the flat term pass', function (): void {
         ]);
     });
 
+    it('makes no other copy on a later pass, and leaves the matching term alone', function (): void {
+        termsSave('default_dup', 'Old title');
+        $probe = termsProbe();
+        $probe->setTaxonomyOverwriteBehavior('Create an additional term');
+
+        $probe->call('createTaxonomyTermsFromStoredData', [['original' => 'dup', 'name' => 'First'], ['original' => 'dup', 'name' => 'Second']], 'probe_tax', 'default', new BufferedOutput);
+        $saved = termsSaved();
+        $probe->call('createTaxonomyTermsFromStoredData', [['original' => 'dup', 'name' => 'First']], 'probe_tax', 'default', new BufferedOutput);
+
+        expect(termsSaved())->toBe($saved)
+            ->and(BaseEntryCreator::createTaxonomyTerm('probe_tax', 'dup', 'default', new BufferedOutput, 'First'))->toBeFalse()
+            ->and(termsSaved())->toBe($saved)
+            ->and($probe->read('additionalTermSlugs'))->toBe(['probe_tax::default_dup' => 'default_dup-1']);
+    });
+
+    it('replaces everything a matching term holds, under Overwrite matching terms', function (): void {
+        $term = termsSave('default_same', 'Default — Same');
+        $term->set('description', 'Written by hand.');
+        $term->save();
+
+        termsProbe()->call('createTaxonomyTermsFromStoredData', [['original' => 'same', 'name' => 'Same']], 'probe_tax', 'default', new BufferedOutput);
+
+        expect(termsSaved())->toBe(['probe_tax::default_same' => 'Default — Same'])
+            ->and(termsSaved('description'))->toBe(['probe_tax::default_same' => null])
+            ->and(termsSaved('blueprint'))->toBe(['probe_tax::default_same' => 'probe_tax']);
+    });
+
     it('reads a term whose position is not a number', function (): void {
         termsProbe()->call('createTaxonomyTermsFromStoredData', ['first' => ['original' => 'keyed', 'name' => 'Keyed']], 'probe_tax', 'default', new BufferedOutput);
 
@@ -907,10 +948,12 @@ describe('saving the queued term changes', function (): void {
         $term = termsSave('default_kept', 'Old title');
         $probe = termsProbe();
 
+        // A queued term already holds what it is to be saved with
+        $term->set('title', 'New title');
+
         $probe->call('persistQueuedTermChanges', ['junk', ['term' => 'not a term', 'slug' => 'default_kept', 'title' => 'Wrong title', 'cacheKey' => 'probe_tax::default_kept'], ['term' => $term, 'slug' => 'default_kept', 'title' => 'New title', 'cacheKey' => 'probe_tax::default_kept']], [], 'other_blueprint', 'default', new BufferedOutput);
 
         expect(termsSaved())->toBe(['probe_tax::default_kept' => 'New title'])
-            ->and(termsSaved('blueprint'))->toBe(['probe_tax::default_kept' => 'other_blueprint'])
             ->and($probe->read('processedTermsCache'))->toBe(['probe_tax::default_kept' => true]);
     });
 
@@ -1176,6 +1219,20 @@ describe('the term pass at the start of an import', function (): void {
 
         expect(termsSaved())->toBe(['probe_tax::default_kept' => 'Default — Kept']);
     });
+
+    it('tells the structured importer to replace existing entries only for an overwrite', function (string $behavior, bool $overwrite): void {
+        termsHanded();
+        $probe = termsProbe();
+        $probe->setTaxonomyOverwriteBehavior($behavior);
+
+        $probe->call('importTaxonomyTermsAtBeginning', new BaseEntryTermsTestParser([termsTerm('7', 'filed', 'Filed', 'category')]), ['category'], 'default', new BufferedOutput);
+
+        expect(TermsOverwriteLog::$choices)->toBe([$overwrite]);
+    })->with([
+        ['Overwrite matching terms', true],
+        ['Skip matching terms', false],
+        ['Create an additional term', false],
+    ]);
 
     it('passes over a category or tag that is not an element and groups the rest', function (string $taxonomy, array $categories, array $tags): void {
         $handed = termsHanded();
@@ -1462,36 +1519,19 @@ describe('creating a term directly', function (): void {
             ->and($probe->read('processedTermsCache'))->toBe(['no_such_tax::default_news' => true]);
     });
 
-    it('updates an existing term whose title or blueprint differs', function (string $title, string $blueprint): void {
-        termsSave('default_some-old_term', $title, $blueprint);
+    it('leaves an existing term that differs alone', function (): void {
+        termsSave('default_some-old_term', 'Old title', 'other_blueprint');
         $probe = termsProbe();
         $output = new BufferedOutput;
 
-        expect(BaseEntryCreator::createTaxonomyTerm('probe_tax', 'some-old_term', 'default', $output))->toBeTrue()
-            ->and(termsLines($output))->toBe(['- Updated taxonomy term: probe_tax::default_some-old_term with title: Default — Some Old Term'])
-            ->and($probe->read('processedTermsCache'))->toBe(['probe_tax::default_some-old_term' => true])
-            ->and(termsSaved())->toBe(['probe_tax::default_some-old_term' => 'Default — Some Old Term'])
-            ->and(termsSaved('blueprint'))->toBe(['probe_tax::default_some-old_term' => 'probe_tax']);
-    })->with([
-        'the title' => ['Old title', 'probe_tax'],
-        'the blueprint' => ['Default — Some Old Term', 'other_blueprint'],
-    ]);
-
-    it('leaves an existing term titled from its slug when no name is given', function (): void {
-        termsSave('default_some-old_term', 'Default — Some Old Term');
-        $probe = termsProbe();
-        $output = new BufferedOutput;
-
-        expect(BaseEntryCreator::createTaxonomyTerm('probe_tax', 'some-old_term', 'default', $output))->toBeFalse()
+        expect(BaseEntryCreator::createTaxonomyTerm('probe_tax', 'some-old_term', 'default', $output, 'New'))->toBeFalse()
             ->and(termsLines($output))->toBe(['Taxonomy term already exists: probe_tax::default_some-old_term'])
-            ->and($probe->read('processedTermsCache'))->toBe(['probe_tax::default_some-old_term' => false]);
+            ->and($probe->read('processedTermsCache'))->toBe(['probe_tax::default_some-old_term' => false])
+            ->and(termsSaved())->toBe(['probe_tax::default_some-old_term' => 'Old title'])
+            ->and(termsSaved('blueprint'))->toBe(['probe_tax::default_some-old_term' => 'other_blueprint']);
     });
 
-    it('answers false when the term fails to save', function (bool $existing): void {
-        if ($existing) {
-            termsSave('default_failing', 'Old title');
-        }
-
+    it('answers false when the term fails to save', function (): void {
         termsFailSaves(new RuntimeException('Disk full'));
         termsLog();
         $probe = termsProbe();
@@ -1500,7 +1540,7 @@ describe('creating a term directly', function (): void {
         expect(BaseEntryCreator::createTaxonomyTerm('probe_tax', 'failing', 'default', $output, 'Failing'))->toBeFalse()
             ->and(termsLines($output))->toBe(["Error: Failed to save taxonomy term 'probe_tax::default_failing': Disk full"])
             ->and($probe->read('processedTermsCache'))->toBe(['probe_tax::default_failing' => false]);
-    })->with(['an existing term' => [true], 'a new term' => [false]]);
+    });
 });
 
 describe('the deferred term queue', function (): void {
@@ -1543,30 +1583,6 @@ describe('the deferred term queue', function (): void {
 });
 
 describe('reading a term', function (): void {
-    it('reads a field as empty when the term has no default-locale form', function (): void {
-        $term = new class extends Term
-        {
-            /**
-             * No default-locale form.
-             *
-             * @return null Always null
-             */
-            public function inDefaultLocale()
-            {
-                return null;
-            }
-        };
-
-        expect(termsProbe()->call('getTermStringValue', $term, 'title'))->toBe('');
-    });
-
-    it('reads a field that is not a string as empty', function (): void {
-        $term = termsSave('default_counted', 'Counted');
-        $term->set('title', 5);
-
-        expect(termsProbe()->call('getTermStringValue', $term, 'title'))->toBe('');
-    });
-
     it('reads no id from a value that is not an object, or whose id cannot be called', function (mixed $candidate): void {
         expect(termsProbe()->call('extractObjectId', $candidate))->toBeNull();
     })->with([
@@ -1645,6 +1661,7 @@ describe('the term caches', function (): void {
             new ReflectionProperty(StructuredTermImporter::class, 'treeNodes'),
             new ReflectionProperty(PostCategoryEntryResolver::class, 'cache'),
             new ReflectionProperty(NewsArticleResolver::class, 'cache'),
+            new ReflectionProperty(BaseEntryCreator::class, 'additionalTermSlugs'),
         ];
 
         foreach ($caches as $cache) {
@@ -1653,6 +1670,6 @@ describe('the term caches', function (): void {
 
         BaseEntryCreator::clearTaxonomyCaches();
 
-        expect(array_map(static fn (ReflectionProperty $cache): mixed => $cache->getValue(), $caches))->toBe([[], [], []]);
+        expect(array_map(static fn (ReflectionProperty $cache): mixed => $cache->getValue(), $caches))->toBe([[], [], [], []]);
     });
 });

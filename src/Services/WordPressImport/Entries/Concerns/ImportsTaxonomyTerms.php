@@ -569,7 +569,8 @@ trait ImportsTaxonomyTerms
                     $taxonomy,
                     $statamicTaxonomyHandle,
                     $site,
-                    $output
+                    $output,
+                    $this->taxonomyOverwriteBehavior === 'Overwrite matching terms'
                 );
 
                 continue;

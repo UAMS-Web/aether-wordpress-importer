@@ -994,7 +994,9 @@ class PostEntryCreator extends BaseEntryCreator
             AudioSeriesManager::createAudioSeriesTerm(
                 $audioSeriesConfig,
                 $site,
-                $output
+                $output,
+                null,
+                $this->taxonomyOverwriteBehavior === 'Overwrite matching terms'
             );
         }
 
