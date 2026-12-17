@@ -224,6 +224,25 @@ it('marks a resident as a UAMS worker', function (): void {
         ->and($mapped['data']['uams_worker_query'] ?? null)->toBeTrue();
 });
 
+it('reads a resident from the stored trainee type radio before the old toggle (#874)', function (string $resident, string $stored, bool $isResident): void {
+    $mapped = (new ProviderFieldMapper)->map(providerMeta([
+        'physician_resident' => $resident,
+        'physician_trainee_type' => $stored,
+        'physician_workday_universal_id' => '',
+        'physician_workday_employee_id' => '',
+    ]));
+
+    expect($mapped['data']['resident_query'])->toBe($isResident)
+        ->and($mapped['data']['uams_worker_query'] ?? null)->toBe($isResident ? true : null)
+        ->and($mapped['unreadable'])->toBe([]);
+})->with([
+    'a stored resident with no toggle' => ['', 'resident', true],
+    'a stored resident with the toggle off' => ['0', 'resident', true],
+    'a stored fellow with the toggle on' => ['1', 'fellow', false],
+    'a stored none with an unreadable toggle' => ['x', 'none', false],
+    'the toggle on with no radio' => ['1', '', true],
+]);
+
 it('reads unset switches, video and suffix as absent rather than unreadable', function (): void {
     $mapped = (new ProviderFieldMapper)->map(providerMeta([
         'physician_pedigree' => '',

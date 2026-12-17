@@ -10,8 +10,8 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\Location
 /**
  * Maps a Find-a-Doc resident's `physician_resident_profile_group` onto the `person`
  * blueprint (wordpress-importer#8). WordPress shows the group only to a resident, so it
- * is read only when `physician_resident` is `1`; on anyone else its values are left over
- * from an earlier edit and are not imported. The medical school in the group is mapped by
+ * is read only for one, as `ProviderTraineeTypeMapper::isResident()` decides (#874); on
+ * anyone else its values are left over from an earlier edit and are not imported. The medical school in the group is mapped by
  * `ProviderEducationMapper`.
  *
  * - The hometown sets `home_country_query` (`us` unless the hometown is outside the U.S.,
@@ -101,9 +101,8 @@ final class ProviderResidentMapper
         $data = [];
         $unreadable = [];
 
-        // A missing flag reads as not a resident, as any value but "1" does
-        // @pest-mutate-ignore: EmptyStringToNotEmpty
-        if (trim($meta['physician_resident'] ?? '') !== '1') {
+        // Only a resident's group is read
+        if (! ProviderTraineeTypeMapper::isResident($meta)) {
             return ['data' => $data, 'unreadable' => $unreadable];
         }
 

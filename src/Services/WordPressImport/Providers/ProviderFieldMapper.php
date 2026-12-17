@@ -138,8 +138,9 @@ class ProviderFieldMapper
             }
         }
 
-        // A resident is a UAMS worker
-        $resident = $this->flag($value('physician_resident'), 'physician_resident', $unreadable);
+        // A resident is a UAMS worker. The stored trainee type radio decides when it holds a
+        // key, and the old toggle only without it (#874)
+        $resident = ProviderTraineeTypeMapper::storedResident($meta) ?? $this->flag($value('physician_resident'), 'physician_resident', $unreadable);
 
         if ($resident !== null) {
             $data['resident_query'] = $resident;

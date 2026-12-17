@@ -55,3 +55,20 @@ it('reports a stored value it cannot read, and writes nothing', function (?strin
     'toggle off' => '0',
     'toggle on' => '1',
 ])->with(['attending', 'Fellow', 'Resident']);
+
+it('decides a resident from the stored radio first, and the old toggle only without a key (#874)', function (?string $resident, ?string $stored, ?bool $radio, bool $isResident): void {
+    $meta = providerTraineeMeta($resident, $stored);
+
+    expect(ProviderTraineeTypeMapper::storedResident($meta))->toBe($radio)
+        ->and(ProviderTraineeTypeMapper::isResident($meta))->toBe($isResident);
+})->with([
+    'a stored resident with no toggle' => [null, 'resident', true, true],
+    'a padded stored resident with the toggle off' => ['0', ' resident ', true, true],
+    'a stored fellow with the toggle on' => ['1', 'fellow', false, false],
+    'a stored none with the toggle on' => ['1', 'none', false, false],
+    'the toggle on with no radio' => ['1', null, null, true],
+    'a padded toggle with a blank radio' => [' 1 ', '  ', null, true],
+    'the toggle on with a value outside the keys' => ['1', 'attending', null, true],
+    'the toggle off with no radio' => ['0', null, null, false],
+    'neither field' => [null, null, null, false],
+]);
