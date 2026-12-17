@@ -371,3 +371,15 @@ it('leaves the team value open beside an appointments value or resident toggle i
     'appointments' => [['physician_eligible_appointments' => 'maybe'], "physician_eligible_appointments: 'maybe' is not 0 or 1"],
     'resident toggle' => [['physician_eligible_appointments' => '0', 'physician_resident' => 'maybe'], "physician_resident: 'maybe' is not 0 or 1"],
 ]);
+
+it('leaves the team value open beside a stored trainee type outside the keys, which the trainee type mapper reports (#872)', function (string $toggle): void {
+    $mapped = (new ProviderFieldMapper)->map(providerMeta([
+        'physician_treatment_team' => '1',
+        'physician_eligible_appointments' => '0',
+        'physician_resident' => $toggle,
+        'physician_trainee_type' => 'attending',
+    ]));
+
+    expect($mapped['unreadable'])->toBe([])
+        ->and($mapped['data'])->not->toHaveKeys(['treatment_team_query', 'clinical_role_query', 'direct_patient_care_query', 'appointments_individual_query']);
+})->with(['the toggle off' => '0', 'no toggle' => '']);

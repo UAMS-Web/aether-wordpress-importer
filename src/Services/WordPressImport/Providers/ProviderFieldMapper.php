@@ -162,7 +162,7 @@ class ProviderFieldMapper
             $appointments,
             $value('physician_eligible_appointments') === '',
             $resident,
-            ProviderTraineeTypeMapper::storedResident($meta) === null && $value('physician_resident') === '',
+            ($value(ProviderTraineeTypeMapper::META_KEY) !== '' && ProviderTraineeTypeMapper::storedResident($meta) === null) || ($resident === null && $value('physician_resident') !== ''),
         );
 
         if ($treatmentTeam !== null) {
@@ -327,19 +327,19 @@ class ProviderFieldMapper
      * Decide whether a provider is a treatment team member.
      *
      * An unset switch reads as not a team member, and one that could not be read leaves the
-     * answer open. When the switch is on, an appointments value or a resident toggle that
-     * could not be read leaves it open too, since either could rule the provider out; each
-     * is already reported.
+     * answer open. When the switch is on, an appointments value, a trainee type or a
+     * resident toggle that could not be read leaves it open too, since any of them could
+     * rule the provider out; each is already reported.
      *
      * @param  ?bool  $switch  The treatment team switch, or null when unset or unreadable
      * @param  bool  $switchUnset  Whether the switch is unset rather than unreadable
      * @param  ?bool  $appointments  Whether patients are appointed to the provider, or null when unset or unreadable
      * @param  bool  $appointmentsUnset  Whether the appointments value is unset rather than unreadable
      * @param  ?bool  $resident  Whether the provider is a resident, or null when unset or unreadable
-     * @param  bool  $residentUnset  Whether no resident value is stored, rather than one that could not be read
+     * @param  bool  $residentUnread  Whether a stored trainee type, or a resident toggle that decides, could not be read
      * @return ?bool Whether the provider is a team member, or null when that cannot be decided
      */
-    private function treatmentTeam(?bool $switch, bool $switchUnset, ?bool $appointments, bool $appointmentsUnset, ?bool $resident, bool $residentUnset): ?bool
+    private function treatmentTeam(?bool $switch, bool $switchUnset, ?bool $appointments, bool $appointmentsUnset, ?bool $resident, bool $residentUnread): ?bool
     {
         if ($switch === null) {
             return $switchUnset ? false : null;
@@ -349,7 +349,7 @@ class ProviderFieldMapper
             return false;
         }
 
-        if (($appointments === null && ! $appointmentsUnset) || ($resident === null && ! $residentUnset)) {
+        if (($appointments === null && ! $appointmentsUnset) || $residentUnread) {
             return null;
         }
 
