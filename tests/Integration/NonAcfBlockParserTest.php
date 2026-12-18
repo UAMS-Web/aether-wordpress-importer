@@ -358,6 +358,13 @@ it('leaves a shortcode block unprocessed when it produces nothing', function (?s
     'an empty string' => [''],
 ]);
 
+it('starts outside a Formidable Forms block', function (): void {
+    // The declared default is read as it is written, since an earlier test may have changed the flag
+    $property = new ReflectionProperty(NonAcfBlockParser::class, 'inFormidableBlock');
+
+    expect($property->getDefaultValue())->toBeFalse();
+});
+
 it('consumes the opening comment of a raw HTML block and of a self-closing shortcode block', function (string $comment): void {
     $accumulator = [];
 
