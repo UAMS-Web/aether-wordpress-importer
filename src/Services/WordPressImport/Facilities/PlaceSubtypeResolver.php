@@ -49,6 +49,16 @@ final class PlaceSubtypeResolver
     }
 
     /**
+     * The handles of the blueprint's subtype radios.
+     *
+     * @return list<string> The handles, in blueprint order
+     */
+    public function handles(): array
+    {
+        return \array_keys($this->radios);
+    }
+
+    /**
      * The value each radio in the key's chain takes.
      *
      * @param  string  $key  The WordPress subtype key
