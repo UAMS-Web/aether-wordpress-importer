@@ -1578,10 +1578,10 @@ it('reports a location that fails to save and imports the others (#909)', functi
     expect(ImportFailures::failures('location'))->toBe([[
         'slug' => 'pharmacy',
         'post_id' => '202',
-        'message' => "Could not save location 'pharmacy' in Statamic.",
+        'message' => "Could not save location 'pharmacy' in Statamic. A listener refused the save.",
     ]])
         ->and(ImportFailures::hasFailures())->toBeTrue()
-        ->and($run['output'])->toContain("Location 'pharmacy' (post 202) was not imported: Could not save location 'pharmacy' in Statamic.")
+        ->and($run['output'])->toContain("Location 'pharmacy' (post 202) was not imported: Could not save location 'pharmacy' in Statamic. A listener refused the save.")
         ->and(locationEntry('main-clinic')->get('phone'))->toBe('+15015550100')
         ->and(locationEntry('old-annex')->slug())->toBe('old-annex')
         ->and(locationPageRow($run['pageData'], 201)['entry'] ?? null)->toBeString()
@@ -1591,7 +1591,7 @@ it('reports a location that fails to save and imports the others (#909)', functi
     ImportFailures::display($output);
 
     expect($output->fetch())->toContain('1 of 3 location items attempted could not be written:')
-        ->toContain('  - pharmacy (post 202): Could not save location');
+        ->toContain("  - pharmacy (post 202): Could not save location 'pharmacy' in Statamic. A listener refused the save.");
 });
 
 it('updates the existing location when its WordPress URL changes', function (bool $legacy): void {
