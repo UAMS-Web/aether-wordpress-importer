@@ -468,6 +468,9 @@ it('checks that a saved file holds every value the entry does', function (string
     'a body the host dropped' => ["---\ntitle: x\n---\n", "---\ntitle: x\n---\nbody", false],
     'front matter that is not a mapping' => ["---\n---\nbody", "---\ntitle: x\n---\nbody", false],
     'front matter that is a number' => ["---\n42\n---\nx", "---\ntitle: x\n---\nx", false],
+    'front matter that is a number, with no body' => ["---\n42\n---\n", "---\ntitle: x\n---\n", false],
+    'a scalar file with no front matter' => ['42', "---\ntitle: x\n---\n", false],
+    'an entry that reads as a scalar' => ["---\ntitle: x\n---\n", '42', false],
 ]);
 
 it('accepts a file a listener added a derived key to', function (): void {
