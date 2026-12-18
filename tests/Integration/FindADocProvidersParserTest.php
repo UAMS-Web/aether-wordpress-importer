@@ -8,6 +8,7 @@ use Symfony\Component\Console\Output\NullOutput;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\FindADocProvidersParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\FindADocEntryResolver;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\FindADocTermResolver;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
@@ -494,4 +495,55 @@ it('keeps two entries whose ids only compare equal loosely', function (): void {
         'people:5' => ['10'],
         'people:6' => ['1e1'],
     ])['providers'] ?? null)->toBe(['10', '1e1']);
+});
+
+/**
+ * Parse block data with a term resolver over the given imported terms.
+ *
+ * @param  array<int|string, mixed>  $data  The block data
+ * @param  array<string, list<string>>  $imported  The term slugs, by `taxonomy:term id`
+ * @param  array<int|string, mixed>  $terms  The export terms
+ * @return array<int|string, mixed> The replicator set without its id, or the empty skip result
+ */
+function fadParseWithTerms(array $data, array $imported, array $terms = []): array
+{
+    $termResolver = new FindADocTermResolver(fn (string $taxonomy, int $id): array => $imported["{$taxonomy}:{$id}"] ?? []);
+    $set = (new FindADocProvidersParser(fadResolver(fadEntries()), $termResolver))->parse(
+        ['data' => $data],
+        'default',
+        fadAssetImporter(),
+        new NullOutput,
+        $terms,
+        [],
+        'northwest'
+    );
+    unset($set['id']);
+
+    return $set;
+}
+
+it('resolves a region the export does not carry to the term imported for it', function (): void {
+    $set = fadParseWithTerms(fadData(['block_fad_providers_filter_region' => ['5629']]), ['regions:5629' => ['northwest']]);
+
+    expect($set['regions'] ?? null)->toBe(['northwest'])
+        ->and(ImportWarningManager::getWarnings('content', 'find_a_doc_unresolved_term'))->toBe([]);
+});
+
+it('takes the export region over an imported one, and keeps the ancestors in its path', function (): void {
+    $set = fadParseWithTerms(
+        fadData(['block_fad_providers_filter_region' => ['3']]),
+        ['regions:3' => ['imported']],
+        [fadTerm('9', 'state'), fadTerm('3', 'city', 'state')]
+    );
+
+    expect($set['regions'] ?? null)->toBe(['state_city']);
+});
+
+it('reports a region neither the export nor an imported term carries, and keeps the placeholder and the block', function (): void {
+    $set = fadParseWithTerms(fadData(['block_fad_providers_filter_region' => ['5629', '5700']]), ['regions:5629' => ['northwest']]);
+    $warnings = ImportWarningManager::getWarnings('content', 'find_a_doc_unresolved_term');
+
+    expect($set['regions'] ?? null)->toBe(['northwest', 'term-5700'])
+        ->and($warnings)->toHaveCount(1)
+        ->and($warnings[0])->toMatchArray(['term_id' => '5700', 'page_slug' => 'northwest']);
 });
