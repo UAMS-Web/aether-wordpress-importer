@@ -1148,10 +1148,10 @@ it('accounts in the log and the console for each resource it counts and does not
 });
 
 it('names the status and context of each resource it leaves out of the log (#926)', function (): void {
-    $run = resourceImportLogged([resourcePost(905, 'old-draft', ['clinical_resource_type' => ''], ['status' => 'draft'])]);
-    $context = $run['logged'][0][1] ?? [];
+    $link = 'https://example.test/clinical-resource/old-draft/';
+    $run = resourceImportLogged([resourcePost(905, 'old-draft', ['clinical_resource_type' => ''], ['status' => 'draft', 'link' => $link])]);
 
-    expect($context)->toMatchArray(['site' => 'default', 'post_id' => '905', 'title' => 'Old Draft', 'status' => 'draft']);
+    expect($run['logged'][0][1] ?? [])->toBe(['site' => 'default', 'post_id' => '905', 'title' => 'Old Draft', 'status' => 'draft', 'entry_url' => $link]);
 });
 
 it('counts a resource left alone under "Skip matching files" as not imported (#926)', function (): void {
@@ -1175,10 +1175,14 @@ it('counts a resource left alone under "Skip matching files" as not imported (#9
 it('counts a resource whose entry did not save as not imported (#926)', function (): void {
     Event::listen(EntrySaving::class, static fn (): bool => false);
 
-    $run = resourceImportLogged([resourcePost(908, 'refused-again', ['clinical_resource_type' => 'text'])]);
+    $link = 'https://example.test/clinical-resource/refused-again/';
+    $run = resourceImportLogged([resourcePost(908, 'refused-again', ['clinical_resource_type' => 'text'], ['link' => $link])]);
     $messages = array_column($run['logged'], 0);
 
-    expect($messages)->toContain("ClinicalResourceEntryCreator::importResource: Clinical resource 908 'Refused Again' did not save as an entry")
+    $context = array_values(array_filter($run['logged'], static fn (array $line): bool => str_contains($line[0], 'did not save')))[0][1] ?? [];
+
+    expect($context)->toBe(['site' => 'default', 'post_id' => '908', 'title' => 'Refused Again', 'status' => 'publish', 'entry_url' => $link])
+        ->and($messages)->toContain("ClinicalResourceEntryCreator::importResource: Clinical resource 908 'Refused Again' did not save as an entry")
         ->and($run['output'])->toContain('Clinical resources: 1 read, 0 imported, 1 not imported (1 whose entry was not saved).');
 });
 
