@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators;
 
 use Illuminate\Support\Str;
+use RuntimeException;
 use SimpleXMLElement;
 use Statamic\Entries\Entry;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -31,6 +32,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\ContentStr
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagStripper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportFailures;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportProgress;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
@@ -186,15 +188,25 @@ class LocationEntryCreator extends BaseEntryCreator
 
         // Import each location
         foreach (ImportProgress::track($output, self::POST_TYPE, $xmlStreamParser->streamItems(self::POST_TYPE), static fn (): int => $xmlStreamParser->countItems(self::POST_TYPE)) as $location) {
-            $this->importLocation(
-                $location,
-                $site,
-                $collectionHandle,
-                $xmlParser,
-                $assetImporter,
-                $output,
-                $contentProcessor
-            );
+            ImportFailures::attempt(self::POST_TYPE);
+
+            // A location Statamic cannot save is reported and the rest still import (#909)
+            try {
+                $this->importLocation(
+                    $location,
+                    $site,
+                    $collectionHandle,
+                    $xmlParser,
+                    $assetImporter,
+                    $output,
+                    $contentProcessor
+                );
+            } catch (RuntimeException $failure) {
+                $slug = Str::trim(XpathHelper::getStringValue($location, 'wp:post_name'));
+                $postId = XpathHelper::getStringValue($location, 'wp:post_id');
+                ImportFailures::record(self::POST_TYPE, $slug, $postId, $failure->getMessage());
+                $output->writeln("<error>Location '{$slug}' (post {$postId}) was not imported: {$failure->getMessage()}</error>");
+            }
 
             // Release the location before the next one in this long-running loop
             unset($location);

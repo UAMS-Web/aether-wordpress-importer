@@ -65,6 +65,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentR
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\DatalessEntrySweeper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\DroppedAnchorTracker;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EmbeddedFormOrigins;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportFailures;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningDisplayService;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
@@ -762,6 +763,9 @@ class ImportWordPress extends Command
         if (! $warningsStarted) {
             ImportWarningManager::clearWarnings();
         }
+
+        // Start the run's failed-item list empty (#909)
+        ImportFailures::clear();
 
         // Forget the ids and fragment links a previous run recorded (#502)
         DroppedAnchorTracker::clear();
@@ -2073,6 +2077,9 @@ class ImportWordPress extends Command
         // Display all import warnings
         ImportWarningDisplayService::displayAllWarnings($this->output);
 
+        // Name each item that could not be written, so a caller sees what is missing (#909)
+        ImportFailures::display($this->output);
+
         // Notify user that import process is complete
         $this->info('Import process complete.');
 
@@ -2115,6 +2122,11 @@ class ImportWordPress extends Command
             $this->warn('Create the missing destinations and re-run; the import is incomplete.');
 
             // Return failure so a caller, a script or CI cannot read this as a success.
+            return 1;
+        }
+
+        // An item that could not be written is missing from the result, so the run fails (#909)
+        if (ImportFailures::hasFailures()) {
             return 1;
         }
 

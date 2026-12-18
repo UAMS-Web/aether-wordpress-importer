@@ -7,6 +7,7 @@ One entry per symptom, as you meet it: the message or behavior, its cause, and t
 - [An import does not show in the Control Panel](#an-import-does-not-show-in-the-control-panel)
 - [Imported content looks wrong after a warning](#imported-content-looks-wrong-after-a-warning)
 - [An unattended run imports one type and exits non-zero](#an-unattended-run-imports-one-type-and-exits-non-zero)
+- [A run lists locations that could not be written and exits non-zero](#a-run-lists-locations-that-could-not-be-written-and-exits-non-zero)
 - [Fixed](#fixed)
 
 ## The command refuses the export file
@@ -64,6 +65,14 @@ A run with no terminal imports the first supported content type, reports the res
 **Cause:** without `--content-type` the run cannot ask which type to import.
 
 **Fix:** pass `--content-type` with the type you want, once per type.
+
+## A run lists locations that could not be written and exits non-zero
+
+The run prints `N of M location items attempted could not be written:` followed by one line per location with its slug, WordPress post id and the reason.
+
+**Cause:** Statamic refused or could not verify the save of those locations. The other locations are imported, and a location that fails leaves the file it had before the run.
+
+**Fix:** correct the cause named for each location, then rerun the location import. A rerun with `Overwrite matching files` writes the locations that failed and rewrites the rest.
 
 ## A site's news page is not designated
 

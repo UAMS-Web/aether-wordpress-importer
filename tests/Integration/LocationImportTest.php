@@ -35,6 +35,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Structures\TreeBuilder;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentRoot;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportFailures;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
@@ -60,6 +61,7 @@ uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
  */
 beforeEach(function (): void {
     UnresolvedFindADocLinks::clear();
+    ImportFailures::clear();
     config(['statamic.search.indexes' => []]);
 
     Site::setSites([
@@ -1553,15 +1555,43 @@ it('keeps the saved location when a reimport save is refused', function (): void
         : null);
 
     $output = new BufferedOutput;
-    expect(fn (): array => locationImportRun(
+    $run = locationImportRun(
         path: locationExport(phone: '501-555-0109'),
         output: $output
-    ))->toThrow(RuntimeException::class, "Could not save location 'main-clinic'");
+    );
 
     expect(locationEntry('main-clinic')->id())->toBe($original->id())
         ->and(locationEntry('main-clinic')->get('phone'))->toBe('+15015550100')
         ->and(LocalFile::get($path))->toBe($contents)
-        ->and($output->fetch())->not->toContain("Created entry 'main-clinic'");
+        ->and($run['output'])->not->toContain("Created entry 'main-clinic'")
+        ->and(ImportFailures::failures('location'))->toHaveCount(1)
+        ->and(ImportFailures::failures('location')[0]['slug'] ?? null)->toBe('main-clinic');
+});
+
+it('reports a location that fails to save and imports the others (#909)', function (): void {
+    Event::listen(EntrySaving::class, static fn (EntrySaving $event): ?bool => $event->entry instanceof Entry && $event->entry->slug() === 'pharmacy'
+        ? false
+        : null);
+
+    $run = locationImportRun();
+
+    expect(ImportFailures::failures('location'))->toBe([[
+        'slug' => 'pharmacy',
+        'post_id' => '202',
+        'message' => "Could not save location 'pharmacy' in Statamic.",
+    ]])
+        ->and(ImportFailures::hasFailures())->toBeTrue()
+        ->and($run['output'])->toContain("Location 'pharmacy' (post 202) was not imported: Could not save location 'pharmacy' in Statamic.")
+        ->and(locationEntry('main-clinic')->get('phone'))->toBe('+15015550100')
+        ->and(locationEntry('old-annex')->slug())->toBe('old-annex')
+        ->and(locationPageRow($run['pageData'], 201)['entry'] ?? null)->toBeString()
+        ->and($run['pageData'])->not->toHaveKey('202');
+
+    $output = new BufferedOutput;
+    ImportFailures::display($output);
+
+    expect($output->fetch())->toContain('1 of 3 location items attempted could not be written:')
+        ->toContain('  - pharmacy (post 202): Could not save location');
 });
 
 it('updates the existing location when its WordPress URL changes', function (bool $legacy): void {
@@ -1604,10 +1634,10 @@ it('restores the original location if writing the replacement only saves part of
             return false;
         });
 
-    expect(fn (): array => locationImportRun(path: locationExport(slug: $slug, phone: '501-555-0109')))
-        ->toThrow(RuntimeException::class, "Could not save location '{$slug}'");
+    locationImportRun(path: locationExport(slug: $slug, phone: '501-555-0109'));
 
-    expect(LocalFile::get($path))->toBe($contents)
+    expect(ImportFailures::failures('location')[0]['message'] ?? null)->toContain("Could not save location '{$slug}'")
+        ->and(LocalFile::get($path))->toBe($contents)
         ->and(LocalFile::chmod($path))->toBe($permissions)
         ->and(LocalFile::exists($replacementPath))->toBe($slug === 'main-clinic')
         ->and(locationEntry('main-clinic')->get('phone'))->toBe('+15015550100');
@@ -1667,10 +1697,10 @@ it('restores the old path if a listener fails after the renamed location was wri
         }
     });
 
-    expect(fn (): array => locationImportRun(path: locationExport(slug: 'renamed-clinic')))
-        ->toThrow(RuntimeException::class, 'Location save listener failed.');
+    locationImportRun(path: locationExport(slug: 'renamed-clinic'));
 
-    expect(LocalFile::get($path))->toBe($contents)
+    expect(ImportFailures::failures('location')[0]['message'] ?? null)->toBe('Location save listener failed.')
+        ->and(LocalFile::get($path))->toBe($contents)
         ->and(LocalFile::exists($newPath))->toBeFalse()
         ->and(locationEntry('main-clinic')->id())->toBe($original->id());
 });
@@ -1705,8 +1735,10 @@ it('restores a nested location file if Statamic moved it before the save failed'
         }
     });
 
-    expect(fn (): array => locationImportRun())->toThrow(RuntimeException::class, 'Location save listener failed.');
-    expect(LocalFile::get($nestedPath))->toBe($contents)
+    locationImportRun();
+
+    expect(ImportFailures::failures('location')[0]['message'] ?? null)->toBe('Location save listener failed.')
+        ->and(LocalFile::get($nestedPath))->toBe($contents)
         ->and(LocalFile::exists($canonicalPath))->toBeFalse()
         ->and(locationEntryPath(locationEntry('main-clinic')))->toBe($nestedPath);
 });
@@ -1716,10 +1748,10 @@ it('does not move a renamed location over an occupied path', function (): void {
     $original = locationEntry('main-clinic');
     $pharmacy = locationEntry('pharmacy');
 
-    expect(fn (): array => locationImportRun(path: locationExport(slug: 'pharmacy')))
-        ->toThrow(RuntimeException::class, "Could not move location 'pharmacy'");
+    locationImportRun(path: locationExport(slug: 'pharmacy'));
 
-    expect(locationEntry('main-clinic')->id())->toBe($original->id())
+    expect(ImportFailures::failures('location')[0]['message'] ?? null)->toContain("Could not move location 'pharmacy'")
+        ->and(locationEntry('main-clinic')->id())->toBe($original->id())
         ->and(locationEntry('pharmacy')->id())->toBe($pharmacy->id());
 });
 
