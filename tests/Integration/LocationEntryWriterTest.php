@@ -461,4 +461,8 @@ it('compares two entry files by the data they hold', function (string $onDisk, s
     'a plain space for the escape' => ["---\ntext: 'a b'\n---\n", "---\ntext: 'a\\_b'\n---\n", false],
     'a body that differs' => ["---\ntitle: x\n---\none", "---\ntitle: x\n---\ntwo", false],
     'a file that does not parse' => ["---\ntext: 'a\n  b: [\n---\n", "---\ntext: a\n---\n", false],
+    'a number for a string' => ["---\nn: 1\n---\n", "---\nn: '1'\n---\n", false],
+    'the same keys in another order' => ["---\na: 1\nb: 2\n---\n", "---\nb: 2\na: 1\n---\n", false],
+    'front matter that is not a mapping' => ["---\n---\nbody", "---\ntitle: x\n---\nbody", false],
+    'front matter that is a number' => ["---\n42\n---\nx", "---\ntitle: x\n---\nx", false],
 ]);

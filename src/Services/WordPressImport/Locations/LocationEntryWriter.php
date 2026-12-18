@@ -11,6 +11,7 @@ use Statamic\Entries\RemoveSuffixFromPath;
 use Statamic\Facades\YAML;
 use Statamic\Yaml\ParseException;
 use Throwable;
+use TypeError;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\EntryOverwriter;
 
 /**
@@ -162,7 +163,9 @@ final class LocationEntryWriter
         try {
             // A file Statamic cannot read back holds nothing the entry does
             return self::asStored(YAML::parse($onDisk)) === self::asStored(YAML::parse($expected));
-        } catch (ParseException) {
+        } catch (ParseException|TypeError) {
+            // Statamic's parser adds the body to the front matter, which fails as a type error
+            // when the front matter is not a mapping
             return false;
         }
     }
