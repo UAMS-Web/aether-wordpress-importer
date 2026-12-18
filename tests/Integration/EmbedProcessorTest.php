@@ -174,6 +174,22 @@ describe('unsupported embeds', function (): void {
             ]]);
     });
 
+    it('links a rich embed from the embed-handler provider and records the warning', function (): void {
+        embedWarnings();
+        $attributes = ['type' => 'rich', 'providerNameSlug' => 'embed-handler', 'url' => 'https://example.org/orthonow'];
+
+        $result = embedProcess(embedComment('<!-- wp:embed -->'), $attributes);
+
+        expect($result)->toBe('<p><a href="https://example.org/orthonow">https://example.org/orthonow</a></p>')
+            ->and(ImportWarningManager::getWarnings('content', 'unsupported_embeds'))->toBe([[
+                'embed_type' => 'rich',
+                'provider_name' => 'embed-handler',
+                'url' => 'https://example.org/orthonow',
+                'site' => 'default',
+                'page_slug' => 'about',
+            ]]);
+    });
+
     it('falls back to none, unknown and no link when the attributes are missing', function (): void {
         $warnings = embedWarnings();
 
