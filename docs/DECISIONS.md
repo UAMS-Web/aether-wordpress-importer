@@ -1822,6 +1822,18 @@ The standalone test bases now refuse stray HTTP: `StatamicTestCase` for `tests/I
 
 **Accepted cost.** A link the other side's import added and the location's post does not carry is removed by a locations-only rerun, and returns when the other side's import is rerun. A value entered only in Statamic must be entered in WordPress, or the location skipped rather than overwritten.
 
+## 2026-12-17 People, facilities and the read-only lookups stay on the default site (#887)
+
+**Decided 2026-12-17, on #887.** `people`, `facilities` and the collections the importer only reads (`organizations`, `recognition_lists`, `patient_types`, `geographic_locations`, `lookup_options`) belong to the default Statamic site, whatever site a run targets (`DefaultSiteCollections`). Providers, people showcase and team showcase posts are written to `people` there, building and parking facilities to `facilities` there, and a clinical item's link to a provider is looked up there. `SiteManager::enableCollectionForSite()` checks, and if need be enables, one of these collections for the default site rather than the site it is given, so no run adds its own site to them. Every other collection is still enabled for the run's site when the content needs it, and global sets and taxonomies too, as before.
+
+**Why the run still widens other collections.** Importing a WordPress site into its Statamic site is meant to leave that site's collections ready, without a hand edit to each collection first. The first version of this ticket's change refused instead (a collection not listing the site skipped its content type and failed the run); it was replaced before merging, because it would have made every first import into a new site fail until the host's collection files were edited.
+
+**Why facilities moved from "the collection's first site" to the default site.** They were already written to one site per network, chosen as the first site the collection listed. That answer depended on the order of a list nobody reviews; the default site is the same answer for every collection here and does not move.
+
+**What reads these collections, and on which site.** The building and parking importers read and write `facilities` entries by locale, now always the default site's. The location brand, service line and facility matchers, the Find-a-Doc brand matcher, and the provider term, title and recognition mappers query by collection and keep only origin entries; the Find-a-Doc settings creator and the department organization designator query `organizations` by collection with no site filter. In a collection enabled for the default site alone every entry, and so every origin, is the default site's, so none of these queries needed a site filter, and adding one would change no result while the collections stay there.
+
+**Rejected:** refusing a collection that does not list the run's site (the first version, above); an opt-in flag for widening, which would leave an unattended run failing by default.
+
 ## 2026-12-17 The importer splits its large, frequently changed source files into traits for mutation sharding (#899)
 
 **Decided 2026-12-17, on #899.** The mutation job mutates the whole of every changed `src` file, and `mutate-shards` splits a pull request's changed files across jobs by file size without giving one file to two jobs, so one large file is one indivisible job whatever the shard count. On `CI` run `50193378606` (#886), 444 mutants in one file took 2534 s of a 3113 s job, about 5.7 s a mutant. The importer splits the large files that pull requests change often, and it splits them into traits.
