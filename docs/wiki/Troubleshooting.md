@@ -6,6 +6,7 @@ One entry per symptom, as you meet it: the message or behavior, its cause, and t
 - [A large import runs out of memory or time](#a-large-import-runs-out-of-memory-or-time)
 - [An import does not show in the Control Panel](#an-import-does-not-show-in-the-control-panel)
 - [Imported content looks wrong after a warning](#imported-content-looks-wrong-after-a-warning)
+- [A warning names an export part that could not be parsed](#a-warning-names-an-export-part-that-could-not-be-parsed)
 - [An unattended run imports one type and exits non-zero](#an-unattended-run-imports-one-type-and-exits-non-zero)
 - [A site's news page is not designated](#a-sites-news-page-is-not-designated)
 - [A reusable block is referenced but is not in the export](#a-reusable-block-is-referenced-but-is-not-in-the-export)
@@ -58,6 +59,14 @@ Entries imported after a Classic, Row, Details or Freeform warning look differen
 **Cause:** those patterns have no exact equivalent, which is why the command warns about them.
 
 **Fix:** review the entries named in the warnings and adjust them by hand, or rerun with `--unsupported-content=skip` to leave them out.
+
+## A warning names an export part that could not be parsed
+
+The end-of-run warnings list `content - unparseable_export_part` with the name of an export part and a reason, and links that point at content in that part are left as they were in WordPress.
+
+**Cause:** the part is not well-formed XML, so the link lookup could not read it. A part with one very large text node, such as a post body over 10 MB, is not the cause: the importer reads those.
+
+**Fix:** open the part named in the warning and correct the XML (the reason is libxml's message and usually names the line), or export that part again, then rerun the import.
 
 ## An unattended run imports one type and exits non-zero
 

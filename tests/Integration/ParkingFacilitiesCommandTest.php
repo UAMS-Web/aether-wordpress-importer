@@ -309,14 +309,14 @@ it('writes to the collection\'s own site when the run imports into a site it is 
     expect(parkingCommandEntry()->locale())->toBe('default');
 });
 
-it('writes to the collection\'s first site even when the run\'s site is one of its others', function (): void {
+it('writes to the default site even when the collection lists the run\'s site first', function (): void {
     $collection = CollectionFacade::findByHandle('facilities');
     $collection?->sites(['other', 'default']);
     $collection?->save();
 
-    parkingCommandRun(new ParkingFacilitiesClient(['terms/parking' => [parkingCommandTerm(7800, 'deck')]]), 'default');
+    parkingCommandRun(new ParkingFacilitiesClient(['terms/parking' => [parkingCommandTerm(7800, 'deck')]]), 'other');
 
-    expect(parkingCommandEntry()->locale())->toBe('other');
+    expect(parkingCommandEntry()->locale())->toBe('default');
 });
 
 it('replaces an existing parking entry only when terms are overwritten', function (string $choice, string $printed, string $title): void {

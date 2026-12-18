@@ -453,11 +453,12 @@ it('counts what the filtered stream yields, without logging the items it skips',
     $path = xmlStreamWrite(
         $this->streamDirectory,
         'count.xml',
-        xmlStreamItem('Published')
+        // First, so the count has to carry on past the item it cannot parse
+        xmlStreamItem('Bad &e;')
+        .xmlStreamItem('Published')
         .xmlStreamItem('Draft', 'post', 'draft')
         .xmlStreamItem('Trashed', 'post', 'trash')
-        .xmlStreamItem('A page', 'page')
-        .xmlStreamItem('Bad &e;'),
+        .xmlStreamItem('A page', 'page'),
         '<!DOCTYPE rss [<!ENTITY e "x">]>'
     );
     $parser = new XmlStreamParser($path);

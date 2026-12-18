@@ -109,6 +109,15 @@ class ImportWarningManager
                     return;
                 }
             }
+        } elseif ($category === 'content' && $type === 'unparseable_export_part') {
+            // Every link looked up in a run reads the same parts, so a part that cannot
+            // be parsed is reported once however many lookups hit it (#895)
+            foreach ($existingWarnings as $existingWarning) {
+                if (($existingWarning['part'] ?? '') === ($data['part'] ?? '')) {
+                    // Duplicate found, don't add this warning
+                    return;
+                }
+            }
         } elseif ($category === 'content' && $type === 'unaddressed_shortcodes') {
             // For unaddressed_shortcodes, check for duplicates before adding
             // Content reaches more than one processing pass, so the same shortcode on

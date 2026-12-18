@@ -8,7 +8,6 @@ use SimpleXMLElement;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\SplitExportPartLocator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\GuardedHttpFetcher;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WxrSanitizedStream;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHelper;
 
 /**
@@ -80,8 +79,9 @@ trait LinkProcessorPostLookupTrait
                 continue;
             }
 
-            // Use SimpleXML for efficient XML parsing of this part
-            $xml = simplexml_load_file(WxrSanitizedStream::wrap($part));
+            // Use SimpleXML for efficient XML parsing of this part, which reports
+            // a part it cannot parse once in the run's warnings
+            $xml = XpathHelper::loadPart($part);
 
             // Skip a part that could not be parsed
             if ($xml === false) {
