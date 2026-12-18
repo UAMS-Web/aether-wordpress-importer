@@ -14,8 +14,10 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\Cal
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\ContentParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\CounterListParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\CtaParser;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\FindADocFacetsParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\FindADocLocationsParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\FindADocProvidersParser;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\FindADocRecognitionsParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\GalleryParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\LinkListParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\LiveWhaleParser;
@@ -311,6 +313,29 @@ function acfBlockParser(AcfBlockCalls $calls): AcfBlockParser
                 return acfBlockArray($this->calls->record('findADocLocations', [$attributes, $site, $assetImporter, $output, $terms, $items, $pageSlug]));
             }
         },
+        findADocRecognitionsParser: new class($calls) extends FindADocRecognitionsParser
+        {
+            public function __construct(private readonly AcfBlockCalls $calls)
+            {
+                parent::__construct();
+            }
+
+            #[Override]
+            public function parse(array $attributes, string $site, array $terms, ?string $pageSlug = null): array
+            {
+                return acfBlockArray($this->calls->record('findADocRecognitions', [$attributes, $site, $terms, $pageSlug]));
+            }
+        },
+        findADocFacetsParser: new class($calls) extends FindADocFacetsParser
+        {
+            public function __construct(private readonly AcfBlockCalls $calls) {}
+
+            #[Override]
+            public function parse(array $attributes, string $site, ?string $pageSlug = null): array
+            {
+                return acfBlockArray($this->calls->record('findADocFacets', [$attributes, $site, $pageSlug]));
+            }
+        },
     );
 }
 
@@ -488,6 +513,8 @@ function acfBlockTypes(): array
         'logo-list' => ['logo-list', 'logoList', ['attributes', 'site', 'importer', 'output', 'terms', 'slug'], false],
         'fad-providers' => ['fad-providers', 'findADocProviders', ['attributes', 'site', 'importer', 'output', 'terms', 'items', 'slug'], false],
         'fad-locations' => ['fad-locations', 'findADocLocations', ['attributes', 'site', 'importer', 'output', 'terms', 'items', 'slug'], false],
+        'fad-recognitions' => ['fad-recognitions', 'findADocRecognitions', ['attributes', 'site', 'terms', 'slug'], false],
+        'uamswp-fad-facetwp-blocks' => ['uamswp-fad-facetwp-blocks', 'findADocFacets', ['attributes', 'site', 'slug'], false],
     ];
 }
 

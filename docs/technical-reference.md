@@ -572,6 +572,27 @@ The following classes in `src/Services/WordPressImport/Parsers/Blocks` handle sp
   - `getFieldMappings()`: Defines the mapping between field-based ACF field names and standard field names for Find-a-Doc Locations blocks.
   - `getNestedStructures()`: Defines which nested structures should be processed for Find-a-Doc Locations blocks.
 
+#### FindADocRecognitionsParser
+
+- **Purpose**: Maps a WordPress `acf/fad-recognitions` block onto a `uamsweb_block_fad_providers` set filtered to one recognition list, written with `layout` `table` (#920).
+- **File Path**: `src/Services/WordPressImport/Parsers/Blocks/FindADocRecognitionsParser.php`
+- **Key Functionality**:
+  - Reads the block's one field, the WordPress id of a `recognition` term, and matches that term to a `recognition_lists` entry by slug or title through `ProviderRecognitionMapper`. The match is by slug until the term ids are stored on the entries.
+  - Skips the block, with a warning, when the host holds no such list.
+  - Takes the list's name as the block heading, or the heading of a `uams-section` block dropped for an empty body directly before it (`AcfBlockParser` applies that and reports `fad_heading_from_section`).
+  - Leaves the description the set requires empty and reports it as `fad_block_missing_description`.
+
+#### FindADocFacetsParser
+
+- **Purpose**: Maps a WordPress `acf/uamswp-fad-facetwp-blocks` block onto an unfiltered locations or providers set, by what its facet template lists (#920).
+- **File Path**: `src/Services/WordPressImport/Parsers/Blocks/FindADocFacetsParser.php`
+- **Key Functionality**:
+  - A template naming locations gives a `uamsweb_block_fad_locations` set with `table_columns` `general_phone` and `appointment_phone`; one naming providers gives a `uamsweb_block_fad_providers` set. Both carry `layout` `table` and `table_paginate` from the block's pager (`table_per_page` is left unset: the export does not carry the page size). They take effect once `aether-clinical#238` and `#239` add the field.
+  - Carries over the heading (or that of an empty section block directly before it, reported as `fad_heading_from_section`), whether it is hidden, and the background color. Full width is dropped.
+  - Does not read or report the block's facets: the search facet was dropped on Josh's observation that no search input renders on the live pages.
+  - A template naming neither is reported as `fad_facets_template_unmapped` and not mapped.
+  - Leaves the description empty and reports it as `fad_block_missing_description`.
+
 #### FindADocProvidersParser
 
 - **Purpose**: Parses WordPress ACF Find-a-Doc Providers blocks into Statamic `uamsweb_block_fad_providers` replicator sets.

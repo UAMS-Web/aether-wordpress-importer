@@ -18,8 +18,10 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\Con
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\CounterListParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\CtaParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\EmbeddedFormParser;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\FindADocFacetsParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\FindADocLocationsParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\FindADocProvidersParser;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\FindADocRecognitionsParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\GalleryParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\LinkListParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\LiveWhaleParser;
@@ -31,8 +33,10 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\Sid
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\StackedParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\AcfFieldNormalizer;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\BlockProcessorHelper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogContextHelper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\ShortcodeProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WpAutoP;
 
@@ -69,6 +73,8 @@ class AcfBlockParser
         'logo-list' => false,
         'fad-providers' => false,
         'fad-locations' => false,
+        'fad-recognitions' => false,
+        'uamswp-fad-facetwp-blocks' => false,
     ];
 
     /**
@@ -152,6 +158,22 @@ class AcfBlockParser
     private FindADocLocationsParser $findADocLocationsParser;
 
     /**
+     * Instance of FindADocRecognitionsParser for parsing Find-a-Doc Recognitions blocks.
+     */
+    private FindADocRecognitionsParser $findADocRecognitionsParser;
+
+    /**
+     * Instance of FindADocFacetsParser for parsing Find-a-Doc FacetWP blocks.
+     */
+    private FindADocFacetsParser $findADocFacetsParser;
+
+    /**
+     * The heading of a section block just dropped for an empty body, which a recognitions
+     * block directly after it takes as its own (#920); null when the last block was not one.
+     */
+    private ?string $droppedSectionHeading = null;
+
+    /**
      * Instance of EmbeddedFormParser for embedded form blocks inside a section or content block.
      */
     private EmbeddedFormParser $embeddedFormParser;
@@ -191,6 +213,8 @@ class AcfBlockParser
      * @param  ?LogoListParser  $logoListParser  Optional parser for Logo List blocks
      * @param  ?FindADocProvidersParser  $findADocProvidersParser  Optional parser for Find-a-Doc Providers blocks
      * @param  ?FindADocLocationsParser  $findADocLocationsParser  Optional parser for Find-a-Doc Locations blocks
+     * @param  ?FindADocRecognitionsParser  $findADocRecognitionsParser  Optional parser for Find-a-Doc Recognitions blocks
+     * @param  ?FindADocFacetsParser  $findADocFacetsParser  Optional parser for Find-a-Doc FacetWP blocks
      */
     public function __construct(
         ?SectionParser $sectionParser = null,
@@ -211,7 +235,9 @@ class AcfBlockParser
         ?GalleryParser $galleryParser = null,
         ?LogoListParser $logoListParser = null,
         ?FindADocProvidersParser $findADocProvidersParser = null,
-        ?FindADocLocationsParser $findADocLocationsParser = null
+        ?FindADocLocationsParser $findADocLocationsParser = null,
+        ?FindADocRecognitionsParser $findADocRecognitionsParser = null,
+        ?FindADocFacetsParser $findADocFacetsParser = null
     ) {
         $this->embeddedFormParser = new EmbeddedFormParser;
         $this->sectionParser = $sectionParser ?? new SectionParser;
@@ -235,6 +261,8 @@ class AcfBlockParser
         $this->logoListParser = $logoListParser ?? new LogoListParser;
         $this->findADocProvidersParser = $findADocProvidersParser ?? new FindADocProvidersParser;
         $this->findADocLocationsParser = $findADocLocationsParser ?? new FindADocLocationsParser;
+        $this->findADocRecognitionsParser = $findADocRecognitionsParser ?? new FindADocRecognitionsParser;
+        $this->findADocFacetsParser = $findADocFacetsParser ?? new FindADocFacetsParser;
     }
 
     /**
@@ -522,6 +550,11 @@ class AcfBlockParser
                 $pageSlug
             );
 
+        // A recognitions or FacetWP block takes the heading of a section dropped just before it
+        // Loose matching changes nothing: a block type is never a number-like string
+        // @pest-mutate-ignore: TrueToFalse
+        $sectionHeading = \in_array($type, ['fad-recognitions', 'uamswp-fad-facetwp-blocks'], true) ? $this->droppedSectionHeading : null;
+
         $set = match ($type) {
             'action-bar' => $this->actionBarParser->parse($attributes, $site, $assetImporter, $output),
             'uams-section' => $this->sectionParser->parse($attributes, $innerContent(), $site, $assetImporter, $output, $attachments, $terms, $pageSlug),
@@ -539,7 +572,26 @@ class AcfBlockParser
             'logo-list' => $this->logoListParser->parse($attributes, $site, $assetImporter, $output, $terms, $pageSlug),
             'fad-providers' => $this->findADocProvidersParser->parse($attributes, $site, $assetImporter, $output, $terms, $items, $pageSlug),
             'fad-locations' => $this->findADocLocationsParser->parse($attributes, $site, $assetImporter, $output, $terms, $items, $pageSlug),
+            'fad-recognitions' => $this->findADocRecognitionsParser->parse($attributes, $site, $terms, $pageSlug),
+            'uamswp-fad-facetwp-blocks' => $this->findADocFacetsParser->parse($attributes, $site, $pageSlug),
         };
+
+        // Name the block with the section's heading, and report the pairing
+        if ($sectionHeading !== null && $sectionHeading !== '' && $set !== []) {
+            $set['block_heading'] = $sectionHeading;
+
+            ImportWarningManager::addWarning('content', 'fad_heading_from_section', [
+                'page_slug' => $pageSlug,
+                'block' => 'acf/'.$type,
+                'page_url' => ProcessingContext::getWordPressPageLink(),
+                'heading' => $sectionHeading,
+            ]);
+        }
+
+        // Remember a section dropped for an empty body for a recognitions block right after it
+        $this->droppedSectionHeading = $type === 'uams-section' && $set === null
+            ? $this->sectionParser->headingOf($attributes)
+            : null;
 
         // Report a section dropped for an empty body once its embedded form was taken out
         if ($set === null && $type === 'uams-section' && $this->followingSets !== []) {

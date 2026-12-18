@@ -57,6 +57,21 @@ class SectionParser
     }
 
     /**
+     * Reads a section block's heading without parsing the block.
+     *
+     * @param  array<int|string, mixed>  $attributes  The block attributes from wp:acf/uams-section
+     * @return string The heading with its tags stripped, or an empty string when the block has none
+     */
+    public function headingOf(array $attributes): string
+    {
+        $data = $attributes['data'] ?? $attributes;
+        $normalized = AcfFieldNormalizer::normalize(\is_array($data) ? $data : [], $this->getFieldMappings(), $this->getNestedStructures());
+        $heading = $normalized['section_heading'] ?? '';
+
+        return \is_string($heading) ? HtmlTagStripper::strip($heading) : '';
+    }
+
+    /**
      * Parses a WordPress ACF uams-section block into a Statamic replicator set.
      *
      * Processes block attributes and InnerBlocks, mapping section_heading or
@@ -148,6 +163,9 @@ class SectionParser
             }
 
             // Process all InnerBlocks content with TextProcessor
+            // Stripping the block comments that the InnerBlocks flag turns on changes no output,
+            // since the Bard conversion drops comment nodes whether or not they were stripped
+            // @pest-mutate-ignore: TrueToFalse
             $bodyContent = TextProcessor::processForBard(
                 $innerHtml,
                 $site,

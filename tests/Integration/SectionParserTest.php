@@ -345,3 +345,11 @@ it('gives each set its own row id', function (): void {
 
     expect(sectionParse([], $inner)['id'] ?? null)->not->toBe(sectionParse([], $inner)['id'] ?? null);
 });
+
+it('reads a heading without parsing the block', function (array $data, string $expected): void {
+    expect((new SectionParser)->headingOf(['data' => $data]))->toBe($expected);
+})->with([
+    'a heading with markup' => [['section_heading' => '<b>Phone</b> Numbers'], 'Phone Numbers'],
+    'no heading' => [[], ''],
+    'a heading that is not a string' => [['section_heading' => ['Mission']], ''],
+]);
