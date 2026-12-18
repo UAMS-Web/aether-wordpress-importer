@@ -7,6 +7,7 @@ namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical;
 use Closure;
 use Illuminate\Support\Collection;
 use Statamic\Entries\Entry;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\DefaultSiteCollections;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryQueryHelper;
 
 /**
@@ -211,7 +212,7 @@ final class ClinicalRelationshipMapper
      *
      * @param  string  $key  The meta key, for a report
      * @param  string  $collection  The target collection
-     * @param  string  $site  The Statamic site
+     * @param  string  $site  The Statamic site the post is imported into; an entry in a default-site collection such as `people` is looked up on the default site, where every one is written (#887)
      * @param  string  $postId  The WordPress post id
      * @param  list<string>  $unreadable  Each value left out, added to
      * @return string|false|null The entry id; false when more than one entry carries the post, which is reported; null when none does
@@ -223,6 +224,7 @@ final class ClinicalRelationshipMapper
         string $postId,
         array &$unreadable
     ): string|false|null {
+        $site = DefaultSiteCollections::for($collection, $site);
         $cacheKey = "{$collection}::{$site}::{$postId}";
 
         if (isset($this->hits[$cacheKey])) {

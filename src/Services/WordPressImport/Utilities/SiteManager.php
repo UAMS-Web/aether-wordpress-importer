@@ -124,6 +124,10 @@ class SiteManager
     /**
      * Enable a site for a collection if not already enabled.
      *
+     * A collection whose entries belong to the default site only (`DefaultSiteCollections`)
+     * is checked, and enabled if need be, for the default site rather than the one given,
+     * so a run on another site never adds that site to it (#887).
+     *
      * @param  string  $site  The site handle
      * @param  string  $collectionHandle  The collection handle
      * @param  ?OutputInterface  $output  Console output interface for logging (optional)
@@ -134,6 +138,9 @@ class SiteManager
         string $collectionHandle,
         ?OutputInterface $output = null
     ): bool {
+        // A default-site collection is only ever enabled for the default site (#887)
+        $site = DefaultSiteCollections::for($collectionHandle, $site);
+
         // Display progress message to inform user of current operation
         if ($output instanceof OutputInterface) {
             $output->writeln("Checking if the '$collectionHandle' Statamic collection is enabled for the '$site' site...");
