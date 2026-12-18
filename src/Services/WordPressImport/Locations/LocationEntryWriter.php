@@ -176,7 +176,9 @@ final class LocationEntryWriter
             return false;
         }
 
-        // Both parse to mappings, since a front matter that is not one fails above
+        // Both parse to mappings, since a front matter that is not one fails above; the assertion
+        // is for the analyzer, so neither removing it nor weakening it changes behavior
+        // @pest-mutate-ignore: BooleanAndToBooleanOr, RemoveFunctionCall
         \assert(\is_array($file) && \is_array($entry));
 
         return array_all($entry, fn ($value, $key): bool => \array_key_exists($key, $file) && $file[$key] === $value);
