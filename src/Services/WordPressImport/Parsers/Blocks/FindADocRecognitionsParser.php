@@ -15,7 +15,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
 
 /**
  * Parses a `wp:acf/fad-recognitions` block into a `uamsweb_block_fad_providers` set
- * filtered to one recognition list (#920).
+ * filtered to one recognition list, shown as a table (#920).
  *
  * The block carries one field, `select_recognition_list`, the WordPress id of a
  * `recognition` term. The term is matched to an existing `recognition_lists` entry by
@@ -88,6 +88,7 @@ class FindADocRecognitionsParser
             'background_color' => 'bg-white',
             'more_query' => false,
             'enable_filtering' => false,
+            'layout' => 'table',
             'recognition_lists' => $lists,
         ];
     }

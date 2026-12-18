@@ -574,22 +574,23 @@ The following classes in `src/Services/WordPressImport/Parsers/Blocks` handle sp
 
 #### FindADocRecognitionsParser
 
-- **Purpose**: Maps a WordPress `acf/fad-recognitions` block onto a `uamsweb_block_fad_providers` set filtered to one recognition list (#920).
+- **Purpose**: Maps a WordPress `acf/fad-recognitions` block onto a `uamsweb_block_fad_providers` set filtered to one recognition list, written with `layout` `table` (#920).
 - **File Path**: `src/Services/WordPressImport/Parsers/Blocks/FindADocRecognitionsParser.php`
 - **Key Functionality**:
   - Reads the block's one field, the WordPress id of a `recognition` term, and matches that term to a `recognition_lists` entry by slug or title through `ProviderRecognitionMapper`. The match is by slug until the term ids are stored on the entries.
   - Skips the block, with a warning, when the host holds no such list.
-  - Takes the list's name as the block heading, or the heading of a `uams-section` block dropped for an empty body directly before it (`AcfBlockParser` applies that and reports `fad_recognitions_heading_from_section`).
+  - Takes the list's name as the block heading, or the heading of a `uams-section` block dropped for an empty body directly before it (`AcfBlockParser` applies that and reports `fad_heading_from_section`).
   - Leaves the description the set requires empty and reports it as `fad_block_missing_description`.
 
 #### FindADocFacetsParser
 
-- **Purpose**: Maps a WordPress `acf/uamswp-fad-facetwp-blocks` block with the `location_list` facet template onto an unfiltered `uamsweb_block_fad_locations` set (#920).
+- **Purpose**: Maps a WordPress `acf/uamswp-fad-facetwp-blocks` block onto an unfiltered locations or providers set, by what its facet template lists (#920).
 - **File Path**: `src/Services/WordPressImport/Parsers/Blocks/FindADocFacetsParser.php`
 - **Key Functionality**:
-  - Carries over the heading, whether it is hidden, and the background color.
-  - Reports once per page what the locations set cannot hold, as `fad_facets_features_lost`: each facet, the pager and the full-width alignment.
-  - Does not map any other template; it is reported as `fad_facets_template_unmapped`.
+  - A template naming locations gives a `uamsweb_block_fad_locations` set with `table_columns` `general_phone` and `appointment_phone`; one naming providers gives a `uamsweb_block_fad_providers` set. Both carry `layout` `table`, which takes effect once `aether-clinical#238` and `#239` add the field.
+  - Carries over the heading (or that of an empty section block directly before it, reported as `fad_heading_from_section`), whether it is hidden, and the background color. Full width is dropped.
+  - Reports once per page the search and other facets, which have no equivalent, as `fad_facets_features_lost`.
+  - A template naming neither is reported as `fad_facets_template_unmapped` and not mapped.
   - Leaves the description empty and reports it as `fad_block_missing_description`.
 
 #### FindADocProvidersParser

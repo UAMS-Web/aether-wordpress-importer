@@ -10,22 +10,23 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWa
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 
 /**
- * Parses a `wp:acf/uamswp-fad-facetwp-blocks` block into a `uamsweb_block_fad_locations`
- * set (#920).
+ * Parses a `wp:acf/uamswp-fad-facetwp-blocks` block into a Find-a-Doc set, routed by
+ * what its facet template lists (#920).
  *
- * The block is a FacetWP search over a facet template. Only the `location_list` template
- * maps, onto the unfiltered locations set, which lists every location. The search and
- * other facets, the pager and the full-width alignment have no field on that set, so each
- * one the block uses is reported once for the page. A template other than `location_list`
- * is not mapped. The block holds no description, which the set requires, so it is left
- * empty and reported.
+ * A template naming locations becomes an unfiltered `uamsweb_block_fad_locations` set,
+ * and one naming providers an unfiltered `uamsweb_block_fad_providers` set. Either is
+ * written with `layout` `table`, and the locations set with the phone columns, which take
+ * effect once `aether-clinical#238` and `#239` add those fields. A template naming neither
+ * is reported with the page and its name and not mapped. The search and other facets have
+ * no equivalent and are reported once for the page. The block holds no description, which
+ * the set requires, so it is left empty and reported.
  */
 class FindADocFacetsParser
 {
     /**
-     * The facet template the locations set stands in for.
+     * The phone columns a locations table shows, for a "Location Phone Numbers" listing.
      */
-    private const string LOCATION_TEMPLATE = 'location_list';
+    private const array LOCATION_TABLE_COLUMNS = ['general_phone', 'appointment_phone'];
 
     /**
      * Parse the block.
@@ -41,9 +42,16 @@ class FindADocFacetsParser
         $data = \is_array($data) ? $data : [];
 
         $template = $this->text($data, 'facetwp_block_facet_template');
+        $lowered = \strtolower($template);
 
-        // Only the locations template has a set to stand in for it
-        if ($template !== self::LOCATION_TEMPLATE) {
+        // Route by what the template lists
+        $set = match (true) {
+            \str_contains($lowered, 'location') => 'uamsweb_block_fad_locations',
+            \str_contains($lowered, 'provider') => 'uamsweb_block_fad_providers',
+            default => null,
+        };
+
+        if ($set === null) {
             ImportWarningManager::addWarning('content', 'fad_facets_template_unmapped', [
                 'site' => $site,
                 'page_slug' => $pageSlug,
@@ -54,28 +62,22 @@ class FindADocFacetsParser
             return [];
         }
 
-        // Report what the locations set cannot hold, once for the page
+        // Report the facets the set cannot hold, once for the page
         $lost = [];
         foreach ($data as $key => $value) {
             if (\is_string($key) && \preg_match('/^facetwp_block_(?:pre|post)_template_facets_\d+_facet_name$/', $key) === 1 && \is_scalar($value)) {
-                $lost[] = 'facet '.$value;
+                $lost[] = $value;
             }
         }
 
-        if ($this->text($data, 'facetwp_block_include_pager') === '1') {
-            $lost[] = 'pager';
+        if ($lost !== []) {
+            ImportWarningManager::addWarning('content', 'fad_facets_features_lost', [
+                'site' => $site,
+                'page_slug' => $pageSlug,
+                'page_url' => ProcessingContext::getWordPressPageLink(),
+                'lost' => \implode(', ', \array_map(static fn (bool|float|int|string $facet): string => 'facet '.$facet, $lost)),
+            ]);
         }
-
-        if (($attributes['align'] ?? '') === 'full') {
-            $lost[] = 'full width';
-        }
-
-        ImportWarningManager::addWarning('content', 'fad_facets_features_lost', [
-            'site' => $site,
-            'page_slug' => $pageSlug,
-            'page_url' => ProcessingContext::getWordPressPageLink(),
-            'lost' => \implode(', ', $lost),
-        ]);
 
         // The set requires a description the block does not carry, so say it is empty
         ImportWarningManager::addWarning('content', 'fad_block_missing_description', [
@@ -85,16 +87,24 @@ class FindADocFacetsParser
             'block' => 'acf/uamswp-fad-facetwp-blocks',
         ]);
 
-        return [
+        $background = $this->text($data, 'facetwp_block_background_color');
+        $result = [
             'id' => (new RowId)->generate(),
-            'type' => 'uamsweb_block_fad_locations',
+            'type' => $set,
             'enabled' => true,
             'block_heading' => HtmlTagStripper::strip($this->text($data, 'facetwp_block_heading')),
             'hide_block_heading' => $this->text($data, 'facetwp_block_hide_heading') === '1',
             'block_description' => '',
-            'background_color' => $this->text($data, 'facetwp_block_background_color') === '' ? 'bg-white' : $this->text($data, 'facetwp_block_background_color'),
+            'background_color' => $background === '' ? 'bg-white' : $background,
             'more_query' => false,
+            'layout' => 'table',
         ];
+
+        if ($set === 'uamsweb_block_fad_locations') {
+            $result['table_columns'] = self::LOCATION_TABLE_COLUMNS;
+        }
+
+        return $result;
     }
 
     /**

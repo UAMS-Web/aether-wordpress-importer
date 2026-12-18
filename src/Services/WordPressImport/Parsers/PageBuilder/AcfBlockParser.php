@@ -550,8 +550,8 @@ class AcfBlockParser
                 $pageSlug
             );
 
-        // A recognitions block takes the heading of a section dropped just before it
-        $sectionHeading = $type === 'fad-recognitions' ? $this->droppedSectionHeading : null;
+        // A recognitions or FacetWP block takes the heading of a section dropped just before it
+        $sectionHeading = \in_array($type, ['fad-recognitions', 'uamswp-fad-facetwp-blocks'], true) ? $this->droppedSectionHeading : null;
 
         $set = match ($type) {
             'action-bar' => $this->actionBarParser->parse($attributes, $site, $assetImporter, $output),
@@ -574,12 +574,13 @@ class AcfBlockParser
             'uamswp-fad-facetwp-blocks' => $this->findADocFacetsParser->parse($attributes, $site, $pageSlug),
         };
 
-        // Name the recognitions block with the section's heading, and report the pairing
+        // Name the block with the section's heading, and report the pairing
         if ($sectionHeading !== null && $sectionHeading !== '' && $set !== []) {
             $set['block_heading'] = $sectionHeading;
 
-            ImportWarningManager::addWarning('content', 'fad_recognitions_heading_from_section', [
+            ImportWarningManager::addWarning('content', 'fad_heading_from_section', [
                 'page_slug' => $pageSlug,
+                'block' => 'acf/'.$type,
                 'page_url' => ProcessingContext::getWordPressPageLink(),
                 'heading' => $sectionHeading,
             ]);

@@ -113,6 +113,7 @@ it('maps a recognitions block onto the providers set filtered to the matching li
         'background_color' => 'bg-white',
         'more_query' => false,
         'enable_filtering' => false,
+        'layout' => 'table',
         'recognition_lists' => ['list-1'],
     ])
         ->and($set['id'])->toBeString()
@@ -135,7 +136,7 @@ it('skips a recognitions block whose list the host does not hold or the export d
     'a term of another taxonomy' => ['7893', [fadbTerm('7893', 'category', 'castle-connolly-top-doctors-2024', 'Castle')]],
 ]);
 
-it('maps the locations facet template onto the locations set and reports what it loses', function (): void {
+it('maps a locations facet template onto the locations table and reports the facets it loses', function (): void {
     ProcessingContext::setWordPressPageLink('https://old.test/make-an-appointment/');
 
     $set = (new FindADocFacetsParser)->parse(fadbFacetsBlock(), 'default', 'make-an-appointment');
@@ -148,17 +149,19 @@ it('maps the locations facet template onto the locations set and reports what it
         'block_description' => '',
         'background_color' => 'bg-gray',
         'more_query' => false,
+        'layout' => 'table',
+        'table_columns' => ['general_phone', 'appointment_phone'],
     ])
         ->and(fadbWarnings('fad_facets_features_lost'))->toBe([[
             'site' => 'default',
             'page_slug' => 'make-an-appointment',
             'page_url' => 'https://old.test/make-an-appointment/',
-            'lost' => 'facet search, pager, full width',
+            'lost' => 'facet search',
         ]])
         ->and(fadbWarnings('fad_block_missing_description')[0]['block'])->toBe('acf/uamswp-fad-facetwp-blocks');
 });
 
-it('keeps a hidden heading and the default background, and reports no loss for a plain template', function (): void {
+it('keeps a hidden heading and the default background, and reports no loss for a template with no facets', function (): void {
     $block = ['data' => [
         'facetwp_block_heading' => 'Locations',
         'facetwp_block_hide_heading' => '1',
@@ -169,19 +172,29 @@ it('keeps a hidden heading and the default background, and reports no loss for a
     $set = (new FindADocFacetsParser)->parse($block, 'default', 'locations');
 
     expect($set)->toMatchArray(['hide_block_heading' => true, 'background_color' => 'bg-white'])
-        ->and(fadbWarnings('fad_facets_features_lost')[0]['lost'])->toBe('');
+        ->and(fadbWarnings('fad_facets_features_lost'))->toBe([]);
 });
 
-it('does not map a facet template other than the locations list', function (): void {
+it('maps a providers facet template onto the providers table, without phone columns', function (): void {
     $block = fadbFacetsBlock();
-    $block['data'] = ['facetwp_block_facet_template' => 'provider_list'];
+    $block['data'] = ['facetwp_block_facet_template' => 'provider_list', 'facetwp_block_heading' => 'Location Phone Numbers'];
+
+    $set = (new FindADocFacetsParser)->parse($block, 'default', 'doctors');
+
+    expect($set)->toMatchArray(['type' => 'uamsweb_block_fad_providers', 'layout' => 'table', 'block_heading' => 'Location Phone Numbers'])
+        ->and($set)->not->toHaveKey('table_columns');
+});
+
+it('does not map a facet template that lists neither locations nor providers', function (): void {
+    $block = fadbFacetsBlock();
+    $block['data'] = ['facetwp_block_facet_template' => 'news_list'];
 
     $set = (new FindADocFacetsParser)->parse($block, 'default', 'doctors');
 
     expect($set)->toBe([])
         ->and(fadbWarnings('fad_facets_template_unmapped')[0])->toMatchArray([
             'page_slug' => 'doctors',
-            'template' => 'provider_list',
+            'template' => 'news_list',
         ])
         ->and(fadbWarnings('fad_facets_features_lost'))->toBe([]);
 });
@@ -225,8 +238,9 @@ it('names a recognitions block with the heading of the empty section just before
     expect($sets)->toHaveCount(2)
         ->and($sets[0])->toBeNull()
         ->and($sets[1])->toMatchArray(['block_heading' => 'Castle Connolly Top Doctors at UAMS Health', 'recognition_lists' => ['list-1']])
-        ->and(fadbWarnings('fad_recognitions_heading_from_section'))->toBe([[
+        ->and(fadbWarnings('fad_heading_from_section'))->toBe([[
             'page_slug' => 'castle',
+            'block' => 'acf/fad-recognitions',
             'page_url' => null,
             'heading' => 'Castle Connolly Top Doctors at UAMS Health',
         ]]);
@@ -241,5 +255,15 @@ it('keeps the list name when no empty section comes just before the recognitions
 
     expect($alone[0])->toMatchArray(['block_heading' => 'Castle Connolly Top Doctors 2024'])
         ->and($afterOther[1])->toMatchArray(['block_heading' => 'Castle Connolly Top Doctors 2024'])
-        ->and(fadbWarnings('fad_recognitions_heading_from_section'))->toBe([]);
+        ->and(fadbWarnings('fad_heading_from_section'))->toBe([]);
+});
+
+it('names a FacetWP block with the heading of the empty section just before it', function (): void {
+    $html = '<!-- wp:acf/uams-section {"name":"acf/uams-section","data":{"section_heading":"Phone Numbers"}} --><!-- /wp:acf/uams-section -->'
+        .'<!-- wp:acf/uamswp-fad-facetwp-blocks {"name":"acf/uamswp-fad-facetwp-blocks","data":{"facetwp_block_heading":"Own heading","facetwp_block_facet_template":"location_list"}} /-->';
+
+    $sets = fadbParseBlocks($html, []);
+
+    expect($sets[1])->toMatchArray(['type' => 'uamsweb_block_fad_locations', 'block_heading' => 'Phone Numbers'])
+        ->and(fadbWarnings('fad_heading_from_section')[0]['block'])->toBe('acf/uamswp-fad-facetwp-blocks');
 });
