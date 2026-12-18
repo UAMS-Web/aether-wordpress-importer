@@ -26,8 +26,10 @@ uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
  * @param  string  $collection  The collection handle
  * @param  int  $postId  The WordPress post id
  * @param  string  $locale  The site
+ * @param  string  $type  The type `wordpress_source` carries
+ * @param  bool  $bareKeyOnly  Whether to store only the bare `wordpress_post_id`, as an entry written before #928 does
  */
-function providerHostEntry(string $id, string $collection, int $postId, string $locale = 'default'): void
+function providerHostEntry(string $id, string $collection, int $postId, string $locale = 'default', string $type = 'post', bool $bareKeyOnly = false): void
 {
     $entry = EntryFacade::make();
 
@@ -39,7 +41,9 @@ function providerHostEntry(string $id, string $collection, int $postId, string $
     $entry->collection($collection);
     $entry->locale($locale);
     $entry->slug($id);
-    $entry->data(['title' => $id, 'wordpress_post_id' => $postId]);
+    $entry->data($bareKeyOnly
+        ? ['title' => $id, 'wordpress_post_id' => $postId]
+        : ['title' => $id, 'wordpress_source' => ['site' => 'uamshealth.com', 'id' => $postId, 'type' => $type]]);
     $entry->save();
 }
 
@@ -76,4 +80,19 @@ it('resolves a link through the host entries by default', function (): void {
     providerHostEntry('exp-a', 'clinical_expertise', 20);
 
     expect((new ProviderRelationshipMapper)->map(['physician_expertise' => '20'], 'default')['data'])->toBe(['expertise' => ['exp-a']]);
+});
+
+it('finds an entry that carries only the new key, and no entry that carries only the bare one', function (): void {
+    providerHostEntry('exp-new', 'clinical_expertise', 20);
+    // Written before #928: the bare id alone, until the backfill (#930) stamps it
+    providerHostEntry('exp-old', 'clinical_expertise', 21, 'default', 'post', true);
+
+    expect(ProviderRelationshipMapper::hostEntries('clinical_expertise', 'default', '20'))->toBe(['exp-new'])
+        ->and(ProviderRelationshipMapper::hostEntries('clinical_expertise', 'default', '21'))->toBe([]);
+});
+
+it('does not read a term id as a post id', function (): void {
+    providerHostEntry('exp-term', 'clinical_expertise', 20, 'default', 'term');
+
+    expect(ProviderRelationshipMapper::hostEntries('clinical_expertise', 'default', '20'))->toBe([]);
 });

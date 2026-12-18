@@ -14,7 +14,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Taxonomies\PostCat
  * `uamsweb_block_news`'s `full` format picks its featured article through an
  * `entries` field over `posts`, while WordPress stores that selection as a raw
  * post id. The map between them already exists and needed no new field: since
- * wordpress-importer-archive#446 every imported post carries `wordpress_post_id` in its entry data, spread
+ * wordpress-importer-archive#446 every imported post carries `wordpress_post_id` in its entry data (and, since #928, `wordpress_source`), spread
  * in by {@see XpathHelper::extractMigrationRedirectMetadata()} for the migration
  * redirect generator. Nothing in *this importer* read it back off a saved entry
  * until now — the host app does, in `MigrationRedirectGenerator::…` — which is
@@ -183,7 +183,7 @@ final class NewsArticleResolver
         // match. Spelling the lookup both ways instead was tried and removed: on
         // this build neither half can be distinguished from the other, so it was
         // redundancy no test could hold to account.
-        $query->where('wordpress_post_id', (int) $wordPressPostId);
+        WordPressSource::constrain($query, (int) $wordPressPostId, WordPressSource::POST);
 
         $matches = $query->get();
         $entryIds = [];

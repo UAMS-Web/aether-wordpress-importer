@@ -117,7 +117,7 @@ beforeEach(function (): void {
         ['organizations', 'org-msk', 'musculoskeletal-service-line', 'Musculoskeletal Service Line', ['organization_role' => 'service_line']],
         ['organizations', 'org-im', 'internal-medicine', 'Department of Internal Medicine', ['organization_role' => 'department_academic']],
         ['recognition_lists', 'list-soiree-2022', 'soiree-top-docs-2022', 'Soirée Top Docs 2022', []],
-        ['clinical_locations', 'loc-900', 'uams-medical-center', 'UAMS Medical Center', ['wordpress_post_id' => 900]],
+        ['clinical_locations', 'loc-900', 'uams-medical-center', 'UAMS Medical Center', ['wordpress_source' => ['site' => 'uamshealth.com', 'id' => 900, 'type' => 'post']]],
     ] as [$handle, $id, $slug, $title, $values]) {
         $collection = CollectionFacade::make($handle);
         $collection->sites(['default']);

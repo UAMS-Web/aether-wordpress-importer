@@ -12,9 +12,9 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\Provider
  *
  * A `fad-providers` or `fad-locations` block holds raw post ids. The block's fields hold
  * entries, and an imported entry's id is `{slug}-{post id}-{random}`, so no value built
- * from the post alone can name one. What links the two is `wordpress_post_id`, which
+ * from the post alone can name one. What links the two is `wordpress_source` (#929), which
  * every provider, location and expertise entry carries in its data
- * ({@see XpathHelper::extractMigrationRedirectMetadata()}), so the id is looked up on the
+ * ({@see WordPressSource}), so the id is looked up on the
  * entries already imported rather than read from the page's export. A page run exports
  * only pages, posts and the like, so the posts a block names are never in it.
  *

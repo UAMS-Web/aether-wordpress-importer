@@ -59,7 +59,7 @@ afterEach(function (): void {
 });
 
 /**
- * Create a `posts` entry carrying a `wordpress_post_id` and return its id.
+ * Create a `posts` entry carrying a `wordpress_source` and return its id.
  *
  * @param  int  $wordPressPostId  The WordPress post id to store
  * @param  string  $site  The site handle
@@ -81,7 +81,7 @@ function makeWiringArticle(
     $entry->locale($site);
     $entry->slug($slug);
     $entry->set('title', $slug);
-    $entry->set('wordpress_post_id', $wordPressPostId);
+    $entry->set('wordpress_source', ['site' => 'uamshealth.com', 'id' => $wordPressPostId, 'type' => 'post']);
     $entry->published(true);
     $entry->save();
 
