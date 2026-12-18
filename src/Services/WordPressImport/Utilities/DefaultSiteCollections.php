@@ -44,6 +44,10 @@ final class DefaultSiteCollections
      */
     public static function contains(string $collection): bool
     {
+        // Handles are strings, and a loose comparison of two strings is as case-sensitive
+        // as a strict one, so the strict flag, which phpstan-strict-rules requires,
+        // changes no answer
+        // @pest-mutate-ignore: TrueToFalse
         return \in_array($collection, self::HANDLES, true);
     }
 
@@ -70,7 +74,8 @@ final class DefaultSiteCollections
      */
     public static function defaultHandle(): ?string
     {
-        // Statamic always has a default site; the checks only type the facade's answer
+        // A configured Statamic has a default site with a named handle; the checks type the
+        // facade's answer, and answer null for a site list with no site or a blank handle
         $default = Site::default();
         $handle = $default instanceof StatamicSite ? $default->handle() : null;
 

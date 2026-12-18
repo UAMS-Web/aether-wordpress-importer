@@ -47,6 +47,20 @@ it('names the default site', function (): void {
     expect(DefaultSiteCollections::defaultHandle())->toBe('main');
 });
 
+it('names no default site, and answers the run site, when no site is configured', function (): void {
+    Site::setSites([]);
+
+    expect(DefaultSiteCollections::defaultHandle())->toBeNull()
+        ->and(DefaultSiteCollections::for('people', 'health'))->toBe('health');
+});
+
+it('names no default site, and answers the run site, when the first site has a blank handle', function (): void {
+    Site::setSites(['' => ['name' => 'Blank', 'locale' => 'en_US', 'url' => '/']]);
+
+    expect(DefaultSiteCollections::defaultHandle())->toBeNull()
+        ->and(DefaultSiteCollections::for('people', 'health'))->toBe('health');
+});
+
 it('looks a provider up on the default site, and a location on the run site', function (): void {
     $asked = [];
     $mapper = new ClinicalRelationshipMapper(
