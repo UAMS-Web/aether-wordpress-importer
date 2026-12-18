@@ -101,18 +101,66 @@ final class LocationEntryWriter
         }
     }
 
+    /**
+     * Save the entry and check the file Statamic wrote, naming which check failed.
+     *
+     * @param  Entry  $entry  The entry to save
+     * @param  string  $slug  Its slug, for the message
+     *
+     * @throws RuntimeException When the save is refused, leaves no file, or leaves a file that differs from the entry
+     */
     private static function saveAndVerify(
         Entry $entry,
         string $slug
     ): void {
-        if ($entry->save() !== false) {
-            $path = $entry->path();
-            if (\is_string($path) && LocalFile::exists($path) && LocalFile::get($path) === $entry->fileContents()) {
-                return;
-            }
+        $failure = "Could not save location '{$slug}' in Statamic.";
+
+        // A listener that halts the save makes it return false
+        if ($entry->save() === false) {
+            throw new RuntimeException("{$failure} A listener refused the save.");
         }
 
-        throw new RuntimeException("Could not save location '{$slug}' in Statamic.");
+        $path = $entry->path();
+        if (! \is_string($path) || ! LocalFile::exists($path)) {
+            // The path is exported as written, so an entry with no path reads NULL
+            $shown = \var_export($path, true);
+
+            throw new RuntimeException("{$failure} No file was found at {$shown} after the save.");
+        }
+
+        // The entry is read after the save, so a listener that changed it since the write shows here
+        $onDisk = LocalFile::get($path);
+        $expected = $entry->fileContents();
+        // An entry's file contents are always text; the assertion is for the analyzer
+        // @pest-mutate-ignore: RemoveFunctionCall
+        \assert(\is_string($expected));
+        if ($onDisk !== $expected) {
+            throw new RuntimeException("{$failure} The file at '{$path}' differs from the entry: ".self::describeDifference($onDisk, $expected).'.');
+        }
+    }
+
+    /**
+     * Say where two strings first differ, in bytes only so no field value reaches a log.
+     *
+     * Public so its offsets can be pinned directly; the writer is its only caller.
+     *
+     * @param  string  $onDisk  The file as read
+     * @param  string  $expected  The entry's file contents
+     * @return string The first differing byte, and both lengths
+     */
+    public static function describeDifference(
+        string $onDisk,
+        string $expected
+    ): string {
+        $shared = \min(\strlen($onDisk), \strlen($expected));
+        $offset = 0;
+        while ($offset < $shared && $onDisk[$offset] === $expected[$offset]) {
+            $offset++;
+        }
+
+        $byteAt = static fn (string $text): string => $offset < \strlen($text) ? '0x'.\bin2hex($text[$offset]) : 'end of text';
+
+        return "first difference at byte {$offset} (file {$byteAt($onDisk)}, entry {$byteAt($expected)}), file ".\strlen($onDisk).' bytes, entry '.\strlen($expected).' bytes';
     }
 
     /**
