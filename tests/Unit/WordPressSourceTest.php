@@ -80,6 +80,7 @@ describe('reading a value back', function (): void {
     })->with([
         'null' => [null],
         'a bare id' => [42],
+        'an object that only acts as an array' => [new ArrayObject(['site' => 'uamshealth.com', 'id' => 42, 'type' => 'post'])],
         'an empty array' => [[]],
         'no site' => [['id' => 42, 'type' => 'post']],
         'no id' => [['site' => 'uamshealth.com', 'type' => 'post']],
@@ -124,6 +125,11 @@ describe('stamping data', function (): void {
             ->and(WordPressSource::stamp('https://uamshealth.com', ' 9 ', WordPressSource::TERM))->toBe(['wordpress_source' => ['site' => 'uamshealth.com', 'id' => 9, 'type' => 'term']]);
     });
 
+    it('stamps the smallest id a WordPress object can have', function (): void {
+        expect(WordPressSource::stamp('https://uamshealth.com', 1, WordPressSource::POST))->toBe(['wordpress_source' => ['site' => 'uamshealth.com', 'id' => 1, 'type' => 'post']])
+            ->and(WordPressSource::stamp('https://uamshealth.com', '1', WordPressSource::POST))->toBe(['wordpress_source' => ['site' => 'uamshealth.com', 'id' => 1, 'type' => 'post']]);
+    });
+
     it('stamps nothing it could not name one object by', function (string $siteUrl, int|string $id): void {
         expect(WordPressSource::stamp($siteUrl, $id, WordPressSource::POST))->toBe([]);
     })->with([
@@ -131,6 +137,7 @@ describe('stamping data', function (): void {
         'a site URL with no host' => ['/news', '42'],
         'a blank id' => ['https://uamshealth.com', ''],
         'a zero id' => ['https://uamshealth.com', '0'],
+        'a zero id as a number' => ['https://uamshealth.com', 0],
         'an id that is not digits' => ['https://uamshealth.com', '4x'],
         'a negative id' => ['https://uamshealth.com', -1],
         'a negative id as text' => ['https://uamshealth.com', '-1'],

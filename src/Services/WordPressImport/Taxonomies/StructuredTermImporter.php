@@ -86,8 +86,8 @@ class StructuredTermImporter
      * @param  bool  $overwrite  Whether an existing entry's data is replaced. False leaves the entry, and its
      *                           place in the tree, as they are. A post finds its category by slug, so an
      *                           additional copy would never be used: that choice passes false too (#819)
-     * @param  string  $siteUrl  The export's `wp:base_blog_url`, which names the site each entry's
-     *                           `wordpress_source` records (#928). Blank writes no source
+     * @param  ?string  $siteUrl  The export's `wp:base_blog_url`, which names the site each entry's
+     *                            `wordpress_source` records (#928). Null writes no source
      * @return int The number of terms imported
      */
     public function import(
@@ -97,7 +97,7 @@ class StructuredTermImporter
         string $site,
         OutputInterface $output,
         bool $overwrite,
-        string $siteUrl = ''
+        ?string $siteUrl = null
     ): int {
         // A missing destination is a configuration problem in the host app, not
         // a reason to abort the whole import — report it and skip the taxonomy.
@@ -163,7 +163,7 @@ class StructuredTermImporter
                 $parsedTerm['name'],
                 $collectionHandle,
                 $site,
-                WordPressSource::stamp($siteUrl, $termId, WordPressSource::TERM)
+                $siteUrl === null ? [] : WordPressSource::stamp($siteUrl, $termId, WordPressSource::TERM)
             );
 
             if ($entryId === null) {

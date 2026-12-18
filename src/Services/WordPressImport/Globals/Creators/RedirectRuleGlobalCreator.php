@@ -112,15 +112,13 @@ class RedirectRuleGlobalCreator extends BaseGlobalCreator
         // collection, one entry per rule, rather than to a site's global set (wordpress-importer-archive#1306)
         // A parser with no channel read yet has no base blog URL, and is not a vanity domain
         try {
-            $siteUrl = $xmlParser->getBaseBlogUrl();
-            $domainHost = self::redirectDomainHost($siteUrl);
+            $domainHost = self::redirectDomainHost($xmlParser->getBaseBlogUrl());
         } catch (\RuntimeException) {
-            $siteUrl = '';
             $domainHost = null;
         }
 
         if ($domainHost !== null) {
-            $this->createRedirectDomainEntries($domainHost, $redirectRules, $site, $assetImporter, $output, $siteUrl);
+            $this->createRedirectDomainEntries($domainHost, $redirectRules, $site, $assetImporter, $output, $xmlParser->getBaseBlogUrl());
 
             return;
         }

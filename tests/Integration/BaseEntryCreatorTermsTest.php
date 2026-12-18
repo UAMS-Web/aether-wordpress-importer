@@ -545,7 +545,7 @@ final class TermsOverwriteLog
     public static array $choices = [];
 
     /**
-     * @var list<string> The site URLs, in order
+     * @var list<?string> The site URLs, in order
      */
     public static array $siteUrls = [];
 }
@@ -580,10 +580,10 @@ function termsHanded(): ArrayObject
          * @param  string  $site  The site
          * @param  OutputInterface  $output  Console output
          * @param  bool  $overwrite  Whether existing entries are replaced
-         * @param  string  $siteUrl  The export's `wp:base_blog_url`
+         * @param  ?string  $siteUrl  The export's `wp:base_blog_url`
          * @return int No entries imported
          */
-        public function import(array $terms, string $wordpressTaxonomy, string $collectionHandle, string $site, OutputInterface $output, bool $overwrite = true, string $siteUrl = ''): int
+        public function import(array $terms, string $wordpressTaxonomy, string $collectionHandle, string $site, OutputInterface $output, bool $overwrite = true, ?string $siteUrl = null): int
         {
             $this->handed->append([$wordpressTaxonomy, $collectionHandle, termsSlugs($terms)]);
             TermsOverwriteLog::$choices[] = $overwrite;
