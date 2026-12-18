@@ -763,7 +763,7 @@ it('leaves an already-enabled collection alone', function (): void {
     expect($result['output'])->not->toContain("Enabled 'default' for collection 'pages'.");
 });
 
-it('skips a content type whose collection is not enabled for the site, without enabling it', function (): void {
+it('enables the collection for the site when it is not enabled yet', function (): void {
     // SiteManager has no constructor, so a partial mock is safe to drive through a
     // complete run — unstubbed methods behave exactly as the real object.
     $siteManager = Mockery::mock(SiteManager::class);
@@ -773,14 +773,22 @@ it('skips a content type whose collection is not enabled for the site, without e
         ->with('default', 'pages')
         ->andReturnFalse();
 
-    // The gate asks once and reports; a run never adds the site to the collection (#887)
+    // `atLeast()->once()`, not `once()`: the command's constructor hands the same
+    // SiteManager to the EntryCreator, which enables the collection again on its own
+    // path once this double reports it as disabled. Two calls is the real behavior;
+    // pinning the count would assert an internal detail the command does not own.
     importCommandExpectation($siteManager, 'enableCollectionForSite')
+        ->atLeast()
         ->once()
         ->with('default', 'pages', Mockery::any())
-        ->andReturnFalse();
+        ->andReturnTrue();
 
-    // Installed through registerCommand(), NOT app()->instance(), so the double is
-    // handed to the command directly (wordpress-importer-archive#461).
+    // Installed through registerCommand(), NOT app()->instance(). A container
+    // binding is only picked up if the kernel happens to resolve the command after
+    // it — and it does not do so reliably: bound that way this test passed in a
+    // full-file run and failed alone, with the real SiteManager reporting the
+    // collection as already enabled. That is precisely the order dependence wordpress-importer-archive#461
+    // exists to remove, so the double is handed to the command directly.
     importCommandRegisterWithDoubles(null, null, null, $siteManager);
 
     $xmlPath = $this->createTemporaryXmlFile($this->buildXmlContent([$this->getGutenbergPageItem()]));
@@ -788,10 +796,10 @@ it('skips a content type whose collection is not enabled for the site, without e
 
     $result = importCommandRun($xmlPath);
 
-    expect($result['exit'])->toBe(1);
+    expect($result['exit'])->toBe(0);
     expect($result['output'])
-        ->not->toContain("Enabled 'default' for collection 'pages'.")
-        ->toContain("  - page (the 'pages' collection is not enabled for the 'default' site)");
+        ->toContain("Enabled 'default' for collection 'pages'.")
+        ->toContain('Import process complete.');
 });
 
 // ---

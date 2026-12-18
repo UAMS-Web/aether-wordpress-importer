@@ -131,20 +131,12 @@ class ReusableBlockCoordinator
         // Inform user that reusable block import phase is starting
         $output->writeln('Processing reusable content imports...');
 
-        // Check the reusable_content collection is enabled for the site; a run never
-        // widens its sites, so one that is not takes no reusable content there (#887)
-        if (
-            ! $this->siteManager->enableCollectionForSite(
-                $site,
-                'reusable_content',
-                $output
-            )
-        ) {
-            // Clear the tracked post IDs, as a finished import does
-            WpBlockBlockProcessor::clearWpBlockPostIds();
-
-            return;
-        }
+        // Enable the reusable_content collection for the site
+        $this->siteManager->enableCollectionForSite(
+            $site,
+            'reusable_content',
+            $output
+        );
 
         // Initialize structure for the reusable_content collection
         $this->collectionStructureManager->initializeStructureForSite(

@@ -62,12 +62,12 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\AssetRef
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\CollectionStructureManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentRoot;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\DatalessEntrySweeper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\DefaultSiteCollections;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\DroppedAnchorTracker;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EmbeddedFormOrigins;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningDisplayService;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\PeopleSite;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\PeopleShortcodeProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\SearchIndexUpdates;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\SiteManager;
@@ -206,7 +206,7 @@ class ImportWordPress extends Command
     protected $signature = 'statamic:import:wordpress {file? : The path to the WordPress XML export file, or the directory to materialize into when --source=api}
         {--source=wxr : Where content comes from: wxr (a local export file) or api (the migration API)}
         {--site= : The network site id to read, when --source=api. A positive whole number; the run is refused if it is anything else}
-        {--statamic-site= : The Statamic site handle to import into, supplying without a prompt what the run would otherwise ask for. A handle that is not configured is refused before anything is written. Providers, people showcase and team showcase posts always go to the default site, whatever this names}
+        {--statamic-site= : The Statamic site handle to import into, supplying without a prompt what the run would otherwise ask for. A handle that is not configured is refused before anything is written. Providers, people showcase and team showcase posts, and building and parking facilities, always go to the default site, whatever this names}
         {--modified-after= : Only read posts modified after this timestamp, when --source=api. YYYY-MM-DD, "YYYY-MM-DD HH:MM" (GMT, seconds optional), or ISO 8601; anything else is refused by the API}
         {--network= : The network WordPress address to read, when --source=api. An absolute https:// URL, supplying without a prompt what the run would otherwise ask for. Required by --key-from-stdin}
         {--key-from-stdin : Read that network\'s migration API key from the first line of standard input rather than asking for it, so an API-sourced run needs no terminal. Requires --network}
@@ -479,9 +479,10 @@ class ImportWordPress extends Command
     /**
      * The site a content type's entries are written to (#887).
      *
-     * Entries in the `people` collection (providers, people showcase and team showcase
-     * posts) belong to the default site only, so a type mapped there is written to it
-     * whatever site the run targets. Every other type is written to the run's site.
+     * A type mapped to a collection whose entries belong to the default site only
+     * (`DefaultSiteCollections`, which holds `people` for providers, people showcase and
+     * team showcase posts) is written there whatever site the run targets. Every other
+     * type is written to the run's site.
      *
      * @param  string  $contentType  The WordPress content type being imported
      * @param  string  $runSite  The site the run targets
@@ -491,7 +492,7 @@ class ImportWordPress extends Command
     {
         $handle = $this->defaultMappings[$contentType]['handle'] ?? null;
 
-        return \is_string($handle) ? PeopleSite::for($handle, $runSite) : $runSite;
+        return \is_string($handle) ? DefaultSiteCollections::for($handle, $runSite) : $runSite;
     }
 
     /**
@@ -1441,18 +1442,14 @@ class ImportWordPress extends Command
                             $defaultHandle
                         )
                     ) {
-                        // Report the mismatch; the collection's sites are the host's to
-                        // change, so the run never widens them (#887)
+                        // Enable collection for the site
                         $this->enableCollectionForSite(
                             $site,
                             $defaultHandle
                         );
 
-                        // Record the abandonment so the exit code reflects it (#291)
-                        $skippedAtGate[] = "$contentType (the '$defaultHandle' collection is not enabled for the '$site' site)";
-
-                        // Skip to next iteration of loop
-                        continue;
+                        // Confirm to user that collection was enabled
+                        $this->info("Enabled '$site' for collection '$defaultHandle'.");
                     }
                 } elseif ($defaultType === 'global') { // Check if default type is global
                     // Find global set by handle
@@ -2183,13 +2180,13 @@ class ImportWordPress extends Command
         // missing behind an exit 0 (wordpress-importer-archive#704) — name what was dropped and fail.
         if ($skippedAtGate !== []) {
             $this->newLine();
-            $this->error('Nothing was imported for the following content types, because a destination was missing or not enabled for the site:');
+            $this->error('Nothing was imported for the following content types, because a destination was missing:');
 
             foreach ($skippedAtGate as $skipped) {
                 $this->line("  - $skipped");
             }
 
-            $this->warn('Create the missing destinations, or enable them for the site, and re-run; the import is incomplete.');
+            $this->warn('Create the missing destinations and re-run; the import is incomplete.');
 
             // Return failure so a caller, a script or CI cannot read this as a success.
             return 1;

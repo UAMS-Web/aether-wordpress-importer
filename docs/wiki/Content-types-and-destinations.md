@@ -42,15 +42,15 @@ The command asks how an item that already exists is handled, for each kind of da
 
 ## Collections, globals and taxonomies enabled for the site
 
-**A run never adds the site to a collection.** A collection's `sites` list is the application's own configuration. When a content type's collection is not enabled for the selected site, the type is skipped, named at the end of the run with the reason, and the run exits non-zero; a collection the content only refers to (tables, reusable content, logo list items, a category destination) takes nothing on that site, and the run's warning summary lists it under `collection_not_enabled_for_site`. Add the site to the collection's `sites` and run again.
+The importer enables a collection, global set or taxonomy for the selected site when the content needs it. For example:
 
-The importer still enables a global set or taxonomy for the selected site when the content needs it. Content needs these destinations, for example; one that is a taxonomy is enabled, and one that is a collection must already list the site:
-
-| Needed | When |
+| Enabled | When |
 | --- | --- |
 | `people_group` | `uamspeople` imports, or pages using `show-people` shortcodes |
 | `region` and `location_type` | Pages with Find-a-Doc blocks |
 | `logos_item_categories` | Pages with logo list blocks |
+
+**Some collections stay on the default site.** `people`, `facilities` and the lookups the importer only reads (`organizations`, `recognition_lists`, `patient_types`, `geographic_locations`, `lookup_options`) hold network-wide data, so they belong to the default site whatever site the run targets. The importer writes providers, people showcase and team showcase posts and the building and parking facilities there, looks entries up there, and never adds the run's site to these collections.
 
 ## Safeguards
 

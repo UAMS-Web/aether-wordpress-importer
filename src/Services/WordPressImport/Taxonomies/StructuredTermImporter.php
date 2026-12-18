@@ -132,19 +132,12 @@ class StructuredTermImporter
         // writes files the next cold Stache build silently drops from the index,
         // after the run has already reported success — and the destinations are
         // enabled for far fewer sites than the content that references them.
-        //
-        // A run never widens the collection's `sites:` list (#887), so a destination not
-        // enabled for this site takes no entries here, and the site manager has reported it.
         // ---
-        if (
-            ! $this->enableDestinationForSite(
-                $collectionHandle,
-                $site,
-                $output
-            )
-        ) {
-            return 0;
-        }
+        $this->enableDestinationForSite(
+            $collectionHandle,
+            $site,
+            $output
+        );
 
         // Map slug to term id so `wp:term_parent` can be resolved to the id the
         // tree keys nodes by.
@@ -353,7 +346,7 @@ class StructuredTermImporter
     }
 
     /**
-     * Check the destination collection is enabled for this site, and initialize its structure.
+     * Enable the destination collection for this site and initialize its structure.
      *
      * The same two steps every other site-scoped write in this importer performs
      * before creating entries (see `EntryCreator::enableCollectionAndStructureForContentType()`).
@@ -364,23 +357,18 @@ class StructuredTermImporter
      * @param  string  $collectionHandle  The destination Statamic collection handle
      * @param  string  $site  The Statamic site handle
      * @param  OutputInterface  $output  Console output for logging
-     * @return bool False when the collection is not enabled for the site, which is reported
      */
     protected function enableDestinationForSite(
         string $collectionHandle,
         string $site,
         OutputInterface $output
-    ): bool {
-        // Check the collection's own `sites:` list holds the site; it is never widened (#887)
-        if (
-            ! app(SiteManager::class)->enableCollectionForSite(
-                $site,
-                $collectionHandle,
-                $output
-            )
-        ) {
-            return false;
-        }
+    ): void {
+        // Add the site to the collection's own `sites:` list if it is absent.
+        app(SiteManager::class)->enableCollectionForSite(
+            $site,
+            $collectionHandle,
+            $output
+        );
 
         // Give the collection a structure for this site so the tree has somewhere
         // to be written; `CollectionStructure::existsIn()` is false until then.
@@ -389,8 +377,6 @@ class StructuredTermImporter
             $site,
             $output
         );
-
-        return true;
     }
 
     /**

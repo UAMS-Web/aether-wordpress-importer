@@ -1080,21 +1080,20 @@ it('aborts, skips or imports knowledge base articles without a topic as the poli
 ]);
 
 /**
- * A run never adds the site to a destination collection's `sites`: the type is named with the
- * types skipped at a gate, nothing is written, and the run fails (#887).
+ * Today's behavior: the store is looked up by the collection handle rather than as a child of
+ * `entries`, so it is never found (#292).
  */
-it('skips a content type whose collection is not enabled for the site, and fails the run', function (): void {
+it('enables the destination collection for the site, with no Stache store clear (#292)', function (): void {
     iwriCollection('pages', ['other']);
     [$command, $buffer, $stands] = iwriCommand();
     $stands['siteManager']->enabled = false;
 
     [$status, $output] = iwriRun($command, $buffer, [iwriPart($this, ['page'])]);
 
-    expect($status)->toBe(1)
+    expect($status)->toBe(0)
         ->and(IwriLog::of('sites.enable'))->toBe([['default', 'pages']])
-        ->and(IwriLog::of('entries.create'))->toBe([])
-        ->and($output)->not->toContain('Enabled ')
-        ->and($output)->toEndWith("Nothing was imported for the following content types, because a destination was missing or not enabled for the site:\n  - page (the 'pages' collection is not enabled for the 'default' site)\nCreate the missing destinations, or enable them for the site, and re-run; the import is incomplete.\n");
+        ->and($output)->toContain("Enabled 'default' for collection 'pages'.\n")
+        ->and($output)->not->toContain("Stache cache for 'pages'");
 });
 
 it('leaves an enabled destination collection alone', function (): void {
@@ -1119,7 +1118,7 @@ it('skips a content type whose destination collection does not exist, and fails 
     expect($status)->toBe(1)
         ->and(IwriLog::of('entries.create'))->toBe([])
         ->and($output)->toContain("The 'pages' collection does not exist in Statamic.\nPlease create and configure the 'pages' collection before importing 'page' content.\n")
-        ->and($output)->toEndWith("Nothing was imported for the following content types, because a destination was missing or not enabled for the site:\n  - page (needs the 'pages' collection)\nCreate the missing destinations, or enable them for the site, and re-run; the import is incomplete.\n");
+        ->and($output)->toEndWith("Nothing was imported for the following content types, because a destination was missing:\n  - page (needs the 'pages' collection)\nCreate the missing destinations and re-run; the import is incomplete.\n");
 });
 
 it('imports redirect rules into the redirects global set, asking how to treat matching sets', function (): void {
@@ -1160,7 +1159,7 @@ it('skips redirect rules when the redirects global set does not exist, and fails
     expect($status)->toBe(1)
         ->and(IwriLog::of('globals.create'))->toBe([])
         ->and($output)->toContain("The 'redirects' global set does not exist in Statamic.\nPlease create and configure the 'redirects' global set before importing 'redirect_rule' content.\n")
-        ->and($output)->toEndWith("Nothing was imported for the following content types, because a destination was missing or not enabled for the site:\n  - redirect_rule (needs the 'redirects' global set)\nCreate the missing destinations, or enable them for the site, and re-run; the import is incomplete.\n");
+        ->and($output)->toEndWith("Nothing was imported for the following content types, because a destination was missing:\n  - redirect_rule (needs the 'redirects' global set)\nCreate the missing destinations and re-run; the import is incomplete.\n");
 });
 
 it('enables the taxonomies a page\'s blocks need, skipping the pages when one is missing', function (string $block, string $handle, array $asked): void {
@@ -1175,9 +1174,9 @@ it('enables the taxonomies a page\'s blocks need, skipping the pages when one is
         ->and(IwriLog::of('entries.create'))->toBe([])
         ->and($output)->toContain("Skipping import of 'page' as '{$handle}' is not enabled for 'default'.\n")
         ->and($output)->toEndWith(
-            "Nothing was imported for the following content types, because a destination was missing or not enabled for the site:\n"
+            "Nothing was imported for the following content types, because a destination was missing:\n"
             ."  - page (needs '{$handle}')\n"
-            ."Create the missing destinations, or enable them for the site, and re-run; the import is incomplete.\n"
+            ."Create the missing destinations and re-run; the import is incomplete.\n"
         );
 })->with([
     'a logo list' => ['logo-list', 'logos_item_categories', ['logos_item_categories']],
@@ -1636,6 +1635,24 @@ it('uploads assets when either upload setting is left out, as it defaults to on'
     'images left out, files off' => [['upload_files' => false]],
     'files left out, images off' => [['upload_images' => false]],
 ]);
+
+/**
+ * Enabling a collection clears no store, even one keyed by the collection's handle: the only
+ * clear is the one before the navigation pass (#292).
+ */
+it('clears no Stache store when it enables a collection', function (): void {
+    iwriCollection('pages', ['other']);
+    IwriPagesStore::$cleared = 0;
+    Stache::registerStore(new IwriPagesStore);
+    [$command, $buffer, $stands] = iwriCommand();
+    $stands['siteManager']->enabled = false;
+
+    [, $output] = iwriRun($command, $buffer, [iwriPart($this, ['page'])]);
+
+    expect($output)->toContain("Enabled 'default' for collection 'pages'.\n")
+        ->and($output)->not->toContain("Stache cache for 'pages'")
+        ->and(IwriPagesStore::$cleared)->toBe(1);
+});
 
 it('clears the Stache before the navigation pass', function (): void {
     iwriCollection('pages');

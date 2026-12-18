@@ -360,8 +360,7 @@ it('imports kbtag terms as knowledge_base_tags collection entries', function ():
         ->willReturnCallback(function (string $site, string $collection, OutputInterface $consoleOutput) use (&$enableCollectionCalls): bool {
             $enableCollectionCalls[] = [$site, $collection];
 
-            // Enabled: a false answer ends the KB run before anything is written (#887)
-            return true;
+            return false;
         });
 
     // Record the collection structure manager's initialize-structure calls
@@ -510,8 +509,7 @@ it('orchestrates the MinervaKB import workflow', function (): void {
             ->willReturnCallback(function (string $site, string $collection, OutputInterface $consoleOutput) use (&$enableCollectionCalls): bool {
                 $enableCollectionCalls[] = [$site, $collection];
 
-                // Enabled: a false answer ends the KB run before anything is written (#887)
-                return true;
+                return false;
             });
 
         // Record the collection structure manager's initialize-structure calls

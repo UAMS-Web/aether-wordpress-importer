@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 /**
  * Tests that `SiteManager` reports whether a collection or taxonomy is enabled for a
- * site, enables a taxonomy when it is not, never widens a collection (#887), says so to
- * the operator, and keeps the site list free of blanks and repeats.
+ * site, enables it when it is not, says so to the operator, and keeps the site list
+ * free of blanks and repeats.
  *
  * Multisite is switched on: without `statamic.system.multisite`, Statamic reports the
  * default site as a destination's only site whatever its `sites` list holds, so a
@@ -17,15 +17,19 @@ declare(strict_types=1);
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Event;
 use Statamic\Entries\Collection as StatamicCollection;
+use Statamic\Entries\Entry;
 use Statamic\Events\CollectionSaved;
 use Statamic\Events\TaxonomySaved;
 use Statamic\Facades\Collection as CollectionFacade;
+use Statamic\Facades\Entry as EntryFacade;
 use Statamic\Facades\Site;
+use Statamic\Facades\Stache;
 use Statamic\Facades\Taxonomy as TaxonomyFacade;
+use Statamic\Stache\Query\EntryQueryBuilder;
+use Statamic\Stache\Stores\CollectionEntriesStore;
 use Statamic\Taxonomies\Taxonomy as StatamicTaxonomy;
 use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
 use Symfony\Component\Console\Output\BufferedOutput;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\SiteManager;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 
@@ -74,6 +78,57 @@ function siteManagerSitesOf(string $handle): array
         : null;
 
     return $sites instanceof Collection ? \array_values($sites->all()) : [];
+}
+
+/**
+ * Save a `pages` entry for a site.
+ */
+function siteManagerEntry(string $site, string $slug): void
+{
+    $entry = EntryFacade::make();
+
+    if (! $entry instanceof Entry) {
+        throw new RuntimeException("Could not make an entry for '$slug'.");
+    }
+
+    $entry->collection('pages');
+    $entry->locale($site);
+    $entry->slug($slug);
+    $entry->save();
+}
+
+/**
+ * The slugs an entry query finds in the `pages` collection for a site.
+ *
+ * @return list<string>
+ */
+function siteManagerSlugsIn(string $site): array
+{
+    $query = EntryFacade::query();
+
+    if (! $query instanceof EntryQueryBuilder) {
+        throw new RuntimeException('Could not make an entry query.');
+    }
+
+    // Each where() narrows the builder in place
+    $query->where('collection', 'pages');
+    $query->where('site', $site);
+
+    $entries = $query->get();
+
+    if (! \is_iterable($entries)) {
+        throw new RuntimeException('The entry query answered no list.');
+    }
+
+    $slugs = [];
+
+    foreach ($entries as $entry) {
+        if ($entry instanceof Entry && \is_string($entry->slug())) {
+            $slugs[] = $entry->slug();
+        }
+    }
+
+    return $slugs;
 }
 
 /**
@@ -126,27 +181,45 @@ it('reports a taxonomy enabled only for the sites it lists', function (): void {
         ->and($manager->isTaxonomyEnabledForSite('default', 'missing'))->toBeFalse();
 });
 
-it('never adds a site to a collection, saving nothing, and reports the mismatch once', function (): void {
+it('enables a collection for a new site, saves it, keeps its others, and says so', function (): void {
     $output = new BufferedOutput;
     Event::fake([CollectionSaved::class]);
-    ImportWarningManager::clearWarnings();
 
-    $manager = new SiteManager;
-    $first = $manager->enableCollectionForSite('other', 'pages', $output);
-    $second = $manager->enableCollectionForSite('other', 'pages');
+    $enabled = (new SiteManager)->enableCollectionForSite('other', 'pages', $output);
 
-    Event::assertNotDispatched(CollectionSaved::class);
+    Event::assertDispatched(CollectionSaved::class);
 
-    expect($first)->toBeFalse()
-        ->and($second)->toBeFalse()
-        ->and(siteManagerSitesOf('pages'))->toBe(['default'])
+    expect($enabled)->toBeTrue()
+        ->and(siteManagerSitesOf('pages'))->toBe(['default', 'other'])
         ->and(siteManagerText($output))->toBe(
             "Checking if the 'pages' Statamic collection is enabled for the 'other' site...\n"
-            ."  - The 'pages' Statamic collection is not enabled for the 'other' site, so nothing is imported into it there. Add 'other' to the collection's sites to import it.\n"
-        )
-        ->and(ImportWarningManager::getWarnings('content', 'collection_not_enabled_for_site'))->toBe([
-            ['site' => 'other', 'collection' => 'pages'],
-        ]);
+            ."  - Enabled the 'pages' Statamic collection for the 'other' site.\n"
+        );
+});
+
+/**
+ * The import command used to clear the collection's Stache store after enabling a site, but it
+ * looked the store up as `Stache::store('pages')`, which answers null: a collection's entries
+ * live in the `entries::pages` child store. The step was removed rather than fixed, because
+ * nothing needs it: enabling a site adds no entry, and an entry saved for the new site goes
+ * into the entries store's indexes on save. Here the indexes are built before the enable, so
+ * a stale index would hide the new site's entry (#292).
+ */
+it('finds an entry saved for a newly enabled site, with no Stache store cleared', function (): void {
+    expect(Stache::store('pages'))->toBeNull()
+        ->and(Stache::store('entries::pages'))->toBeInstanceOf(CollectionEntriesStore::class);
+
+    siteManagerEntry('default', 'home');
+
+    // Built here, before the enable: the query reads the store's site and slug indexes
+    expect(siteManagerSlugsIn('default'))->toBe(['home'])
+        ->and(siteManagerSlugsIn('other'))->toBe([]);
+
+    (new SiteManager)->enableCollectionForSite('other', 'pages');
+    siteManagerEntry('other', 'about');
+
+    expect(siteManagerSlugsIn('other'))->toBe(['about'])
+        ->and(siteManagerSlugsIn('default'))->toBe(['home']);
 });
 
 it('leaves a collection already enabled for the site as it is, and says so', function (): void {
@@ -163,6 +236,30 @@ it('leaves a collection already enabled for the site as it is, and says so', fun
             "Checking if the 'pages' Statamic collection is enabled for the 'default' site...\n"
             ."  - The 'pages' Statamic collection is already enabled for the 'default' site.\n"
         );
+});
+
+it('never adds another site to a default-site collection, enabling it for the default site instead (#887)', function (string $handle): void {
+    siteManagerCollection($handle, ['default']);
+    $output = new BufferedOutput;
+    Event::fake([CollectionSaved::class]);
+
+    $enabled = (new SiteManager)->enableCollectionForSite('other', $handle, $output);
+
+    Event::assertNotDispatched(CollectionSaved::class);
+
+    expect($enabled)->toBeTrue()
+        ->and(siteManagerSitesOf($handle))->toBe(['default'])
+        ->and(siteManagerText($output))->toBe(
+            "Checking if the '$handle' Statamic collection is enabled for the 'default' site...\n"
+            ."  - The '$handle' Statamic collection is already enabled for the 'default' site.\n"
+        );
+})->with(['people', 'facilities', 'organizations', 'recognition_lists', 'patient_types', 'geographic_locations', 'lookup_options']);
+
+it('enables a default-site collection for the default site when it lacks it (#887)', function (): void {
+    siteManagerCollection('people', ['other']);
+
+    expect((new SiteManager)->enableCollectionForSite('other', 'people'))->toBeTrue()
+        ->and(siteManagerSitesOf('people'))->toBe(['other', 'default']);
 });
 
 it('refuses a missing collection, and says so', function (): void {
@@ -217,14 +314,13 @@ it('refuses a missing taxonomy, and says so', function (): void {
         );
 });
 
-it('resolves a destination in whichever shape it exists, widening only a taxonomy', function (): void {
+it('enables a destination in whichever shape it exists', function (): void {
     $manager = new SiteManager;
 
     expect($manager->enableDestinationForSite('other', 'topics'))->toBeTrue()
-        ->and($manager->enableDestinationForSite('other', 'pages'))->toBeFalse()
-        ->and($manager->enableDestinationForSite('default', 'pages'))->toBeTrue()
+        ->and($manager->enableDestinationForSite('other', 'pages'))->toBeTrue()
         ->and(siteManagerSitesOf('topics'))->toBe(['default', 'other'])
-        ->and(siteManagerSitesOf('pages'))->toBe(['default']);
+        ->and(siteManagerSitesOf('pages'))->toBe(['default', 'other']);
 });
 
 it('names a destination that exists in neither shape', function (): void {
@@ -238,8 +334,8 @@ it('works without an output to report to', function (): void {
     // Every message is optional; each path must run with none given
     $manager = new SiteManager;
 
-    expect($manager->enableCollectionForSite('other', 'pages'))->toBeFalse()
-        ->and($manager->enableCollectionForSite('default', 'pages'))->toBeTrue()
+    expect($manager->enableCollectionForSite('other', 'pages'))->toBeTrue()
+        ->and($manager->enableCollectionForSite('other', 'pages'))->toBeTrue()
         ->and($manager->enableCollectionForSite('other', 'missing'))->toBeFalse()
         ->and($manager->enableTaxonomyForSite('other', 'topics'))->toBeTrue()
         ->and($manager->enableTaxonomyForSite('other', 'topics'))->toBeTrue()

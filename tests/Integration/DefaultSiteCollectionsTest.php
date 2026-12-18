@@ -4,20 +4,21 @@ declare(strict_types=1);
 
 use Statamic\Facades\Site;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\ClinicalRelationshipMapper;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\PeopleSite;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\DefaultSiteCollections;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 
 uses(StatamicTestCase::class);
 
 /**
- * Tests that `people` entries belong to the default Statamic site whatever site a run
- * targets (#887): which site `PeopleSite` answers, and that a clinical item imported into
- * another site looks its providers up on the default site.
+ * Tests that the default-site collections (`people`, `facilities` and the read-only lookups)
+ * belong to the default Statamic site whatever site a run targets (#887): which site
+ * `DefaultSiteCollections` answers, and that a clinical item imported into another site
+ * looks its providers up on the default site.
  *
  * The default site is named `main` here rather than `default`, so an answer that only
  * happened to spell the usual handle would fail.
  *
- * @command  php vendor/bin/pest tests/Integration/PeopleSiteTest.php
+ * @command  php vendor/bin/pest tests/Integration/DefaultSiteCollectionsTest.php
  */
 beforeEach(function (): void {
     Site::setSites([
@@ -26,17 +27,24 @@ beforeEach(function (): void {
     ]);
 });
 
-it('answers the default site for people and the run site for anything else', function (string $collection, string $site, string $expected): void {
-    expect(PeopleSite::for($collection, $site))->toBe($expected);
+it('answers the default site for a default-site collection from another site', function (string $collection): void {
+    expect(DefaultSiteCollections::for($collection, 'health'))->toBe('main')
+        ->and(DefaultSiteCollections::for($collection, 'main'))->toBe('main')
+        ->and(DefaultSiteCollections::contains($collection))->toBeTrue();
+})->with(['people', 'facilities', 'organizations', 'recognition_lists', 'patient_types', 'geographic_locations', 'lookup_options']);
+
+it('answers the run site for any other collection', function (string $collection): void {
+    expect(DefaultSiteCollections::for($collection, 'health'))->toBe('health')
+        ->and(DefaultSiteCollections::contains($collection))->toBeFalse();
 })->with([
-    'people from another site' => ['people', 'health', 'main'],
-    'people from the default site' => ['people', 'main', 'main'],
-    'a clinical collection' => ['clinical_conditions', 'health', 'health'],
-    'a collection named like people' => ['people_groups', 'health', 'health'],
+    'a clinical collection' => ['clinical_conditions'],
+    'a collection named like people' => ['people_groups'],
+    'pages' => ['pages'],
+    'a handle differing only in case' => ['People'],
 ]);
 
 it('names the default site', function (): void {
-    expect(PeopleSite::defaultHandle())->toBe('main');
+    expect(DefaultSiteCollections::defaultHandle())->toBe('main');
 });
 
 it('looks a provider up on the default site, and a location on the run site', function (): void {

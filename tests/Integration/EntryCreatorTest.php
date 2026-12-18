@@ -79,13 +79,6 @@ final class EntryCreatorTestSiteManager extends SiteManager
     public array $calls = [];
 
     /**
-     * The collections answered as not enabled for the site (#887).
-     *
-     * @var list<string>
-     */
-    public array $notEnabled = [];
-
-    /**
      * Build the manager.
      */
     public function __construct() {}
@@ -96,13 +89,13 @@ final class EntryCreatorTestSiteManager extends SiteManager
      * @param  string  $site  The site
      * @param  string  $collectionHandle  The collection
      * @param  ?OutputInterface  $output  Console output
-     * @return bool False for a collection listed as not enabled, otherwise true
+     * @return bool Always true
      */
     public function enableCollectionForSite(string $site, string $collectionHandle, ?OutputInterface $output = null): bool
     {
         $this->calls[] = ['collection', $site, $collectionHandle, $output instanceof OutputInterface];
 
-        return ! \in_array($collectionHandle, $this->notEnabled, true);
+        return true;
     }
 
     /**
@@ -1120,32 +1113,6 @@ describe('an import', function (): void {
         expect($paths)->toHaveCount(1)
             ->and($paths[0] ?? '')->toEndWith("/pages/{$site}/about.md");
     })->with(['default', 'health']);
-
-    it('writes nothing, and prepares no structure, for a collection not enabled for the site (#887)', function (): void {
-        entryCreatorCollection('pages', ['basic_page', 'landing_page']);
-        $rig = entryCreatorRig();
-        $rig->sites->notEnabled = ['pages'];
-
-        $rig->creator->createEntries('default', 'page', 'pages', entryCreatorParser(entryCreatorExport([['id' => '701', 'slug' => 'about']])), new AssetImporter, new BufferedOutput);
-
-        expect($rig->sites->calls)->toBe([['collection', 'default', 'pages', true]])
-            ->and($rig->structures->calls)->toBe([])
-            ->and(entryCreatorSlugs('pages'))->toBe([]);
-    });
-
-    it('imports no referenced tables where the tables collection is not enabled for the site (#887)', function (): void {
-        entryCreatorCollection('pages', ['basic_page', 'landing_page']);
-        entryCreatorCollection('tables', ['table']);
-        $rig = entryCreatorRig();
-        $rig->sites->notEnabled = ['tables'];
-        entryCreatorTableIds(['9']);
-
-        $rig->creator->createEntries('default', 'page', 'pages', entryCreatorParser(entryCreatorExport([['id' => '701'], ['type' => 'tablepress_table', 'id' => '801', 'export' => '9']])), new AssetImporter, new BufferedOutput);
-
-        expect($rig->sites->calls)->toBe([['collection', 'default', 'pages', true], ['collection', 'default', 'tables', true]])
-            ->and($rig->structures->calls)->toBe([['pages', 'default']])
-            ->and(entryCreatorSlugs('tables'))->toBe([]);
-    });
 
     it('enables people for a show-people page only when the type is a page', function (): void {
         entryCreatorCollection('posts', ['post']);

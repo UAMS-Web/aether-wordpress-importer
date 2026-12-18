@@ -68,8 +68,9 @@ beforeEach(function (): void {
     ]);
 
     // ---
-    // Each destination starts enabled on `default` only. A run never adds a site
-    // to a collection (#887), so a test that writes to `news` enables it first.
+    // Each destination starts enabled on `default` only, as the host's do on
+    // fewer sites than the content that references them. The term pass has to
+    // claim `news` itself before it writes there.
     // ---
     foreach (siteScopedTermRoutes() as $route) {
         $collection = CollectionFacade::make($route['collection']);
@@ -361,7 +362,6 @@ it('imports a term two sites both carry as two entries, one per site', function 
     $creator->runTermPass($parser, array_keys(siteScopedTermRoutes()), 'default', new BufferedOutput);
     $defaultEntries = siteScopedEntries($route['collection'], 'default');
 
-    siteScopedEnableNews();
     $creator->runTermPass($parser, array_keys(siteScopedTermRoutes()), 'news', new BufferedOutput);
     $newsEntries = siteScopedEntries($route['collection'], 'news');
 
@@ -375,20 +375,15 @@ it('imports a term two sites both carry as two entries, one per site', function 
     // The second site's entry is not a localization of the first
     expect($newsEntries[0]->hasOrigin())->toBeFalse();
 
-    // The run left the destination's sites as the test set them
-    expect(siteScopedSites($route['collection']))->toBe(['default', 'news']);
+    // The destination was claimed for the second site before it was written to
+    $collection = CollectionFacade::findByHandle($route['collection']);
+    $siteList = $collection instanceof StatamicCollection ? $collection->sites() : null;
+    $sites = $siteList instanceof Collection ? $siteList->all() : [];
+
+    expect($sites)->toContain('news');
 
     // The registry now points at the site just imported
     expect(TermDestinationRegistry::referenceFor($taxonomy, $route['id']))->toBe($newsEntries[0]->id());
-})->with(array_keys(siteScopedTermRoutes()));
-
-it('writes nothing to a destination not enabled for the site, and leaves its sites alone (#887)', function (string $taxonomy): void {
-    $route = siteScopedTermRoutes()[$taxonomy];
-
-    (new SiteScopedTermProbeCreator)->runTermPass(siteScopedTermParser(), array_keys(siteScopedTermRoutes()), 'news', new BufferedOutput);
-
-    expect(siteScopedEntries($route['collection'], 'news'))->toBe([])
-        ->and(siteScopedSites($route['collection']))->toBe(['default']);
 })->with(array_keys(siteScopedTermRoutes()));
 
 it('creates no taxonomy term in any of the four destinations', function (): void {
@@ -443,31 +438,3 @@ it('maps a post tag nicename to its term id, so a post can resolve it', function
             is_array($tagMap) ? $tagMap : []
         ))->toBe([$entryId]);
 });
-
-/**
- * Enable `news` on every destination collection, as the host would configure it.
- */
-function siteScopedEnableNews(): void
-{
-    foreach (siteScopedTermRoutes() as $route) {
-        $collection = CollectionFacade::findByHandle($route['collection']);
-
-        if ($collection instanceof StatamicCollection) {
-            $collection->sites(['default', 'news']);
-            $collection->save();
-        }
-    }
-}
-
-/**
- * The sites a collection is enabled for.
- *
- * @return list<mixed> The site handles
- */
-function siteScopedSites(string $handle): array
-{
-    $collection = CollectionFacade::findByHandle($handle);
-    $siteList = $collection instanceof StatamicCollection ? $collection->sites() : null;
-
-    return $siteList instanceof Collection ? \array_values($siteList->all()) : [];
-}

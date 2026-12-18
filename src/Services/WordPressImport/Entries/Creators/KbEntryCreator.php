@@ -312,17 +312,12 @@ class KbEntryCreator extends BaseEntryCreator
         // Free the local terms variable; maps are stored on the instance
         unset($terms);
 
-        // Check the knowledge_bases collection is enabled for the site; a run never widens
-        // its sites, so one that is not takes no knowledge base there (#887)
-        if (
-            ! $siteManager->enableCollectionForSite(
-                $site,
-                $collectionHandle,
-                $output
-            )
-        ) {
-            return;
-        }
+        // Enable the knowledge_bases collection for the site
+        $siteManager->enableCollectionForSite(
+            $site,
+            $collectionHandle,
+            $output
+        );
 
         // Initialize structure for the knowledge_bases collection
         $collectionStructureManager->initializeStructureForSite(
