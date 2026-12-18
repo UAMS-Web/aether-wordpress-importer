@@ -363,14 +363,16 @@ class NonAcfBlockParser
                     // Skip past wp:shortcode comment in node list
                     $skipCount = 1;
 
+                    // Starting at the opening comment itself finds nothing the next node would not, since
+                    // only a closing comment ends the loop and the opening one is not
+                    // @pest-mutate-ignore: DecrementInteger
+                    $firstCandidate = $index + 1;
+
                     // Loop from next node to find closing comment
                     // Counting down never reaches the closing comment, so the mutant runs
                     // forever and a test can only end it by timeout
                     // @pest-mutate-ignore: PostIncrementToPostDecrement
-                    // Starting at the opening comment itself finds nothing the next node would not, since
-                    // only a closing comment ends the loop and the opening one is not
-                    // @pest-mutate-ignore: DecrementInteger
-                    for ($i = $index + 1; $i < $nodes->length; $i++) {
+                    for ($i = $firstCandidate; $i < $nodes->length; $i++) {
                         // Count every node up to this one, so the loop holds a single increment
                         $skipCount = $i - $index + 1;
 
