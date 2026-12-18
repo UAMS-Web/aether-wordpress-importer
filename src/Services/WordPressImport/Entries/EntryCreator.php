@@ -650,6 +650,10 @@ class EntryCreator
                 // ---
                 $tableXmlParser->setFilePaths($xmlParser->getFilePaths());
 
+                // The table is stamped with the export's site (#928), which the isolated parser cannot read
+                // from the items alone
+                $tableXmlParser->setBaseBlogUrl($xmlParser->getBaseBlogUrl());
+
                 // Override the parser's items to only include this specific table
                 $tableXmlParser->setItems([$table]);
 
