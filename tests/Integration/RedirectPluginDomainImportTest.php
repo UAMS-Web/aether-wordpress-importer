@@ -153,6 +153,8 @@ function fakeRedirectPluginApi(string $baseBlogUrl, mixed $redirection, mixed $p
 
     // A fresh factory, so a second call replaces the first run's responses rather than queueing behind them
     Http::swap(new Factory);
+    // The fresh factory does not inherit the base class's stray-request guard (#881)
+    Http::preventStrayRequests();
 
     Http::fake([
         '*/sites' => Http::response([[

@@ -436,13 +436,13 @@ content. -->
 
     <channel>
         <title>Web Services</title>
-        <link>https://supplychain.uams.edu/</link>
+        <link>https://supplychain.example.test/</link>
         <description>UAMS</description>
         <pubDate>Tue, 09 Sep 2025 13:40:52 +0000</pubDate>
         <language>en-US</language>
         <wp:wxr_version>1.2</wp:wxr_version>
         <wp:base_site_url>https://uamsdev.com/</wp:base_site_url>
-        <wp:base_blog_url>https://supplychain.uams.edu/</wp:base_blog_url>
+        <wp:base_blog_url>https://supplychain.example.test/</wp:base_blog_url>
 
         <wp:author>
             <wp:author_id>1</wp:author_id>

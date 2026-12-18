@@ -10,6 +10,7 @@ use getID3;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
+use Illuminate\Http\Client\StrayRequestException;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Sleep;
 use RuntimeException;
@@ -916,6 +917,13 @@ class AssetDownloader
                     // Wait before next retry attempt
                     Sleep::sleep($retryDelay);
                 }
+            }
+
+            // A request a test left unfaked is refused by the stray-request guard. Let it
+            // through rather than retrying, so the test fails at the request instead of
+            // passing without the asset (#881)
+            catch (StrayRequestException $strayRequest) {
+                throw $strayRequest;
             }
 
             // Handle any other unexpected exceptions
