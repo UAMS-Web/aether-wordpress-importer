@@ -96,9 +96,10 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
      * @param  string  $site  The Statamic site the entries belong to
      * @param  bool  $overwrite  Whether a matched entry's data is replaced. False leaves it, and its place in the tree, as they are
      * @param  list<string>  $keptParking  The parking entry ids the parking import left as they were, which keep their place too
+     * @param  string  $sourceUrl  The `wp:base_blog_url` of the site the terms were read from, for each entry's `wordpress_source`
      * @return BuildingFacilityResult What was written
      */
-    public function import(array $terms, array $parkingTerms, ?array $parkingEntries, array $regionNames, string $site, bool $overwrite, array $keptParking = []): BuildingFacilityResult
+    public function import(array $terms, array $parkingTerms, ?array $parkingEntries, array $regionNames, string $site, bool $overwrite, array $keptParking = [], string $sourceUrl = ''): BuildingFacilityResult
     {
         $collection = CollectionFacade::findByHandle(self::COLLECTION);
 
@@ -136,7 +137,7 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
             $this->buildings[] = BuildingFacilityMapper::map($term);
         }
 
-        $result = $this->write($collection, $this->buildings, $regionNames, $site, $overwrite);
+        $result = $this->write($collection, $this->buildings, $regionNames, $site, $overwrite, $sourceUrl);
         $photos = [];
         $brands = [];
 

@@ -39,9 +39,10 @@ final class ParkingFacilityImporter extends FacilityEntryWriter
      * @param  array<int, string>  $regionNames  The WordPress `region` term names, keyed by term id
      * @param  string  $site  The Statamic site the entries belong to
      * @param  bool  $overwrite  Whether a matched entry's data is replaced. False leaves it as it is
+     * @param  string  $sourceUrl  The `wp:base_blog_url` of the site the terms were read from, for each entry's `wordpress_source`
      * @return ParkingFacilityResult What was written
      */
-    public function import(array $terms, array $regionNames, string $site, bool $overwrite): ParkingFacilityResult
+    public function import(array $terms, array $regionNames, string $site, bool $overwrite, string $sourceUrl = ''): ParkingFacilityResult
     {
         $collection = CollectionFacade::findByHandle(self::COLLECTION);
 
@@ -63,7 +64,7 @@ final class ParkingFacilityImporter extends FacilityEntryWriter
             $this->facilities[] = ParkingFacilityMapper::map($term);
         }
 
-        $result = $this->write($collection, $this->facilities, $regionNames, $site, $overwrite);
+        $result = $this->write($collection, $this->facilities, $regionNames, $site, $overwrite, $sourceUrl);
         $photos = [];
         $entries = [];
 
