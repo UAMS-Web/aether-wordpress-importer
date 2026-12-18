@@ -8,14 +8,15 @@ use Closure;
 use Illuminate\Support\Collection;
 use Statamic\Entries\Entry;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryQueryHelper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressSource;
 
 /**
  * Maps a Find-a-Doc provider's links to other Find-a-Doc posts onto the `person`
  * blueprint (wordpress-importer#8).
  *
  * Each field is a list of WordPress post ids. Each id is resolved to the entry an
- * import made of that post, the one carrying it as `wordpress_post_id` in the target
- * collection on the same site, and the field holds those entries in WordPress order.
+ * import made of that post, the one carrying it as `wordpress_source` in the target
+ * collection on the same site (#929), and the field holds those entries in WordPress order.
  * A post no entry carries yet is returned under `missing` rather than written: its own
  * import has not run, or the post no longer exists, which UnresolvedFindADocLinks tells
  * apart once the run is over (#816). The host keeps each field in two-way sync with the
@@ -183,7 +184,7 @@ final class ProviderRelationshipMapper
         // The post id is stored as an integer. The Stache compares loosely, so the string
         // finds the same entries there; the cast keeps a stricter driver matching
         // @pest-mutate-ignore: RemoveIntegerCast
-        $query->where('wordpress_post_id', (int) $postId);
+        WordPressSource::constrain($query, (int) $postId, WordPressSource::POST);
 
         $found = $query->get();
         $ids = [];

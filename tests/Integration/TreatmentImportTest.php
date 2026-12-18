@@ -86,7 +86,7 @@ beforeEach(function (): void {
         $entry->locale('default');
         $entry->id($id);
         $entry->slug($slug);
-        $entry->data(['title' => $title, 'wordpress_post_id' => $postId]);
+        $entry->data(['title' => $title, 'wordpress_source' => ['site' => 'uamshealth.com', 'id' => $postId, 'type' => 'post']]);
         $entry->save();
     }
 
