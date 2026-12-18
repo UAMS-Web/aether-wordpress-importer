@@ -489,6 +489,7 @@ describe('importing a block', function (): void {
         $items = $xml instanceof SimpleXMLElement ? $xml->xpath('//item') : null;
         $parser = new XmlParser;
         $parser->setItems(\is_array($items) ? $items : []);
+        $parser->setBaseBlogUrl('https://example.test');
         $converter = ReusableBlockTestConverter::returning(['content' => [], 'page_builder' => []]);
         $output = new BufferedOutput;
         (new ReusableBlockEntryCreator)->createEntries('default', 'reusable_content', $parser, new AssetImporter, $output, new ReusableBlockTestMapper, $converter);

@@ -476,11 +476,15 @@ final class KbReimportProbe extends KbEntryCreator
      */
     public function importArticle(OutputInterface $output): void
     {
+        // The import command sets the site URL on a streaming parser before any creator runs; mirror it
+        $parser = new XmlParser;
+        $parser->setBaseBlogUrl('https://example.test');
+
         $this->createArticleEntry(
             kbReimportArticleItem(),
             $output,
             'default',
-            new XmlParser,
+            $parser,
             new AssetImporter,
             'knowledge_bases'
         );

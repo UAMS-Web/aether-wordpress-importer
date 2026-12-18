@@ -712,6 +712,9 @@ function entryCreatorParser(string $export): XmlParser
     $parser = new XmlParser;
     $parser->setFilePath($export);
 
+    // The import command sets the site URL on a streaming parser before any creator runs; mirror it
+    $parser->setBaseBlogUrl('https://example.test');
+
     return $parser;
 }
 
@@ -1430,6 +1433,7 @@ describe('tables', function (): void {
     it('skips a table when the parser has no file', function (): void {
         $parser = new XmlParser;
         $parser->setItems([kbItemFromExport(entryCreatorExport([['type' => 'tablepress_table', 'id' => '801', 'export' => '9']]))]);
+        $parser->setBaseBlogUrl('https://example.test');
         $creator = entryCreatorRig()->creator;
         $creator->setXmlParser($parser);
         $creator->setAssetImporter(new AssetImporter);

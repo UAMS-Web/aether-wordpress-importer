@@ -438,6 +438,9 @@ function kbEntryParser(string $export): XmlParser
     $parser = new XmlParser;
     $parser->setFilePath($export);
 
+    // The import command sets the site URL on a streaming parser before any creator runs; mirror it
+    $parser->setBaseBlogUrl('https://example.test');
+
     return $parser;
 }
 
