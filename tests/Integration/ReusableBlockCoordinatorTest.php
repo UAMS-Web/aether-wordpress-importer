@@ -11,6 +11,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\ReusableBlocks\ReusableBlockCoordinator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\CollectionStructureManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\WpBlockBlockProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\SiteManager;
@@ -36,10 +37,12 @@ if (! class_exists(BardContentSanitizer::class)) {
 
 beforeEach(function (): void {
     WpBlockBlockProcessor::clearWpBlockPostIds();
+    ImportWarningManager::clearWarnings();
 });
 
 afterEach(function (): void {
     WpBlockBlockProcessor::clearWpBlockPostIds();
+    ImportWarningManager::clearWarnings();
     TemporaryFileRegistry::sweep();
 });
 
@@ -250,11 +253,56 @@ it('imports the blocks the imported blocks reference, each once, until none is n
         '2' => ['1', '3'],
         '3' => ['2'],
     ]);
+    $log = Log::spy();
     WpBlockBlockProcessor::addWpBlockPostId('1');
 
     $coordinator->processReusableBlockImports('default', new LfBufferedOutput);
 
     expect(array_merge(...array_column($coordinator->creator->created, 'items')))->toBe(['1', '2', '3']);
+
+    // The circle closes once each block is imported, well short of the limit
+    $log->shouldNotHaveReceived('warning');
+});
+
+it('reports a block the export does not hold once, by id, and stops looking for it (#918)', function (): void {
+    // Block 1 is in the export; 4194 is referenced by the content and 1032010 by block 1,
+    // and neither is in it, as on the uamshealth.com page export
+    $coordinator = reusableBlockCoordinator(reusableBlockParser(['1']), [
+        '1' => ['1032010'],
+    ]);
+    $log = Log::spy();
+    $output = new LfBufferedOutput;
+    WpBlockBlockProcessor::addWpBlockPostId('1');
+    WpBlockBlockProcessor::addWpBlockPostId('4194');
+
+    $coordinator->processReusableBlockImports('default', $output);
+
+    expect(array_merge(...array_column($coordinator->creator->created, 'items')))->toBe(['1'])
+        ->and(substr_count($output->fetch(), 'is referenced but is not in the export'))->toBe(2)
+        ->and(ImportWarningManager::getWarnings('content', 'missing_reusable_blocks'))->toBe([
+            ['post_id' => '4194', 'site' => 'default'],
+            ['post_id' => '1032010', 'site' => 'default'],
+        ]);
+
+    // An empty pass, not the limit, ended the loop
+    $log->shouldNotHaveReceived('warning');
+});
+
+it('reports a missing block once however many blocks reference it', function (): void {
+    $coordinator = reusableBlockCoordinator(reusableBlockParser(['1', '2']), [
+        '1' => ['9', '2'],
+        '2' => ['9'],
+    ]);
+    $output = new LfBufferedOutput;
+    WpBlockBlockProcessor::addWpBlockPostId('1');
+
+    $coordinator->processReusableBlockImports('default', $output);
+
+    expect(array_merge(...array_column($coordinator->creator->created, 'items')))->toBe(['1', '2'])
+        ->and($output->fetch())->toContain('Reusable block 9 is referenced but is not in the export, so it was not imported.')
+        ->and(ImportWarningManager::getWarnings('content', 'missing_reusable_blocks'))->toBe([
+            ['post_id' => '9', 'site' => 'default'],
+        ]);
 });
 
 it('stops after a hundred rounds of new references, and says so', function (): void {
@@ -276,11 +324,12 @@ it('stops after a hundred rounds of new references, and says so', function (): v
 
     $log->shouldHaveReceived('warning', [
         Mockery::on(static fn (mixed $message): bool => \is_string($message)
-            && \str_contains($message, 'ReusableBlockCoordinator::importWpBlocks: Reached maximum iterations (100). Possible circular wp_block references.')),
+            && \str_contains($message, 'ReusableBlockCoordinator::importWpBlocks: Reached maximum iterations (100). Blocks still referenced new blocks; those past that depth were not imported.')),
         Mockery::on(static fn (mixed $context): bool => \is_array($context)
             && ($context['site'] ?? null) === 'default'
             && ($context['importedCount'] ?? null) === 100
-            && ($context['importedPostIds'] ?? null) === array_slice($ids, 0, 100)),
+            && ($context['importedPostIds'] ?? null) === array_slice($ids, 0, 100)
+            && ($context['missingPostIds'] ?? null) === []),
     ]);
 });
 
