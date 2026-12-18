@@ -137,37 +137,49 @@ final class LocationEntryWriter
         // An entry's file contents are always text; the assertion is for the analyzer
         // @pest-mutate-ignore: RemoveFunctionCall
         \assert(\is_string($expected));
-        // A host listener may rewrite the file without changing what it holds, so the bytes decide only a match
-        if ($onDisk !== $expected && ! self::holdSameData($onDisk, $expected)) {
+        // A host listener may rewrite the file or add to it, so the bytes decide only a match
+        if ($onDisk !== $expected && ! self::holdsEntryData($onDisk, $expected)) {
             throw new RuntimeException("{$failure} The file at '{$path}' differs from the entry: ".self::describeDifference($onDisk, $expected).'.');
         }
     }
 
     /**
-     * Whether two entry files hold the same data once read, counting `\_` as a non-breaking space.
+     * Whether a saved file holds every value the entry does, counting `\_` as a non-breaking space.
      *
-     * The Bard parser writes a non-breaking space as the two characters `\_`, and the host's
-     * `EntrySaved` sanitizer rewrites such a value in the saved file as a double-quoted YAML
-     * string, where `\_` reads back as U+00A0 (#908). The file then differs from the entry
-     * byte for byte while holding the same value, as `FacilityEntryWriter` already allows (#698).
-     * Public so the comparison can be pinned directly; the writer is its only caller.
+     * Two host listeners change the file after Statamic writes it, without changing anything the
+     * importer wrote (#908):
+     *
+     * - The Bard parser writes a non-breaking space as the two characters `\_`, and the host's
+     *   `EntrySaved` sanitizer rewrites such a value double-quoted, where `\_` reads back as
+     *   U+00A0, the allowance `FacilityEntryWriter` already makes (#698).
+     * - The host's region step derives `regions` from the map and saves it, which adds a key
+     *   the entry being written does not hold. With a `sync` queue that happens during the save.
+     *
+     * So the file may hold top-level keys the entry does not, but every key the entry holds, and
+     * its body, must read back unchanged. Public so the comparison can be pinned directly; the
+     * writer is its only caller.
      *
      * @param  string  $onDisk  The file as read
      * @param  string  $expected  The entry's file contents
-     * @return bool Whether both read back as the same data
+     * @return bool Whether the file holds every value the entry does
      */
-    public static function holdSameData(
+    public static function holdsEntryData(
         string $onDisk,
         string $expected
     ): bool {
         try {
-            // A file Statamic cannot read back holds nothing the entry does
-            return self::asStored(YAML::parse($onDisk)) === self::asStored(YAML::parse($expected));
+            $file = self::asStored(YAML::parse($onDisk));
+            $entry = self::asStored(YAML::parse($expected));
         } catch (ParseException|TypeError) {
             // Statamic's parser adds the body to the front matter, which fails as a type error
-            // when the front matter is not a mapping
+            // when the front matter is not a mapping; a file it cannot read holds nothing
             return false;
         }
+
+        // Both parse to mappings, since a front matter that is not one fails above
+        \assert(\is_array($file) && \is_array($entry));
+
+        return array_all($entry, fn ($value, $key): bool => \array_key_exists($key, $file) && $file[$key] === $value);
     }
 
     /**

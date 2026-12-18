@@ -450,8 +450,8 @@ it('still refuses a file a listener rewrote to hold a different value', function
         ->toThrow(RuntimeException::class, "Could not save location 'main-clinic' in Statamic. The file at");
 });
 
-it('compares two entry files by the data they hold', function (string $onDisk, string $expected, bool $same): void {
-    expect(LocationEntryWriter::holdSameData($onDisk, $expected))->toBe($same);
+it('checks that a saved file holds every value the entry does', function (string $onDisk, string $expected, bool $same): void {
+    expect(LocationEntryWriter::holdsEntryData($onDisk, $expected))->toBe($same);
 })->with([
     'a double-quoted escape and a single-quoted pair' => ["---\ntext: \"a\\_b\"\n---\n", "---\ntext: 'a\\_b'\n---\n", true],
     'a quote written two ways' => ["---\ntext: \"it's\"\n---\n", "---\ntext: 'it''s'\n---\n", true],
@@ -462,7 +462,30 @@ it('compares two entry files by the data they hold', function (string $onDisk, s
     'a body that differs' => ["---\ntitle: x\n---\none", "---\ntitle: x\n---\ntwo", false],
     'a file that does not parse' => ["---\ntext: 'a\n  b: [\n---\n", "---\ntext: a\n---\n", false],
     'a number for a string' => ["---\nn: 1\n---\n", "---\nn: '1'\n---\n", false],
-    'the same keys in another order' => ["---\na: 1\nb: 2\n---\n", "---\nb: 2\na: 1\n---\n", false],
+    'the same keys in another order' => ["---\na: 1\nb: 2\n---\n", "---\nb: 2\na: 1\n---\n", true],
+    'a key the host added' => ["---\ntitle: x\nregions: southeast-arkansas\n---\n", "---\ntitle: x\n---\n", true],
+    'a nested key in another order' => ["---\nmap:\n  lat: 1\n  lng: 2\n---\n", "---\nmap:\n  lng: 2\n  lat: 1\n---\n", false],
+    'a body the host dropped' => ["---\ntitle: x\n---\n", "---\ntitle: x\n---\nbody", false],
     'front matter that is not a mapping' => ["---\n---\nbody", "---\ntitle: x\n---\nbody", false],
     'front matter that is a number' => ["---\n42\n---\nx", "---\ntitle: x\n---\nx", false],
 ]);
+
+it('accepts a file a listener added a derived key to', function (): void {
+    $entry = writerEntry('main-clinic');
+    // What the host's region step does on save with a sync queue: it adds `regions` to the file
+    Event::listen(EntrySaved::class, static function (EntrySaved $event): void {
+        $path = $event->entry instanceof Entry ? $event->entry->path() : null;
+        \assert(\is_string($path));
+        $added = \preg_replace('/\R---\R$/', "\nregions: southeast-arkansas\n---\n", LocalFile::get($path), 1);
+        \assert(\is_string($added));
+        // The key must have been added, or the test would pass on an untouched file
+        expect($added)->toContain('regions: southeast-arkansas');
+        LocalFile::put($path, $added);
+    });
+
+    LocationEntryWriter::save($entry);
+
+    $path = $entry->path();
+    \assert(\is_string($path));
+    expect(LocalFile::get($path))->toContain('regions: southeast-arkansas');
+});
