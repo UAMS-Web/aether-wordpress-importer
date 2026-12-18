@@ -8,7 +8,10 @@ use Illuminate\Support\Facades\File as LocalFile;
 use RuntimeException;
 use Statamic\Entries\Entry;
 use Statamic\Entries\RemoveSuffixFromPath;
+use Statamic\Facades\YAML;
+use Statamic\Yaml\ParseException;
 use Throwable;
+use TypeError;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\EntryOverwriter;
 
 /**
@@ -134,9 +137,66 @@ final class LocationEntryWriter
         // An entry's file contents are always text; the assertion is for the analyzer
         // @pest-mutate-ignore: RemoveFunctionCall
         \assert(\is_string($expected));
-        if ($onDisk !== $expected) {
+        // A host listener may rewrite the file or add to it, so the bytes decide only a match
+        if ($onDisk !== $expected && ! self::holdsEntryData($onDisk, $expected)) {
             throw new RuntimeException("{$failure} The file at '{$path}' differs from the entry: ".self::describeDifference($onDisk, $expected).'.');
         }
+    }
+
+    /**
+     * Whether a saved file holds every value the entry does, counting `\_` as a non-breaking space.
+     *
+     * Two host listeners change the file after Statamic writes it, without changing anything the
+     * importer wrote (#908):
+     *
+     * - The Bard parser writes a non-breaking space as the two characters `\_`, and the host's
+     *   `EntrySaved` sanitizer rewrites such a value double-quoted, where `\_` reads back as
+     *   U+00A0, the allowance `FacilityEntryWriter` already makes (#698).
+     * - The host's region step derives `regions` from the map and saves it, which adds a key
+     *   the entry being written does not hold. With a `sync` queue that happens during the save.
+     *
+     * So the file may hold top-level keys the entry does not, but every key the entry holds, and
+     * its body, must read back unchanged. Public so the comparison can be pinned directly; the
+     * writer is its only caller.
+     *
+     * @param  string  $onDisk  The file as read
+     * @param  string  $expected  The entry's file contents
+     * @return bool Whether the file holds every value the entry does
+     */
+    public static function holdsEntryData(
+        string $onDisk,
+        string $expected
+    ): bool {
+        try {
+            $file = self::asStored(YAML::parse($onDisk));
+            $entry = self::asStored(YAML::parse($expected));
+        } catch (ParseException|TypeError) {
+            // Statamic's parser adds the body to the front matter, which fails as a type error
+            // when the front matter is not a mapping; a file it cannot read holds nothing
+            return false;
+        }
+
+        // A text with no body that is not a mapping, such as a bare number, parses to a scalar
+        if (! \is_array($file) || ! \is_array($entry)) {
+            return false;
+        }
+
+        return array_all($entry, fn ($value, $key): bool => \array_key_exists($key, $file) && $file[$key] === $value);
+    }
+
+    /**
+     * Read a parsed value with every `\_` in its text as the non-breaking space it stands for.
+     *
+     * @param  mixed  $value  A parsed value
+     * @return mixed The value, with `\_` replaced in every string it holds
+     */
+    private static function asStored(mixed $value): mixed
+    {
+        if (\is_string($value)) {
+            return \str_replace('\\_', "\u{00A0}", $value);
+        }
+
+        return \is_array($value) ? \array_map(self::asStored(...), $value) : $value;
     }
 
     /**
