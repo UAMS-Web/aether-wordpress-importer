@@ -278,6 +278,15 @@ it('reads the base blog URL, or none when the export names none', function (stri
     'not named' => [iwpmItem(1).'<wp:base_site_url>https://old.test</wp:base_site_url>', ''],
 ]);
 
+it('reads the base blog URL after a text node over 10 MB', function (): void {
+    [$command] = iwpmCommand();
+
+    // One byte over libxml's text node limit, before the element the reader looks for (#895)
+    $channel = iwpmItem(10 * 1024 * 1024 + 1).'<wp:base_blog_url>https://old.test</wp:base_blog_url>';
+
+    expect(iwpmCall($command, 'getBaseBlogUrlFromStream', iwpmPart($this, $channel)))->toBe('https://old.test');
+});
+
 it('reads the base site URL by naming its element', function (string $channel, string $url): void {
     [$command] = iwpmCommand();
 

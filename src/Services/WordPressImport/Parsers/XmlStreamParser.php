@@ -137,12 +137,15 @@ class XmlStreamParser
     private function streamItemsFromFile(
         string $filePath,
         string $postType,
+        // A default value is never a covered line. 'logs and skips an item that cannot
+        // be parsed, then yields the next' asserts it
+        // @pest-mutate-ignore: TrueToFalse
         bool $logSkipped = true
     ): \Generator {
         // A part that cannot be opened warns once, from the stream the loop reads
         $reader = $logSkipped
-            ? XMLReader::open(WxrSanitizedStream::wrap($filePath), null, 0)
-            : @XMLReader::open(WxrSanitizedStream::wrap($filePath), null, 0);
+            ? XMLReader::open(WxrSanitizedStream::wrap($filePath), null, XpathHelper::WHOLE_PART_FLAGS)
+            : @XMLReader::open(WxrSanitizedStream::wrap($filePath), null, XpathHelper::WHOLE_PART_FLAGS);
 
         if ($reader === false) {
             return;
@@ -163,6 +166,11 @@ class XmlStreamParser
                     // An item the reader cannot expand comes back as an empty string
                     if ($xml === '') {
                         // Later buffered items can remain readable after an expansion failure.
+                        // Only on libxml builds that read past it: 2.15 stops there, so the
+                        // test 'recovers a later buffered item after an earlier item cannot
+                        // expand' skips on the build the mutation job runs, and nothing
+                        // follows the empty item for continue and break to tell apart
+                        // @pest-mutate-ignore: ContinueToBreak
                         continue;
                     }
 
@@ -170,7 +178,7 @@ class XmlStreamParser
                     $needsCdataPreservation = TextProcessor::containsWordPressBlockComments($xml);
 
                     // Set LIBXML flags based on whether CDATA preservation is needed
-                    $flags = $needsCdataPreservation ? 0 : LIBXML_NOCDATA;
+                    $flags = XpathHelper::WHOLE_PART_FLAGS | ($needsCdataPreservation ? 0 : LIBXML_NOCDATA);
 
                     // Create SimpleXMLElement with conditional CDATA handling
                     try {
@@ -282,7 +290,7 @@ class XmlStreamParser
         $reader = XMLReader::open(
             WxrSanitizedStream::wrap($filePath),
             null,
-            0
+            XpathHelper::WHOLE_PART_FLAGS
         );
 
         if ($reader === false) {
@@ -303,6 +311,11 @@ class XmlStreamParser
                     // An item the reader cannot expand comes back as an empty string
                     if ($xml === '') {
                         // Later buffered items can remain readable after an expansion failure.
+                        // Only on libxml builds that read past it: 2.15 stops there, so the
+                        // test 'recovers a later buffered item after an earlier item cannot
+                        // expand' skips on the build the mutation job runs, and nothing
+                        // follows the empty item for continue and break to tell apart
+                        // @pest-mutate-ignore: ContinueToBreak
                         continue;
                     }
 
@@ -310,7 +323,7 @@ class XmlStreamParser
                     $needsCdataPreservation = TextProcessor::containsWordPressBlockComments($xml);
 
                     // Set LIBXML flags based on whether CDATA preservation is needed
-                    $flags = $needsCdataPreservation ? 0 : LIBXML_NOCDATA;
+                    $flags = XpathHelper::WHOLE_PART_FLAGS | ($needsCdataPreservation ? 0 : LIBXML_NOCDATA);
 
                     // Create SimpleXMLElement with conditional CDATA handling
                     $item = new SimpleXMLElement(
