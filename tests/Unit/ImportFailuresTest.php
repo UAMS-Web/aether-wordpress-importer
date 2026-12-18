@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportFailures;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\LfBufferedOutput;
 
@@ -56,6 +57,17 @@ it('names the failed items and how many were attempted', function (): void {
     ImportFailures::display($output);
 
     expect($output->fetch())->toBe("\n1 of 3 location items attempted could not be written:\n  - pharmacy (post 202): Could not save.\n");
+});
+
+it('styles the whole count line as an error, and the item lines plainly', function (): void {
+    ImportFailures::attempt('location');
+    ImportFailures::record('location', 'pharmacy', '202', 'Could not save.');
+
+    // A decorated output keeps the style, so the tag has to wrap the line from its first character
+    $output = new LfBufferedOutput(OutputInterface::VERBOSITY_NORMAL, true);
+    ImportFailures::display($output);
+
+    expect($output->fetch())->toBe("\n\e[37;41m1 of 1 location items attempted could not be written:\e[39;49m\n  - pharmacy (post 202): Could not save.\n");
 });
 
 it('names an item that has no slug or post id', function (): void {
