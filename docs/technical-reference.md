@@ -560,13 +560,13 @@ The following classes in `src/Services/WordPressImport/Parsers/Blocks` handle sp
   - Converts ACF Find-a-Doc Locations block attributes into Statamic replicator sets.
   - Maps block attributes (heading, description, filters, background color) to `uamsweb_block_fad_locations` set.
   - Validates required fields and tracks taxonomy terms for validation.
-  - Resolves expertise and locations post IDs to `<post_name>-<post_id>` format.
+  - Resolves expertise and locations post IDs to the entries those posts were imported as, by `wordpress_post_id`, through `FindADocEntryResolver` (#914). A post no entry carries is reported once per page as `find_a_doc_unresolved_post`, and the block keeps the posts that did resolve. Import provider, location and expertise entries before pages.
   - **Normalizes ACF field names using `AcfFieldNormalizer` utility** for consistent field mapping across different WordPress ACF data structures.
   - **Enhanced field mapping**: Properly maps field-based ACF field names to standard field names for consistent data handling.
 - **Methods**:
   - `parse()`: Parses a Find-a-Doc Locations block into a Statamic replicator set, mapping fields and resolving post IDs. Uses AcfFieldNormalizer for consistent field mapping.
   - `getTermSlug()`: Retrieves the slug for a taxonomy term by its ID and taxonomy type.
-  - `getPostName()`: Retrieves the post name for a given post ID and post type from XML items.
+  - `resolvePosts()`: Resolves post IDs to imported entry IDs and reports the ones no entry carries.
   - `getTermsUsed()`: Returns the terms used in parsed blocks for taxonomy validation.
   - `resetTermsUsed()`: Resets the terms used for a new import cycle.
   - `getFieldMappings()`: Defines the mapping between field-based ACF field names and standard field names for Find-a-Doc Locations blocks.
@@ -579,7 +579,7 @@ The following classes in `src/Services/WordPressImport/Parsers/Blocks` handle sp
 - **Key Functionality**:
   - Converts ACF Find-a-Doc Providers block attributes into Statamic replicator sets.
   - Maps block attributes (heading, description, filters, background color) to `uamsweb_block_fad_providers` set.
-  - Processes post IDs for expertise, locations, and providers into Statamic entry IDs.
+  - Resolves post IDs for expertise, locations and providers to the entries those posts were imported as, by `wordpress_post_id`, through `FindADocEntryResolver` (#914), whether or not the post is in the page export. A post no entry carries is reported once per page as `find_a_doc_unresolved_post`, and the block is kept.
   - Handles region taxonomy terms with full hierarchical slugs.
   - Validates required fields and tracks region terms for validation.
   - **Normalizes ACF field names using `AcfFieldNormalizer` utility** for consistent field mapping across different WordPress ACF data structures.
@@ -588,7 +588,7 @@ The following classes in `src/Services/WordPressImport/Parsers/Blocks` handle sp
   - `parse()`: Parses a Find-a-Doc Providers block into a Statamic replicator set, mapping fields and resolving post IDs. Uses AcfFieldNormalizer for consistent field mapping.
   - `buildTermMap()`: Builds a map of term IDs to their slugs and parent IDs from XML terms.
   - `getFullTermSlug()`: Constructs the full slug path for a term, recursively prepending ancestor slugs.
-  - `getPostName()`: Retrieves the post name for a given post ID and post type from XML items.
+  - `resolvePosts()`: Resolves post IDs to imported entry IDs and reports the ones no entry carries.
   - `getTermsUsed()`: Returns the region taxonomy terms used by Find-a-Doc Providers blocks with their page slugs.
   - `resetTermsUsed()`: Resets the terms used array for testing or cleanup.
   - `getFieldMappings()`: Defines the mapping between field-based ACF field names and standard field names for Find-a-Doc Providers blocks.

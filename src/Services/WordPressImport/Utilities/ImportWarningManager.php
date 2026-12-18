@@ -186,6 +186,20 @@ class ImportWarningManager
                     return;
                 }
             }
+        } elseif ($category === 'content' && $type === 'find_a_doc_unresolved_post') {
+            // A page's blocks, and each pass over them, can name the same post, so a post
+            // no entry carries is reported once per page (#914)
+            foreach ($existingWarnings as $existingWarning) {
+                if (
+                    ($existingWarning['post_type'] ?? '') === ($data['post_type'] ?? '')
+                    && ($existingWarning['post_id'] ?? '') === ($data['post_id'] ?? '')
+                    && ($existingWarning['site'] ?? '') === ($data['site'] ?? '')
+                    && ($existingWarning['page_url'] ?? null) === ($data['page_url'] ?? null)
+                ) {
+                    // Duplicate found, don't add this warning
+                    return;
+                }
+            }
         } elseif ($category === 'content' && \str_starts_with($type, 'embedded_form_')) {
             // An embedded form block can be read by more than one pass over the same
             // content, so the same report about the same block is recorded once (#731)

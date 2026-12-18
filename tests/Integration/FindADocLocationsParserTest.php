@@ -8,8 +8,8 @@ use Illuminate\Support\Facades\Log;
 use Mockery\MockInterface;
 use Symfony\Component\Console\Output\NullOutput;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\MaterializationScope;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\FindADocLocationsParser;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\FindADocEntryResolver;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
@@ -18,7 +18,7 @@ use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
  * Tests that `FindADocLocationsParser` maps an ACF Find-a-Doc Locations block
  * onto the `uamsweb_block_fad_locations` set: its required fields, the
  * location type and region term lookups, the expertise and location post
- * lookups against the export's items, the terms it records, the optional more
+ * lookups against the entries already imported (#914), the terms it records, the optional more
  * link, and the warning each skip and each miss logs.
  *
  * @command  php vendor/bin/pest tests/Integration/FindADocLocationsParserTest.php
@@ -28,11 +28,13 @@ uses(StatamicTestCase::class);
 beforeEach(function (): void {
     ProcessingContext::clearWordPressPageLink();
     FindADocLocationsParser::resetTermsUsed();
+    ImportWarningManager::clearWarnings();
 });
 
 afterEach(function (): void {
     ProcessingContext::clearWordPressPageLink();
     FindADocLocationsParser::resetTermsUsed();
+    ImportWarningManager::clearWarnings();
 });
 
 /**
@@ -47,20 +49,17 @@ function fadlAssetImporter(): AssetImporter
 }
 
 /**
- * An export item with an id, a post type and a post name.
+ * A resolver over entries that stand in for the imported ones.
  *
- * @param  string  $id  The post id
- * @param  string  $type  The post type
- * @param  ?string  $name  The post name, or null for none
+ * @param  array<int|string, mixed>  $entries  The entry ids, by `collection:post id`
  */
-function fadlItem(string $id, string $type, ?string $name): SimpleXMLElement
+function fadlResolver(array $entries): FindADocEntryResolver
 {
-    $nameElement = $name === null ? '' : "<wp:post_name>{$name}</wp:post_name>";
+    return new FindADocEntryResolver(function (string $collection, string $site, string $postId) use ($entries): array {
+        $found = $entries["{$collection}:{$postId}"] ?? [];
 
-    return new SimpleXMLElement(
-        '<item xmlns:wp="http://wordpress.org/export/1.2/">'
-        ."<wp:post_id>{$id}</wp:post_id><wp:post_type>{$type}</wp:post_type>{$nameElement}</item>"
-    );
+        return \is_array($found) ? array_values(array_filter($found, \is_string(...))) : [];
+    });
 }
 
 /**
@@ -96,13 +95,13 @@ function fadlData(array $fields = []): array
 }
 
 /**
- * The items the default data's location filter resolves against.
+ * The entries the default data's location filter resolves against.
  *
- * @return list<SimpleXMLElement> The export items
+ * @return array<string, list<string>> The entry ids, by `collection:post id`
  */
-function fadlItems(): array
+function fadlEntries(): array
 {
-    return [fadlItem('7', 'location', 'main-clinic')];
+    return ['clinical_locations:7' => ['main-clinic-7-aaaa']];
 }
 
 /**
@@ -110,19 +109,19 @@ function fadlItems(): array
  *
  * @param  array<int|string, mixed>  $data  The block data
  * @param  array<int|string, mixed>  $terms  The export terms
- * @param  array<int|string, mixed>|null  $items  The export items, or null for the default location
+ * @param  array<int|string, mixed>|null  $entries  The imported entries, or null for the default location
  * @param  ?string  $pageSlug  The page slug
  * @return array<int|string, mixed> The replicator set without its id, or the empty skip result
  */
-function fadlParse(array $data, array $terms = [], ?array $items = null, ?string $pageSlug = 'page'): array
+function fadlParse(array $data, array $terms = [], ?array $entries = null, ?string $pageSlug = 'page'): array
 {
-    $set = (new FindADocLocationsParser)->parse(
+    $set = (new FindADocLocationsParser(fadlResolver($entries ?? fadlEntries())))->parse(
         ['data' => $data],
         'default',
         fadlAssetImporter(),
         new NullOutput,
         $terms,
-        $items ?? fadlItems(),
+        [],
         $pageSlug
     );
 
@@ -150,7 +149,7 @@ function fadlExpected(array $fields = []): array
         'block_description' => 'Description',
         'background_color' => 'bg-white',
         'more_query' => false,
-        'locations' => ['main-clinic-7'],
+        'locations' => ['main-clinic-7-aaaa'],
     ], $fields);
 }
 
@@ -206,8 +205,8 @@ it('maps every field of a full block', function (): void {
         'field_block_fad_locations_more_button_url' => ['url' => 'https://example.org/find/', 'target' => '_blank'],
         'field_block_fad_locations_more_button_description' => 'All <b>locations</b>',
     ], [fadlTerm('1', 'location_type', 'clinic'), fadlTerm('3', 'region', 'central')], [
-        fadlItem('2', 'expertise', 'cardiology'),
-        fadlItem('7', 'location', 'main-clinic'),
+        'clinical_expertise:2' => ['cardiology-2-bbbb'],
+        'clinical_locations:7' => ['main-clinic-7-aaaa'],
     ]))->toBe([
         'type' => 'uamsweb_block_fad_locations',
         'enabled' => true,
@@ -217,9 +216,9 @@ it('maps every field of a full block', function (): void {
         'background_color' => 'bg-gray',
         'more_query' => true,
         'location_types' => ['clinic'],
-        'expertise' => ['cardiology-2'],
+        'expertise' => ['cardiology-2-bbbb'],
         'regions' => ['central'],
-        'locations' => ['main-clinic-7'],
+        'locations' => ['main-clinic-7-aaaa'],
         'more_heading' => 'More clinics',
         'more_button_text' => 'See all',
         'more_button_url' => 'https://example.org/find/',
@@ -229,20 +228,20 @@ it('maps every field of a full block', function (): void {
 });
 
 it('reads attributes that carry no data key', function (): void {
-    $set = (new FindADocLocationsParser)->parse(fadlData(), 'default', fadlAssetImporter(), new NullOutput, [], fadlItems());
+    $set = (new FindADocLocationsParser(fadlResolver(fadlEntries())))->parse(fadlData(), 'default', fadlAssetImporter(), new NullOutput, [], []);
     unset($set['id']);
 
     expect($set)->toBe(fadlExpected());
 });
 
 it('reads a data key that is not an array as empty data, and skips the block', function (): void {
-    expect((new FindADocLocationsParser)->parse(
+    expect((new FindADocLocationsParser(fadlResolver(fadlEntries())))->parse(
         array_merge(fadlData(), ['data' => 'x']),
         'default',
         fadlAssetImporter(),
         new NullOutput,
         [],
-        fadlItems()
+        []
     ))->toBe([]);
 });
 
@@ -323,17 +322,17 @@ function fadlOneFilter(string $setKey, array $values): array
     return $set;
 }
 
-it('keeps a block with any one filter', function (string $key, array $items, array $terms, array $expected): void {
+it('keeps a block with any one filter', function (string $key, array $entries, array $terms, array $expected): void {
     expect(fadlParse([
         'block_fad_locations_heading' => 'Heading',
         'block_fad_locations_description' => 'Description',
         $key => ['5'],
-    ], $terms, $items))->toBe($expected);
+    ], $terms, $entries))->toBe($expected);
 })->with([
     'a location type' => ['block_fad_locations_filter_type', [], [fadlTerm('5', 'location_type', 'clinic')], fadlOneFilter('location_types', ['clinic'])],
-    'expertise' => ['block_fad_locations_filter_aoe', [fadlItem('5', 'expertise', 'aoe')], [], fadlOneFilter('expertise', ['aoe-5'])],
+    'expertise' => ['block_fad_locations_filter_aoe', ['clinical_expertise:5' => ['aoe-5-x']], [], fadlOneFilter('expertise', ['aoe-5-x'])],
     'a region' => ['block_fad_locations_filter_region', [], [fadlTerm('5', 'region', 'north')], fadlOneFilter('regions', ['north'])],
-    'a location' => ['block_fad_locations_filter_ids', [fadlItem('5', 'location', 'loc')], [], fadlOneFilter('locations', ['loc-5'])],
+    'a location' => ['block_fad_locations_filter_ids', ['clinical_locations:5' => ['loc-5-x']], [], fadlOneFilter('locations', ['loc-5-x'])],
 ]);
 
 it('keeps a block whose filters resolve to nothing', function (): void {
@@ -345,11 +344,11 @@ it('keeps a block whose filters resolve to nothing', function (): void {
 
 it('reads string and integer filter ids and skips the rest', function (): void {
     expect(fadlParse(fadlData(['block_fad_locations_filter_ids' => [null, '7', 9.0, 8, ['7'], true]]), [], [
-        fadlItem('7', 'location', 'a'),
-        fadlItem('8', 'location', 'b'),
-        fadlItem('9', 'location', 'c'),
-        fadlItem('1', 'location', 'd'),
-    ])['locations'] ?? null)->toBe(['a-7', 'b-8']);
+        'clinical_locations:7' => ['a-7-x'],
+        'clinical_locations:8' => ['b-8-x'],
+        'clinical_locations:9' => ['c-9-x'],
+        'clinical_locations:1' => ['d-1-x'],
+    ])['locations'] ?? null)->toBe(['a-7-x', 'b-8-x']);
 });
 
 it('reads string and integer term ids and skips the rest', function (string $key, string $taxonomy, string $setKey): void {
@@ -364,19 +363,22 @@ it('reads string and integer term ids and skips the rest', function (string $key
     'regions' => ['block_fad_locations_filter_region', 'region', 'regions'],
 ]);
 
-it('looks a post up by both its id and its type, skipping what is not an item', function (string $key, string $type, string $setKey): void {
+it('looks a post up by both its collection and its id', function (string $key, string $collection, string $setKey): void {
     expect(fadlParse(fadlData([$key => ['5']]), [], [
-        'not an item',
-        fadlItem('5', 'provider', 'wrong-type'),
-        fadlItem('50', $type, 'wrong-id'),
-        fadlItem('5', $type, 'right'),
-        fadlItem('5', $type, 'later'),
-        fadlItem('7', 'location', 'main-clinic'),
-    ])[$setKey] ?? null)->toBe(['right-5']);
+        'people:5' => ['wrong-collection-5-x'],
+        "{$collection}:50" => ['wrong-id-50-x'],
+        "{$collection}:5" => ['right-5-x'],
+        'clinical_locations:7' => ['main-clinic-7-x'],
+    ])[$setKey] ?? null)->toBe(['right-5-x']);
 })->with([
-    'expertise' => ['block_fad_locations_filter_aoe', 'expertise', 'expertise'],
-    'a location' => ['block_fad_locations_filter_ids', 'location', 'locations'],
+    'expertise' => ['block_fad_locations_filter_aoe', 'clinical_expertise', 'expertise'],
+    'a location' => ['block_fad_locations_filter_ids', 'clinical_locations', 'locations'],
 ]);
+
+it('names an entry once however many times a block names its post', function (): void {
+    expect(fadlParse(fadlData(['block_fad_locations_filter_ids' => ['7', 7]]))['locations'] ?? null)
+        ->toBe(['main-clinic-7-aaaa']);
+});
 
 it('looks a term up by both its id and its taxonomy, skipping what is not a term', function (string $key, string $taxonomy, string $setKey): void {
     expect(fadlParse(fadlData([$key => ['5']]), [
@@ -391,28 +393,28 @@ it('looks a term up by both its id and its taxonomy, skipping what is not a term
     'a region' => ['block_fad_locations_filter_region', 'region', 'regions'],
 ]);
 
-it('warns about each filtered post it cannot find, and keeps the ones it can', function (string $key, string $type, string $label, string $setKey): void {
+it('reports each filtered post no entry carries, once per page, and keeps the ones it can', function (string $key, string $type, string $collection, string $setKey): void {
     ProcessingContext::setWordPressPageLink('https://example.org/clinics/');
 
-    /** @var MockInterface $logSpy */
-    $logSpy = Log::spy();
+    expect(fadlParse(fadlData([$key => ['9', '5', '8', '9']]), [], [
+        "{$collection}:5" => ['found-5-x'],
+        'clinical_locations:7' => ['main-clinic-7-x'],
+    ])[$setKey] ?? null)->toBe(['found-5-x']);
 
-    expect(fadlParse(fadlData([$key => ['9', '5', '8']]), [], [
-        fadlItem('9', $type, ''),
-        fadlItem('5', $type, 'found'),
-        fadlItem('8', $type, null),
-        fadlItem('7', 'location', 'main-clinic'),
-    ])[$setKey] ?? null)->toBe(['found-5']);
-
-    foreach (['9', '8'] as $id) {
-        $logSpy->shouldHaveReceived('warning', [
-            "FindADocLocationsParser::parse: {$label} post ID '{$id}' not found in XML items for wp:acf/fad-locations block (from entry: https://example.org/clinics/)",
-            ['site' => 'default', 'page_slug' => 'page', 'post_id' => $id, 'post_type' => $type, 'entry_url' => 'https://example.org/clinics/'],
-        ]);
-    }
+    expect(ImportWarningManager::getWarnings('content', 'find_a_doc_unresolved_post'))->toBe(array_map(
+        static fn (string $id): array => [
+            'site' => 'default',
+            'page_slug' => 'page',
+            'page_url' => 'https://example.org/clinics/',
+            'post_type' => $type,
+            'post_id' => $id,
+            'reason' => "No `{$collection}` entry carries WordPress post id {$id}. The post is not imported yet, so import `{$type}` before pages, or it no longer exists. The block keeps the posts that did resolve.",
+        ],
+        ['9', '8']
+    ));
 })->with([
-    'expertise' => ['block_fad_locations_filter_aoe', 'expertise', 'Expertise', 'expertise'],
-    'a location' => ['block_fad_locations_filter_ids', 'location', 'Location', 'locations'],
+    'expertise' => ['block_fad_locations_filter_aoe', 'expertise', 'clinical_expertise', 'expertise'],
+    'a location' => ['block_fad_locations_filter_ids', 'location', 'clinical_locations', 'locations'],
 ]);
 
 it('warns about each filtered term it cannot find, and keeps the ones it can', function (string $key, string $taxonomy, string $label, string $setKey): void {
@@ -556,26 +558,4 @@ it('logs no warning for a block it maps', function (): void {
     expect(fadlParse(fadlMoreData()))->not->toBe([]);
 
     $logSpy->shouldNotHaveReceived('warning');
-});
-
-it('reports a post whose type a scoped run did not read', function (): void {
-    ImportWarningManager::clearWarnings();
-    MaterializationScope::set(['page']);
-
-    try {
-        expect(fadlParse(fadlData(), [], [])['locations'] ?? null)->toBeNull();
-
-        $warnings = ImportWarningManager::getWarningsByCategory('migration_api')['scope_unread_references'] ?? null;
-        $warning = \is_array($warnings) && \is_array($warnings[0] ?? null) ? $warnings[0] : [];
-
-        expect($warnings)->toBeArray()->toHaveCount(1)
-            ->and($warning)->toMatchArray([
-                'reader' => 'FindADocLocationsParser',
-                'post_type' => 'location',
-                'post_id' => '7',
-            ]);
-    } finally {
-        MaterializationScope::clear();
-        ImportWarningManager::clearWarnings();
-    }
 });

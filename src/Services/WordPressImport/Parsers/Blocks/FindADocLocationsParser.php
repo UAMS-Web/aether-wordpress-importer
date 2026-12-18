@@ -9,8 +9,8 @@ use SimpleXMLElement;
 use Statamic\Fieldtypes\RowId;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\MaterializationScope;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\AcfFieldNormalizer;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\FindADocEntryResolver;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagStripper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogContextHelper;
@@ -24,8 +24,8 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  *   - Handles the `wp:acf/fad-locations` block, mapping its attributes to the
  *     Statamic `uamsweb_block_fad_locations` fieldset. Validates required fields,
  *     tracks `location_type` and `region` taxonomy terms for validation, and
- *     resolves `expertise` and `locations` post IDs to the format
- *     `<wp:post_name>-<wp:post_id>` using the provided XML items.
+ *     resolves `expertise` and `locations` post IDs to the entries those posts
+ *     were imported as, by `wordpress_post_id` (#914).
  *   - Normalizes ACF field names using `AcfFieldNormalizer` utility for
  *     consistent field mapping across different WordPress ACF data structures.
  */
@@ -37,6 +37,15 @@ class FindADocLocationsParser
      * @var array<string, array<string, array{slug: string, link: string}>>
      */
     private static array $termsUsed = [];
+
+    /**
+     * Create the parser.
+     *
+     * @param  FindADocEntryResolver  $resolver  Resolves a block's post IDs to the entries those posts became
+     */
+    public function __construct(
+        private readonly FindADocEntryResolver $resolver = new FindADocEntryResolver
+    ) {}
 
     /**
      * Defines the mapping between field-based ACF field names and standard field
@@ -78,7 +87,7 @@ class FindADocLocationsParser
      * @param  AssetImporter  $assetImporter  Instance for importing linked files
      * @param  OutputInterface  $output  Console output for logging
      * @param  array<int|string, mixed>  $terms  Array of SimpleXMLElement term objects from the WordPress XML
-     * @param  array<int|string, mixed>  $items  Array of SimpleXMLElement item objects from XML for post ID mapping
+     * @param  array<int|string, mixed>  $items  Unused: a block's posts are resolved against imported entries, not the export (#914)
      * @param  ?string  $pageSlug  Page slug for logging and term tracking (optional)
      * @return array<int|string, mixed> Replicator set for `page_builder` or empty array if validation fails
      */
@@ -157,9 +166,9 @@ class FindADocLocationsParser
         // Resolve the filters, tracking the terms and warning about each miss
         $link = $this->getStringFieldValue($data, 'link');
         $locationTypes = $this->resolveTerms($filterType, $terms, 'location_type', 'Location type', $site, $pageSlug, $link);
-        $expertise = $this->resolvePosts($filterAoe, $items, 'expertise', 'Expertise', $site, $pageSlug);
+        $expertise = $this->resolvePosts($filterAoe, 'expertise', $site, $pageSlug);
         $regions = $this->resolveTerms($filterRegion, $terms, 'region', 'Region', $site, $pageSlug, $link);
-        $locations = $this->resolvePosts($filterIds, $items, 'location', 'Location', $site, $pageSlug);
+        $locations = $this->resolvePosts($filterIds, 'location', $site, $pageSlug);
 
         // Validate "more" link fields if enabled
         if ($moreQuery) {
@@ -316,60 +325,43 @@ class FindADocLocationsParser
     }
 
     /**
-     * Resolves filtered post IDs to `<post_name>-<post_id>`, warning about each
-     * one missing.
+     * Resolves filtered post IDs to the entries those posts were imported as, reporting
+     * each one no entry carries.
      *
      * @param  array<int|string, mixed>  $postIds  The filtered post IDs
-     * @param  array<int|string, mixed>  $items  Array of SimpleXMLElement item objects from the WordPress XML
      * @param  string  $postType  The post type (e.g., 'expertise', 'location')
-     * @param  string  $label  The post type as the warning names it
      * @param  string  $site  Statamic site handle
-     * @param  ?string  $pageSlug  Page slug for logging
-     * @return list<string> The references to the posts found
+     * @param  ?string  $pageSlug  Page slug for the report
+     * @return list<string> The entry IDs found, in the block's order
      */
     private function resolvePosts(
         array $postIds,
-        array $items,
         string $postType,
-        string $label,
         string $site,
         ?string $pageSlug
     ): array {
-        $references = [];
+        $entryIds = [];
         foreach ($postIds as $postId) {
             $postIdString = $this->normalizeIdentifier($postId);
             if ($postIdString === null) {
                 continue;
             }
 
-            $postName = $this->getPostName($postIdString, $postType, $items);
-            if ($postName !== null && $postName !== '') {
-                $references[] = "{$postName}-{$postIdString}";
+            $entryId = $this->resolver->entryIdFor($postType, $postIdString, $site);
+
+            if ($entryId === null) {
+                FindADocEntryResolver::reportUnresolved($postType, $postIdString, $site, $pageSlug);
 
                 continue;
             }
 
-            // Enhance log context with entry information
-            $logData = LogContextHelper::enhanceWithEntryContext(
-                [
-                    'site' => $site,
-                    'page_slug' => $pageSlug,
-                    'post_id' => $postIdString,
-                    'post_type' => $postType,
-                ]
-            );
-
-            // Log warning about missing post
-            Log::warning(
-                LogContextHelper::formatMessageWithEntry(
-                    "FindADocLocationsParser::parse: {$label} post ID '$postIdString' not found in XML items for wp:acf/fad-locations block",
-                    $logData['page_url']
-                ),
-                $logData['context']
-            );
+            // A post a block names twice is one entry once
+            if (! \in_array($entryId, $entryIds, true)) {
+                $entryIds[] = $entryId;
+            }
         }
 
-        return $references;
+        return $entryIds;
     }
 
     /**
@@ -420,59 +412,6 @@ class FindADocLocationsParser
         }
 
         // Return null if no matching term is found
-        return null;
-    }
-
-    /**
-     * Retrieves the post name for a given post ID and post type from XML items.
-     *
-     * Searches the provided items for a matching post ID and post type, returning the
-     * post name.
-     *
-     * @param  string  $postId  The post ID from the WordPress XML
-     * @param  string  $postType  The post type (e.g., 'expertise', 'location')
-     * @param  array<int|string, mixed>  $items  Array of SimpleXMLElement item objects from the WordPress XML
-     * @return ?string The post name or null if not found
-     */
-    private function getPostName(
-        string $postId,
-        string $postType,
-        array $items
-    ): ?string {
-        foreach ($items as $item) {
-            if (! $item instanceof SimpleXMLElement) {
-                continue;
-            }
-
-            // Extract the item ID from WordPress XML
-            $itemId = XpathHelper::getStringValue(
-                $item,
-                'wp:post_id'
-            );
-
-            // Extract the item post type from WordPress XML
-            $itemType = XpathHelper::getStringValue(
-                $item,
-                'wp:post_type'
-            );
-
-            // Check if this item matches the requested ID and post type
-            if (
-                $itemId === $postId
-                && $itemType === $postType
-            ) {
-                // Return the post name for the matching item
-                return XpathHelper::getStringValue(
-                    $item,
-                    'wp:post_name'
-                );
-            }
-        }
-
-        // A scoped run may not have read this type at all, in which case the miss is the
-        // scope rather than a deleted item, and says so rather than dropping quietly (wordpress-importer-archive#1179).
-        MaterializationScope::reportUnreadType('FindADocLocationsParser', $postType, $postId);
-
         return null;
     }
 
