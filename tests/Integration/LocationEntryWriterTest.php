@@ -12,6 +12,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File as LocalFile;
 use Statamic\Entries\Entry;
+use Statamic\Events\EntrySaved;
 use Statamic\Events\EntrySaving;
 use Statamic\Facades\Blueprint as BlueprintFacade;
 use Statamic\Facades\Collection as CollectionFacade;
@@ -71,6 +72,23 @@ function writerEntry(string $slug, string $phone = '+15015550100'): Entry
     $entry->data(['title' => 'Main Clinic', 'phone' => $phone]);
 
     return $entry;
+}
+
+/**
+ * An entry's file contents, as text.
+ *
+ * @param  Entry  $entry  The entry
+ * @return string The contents
+ */
+function writerContents(Entry $entry): string
+{
+    $contents = $entry->fileContents();
+
+    if (! \is_string($contents)) {
+        throw new RuntimeException('The entry has no file contents.');
+    }
+
+    return $contents;
 }
 
 /**
@@ -324,3 +342,59 @@ it('reads the entry from its restored file after a failed resave', function (str
     expect($found instanceof Entry ? [$found->slug(), $found->path(), $found->get('phone')] : null)
         ->toBe(['main-clinic', $saved['path'], '+15015550100']);
 })->with(['same path' => 'main-clinic', 'new path' => 'renamed-clinic']);
+
+it('says a listener refused the save when the save returns false', function (): void {
+    Event::listen(EntrySaving::class, static fn (): bool => false);
+
+    expect(fn () => LocationEntryWriter::save(writerEntry('main-clinic')))
+        ->toThrow(RuntimeException::class, "Could not save location 'main-clinic' in Statamic. A listener refused the save.");
+});
+
+it('names the path it found no file at when the save wrote none', function (): void {
+    File::partialMock()->shouldReceive('put')
+        ->with(Mockery::pattern('/main-clinic\.md$/'), Mockery::type('string'))
+        ->once()
+        ->andReturnTrue();
+
+    expect(fn () => LocationEntryWriter::save(writerEntry('main-clinic')))
+        ->toThrow(RuntimeException::class, "Could not save location 'main-clinic' in Statamic. No file was found at '");
+});
+
+it('names the first differing byte and both lengths when a listener changes the entry after the write', function (string $phone): void {
+    $entry = writerEntry('main-clinic');
+    $before = writerContents($entry);
+    // What the listener leaves the entry holding, so its contents no longer match the file just written
+    Event::listen(EntrySaved::class, static function (EntrySaved $event) use ($phone): void {
+        if ($event->entry instanceof Entry) {
+            $event->entry->set('phone', $phone);
+        }
+    });
+
+    $changed = writerContents(writerEntry('main-clinic', $phone));
+    // The first index at which the two contents hold different bytes, or the end of the shorter
+    $offset = \array_key_first(\array_diff_assoc(\str_split($changed), \str_split($before))) ?? \strlen($before);
+    $expected = "differs from the entry: first difference at byte {$offset} (file 0x".\bin2hex($before[$offset]).', entry 0x'.\bin2hex($changed[$offset]).'), file '.\strlen($before).' bytes, entry '.\strlen($changed).' bytes.';
+
+    expect(fn () => LocationEntryWriter::save($entry))
+        ->toThrow(RuntimeException::class, $expected);
+})->with(['same length' => '+15015550109', 'shorter' => '+1501555', 'longer' => '+150155501009']);
+
+it('does not put the entry data into the message', function (): void {
+    $entry = writerEntry('main-clinic', '+15015550177');
+    Event::listen(EntrySaved::class, static function (EntrySaved $event): void {
+        if ($event->entry instanceof Entry) {
+            $event->entry->set('phone', '+15015550188');
+        }
+    });
+
+    try {
+        LocationEntryWriter::save($entry);
+        $message = '';
+    } catch (RuntimeException $runtimeException) {
+        $message = $runtimeException->getMessage();
+    }
+
+    expect($message)->toContain('differs from the entry')
+        ->and($message)->not->toContain('+15015550177')
+        ->and($message)->not->toContain('+15015550188');
+});
