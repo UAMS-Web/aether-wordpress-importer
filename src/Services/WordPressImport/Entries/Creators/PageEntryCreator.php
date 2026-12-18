@@ -29,6 +29,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processi
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\PeopleShortcodeProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\WpBlockBlockProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\TextProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressSource;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHelper;
 
 /**
@@ -363,6 +364,8 @@ class PageEntryCreator extends BaseEntryCreator
                 // into the Statamic entry id (wordpress-importer-archive#446).
                 // ---
                 ...XpathHelper::extractMigrationRedirectMetadata($page),
+                // The WordPress post this entry came from, named with its site (#928)
+                ...WordPressSource::forItem($xmlParser->getBaseBlogUrl(), $page),
             ];
 
             // Store thumbnail ID in entry data for block processors

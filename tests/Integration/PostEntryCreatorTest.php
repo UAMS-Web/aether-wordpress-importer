@@ -702,7 +702,7 @@ describe('the entry data', function (): void {
             'featured_image_1_1', 'scripts_head', 'scripts_body', 'scripts_body_position', 'robots_index_meta',
             'robots_follow_meta', 'robots_odp_meta', 'robots_imageindex_meta', 'robots_archive_meta',
             'robots_snippet_meta', 'robots_canonical_meta', 'hide_creator_query', 'series', 'segments', 'intro',
-            'original_wordpress_url', 'wordpress_post_id', 'content', 'mapped', 'updated_at',
+            'original_wordpress_url', 'wordpress_post_id', 'wordpress_source', 'content', 'mapped', 'updated_at',
         ]);
     });
 
@@ -961,10 +961,11 @@ describe('what reaches the entry from the export', function (): void {
             ->and(PostEntryCreator::getTaxonomyHandlesForPostImport())->toBe(['category', 'post_tag']);
     });
 
-    it('records the WordPress post id the redirect generator reads', function (): void {
+    it('records the WordPress post id the redirect generator reads, and the post with its site', function (): void {
         postEntryRun(postEntryExport([['id' => '301', 'slug' => 'redirected']]), PostEntryTestConverter::returning(postEntryBody()));
 
-        expect(postEntry('redirected')->get('wordpress_post_id'))->toBe(301);
+        expect(postEntry('redirected')->get('wordpress_post_id'))->toBe(301)
+            ->and(postEntry('redirected')->get('wordpress_source'))->toBe(['site' => 'example.test', 'id' => 301, 'type' => 'post']);
     });
 
     it('stores no thumbnail id when the recorded one is blank', function (): void {

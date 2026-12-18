@@ -49,6 +49,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Restrict
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\SiteManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\TermMapBuilder;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\TextProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressSource;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHelper;
 
 /**
@@ -1447,6 +1448,9 @@ class KbEntryCreator extends BaseEntryCreator
 
         // Set the entry ID for the article entry
         $entryData['id'] = $entryId;
+
+        // The WordPress post this entry came from, named with its site (#928)
+        $entryData = \array_replace($entryData, WordPressSource::forItem($xmlParser->getBaseBlogUrl(), $item));
 
         // Add updated_at field from post modified date
         $this->addUpdatedAtField(

@@ -27,6 +27,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProc
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\PostAudioProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressSource;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHelper;
 
 /**
@@ -636,6 +637,8 @@ class PostEntryCreator extends BaseEntryCreator
                 // `/author/<nicename>/` archives (wordpress-importer-archive#446).
                 // ---
                 ...XpathHelper::extractMigrationRedirectMetadata($post),
+                // The WordPress post this entry came from, named with its site (#928)
+                ...WordPressSource::forItem($xmlParser->getBaseBlogUrl(), $post),
             ];
 
             // Map status and visibility fields

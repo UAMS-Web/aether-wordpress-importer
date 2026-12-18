@@ -20,6 +20,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportPr
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressSource;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHelper;
 
 /**
@@ -137,7 +138,8 @@ class TreatmentEntryCreator extends BaseEntryCreator
                 $treatment,
                 $site,
                 $collectionHandle,
-                $output
+                $output,
+                $xmlParser->getBaseBlogUrl()
             );
 
             // Release the treatment before the next one in this long-running loop
@@ -158,12 +160,14 @@ class TreatmentEntryCreator extends BaseEntryCreator
      * @param  string  $site  The Statamic site handle
      * @param  string  $collectionHandle  The collection handle
      * @param  OutputInterface  $output  Console output
+     * @param  string  $siteUrl  The export's `wp:base_blog_url`, which names the source site
      */
     private function importTreatment(
         SimpleXMLElement $treatment,
         string $site,
         string $collectionHandle,
-        OutputInterface $output
+        OutputInterface $output,
+        string $siteUrl
     ): void {
         // Read the treatment's identity
         $title = HtmlTagStripper::strip(XpathHelper::getStringValue($treatment, 'title'));
@@ -212,6 +216,8 @@ class TreatmentEntryCreator extends BaseEntryCreator
             'original_wordpress_url' => $link,
             // Loose keys the migration redirect generator reads (wordpress-importer-archive#446)
             ...XpathHelper::extractMigrationRedirectMetadata($treatment),
+            // The WordPress post this entry came from, named with its site (#928)
+            ...WordPressSource::forItem($siteUrl, $treatment),
         ];
 
         // Report every value left out, and every value to check

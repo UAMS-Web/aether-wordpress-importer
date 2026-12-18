@@ -1287,6 +1287,7 @@ describe('articles', function (): void {
             'template' => 'kb/article',
             'restriction_query' => 'no',
             'original_wordpress_url' => 'https://example.test/kb/901/',
+            'wordpress_source' => ['site' => 'example.test', 'id' => 901, 'type' => 'post'],
             'updated_at' => 1743588000,
             'content' => [['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'Body.']], 'attrs' => []]],
         ])

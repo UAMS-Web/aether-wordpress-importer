@@ -20,6 +20,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportPr
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressSource;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHelper;
 
 /**
@@ -117,7 +118,7 @@ class ConditionEntryCreator extends BaseEntryCreator
 
         // Import each condition
         foreach (ImportProgress::track($output, self::POST_TYPE, $xmlStreamParser->streamItems(self::POST_TYPE), static fn (): int => $xmlStreamParser->countItems(self::POST_TYPE)) as $condition) {
-            $this->importCondition($condition, $site, $collectionHandle, $output);
+            $this->importCondition($condition, $site, $collectionHandle, $output, $xmlParser->getBaseBlogUrl());
 
             // Release the condition before the next one in this long-running loop
             unset($condition);
@@ -137,12 +138,14 @@ class ConditionEntryCreator extends BaseEntryCreator
      * @param  string  $site  The Statamic site handle
      * @param  string  $collectionHandle  The collection handle
      * @param  OutputInterface  $output  Console output
+     * @param  string  $siteUrl  The export's `wp:base_blog_url`, which names the source site
      */
     private function importCondition(
         SimpleXMLElement $condition,
         string $site,
         string $collectionHandle,
-        OutputInterface $output
+        OutputInterface $output,
+        string $siteUrl
     ): void {
         // Read the condition's identity
         $title = HtmlTagStripper::strip(XpathHelper::getStringValue($condition, 'title'));
@@ -197,6 +200,8 @@ class ConditionEntryCreator extends BaseEntryCreator
             'original_wordpress_url' => $link,
             // Loose keys the migration redirect generator reads (wordpress-importer-archive#446)
             ...XpathHelper::extractMigrationRedirectMetadata($condition),
+            // The WordPress post this entry came from, named with its site (#928)
+            ...WordPressSource::forItem($siteUrl, $condition),
         ];
 
         // Report every value left out, and every value to check

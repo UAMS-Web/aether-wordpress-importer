@@ -125,6 +125,7 @@ it('imports every treatment on the clinical service blueprint, publishing only t
         ->and(treatmentEntry('mri')->get('title'))->toBe('MRI')
         ->and(treatmentEntry('mri')->get('original_wordpress_url'))->toBe('https://example.test/treatment/mri/')
         ->and(treatmentEntry('mri')->get('wordpress_post_id'))->toBe(401)
+        ->and(treatmentEntry('mri')->get('wordpress_source'))->toBe(['site' => 'example.test', 'id' => 401, 'type' => 'post'])
         ->and(array_keys($run['pageData']))->toEqualCanonicalizing([401, 402])
         ->and($run['output'])->toContain("Processing treatment 'mri")
         ->and($run['output'])->toContain("Processing treatment 'craniotomy")

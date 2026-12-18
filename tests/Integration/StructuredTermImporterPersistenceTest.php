@@ -137,15 +137,17 @@ final class StructuredTermPersistenceImporter extends StructuredTermImporter
      * @param  string  $title  The term name
      * @param  string  $collectionHandle  The destination collection handle
      * @param  string  $site  The Statamic site handle
+     * @param  array<string, mixed>  $source  The `wordpress_source` key and its value, or nothing
      * @return ?string The entry id, or null when it could not be saved
      */
     public function entryFor(
         string $slug,
         string $title,
         string $collectionHandle,
-        string $site
+        string $site,
+        array $source = []
     ): ?string {
-        return $this->createOrUpdateEntry($slug, $title, $collectionHandle, $site);
+        return $this->createOrUpdateEntry($slug, $title, $collectionHandle, $site, $source);
     }
 
     /**
@@ -315,6 +317,23 @@ it('creates a published entry for a term in the collection and site', function (
         ->and($entry->slug())->toBe('health')
         ->and($entry->published())->toBeTrue()
         ->and($entry->get('title'))->toBe('Health');
+});
+
+it('stores the WordPress term an entry came from, and replaces it on a later write', function (): void {
+    $importer = new StructuredTermPersistenceImporter;
+
+    $first = $importer->entryFor('health', 'Health', 'post_categories', 'default', ['wordpress_source' => ['site' => 'example.test', 'id' => 10, 'type' => 'term']]);
+    $stamped = persistedStructuredEntry($first)->get('wordpress_source');
+    $second = $importer->entryFor('health', 'Health', 'post_categories', 'default', ['wordpress_source' => ['site' => 'example.test', 'id' => 11, 'type' => 'term']]);
+
+    expect($stamped)->toBe(['site' => 'example.test', 'id' => 10, 'type' => 'term'])
+        ->and(persistedStructuredEntry($second)->get('wordpress_source'))->toBe(['site' => 'example.test', 'id' => 11, 'type' => 'term']);
+});
+
+it('stores no WordPress term when the write names none', function (): void {
+    $entryId = (new StructuredTermPersistenceImporter)->entryFor('health', 'Health', 'post_categories', 'default');
+
+    expect(persistedStructuredEntry($entryId)->get('wordpress_source'))->toBeNull();
 });
 
 it('updates the existing entry rather than creating a second', function (): void {

@@ -23,6 +23,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportPr
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressSource;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHelper;
 
 /**
@@ -111,13 +112,15 @@ class RedirectRuleGlobalCreator extends BaseGlobalCreator
         // collection, one entry per rule, rather than to a site's global set (wordpress-importer-archive#1306)
         // A parser with no channel read yet has no base blog URL, and is not a vanity domain
         try {
-            $domainHost = self::redirectDomainHost($xmlParser->getBaseBlogUrl());
+            $siteUrl = $xmlParser->getBaseBlogUrl();
+            $domainHost = self::redirectDomainHost($siteUrl);
         } catch (\RuntimeException) {
+            $siteUrl = '';
             $domainHost = null;
         }
 
         if ($domainHost !== null) {
-            $this->createRedirectDomainEntries($domainHost, $redirectRules, $site, $assetImporter, $output);
+            $this->createRedirectDomainEntries($domainHost, $redirectRules, $site, $assetImporter, $output, $siteUrl);
 
             return;
         }
@@ -355,13 +358,15 @@ class RedirectRuleGlobalCreator extends BaseGlobalCreator
      * @param  string  $site  The Statamic site handle being imported into, for target resolution
      * @param  AssetImporter  $assetImporter  Instance for importing linked files
      * @param  OutputInterface  $output  Console output for logging
+     * @param  string  $siteUrl  The export's `wp:base_blog_url`, which names the source site
      */
     private function createRedirectDomainEntries(
         string $host,
         array $redirectRules,
         string $site,
         AssetImporter $assetImporter,
-        OutputInterface $output
+        OutputInterface $output,
+        string $siteUrl
     ): void {
         $collection = Collection::findByHandle(self::DOMAIN_COLLECTION);
 
@@ -447,7 +452,9 @@ class RedirectRuleGlobalCreator extends BaseGlobalCreator
                 $updated++;
             }
 
-            $entry->data(\array_merge(['title' => $host.$fields['source']], $fields));
+            // The rule's WordPress post, named with its site (#928). A Redirection or Pretty Links rule
+            // is not a post, and its plugin-prefixed id names none, so it is not stamped
+            $entry->data(\array_merge(['title' => $host.$fields['source']], $fields, WordPressSource::forItem($siteUrl, $rule)));
 
             // A new entry is already published (`Publishable::$published` is true), and an
             // existing one was published when it was written, so this cannot be observed.

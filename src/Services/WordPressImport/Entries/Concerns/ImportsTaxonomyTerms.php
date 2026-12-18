@@ -15,6 +15,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Taxonomies\Taxonom
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Taxonomies\TermDestinationRegistry;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\TaxonomySlugProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\TermMapBuilder;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressSource;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHelper;
 
 /**
@@ -540,6 +541,8 @@ trait ImportsTaxonomyTerms
                     $siteSpecificData[] = [
                         'original' => $fullSlug,
                         'name' => $termName,
+                        // The WordPress term, named with its site (#928)
+                        ...WordPressSource::stamp($xmlParser->getBaseBlogUrl(), XpathHelper::getStringValue($term, 'wp:term_id'), WordPressSource::TERM),
                     ];
                 }
             }
@@ -570,7 +573,8 @@ trait ImportsTaxonomyTerms
                     $statamicTaxonomyHandle,
                     $site,
                     $output,
-                    $this->taxonomyOverwriteBehavior === 'Overwrite matching terms'
+                    $this->taxonomyOverwriteBehavior === 'Overwrite matching terms',
+                    $xmlParser->getBaseBlogUrl()
                 );
 
                 continue;

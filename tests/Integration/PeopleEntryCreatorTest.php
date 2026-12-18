@@ -623,6 +623,7 @@ describe('importing a person', function (): void {
                 .'institutional or research context for it. A second video was not imported, because the blueprint carries '
                 .'one URL per context: https://vimeo.test/v',
             'mapped' => true,
+            'wordpress_source' => ['site' => 'example.test', 'id' => 501, 'type' => 'post'],
             'updated_at' => new DateTime('2025-04-02 10:00:00')->getTimestamp(),
         ])
             ->and($entry->id())->toStartWith('pat-doe-501-')
