@@ -155,3 +155,29 @@ it('reports a post no entry carries, once per page', function (): void {
         'default|https://example.org/other/|expertise|9',
     ])->and($warnings[0]['reason'] ?? null)->toContain('No `clinical_expertise` entry carries WordPress post id 9');
 });
+
+it('reports one post a field at a time when another field is absent from both warnings', function (string $absent): void {
+    $data = ['site' => 'default', 'page_url' => 'https://example.org/a/', 'post_type' => 'location', 'post_id' => '9'];
+    unset($data[$absent]);
+
+    ImportWarningManager::addWarning('content', 'find_a_doc_unresolved_post', $data);
+    ImportWarningManager::addWarning('content', 'find_a_doc_unresolved_post', $data);
+
+    expect(ImportWarningManager::getWarnings('content', 'find_a_doc_unresolved_post'))->toHaveCount(1);
+})->with(['post_type', 'post_id', 'site']);
+
+it('adds no ambiguity warning for a post one entry carries', function (): void {
+    expect(resolverOver(['clinical_locations:default:7' => ['loc-7-a']])->entryIdFor('location', '7', 'default'))->toBe('loc-7-a')
+        ->and(ImportWarningManager::getWarnings('content', 'ambiguous_wordpress_post_id'))->toBe([]);
+});
+
+it('words the ambiguity warning with the collection and the remedy', function (): void {
+    resolverOver(['people:default:7' => ['p-b', 'p-a']])->entryIdFor('provider', '7', 'default');
+
+    $warnings = ImportWarningManager::getWarnings('content', 'ambiguous_wordpress_post_id');
+
+    expect($warnings[0]['reason'] ?? null)->toBe(
+        'More than one `people` entry carries this WordPress post id, so a Find-a-Doc block that names it is ambiguous. '
+        .'The lowest entry id was used. Remove whichever entry is the stale one.'
+    );
+});

@@ -488,3 +488,10 @@ it('tells numeric page slugs apart when recording region use', function (): void
 
     expect(FindADocProvidersParser::getTermsUsed())->toBe(['3' => ['1', '01']]);
 });
+
+it('keeps two entries whose ids only compare equal loosely', function (): void {
+    expect(fadParse(fadData(['block_fad_providers_filter_ids' => ['5', '6']]), [], [
+        'people:5' => ['10'],
+        'people:6' => ['1e1'],
+    ])['providers'] ?? null)->toBe(['10', '1e1']);
+});

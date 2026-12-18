@@ -559,3 +559,10 @@ it('logs no warning for a block it maps', function (): void {
 
     $logSpy->shouldNotHaveReceived('warning');
 });
+
+it('keeps two entries whose ids only compare equal loosely', function (): void {
+    expect(fadlParse(fadlData(['block_fad_locations_filter_ids' => ['5', '6']]), [], [
+        'clinical_locations:5' => ['10'],
+        'clinical_locations:6' => ['1e1'],
+    ])['locations'] ?? null)->toBe(['10', '1e1']);
+});
