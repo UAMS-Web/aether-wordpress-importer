@@ -3,8 +3,6 @@
 declare(strict_types=1);
 
 use Illuminate\Console\Command;
-use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Laravel\Prompts\Key;
 use Laravel\Prompts\Prompt;
@@ -13,7 +11,6 @@ use Symfony\Component\Console\Input\ArrayInput;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\Client;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\NavigationMenuSelector;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\OutboundUrlGuard;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\LfBufferedOutput;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
@@ -29,20 +26,9 @@ uses(StatamicTestCase::class);
 beforeEach(function (): void {
     $this->workingDirectory = \sys_get_temp_dir().\DIRECTORY_SEPARATOR.\uniqid('nav_selector_', true);
     \mkdir($this->workingDirectory);
-
-    // The login check now runs through the egress guard, which resolves the export's host before
-    // sending; answer for `example.test` here so the suite never performs a DNS lookup
-    OutboundUrlGuard::resolveUsing(
-        static fn (string $host, int $type): array => $type === DNS_A
-            ? ['93.184.216.34']
-            : []
-    );
 });
 
 afterEach(function (): void {
-    // Restore the system resolver, or the fake leaks into every later test
-    OutboundUrlGuard::resolveUsing(null);
-
     app()['env'] = 'testing';
 
     $entries = \glob($this->workingDirectory.\DIRECTORY_SEPARATOR.'*');
@@ -311,11 +297,12 @@ it('takes the first menu for an empty answer', function (bool $prompts, string $
     'its own question' => [false, "\n", null],
 ]);
 
-it('explains the primary navigation position and links to the login page that answers', function (): void {
-    Http::fake(['https://example.test/uams-login/' => Http::response('', 200)]);
+it('explains the primary navigation position and links to both login pages', function (): void {
     $parser = navigationMenuSelectorParser($this->workingDirectory, '');
 
     [$active, $out] = navigationMenuSelectorRun(navigationMenuSelectorConfirm($parser), null);
+
+    $wpLogin = 'https://example.test/wp-login.php?redirect_to=https%3A%2F%2Fexample.test%2Fwp-admin%2Fnav-menus.php%3Faction%3Dlocations&reauth=1';
 
     expect($active)->toBeFalse()
         ->and($out)->toBe(implode("\n", [
@@ -330,40 +317,41 @@ it('explains the primary navigation position and links to the login page that an
             '',
             "Log in at \e]8;;https://example.test/uams-login/\e\\https://example.test/uams-login/\e]8;;\e\\.",
             '',
+            "If the site has no UAMS login page, log in at \e]8;;{$wpLogin}\e\\{$wpLogin}\e]8;;\e\\ instead.",
+            '',
             "Once logged in, you can check the menu locations at \e]8;;https://example.test/wp-admin/nav-menus.php?action=locations\e\\https://example.test/wp-admin/nav-menus.php?action=locations\e]8;;\e\\.",
             '',
             '',
         ]));
 });
 
-it('links to the WordPress login, with a redirect to the menu locations, when the UAMS login does not answer', function (Closure $response): void {
-    Http::fake(['https://example.test/uams-login/' => $response]);
-    $parser = navigationMenuSelectorParser($this->workingDirectory, '');
-
-    [, $out] = navigationMenuSelectorRun(navigationMenuSelectorConfirm($parser), null);
-
-    $url = 'https://example.test/wp-login.php?redirect_to=https%3A%2F%2Fexample.test%2Fwp-admin%2Fnav-menus.php%3Faction%3Dlocations&reauth=1';
-
-    expect($out)->toContain("You can check the menu locations at \e]8;;{$url}\e\\{$url}\e]8;;\e\\\n");
-})->with([
-    'a page that is not there' => [fn (): Closure => fn () => Http::response('', 404)],
-    'a redirect' => [fn (): Closure => fn () => Http::response('', 302)],
-    'no connection' => [fn (): Closure => fn () => throw new ConnectionException('refused')],
-]);
-
-it('links to the classifieds login on Inside UAMS, without asking whether the UAMS login answers', function (): void {
-    Http::fake();
+it('links to the classifieds login on Inside UAMS', function (): void {
     $parser = navigationMenuSelectorParser($this->workingDirectory, '', 'https://inside.uams.edu/tri');
 
     [, $out] = navigationMenuSelectorRun(navigationMenuSelectorConfirm($parser), null);
 
-    expect($out)->toContain("Log in at \e]8;;https://inside.uams.edu/tri/classifieds/\e\\https://inside.uams.edu/tri/classifieds/\e]8;;\e\\.\n\nOnce logged in, you can check the menu locations at \e]8;;https://inside.uams.edu/tri/wp-admin/nav-menus.php?action=locations\e\\https://inside.uams.edu/tri/wp-admin/nav-menus.php?action=locations\e]8;;\e\\.\n");
-
-    Http::assertNothingSent();
+    expect($out)->toContain("Log in at \e]8;;https://inside.uams.edu/tri/classifieds/\e\\https://inside.uams.edu/tri/classifieds/\e]8;;\e\\.\n\nOnce logged in, you can check the menu locations at \e]8;;https://inside.uams.edu/tri/wp-admin/nav-menus.php?action=locations\e\\https://inside.uams.edu/tri/wp-admin/nav-menus.php?action=locations\e]8;;\e\\.\n")
+        ->and($out)->not->toContain('/uams-login/');
 });
 
+it('sends no request to the site named in the export, whether or not anyone is asked', function (?string $answers, bool $testing): void {
+    // The links used to be chosen by requesting the site's UAMS login page, on every run and
+    // in tests too, and a hosting provider's bot check read that request as a crawler (#881).
+    // A recording fake, rather than the stray-request guard alone, so an attempt is reported
+    // as the assertion below and not as whatever exception the guard raises
+    Http::fake();
+    $parser = navigationMenuSelectorParser($this->workingDirectory, '');
+
+    navigationMenuSelectorRun(navigationMenuSelectorConfirm($parser), $answers, testing: $testing);
+
+    Http::assertNothingSent();
+})->with([
+    'not interactive' => [null, false],
+    'a test run' => ["yes\n", true],
+    'an interactive run' => ["yes\n", false],
+]);
+
 it('answers no without asking when the run is not interactive, or is a test run', function (?string $answers, bool $testing): void {
-    Http::fake(['*' => Http::response('', 404)]);
     $parser = navigationMenuSelectorParser($this->workingDirectory, '');
 
     [$active, $out] = navigationMenuSelectorRun(navigationMenuSelectorConfirm($parser), $answers, testing: $testing);
@@ -376,7 +364,6 @@ it('answers no without asking when the run is not interactive, or is a test run'
 ]);
 
 it('asks whether a menu occupies the primary position', function (bool $prompts, string $answers, ?array $keys, bool $active): void {
-    Http::fake(['*' => Http::response('', 404)]);
     $parser = navigationMenuSelectorParser($this->workingDirectory, '');
 
     expect(navigationMenuSelectorRun(navigationMenuSelectorConfirm($parser), $answers, $prompts, $keys)[0])->toBe($active);
@@ -386,67 +373,6 @@ it('asks whether a menu occupies the primary position', function (bool $prompts,
     'its own question, yes' => [false, "yes\n", null, true],
     'its own question, the default' => [false, "\n", null, false],
 ]);
-
-it('asks the UAMS login page of the site whether it answers', function (): void {
-    Http::fake(['*' => Http::response('', 200)]);
-    $parser = navigationMenuSelectorParser($this->workingDirectory, '');
-
-    navigationMenuSelectorRun(navigationMenuSelectorConfirm($parser), null);
-
-    Http::assertSent(fn (Request $request): bool => $request->url() === 'https://example.test/uams-login/');
-});
-
-it('does not ask a UAMS login page on a non-public host, and links to the WordPress login instead', function (string $baseBlogUrl, string $host): void {
-    // The URL comes from the export's `<wp:base_blog_url>`, so a hostile export can point the
-    // check at a host the importer can reach but the internet cannot. The load-bearing assertion
-    // is that nothing was sent: a check that fetched and then discarded the answer would still
-    // fall back to the WordPress login.
-    Http::fake(['*' => Http::response('', 200)]);
-    $parser = navigationMenuSelectorParser($this->workingDirectory, '', $baseBlogUrl);
-
-    [, $out] = navigationMenuSelectorRun(navigationMenuSelectorConfirm($parser), null);
-
-    $url = "http://{$host}/wp-login.php?redirect_to=http%3A%2F%2F{$host}%2Fwp-admin%2Fnav-menus.php%3Faction%3Dlocations&reauth=1";
-
-    expect($out)->toContain("You can check the menu locations at \e]8;;{$url}\e\\{$url}\e]8;;\e\\\n");
-
-    Http::assertNothingSent();
-})->with([
-    'cloud metadata' => ['http://169.254.169.254/', '169.254.169.254'],
-    'loopback' => ['http://127.0.0.1/', '127.0.0.1'],
-    'RFC1918' => ['http://10.0.0.8/', '10.0.0.8'],
-]);
-
-it('does not follow a redirect from the UAMS login page into a non-public address', function (): void {
-    // A public front door that redirects inward is the hole automatic redirect-following leaves
-    // open; the walk re-checks every hop, so the second request is never sent
-    Http::fake([
-        'https://example.test/uams-login/' => Http::response('', 302, ['Location' => 'http://169.254.169.254/latest/meta-data/']),
-        '*' => Http::response('', 200),
-    ]);
-    $parser = navigationMenuSelectorParser($this->workingDirectory, '');
-
-    [, $out] = navigationMenuSelectorRun(navigationMenuSelectorConfirm($parser), null);
-
-    expect($out)->toContain('https://example.test/wp-login.php?redirect_to=');
-
-    Http::assertSentCount(1);
-    Http::assertNotSent(fn (Request $request): bool => str_starts_with($request->url(), 'http://169.254.169.254/'));
-});
-
-it('follows a public redirect from the UAMS login page and treats a final 200 as answering', function (): void {
-    Http::fake([
-        'https://example.test/uams-login/' => Http::response('', 302, ['Location' => 'https://example.test/uams-login/?redirected']),
-        'https://example.test/uams-login/?redirected' => Http::response('', 200),
-    ]);
-    $parser = navigationMenuSelectorParser($this->workingDirectory, '');
-
-    [, $out] = navigationMenuSelectorRun(navigationMenuSelectorConfirm($parser), null);
-
-    expect($out)->toContain("Log in at \e]8;;https://example.test/uams-login/\e\\https://example.test/uams-login/\e]8;;\e\\.");
-
-    Http::assertSentCount(2);
-});
 
 /**
  * A selector reading a faked migration API that serves the given options payload.
@@ -579,17 +505,4 @@ it('chooses no menu, without listing any, where the migration API names none', f
 
     expect($slug)->toBeNull()
         ->and($output->fetch())->toBe('');
-});
-
-it('asks the UAMS login page with a ten second timeout', function (): void {
-    $timeouts = [];
-    Http::fake(function ($request, array $options) use (&$timeouts) {
-        $timeouts[] = $options['timeout'] ?? null;
-
-        return Http::response('', 404);
-    });
-
-    navigationMenuSelectorRun(navigationMenuSelectorConfirm(navigationMenuSelectorParser($this->workingDirectory, '')), null);
-
-    expect($timeouts)->toBe([10]);
 });

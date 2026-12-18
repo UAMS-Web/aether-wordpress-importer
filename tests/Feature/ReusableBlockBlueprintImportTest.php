@@ -34,9 +34,9 @@ function blueprintImportItem(string $postType, int $postId, string $slug, string
 {
     return '<item>
         <title><![CDATA['.$slug.']]></title>
-        <link>https://supplychain.uams.edu/'.$slug.'/</link>
+        <link>https://supplychain.example.test/'.$slug.'/</link>
         <dc:creator><![CDATA[uamsonline]]></dc:creator>
-        <guid isPermaLink="false">https://supplychain.uams.edu/?p='.$postId.'</guid>
+        <guid isPermaLink="false">https://supplychain.example.test/?p='.$postId.'</guid>
         <content:encoded><![CDATA['.$content.']]></content:encoded>
         <excerpt:encoded><![CDATA[]]></excerpt:encoded>
         <wp:post_id>'.$postId.'</wp:post_id>

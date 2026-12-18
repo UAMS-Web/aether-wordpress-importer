@@ -17,6 +17,7 @@ declare(strict_types=1);
  */
 
 use Illuminate\Http\Client\Request;
+use Illuminate\Http\Client\StrayRequestException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Mockery\CompositeExpectation;
@@ -518,4 +519,24 @@ it('deletes an asset that failed image validation even when it reached the conta
         false,
         null
     );
+});
+
+it('lets a request the stray-request guard refuses through instead of retrying it', function (): void {
+    // No fake answers this URL, so the guard the test base turns on refuses it. A download
+    // that caught the refusal and retried would pass a test that forgot its fake, without
+    // the asset (#881). An IP literal, so the egress guard resolves nothing
+    $output = new BufferedOutput;
+
+    expect(fn (): ?string => (new AssetDownloader)->download(
+        'https://93.184.216.34/test.jpg',
+        'test/test.jpg',
+        'images',
+        $output,
+        60,
+        3,
+        false,
+        'https://93.184.216.34/page'
+    ))->toThrow(StrayRequestException::class, 'https://93.184.216.34/test.jpg');
+
+    expect($output->fetch())->not->toContain('Retrying');
 });

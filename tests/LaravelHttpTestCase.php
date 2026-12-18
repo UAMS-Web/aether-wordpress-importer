@@ -66,6 +66,10 @@ abstract class LaravelHttpTestCase extends BaseTestCase
 
         $app->boot();
 
+        // No test reaches the network: a request no `Http::fake()` answers is refused
+        // before it is sent (#881)
+        $app->make(HttpFactory::class)->preventStrayRequests();
+
         return $app;
     }
 }

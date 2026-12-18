@@ -342,13 +342,13 @@ content. -->
 
     <channel>
         <title>Web Services</title>
-        <link>https://supplychain.uams.edu/</link>
+        <link>https://supplychain.example.test/</link>
         <description>UAMS</description>
         <pubDate>Tue, 09 Sep 2025 13:40:52 +0000</pubDate>
         <language>en-US</language>
         <wp:wxr_version>1.2</wp:wxr_version>
         <wp:base_site_url>https://uamsdev.com/</wp:base_site_url>
-        <wp:base_blog_url>https://supplychain.uams.edu/</wp:base_blog_url>
+        <wp:base_blog_url>https://supplychain.example.test/</wp:base_blog_url>
 
         <wp:author>
             <wp:author_id>1</wp:author_id>
@@ -447,10 +447,10 @@ content. -->
 
         return '        <item>
             <title><![CDATA['.$title.']]></title>
-            <link>https://supplychain.uams.edu/'.$slug.'/</link>
+            <link>https://supplychain.example.test/'.$slug.'/</link>
             <pubDate></pubDate>
             <dc:creator><![CDATA[uamsonline]]></dc:creator>
-            <guid isPermaLink="false">https://supplychain.uams.edu/?page_id='.$postId.'</guid>
+            <guid isPermaLink="false">https://supplychain.example.test/?page_id='.$postId.'</guid>
             <description></description>
             <content:encoded><![CDATA['.$content.']]></content:encoded>
             <excerpt:encoded><![CDATA[]]></excerpt:encoded>
@@ -950,10 +950,10 @@ content. -->
     {
         return '        <item>
             <title><![CDATA[Test Image]]></title>
-            <link>https://supplychain.uams.edu/test-image/</link>
+            <link>https://supplychain.example.test/test-image/</link>
             <pubDate></pubDate>
             <dc:creator><![CDATA[uamsonline]]></dc:creator>
-            <guid isPermaLink="false">https://supplychain.uams.edu/?attachment_id=999</guid>
+            <guid isPermaLink="false">https://supplychain.example.test/?attachment_id=999</guid>
             <description></description>
             <content:encoded><![CDATA[]]></content:encoded>
             <excerpt:encoded><![CDATA[]]></excerpt:encoded>

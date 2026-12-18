@@ -635,19 +635,19 @@ dataset('unsupported block aborts', [
     'classic' => [
         IMPORT_COMMAND_BLOCK_GATE_FIXTURES['classic'],
         "Mixed Classic and Gutenberg block content detected in 'page' content:",
-        " - Title: 'Mixed Classic Page', ID: 456, Permalink: https://supplychain.uams.edu/mixed-classic-page/",
+        " - Title: 'Mixed Classic Page', ID: 456, Permalink: https://supplychain.example.test/mixed-classic-page/",
         "Aborting import of 'page' due to Classic block presence (see affected pages above).",
     ],
     'details' => [
         IMPORT_COMMAND_BLOCK_GATE_FIXTURES['details'],
         "Details block content detected in 'page' content:",
-        " - Title: 'Details Block Page', ID: 790, Permalink: https://supplychain.uams.edu/details-block-page/",
+        " - Title: 'Details Block Page', ID: 790, Permalink: https://supplychain.example.test/details-block-page/",
         "Aborting import of 'page' due to Details block presence (see affected pages above).",
     ],
     'freeform' => [
         IMPORT_COMMAND_BLOCK_GATE_FIXTURES['freeform'],
         "Freeform block content detected in 'page' content:",
-        " - Title: 'Freeform Block Page', ID: 791, Permalink: https://supplychain.uams.edu/freeform-block-page/",
+        " - Title: 'Freeform Block Page', ID: 791, Permalink: https://supplychain.example.test/freeform-block-page/",
         "Aborting import of 'page' due to Freeform block presence (see affected pages above).",
     ],
 ]);
@@ -1472,10 +1472,10 @@ function importCommandCreditedAssetItem(): string
 {
     return '        <item>
         <title><![CDATA[Credited Test Image]]></title>
-        <link>https://supplychain.uams.edu/credited-test-image/</link>
+        <link>https://supplychain.example.test/credited-test-image/</link>
         <pubDate></pubDate>
         <dc:creator><![CDATA[uamsonline]]></dc:creator>
-        <guid isPermaLink="false">https://supplychain.uams.edu/?attachment_id=999</guid>
+        <guid isPermaLink="false">https://supplychain.example.test/?attachment_id=999</guid>
         <description></description>
         <content:encoded><![CDATA[]]></content:encoded>
         <excerpt:encoded><![CDATA[]]></excerpt:encoded>
@@ -1516,10 +1516,10 @@ function importCommandCreditedAssetItemWithoutUrl(): string
 {
     return '        <item>
         <title><![CDATA[Credited Image With No File]]></title>
-        <link>https://supplychain.uams.edu/credited-no-file/</link>
+        <link>https://supplychain.example.test/credited-no-file/</link>
         <pubDate></pubDate>
         <dc:creator><![CDATA[uamsonline]]></dc:creator>
-        <guid isPermaLink="false">https://supplychain.uams.edu/?attachment_id=999</guid>
+        <guid isPermaLink="false">https://supplychain.example.test/?attachment_id=999</guid>
         <description></description>
         <content:encoded><![CDATA[]]></content:encoded>
         <excerpt:encoded><![CDATA[]]></excerpt:encoded>

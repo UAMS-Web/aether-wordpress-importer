@@ -1792,6 +1792,22 @@ A title cannot take an entry another term holds by slug, or one a term already w
 
 **Rejected:** `guard` alone, leaving the archive as it is; switching on no optional job.
 
+## 2026-12-17 The menu-locations step prints both login links rather than requesting the site's login page (#881)
+
+**Decided 2026-12-17, on #881.** On a file-sourced run, the navigation step links the operator to the site's menu-locations screen. It used to request `{base_blog_url}/uams-login/` and print that page's link when it answered 200, or the standard `wp-login.php` link otherwise. It now prints both, the UAMS login first, and sends no request. The request never logged in; it only chose a link, and it ran on every file-sourced run, tests included, where a hosting provider's bot check read it as an unidentified client fetching a login page.
+
+The standalone test bases now refuse stray HTTP: `StatamicTestCase` for `tests/Integration` and `LaravelHttpTestCase` for the `tests/Unit` files that use the HTTP client. A refused request is rethrown through `GuardedRedirectWalk` and `AssetDownloader` rather than read as a transport failure, so a missing fake fails the test at the request. The same guard on the `tests/Feature` bases is a separate change: five Feature files download real images from live hosts with no fake, and each needs fakes and a host-app run before the guard can go on.
+
+**Rejected: keep the check for interactive runs only.** A hand run sends the same request to the same page as a test run, so the request that is flagged would still go out on every interactive import.
+
+**Rejected: keep the check and fix only the tests.** Removes the test traffic and leaves the production request unchanged, for the same reason.
+
+**Rejected: guard the Feature bases in the same change**, with per-file image fakes in the five files. It would hold the fix to the flagged request behind several hours of host-app runs on Windows, and removing the check already stops that request.
+
+**Rejected: guard the Feature bases and leave the five files downloading from live hosts.** Keeps that traffic, behind an exception to the guard that a later reader would have to rediscover.
+
+**Accepted cost.** One more line of output: an operator on a site with a UAMS login page sees a `wp-login.php` link they do not need.
+
 ## 2026-12-17 Overwriting a location replaces its data, links included (#818)
 
 **Decided 2026-12-14, on #818, built 2026-12-17.** Overwriting a location writes the same data a first import of the same post would, and that data replaces what the entry holds. A value WordPress no longer holds is gone, and a field changed by hand in the Control Panel does not survive: links, repeater rows, description sections, weekly hours and modified-hours sets included. It is the rule every other entry already follows. This replaces the 2026-12-14 entry for #700, under which the location added its links to the saved ones and removed none.
