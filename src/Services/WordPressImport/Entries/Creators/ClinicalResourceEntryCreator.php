@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators;
 
+use Illuminate\Support\Facades\Log;
 use SimpleXMLElement;
 use Statamic\Entries\Entry;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -70,6 +71,26 @@ class ClinicalResourceEntryCreator extends BaseEntryCreator
      * What a clinical resource is called in a console line and an untitled entry.
      */
     public const string ITEM_LABEL = 'Clinical resource';
+
+    /**
+     * The outcome of a resource saved as an entry.
+     */
+    private const string IMPORTED = 'imported';
+
+    /**
+     * The outcome of a resource left alone because its entry exists and the run skips matching files.
+     */
+    private const string EXISTING = 'already existing';
+
+    /**
+     * The outcome of a resource left out because its type has no blueprint.
+     */
+    private const string NO_BLUEPRINT = 'with no blueprint for their type';
+
+    /**
+     * The outcome of a resource whose entry did not save.
+     */
+    private const string NOT_SAVED = 'whose entry was not saved';
 
     /**
      * Each link to another Find-a-Doc post: its meta key, as its entry field and the
@@ -140,9 +161,13 @@ class ClinicalResourceEntryCreator extends BaseEntryCreator
             'ClinicalResourceEntryCreator::createEntries'
         );
 
-        // Import each clinical resource
+        // Import each clinical resource, counting what became of every one the stream yields
+        $outcomes = [];
+
         foreach (ImportProgress::track($output, self::POST_TYPE, $xmlStreamParser->streamItems(self::POST_TYPE), static fn (): int => $xmlStreamParser->countItems(self::POST_TYPE)) as $resource) {
-            $this->importResource($resource, $site, $collectionHandle, $xmlParser, $assetImporter, $output, $contentProcessor);
+            $outcome = $this->importResource($resource, $site, $collectionHandle, $xmlParser, $assetImporter, $output, $contentProcessor);
+
+            $outcomes[$outcome] = ($outcomes[$outcome] ?? 0) + 1;
 
             // Release the resource before the next one in this long-running loop
             unset($resource);
@@ -152,7 +177,43 @@ class ClinicalResourceEntryCreator extends BaseEntryCreator
             gc_collect_cycles();
         }
 
+        $this->reportOutcomes($outcomes, $site, $output);
+
         return $this->pageData;
+    }
+
+    /**
+     * Say how many of the resources the progress total counted were not imported, and why.
+     *
+     * The total counts every resource the stream yields, so a difference from the
+     * resources imported is a count of what the loop left out, and each is reported
+     * here by its outcome rather than dropped (#926).
+     *
+     * @param  array<string, int>  $outcomes  The number of resources by outcome
+     * @param  string  $site  The Statamic site handle
+     * @param  OutputInterface  $output  Console output
+     */
+    private function reportOutcomes(array $outcomes, string $site, OutputInterface $output): void
+    {
+        $read = array_sum($outcomes);
+        $imported = $outcomes[self::IMPORTED] ?? 0;
+        unset($outcomes[self::IMPORTED]);
+
+        // Every resource became an entry, so there is nothing to account for
+        if ($read === $imported) {
+            return;
+        }
+
+        $parts = [];
+
+        foreach ($outcomes as $outcome => $count) {
+            $parts[] = "{$count} {$outcome}";
+        }
+
+        $message = 'Clinical resources: '.$read.' read, '.$imported.' imported, '.($read - $imported).' not imported ('.implode(', ', $parts).').';
+
+        $output->writeln("<comment>{$message}</comment>");
+        Log::warning("ClinicalResourceEntryCreator::createEntries: {$message}", ['site' => $site, 'read' => $read, 'imported' => $imported, 'outcomes' => $outcomes]);
     }
 
     /**
@@ -165,6 +226,7 @@ class ClinicalResourceEntryCreator extends BaseEntryCreator
      * @param  AssetImporter  $assetImporter  Asset importer, for the Bard conversion, the images and the PDFs
      * @param  OutputInterface  $output  Console output
      * @param  ContentProcessor  $contentProcessor  Converts each rich-text value to Bard
+     * @return string What became of the resource: one of the outcome constants
      */
     private function importResource(
         SimpleXMLElement $resource,
@@ -174,7 +236,7 @@ class ClinicalResourceEntryCreator extends BaseEntryCreator
         AssetImporter $assetImporter,
         OutputInterface $output,
         ContentProcessor $contentProcessor
-    ): void {
+    ): string {
         // Read the resource's identity
         $title = HtmlTagStripper::strip(XpathHelper::getStringValue($resource, 'title'));
         $slug = XpathHelper::getStringValue($resource, 'wp:post_name');
@@ -199,8 +261,9 @@ class ClinicalResourceEntryCreator extends BaseEntryCreator
         // A resource whose type has no blueprint is reported and left out
         if ($blueprint === null) {
             $this->report('clinical_resource_values_not_imported', '; the resource is not imported', $fields['unreadable'], $site, $postId, $title, $output);
+            Log::warning("ClinicalResourceEntryCreator::importResource: Clinical resource {$postId} '{$title}' is not imported: ".implode('; ', $fields['unreadable']), ['site' => $site, 'post_id' => $postId, 'title' => $title, 'status' => $status, 'entry_url' => $link]);
 
-            return;
+            return self::NO_BLUEPRINT;
         }
 
         // Generate the entry slug and id
@@ -218,7 +281,7 @@ class ClinicalResourceEntryCreator extends BaseEntryCreator
             $this->addPageData($postId, $entryId, '0', $menuOrder, $title, $link, $existing);
             $output->writeln("<comment>Skipped entry '$entrySlug' as it already exists.</comment>");
 
-            return;
+            return self::EXISTING;
         }
 
         $output->writeln("Processing clinical resource '$entrySlug'...");
@@ -340,7 +403,13 @@ class ClinicalResourceEntryCreator extends BaseEntryCreator
                 $link,
                 $entry
             );
+
+            return self::IMPORTED;
         }
+
+        Log::warning("ClinicalResourceEntryCreator::importResource: Clinical resource {$postId} '{$title}' did not save as an entry", ['site' => $site, 'post_id' => $postId, 'title' => $title, 'status' => $status, 'entry_url' => $link]);
+
+        return self::NOT_SAVED;
     }
 
     /**
