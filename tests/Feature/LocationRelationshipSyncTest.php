@@ -109,7 +109,8 @@ it('unlinks a provider from a location when WordPress removed the link and the i
 })->with(['providers only' => ['providers'], 'locations only' => ['locations'], 'both' => ['both']]);
 
 /**
- * Save an entry carrying a WordPress post id on the `health` site, as another post type's import would.
+ * Save an entry carrying a WordPress post id as another post type's import would: a person on the default
+ * site, where the importer keeps people, and every other collection on the `health` site.
  *
  * @param  string  $collection  The host collection
  * @param  int  $postId  The WordPress post id
@@ -126,7 +127,7 @@ function locationSyncTarget(string $collection, int $postId, string $title, bool
     }
 
     $entry->collection($collection);
-    $entry->locale('health');
+    $entry->locale($collection === 'people' ? 'default' : 'health');
     $entry->slug('probe-814-'.$postId);
     $entry->data(['title' => $title, 'wordpress_post_id' => $postId]);
     $entry->published($published);

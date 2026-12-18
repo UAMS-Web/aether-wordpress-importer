@@ -289,7 +289,10 @@ function acfBlockParser(AcfBlockCalls $calls): AcfBlockParser
         },
         findADocProvidersParser: new class($calls) extends FindADocProvidersParser
         {
-            public function __construct(private readonly AcfBlockCalls $calls) {}
+            public function __construct(private readonly AcfBlockCalls $calls)
+            {
+                parent::__construct();
+            }
 
             #[Override]
             public function parse(array $attributes, string $site, AssetImporter $assetImporter, OutputInterface $output, array $terms = [], array $items = [], ?string $pageSlug = null): array
@@ -299,7 +302,10 @@ function acfBlockParser(AcfBlockCalls $calls): AcfBlockParser
         },
         findADocLocationsParser: new class($calls) extends FindADocLocationsParser
         {
-            public function __construct(private readonly AcfBlockCalls $calls) {}
+            public function __construct(private readonly AcfBlockCalls $calls)
+            {
+                parent::__construct();
+            }
 
             #[Override]
             public function parse(array $attributes, string $site, AssetImporter $assetImporter, OutputInterface $output, array $terms = [], array $items = [], ?string $pageSlug = null): array
