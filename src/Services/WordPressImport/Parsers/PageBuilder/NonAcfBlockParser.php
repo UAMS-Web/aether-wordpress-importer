@@ -82,6 +82,8 @@ class NonAcfBlockParser
      * Static variable to track if we're inside a Formidable Forms block.
      * This needs to be reset between pages to prevent cross-contamination.
      */
+    // A property declaration is not an executable line, so no test covers it; one asserts the default
+    // @pest-mutate-ignore: FalseToTrue
     private static bool $inFormidableBlock = false;
 
     /**
@@ -362,6 +364,9 @@ class NonAcfBlockParser
                     $skipCount = 1;
 
                     // Loop from next node to find closing comment
+                    // Counting down never reaches the closing comment, so the mutant runs
+                    // forever and a test can only end it by timeout
+                    // @pest-mutate-ignore: PostIncrementToPostDecrement
                     for ($i = $index + 1; $i < $nodes->length; $i++) {
                         // Increment skip count for each node
                         $skipCount++;
