@@ -1352,3 +1352,5 @@ class EntryCreator
         }
     }
 }
+
+// Scratch change for #900 to count mutants in this file. Close without merging.
