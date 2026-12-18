@@ -33,8 +33,10 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\SameSitePol
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\PeopleEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\People\WorkdayIds;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Taxonomies\TermDestinationRegistry;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryQueryHelper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
@@ -462,6 +464,25 @@ function peopleEntryData(Entry $entry): array
     $data = $entry->data();
 
     return $data instanceof Collection ? $data->all() : [];
+}
+
+/**
+ * Save a `people` entry with the given Workday id group, as the Control Panel or an
+ * earlier run would have left it.
+ *
+ * @param  string  $id  The entry id
+ * @param  mixed  $group  The `uams_workday_id` value, or null for an entry without one
+ */
+function peopleHolderEntry(string $id, mixed $group): void
+{
+    $entry = EntryFacade::make();
+    assert($entry instanceof Entry);
+    $entry->collection('people');
+    $entry->locale('default');
+    $entry->id($id);
+    $entry->slug($id);
+    $entry->data(['title' => $id] + ($group === null ? [] : ['uams_workday_id' => $group]));
+    $entry->save();
 }
 
 /**
@@ -994,5 +1015,251 @@ describe('the class itself', function (): void {
         }
 
         expect(\class_exists('UAMSWeb\\Aether\\WordPressImporter\\Services\\WordPressImport\\Entries\\Creators\\'.$name, false))->toBeTrue();
+    });
+});
+
+describe('the Workday ids (#78)', function (): void {
+    it('writes all four Workday ids verbatim, as strings, with the worker switch and subtype', function (): void {
+        peopleEntryRun(peopleEntryExport([[
+            'slug' => 'worker',
+            'meta' => [
+                '_psworkdayuniversalid' => ' 0a1B2c3D4e5F60718293a4b5c6d7e8f9 ',
+                '_psworkdayemployeeid' => '000123',
+                '_psworkdaycontingentworkerid' => 'CW-9',
+                '_psworkdaystudentid' => '0042',
+            ],
+        ]]), PeopleEntryTestConverter::returning(peopleEntryBody()));
+
+        expect(peopleEntryData(peopleEntry('worker')))->toMatchArray([
+            'uams_worker_query' => true,
+            'uams_worker_subtype' => 'employee',
+            'uams_workday_id' => [
+                'workday_universal_id' => '0a1B2c3D4e5F60718293a4b5c6d7e8f9',
+                'workday_employee_id' => '000123',
+                'workday_contingent_worker_id' => 'CW-9',
+                'workday_student_id' => '0042',
+            ],
+        ]);
+    });
+
+    it('writes none of the worker fields for a person whose Workday ids are all blank', function (): void {
+        peopleEntryRun(peopleEntryExport([[
+            'slug' => 'blank',
+            'meta' => [
+                '_psworkdayuniversalid' => '',
+                '_psworkdayemployeeid' => ' ',
+                '_psworkdaycontingentworkerid' => '0',
+                '_psworkdaystudentid' => '',
+            ],
+        ]]), PeopleEntryTestConverter::returning(peopleEntryBody()));
+
+        expect(peopleEntryData(peopleEntry('blank')))->not->toHaveKeys(['uams_worker_query', 'uams_worker_subtype', 'uams_workday_id'])
+            ->and(ImportWarningManager::getWarnings('content', 'person_values_not_imported'))->toBe([]);
+    });
+
+    it('leaves a Workday id another person already holds off the later person, and reports it naming both', function (): void {
+        $run = peopleEntryRun(peopleEntryExport([
+            ['id' => '601', 'slug' => 'first', 'meta' => ['_psworkdayemployeeid' => '555']],
+            ['id' => '602', 'slug' => 'second', 'title' => 'Second', 'meta' => ['_psworkdayemployeeid' => ' 555 ', '_psworkdaystudentid' => '9']],
+        ]), PeopleEntryTestConverter::returning(peopleEntryBody()));
+        $first = peopleEntry('first')->id();
+        assert(is_string($first));
+
+        expect(peopleEntryData(peopleEntry('first'))['uams_workday_id'] ?? null)->toBe(['workday_employee_id' => '555'])
+            ->and(peopleEntryData(peopleEntry('second'))['uams_workday_id'] ?? null)->toBe(['workday_student_id' => '9'])
+            ->and(ImportWarningManager::getWarnings('content', 'person_values_not_imported'))->toBe([[
+                'site' => 'default',
+                'post_id' => '602',
+                'title' => 'Second',
+                'detail' => "workday_employee_id: '555' is already the Workday id of entry {$first}",
+            ]])
+            ->and($run['output'])->toContain("Person 602 'Second': workday_employee_id: '555' is already the Workday id of entry {$first}; not imported.");
+    });
+
+    it('compares Workday ids ignoring capitalization, as the host does', function (): void {
+        peopleEntryRun(peopleEntryExport([
+            ['slug' => 'upper', 'meta' => ['_psworkdayuniversalid' => 'ABCDEF']],
+            ['slug' => 'lower', 'meta' => ['_psworkdayuniversalid' => 'abcdef']],
+        ]), PeopleEntryTestConverter::returning(peopleEntryBody()));
+
+        expect(peopleEntryData(peopleEntry('lower')))->not->toHaveKey('uams_workday_id')
+            ->and(ImportWarningManager::getWarnings('content', 'person_values_not_imported'))->toHaveCount(1);
+    });
+
+    it('leaves out a Workday id the same person carries in an earlier field', function (): void {
+        peopleEntryRun(peopleEntryExport([[
+            'slug' => 'twice',
+            'meta' => ['_psworkdayemployeeid' => '77', '_psworkdaycontingentworkerid' => '77', '_psworkdaystudentid' => '88'],
+        ]]), PeopleEntryTestConverter::returning(peopleEntryBody()));
+
+        // The student id after the repeated one is still read
+        expect(peopleEntryData(peopleEntry('twice'))['uams_workday_id'] ?? null)->toBe(['workday_employee_id' => '77', 'workday_student_id' => '88'])
+            ->and(array_column(ImportWarningManager::getWarnings('content', 'person_values_not_imported'), 'detail'))
+            ->toBe(["workday_contingent_worker_id: '77' is already this person's workday_employee_id"]);
+    });
+
+    it('leaves out a Workday id an entry already saved holds', function (): void {
+        $held = EntryFacade::make();
+        assert($held instanceof Entry);
+        $held->collection('people');
+        $held->locale('default');
+        $held->id('held-by-earlier-run');
+        $held->slug('earlier');
+        $held->data(['title' => 'Earlier', 'uams_workday_id' => ['workday_universal_id' => 'g-1']]);
+        $held->save();
+
+        peopleEntryRun(peopleEntryExport([['slug' => 'later', 'meta' => ['_psworkdayuniversalid' => 'G-1 ']]]), PeopleEntryTestConverter::returning(peopleEntryBody()));
+
+        expect(peopleEntryData(peopleEntry('later')))->not->toHaveKey('uams_workday_id')
+            ->and(array_column(ImportWarningManager::getWarnings('content', 'person_values_not_imported'), 'detail'))
+            ->toBe(["workday_universal_id: 'G-1' is already the Workday id of entry held-by-earlier-run"]);
+    });
+
+    it('keeps a person\'s own Workday ids when the same record is imported again', function (): void {
+        $export = peopleEntryExport([['slug' => 'again', 'meta' => ['_psworkdayemployeeid' => '31']]]);
+
+        peopleEntryRun($export, PeopleEntryTestConverter::returning(peopleEntryBody()));
+        peopleEntryRun($export, PeopleEntryTestConverter::returning(peopleEntryBody()));
+
+        expect(peopleEntryData(peopleEntry('again'))['uams_workday_id'] ?? null)->toBe(['workday_employee_id' => '31'])
+            ->and(ImportWarningManager::getWarnings('content', 'person_values_not_imported'))->toBe([]);
+    });
+});
+
+describe('the Workday ids under "Skip matching files" (#78)', function (): void {
+    it('claims nothing for a skipped person, so it neither warns about itself nor holds an id it never saved', function (): void {
+        // An entry imported before the Workday ids existed, so it carries none
+        peopleEntryRun(peopleEntryExport([['id' => '701', 'slug' => 'skipped']]), PeopleEntryTestConverter::returning(peopleEntryBody()));
+
+        $skipping = peopleEntryTestCreator();
+        $skipping->setEntryOverwriteBehavior('Skip matching files');
+        peopleEntryRun(peopleEntryExport([
+            ['id' => '701', 'slug' => 'skipped', 'meta' => ['_psworkdayemployeeid' => '555']],
+            ['id' => '702', 'slug' => 'next', 'meta' => ['_psworkdayemployeeid' => '555']],
+        ]), PeopleEntryTestConverter::returning(peopleEntryBody()), $skipping);
+
+        expect(peopleEntryData(peopleEntry('skipped')))->not->toHaveKey('uams_workday_id')
+            ->and(peopleEntryData(peopleEntry('next'))['uams_workday_id'] ?? null)->toBe(['workday_employee_id' => '555'])
+            ->and(ImportWarningManager::getWarnings('content', 'person_values_not_imported'))->toBe([]);
+    });
+
+    it('does not report a skipped person\'s Workday id as held by that same person', function (): void {
+        peopleEntryRun(peopleEntryExport([['id' => '711', 'slug' => 'holder', 'meta' => ['_psworkdayemployeeid' => '556']]]), PeopleEntryTestConverter::returning(peopleEntryBody()));
+
+        $skipping = peopleEntryTestCreator();
+        $skipping->setEntryOverwriteBehavior('Skip matching files');
+        peopleEntryRun(peopleEntryExport([['id' => '711', 'slug' => 'holder', 'meta' => ['_psworkdayemployeeid' => '556']]]), PeopleEntryTestConverter::returning(peopleEntryBody()), $skipping);
+
+        expect(peopleEntryData(peopleEntry('holder'))['uams_workday_id'] ?? null)->toBe(['workday_employee_id' => '556'])
+            ->and(ImportWarningManager::getWarnings('content', 'person_values_not_imported'))->toBe([]);
+    });
+});
+
+describe('the Workday id holders (#78)', function (): void {
+    it('frees an id a re-imported person no longer carries, and keeps every other holder', function (): void {
+        $converter = PeopleEntryTestConverter::returning(peopleEntryBody());
+        peopleEntryRun(peopleEntryExport([
+            ['id' => '801', 'slug' => 'mover', 'meta' => ['_psworkdayemployeeid' => '801']],
+            ['id' => '802', 'slug' => 'keeper', 'meta' => ['_psworkdayemployeeid' => '802']],
+        ]), $converter);
+        $keeper = peopleEntry('keeper')->id();
+        assert(is_string($keeper));
+
+        peopleEntryRun(peopleEntryExport([
+            ['id' => '801', 'slug' => 'mover'],
+            ['id' => '803', 'slug' => 'taker', 'meta' => ['_psworkdayemployeeid' => '801']],
+            ['id' => '804', 'slug' => 'late', 'meta' => ['_psworkdayemployeeid' => '802']],
+        ]), $converter);
+
+        expect(peopleEntryData(peopleEntry('taker'))['uams_workday_id'] ?? null)->toBe(['workday_employee_id' => '801'])
+            ->and(peopleEntryData(peopleEntry('late')))->not->toHaveKey('uams_workday_id')
+            ->and(array_column(ImportWarningManager::getWarnings('content', 'person_values_not_imported'), 'detail'))
+            ->toBe(["workday_employee_id: '802' is already the Workday id of entry {$keeper}"]);
+    });
+
+    it('still leaves out an id another person holds when an existing person is overwritten', function (): void {
+        $converter = PeopleEntryTestConverter::returning(peopleEntryBody());
+        peopleEntryRun(peopleEntryExport([
+            ['id' => '811', 'slug' => 'owner', 'meta' => ['_psworkdayemployeeid' => '811']],
+            ['id' => '812', 'slug' => 'overwritten'],
+        ]), $converter);
+
+        peopleEntryRun(peopleEntryExport([['id' => '812', 'slug' => 'overwritten', 'meta' => ['_psworkdayemployeeid' => '811']]]), $converter);
+
+        expect(peopleEntryData(peopleEntry('overwritten')))->not->toHaveKey('uams_workday_id')
+            ->and(ImportWarningManager::getWarnings('content', 'person_values_not_imported'))->toHaveCount(1);
+    });
+
+    it('keeps the holders it has recorded rather than reading the collection again', function (): void {
+        WorkdayIds::claim('people', 'first-asker', []);
+        WorkdayIds::hold('people', 'recorded-only', ['workday_employee_id' => 'R-1']);
+
+        expect(WorkdayIds::claim('people', 'another', ['workday_employee_id' => 'r-1'])['held'])
+            ->toBe(["workday_employee_id: 'r-1' is already the Workday id of entry recorded-only"]);
+    });
+
+    it('reads holders only from the collection asked about', function (): void {
+        $things = CollectionFacade::make('things');
+        $things->save();
+        $elsewhere = EntryFacade::make();
+        assert($elsewhere instanceof Entry);
+        $elsewhere->collection('things');
+        $elsewhere->locale('default');
+        $elsewhere->id('thing-1');
+        $elsewhere->slug('thing');
+        $elsewhere->data(['title' => 'Thing', 'uams_workday_id' => ['workday_employee_id' => 'T-1']]);
+        $elsewhere->save();
+
+        expect(WorkdayIds::claim('people', 'person', ['workday_employee_id' => 'T-1']))->toBe(['ids' => ['workday_employee_id' => 'T-1'], 'held' => []]);
+    });
+
+    it('reads past entries that hold no Workday ids', function (): void {
+        // Group-less entries on both sides of the holder, whichever order the query answers in
+        peopleHolderEntry('a-without', null);
+        peopleHolderEntry('m-holder', ['workday_employee_id' => 'M-1']);
+        peopleHolderEntry('z-without', 'not a group');
+
+        expect(WorkdayIds::claim('people', 'newcomer', ['workday_employee_id' => 'M-1'])['held'])
+            ->toBe(["workday_employee_id: 'M-1' is already the Workday id of entry m-holder"]);
+    });
+
+    it('holds an id stored with padding or other capitalization', function (): void {
+        peopleHolderEntry('padded', ['workday_employee_id' => ' p-9 ']);
+
+        expect(WorkdayIds::claim('people', 'newcomer', ['workday_employee_id' => 'P-9'])['held'])
+            ->toBe(["workday_employee_id: 'P-9' is already the Workday id of entry padded"]);
+    });
+
+    it('ignores a value in the group that is not a string', function (): void {
+        peopleHolderEntry('numeric', ['workday_employee_id' => 77]);
+
+        expect(WorkdayIds::claim('people', 'newcomer', ['workday_employee_id' => '77']))
+            ->toBe(['ids' => ['workday_employee_id' => '77'], 'held' => []]);
+    });
+
+    it('leaves an id two entries share with the first entry read', function (): void {
+        peopleHolderEntry('shared-one', ['workday_employee_id' => 'S-1']);
+        peopleHolderEntry('shared-two', ['workday_employee_id' => 'S-1']);
+
+        // The first entry the same query answers, not an assumed order
+        $query = EntryQueryHelper::query();
+        $query->where('collection', 'people');
+        $entries = $query->get();
+        assert($entries instanceof Collection);
+        $first = $entries->first();
+        assert($first instanceof Entry);
+        $firstId = $first->id();
+        assert(is_string($firstId));
+
+        expect(WorkdayIds::claim('people', 'newcomer', ['workday_employee_id' => 'S-1'])['held'])
+            ->toBe(["workday_employee_id: 'S-1' is already the Workday id of entry {$firstId}"]);
+    });
+});
+
+describe('a person\'s short bio paragraphs', function (): void {
+    it('splits a free HTML field into paragraphs at its blank lines', function (): void {
+        peopleEntryRun(peopleEntryExport([['slug' => 'two-paragraphs', 'meta' => ['_psfreehtml' => "First line.\n\nSecond line."]]]), PeopleEntryTestConverter::returning(peopleEntryBody()));
+
+        expect(peopleEntry('two-paragraphs')->get('bio_short'))->toHaveCount(2);
     });
 });

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers;
 
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\People\WorkdayIds;
+
 /**
  * Maps a Find-a-Doc provider's plain values onto the `people` collection's `person`
  * blueprint (wordpress-importer#8).
@@ -19,6 +21,7 @@ namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers;
  * Workday ids is a UAMS worker.
  *
  * WordPress stores `0` in place of an absent NPI or Epic SER id; that reads as absent.
+ * The four Workday ids are read by `WorkdayIds`, as strings and verbatim.
  * A value the target field would refuse is reported rather than written.
  */
 class ProviderFieldMapper
@@ -196,8 +199,8 @@ class ProviderFieldMapper
             $data[$handle] = $id;
         }
 
-        // The Workday ids
-        $data = [...$data, ...$this->workday($value, $unreadable)];
+        // The Workday ids, written verbatim (#78)
+        $data = [...$data, ...WorkdayIds::fields(WorkdayIds::read(static fn (string $kind): string => $value("physician_workday_{$kind}_id")))];
 
         // Plain text, and the featured video
         foreach (self::TEXT as $key => $handle) {
@@ -278,49 +281,6 @@ class ProviderFieldMapper
             'no_generational_suffix' => $suffix === '',
             'generational_suffix' => $suffix === '' ? null : $suffix,
         ];
-    }
-
-    /**
-     * Read the Workday ids into the `uams_workday_id` group.
-     *
-     * @param  callable(string): string  $value  Reads one postmeta value, trimmed
-     * @param  list<string>  $unreadable  Each value left out, added to
-     * @return array<string, mixed> The worker switch, its subtype and the ids, or nothing when there are none
-     */
-    private function workday(callable $value, array &$unreadable): array
-    {
-        $ids = [];
-
-        foreach (['universal', 'employee', 'contingent_worker'] as $kind) {
-            $id = $value("physician_workday_{$kind}_id");
-
-            if ($id === '' || $id === '0') {
-                continue;
-            }
-
-            if (! ctype_digit($id)) {
-                $unreadable[] = "physician_workday_{$kind}_id: '{$id}' is not a Workday id of digits";
-
-                continue;
-            }
-
-            $ids["workday_{$kind}_id"] = $id;
-        }
-
-        if ($ids === []) {
-            return [];
-        }
-
-        $data = ['uams_worker_query' => true, 'uams_workday_id' => $ids];
-
-        // The subtype the employee or contingent-worker id requires
-        if (isset($ids['workday_employee_id'])) {
-            $data['uams_worker_subtype'] = 'employee';
-        } elseif (isset($ids['workday_contingent_worker_id'])) {
-            $data['uams_worker_subtype'] = 'contingent_worker';
-        }
-
-        return $data;
     }
 
     /**
