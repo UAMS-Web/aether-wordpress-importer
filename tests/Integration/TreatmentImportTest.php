@@ -14,6 +14,7 @@ use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
 use Symfony\Component\Console\Output\BufferedOutput;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\ClinicalRelationshipMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\UnresolvedFindADocLinks;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\TreatmentEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
@@ -46,6 +47,7 @@ uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
  * @command  php vendor/bin/pest tests/Integration/TreatmentImportTest.php
  */
 beforeEach(function (): void {
+    UnresolvedFindADocLinks::clear();
     config(['statamic.search.indexes' => []]);
 
     Site::setSites([
@@ -92,6 +94,7 @@ beforeEach(function (): void {
 });
 
 afterEach(function (): void {
+    UnresolvedFindADocLinks::clear();
     LinkProcessor::clearDeferredData();
     BaseEntryCreator::clearTaxonomyCaches();
     ImportWarningManager::clearWarnings();
@@ -170,10 +173,16 @@ it('reads every Find-a-Doc link from its own key, into its own field, from its o
         'treatment_procedure_clinical_resources' => '993',
     ];
     treatmentImportRun(extra: [treatmentRecord(404, 'linked', 'Linked', array_map(static fn (string $postId): string => serialize([$postId]), $links))]);
+    // The final pass reports each link to a post the run never read, once per field (#816)
+    UnresolvedFindADocLinks::resolve('default', new BufferedOutput);
     $linked = treatmentEntry('linked');
     $reports = array_column(array_filter(
         ImportWarningManager::getWarnings('content', 'treatment_values_not_imported'),
-        static fn (mixed $warning): bool => \is_array($warning) && ($warning['post_id'] ?? null) === '404',
+        static fn (mixed $warning): bool => \is_array($warning) && \in_array($warning['field'] ?? null, [
+            'treatment_procedure_schema_duplicatetherapy_schema_medicaltherapy',
+            'treatment_procedure_expertise',
+            'treatment_procedure_clinical_resources',
+        ], true),
     ), 'detail');
 
     expect(array_map(static fn (string $field): mixed => $linked->get($field), [
@@ -184,9 +193,9 @@ it('reads every Find-a-Doc link from its own key, into its own field, from its o
         'schema_sign_detected_medical_test',
     ]))->toBe(array_fill(0, 5, ['cond-500']))
         ->and($reports)->toBe([
-            'treatment_procedure_schema_duplicatetherapy_schema_medicaltherapy: post 991 has no clinical_services entry',
-            'treatment_procedure_expertise: post 992 has no clinical_expertise entry',
-            'treatment_procedure_clinical_resources: post 993 has no clinical_resources entry',
+            'treatment_procedure_schema_duplicatetherapy_schema_medicaltherapy: 1 link to posts that are not clinical_services posts in this run',
+            'treatment_procedure_expertise: 1 link to posts that are not clinical_expertise posts in this run',
+            'treatment_procedure_clinical_resources: 1 link to posts that are not clinical_resources posts in this run',
         ]);
 });
 
@@ -249,11 +258,14 @@ it('links a treatment imported after the one naming it on the next run', functio
 
 it('reports each value it left out, and each value to check, naming the treatment', function (): void {
     treatmentImportRun();
+    // The final pass reports the links no entry resolved: post 402 is a treatment the run
+    // read, so its link is reported against MRI, and post 501 one it never read (#816)
+    UnresolvedFindADocLinks::resolve('default', new BufferedOutput);
 
     expect(ImportWarningManager::getWarnings('content', 'treatment_values_not_imported'))->toBe([
-        ['site' => 'default', 'post_id' => '401', 'title' => 'MRI', 'detail' => 'treatment_procedure_schema_usedtodiagnose: post 501 has no clinical_conditions entry'],
-        ['site' => 'default', 'post_id' => '401', 'title' => 'MRI', 'detail' => 'treatment_procedure_schema_subtest_schema_medicaltest: post 402 has no clinical_services entry'],
         ['site' => 'default', 'post_id' => '402', 'title' => 'Craniotomy', 'detail' => "schema_medicalproceduretype: 'Invasive' is not one of NoninvasiveProcedure, PercutaneousProcedure"],
+        ['site' => 'default', 'post_id' => '401', 'title' => 'MRI', 'detail' => 'treatment_procedure_schema_subtest_schema_medicaltest: post 402 has no clinical_services entry'],
+        ['site' => 'default', 'collection' => 'clinical_services', 'field' => 'treatment_procedure_schema_usedtodiagnose', 'target_collection' => 'clinical_conditions', 'links' => 1, 'detail' => 'treatment_procedure_schema_usedtodiagnose: 1 link to posts that are not clinical_conditions posts in this run', 'post_ids' => ['501']],
     ])
         ->and(ImportWarningManager::getWarnings('content', 'treatment_values_to_check'))->toBe([
             ['site' => 'default', 'post_id' => '402', 'title' => 'Craniotomy', 'detail' => 'treatment_procedure_short_desc: 161 characters, over the excerpt\'s 160'],
