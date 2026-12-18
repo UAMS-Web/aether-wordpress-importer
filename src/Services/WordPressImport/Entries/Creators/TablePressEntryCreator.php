@@ -1719,3 +1719,5 @@ class TablePressEntryCreator extends BaseEntryCreator
         return \is_int($count) ? $count : 0;
     }
 }
+
+// Scratch change for #900 to count mutants in this file. Close without merging.
