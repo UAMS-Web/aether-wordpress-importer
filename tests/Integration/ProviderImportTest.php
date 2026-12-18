@@ -25,6 +25,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\ProviderEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\People\WorkdayIds;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderFieldMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentRoot;
@@ -410,6 +411,9 @@ it('imports an existing provider again under "Overwrite matching files"', functi
     $second = providerImportRun();
 
     expect($second['output'])->not->toContain('already exists')
+        // The provider keeps its own Workday ids rather than finding them held by itself (#78)
+        ->and(providerEntry('leonard-mccoy')->get('uams_workday_id'))->toBe(['workday_universal_id' => '111', 'workday_employee_id' => '222'])
+        ->and(json_encode(ImportWarningManager::getWarnings('content', 'provider_values_not_imported'), JSON_THROW_ON_ERROR))->not->toContain('Workday id')
         ->and($second['converted'])->toBe(['<p>Bio.</p>', '<p>Focus.</p>']);
 });
 
@@ -871,9 +875,6 @@ it('imports the migration API fixture providers as captured, reporting each valu
             "physician_resident: 'example physician_resident 1' is not 0 or 1",
             "physician_npi: 'example physician_npi 1' is not a 10-digit NPI",
             "physician_pid: 'example physician_pid 1' is not an Epic SER id of digits",
-            "physician_workday_universal_id: 'example physician_workday_universal_id 1' is not a Workday id of digits",
-            "physician_workday_employee_id: 'example physician_workday_employee_id 1' is not a Workday id of digits",
-            "physician_workday_contingent_worker_id: 'example physician_workday_contingent_worker_id 1' is not a Workday id of digits",
             "physician_youtube_link: 'example physician_youtube_link 1' is not a URL",
             "physician_research_profiles_link: 'example physician_research_profiles_link 1' is not a TRI research profile URL",
             "physician_languages: 'example physician_languages 1' is not a list of term ids",
@@ -902,7 +903,40 @@ it('imports the migration API fixture providers as captured, reporting each valu
             'portrait: attachment example _thumbnail_id 1 was not imported',
             'wide portrait: attachment example physician_image_wide 1 was not imported',
         ])
-        ->and($reported('1002'))->toHaveCount(34);
+        ->and($reported('1002'))->toHaveCount(31);
+});
+
+it('leaves out a Workday id another people entry already holds, and reports it naming that entry (#78)', function (): void {
+    $held = EntryFacade::make();
+    assert($held instanceof Entry);
+    $held->collection('people');
+    $held->locale('default');
+    $held->id('uamspeople-mccoy');
+    $held->slug('mccoy-from-people-showcase');
+    $held->data(['title' => 'Leonard McCoy', 'uams_workday_id' => ['workday_employee_id' => '222']]);
+    $held->save();
+
+    $run = providerImportRun();
+
+    expect(providerEntry('leonard-mccoy')->get('uams_workday_id'))->toBe(['workday_universal_id' => '111'])
+        // The subtype describes the person, whose employee id exists whichever entry holds it
+        ->and(providerEntry('leonard-mccoy')->get('uams_worker_subtype'))->toBe('employee')
+        ->and(ImportWarningManager::getWarnings('content', 'provider_values_not_imported'))->toContain([
+            'site' => 'default',
+            'post_id' => '301',
+            'title' => 'Leonard H. McCoy, M.D.',
+            'detail' => "workday_employee_id: '222' is already the Workday id of entry uamspeople-mccoy",
+        ])
+        ->and($run['output'])->toContain("Provider 301 'Leonard H. McCoy, M.D.': workday_employee_id: '222' is already the Workday id of entry uamspeople-mccoy; not imported.");
+});
+
+it('records the Workday ids a saved provider holds, for the entries imported after it (#78)', function (): void {
+    providerImportRun();
+    $mccoy = providerEntry('leonard-mccoy')->id();
+    assert(is_string($mccoy));
+
+    expect(WorkdayIds::claim('people', 'a-later-person', ['workday_employee_id' => '222'])['held'])
+        ->toBe(["workday_employee_id: '222' is already the Workday id of entry {$mccoy}"]);
 });
 
 /**

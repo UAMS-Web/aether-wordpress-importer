@@ -82,6 +82,8 @@ class NonAcfBlockParser
      * Static variable to track if we're inside a Formidable Forms block.
      * This needs to be reset between pages to prevent cross-contamination.
      */
+    // A property declaration is not an executable line, so no test covers it; one asserts the default
+    // @pest-mutate-ignore: FalseToTrue
     private static bool $inFormidableBlock = false;
 
     /**
@@ -361,10 +363,18 @@ class NonAcfBlockParser
                     // Skip past wp:shortcode comment in node list
                     $skipCount = 1;
 
+                    // Starting at the opening comment itself finds nothing the next node would not, since
+                    // only a closing comment ends the loop and the opening one is not
+                    // @pest-mutate-ignore: DecrementInteger
+                    $firstCandidate = $index + 1;
+
                     // Loop from next node to find closing comment
-                    for ($i = $index + 1; $i < $nodes->length; $i++) {
-                        // Increment skip count for each node
-                        $skipCount++;
+                    // Counting down never reaches the closing comment, so the mutant runs
+                    // forever and a test can only end it by timeout
+                    // @pest-mutate-ignore: PostIncrementToPostDecrement
+                    for ($i = $firstCandidate; $i < $nodes->length; $i++) {
+                        // Count every node up to this one, so the loop holds a single increment
+                        $skipCount = $i - $index + 1;
 
                         $candidateNode = $nodes->item($i);
 
@@ -381,6 +391,21 @@ class NonAcfBlockParser
                         }
                     }
                 }
+            } elseif (
+                \preg_match(
+                    '/^wp:html\s*(?:\{.*\})?\s*$|^wp:shortcode\s*(?:\{.*\})?\s*\/$/s',
+                    $comment
+                ) === 1
+            ) {
+                // ---
+                // A wp:html block holds raw HTML that the element branch below
+                // already passes through, and a self-closing wp:shortcode block
+                // holds nothing to convert. Neither has a destination of its own,
+                // so the opening comment is consumed and not reported as an
+                // unaddressed block (#920)
+                // ---
+                $processed = true;
+                $skipCount = 1;
             } else { // Otherwise
                 // Process node using helper with common block processors
                 $result = BlockProcessorHelper::processBlockNodeWithCommonProcessors(

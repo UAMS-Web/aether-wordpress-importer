@@ -157,6 +157,32 @@ abstract class BaseEntryCreator
     }
 
     /**
+     * The id an entry will be saved under, given the entry it matches.
+     *
+     * Overwriting a matching entry keeps the id it already carries, rather than the one
+     * generated for this run, and skipping one saves nothing, so a value keyed on the
+     * entry id (its Workday ids, #78) is keyed on the id that is actually saved.
+     *
+     * @param  ?Entry  $existing  The entry the item matches, from `findExistingEntry()`
+     * @param  string  $entryId  The id generated for this run
+     * @return ?string The id the save will use, or null when nothing will be saved
+     */
+    protected function idTheSaveWillUse(?Entry $existing, string $entryId): ?string
+    {
+        if (! $existing instanceof Entry) {
+            return $entryId;
+        }
+
+        $existingId = $existing->id();
+
+        return match ($this->entryOverwriteBehavior) {
+            'Overwrite matching files' => \is_string($existingId) ? $existingId : $entryId,
+            'Skip matching files' => null,
+            default => $entryId,
+        };
+    }
+
+    /**
      * Set the overwrite behavior for taxonomy term imports.
      *
      * @param  string  $behavior  The behavior: 'Overwrite matching terms', 'Skip matching terms', or

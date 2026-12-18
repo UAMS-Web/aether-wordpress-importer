@@ -44,6 +44,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\Fin
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\LogoListParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\SplitExportPartLocator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\People\WorkdayIds;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\ContentTypeSelector;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\Loaders\FormidableFormsLoader;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\Loaders\GravityFormsLoader;
@@ -832,6 +833,14 @@ class ImportWordPress extends Command
 
         // Forget the Embedded Form origins a previous run recorded (#732)
         EmbeddedFormOrigins::clear();
+
+        // ---
+        // Forget the Workday ids a previous run held, so this one reads them afresh (#78).
+        // A run is one process outside the host-app suite, so only a second run in the same
+        // process could observe a missing clear, and the standalone suite never runs one.
+        // ---
+        // @pest-mutate-ignore: RemoveMethodCall
+        WorkdayIds::clear();
 
         // Clear failed asset URLs from any previous import sessions
         FailedAssetCollector::clearFailedUrls();

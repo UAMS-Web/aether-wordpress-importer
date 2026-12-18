@@ -9,8 +9,8 @@ use SimpleXMLElement;
 use Statamic\Fieldtypes\RowId;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\MaterializationScope;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\AcfFieldNormalizer;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\FindADocEntryResolver;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagStripper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogContextHelper;
@@ -26,7 +26,8 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  *     field_block_fad_providers_filter_ids) into a Statamic
  *     uamsweb_block_fad_providers replicator set for the landing_page blueprint's
  *     page_builder field. Processes post IDs for expertise, locations, and
- *     providers, mapping them to Statamic entry IDs (post_name-post_id), and
+ *     providers, resolving each to the entry that post was imported as by its
+ *     `wordpress_post_id` (#914), and
  *     tracks region taxonomy terms for validation. Validates required fields and
  *     handles conditional "more" link fields.
  *   - Normalizes ACF field names using `AcfFieldNormalizer` utility for
@@ -41,6 +42,15 @@ class FindADocProvidersParser
      * @var array<string, array<string>>
      */
     private static array $termsUsed = [];
+
+    /**
+     * Create the parser.
+     *
+     * @param  FindADocEntryResolver  $resolver  Resolves a block's post IDs to the entries those posts became
+     */
+    public function __construct(
+        private readonly FindADocEntryResolver $resolver = new FindADocEntryResolver
+    ) {}
 
     /**
      * Defines the mapping between field-based ACF field names and standard field
@@ -164,54 +174,39 @@ class FindADocProvidersParser
     }
 
     /**
-     * Retrieves the post_name for a given post ID and post type from XML items.
+     * Resolves post IDs to the entries those posts were imported as, reporting each one
+     * no entry carries.
      *
-     * @param  string  $postId  The WordPress post ID
-     * @param  string  $postType  The WordPress post type (e.g., 'expertise', 'location', 'provider')
-     * @param  array<int|string, mixed>  $items  Array of SimpleXMLElement item objects from XML
-     * @return ?string The post_name if found, null otherwise
+     * @param  array<int, string>  $ids  The WordPress post IDs from the block
+     * @param  string  $postType  The WordPress post type (`expertise`, `location` or `provider`)
+     * @param  string  $site  The Statamic site handle
+     * @param  ?string  $pageSlug  The page slug for the report
+     * @return list<string> The entry IDs found, in the block's order
      */
-    private function getPostName(
-        string $postId,
+    private function resolvePosts(
+        array $ids,
         string $postType,
-        array $items
-    ): ?string {
-        foreach ($items as $item) {
-            // Skip invalid item payloads that are not XML elements
-            if (! $item instanceof SimpleXMLElement) {
+        string $site,
+        ?string $pageSlug
+    ): array {
+        $entryIds = [];
+
+        foreach ($ids as $id) {
+            $entryId = $this->resolver->entryIdFor($postType, $id, $site);
+
+            if ($entryId === null) {
+                FindADocEntryResolver::reportUnresolved($postType, $id, $site, $pageSlug);
+
                 continue;
             }
 
-            // Extract the item ID from WordPress XML
-            $itemId = XpathHelper::getStringValue(
-                $item,
-                'wp:post_id'
-            );
-
-            // Extract the item post type from WordPress XML
-            $itemType = XpathHelper::getStringValue(
-                $item,
-                'wp:post_type'
-            );
-
-            // Check if this item matches the requested ID and post type
-            if (
-                $itemId === $postId
-                && $itemType === $postType
-            ) {
-                // Return the post name for the matching item
-                return XpathHelper::getStringValue(
-                    $item,
-                    'wp:post_name'
-                );
+            // A post a block names twice is one entry once
+            if (! \in_array($entryId, $entryIds, true)) {
+                $entryIds[] = $entryId;
             }
         }
 
-        // A scoped run may not have read this type at all, in which case the miss is the
-        // scope rather than a deleted item, and says so rather than dropping quietly (wordpress-importer-archive#1179).
-        MaterializationScope::reportUnreadType('FindADocProvidersParser', $postType, $postId);
-
-        return null;
+        return $entryIds;
     }
 
     /**
@@ -219,9 +214,9 @@ class FindADocProvidersParser
      * replicator set.
      *
      *   - Maps block attributes to a uamsweb_block_fad_providers set, processing post
-     *     IDs for expertise, locations, and providers into Statamic entry IDs
-     *     (post_name-post_id), and region taxonomy terms into full hierarchical
-     *     slugs. Validates required fields, omits empty optional fields, and tracks
+     *     IDs for expertise, locations, and providers into the Statamic entry IDs
+     *     found by `wordpress_post_id` (#914), and region taxonomy terms into full
+     *     hierarchical slugs. Validates required fields, omits empty optional fields, and tracks
      *     region terms for validation.
      *   - Uses AcfFieldNormalizer for consistent field mapping across different
      *     WordPress ACF data structures.
@@ -231,7 +226,7 @@ class FindADocProvidersParser
      * @param  AssetImporter  $assetImporter  Instance for importing images (unused)
      * @param  OutputInterface  $output  Console output for logging progress and errors
      * @param  array<int|string, mixed>  $terms  Array of SimpleXMLElement term objects from XML
-     * @param  array<int|string, mixed>  $items  Array of SimpleXMLElement item objects from XML for post ID mapping
+     * @param  array<int|string, mixed>  $items  Unused: a block's posts are resolved against imported entries, not the export (#914)
      * @param  ?string  $pageSlug  The page slug for taxonomy term tracking (optional)
      * @return array<int|string, mixed> The Statamic uamsweb_block_fad_providers replicator set
      */
@@ -390,101 +385,10 @@ class FindADocProvidersParser
             return [];
         }
 
-        // Map expertise post IDs to Statamic entry IDs
-        $expertise = [];
-        foreach ($filterAoe as $id) {
-            $postName = $this->getPostName(
-                $id,
-                'expertise',
-                $items
-            );
-            if ($postName !== null && $postName !== '') {
-                $expertise[] = "{$postName}-{$id}";
-            } else {
-                // Enhance log context with entry information
-                $logData = LogContextHelper::enhanceWithEntryContext(
-                    [
-                        'site' => $site,
-                        'page_slug' => $pageSlug,
-                        'post_id' => $id,
-                        'post_type' => 'expertise',
-                    ]
-                );
-
-                // Log warning about missing post
-                Log::warning(
-                    LogContextHelper::formatMessageWithEntry(
-                        "FindADocProvidersParser::parse: Expertise post ID '$id' not found in XML items",
-                        $logData['page_url']
-                    ),
-                    $logData['context']
-                );
-            }
-        }
-
-        // Map location post IDs to Statamic entry IDs
-        $locations = [];
-        foreach ($filterLocation as $id) {
-            $postName = $this->getPostName(
-                $id,
-                'location',
-                $items
-            );
-            if ($postName !== null && $postName !== '') {
-                $locations[] = "{$postName}-{$id}";
-            } else {
-                // Enhance log context with entry information
-                $logData = LogContextHelper::enhanceWithEntryContext(
-                    [
-                        'site' => $site,
-                        'page_slug' => $pageSlug,
-                        'post_id' => $id,
-                        'post_type' => 'location',
-                    ]
-                );
-
-                // Log warning about missing post
-                Log::warning(
-                    LogContextHelper::formatMessageWithEntry(
-                        "FindADocProvidersParser::parse: Location post ID '$id' not found in XML items",
-                        $logData['page_url']
-                    ),
-                    $logData['context']
-                );
-            }
-        }
-
-        // Map provider post IDs to Statamic entry IDs
-        $providers = [];
-        foreach ($filterIds as $id) {
-            $postName = $this->getPostName(
-                $id,
-                'provider',
-                $items
-            );
-            if ($postName !== null && $postName !== '') {
-                $providers[] = "{$postName}-{$id}";
-            } else {
-                // Enhance log context with entry information
-                $logData = LogContextHelper::enhanceWithEntryContext(
-                    [
-                        'site' => $site,
-                        'page_slug' => $pageSlug,
-                        'post_id' => $id,
-                        'post_type' => 'provider',
-                    ]
-                );
-
-                // Log warning about missing post
-                Log::warning(
-                    LogContextHelper::formatMessageWithEntry(
-                        "FindADocProvidersParser::parse: Provider post ID '$id' not found in XML items",
-                        $logData['page_url']
-                    ),
-                    $logData['context']
-                );
-            }
-        }
+        // Resolve the post IDs to the entries those posts were imported as
+        $expertise = $this->resolvePosts($filterAoe, 'expertise', $site, $pageSlug);
+        $locations = $this->resolvePosts($filterLocation, 'location', $site, $pageSlug);
+        $providers = $this->resolvePosts($filterIds, 'provider', $site, $pageSlug);
 
         // Map and track region taxonomy terms
         $regions = [];

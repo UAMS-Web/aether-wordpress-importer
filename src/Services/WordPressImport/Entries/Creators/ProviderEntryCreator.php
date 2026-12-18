@@ -12,6 +12,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryC
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Concerns\ReadsFindADocItems;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\ContentStreamFactory;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\People\WorkdayIds;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderCertificationMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderCertifyingBodyReport;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderContactMapper;
@@ -56,7 +57,8 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  *
  * A value a mapper could not read, or chose not to import, is left out and recorded
  * as a `provider_values_not_imported` content warning naming the site, the WordPress
- * post id and title, and the value, so the run's summary lists it. A value imported
+ * post id and title, and the value, so the run's summary lists it. A Workday id
+ * another `people` entry already holds is left out and reported the same way (#78). A value imported
  * as written but worth an editor's check is recorded as `provider_values_to_check`.
  *
  * A provider WordPress marks `inactive` is no longer a UAMS worker and has no profile
@@ -268,11 +270,14 @@ class ProviderEntryCreator extends BaseEntryCreator
         $relationships = $this->relationshipMapper->map($meta, $site);
         $portraits = $this->portraits($meta, $site, $xmlParser, $assetImporter, $output, $link);
 
+        // Leave out each Workday id another entry already holds (#78)
+        $workday = WorkdayIds::claimIn($fields['data'], $collectionHandle, $this->idTheSaveWillUse($existing, $entryId));
+
         $data = [
             'blueprint' => self::BLUEPRINT,
             'id' => $entryId,
             'title' => $title,
-            ...$fields['data'],
+            ...$workday['data'],
             ...$terms['data'],
             ...$repeaters['data'],
             ...$education['data'],
@@ -306,7 +311,7 @@ class ProviderEntryCreator extends BaseEntryCreator
         }
 
         // Report every value left out, and every value to check
-        $this->report('provider_values_not_imported', '; not imported', [...$fields['unreadable'], ...$terms['unreadable'], ...$repeaters['unreadable'], ...$education['unreadable'], ...$titles['unreadable'], ...$publications['unreadable'], ...$contact['unreadable'], ...$resident['unreadable'], ...$traineeType['unreadable'], ...$certifications['unreadable'], ...$recognitions['unreadable'], ...$relationships['unreadable'], ...$portraits['unreadable']], $site, $postId, $title, $output);
+        $this->report('provider_values_not_imported', '; not imported', [...$fields['unreadable'], ...$workday['held'], ...$terms['unreadable'], ...$repeaters['unreadable'], ...$education['unreadable'], ...$titles['unreadable'], ...$publications['unreadable'], ...$contact['unreadable'], ...$resident['unreadable'], ...$traineeType['unreadable'], ...$certifications['unreadable'], ...$recognitions['unreadable'], ...$relationships['unreadable'], ...$portraits['unreadable']], $site, $postId, $title, $output);
 
         // Leave each link to a post no entry carries to the final pass, which reports it (#816)
         $this->holdUnresolvedLinks('provider_values_not_imported', $collectionHandle, $site, $postId, $title, $relationships['missing']);
@@ -335,6 +340,9 @@ class ProviderEntryCreator extends BaseEntryCreator
         );
 
         if ($entry instanceof Entry) {
+            // Record the Workday ids the saved entry holds (#78)
+            WorkdayIds::hold($collectionHandle, $entry->id(), $entry->get(WorkdayIds::GROUP));
+
             $this->addPageData(
                 $postId,
                 $entryId,
