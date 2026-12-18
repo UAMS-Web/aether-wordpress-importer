@@ -572,6 +572,26 @@ The following classes in `src/Services/WordPressImport/Parsers/Blocks` handle sp
   - `getFieldMappings()`: Defines the mapping between field-based ACF field names and standard field names for Find-a-Doc Locations blocks.
   - `getNestedStructures()`: Defines which nested structures should be processed for Find-a-Doc Locations blocks.
 
+#### FindADocRecognitionsParser
+
+- **Purpose**: Maps a WordPress `acf/fad-recognitions` block onto a `uamsweb_block_fad_providers` set filtered to one recognition list (#920).
+- **File Path**: `src/Services/WordPressImport/Parsers/Blocks/FindADocRecognitionsParser.php`
+- **Key Functionality**:
+  - Reads the block's one field, the WordPress id of a `recognition` term, and matches that term to a `recognition_lists` entry by slug or title through `ProviderRecognitionMapper`. The match is by slug until the term ids are stored on the entries.
+  - Skips the block, with a warning, when the host holds no such list.
+  - Takes the list's name as the block heading, or the heading of a `uams-section` block dropped for an empty body directly before it (`AcfBlockParser` applies that and reports `fad_recognitions_heading_from_section`).
+  - Leaves the description the set requires empty and reports it as `fad_block_missing_description`.
+
+#### FindADocFacetsParser
+
+- **Purpose**: Maps a WordPress `acf/uamswp-fad-facetwp-blocks` block with the `location_list` facet template onto an unfiltered `uamsweb_block_fad_locations` set (#920).
+- **File Path**: `src/Services/WordPressImport/Parsers/Blocks/FindADocFacetsParser.php`
+- **Key Functionality**:
+  - Carries over the heading, whether it is hidden, and the background color.
+  - Reports once per page what the locations set cannot hold, as `fad_facets_features_lost`: each facet, the pager and the full-width alignment.
+  - Does not map any other template; it is reported as `fad_facets_template_unmapped`.
+  - Leaves the description empty and reports it as `fad_block_missing_description`.
+
 #### FindADocProvidersParser
 
 - **Purpose**: Parses WordPress ACF Find-a-Doc Providers blocks into Statamic `uamsweb_block_fad_providers` replicator sets.
