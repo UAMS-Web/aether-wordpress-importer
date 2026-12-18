@@ -141,8 +141,8 @@ class XmlStreamParser
     ): \Generator {
         // A part that cannot be opened warns once, from the stream the loop reads
         $reader = $logSkipped
-            ? XMLReader::open(WxrSanitizedStream::wrap($filePath), null, 0)
-            : @XMLReader::open(WxrSanitizedStream::wrap($filePath), null, 0);
+            ? XMLReader::open(WxrSanitizedStream::wrap($filePath), null, XpathHelper::WHOLE_PART_FLAGS)
+            : @XMLReader::open(WxrSanitizedStream::wrap($filePath), null, XpathHelper::WHOLE_PART_FLAGS);
 
         if ($reader === false) {
             return;
@@ -170,7 +170,7 @@ class XmlStreamParser
                     $needsCdataPreservation = TextProcessor::containsWordPressBlockComments($xml);
 
                     // Set LIBXML flags based on whether CDATA preservation is needed
-                    $flags = $needsCdataPreservation ? 0 : LIBXML_NOCDATA;
+                    $flags = XpathHelper::WHOLE_PART_FLAGS | ($needsCdataPreservation ? 0 : LIBXML_NOCDATA);
 
                     // Create SimpleXMLElement with conditional CDATA handling
                     try {
@@ -282,7 +282,7 @@ class XmlStreamParser
         $reader = XMLReader::open(
             WxrSanitizedStream::wrap($filePath),
             null,
-            0
+            XpathHelper::WHOLE_PART_FLAGS
         );
 
         if ($reader === false) {
@@ -310,7 +310,7 @@ class XmlStreamParser
                     $needsCdataPreservation = TextProcessor::containsWordPressBlockComments($xml);
 
                     // Set LIBXML flags based on whether CDATA preservation is needed
-                    $flags = $needsCdataPreservation ? 0 : LIBXML_NOCDATA;
+                    $flags = XpathHelper::WHOLE_PART_FLAGS | ($needsCdataPreservation ? 0 : LIBXML_NOCDATA);
 
                     // Create SimpleXMLElement with conditional CDATA handling
                     $item = new SimpleXMLElement(

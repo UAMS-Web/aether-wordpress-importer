@@ -19,6 +19,63 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\SplitExpor
 class XpathHelper
 {
     /**
+     * The libxml options every read of a whole export part carries.
+     *
+     * `LIBXML_PARSEHUGE` lifts libxml's 10 MB limit on one text node, which a single large
+     * post body in a part exceeds: without it `simplexml_load_file()` fails with "Huge input
+     * lookup" and an `XMLReader` loop stops at that node without a word, so every item after
+     * it is lost (wordpress-importer#895). `LIBXML_NONET` keeps the parser off the network,
+     * and neither entity substitution nor DTD loading is requested, so an export cannot pull
+     * in a file or a remote document.
+     */
+    public const WHOLE_PART_FLAGS = LIBXML_NONET | LIBXML_PARSEHUGE;
+
+    /**
+     * Load one export part as a SimpleXML document, reporting a part that cannot be parsed.
+     *
+     * A part that fails to load is recorded once in the run's warning summary, naming the
+     * part and libxml's message, and `false` comes back so the caller skips it. The libxml
+     * error mode is restored afterwards because it is process-wide.
+     *
+     * @param  string  $part  The path of the export part
+     * @return SimpleXMLElement|false The parsed part, or false when it could not be parsed
+     */
+    public static function loadPart(
+        string $part
+    ): SimpleXMLElement|false {
+        $previousInternalErrors = \libxml_use_internal_errors(true);
+
+        try {
+            \libxml_clear_errors();
+
+            $xml = \simplexml_load_file(
+                WxrSanitizedStream::wrap($part),
+                SimpleXMLElement::class,
+                self::WHOLE_PART_FLAGS
+            );
+
+            // Report the part once, with the reason libxml gave
+            if ($xml === false) {
+                $error = \libxml_get_last_error();
+
+                ImportWarningManager::addWarning(
+                    'content',
+                    'unparseable_export_part',
+                    [
+                        'part' => \basename($part),
+                        'reason' => $error === false ? 'unknown' : \trim($error->message),
+                    ]
+                );
+            }
+
+            return $xml;
+        } finally {
+            \libxml_clear_errors();
+            \libxml_use_internal_errors($previousInternalErrors);
+        }
+    }
+
+    /**
      * Register WordPress XML namespaces on a SimpleXMLElement for XPath queries.
      *
      * This method centralizes namespace registration to ensure consistency
@@ -740,8 +797,8 @@ class XpathHelper
                 continue;
             }
 
-            // Load this part's XML document
-            $xml = simplexml_load_file(WxrSanitizedStream::wrap($part));
+            // Load this part's XML document, reporting it when it cannot be parsed
+            $xml = self::loadPart($part);
 
             // Skip a part that could not be parsed
             if ($xml === false) {
