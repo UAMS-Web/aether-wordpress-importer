@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Log;
 use Mockery\MockInterface;
 use Symfony\Component\Console\Output\NullOutput;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
@@ -262,4 +263,131 @@ it('names a FacetWP block with the heading of the empty section just before it',
 
     expect($sets[1])->toMatchArray(['type' => 'uamsweb_block_fad_locations', 'block_heading' => 'Phone Numbers'])
         ->and(fadbWarnings('fad_heading_from_section')[0]['block'])->toBe('acf/uamswp-fad-facetwp-blocks');
+});
+
+it('routes a facet template by its name whatever the case', function (string $template, string $type): void {
+    expect((new FindADocFacetsParser)->parse(['data' => ['facetwp_block_facet_template' => $template]], 'default', 'doctors'))
+        ->toMatchArray(['type' => $type]);
+})->with([
+    'locations in capitals' => ['LOCATION_List', 'uamsweb_block_fad_locations'],
+    'providers in capitals' => ['Provider_LIST', 'uamsweb_block_fad_providers'],
+]);
+
+it('gives a facets set a row id, and names the block in the description warning', function (): void {
+    ProcessingContext::setWordPressPageLink('https://old.test/make-an-appointment/');
+
+    $set = (new FindADocFacetsParser)->parse(fadbFacetsBlock(), 'health', 'make-an-appointment');
+
+    expect($set['id'])->toBeString()->not->toBe('')
+        ->and(fadbWarnings('fad_block_missing_description'))->toBe([[
+            'site' => 'health',
+            'page_slug' => 'make-an-appointment',
+            'page_url' => 'https://old.test/make-an-appointment/',
+            'block' => 'acf/uamswp-fad-facetwp-blocks',
+        ]]);
+});
+
+it('reports an unmapped facet template with the site, page and address', function (): void {
+    ProcessingContext::setWordPressPageLink('https://old.test/doctors/');
+
+    expect((new FindADocFacetsParser)->parse(['data' => ['facetwp_block_facet_template' => 'news_list']], 'health', 'doctors'))->toBe([])
+        ->and(fadbWarnings('fad_facets_template_unmapped'))->toBe([[
+            'site' => 'health',
+            'page_slug' => 'doctors',
+            'page_url' => 'https://old.test/doctors/',
+            'template' => 'news_list',
+        ]]);
+});
+
+it('reads a facet field that is a number or carries spaces', function (mixed $hide, mixed $pager, string $template): void {
+    $set = (new FindADocFacetsParser)->parse(['data' => [
+        'facetwp_block_hide_heading' => $hide,
+        'facetwp_block_include_pager' => $pager,
+        'facetwp_block_facet_template' => $template,
+    ]], 'default', 'locations');
+
+    expect($set)->toMatchArray(['type' => 'uamsweb_block_fad_locations', 'hide_block_heading' => true, 'table_paginate' => true]);
+})->with([
+    'numbers' => [1, 1, 'location_list'],
+    'spaces' => [' 1 ', ' 1 ', ' location_list '],
+]);
+
+it('maps a recognitions list id that is a number or carries spaces', function (mixed $listId): void {
+    $terms = [fadbTerm('7893', 'recognition', 'castle-connolly-top-doctors-2024', 'Castle Connolly Top Doctors 2024')];
+
+    expect(fadbRecognitions(['castle-connolly-top-doctors-2024' => 'list-1'])
+        ->parse(['data' => ['select_recognition_list' => $listId]], 'default', $terms, 'castle'))
+        ->toMatchArray(['recognition_lists' => ['list-1']]);
+})->with([
+    'a number' => [7893],
+    'spaces' => [' 7893 '],
+]);
+
+it('logs a skipped recognitions block with the site, page and what the mapper could not read', function (mixed $listId, string $shown, array $unreadable): void {
+    $log = Log::spy();
+
+    $set = fadbRecognitions(['castle-connolly-top-doctors-2024' => 'list-1'])
+        ->parse(['data' => ['select_recognition_list' => $listId]], 'health', [fadbTerm('7893', 'recognition', 'other-list', 'Other List')], 'castle');
+
+    expect($set)->toBe([]);
+
+    $log->shouldHaveReceived('warning')->once()->with(
+        "FindADocRecognitionsParser::parse: Skipping wp:acf/fad-recognitions block, recognition list '{$shown}' is not a list the host holds",
+        ['site' => 'health', 'page_slug' => 'castle', 'unreadable' => $unreadable]
+    );
+})->with([
+    'a list the host lacks' => ['7893', '7893', ["recognition 'other-list' (Other List) has no matching term in recognition_lists"]],
+    'no id' => ['', '', []],
+    'an id of spaces' => ['   ', '', []],
+    'an id that is a list' => [['7893'], '', []],
+]);
+
+it('reports the missing description of a recognitions block with the site, page and address', function (): void {
+    ProcessingContext::setWordPressPageLink('https://old.test/castle/');
+
+    fadbRecognitions(['castle-connolly-top-doctors-2024' => 'list-1'])
+        ->parse(['data' => ['select_recognition_list' => '7893']], 'health', [fadbTerm('7893', 'recognition', 'castle-connolly-top-doctors-2024', 'Castle')], 'castle');
+
+    expect(fadbWarnings('fad_block_missing_description'))->toBe([[
+        'site' => 'health',
+        'page_slug' => 'castle',
+        'page_url' => 'https://old.test/castle/',
+        'block' => 'acf/fad-recognitions',
+    ]]);
+});
+
+it('finds the recognition term past entries that are not recognition terms', function (): void {
+    $terms = [
+        'not a term',
+        fadbTerm('1', 'category', 'cardiology', 'Cardiology'),
+        fadbTerm('7893', 'recognition', 'castle-connolly-top-doctors-2024', 'Castle Connolly'),
+    ];
+
+    expect(fadbRecognitions(['castle-connolly-top-doctors-2024' => 'list-1'])
+        ->parse(['data' => ['select_recognition_list' => '7893']], 'default', $terms, 'castle'))
+        ->toMatchArray(['block_heading' => 'Castle Connolly', 'recognition_lists' => ['list-1']]);
+});
+
+it('keeps the list name when the section before a recognitions block had no heading', function (): void {
+    $terms = [fadbTerm('7893', 'recognition', 'castle-connolly-top-doctors-2024', 'Castle Connolly Top Doctors 2024')];
+    $html = '<!-- wp:acf/uams-section {"name":"acf/uams-section","data":{}} --><!-- /wp:acf/uams-section -->'
+        .'<!-- wp:acf/fad-recognitions {"name":"acf/fad-recognitions","data":{"select_recognition_list":"7893"}} /-->';
+
+    $sets = fadbParseBlocks($html, $terms);
+
+    expect($sets[1])->toMatchArray(['block_heading' => 'Castle Connolly Top Doctors 2024'])
+        ->and(fadbWarnings('fad_heading_from_section'))->toBe([]);
+});
+
+it('keeps the list name when the section before a recognitions block was kept', function (): void {
+    $terms = [fadbTerm('7893', 'recognition', 'castle-connolly-top-doctors-2024', 'Castle Connolly Top Doctors 2024')];
+    $html = '<!-- wp:acf/uams-section {"name":"acf/uams-section","data":{"section_heading":"A kept section"}} --><p>Body</p><!-- /wp:acf/uams-section -->'
+        .'<!-- wp:acf/fad-recognitions {"name":"acf/fad-recognitions","data":{"select_recognition_list":"7893"}} /-->';
+
+    $sets = fadbParseBlocks($html, $terms);
+
+    expect($sets)->toHaveCount(2)
+        ->and($sets[0])->not->toBeNull()
+        ->and($sets[1])->toMatchArray(['block_heading' => 'Castle Connolly Top Doctors 2024'])
+        ->and(fadbWarnings('fad_heading_from_section'))->toBe([]);
 });

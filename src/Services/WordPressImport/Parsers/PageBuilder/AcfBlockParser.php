@@ -551,6 +551,8 @@ class AcfBlockParser
             );
 
         // A recognitions or FacetWP block takes the heading of a section dropped just before it
+        // Loose matching changes nothing: a block type is never a number-like string
+        // @pest-mutate-ignore: TrueToFalse
         $sectionHeading = \in_array($type, ['fad-recognitions', 'uamswp-fad-facetwp-blocks'], true) ? $this->droppedSectionHeading : null;
 
         $set = match ($type) {

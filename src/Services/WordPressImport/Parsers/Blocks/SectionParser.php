@@ -163,6 +163,9 @@ class SectionParser
             }
 
             // Process all InnerBlocks content with TextProcessor
+            // Stripping the block comments that the InnerBlocks flag turns on changes no output,
+            // since the Bard conversion drops comment nodes whether or not they were stripped
+            // @pest-mutate-ignore: TrueToFalse
             $bodyContent = TextProcessor::processForBard(
                 $innerHtml,
                 $site,

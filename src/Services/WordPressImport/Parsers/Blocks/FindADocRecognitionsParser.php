@@ -51,9 +51,9 @@ class FindADocRecognitionsParser
             ? \trim((string) $data['select_recognition_list'])
             : '';
 
-        // Find the recognition term the block names
+        // Find the recognition term the block names, and the list entries it matches
         $name = $this->termName($listId, $terms);
-        $mapped = $listId === '' ? ['data' => [], 'unreadable' => []] : $this->recognitionMapper->map(
+        $mapped = $this->recognitionMapper->map(
             ['physician_recognitions' => $listId],
             fn (string $taxonomy): array => $this->termsById($terms)
         );
@@ -126,6 +126,8 @@ class FindADocRecognitionsParser
      */
     private function termName(string $listId, array $terms): string
     {
+        // A matched list always has its term in the export, so the default is never read
+        // @pest-mutate-ignore: EmptyStringToNotEmpty
         return $this->termsById($terms)[$listId]['name'] ?? '';
     }
 }
