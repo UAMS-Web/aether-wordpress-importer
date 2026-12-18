@@ -343,6 +343,9 @@ it('appends shortcode output and skips through the closing shortcode comment', f
     'a closing marker as a bare text node' => ['<p>S</p>', '<p>S</p>', '<!-- wp:shortcode -->/wp:shortcode<!-- /wp:shortcode --><p>After</p>', 0, 3],
     'a closing marker in text, then the comment' => ['<p>S</p>', '<p>S</p>', '<!-- wp:shortcode --><p>/wp:shortcode</p><!-- /wp:shortcode-other --><!-- /wp:shortcode --><p>After</p>', 0, 4],
     'no closing comment' => ['<p>S</p>', '<p>S</p>', '<!-- wp:shortcode -->[x]<p>After</p>', 0, 3],
+    'a closing comment right after the opening one' => ['<p>S</p>', '<p>S</p>', '<!-- wp:shortcode --><!-- /wp:shortcode --><p>After</p>', 0, 2],
+    'an opening comment that ends the content' => ['<p>S</p>', '<p>S</p>', '<p>Before</p><!-- wp:shortcode -->', 1, 1],
+    'the closing comment of an earlier block just before' => ['<p>S</p>', '<p>S</p>', '<!-- /wp:shortcode --><!-- wp:shortcode -->[x]<!-- /wp:shortcode --><p>After</p>', 1, 3],
 ]);
 
 it('leaves a shortcode block unprocessed when it produces nothing', function (?string $output): void {

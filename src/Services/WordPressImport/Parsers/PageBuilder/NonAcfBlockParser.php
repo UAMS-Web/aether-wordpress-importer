@@ -367,6 +367,9 @@ class NonAcfBlockParser
                     // Counting down never reaches the closing comment, so the mutant runs
                     // forever and a test can only end it by timeout
                     // @pest-mutate-ignore: PostIncrementToPostDecrement
+                    // Starting at the opening comment itself finds nothing the next node would not, since
+                    // only a closing comment ends the loop and the opening one is not
+                    // @pest-mutate-ignore: DecrementInteger
                     for ($i = $index + 1; $i < $nodes->length; $i++) {
                         // Count every node up to this one, so the loop holds a single increment
                         $skipCount = $i - $index + 1;
