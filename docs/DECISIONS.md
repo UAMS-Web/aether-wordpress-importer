@@ -1807,3 +1807,16 @@ The standalone test bases now refuse stray HTTP: `StatamicTestCase` for `tests/I
 **Rejected: guard the Feature bases and leave the five files downloading from live hosts.** Keeps that traffic, behind an exception to the guard that a later reader would have to rediscover.
 
 **Accepted cost.** One more line of output: an operator on a site with a UAMS login page sees a `wp-login.php` link they do not need.
+## 2026-12-17 Overwriting a location replaces its data, links included (#818)
+
+**Decided 2026-12-14, on #818, built 2026-12-17.** Overwriting a location writes the same data a first import of the same post would, and that data replaces what the entry holds. A value WordPress no longer holds is gone, and a field changed by hand in the Control Panel does not survive: links, repeater rows, description sections, weekly hours and modified-hours sets included. It is the rule every other entry already follows. This replaces the 2026-12-14 entry for #700, under which the location added its links to the saved ones and removed none.
+
+**What is still kept, and why.** The entry keeps its ID, so links to it still work; its slug, when the post has none; and its place in the tree when the post names no parent. It keeps its title and WordPress URL when the post carries none, since without them the location could not be named or found again.
+
+**The links.** The location writes its five link fields as the whole field. The host's `stillat/relationships` sync then removes the location from each entry it dropped, so a link WordPress removed goes from both sides on a locations-only rerun. The final deferred pass still adds a link to a post imported later in the run to the field as that save left it.
+
+**Press Ganey ids, reversing #863.** #863, filed a day after #818, kept a saved `press_ganey_id` that differed from WordPress's and reported the difference. On 2026-12-17 that rule was reversed: the field is replaced like every other, and cleared when WordPress holds none. An id set only in the Control Panel is lost on an overwrite; the alternative was a named exception to the rule this entry states.
+
+**Rejected: keeping the merge for hand-maintained values.** The merge kept a saved value wherever the rerun's was blank, so a value deleted in WordPress could never be removed by an import, and a hand edit and a stale WordPress value were indistinguishable. Holiday and mixed-mode modified-hours sets maintained in Statamic were kept the same way, and are now cleared on overwrite.
+
+**Accepted cost.** A link the other side's import added and the location's post does not carry is removed by a locations-only rerun, and returns when the other side's import is rerun. A value entered only in Statamic must be entered in WordPress, or the location skipped rather than overwritten.
