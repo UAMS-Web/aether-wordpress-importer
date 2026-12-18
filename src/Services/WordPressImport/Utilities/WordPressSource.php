@@ -6,6 +6,7 @@ namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities;
 
 use InvalidArgumentException;
 use SimpleXMLElement;
+use Statamic\Stache\Query\EntryQueryBuilder;
 
 /**
  * Builds and reads `wordpress_source`, the key that records which WordPress object an imported entry or term came from.
@@ -16,7 +17,8 @@ use SimpleXMLElement;
  * (`uamshealth.com`, `uamshealth.com/northwest`), `id` is the post or term id, and `type` is `post` or `term`.
  *
  * Callers build and read the value only through this class, so nothing assembles or parses the array by hand.
- * The bare `wordpress_post_id` is still written beside it until its readers move to this key (#928).
+ * The bare `wordpress_post_id` is still written beside it. Its readers moved to this key in #929, so nothing reads
+ * the bare key except the location finder, which waits on #942.
  *
  * @phpstan-type Source array{site: string, id: int, type: string}
  */
@@ -125,6 +127,31 @@ final class WordPressSource
         $port = isset($parts['port']) ? ':'.$parts['port'] : '';
 
         return \strtolower($parts['host']).$port.\rtrim($parts['path'] ?? '', '/');
+    }
+
+    /**
+     * Narrow an entry query to the entries that carry a WordPress object.
+     *
+     * The value is stored as an array, so the query reaches into it with the `->` path the Stache reads, one
+     * clause for each part. The site is left out of the query when the caller does not know the export's site.
+     *
+     * @param  EntryQueryBuilder  $query  The query to narrow
+     * @param  int  $id  The WordPress post or term id
+     * @param  string  $type  {@see self::POST} or {@see self::TERM}
+     * @param  ?string  $site  The source site key, as {@see self::siteKey()} gives it, or null for any site
+     */
+    public static function constrain(
+        EntryQueryBuilder $query,
+        int $id,
+        string $type,
+        ?string $site = null
+    ): void {
+        $query->where(self::KEY.'->id', $id);
+        $query->where(self::KEY.'->type', $type);
+
+        if ($site !== null) {
+            $query->where(self::KEY.'->site', $site);
+        }
     }
 
     /**

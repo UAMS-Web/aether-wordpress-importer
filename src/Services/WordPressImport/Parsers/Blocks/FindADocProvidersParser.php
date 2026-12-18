@@ -27,7 +27,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  *     uamsweb_block_fad_providers replicator set for the landing_page blueprint's
  *     page_builder field. Processes post IDs for expertise, locations, and
  *     providers, resolving each to the entry that post was imported as by its
- *     `wordpress_post_id` (#914), and
+ *     `wordpress_source` (#914, #929), and
  *     tracks region taxonomy terms for validation. Validates required fields and
  *     handles conditional "more" link fields.
  *   - Normalizes ACF field names using `AcfFieldNormalizer` utility for
@@ -215,7 +215,7 @@ class FindADocProvidersParser
      *
      *   - Maps block attributes to a uamsweb_block_fad_providers set, processing post
      *     IDs for expertise, locations, and providers into the Statamic entry IDs
-     *     found by `wordpress_post_id` (#914), and region taxonomy terms into full
+     *     found by `wordpress_source` (#914, #929), and region taxonomy terms into full
      *     hierarchical slugs. Validates required fields, omits empty optional fields, and tracks
      *     region terms for validation.
      *   - Uses AcfFieldNormalizer for consistent field mapping across different

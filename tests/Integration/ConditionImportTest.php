@@ -350,7 +350,7 @@ it('links each related post to the entry it was imported as, and reports a post 
         $entry->collection($handle);
         $entry->locale('default');
         $entry->slug("{$handle}-target");
-        $entry->data(['title' => $handle, 'wordpress_post_id' => $postId]);
+        $entry->data(['title' => $handle, 'wordpress_source' => ['site' => 'uamshealth.com', 'id' => $postId, 'type' => 'post']]);
         $entry->save();
     }
 
