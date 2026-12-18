@@ -150,6 +150,7 @@ it('maps a locations facet template onto the locations table and reports the fac
         'background_color' => 'bg-gray',
         'more_query' => false,
         'layout' => 'table',
+        'table_paginate' => true,
         'table_columns' => ['general_phone', 'appointment_phone'],
     ])
         ->and(fadbWarnings('fad_facets_features_lost'))->toBe([[
@@ -171,7 +172,7 @@ it('keeps a hidden heading and the default background, and reports no loss for a
 
     $set = (new FindADocFacetsParser)->parse($block, 'default', 'locations');
 
-    expect($set)->toMatchArray(['hide_block_heading' => true, 'background_color' => 'bg-white'])
+    expect($set)->toMatchArray(['hide_block_heading' => true, 'background_color' => 'bg-white', 'table_paginate' => false])->and($set)->not->toHaveKey('table_per_page')
         ->and(fadbWarnings('fad_facets_features_lost'))->toBe([]);
 });
 

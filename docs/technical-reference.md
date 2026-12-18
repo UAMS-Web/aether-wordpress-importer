@@ -587,7 +587,7 @@ The following classes in `src/Services/WordPressImport/Parsers/Blocks` handle sp
 - **Purpose**: Maps a WordPress `acf/uamswp-fad-facetwp-blocks` block onto an unfiltered locations or providers set, by what its facet template lists (#920).
 - **File Path**: `src/Services/WordPressImport/Parsers/Blocks/FindADocFacetsParser.php`
 - **Key Functionality**:
-  - A template naming locations gives a `uamsweb_block_fad_locations` set with `table_columns` `general_phone` and `appointment_phone`; one naming providers gives a `uamsweb_block_fad_providers` set. Both carry `layout` `table`, which takes effect once `aether-clinical#238` and `#239` add the field.
+  - A template naming locations gives a `uamsweb_block_fad_locations` set with `table_columns` `general_phone` and `appointment_phone`; one naming providers gives a `uamsweb_block_fad_providers` set. Both carry `layout` `table` and `table_paginate` from the block's pager (`table_per_page` is left unset: the export does not carry the page size). They take effect once `aether-clinical#238` and `#239` add the field.
   - Carries over the heading (or that of an empty section block directly before it, reported as `fad_heading_from_section`), whether it is hidden, and the background color. Full width is dropped.
   - Reports once per page the search and other facets, which have no equivalent, as `fad_facets_features_lost`.
   - A template naming neither is reported as `fad_facets_template_unmapped` and not mapped.

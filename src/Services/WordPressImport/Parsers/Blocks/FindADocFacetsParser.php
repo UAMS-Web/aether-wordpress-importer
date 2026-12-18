@@ -15,7 +15,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processi
  *
  * A template naming locations becomes an unfiltered `uamsweb_block_fad_locations` set,
  * and one naming providers an unfiltered `uamsweb_block_fad_providers` set. Either is
- * written with `layout` `table`, and the locations set with the phone columns, which take
+ * written with `layout` `table` and `table_paginate` from the block's pager, and the locations set with the phone columns, which take
  * effect once `aether-clinical#238` and `#239` add those fields. A template naming neither
  * is reported with the page and its name and not mapped. The search and other facets have
  * no equivalent and are reported once for the page. The block holds no description, which
@@ -98,6 +98,7 @@ class FindADocFacetsParser
             'background_color' => $background === '' ? 'bg-white' : $background,
             'more_query' => false,
             'layout' => 'table',
+            'table_paginate' => $this->text($data, 'facetwp_block_include_pager') === '1',
         ];
 
         if ($set === 'uamsweb_block_fad_locations') {
