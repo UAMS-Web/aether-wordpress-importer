@@ -368,8 +368,8 @@ class NonAcfBlockParser
                     // forever and a test can only end it by timeout
                     // @pest-mutate-ignore: PostIncrementToPostDecrement
                     for ($i = $index + 1; $i < $nodes->length; $i++) {
-                        // Increment skip count for each node
-                        $skipCount++;
+                        // Count every node up to this one, so the loop holds a single increment
+                        $skipCount = $i - $index + 1;
 
                         $candidateNode = $nodes->item($i);
 
