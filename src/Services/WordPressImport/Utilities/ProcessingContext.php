@@ -144,6 +144,46 @@ class ProcessingContext
     }
 
     /**
+     * The key of the WordPress site the current run imports from, or null when the run names none.
+     *
+     * @see WordPressSource::siteKey()
+     */
+    private static ?string $sourceSite = null;
+
+    /**
+     * Set the WordPress site the current run imports from (#945).
+     *
+     * The readers that look an entry up by its `wordpress_source` match this site as well as the id and type,
+     * so the same id on another site cannot answer. A URL with no host leaves the run with no site, and the
+     * readers then match on id and type alone, as the writers stamp nothing for it either.
+     *
+     * @param  ?string  $baseBlogUrl  The export's `wp:base_blog_url`
+     */
+    public static function setSourceSite(
+        ?string $baseBlogUrl
+    ): void {
+        self::$sourceSite = $baseBlogUrl === null ? null : WordPressSource::siteKey($baseBlogUrl);
+    }
+
+    /**
+     * Get the key of the WordPress site the current run imports from.
+     *
+     * @return ?string The site key, or null when the run names none
+     */
+    public static function getSourceSite(): ?string
+    {
+        return self::$sourceSite;
+    }
+
+    /**
+     * Clear the WordPress site the current run imports from.
+     */
+    public static function clearSourceSite(): void
+    {
+        self::$sourceSite = null;
+    }
+
+    /**
      * Set the current WordPress page link.
      *
      * @param  ?string  $wordPressPageLink  The current WordPress page link
