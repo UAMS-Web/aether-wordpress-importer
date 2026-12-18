@@ -120,7 +120,7 @@ trait ChecksImportMemory
         $reader = \XMLReader::open(
             WxrSanitizedStream::wrap($filePath),
             null,
-            LIBXML_NOCDATA
+            LIBXML_NOCDATA | XpathHelper::WHOLE_PART_FLAGS
         );
 
         if ($reader === false) {
@@ -398,7 +398,7 @@ trait ChecksImportMemory
         $reader = \XMLReader::open(
             WxrSanitizedStream::wrap($filePath),
             null,
-            LIBXML_NOCDATA
+            LIBXML_NOCDATA | XpathHelper::WHOLE_PART_FLAGS
         );
 
         if ($reader === false) {

@@ -37,6 +37,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Structures\TreeBui
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\CollectionStructureManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentRoot;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\DefaultSiteCollections;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportProgress;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogContextHelper;
@@ -1307,9 +1308,13 @@ class EntryCreator
                 $output
             );
         } elseif ($contentType === 'people') { // Check if we're processing people content type
-            // Enable the people collection for the specified site
+            // People entries belong to the default site whatever site the run targets, so
+            // the collection is enabled, and its structure prepared, there (#887)
+            $peopleSite = DefaultSiteCollections::for('people', $site);
+
+            // Enable the people collection for the default site
             $this->siteManager->enableCollectionForSite(
-                $site,
+                $peopleSite,
                 'people',
                 $output
             );
@@ -1317,7 +1322,7 @@ class EntryCreator
             // Initialize the structure for the people collection
             $this->collectionStructureManager->initializeStructureForSite(
                 'people',
-                $site,
+                $peopleSite,
                 $output
             );
 

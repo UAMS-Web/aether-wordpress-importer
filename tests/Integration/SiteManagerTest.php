@@ -238,6 +238,30 @@ it('leaves a collection already enabled for the site as it is, and says so', fun
         );
 });
 
+it('never adds another site to a default-site collection, enabling it for the default site instead (#887)', function (string $handle): void {
+    siteManagerCollection($handle, ['default']);
+    $output = new BufferedOutput;
+    Event::fake([CollectionSaved::class]);
+
+    $enabled = (new SiteManager)->enableCollectionForSite('other', $handle, $output);
+
+    Event::assertNotDispatched(CollectionSaved::class);
+
+    expect($enabled)->toBeTrue()
+        ->and(siteManagerSitesOf($handle))->toBe(['default'])
+        ->and(siteManagerText($output))->toBe(
+            "Checking if the '$handle' Statamic collection is enabled for the 'default' site...\n"
+            ."  - The '$handle' Statamic collection is already enabled for the 'default' site.\n"
+        );
+})->with(['people', 'facilities', 'organizations', 'recognition_lists', 'patient_types', 'geographic_locations', 'lookup_options']);
+
+it('enables a default-site collection for the default site when it lacks it (#887)', function (): void {
+    siteManagerCollection('people', ['other']);
+
+    expect((new SiteManager)->enableCollectionForSite('other', 'people'))->toBeTrue()
+        ->and(siteManagerSitesOf('people'))->toBe(['other', 'default']);
+});
+
 it('refuses a missing collection, and says so', function (): void {
     $output = new BufferedOutput;
 

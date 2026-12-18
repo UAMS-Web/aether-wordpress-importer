@@ -1066,6 +1066,54 @@ describe('an import', function (): void {
         'none' => ['<p>Body.</p>', [['collection', 'default', 'pages', true]], [['pages', 'default']]],
     ]);
 
+    it('checks people on the default site for a show-people page imported into another site (#887)', function (): void {
+        Site::setSites([
+            'default' => ['name' => 'Default', 'locale' => 'en_US', 'url' => '/'],
+            'health' => ['name' => 'Health', 'locale' => 'en_US', 'url' => '/health/'],
+        ]);
+        entryCreatorCollection('pages', ['basic_page', 'landing_page']);
+        $rig = entryCreatorRig();
+
+        $rig->creator->createEntries('health', 'page', 'pages', entryCreatorParser(entryCreatorExport([['id' => '701', 'content' => '<p>[show-people group="x"]</p>']])), new AssetImporter, new BufferedOutput);
+
+        expect($rig->sites->calls)->toBe([['collection', 'health', 'pages', true], ['collection', 'default', 'people', true], ['taxonomy', 'health', 'people_groups', true]])
+            ->and($rig->structures->calls)->toBe([['pages', 'health'], ['people', 'default']]);
+    });
+
+    it('writes an entry under the site it is handed, by file path (#887)', function (string $site): void {
+        // A site folder appears in the path only with multisite on, as the host runs it
+        config(['statamic.system.multisite' => true]);
+        Site::setSites([
+            'default' => ['name' => 'Default', 'locale' => 'en_US', 'url' => '/'],
+            'health' => ['name' => 'Health', 'locale' => 'en_US', 'url' => '/health/'],
+        ]);
+        entryCreatorCollection('pages', ['basic_page', 'landing_page']);
+        $pages = CollectionFacade::findByHandle('pages');
+
+        if ($pages === null) {
+            throw new RuntimeException('The pages collection was not saved.');
+        }
+
+        $pages->sites(['default', 'health']);
+        $pages->save();
+        $rig = entryCreatorRig();
+
+        $rig->creator->createEntries($site, 'page', 'pages', entryCreatorParser(entryCreatorExport([['id' => '701', 'slug' => 'about']])), new AssetImporter, new BufferedOutput);
+
+        $paths = [];
+
+        foreach (EntryFacade::all() as $entry) {
+            $path = $entry instanceof Entry && $entry->collectionHandle() === 'pages' ? $entry->path() : null;
+
+            if (\is_string($path)) {
+                $paths[] = \str_replace('\\', '/', $path);
+            }
+        }
+
+        expect($paths)->toHaveCount(1)
+            ->and($paths[0] ?? '')->toEndWith("/pages/{$site}/about.md");
+    })->with(['default', 'health']);
+
     it('enables people for a show-people page only when the type is a page', function (): void {
         entryCreatorCollection('posts', ['post']);
         $rig = entryCreatorRig();

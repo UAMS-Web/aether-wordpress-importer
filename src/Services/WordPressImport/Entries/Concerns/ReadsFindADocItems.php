@@ -8,6 +8,7 @@ use Illuminate\Support\Str;
 use SimpleXMLElement;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\UnresolvedFindADocLinks;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
@@ -270,5 +271,41 @@ trait ReadsFindADocItems
             );
             $output->writeln('<comment>'.static::ITEM_LABEL." {$postId} '{$title}': {$detail}{$suffix}.</comment>");
         }
+    }
+
+    /**
+     * Note an item the run read, so a link to it is not reported as a link to nothing (#816).
+     *
+     * @param  string  $collection  The collection the item is imported into
+     * @param  string  $site  The Statamic site handle
+     * @param  string  $postId  The WordPress post id
+     */
+    protected function recordRunPost(
+        string $collection,
+        string $site,
+        string $postId
+    ): void {
+        UnresolvedFindADocLinks::recordPost($collection, $site, $postId);
+    }
+
+    /**
+     * Hold an item's links no entry resolved, for the final pass to report (#816).
+     *
+     * @param  string  $type  The content warning type the item's values are reported under
+     * @param  string  $collection  The collection the item is imported into
+     * @param  string  $site  The Statamic site handle
+     * @param  string  $postId  The WordPress post id
+     * @param  string  $title  The item's title
+     * @param  list<array{key: string, collection: string, posts: non-empty-list<string>}>  $missing  Each field's posts no entry carries
+     */
+    protected function holdUnresolvedLinks(
+        string $type,
+        string $collection,
+        string $site,
+        string $postId,
+        string $title,
+        array $missing
+    ): void {
+        UnresolvedFindADocLinks::add($type, $collection, static::ITEM_LABEL, $site, $postId, $title, $missing);
     }
 }

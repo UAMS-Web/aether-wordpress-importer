@@ -30,6 +30,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetDownlo
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\FailedAssetCollector;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\DeferredProcessingCoordinator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\UnresolvedFindADocLinks;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\KbEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\EntryCreator;
@@ -63,6 +64,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\AssetRef
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\CollectionStructureManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentRoot;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\DatalessEntrySweeper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\DefaultSiteCollections;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\DroppedAnchorTracker;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EmbeddedFormOrigins;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningDisplayService;
@@ -206,6 +208,7 @@ class ImportWordPress extends Command
     protected $signature = 'statamic:import:wordpress {file? : The path to the WordPress XML export file, or the directory to materialize into when --source=api}
         {--source=wxr : Where content comes from: wxr (a local export file) or api (the migration API)}
         {--site= : The network site id to read, when --source=api. A positive whole number; the run is refused if it is anything else}
+        {--statamic-site= : The Statamic site handle to import into, supplying without a prompt what the run would otherwise ask for. A handle that is not configured is refused before anything is written. Providers, people showcase and team showcase posts, and building and parking facilities, always go to the default site, whatever this names}
         {--modified-after= : Only read posts modified after this timestamp, when --source=api. YYYY-MM-DD, "YYYY-MM-DD HH:MM" (GMT, seconds optional), or ISO 8601; anything else is refused by the API}
         {--network= : The network WordPress address to read, when --source=api. An absolute https:// URL, supplying without a prompt what the run would otherwise ask for. Required by --key-from-stdin}
         {--key-from-stdin : Read that network\'s migration API key from the first line of standard input rather than asking for it, so an API-sourced run needs no terminal. Requires --network}
@@ -476,6 +479,59 @@ class ImportWordPress extends Command
     }
 
     /**
+     * The site a content type's entries are written to (#887).
+     *
+     * A type mapped to a collection whose entries belong to the default site only
+     * (`DefaultSiteCollections`, which holds `people` for providers, people showcase and
+     * team showcase posts) is written there whatever site the run targets. Every other
+     * type is written to the run's site.
+     *
+     * @param  string  $contentType  The WordPress content type being imported
+     * @param  string  $runSite  The site the run targets
+     * @return string The site handle to write this type's entries to
+     */
+    private function siteForContentType(string $contentType, string $runSite): string
+    {
+        $handle = $this->defaultMappings[$contentType]['handle'] ?? null;
+
+        return \is_string($handle) ? DefaultSiteCollections::for($handle, $runSite) : $runSite;
+    }
+
+    /**
+     * Resolve and validate the --statamic-site option (#887).
+     *
+     * Reports an unknown handle, naming the configured ones, so the run can end before
+     * anything is written.
+     *
+     * @return string|false|null The named site handle, null when none was named, or false
+     *                           when the named handle is not a configured site
+     */
+    private function requestedStatamicSite(): string|false|null
+    {
+        $requested = $this->option('statamic-site');
+
+        // No option, or an empty one, leaves the prompt to choose as before
+        if (! \is_string($requested) || \trim($requested) === '') {
+            return null;
+        }
+
+        $requested = \trim($requested);
+
+        if ($this->siteSelector->validate($requested)) {
+            return $requested;
+        }
+
+        $configured = $this->siteSelector->availableSiteHandles();
+        $this->error(\sprintf(
+            "The --statamic-site '%s' is not a configured Statamic site. %s Nothing was imported.",
+            $requested,
+            $configured === [] ? 'No sites are configured.' : 'Configured sites: '.\implode(', ', $configured).'.'
+        ));
+
+        return false;
+    }
+
+    /**
      * Resolve and validate the --unsupported-content policy option.
      *
      * @return ?string The validated policy (abort|skip|import), or null when the supplied value is invalid
@@ -539,6 +595,11 @@ class ImportWordPress extends Command
         if ($source !== 'wxr' && $source !== 'api') {
             $this->error("Unknown --source '{$source}'. Use 'wxr' or 'api'.");
 
+            return 1;
+        }
+
+        // Refuse an unknown target site before anything is read or written (#887)
+        if ($this->requestedStatamicSite() === false) {
             return 1;
         }
 
@@ -780,6 +841,12 @@ class ImportWordPress extends Command
         // Clear failed asset URLs from any previous import sessions
         FailedAssetCollector::clearFailedUrls();
 
+        // Forget the Find-a-Doc posts and unresolved links a previous run held (#816).
+        // Only the host app's command test runs importParts(); the reset itself is
+        // covered by UnresolvedFindADocLinksTest's "forgets the posts read when cleared"
+        // @pest-mutate-ignore: RemoveMethodCall
+        UnresolvedFindADocLinks::clear();
+
         // Forget the assets a previous run wrote, so this run replaces their details (#820).
         // Only the host app's command test runs importParts()
         // @pest-mutate-ignore: RemoveMethodCall
@@ -976,12 +1043,16 @@ class ImportWordPress extends Command
         // Select site
         // ---
 
-        // Prompt user to select target site for import
-        $site = $this->siteSelector->select(
-            $this->input,
-            $this->output,
-            $this
-        );
+        // Take the site the command named, or prompt for one (#887). The option was
+        // validated before the run started, so false is not answered here.
+        $requestedSite = $this->requestedStatamicSite();
+        $site = \is_string($requestedSite)
+            ? $requestedSite
+            : $this->siteSelector->select(
+                $this->input,
+                $this->output,
+                $this
+            );
 
         // Store selected site in resolver for later use
         SiteResolver::setSelectedSite($site);
@@ -1058,6 +1129,10 @@ class ImportWordPress extends Command
         // @pest-mutate-ignore: RemoveMethodCall
         $this->importBuildingFacilities($site, $parking);
 
+        // The site the run targets. A pass for a type that belongs to one site only writes
+        // there instead, and the run's site is restored when the loop ends (#887).
+        $runSite = $site;
+
         // ---
         // Loop to process multiple content types. Each pass selects a type not yet
         // handled, so a run makes at most one pass per supported type; iterating the
@@ -1108,6 +1183,15 @@ class ImportWordPress extends Command
 
             // Confirm selected content type to user
             $this->info("Selected content type: '$contentType'");
+
+            // Write this type to the site it belongs to, which for `people` content is
+            // always the default site, whatever site the run targets (#887)
+            $site = $this->siteForContentType($contentType, $runSite);
+            SiteResolver::setSelectedSite($site);
+
+            if ($site !== $runSite) {
+                $this->info("'$contentType' content belongs to the '$site' site, so it is written there rather than to '$runSite'.");
+            }
 
             // ---
             // Skip navigation menu items during main import loop. Navigation import will be
@@ -1941,6 +2025,10 @@ class ImportWordPress extends Command
                 break;
             }
         }
+
+        // Every later step works on the site the run targets (#887)
+        $site = $runSite;
+        SiteResolver::setSelectedSite($runSite);
 
         // ---
         // Clear and refresh Stache cache before navigation import. This ensures all newly

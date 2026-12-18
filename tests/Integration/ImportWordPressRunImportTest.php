@@ -472,9 +472,15 @@ final class IwriDeferred extends DeferredProcessingCoordinator
     /**
      * {@inheritDoc}
      */
+    /**
+     * The site `SiteResolver` answered when the final pass ran.
+     */
+    public static ?string $resolvedSite = null;
+
     public function processFinal(string $site, OutputInterface $output): void
     {
         IwriLog::add('deferred.final', $site);
+        self::$resolvedSite = SiteResolver::getCurrentSite();
     }
 }
 
@@ -545,6 +551,7 @@ final class IwriNavigation extends NavigationMenuSelector
 beforeEach(function (): void {
     IwriLog::$calls = [];
     IwriEntries::$onCreate = null;
+    IwriDeferred::$resolvedSite = null;
     IwriTypes::$prefer = null;
     IwriPagesStore::$failures = [];
     config(['wordpress-import.measure_filesize' => false]);
@@ -1991,3 +1998,80 @@ it('ends the run when asked to import more with nothing left to import', functio
         ->and(IwriLog::of('types.select'))->toBe([[['page']]])
         ->and($output)->toContain('Import process complete.');
 });
+
+it('imports into the site --statamic-site names, without asking for one (#887)', function (): void {
+    iwriCollection('clinical_conditions', ['health']);
+    [$command, $buffer] = iwriCommand(['--statamic-site' => 'health', '--content-type' => 'condition']);
+
+    [$status] = iwriRun($command, $buffer, [iwriPart($this, ['condition'])]);
+
+    expect($status)->toBe(0)
+        ->and(IwriLog::of('site.select'))->toBe([])
+        ->and(IwriLog::of('site.validate')[0] ?? null)->toBe(['health'])
+        ->and(array_map(static fn (array $call): array => [$call[0], $call[1], $call[2]], IwriLog::of('entries.create')))
+        ->toBe([['health', 'condition', 'clinical_conditions']]);
+});
+
+it('writes people content to the default site whatever site the run targets (#887)', function (string $type): void {
+    iwriCollection('people', ['default', 'health']);
+    iwriCollection('clinical_conditions', ['health']);
+    [$command, $buffer] = iwriCommand(['--statamic-site' => 'health', '--content-type' => $type]);
+    $resolved = [];
+    IwriEntries::$onCreate = static function () use (&$resolved): void {
+        $resolved[] = SiteResolver::getCurrentSite();
+    };
+
+    [$status, $output] = iwriRun($command, $buffer, [iwriPart($this, [$type, 'condition'])]);
+
+    // The test above is the control: a condition under the same option goes to 'health'.
+    // What the entries resolve their site from follows the type, and the closing steps
+    // go back to the run's site.
+    expect($status)->toBe(0)
+        ->and(array_map(static fn (array $call): array => [$call[0], $call[1], $call[2]], IwriLog::of('entries.create')))
+        ->toBe([['default', $type, 'people']])
+        ->and($resolved)->toBe(['default'])
+        ->and(IwriLog::of('deferred.final'))->toBe([['health']])
+        ->and(IwriDeferred::$resolvedSite)->toBe('health')
+        ->and($output)->toContain("'$type' content belongs to the 'default' site, so it is written there rather than to 'health'.\n");
+})->with(['provider', 'uamspeople', 'tshowcase']);
+
+it('refuses a --statamic-site that is not a configured site, naming the configured ones (#887)', function (): void {
+    [$command, $buffer, $stands] = iwriCommand(['--statamic-site' => 'nowhere']);
+    $stands['sites']->valid = false;
+
+    $answer = (new ReflectionMethod(ImportWordPress::class, 'requestedStatamicSite'))->invoke($command);
+
+    expect($answer)->toBeFalse()
+        ->and(str_replace(PHP_EOL, "\n", $buffer->fetch()))
+        ->toBe("The --statamic-site 'nowhere' is not a configured Statamic site. Configured sites: default, other. Nothing was imported.\n")
+        ->and(IwriLog::of('entries.create'))->toBe([]);
+});
+
+it('refuses an unknown --statamic-site before reading anything, and exits 1 (#887)', function (): void {
+    $output = new BufferedOutput;
+
+    $status = Artisan::call('statamic:import:wordpress', ['--statamic-site' => 'nowhere', '--no-interaction' => true], $output);
+
+    expect($status)->toBe(1)
+        ->and(str_replace(PHP_EOL, "\n", $output->fetch()))
+        ->toEndWith("The --statamic-site 'nowhere' is not a configured Statamic site. Configured sites: default, other. Nothing was imported.\n");
+});
+
+it('trims the site --statamic-site names before checking it (#887)', function (): void {
+    [$command, $buffer] = iwriCommand(['--statamic-site' => '  health  ']);
+
+    expect((new ReflectionMethod(ImportWordPress::class, 'requestedStatamicSite'))->invoke($command))->toBe('health')
+        ->and(IwriLog::of('site.validate'))->toBe([['health']])
+        ->and($buffer->fetch())->toBe('');
+});
+
+it('leaves the site to the prompt when --statamic-site is empty or absent (#887)', function (string $option): void {
+    [$command, $buffer] = iwriCommand($option === 'absent' ? [] : ['--statamic-site' => $option]);
+
+    expect((new ReflectionMethod(ImportWordPress::class, 'requestedStatamicSite'))->invoke($command))->toBeNull()
+        ->and($buffer->fetch())->toBe('');
+})->with([
+    'absent' => ['absent'],
+    'empty' => [''],
+    'blank' => ['  '],
+]);

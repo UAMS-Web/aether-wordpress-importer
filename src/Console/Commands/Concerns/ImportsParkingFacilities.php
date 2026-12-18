@@ -4,14 +4,12 @@ declare(strict_types=1);
 
 namespace UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns;
 
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
-use Statamic\Entries\Collection as StatamicCollection;
-use Statamic\Facades\Collection as CollectionFacade;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Facilities\ParkingFacilityImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Facilities\ParkingFacilityResult;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\Client as MigrationApiClient;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\MigrationApiException;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\DefaultSiteCollections;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 
 /**
@@ -169,29 +167,16 @@ trait ImportsParkingFacilities
     /**
      * The Statamic site the facilities are written to.
      *
-     * The facilities are a network-wide list, so they always go to the collection's first
-     * site, whichever site the run imports into; matching then sees the same entries from
-     * every run. A collection with no sites, or none, leaves them in the run's site.
+     * The facilities are a network-wide list that belongs to the default site, so they
+     * always go there, whichever site the run imports into; matching then sees the same
+     * entries from every run (#887).
      *
      * @param  string  $site  The Statamic site the run imports into
      * @return string The site handle
      */
     private function parkingFacilitiesSiteFor(string $site): string
     {
-        $collection = CollectionFacade::findByHandle(ParkingFacilityImporter::COLLECTION);
-
-        if (! $collection instanceof StatamicCollection) {
-            return $site;
-        }
-
-        $handles = $collection->sites();
-
-        // The getter always answers a collection of handles, the default site's when none is set,
-        // so the check only narrows the type
-        // @pest-mutate-ignore: InstanceOfToTrue
-        $first = $handles instanceof Collection ? $handles->first() : null;
-
-        return \is_string($first) ? $first : $site;
+        return DefaultSiteCollections::for(ParkingFacilityImporter::COLLECTION, $site);
     }
 
     /**

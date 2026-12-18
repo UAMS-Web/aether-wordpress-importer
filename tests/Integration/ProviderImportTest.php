@@ -21,6 +21,7 @@ use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\SameSitePolicy;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\UnresolvedFindADocLinks;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\ProviderEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
@@ -52,6 +53,7 @@ uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
  * @command  php vendor/bin/pest tests/Integration/ProviderImportTest.php
  */
 beforeEach(function (): void {
+    UnresolvedFindADocLinks::clear();
     config(['statamic.search.indexes' => []]);
 
     Site::setSites([
@@ -142,6 +144,7 @@ beforeEach(function (): void {
 });
 
 afterEach(function (): void {
+    UnresolvedFindADocLinks::clear();
     LinkProcessor::clearDeferredData();
     BaseEntryCreator::clearTaxonomyCaches();
     ImportWarningManager::clearWarnings();
@@ -351,18 +354,20 @@ it('imports the headshot and the wide image into their containers', function ():
 
 it('reports each value it left out, naming the provider', function (): void {
     providerImportRun();
+    // The final pass reports the link to a location the run never read (#816)
+    UnresolvedFindADocLinks::resolve('default', new BufferedOutput);
 
     expect(ImportWarningManager::getWarnings('content', 'provider_values_not_imported'))->toBe([
         ['site' => 'default', 'post_id' => '301', 'title' => 'Leonard H. McCoy, M.D.', 'detail' => "physician_education: school 'starfleet-medical' (Starfleet Medical) has no education_organizations term"],
         ['site' => 'default', 'post_id' => '301', 'title' => 'Leonard H. McCoy, M.D.', 'detail' => "physician_academic_admin_title: department 'musculoskeletal-service-line' (Musculoskeletal Service Line) has no academic-unit organizations entry"],
         ['site' => 'default', 'post_id' => '301', 'title' => 'Leonard H. McCoy, M.D.', 'detail' => "physician_trainee_type: 'attending' is not none, resident, fellow, intern or student"],
-        ['site' => 'default', 'post_id' => '301', 'title' => 'Leonard H. McCoy, M.D.', 'detail' => 'physician_locations: post 901 has no clinical_locations entry'],
         ['site' => 'default', 'post_id' => '302', 'title' => 'Christine Chapel', 'detail' => "physician_gender: 'unknown' is not female, male or other"],
         ['site' => 'default', 'post_id' => '302', 'title' => 'Christine Chapel', 'detail' => "physician_npi: '12345' is not a 10-digit NPI"],
         ['site' => 'default', 'post_id' => '302', 'title' => 'Christine Chapel', 'detail' => "degree 'cnp' (CNP) has no matching term in credentials"],
         ['site' => 'default', 'post_id' => '302', 'title' => 'Christine Chapel', 'detail' => "physician_title: clinical title 'dietitian' (Dietitian) has the taxonomy code 133V00000X, which no clinical_specializations entry carries"],
         ['site' => 'default', 'post_id' => '302', 'title' => 'Christine Chapel', 'detail' => "physician_resident_hometown_state: 'Arkansas' left out, as the host's list of states could not be read"],
         ['site' => 'default', 'post_id' => '302', 'title' => 'Christine Chapel', 'detail' => 'portrait: attachment 8999 was not imported'],
+        ['site' => 'default', 'collection' => 'people', 'field' => 'physician_locations', 'target_collection' => 'clinical_locations', 'links' => 1, 'detail' => 'physician_locations: 1 link to posts that are not clinical_locations posts in this run', 'post_ids' => ['901']],
     ])
         ->and(providerEntry('christine-chapel')->has('npi'))->toBeFalse();
 });
@@ -1505,6 +1510,18 @@ final class ProviderEmptyPathImporter extends AssetImporter
         return \in_array($url, $this->emptyFor, true) ? '' : $url;
     }
 }
+
+it('notes each provider it reads, so a link to one is reported against the item that holds it (#816)', function (): void {
+    providerImportRun();
+    UnresolvedFindADocLinks::add('treatment_values_not_imported', 'clinical_services', 'Treatment', 'default', '9', 'Treatment 9', [
+        ['key' => 'treatment_link', 'collection' => 'people', 'posts' => ['301']],
+    ]);
+
+    UnresolvedFindADocLinks::resolve('default', new BufferedOutput);
+
+    expect(array_column(ImportWarningManager::getWarnings('content', 'treatment_values_not_imported'), 'detail'))
+        ->toBe(['treatment_link: post 301 has no people entry']);
+});
 
 it('leaves a provider the site refused to save out of the page data, reporting it (#837)', function (): void {
     Event::listen(EntrySaving::class, static fn (): bool => false);

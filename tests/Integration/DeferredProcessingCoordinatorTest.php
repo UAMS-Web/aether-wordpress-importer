@@ -21,6 +21,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\ClinicalR
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\DeferredClinicalResourceLinks;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\DeferredKnowledgeBaseMounts;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\DeferredProcessingCoordinator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\UnresolvedFindADocLinks;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\FormPluginCoordinator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
@@ -212,6 +213,7 @@ final class DpcForms extends FormPluginCoordinator
 }
 
 beforeEach(function (): void {
+    UnresolvedFindADocLinks::clear();
     Site::setSites([
         'default' => ['name' => 'Default', 'locale' => 'en_US', 'url' => '/'],
     ]);
@@ -227,6 +229,7 @@ beforeEach(function (): void {
 });
 
 afterEach(function (): void {
+    UnresolvedFindADocLinks::clear();
     dpcClear();
     DeferredClinicalResourceLinks::clear();
 });
@@ -1088,8 +1091,11 @@ it('finishes the deferred clinical resource links of the site, keeping another s
 
     (new DeferredProcessingCoordinator)->processFinal('default', new BufferedOutput);
 
-    expect(array_column(ImportWarningManager::getWarnings('content', 'clinical_resource_values_not_imported'), 'post_id'))->toBe(['420'])
-        ->and(array_column(DeferredClinicalResourceLinks::all(), 'entry_id'))->toBe(['res-2']);
+    // Post 4999 is one the run never read, so the pass reports it grouped by field (#816)
+    expect(array_column(ImportWarningManager::getWarnings('content', 'clinical_resource_values_not_imported'), 'post_ids'))->toBe([['4999']])
+        ->and(array_column(ImportWarningManager::getWarnings('content', 'clinical_resource_values_not_imported'), 'collection'))->toBe(['clinical_resources'])
+        ->and(array_column(DeferredClinicalResourceLinks::all(), 'entry_id'))->toBe(['res-2'])
+        ->and(array_column(UnresolvedFindADocLinks::all(), 'site'))->toBe([]);
 
     ImportWarningManager::clearWarnings();
 });

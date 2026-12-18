@@ -104,7 +104,7 @@ class XmlParser implements ContentSource
         $xml = simplexml_load_file(
             WxrSanitizedStream::wrap($filePath),
             'SimpleXMLElement',
-            LIBXML_NOCDATA
+            LIBXML_NOCDATA | XpathHelper::WHOLE_PART_FLAGS
         );
         if ($xml === false) {
             throw new \Exception('Failed to parse XML file.');
@@ -309,7 +309,7 @@ class XmlParser implements ContentSource
         $reader = \XMLReader::open(
             WxrSanitizedStream::wrap($firstPart),
             null,
-            LIBXML_NOCDATA
+            LIBXML_NOCDATA | XpathHelper::WHOLE_PART_FLAGS
         );
 
         if ($reader === false) {
@@ -403,7 +403,7 @@ class XmlParser implements ContentSource
         $reader = \XMLReader::open(
             WxrSanitizedStream::wrap($firstPart),
             null,
-            LIBXML_NOCDATA
+            LIBXML_NOCDATA | XpathHelper::WHOLE_PART_FLAGS
         );
 
         if ($reader === false) {
@@ -452,7 +452,7 @@ class XmlParser implements ContentSource
         $reader = \XMLReader::open(
             WxrSanitizedStream::wrap($firstPart),
             null,
-            LIBXML_NOCDATA
+            LIBXML_NOCDATA | XpathHelper::WHOLE_PART_FLAGS
         );
 
         if ($reader === false) {

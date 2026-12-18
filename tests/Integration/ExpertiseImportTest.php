@@ -19,6 +19,7 @@ use Statamic\Taxonomies\Term;
 use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
 use Symfony\Component\Console\Output\BufferedOutput;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\UnresolvedFindADocLinks;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\ExpertiseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
@@ -58,6 +59,7 @@ if (! class_exists(BardContentSanitizer::class)) {
 const EXPERTISE_BLUEPRINTS = ['another', 'clinical_expertise'];
 
 beforeEach(function (): void {
+    UnresolvedFindADocLinks::clear();
     config(['statamic.search.indexes' => []]);
 
     Site::setSites([
@@ -82,6 +84,7 @@ beforeEach(function (): void {
 });
 
 afterEach(function (): void {
+    UnresolvedFindADocLinks::clear();
     LinkProcessor::clearDeferredData();
     BaseEntryCreator::clearTaxonomyCaches();
     ImportWarningManager::clearWarnings();
@@ -452,6 +455,8 @@ it('links each related post to the entry it was imported as, and reports a post 
         'expertise_treatments_cpt' => serialize(['6006']),
     ])]);
 
+    // The final pass reports the link to a provider the run never read (#816)
+    UnresolvedFindADocLinks::resolve('default', new BufferedOutput);
     $entry = expertiseEntry('cardiology');
     $missing = ImportWarningManager::getWarnings('content', 'expertise_values_not_imported');
 
@@ -461,8 +466,9 @@ it('links each related post to the entry it was imported as, and reports a post 
         ->and($entry->get('clinical_resources'))->toBe(['clinical_resources-target'])
         ->and($entry->get('clinical_conditions'))->toBe(['clinical_conditions-target'])
         ->and($entry->get('clinical_services'))->toBe(['clinical_services-target'])
-        ->and(array_column($missing, 'detail'))->toBe(['physician_expertise: post 6999 has no people entry'])
-        ->and(array_column($missing, 'post_id'))->toBe(['519']);
+        ->and(array_column($missing, 'detail'))->toBe(['physician_expertise: 1 link to posts that are not people posts in this run'])
+        ->and(array_column($missing, 'collection'))->toBe(['clinical_expertise'])
+        ->and(array_column($missing, 'post_ids'))->toBe([['6999']]);
 });
 
 it('resolves the clinical titles to the specializations carrying their NUCC codes, and reports a code no entry carries', function (): void {
@@ -688,6 +694,26 @@ it('leaves the credit toggle off an area of expertise whose blueprint does not c
 
     expect($entry->get('featured_image_16_9'))->toBe('https://example.test/wp-content/uploads/credited.jpg')
         ->and($entry->has('featured_image_credit_query'))->toBeFalse();
+});
+
+it('notes each area of expertise it reads, so a link to one is reported against the item that holds it (#816)', function (): void {
+    expertiseImportRun([expertisePost(521, 'noted-area', [], ['status' => 'draft'])]);
+    UnresolvedFindADocLinks::add('treatment_values_not_imported', 'clinical_services', 'Treatment', 'default', '9', 'Treatment 9', [
+        ['key' => 'treatment_link', 'collection' => 'clinical_expertise', 'posts' => ['521']],
+    ]);
+
+    UnresolvedFindADocLinks::resolve('default', new BufferedOutput);
+
+    expect(array_column(ImportWarningManager::getWarnings('content', 'treatment_values_not_imported'), 'detail'))
+        ->toBe(['treatment_link: post 521 has no clinical_expertise entry']);
+});
+
+it('reports a link value that is not a list of post ids, naming the area (#816)', function (): void {
+    expertiseImportRun([expertisePost(522, 'gout-care', ['expertise_associated' => 'not-a-list'])]);
+
+    expect(array_column(ImportWarningManager::getWarnings('content', 'expertise_values_not_imported'), 'detail'))
+        ->toBe(["expertise_associated: 'not-a-list' is not a list of post ids"])
+        ->and(array_column(ImportWarningManager::getWarnings('content', 'expertise_values_not_imported'), 'post_id'))->toBe(['522']);
 });
 
 it('leaves an area the site refused to save out of the tree, reporting it (#837)', function (): void {
