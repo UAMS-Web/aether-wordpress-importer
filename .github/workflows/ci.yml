@@ -30,6 +30,7 @@ name: CI
 #   need longer still fails `CI` until a file is split or annotated. There is no schedule: the full
 #   pass ran 2h52m without finishing under the chain's 180-minute limit, so it stays a local run.
 #   A manual `workflow_dispatch` run would start the full pass and hit the same limit.
+#   `mutate-parallel` passes `--parallel` to `composer mutate`, so the mutants run concurrently (#898).
 #   `mutate-ignore` runs only while `mutate` is on.
 # - Since `v0.28.0` the chain runs `changed-tests` by default, on Linux, over `tests/Unit` unless
 #   the caller names other directories (#685). `changed-tests-paths` names `tests/Unit` and
@@ -117,6 +118,9 @@ jobs:
       linux-only: false
       mutate: true
       mutate-timeout-minutes: 240
+      # Runs the mutants of the mutate job concurrently (#898). On one changed file of 192 mutants the
+      # mutation phase fell from 698 s to 386 s with the same count and score; see docs/DECISIONS.md.
+      mutate-parallel: true
       # Fails on a tracked file named like a secret or personal data (#826).
       guard: true
       # The chain's report of changed tests against base reads the suites this package's CI runs (#685).
