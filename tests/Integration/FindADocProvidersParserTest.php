@@ -6,8 +6,8 @@ use Illuminate\Support\Facades\Log;
 use Mockery\MockInterface;
 use Symfony\Component\Console\Output\NullOutput;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\MaterializationScope;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\FindADocProvidersParser;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\FindADocEntryResolver;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
@@ -15,8 +15,9 @@ use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 /**
  * Tests that `FindADocProvidersParser` maps an ACF Find-a-Doc Providers block
  * onto the `uamsweb_block_fad_providers` set: its required fields, the
- * expertise, location and provider lookups against the export's items, the
- * region term paths, the optional more link, and the warning each skip logs.
+ * expertise, location and provider lookups against the entries already imported
+ * (#914), the region term paths, the optional more link, and the warning each
+ * skip logs.
  *
  * @command  php vendor/bin/pest tests/Integration/FindADocProvidersParserTest.php
  */
@@ -25,11 +26,13 @@ uses(StatamicTestCase::class);
 beforeEach(function (): void {
     ProcessingContext::clearWordPressPageLink();
     FindADocProvidersParser::resetTermsUsed();
+    ImportWarningManager::clearWarnings();
 });
 
 afterEach(function (): void {
     ProcessingContext::clearWordPressPageLink();
     FindADocProvidersParser::resetTermsUsed();
+    ImportWarningManager::clearWarnings();
 });
 
 /**
@@ -44,20 +47,20 @@ function fadAssetImporter(): AssetImporter
 }
 
 /**
- * An export item with an id, a post type and a post name.
+ * A resolver over entries that stand in for the imported ones.
  *
- * @param  string  $id  The post id
- * @param  string  $type  The post type
- * @param  ?string  $name  The post name, or null for none
+ * @param  array<int|string, mixed>  $entries  The entry ids, by `collection:post id`
+ * @param  list<array{string, string, string}>  $lookups  Each lookup the resolver makes, appended to
  */
-function fadItem(string $id, string $type, ?string $name): SimpleXMLElement
+function fadResolver(array $entries, array &$lookups = []): FindADocEntryResolver
 {
-    $nameElement = $name === null ? '' : "<wp:post_name>{$name}</wp:post_name>";
+    return new FindADocEntryResolver(function (string $collection, string $site, string $postId) use ($entries, &$lookups): array {
+        $lookups[] = [$collection, $site, $postId];
 
-    return new SimpleXMLElement(
-        '<item xmlns:wp="http://wordpress.org/export/1.2/">'
-        ."<wp:post_id>{$id}</wp:post_id><wp:post_type>{$type}</wp:post_type>{$nameElement}</item>"
-    );
+        $found = $entries["{$collection}:{$postId}"] ?? [];
+
+        return \is_array($found) ? array_values(array_filter($found, \is_string(...))) : [];
+    });
 }
 
 /**
@@ -91,13 +94,13 @@ function fadData(array $fields = []): array
 }
 
 /**
- * The items the default data's provider filter resolves against.
+ * The entries the default data's provider filter resolves against.
  *
- * @return list<SimpleXMLElement> The export items
+ * @return array<string, list<string>> The entry ids, by `collection:post id`
  */
-function fadItems(): array
+function fadEntries(): array
 {
-    return [fadItem('7', 'provider', 'dr-smith')];
+    return ['people:7' => ['dr-smith-7-aaaa']];
 }
 
 /**
@@ -105,19 +108,19 @@ function fadItems(): array
  *
  * @param  array<int|string, mixed>  $data  The block data
  * @param  array<int|string, mixed>  $terms  The export terms
- * @param  array<int|string, mixed>|null  $items  The export items, or null for the default provider
+ * @param  array<int|string, mixed>|null  $entries  The imported entries, or null for the default provider
  * @param  ?string  $pageSlug  The page slug
  * @return array<int|string, mixed> The replicator set without its id, or the empty skip result
  */
-function fadParse(array $data, array $terms = [], ?array $items = null, ?string $pageSlug = 'page'): array
+function fadParse(array $data, array $terms = [], ?array $entries = null, ?string $pageSlug = 'page'): array
 {
-    $set = (new FindADocProvidersParser)->parse(
+    $set = (new FindADocProvidersParser(fadResolver($entries ?? fadEntries())))->parse(
         ['data' => $data],
         'default',
         fadAssetImporter(),
         new NullOutput,
         $terms,
-        $items ?? fadItems(),
+        [],
         $pageSlug
     );
 
@@ -146,7 +149,7 @@ function fadExpected(array $fields = []): array
         'more_query' => false,
         'enable_filtering' => true,
         'enabled' => true,
-        'providers' => ['dr-smith-7'],
+        'providers' => ['dr-smith-7-aaaa'],
     ], $fields);
 }
 
@@ -165,9 +168,9 @@ it('maps every field of a full block', function (): void {
         'field_block_fad_providers_more_button_url' => ['url' => 'https://example.org/find/', 'target' => '_blank'],
         'field_block_fad_providers_more_button_description' => 'All <b>providers</b>',
     ], [fadTerm('3', 'central')], [
-        fadItem('1', 'expertise', 'cardiology'),
-        fadItem('2', 'location', 'main-clinic'),
-        fadItem('7', 'provider', 'dr-smith'),
+        'clinical_expertise:1' => ['cardiology-1-bbbb'],
+        'clinical_locations:2' => ['main-clinic-2-cccc'],
+        'people:7' => ['dr-smith-7-aaaa'],
     ]))->toBe([
         'type' => 'uamsweb_block_fad_providers',
         'block_heading' => 'Our doctors',
@@ -177,10 +180,10 @@ it('maps every field of a full block', function (): void {
         'more_query' => true,
         'enable_filtering' => true,
         'enabled' => true,
-        'expertise' => ['cardiology-1'],
-        'locations' => ['main-clinic-2'],
+        'expertise' => ['cardiology-1-bbbb'],
+        'locations' => ['main-clinic-2-cccc'],
         'regions' => ['central'],
-        'providers' => ['dr-smith-7'],
+        'providers' => ['dr-smith-7-aaaa'],
         'more_heading' => 'More doctors',
         'more_button_text' => 'See all',
         'more_button_url' => 'https://example.org/find/',
@@ -190,7 +193,7 @@ it('maps every field of a full block', function (): void {
 });
 
 it('reads attributes that carry no data key, or a data key that is not an array', function (array $attributes): void {
-    $set = (new FindADocProvidersParser)->parse($attributes, 'default', fadAssetImporter(), new NullOutput, [], fadItems());
+    $set = (new FindADocProvidersParser(fadResolver(fadEntries())))->parse($attributes, 'default', fadAssetImporter(), new NullOutput, [], []);
     unset($set['id']);
 
     expect($set)->toBe(fadExpected());
@@ -267,79 +270,98 @@ function fadOneFilter(string $setKey, array $values): array
     return $set;
 }
 
-it('keeps a block with any one filter', function (string $key, array $items, array $terms, array $expected): void {
+it('keeps a block with any one filter', function (string $key, array $entries, array $terms, array $expected): void {
     expect(fadParse([
         'block_fad_providers_heading' => 'Heading',
         'block_fad_providers_description' => 'Description',
         $key => ['5'],
-    ], $terms, $items))->toBe($expected);
+    ], $terms, $entries))->toBe($expected);
 })->with([
-    'expertise' => ['block_fad_providers_filter_aoe', [fadItem('5', 'expertise', 'aoe')], [], fadOneFilter('expertise', ['aoe-5'])],
-    'a location' => ['block_fad_providers_filter_location', [fadItem('5', 'location', 'loc')], [], fadOneFilter('locations', ['loc-5'])],
+    'expertise' => ['block_fad_providers_filter_aoe', ['clinical_expertise:5' => ['aoe-5-x']], [], fadOneFilter('expertise', ['aoe-5-x'])],
+    'a location' => ['block_fad_providers_filter_location', ['clinical_locations:5' => ['loc-5-x']], [], fadOneFilter('locations', ['loc-5-x'])],
     'a region' => ['block_fad_providers_filter_region', [], [fadTerm('5', 'north')], fadOneFilter('regions', ['north'])],
-    'a provider' => ['block_fad_providers_filter_ids', [fadItem('5', 'provider', 'doc')], [], fadOneFilter('providers', ['doc-5'])],
+    'a provider' => ['block_fad_providers_filter_ids', ['people:5' => ['doc-5-x']], [], fadOneFilter('providers', ['doc-5-x'])],
 ]);
 
 it('normalizes a filter into a list of non-empty string ids', function (mixed $filter, array $providers): void {
     expect(fadParse(fadData(['block_fad_providers_filter_ids' => $filter]), [], [
-        fadItem('7', 'provider', 'a'),
-        fadItem('8', 'provider', 'b'),
+        'people:7' => ['a-7-x'],
+        'people:8' => ['b-8-x'],
     ])['providers'] ?? null)->toBe($providers);
 })->with([
-    'a single string' => ['7', ['a-7']],
-    'a single integer' => [8, ['b-8']],
-    'a list with empty and non-scalar entries' => [['', 8, null, ['7'], '7'], ['b-8', 'a-7']],
+    'a single string' => ['7', ['a-7-x']],
+    'a single integer' => [8, ['b-8-x']],
+    'a list with empty and non-scalar entries' => [['', 8, null, ['7'], '7'], ['b-8-x', 'a-7-x']],
 ]);
 
-it('looks a post up by both its id and its type, skipping what is not an item', function (): void {
+it('looks a post up by both its collection and its id', function (): void {
     expect(fadParse(fadData(), [], [
-        'not an item',
-        fadItem('7', 'expertise', 'wrong-type'),
-        fadItem('70', 'provider', 'wrong-id'),
-        fadItem('7', 'provider', 'right'),
-        fadItem('7', 'provider', 'later'),
-    ])['providers'] ?? null)->toBe(['right-7']);
+        'clinical_expertise:7' => ['wrong-collection-7-x'],
+        'people:70' => ['wrong-id-70-x'],
+        'people:7' => ['right-7-x'],
+    ])['providers'] ?? null)->toBe(['right-7-x']);
 });
 
-it('warns about each filtered post it cannot find', function (string $key, string $type, string $label): void {
+it('names an entry once however many times a block names its post', function (): void {
+    expect(fadParse(fadData(['block_fad_providers_filter_ids' => ['7', '7']]))['providers'] ?? null)
+        ->toBe(['dr-smith-7-aaaa']);
+});
+
+it('reports each filtered post no entry carries, once per page, and keeps the rest', function (string $key, string $postType, string $collection, string $field): void {
     ProcessingContext::setWordPressPageLink('https://example.org/doctors/');
 
-    /** @var MockInterface $logSpy */
-    $logSpy = Log::spy();
+    $set = fadParse(fadData([$key => ['9', '7', '9']]), [], ['people:7' => ['dr-smith-7-aaaa'], "{$collection}:7" => ['kept-7-x']]);
 
-    $set = fadParse(fadData([$key => ['9', '7']]), [], [fadItem('9', $type, null), fadItem('7', 'provider', 'dr-smith')]);
-
-    expect($set)->not->toHaveKey($key === 'block_fad_providers_filter_aoe' ? 'expertise' : 'locations');
-
-    $logSpy->shouldHaveReceived('warning', [
-        "FindADocProvidersParser::parse: {$label} post ID '9' not found in XML items (from entry: https://example.org/doctors/)",
-        ['site' => 'default', 'page_slug' => 'page', 'post_id' => '9', 'post_type' => $type, 'entry_url' => 'https://example.org/doctors/'],
-    ]);
-    $logSpy->shouldHaveReceived('warning', [
-        "FindADocProvidersParser::parse: {$label} post ID '7' not found in XML items (from entry: https://example.org/doctors/)",
-        ['site' => 'default', 'page_slug' => 'page', 'post_id' => '7', 'post_type' => $type, 'entry_url' => 'https://example.org/doctors/'],
-    ]);
+    expect($set[$field] ?? null)->toBe(['kept-7-x'])
+        ->and(ImportWarningManager::getWarnings('content', 'find_a_doc_unresolved_post'))->toBe([
+            [
+                'site' => 'default',
+                'page_slug' => 'page',
+                'page_url' => 'https://example.org/doctors/',
+                'post_type' => $postType,
+                'post_id' => '9',
+                'reason' => "No `{$collection}` entry carries WordPress post id 9. The post is not imported yet, so import `{$postType}` before pages, or it no longer exists. The block keeps the posts that did resolve.",
+            ],
+        ]);
 })->with([
-    'expertise' => ['block_fad_providers_filter_aoe', 'expertise', 'Expertise'],
-    'a location' => ['block_fad_providers_filter_location', 'location', 'Location'],
+    'expertise' => ['block_fad_providers_filter_aoe', 'expertise', 'clinical_expertise', 'expertise'],
+    'a location' => ['block_fad_providers_filter_location', 'location', 'clinical_locations', 'locations'],
 ]);
 
-it('warns about a provider it cannot find, and keeps the ones it can', function (): void {
-    /** @var MockInterface $logSpy */
-    $logSpy = Log::spy();
+it('reports a provider no entry carries, and keeps the ones it can', function (): void {
+    expect(fadParse(fadData(['block_fad_providers_filter_ids' => ['9', '7', '8']]))['providers'] ?? null)
+        ->toBe(['dr-smith-7-aaaa'])
+        ->and(array_column(ImportWarningManager::getWarnings('content', 'find_a_doc_unresolved_post'), 'post_id'))
+        ->toBe(['9', '8']);
+});
 
-    expect(fadParse(fadData(['block_fad_providers_filter_ids' => ['9', '7', '8']]), [], [
-        fadItem('9', 'provider', ''),
-        fadItem('7', 'provider', 'dr-smith'),
-    ])['providers'] ?? null)->toBe(['dr-smith-7']);
+it('reports the same missing post again on another page', function (): void {
+    ProcessingContext::setWordPressPageLink('https://example.org/one/');
+    fadParse(fadData(['block_fad_providers_filter_ids' => ['9']]));
+    ProcessingContext::setWordPressPageLink('https://example.org/two/');
+    fadParse(fadData(['block_fad_providers_filter_ids' => ['9']]));
 
-    $logSpy->shouldHaveReceived('warning', [
-        "FindADocProvidersParser::parse: Provider post ID '9' not found in XML items",
-        ['site' => 'default', 'page_slug' => 'page', 'post_id' => '9', 'post_type' => 'provider'],
-    ]);
-    $logSpy->shouldHaveReceived('warning', [
-        "FindADocProvidersParser::parse: Provider post ID '8' not found in XML items",
-        ['site' => 'default', 'page_slug' => 'page', 'post_id' => '8', 'post_type' => 'provider'],
+    expect(array_column(ImportWarningManager::getWarnings('content', 'find_a_doc_unresolved_post'), 'page_url'))
+        ->toBe(['https://example.org/one/', 'https://example.org/two/']);
+});
+
+it('leaves a block with no resolvable post a block with no posts', function (): void {
+    expect(fadParse(fadData(['block_fad_providers_filter_ids' => ['9']]))['providers'] ?? null)->toBeNull();
+});
+
+it('looks providers up on the default site and clinical posts on the page site', function (): void {
+    $lookups = [];
+    $parser = new FindADocProvidersParser(fadResolver([], $lookups));
+
+    $parser->parse(['data' => fadData([
+        'block_fad_providers_filter_aoe' => ['1'],
+        'block_fad_providers_filter_location' => ['2'],
+    ])], 'student_information_system', fadAssetImporter(), new NullOutput);
+
+    expect($lookups)->toBe([
+        ['clinical_expertise', 'student_information_system', '1'],
+        ['clinical_locations', 'student_information_system', '2'],
+        ['people', 'default', '7'],
     ]);
 });
 
@@ -467,24 +489,9 @@ it('tells numeric page slugs apart when recording region use', function (): void
     expect(FindADocProvidersParser::getTermsUsed())->toBe(['3' => ['1', '01']]);
 });
 
-it('reports a provider whose type a scoped run did not read', function (): void {
-    ImportWarningManager::clearWarnings();
-    MaterializationScope::set(['page']);
-
-    try {
-        expect(fadParse(fadData(), [], [])['providers'] ?? null)->toBeNull();
-
-        $warnings = ImportWarningManager::getWarningsByCategory('migration_api')['scope_unread_references'] ?? null;
-        $warning = \is_array($warnings) && \is_array($warnings[0] ?? null) ? $warnings[0] : [];
-
-        expect($warnings)->toBeArray()->toHaveCount(1)
-            ->and($warning)->toMatchArray([
-                'reader' => 'FindADocProvidersParser',
-                'post_type' => 'provider',
-                'post_id' => '7',
-            ]);
-    } finally {
-        MaterializationScope::clear();
-        ImportWarningManager::clearWarnings();
-    }
+it('keeps two entries whose ids only compare equal loosely', function (): void {
+    expect(fadParse(fadData(['block_fad_providers_filter_ids' => ['5', '6']]), [], [
+        'people:5' => ['10'],
+        'people:6' => ['1e1'],
+    ])['providers'] ?? null)->toBe(['10', '1e1']);
 });

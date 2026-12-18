@@ -6,8 +6,6 @@ use Illuminate\Support\Facades\Http;
 use Symfony\Component\Console\Output\BufferedOutput;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\MaterializationScope;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\FindADocLocationsParser;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\FindADocProvidersParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
@@ -16,13 +14,13 @@ use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 /**
  * A scoped read reports what its scope cost, rather than losing it silently (wordpress-importer-archive#1179).
  *
- * `--content-type` narrows the migration API read to a closure of post types. Two readers
- * look items up in the export by something other than the type being imported: a link is
- * resolved by its target's URL whatever that target's type, and a Find-a-Doc filter is
- * resolved to an `expertise`, `location` or `provider` item. When the target's type was not
- * read, both fail exactly as a broken link or a deleted provider would. These tests pin that
- * such a miss is **reported on a scoped run** and **not reported on an unscoped one**, where
- * the same miss is a genuine absence.
+ * `--content-type` narrows the migration API read to a closure of post types. A link is
+ * resolved by its target's URL whatever that target's type, so when the target's type was
+ * not read it fails exactly as a broken link would. These tests pin that such a miss is
+ * **reported on a scoped run** and **not reported on an unscoped one**, where the same miss
+ * is a genuine absence. A Find-a-Doc filter was the second such reader until #914, which
+ * resolves its posts against imported entries rather than the export, so its misses are
+ * reported as `find_a_doc_unresolved_post` instead.
  *
  * **The readers themselves are driven, not the helper alone.** A test of
  * `MaterializationScope` by itself would stay green with its call sites deleted, which is the
@@ -93,20 +91,6 @@ function scopedConvertLink(string $url): mixed
 }
 
 /**
- * Drive a Find-a-Doc parser's post-name lookup against an export holding none of the items.
- *
- * @param  object  $parser  The parser instance
- * @param  string  $postType  The type the filter id refers to
- * @return mixed What the lookup returned
- */
-function scopedFindADocLookup(object $parser, string $postType): mixed
-{
-    $method = new ReflectionMethod($parser, 'getPostName');
-
-    return $method->invoke($parser, '42', $postType, []);
-}
-
-/**
  * The warnings a scoped read recorded under one type.
  *
  * @param  string  $type  The warning type within the `migration_api` category
@@ -152,36 +136,6 @@ it('says nothing extra about an unresolved link on an unscoped run', function ()
 
     expect($result)->toBe('https://example.test/a-page-this-run-did-not-read/')
         ->and(scopedWarnings('scope_unresolved_links'))->toBe([]);
-});
-
-it('reports a Find-a-Doc filter whose type a scoped run did not read', function (object $parser, string $postType): void {
-    MaterializationScope::set(['page', 'attachment']);
-
-    expect(scopedFindADocLookup($parser, $postType))->toBeNull();
-
-    $warnings = scopedWarnings('scope_unread_references');
-
-    expect($warnings)->toHaveCount(1)
-        ->and($warnings[0]['post_type'] ?? null)->toBe($postType)
-        ->and($warnings[0]['post_id'] ?? null)->toBe('42')
-        ->and($warnings[0]['reader'] ?? null)->toBe((new ReflectionClass($parser))->getShortName());
-})->with([
-    'locations parser, expertise' => [new FindADocLocationsParser, 'expertise'],
-    'locations parser, location' => [new FindADocLocationsParser, 'location'],
-    'providers parser, provider' => [new FindADocProvidersParser, 'provider'],
-]);
-
-it('stays quiet about a Find-a-Doc miss whose type WAS read', function (): void {
-    // A miss on a type the run read is a genuine absence, not something the scope removed.
-    MaterializationScope::set(['page', 'provider']);
-
-    expect(scopedFindADocLookup(new FindADocProvidersParser, 'provider'))->toBeNull()
-        ->and(scopedWarnings('scope_unread_references'))->toBe([]);
-});
-
-it('stays quiet about a Find-a-Doc miss on an unscoped run', function (): void {
-    expect(scopedFindADocLookup(new FindADocLocationsParser, 'location'))->toBeNull()
-        ->and(scopedWarnings('scope_unread_references'))->toBe([]);
 });
 
 it('reports the same unresolved link once, not once per occurrence', function (): void {
