@@ -22,6 +22,7 @@ use GuzzleHttp\Promise\PromiseInterface;
 use GuzzleHttp\Psr7\Response as Psr7Response;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
+use Illuminate\Http\Client\StrayRequestException;
 use Illuminate\Support\Facades\Http;
 use Psr\Http\Message\RequestInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\GuardedFetchRefusal;
@@ -66,6 +67,10 @@ function captureRequestOptions(
     // arrow function captures by value, so a nested `use (&$captured)` would
     // bind a reference to its *copy* and every write would be discarded — which
     // reads exactly like middleware that never ran.
+    //
+    // The middleware answers every request itself, so nothing leaves the machine; the
+    // stray-request guard sits outside it and would refuse each one first (#881)
+    Http::allowStrayRequests();
     Http::globalMiddleware(
         static function (callable $handler) use ($responses, &$captured, $option): Closure {
             return static function (
@@ -179,6 +184,10 @@ it('narrows each hop timeout to what is left of the chain budget', function (): 
     // as close to that edge as the test can sit, and it tolerates up to 0.49s of
     // overhead before the second hop is sent.
     $timeouts = [];
+
+    // The middleware below answers every request, so nothing leaves the machine; the
+    // stray-request guard sits outside it and would refuse each one first (#881)
+    Http::allowStrayRequests();
 
     Http::globalMiddleware(
         static function (callable $handler) use (&$timeouts): Closure {
@@ -552,4 +561,19 @@ it('sends the given User-Agent, and does not send it when none is given', functi
         static fn (Request $request): bool => $request->url() === WALK_SECOND_URL
             && $request->header('User-Agent') !== ['UAMS-Importer/97']
     );
+});
+
+it('lets a request the stray-request guard refuses through, even when transport failures are swallowed', function (): void {
+    // No fake answers this URL, so the guard the test base turns on refuses it. Reported as a
+    // transport failure, the refusal would leave a test that forgot its fake passing on the
+    // fallback (#881)
+    $cases = [];
+
+    expect(fn (): ?array => (new GuardedRedirectWalk(
+        timeoutSeconds: 10,
+        wantsBody: false,
+        onRefusal: collectRefusals($cases),
+    ))->follow(WALK_START_URL))->toThrow(StrayRequestException::class, WALK_START_URL);
+
+    expect($cases)->toBe([]);
 });
