@@ -26,6 +26,7 @@ use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\ReportsEmbeddedFo
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\ReportsImportResults;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\ScansImportContent;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\SourcesImportFromApi;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetDownloader;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\FailedAssetCollector;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\DeferredProcessingCoordinator;
@@ -776,6 +777,11 @@ class ImportWordPress extends Command
         // covered by UnresolvedFindADocLinksTest's "forgets the posts read when cleared"
         // @pest-mutate-ignore: RemoveMethodCall
         UnresolvedFindADocLinks::clear();
+
+        // Forget the assets a previous run wrote, so this run replaces their details (#820).
+        // Only the host app's command test runs importParts()
+        // @pest-mutate-ignore: RemoveMethodCall
+        AssetDownloader::forgetWrittenAssets();
 
         // Clear processed terms cache for a fresh import session
         BaseTaxonomyValidator::clearCaches();

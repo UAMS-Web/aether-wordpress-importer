@@ -413,6 +413,39 @@ it('imports an existing provider again under "Overwrite matching files"', functi
         ->and($second['converted'])->toBe(['<p>Bio.</p>', '<p>Focus.</p>']);
 });
 
+it('imports a treatment team member with the team member switches, and clears them when a rerun finds the switch off (#872)', function (): void {
+    $handles = ['treatment_team_query', 'clinical_role_query', 'direct_patient_care_query', 'appointments_query', 'appointments_individual_query'];
+    $switches = static fn (Entry $entry): array => array_combine($handles, array_map(static fn (string $handle): mixed => $entry->get($handle), $handles));
+
+    // Chapel stores no appointments value; with the resident toggle off she can be a team member
+    providerImportRun(path: providerTraineeTypeExport('christine-chapel', ['physician_resident' => '0', 'physician_treatment_team' => '1']));
+    $member = $switches(providerEntry('christine-chapel'));
+
+    // The same export again changes nothing
+    providerImportRun(path: providerTraineeTypeExport('christine-chapel', ['physician_resident' => '0', 'physician_treatment_team' => '1']));
+    $again = $switches(providerEntry('christine-chapel'));
+
+    providerImportRun(path: providerTraineeTypeExport('christine-chapel', ['physician_resident' => '0', 'physician_treatment_team' => '0']));
+    $off = $switches(providerEntry('christine-chapel'));
+
+    expect($member)->toBe([
+        'treatment_team_query' => true,
+        'clinical_role_query' => true,
+        'direct_patient_care_query' => true,
+        'appointments_query' => true,
+        'appointments_individual_query' => false,
+    ])
+        ->and($again)->toBe($member)
+        ->and($off)->toBe([
+            'treatment_team_query' => false,
+            'clinical_role_query' => null,
+            'direct_patient_care_query' => null,
+            'appointments_query' => null,
+            'appointments_individual_query' => null,
+        ])
+        ->and(providerEntry('leonard-mccoy')->get('treatment_team_query'))->toBeFalse();
+});
+
 it('imports an inactive provider as not a UAMS worker and with no profile page, with a Workday id or as a resident (#815)', function (): void {
     providerImportRun(path: providerInactiveExport());
     $mccoy = providerEntry('leonard-mccoy');
