@@ -224,6 +224,10 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
 
             if ($subtypes === []) {
                 $this->unmatchedSubtypes[] = ['slug' => $building['slug'], 'subtype' => $building['subtype']];
+
+                // The write replaces the entry's data with these values, so a subtype the blueprint cannot
+                // take would drop the one the entry has. It keeps its own instead (#892)
+                $subtypes = $this->ownSubtypes($entry, $this->resolver($blueprint));
             }
 
             $values = [...$values, ...$subtypes];
@@ -259,6 +263,25 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
         }
 
         return $values;
+    }
+
+    /**
+     * The subtype an entry already has.
+     *
+     * @param  Entry  $entry  The entry
+     * @param  PlaceSubtypeResolver  $resolver  The resolver for the entry's blueprint
+     * @return array<string, mixed> The value of each subtype radio, keyed by field handle, null where the entry has none
+     */
+    private function ownSubtypes(Entry $entry, PlaceSubtypeResolver $resolver): array
+    {
+        $own = [];
+
+        // A radio the entry leaves empty comes back null, which the write drops with every other empty value
+        foreach ($resolver->handles() as $handle) {
+            $own[$handle] = $entry->get($handle);
+        }
+
+        return $own;
     }
 
     /**
