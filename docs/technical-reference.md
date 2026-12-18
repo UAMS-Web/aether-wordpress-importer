@@ -1498,6 +1498,7 @@ The `src/Services/WordPressImport/Utilities` directory contains classes that pro
   - Manages link attributes and relationships.
 - **Methods**:
   - `process()`: Processes HTML to import linked files and update href attributes, handling PDF, DOCX, XLSX, and PPTX files.
+  - `processDeferredInternalLinks()`: the final pass also keeps the links nothing resolved on the entry that holds them, under `wordpress_unresolved_links` (`UnresolvedLinkMarkers`), and takes them up again in the next invocation (#893). The link stays in the content as the WordPress URL until it resolves; a pass that resolves it clears it from the record. Relationship fields and menu items that name a type imported later are not recorded yet.
 
 ### MetadataMapper
 

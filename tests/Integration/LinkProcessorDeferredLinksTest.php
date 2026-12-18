@@ -30,6 +30,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImport
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\SameSitePolicy;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\UnresolvedLinkMarkers;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 
 uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
@@ -929,4 +930,75 @@ it('reports an unresolved link\'s entry with an empty ID when its ID is not a st
     LinkProcessor::processDeferredInternalLinks('default', $output);
 
     expect($output->fetch())->toEndWith("          - 'Home' (Statamic ID: '')".PHP_EOL);
+});
+
+it('resolves in a later invocation a link to a type that invocation imports (#893)', function (): void {
+    // Invocation 1 imports only the page that links to a post not imported yet
+    deferredEntry('pages', 'home', 'home-1-abc', ['title' => 'Home', 'content' => 'see http://93.184.216.34/site/about/']);
+    LinkProcessor::setDeferredInternalLinks(['home-1-abc' => [deferredLink()]]);
+
+    $first = new BufferedOutput;
+    LinkProcessor::processDeferredInternalLinks('default', $first, true);
+
+    // The link stays where it was, and the entry records that it is still open
+    expect(deferredField('home-1-abc', 'content'))->toBe('see http://93.184.216.34/site/about/')
+        ->and(deferredField('home-1-abc', 'wordpress_unresolved_links'))->toBe([deferredLink()]);
+
+    // The process ends: nothing stays in memory
+    LinkProcessor::clearDeferredData();
+
+    // Invocation 2 imports the target, and its final pass finds nothing deferred of its own
+    deferredEntry('pages', 'about', 'about-12-abc');
+    $second = new BufferedOutput;
+    LinkProcessor::processDeferredInternalLinks('default', $second, true);
+
+    expect(deferredField('home-1-abc', 'content'))->toBe('see statamic://entry::about-12-abc')
+        ->and(deferredData('home-1-abc'))->not->toHaveKey('wordpress_unresolved_links')
+        ->and($second->fetch())->toContain('Took up 1 link(s) an earlier invocation left unresolved.');
+});
+
+it('keeps a link a later invocation still cannot resolve on its entry, and reports it', function (): void {
+    deferredEntry('pages', 'home', 'home-1-abc', ['title' => 'Home', 'content' => 'see http://93.184.216.34/site/about/']);
+    LinkProcessor::setDeferredInternalLinks(['home-1-abc' => [deferredLink()]]);
+    LinkProcessor::processDeferredInternalLinks('default', new BufferedOutput, true);
+    LinkProcessor::clearDeferredData();
+
+    $output = new BufferedOutput;
+    LinkProcessor::processDeferredInternalLinks('default', $output, true);
+
+    expect(deferredField('home-1-abc', 'wordpress_unresolved_links'))->toBe([deferredLink()])
+        ->and($output->fetch())->toContain('Remaining deferred internal links: 1');
+});
+
+it('leaves the marker alone on a pass that is not the final one', function (): void {
+    deferredEntry('pages', 'home', 'home-1-abc', ['title' => 'Home', 'content' => 'see http://93.184.216.34/site/about/']);
+    LinkProcessor::setDeferredInternalLinks(['home-1-abc' => [deferredLink()]]);
+    LinkProcessor::processDeferredInternalLinks('default', new BufferedOutput);
+
+    expect(deferredData('home-1-abc'))->not->toHaveKey('wordpress_unresolved_links');
+});
+
+it('does not keep a link to a redirect rule on the entry', function (): void {
+    deferredEntry('pages', 'home', 'home-1-abc', ['title' => 'Home', 'content' => 'x']);
+    LinkProcessor::setDeferredInternalLinks(['home-1-abc' => [deferredLink(['post_type' => 'redirect_rule'])]]);
+    LinkProcessor::processDeferredInternalLinks('default', new BufferedOutput, true);
+
+    expect(deferredData('home-1-abc'))->not->toHaveKey('wordpress_unresolved_links');
+});
+
+it('does not repeat a link both the run and an earlier invocation deferred', function (): void {
+    deferredEntry('pages', 'home', 'home-1-abc', ['title' => 'Home', 'content' => 'see http://93.184.216.34/site/about/', 'wordpress_unresolved_links' => [deferredLink()]]);
+    LinkProcessor::setDeferredInternalLinks(['home-1-abc' => [deferredLink()]]);
+    LinkProcessor::processDeferredInternalLinks('default', new BufferedOutput, true);
+
+    expect(deferredField('home-1-abc', 'wordpress_unresolved_links'))->toBe([deferredLink()]);
+});
+
+it('ignores a stored marker record that is not a link', function (): void {
+    deferredEntry('pages', 'home', 'home-1-abc', ['title' => 'Home', 'wordpress_unresolved_links' => ['nope', ['url' => 5]]]);
+    $output = new BufferedOutput;
+    LinkProcessor::processDeferredInternalLinks('default', $output, true);
+
+    expect(UnresolvedLinkMarkers::carried('default'))->toBe([])
+        ->and($output->fetch())->not->toContain('Took up');
 });
