@@ -270,18 +270,15 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
      *
      * @param  Entry  $entry  The entry
      * @param  PlaceSubtypeResolver  $resolver  The resolver for the entry's blueprint
-     * @return array<string, mixed> The value of each subtype radio the entry has filled in, keyed by field handle
+     * @return array<string, mixed> The value of each subtype radio, keyed by field handle, null where the entry has none
      */
     private function ownSubtypes(Entry $entry, PlaceSubtypeResolver $resolver): array
     {
         $own = [];
 
+        // A radio the entry leaves empty comes back null, which the write drops with every other empty value
         foreach ($resolver->handles() as $handle) {
-            $value = $entry->get($handle);
-
-            if ($value !== null && $value !== '') {
-                $own[$handle] = $value;
-            }
+            $own[$handle] = $entry->get($handle);
         }
 
         return $own;
