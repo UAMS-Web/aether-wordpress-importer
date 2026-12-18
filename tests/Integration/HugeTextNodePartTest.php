@@ -138,6 +138,39 @@ it('counts the items of a part with a text node over 10 MB in XmlParser', functi
     expect($parser->getContentTypes())->toBe([['page', 2]]);
 });
 
+it('reads the terms, tags and categories after a text node over 10 MB in XmlParser', function (): void {
+    // The channel-level readers stream the part, so the large node comes before the terms
+    $path = hugeNodePart(
+        $this->exportDirectory,
+        'huge.xml',
+        '<description>'.str_repeat('a', HUGE_NODE_BYTES).'</description>',
+        '<wp:term><wp:term_id>2</wp:term_id><wp:term_taxonomy>topic</wp:term_taxonomy><wp:term_slug>heart</wp:term_slug></wp:term>',
+        '<wp:tag><wp:term_id>3</wp:term_id><wp:tag_slug>cardiology</wp:tag_slug></wp:tag>',
+        '<wp:category><wp:term_id>4</wp:term_id><wp:category_nicename>news</wp:category_nicename></wp:category>'
+    );
+
+    $parser = new XmlParser;
+    $parser->setFilePath($path);
+
+    $terms = $parser->getTerms();
+    $tags = $parser->getTags();
+    $categories = $parser->getCategories();
+
+    // The slug each reader found, read from its wp child element
+    $slug = static function (mixed $node, string $child): string {
+        $element = $node instanceof SimpleXMLElement ? $node->children('wp', true)->{$child} : null;
+
+        return $element instanceof SimpleXMLElement ? (string) $element : '';
+    };
+
+    expect($terms)->toHaveCount(1)
+        ->and($tags)->toHaveCount(1)
+        ->and($categories)->toHaveCount(1)
+        ->and($slug($terms[0] ?? null, 'term_slug'))->toBe('heart')
+        ->and($slug($tags[0] ?? null, 'tag_slug'))->toBe('cardiology')
+        ->and($slug($categories[0] ?? null, 'category_nicename'))->toBe('news');
+});
+
 it('streams every item around one with a text node over 10 MB', function (): void {
     $path = hugeNodePart(
         $this->exportDirectory,
@@ -175,8 +208,32 @@ it('reports a part it cannot parse once, with its name, however many lookups rea
     expect($first)->toBeNull()
         ->and($second)->toBeNull()
         ->and($warnings)->toHaveCount(1)
-        ->and(data_get($warnings, '0.part'))->toBe('broken.xml')
-        ->and(data_get($warnings, '0.reason'))->not->toBe('');
+        ->and(data_get($warnings, '0.part'))->toBe('broken.xml');
+
+    // libxml's own message, trimmed of the line break it ends with
+    $reason = data_get($warnings, '0.reason');
+
+    expect($reason)->toBeString()
+        ->not->toBe('')
+        ->not->toBe('unknown')
+        ->and(is_string($reason) && $reason === trim($reason))->toBeTrue();
+});
+
+it('leaves no libxml error behind from a part it cannot parse', function (): void {
+    $path = $this->exportDirectory.'/broken.xml';
+    File::put($path, '<?xml version="1.0"?><rss><channel><item><link>unclosed');
+
+    // With internal errors on beforehand, restoring the mode does not clear the buffer
+    $before = libxml_use_internal_errors(true);
+    libxml_clear_errors();
+
+    try {
+        expect(XpathHelper::loadPart($path))->toBeFalse()
+            ->and(libxml_get_errors())->toBe([]);
+    } finally {
+        libxml_clear_errors();
+        libxml_use_internal_errors($before);
+    }
 });
 
 it('leaves the libxml error mode as it found it', function (): void {

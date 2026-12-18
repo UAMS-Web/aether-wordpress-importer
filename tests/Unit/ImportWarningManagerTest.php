@@ -94,6 +94,7 @@ it('drops a duplicate of a de-duplicated type, and keeps one that differs in any
     'images not imported, page link' => ['content', 'images_not_imported', ['content_snippet' => '<img src="a.jpg">', 'page_link' => 'p', 'reason' => 'r'], 'page_link'],
     'links to dropped ids, link' => ['content', 'links_to_dropped_ids', ['page_link' => 'p', 'link' => '#q', 'target_page' => 't', 'element' => 'e', 'reason' => 'r'], 'link'],
     'links to dropped ids, page link' => ['content', 'links_to_dropped_ids', ['page_link' => 'p', 'link' => '#q', 'target_page' => 't', 'element' => 'e', 'reason' => 'r'], 'page_link'],
+    'unparseable export part, part' => ['content', 'unparseable_export_part', ['part' => 'part-1.xml', 'reason' => 'r'], 'part'],
 ]);
 
 it('treats two warnings that both lack the compared keys as duplicates', function (string $category, string $type): void {
@@ -111,6 +112,7 @@ it('treats two warnings that both lack the compared keys as duplicates', functio
     ['content', 'images_in_table_cells'],
     ['content', 'images_not_imported'],
     ['content', 'links_to_dropped_ids'],
+    ['content', 'unparseable_export_part'],
 ]);
 
 it('compares a missing key with an empty or null one as the manager defaults it', function (string $category, string $type, array $explicit): void {
@@ -129,6 +131,7 @@ it('compares a missing key with an empty or null one as the manager defaults it'
     'images in table cells' => ['content', 'images_in_table_cells', ['content_snippet' => '', 'page_link' => '']],
     'images not imported' => ['content', 'images_not_imported', ['content_snippet' => '', 'page_link' => '']],
     'links to dropped ids' => ['content', 'links_to_dropped_ids', ['link' => '', 'page_link' => '']],
+    'unparseable export part' => ['content', 'unparseable_export_part', ['part' => '']],
 ]);
 
 it('keeps checking past an earlier warning that differs', function (string $category, string $type, array $first, array $second): void {
@@ -149,6 +152,7 @@ it('keeps checking past an earlier warning that differs', function (string $cate
     'images in table cells' => ['content', 'images_in_table_cells', ['content_snippet' => 'a', 'page_link' => 'l'], ['content_snippet' => 'b', 'page_link' => 'l']],
     'images not imported' => ['content', 'images_not_imported', ['content_snippet' => 'a', 'page_link' => 'l'], ['content_snippet' => 'b', 'page_link' => 'l']],
     'links to dropped ids' => ['content', 'links_to_dropped_ids', ['link' => 'a', 'page_link' => 'l'], ['link' => 'b', 'page_link' => 'l']],
+    'unparseable export part' => ['content', 'unparseable_export_part', ['part' => 'part-1.xml', 'reason' => 'r'], ['part' => 'part-2.xml', 'reason' => 'r']],
 ]);
 
 it('de-duplicates a type only within its own category', function (): void {

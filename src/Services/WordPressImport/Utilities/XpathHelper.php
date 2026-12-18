@@ -46,6 +46,9 @@ class XpathHelper
         $previousInternalErrors = \libxml_use_internal_errors(true);
 
         try {
+            // A load that fails records its own error, so a stale one is never read
+            // instead; clearing first only guards a failure libxml leaves unrecorded
+            // @pest-mutate-ignore: RemoveFunctionCall
             \libxml_clear_errors();
 
             $xml = \simplexml_load_file(
@@ -63,6 +66,9 @@ class XpathHelper
                     'unparseable_export_part',
                     [
                         'part' => \basename($part),
+                        // A failed load always records an error, so `false` never comes back
+                        // here and comparing with `true` reads the same message
+                        // @pest-mutate-ignore: FalseToTrue
                         'reason' => $error === false ? 'unknown' : \trim($error->message),
                     ]
                 );
@@ -328,6 +334,9 @@ class XpathHelper
     public static function getBoolValue(
         SimpleXMLElement $element,
         string $xpath,
+        // A default value is never a covered line. 'reads a boolean from the node
+        // text, or its default when the node is absent' asserts it
+        // @pest-mutate-ignore: FalseToTrue
         bool $default = false
     ): bool {
         // ---
