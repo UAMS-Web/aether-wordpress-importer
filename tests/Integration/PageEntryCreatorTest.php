@@ -856,6 +856,22 @@ describe('a modules page', function (): void {
             ->and(pageEntry('broken-modules')->get('page_builder'))->toBe([]);
     });
 
+    it('treats a blank modules value as no modules and reports nothing', function (string $value): void {
+        $warnings = pageEntryWarnings();
+
+        pageEntryRun(pageEntryExport([['id' => '822', 'slug' => 'blank-modules', 'meta' => [
+            '_wp_page_template' => 'templates/modules.php',
+            'uamswp_modules' => $value,
+        ]]]), PageEntryTestConverter::returning(pageEntryBody()));
+
+        expect(implode("\n", pageEntryMessages($warnings)))->not->toContain('Failed to unserialize uamswp_modules')
+            ->and(pageEntry('blank-modules')->get('page_builder'))->toBe([]);
+    })->with([
+        'empty' => [''],
+        'spaces' => ['   '],
+        'a newline and a tab' => ["\n\t"],
+    ]);
+
     it('treats a page with modules but another template as an ordinary page', function (): void {
         $converter = PageEntryTestConverter::returning(pageEntryBody());
 

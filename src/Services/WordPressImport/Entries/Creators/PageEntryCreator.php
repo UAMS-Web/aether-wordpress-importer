@@ -538,8 +538,15 @@ class PageEntryCreator extends BaseEntryCreator
 
             // If this is a modules template page, use ModulesParser and skip <content:encoded>
             if ($hasModulesTemplate && $hasUamswpModules) {
-                // Parse the serialized uamswp_modules array
-                $modulesData = @\unserialize($postmeta['uamswp_modules'], ['allowed_classes' => false]);
+                // ---
+                // A blank value means the page has no modules, so it is neither
+                // unserialized nor reported as a failure (#910)
+                // ---
+                $modulesData = \trim($postmeta['uamswp_modules']) === ''
+                    ? []
+                    : @\unserialize($postmeta['uamswp_modules'], ['allowed_classes' => false]);
+
+                // Report a non-blank value that does not unserialize to an array
                 if (! \is_array($modulesData)) {
                     Log::error(
                         'PageEntryCreator::createEntries: Failed to unserialize uamswp_modules for page',
