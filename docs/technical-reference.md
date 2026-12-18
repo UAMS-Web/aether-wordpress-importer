@@ -2365,12 +2365,14 @@ page_builder:
 
 ### Unsupported Module Types
 
-The system tracks unsupported module types for future implementation:
+These module types are deliberately left unmapped, and each is skipped with a warning that names it:
 - `modules_hero`
-- `modules_post_tile` 
+- `modules_post_tile`
 - `modules_post_tiles`
 
-These are logged as warnings during import to inform users of missing functionality.
+The page builder has no block for a post tile, so there is no destination for `modules_post_tile` or `modules_post_tiles` (#921). They do not appear in the 259 sampled exports, and `modules_hero` appears in 4. A type moves into the supported list once a destination block exists.
+
+A `rich` embed from a provider the importer does not host, such as `embed-handler`, is kept as a paragraph linking its URL and recorded as an `unsupported_embeds` warning, which is the intended result: the embed has no block, and the link keeps the content reachable.
 
 ### FieldDefaultHelper
 

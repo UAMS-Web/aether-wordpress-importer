@@ -12,6 +12,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\R
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\CollectionStructureManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogContextHelper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\WpBlockBlockProcessor;
@@ -162,7 +163,9 @@ class ReusableBlockCoordinator
      * encountered during content processing. Creates entries in the
      * 'reusable_content' collection for each referenced wp_block post ID.
      * Handles recursive wp_block references by processing newly discovered
-     * wp_blocks until no new ones are found.
+     * wp_blocks until no new ones are found. A referenced id with no wp_block item in
+     * the export is reported once, on screen and in the run's warnings, and not looked
+     * for again, so it cannot keep the loop running (#918).
      *
      * @param  string  $site  The site handle
      * @param  OutputInterface  $output  Console output interface
@@ -214,6 +217,9 @@ class ReusableBlockCoordinator
         // Initialize array to track imported wp_block post IDs across iterations
         $importedPostIds = [];
 
+        // The referenced ids no wp_block item in the export matched, reported once each
+        $missingPostIds = [];
+
         // Initialize counter for imported wp_blocks
         $importedCount = 0;
 
@@ -243,10 +249,11 @@ class ReusableBlockCoordinator
             // here, since each block is queued once below however often it is named.
             // ---
 
-            // Filter to only include wp_blocks that haven't been processed yet
+            // Filter to only include wp_blocks that haven't been processed or reported yet
             $newWpBlockPostIds = \array_diff(
                 $wpBlockPostIds,
-                $importedPostIds
+                $importedPostIds,
+                $missingPostIds
             );
 
             // Check if no new wp_block post IDs to process
@@ -300,6 +307,31 @@ class ReusableBlockCoordinator
                     // Mark this post ID as processed to avoid duplicates
                     $importedPostIds[] = $postId;
                 }
+            }
+
+            // ---
+            // A referenced id no wp_block item matched is not in the export, and no later
+            // pass can find it. Report it once and stop looking for it, or every pass
+            // would find it new and the loop would run to its limit (#918).
+            // ---
+            foreach (\array_diff($newWpBlockPostIds, $importedPostIds) as $missingPostId) {
+                // Remember the id so later passes leave it out
+                $missingPostIds[] = $missingPostId;
+
+                // Say so now, naming the block
+                $output->writeln(
+                    "<comment>Reusable block {$missingPostId} is referenced but is not in the export, so it was not imported.</comment>"
+                );
+
+                // Record it for the run's warning summary
+                ImportWarningManager::addWarning(
+                    'content',
+                    'missing_reusable_blocks',
+                    [
+                        'post_id' => $missingPostId,
+                        'site' => $site,
+                    ]
+                );
             }
 
             // Process each wp_block individually
@@ -367,13 +399,15 @@ class ReusableBlockCoordinator
                     'site' => $site,
                     'importedCount' => $importedCount,
                     'importedPostIds' => $importedPostIds,
+                    'missingPostIds' => $missingPostIds,
                 ]
             );
 
-            // Log warning about potential infinite loop
+            // A circular reference ends the loop once both blocks are imported, so only a
+            // chain of blocks each naming a new one reaches the limit
             Log::warning(
                 LogContextHelper::formatMessageWithEntry(
-                    "ReusableBlockCoordinator::importWpBlocks: Reached maximum iterations ($maxIterations). Possible circular wp_block references.",
+                    "ReusableBlockCoordinator::importWpBlocks: Reached maximum iterations ($maxIterations). Blocks still referenced new blocks; those past that depth were not imported.",
                     $logData['page_url']
                 ),
                 $logData['context']
@@ -383,6 +417,7 @@ class ReusableBlockCoordinator
         // Clean up variables to free up memory
         unset(
             $importedPostIds,
+            $missingPostIds,
             $xmlParser,
             $assetImporter,
             $wpBlocks,

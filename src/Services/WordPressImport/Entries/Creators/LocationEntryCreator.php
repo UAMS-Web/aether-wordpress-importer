@@ -5,19 +5,18 @@ declare(strict_types=1);
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators;
 
 use Illuminate\Support\Str;
-use RuntimeException;
 use SimpleXMLElement;
 use Statamic\Entries\Entry;
-use Statamic\Facades\Entry as EntryFacade;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\ClinicalRelationshipMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\DeferredClinicalResourceLinks;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Concerns\ReadsFindADocItems;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\Concerns\FindsExistingLocations;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\Concerns\ReadsLocationMedia;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationBrandMatcher;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationDescriptionMapper;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationEntryWriter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationFacilityMatcher;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationFieldMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationLanguageMapper;
@@ -31,8 +30,6 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\Location
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\ContentStreamFactory;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryQueryHelper;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\FileProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagStripper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportProgress;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
@@ -85,7 +82,9 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  */
 class LocationEntryCreator extends BaseEntryCreator
 {
+    use FindsExistingLocations;
     use ReadsFindADocItems;
+    use ReadsLocationMedia;
 
     /**
      * The WordPress post type this creator imports.
@@ -557,353 +556,6 @@ class LocationEntryCreator extends BaseEntryCreator
                 DeferredClinicalResourceLinks::defer($collectionHandle, $savedId, $site, $postId, $title, self::ITEM_LABEL, $links['pending'], $this->relationshipMapper, 'location_values_not_imported');
             }
         }
-    }
-
-    /**
-     * Find the original import within the destination site and collection, even after a rename.
-     */
-    private function findExistingLocation(
-        string $collectionHandle,
-        string $site,
-        ?int $postId,
-        ?string $sourceSite,
-        string $link
-    ): ?Entry {
-        if ($postId === null && $link === '') {
-            return null;
-        }
-
-        $query = EntryQueryHelper::query();
-        $query->where('collection', $collectionHandle);
-        $query->where('site', $site);
-        if ($postId !== null) {
-            $query->where('wordpress_post_id', $postId);
-        } else {
-            $query->where('original_wordpress_url', $link);
-        }
-
-        $matches = $query->get();
-
-        // A query answers a collection; the assertion only states the type
-        // @pest-mutate-ignore: RemoveFunctionCall
-        \assert(\is_iterable($matches));
-        $original = null;
-
-        foreach ($matches as $match) {
-            // Imports made with "Create an additional file" are intentionally separate. An entry query
-            // answers only entries, so the type check only narrows the type
-            // @pest-mutate-ignore: InstanceOfToTrue
-            if (! $match instanceof Entry || ! self::isOriginalFromSource($match, $sourceSite, $link)) {
-                continue;
-            }
-
-            if ($original instanceof Entry) {
-                throw new RuntimeException("More than one location in '{$collectionHandle}' on site '{$site}' matches '{$link}'. Resolve the duplicate before reimporting it.");
-            }
-
-            $original = $match;
-        }
-
-        return $original;
-    }
-
-    private static function isOriginalFromSource(
-        Entry $entry,
-        ?string $sourceSite,
-        string $link
-    ): bool {
-        $slug = $entry->slug();
-        if (\is_string($slug) && \preg_match('/_copy-\d+$/D', $slug) === 1) {
-            return false;
-        }
-
-        $storedSite = $entry->get('wordpress_source_site');
-        if (\is_string($storedSite) && $sourceSite !== null) {
-            return $storedSite === $sourceSite;
-        }
-
-        // Older imports only saved the page URL. Find-a-Doc's route starts with /location/ on its own blog.
-        $storedUrl = $entry->get('original_wordpress_url');
-        if (! \is_string($storedUrl)) {
-            return false;
-        }
-
-        $storedPath = self::sourceUrlKey($storedUrl);
-
-        return $storedUrl === $link || (
-            $sourceSite !== null && $storedPath !== null && \str_starts_with($storedPath, $sourceSite.'/location/')
-        );
-    }
-
-    /**
-     * Keep the blog path to distinguish subdirectory sites with overlapping post IDs.
-     */
-    private static function sourceUrlKey(string $url): ?string
-    {
-        $parts = \parse_url($url);
-        if (! isset($parts['host'])) {
-            return null;
-        }
-
-        $port = isset($parts['port']) ? ':'.$parts['port'] : '';
-
-        return \strtolower($parts['host']).$port.\rtrim($parts['path'] ?? '', '/');
-    }
-
-    /**
-     * The creator has already resolved source identity. The save must only use that exact ID.
-     */
-    protected function findExistingEntry(
-        string $collectionHandle,
-        string $site,
-        string $entryId,
-        string $entrySlug
-    ): ?Entry {
-        $entry = EntryFacade::find($entryId);
-
-        return $entry instanceof Entry && $entry->collectionHandle() === $collectionHandle && $entry->locale() === $site
-            ? $entry
-            : null;
-    }
-
-    /**
-     * Apply changes to a copy so a save listener that refuses the update leaves the live entry intact.
-     */
-    protected function prepareEntryForOverwrite(Entry $existingEntry): Entry
-    {
-        return clone $existingEntry;
-    }
-
-    /**
-     * Save through the location writer, which throws when the save is refused.
-     */
-    protected function persistImportedEntry(Entry $entry): bool
-    {
-        LocationEntryWriter::save($entry);
-
-        return true;
-    }
-
-    /**
-     * Import a location's images into the `images` container.
-     *
-     * `_thumbnail_id` becomes `featured_image` and `location_wayfinding_photo` becomes
-     * `wayfinding_image`, each one attachment id; `location_photo_gallery`, a serialized
-     * list of attachment ids, becomes `gallery_image` in its stored order. An attachment
-     * that does not import is reported by id.
-     *
-     * @param  array<string, string>  $meta  The location's postmeta, one value per key
-     * @param  string  $site  The Statamic site handle
-     * @param  XmlParser  $xmlParser  Parser instance for accessing WordPress XML data
-     * @param  AssetImporter  $assetImporter  Service for importing assets
-     * @param  OutputInterface  $output  Console output
-     * @param  string  $link  The location's WordPress URL, for log context
-     * @return array{data: array<string, string|list<string>>, unreadable: list<string>} The image fields, and a description of each image left out
-     */
-    private function images(
-        array $meta,
-        string $site,
-        XmlParser $xmlParser,
-        AssetImporter $assetImporter,
-        OutputInterface $output,
-        string $link
-    ): array {
-        $data = [];
-        $unreadable = [];
-        $import = function (string $id, string $description) use ($xmlParser, $site, $assetImporter, $output, $link, &$unreadable): ?string {
-            $path = FileProcessor::importFileFromAttachmentWithDisabledUploadHandling(
-                $id,
-                $xmlParser->getAttachments(),
-                $site,
-                $assetImporter,
-                $output,
-                'images',
-                $description,
-                'LocationEntryCreator::images',
-                $link
-            );
-
-            // With uploads off the path is the attachment URL, which is never blank; the blank
-            // check guards an asset importer that answers an empty path
-            // @pest-mutate-ignore: EmptyStringToNotEmpty
-            if ($path === null || $path === '') {
-                $unreadable[] = "{$description}: attachment {$id} was not imported";
-
-                return null;
-            }
-
-            return $path;
-        };
-
-        // The two single images
-        foreach (['_thumbnail_id' => ['featured_image', 'featured image'], 'location_wayfinding_photo' => ['wayfinding_image', 'wayfinding photo']] as $key => [$handle, $description]) {
-            $id = trim($meta[$key] ?? '');
-
-            if ($id === '' || $id === '0') {
-                continue;
-            }
-
-            $path = $import($id, $description);
-
-            if ($path !== null) {
-                $data[$handle] = $path;
-            }
-        }
-
-        // The gallery, in its stored order
-        $stored = trim($meta['location_photo_gallery'] ?? '');
-
-        if ($stored === '') {
-            return ['data' => $data, 'unreadable' => $unreadable];
-        }
-
-        $ids = @unserialize($stored, ['allowed_classes' => false]);
-
-        if (! \is_array($ids)) {
-            $unreadable[] = "location_photo_gallery: '{$stored}' is not a list of attachment ids";
-
-            return ['data' => $data, 'unreadable' => $unreadable];
-        }
-
-        $gallery = [];
-
-        foreach ($ids as $id) {
-            $id = \is_int($id) || \is_string($id) ? trim((string) $id) : '';
-
-            if (! ctype_digit($id)) {
-                $unreadable[] = 'location_photo_gallery: '.var_export($id, true).' is not an attachment id';
-
-                continue;
-            }
-
-            $path = $import($id, 'gallery image');
-
-            // Paths are URLs or asset paths, which no loose comparison equates when they differ
-            // @pest-mutate-ignore: TrueToFalse
-            if ($path !== null && ! \in_array($path, $gallery, true)) {
-                $gallery[] = $path;
-            }
-        }
-
-        if ($gallery !== []) {
-            $data['gallery_image'] = $gallery;
-        }
-
-        return ['data' => $data, 'unreadable' => $unreadable];
-    }
-
-    /**
-     * Describe each export `portal` term by its `portal_url` and `portal_content`, so a
-     * portal the host lacks can be added from its report (wordpress-importer#45).
-     *
-     * @param  XmlParser  $xmlParser  Parser instance for accessing WordPress XML data
-     * @return array<string, string> The descriptions, keyed `portal:{slug}`
-     */
-    private function portalDetails(
-        XmlParser $xmlParser
-    ): array {
-        $key = spl_object_id($xmlParser);
-
-        // A new parser is a new export, so the details read from the last one are dropped
-        if (isset($this->portalDetails[$key])) {
-            return $this->portalDetails[$key];
-        }
-
-        $details = [];
-
-        foreach ($xmlParser->getTerms() as $term) {
-            if (! $term instanceof SimpleXMLElement || XpathHelper::getStringValue($term, 'wp:term_taxonomy') !== 'portal') {
-                continue;
-            }
-
-            // Read the two term fields a curator needs to add the portal
-            $values = [];
-
-            $termMeta = $term->xpath('wp:termmeta');
-
-            foreach (\is_array($termMeta) ? $termMeta : [] as $meta) {
-                $name = XpathHelper::getStringValue($meta, 'wp:meta_key');
-
-                if ($name === 'portal_url' || $name === 'portal_content') {
-                    // The replacement fails only on invalid UTF-8, which a parsed export cannot hold
-                    // @pest-mutate-ignore: RemoveStringCast
-                    $value = trim((string) preg_replace('/\s+/u', ' ', strip_tags(XpathHelper::getStringValue($meta, 'wp:meta_value'))));
-
-                    if ($value !== '') {
-                        $values[$name] = mb_strlen($value) > 120 ? mb_substr($value, 0, 117).'...' : $value;
-                    }
-                }
-            }
-
-            $described = [];
-
-            foreach (['portal_url', 'portal_content'] as $name) {
-                if (isset($values[$name])) {
-                    $described[] = "{$name} '{$values[$name]}'";
-                }
-            }
-
-            if ($described !== []) {
-                $details['portal:'.XpathHelper::getStringValue($term, 'wp:term_slug')] = implode(', ', $described);
-            }
-        }
-
-        $this->portalDetails = [$key => $details];
-
-        return $details;
-    }
-
-    /**
-     * Collect a location's interpreter languages: its `language` terms, then any term id
-     * in `location_interpreter_languages` that they do not already name.
-     *
-     * @param  list<array{taxonomy: string, slug: string, name: string}>  $categories  The location's `<category>` elements
-     * @param  string  $value  The stored `location_interpreter_languages` value
-     * @param  XmlParser  $xmlParser  Parser instance for accessing WordPress XML data
-     * @return array{terms: list<array{slug: string, name: string}>, unreadable: list<string>} The terms in order, and a description of each value left out
-     */
-    private function languages(
-        array $categories,
-        string $value,
-        XmlParser $xmlParser
-    ): array {
-        $terms = [];
-        $unreadable = [];
-
-        foreach ($categories as $category) {
-            if ($category['taxonomy'] === 'language') {
-                $terms[$category['slug']] = ['slug' => $category['slug'], 'name' => $category['name']];
-            }
-        }
-
-        if (trim($value) === '') {
-            return ['terms' => array_values($terms), 'unreadable' => []];
-        }
-
-        // The ACF field keeps a serialized list of term ids, or one bare id
-        $ids = ctype_digit(trim($value)) ? [trim($value)] : @unserialize($value, ['allowed_classes' => false]);
-
-        if (! \is_array($ids)) {
-            return ['terms' => array_values($terms), 'unreadable' => ["location_interpreter_languages: '{$value}' is not a list of term ids"]];
-        }
-
-        $defined = $this->exportTerms($xmlParser, 'language');
-
-        foreach ($ids as $id) {
-            // A numeric string key is stored as an integer, so the cast only states the type
-            // @pest-mutate-ignore: RemoveStringCast
-            $term = (\is_int($id) || \is_string($id)) ? ($defined[(string) $id] ?? null) : null;
-
-            if ($term === null) {
-                $unreadable[] = 'location_interpreter_languages: term '.var_export($id, true).' is not in the export';
-
-                continue;
-            }
-
-            $terms[$term['slug']] ??= $term;
-        }
-
-        return ['terms' => array_values($terms), 'unreadable' => $unreadable];
     }
 
     /**
