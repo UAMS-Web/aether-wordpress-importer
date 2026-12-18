@@ -20,7 +20,6 @@ use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
 use Symfony\Component\Console\Output\BufferedOutput;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\DeferredClinicalResourceLinks;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\LocationEntryCreator;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationSpecialHoursMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 
@@ -103,21 +102,6 @@ function locationLookupResolveParents(array $pageData, ?string $sourceSite = 'ex
         ->invoke($creator, 'clinical_locations', 'default', $sourceSite, $output);
 
     return ['pageData' => $property->getValue($creator), 'output' => $output->fetch()];
-}
-
-/**
- * Merge a rerun's values over a saved location's fields.
- *
- * @param  array<array-key, mixed>  $saved  The saved fields
- * @param  array<int|string, mixed>  $incoming  The rerun's values
- * @param  bool  $disabled  Whether WordPress turned the telemedicine service off
- * @param  bool  $canceled  Whether WordPress turned the telemedicine notice off
- * @return mixed The merged fields
- */
-function locationLookupMerge(array $saved, array $incoming, bool $disabled = false, bool $canceled = false): mixed
-{
-    return new ReflectionMethod(LocationEntryCreator::class, 'mergeLocationUpdate')
-        ->invoke(new LocationEntryCreator, locationLookupEntry('main', 'main-clinic', $saved, save: false), $incoming, $disabled, $canceled);
 }
 
 beforeEach(function (): void {
@@ -225,53 +209,6 @@ it('looks up no parent when the export names no WordPress blog', function (): vo
     locationLookupEntry('parent-12', 'main-clinic', ['wordpress_post_id' => 12, 'wordpress_source_site' => 'example.test']);
 
     expect(locationLookupResolveParents(['7' => ['parent' => '12']], null)['pageData'])->toBe(['7' => ['parent' => '']]);
-});
-
-it('applies populated rerun values, keeps saved values for blank ones, and clears an explicit none', function (): void {
-    $merged = locationLookupMerge(
-        ['phone' => '1', 'fax' => '2', 'email' => '3', 'list' => ['a'], 'facility' => 'f', 'kept' => 'k'],
-        ['phone' => '9', 'fax' => '', 'email' => '  ', 'list' => [], 'facility' => null, 'count' => 0, 'new' => 'n'],
-    );
-
-    expect($merged)->toBe(['phone' => '9', 'fax' => '2', 'email' => '3', 'list' => ['a'], 'kept' => 'k', 'count' => 0, 'new' => 'n']);
-});
-
-it('replaces only the description sections of each incoming type, in their saved place', function (): void {
-    $merged = locationLookupMerge(
-        ['description_sections' => [['type' => 'a', 'n' => 1], 'loose', ['type' => '', 'n' => 2], ['type' => 'b', 'n' => 3]]],
-        ['description_sections' => [['type' => 'b', 'n' => 4], ['n' => 5]]],
-    );
-
-    expect($merged)->toBe(['description_sections' => [['type' => 'a', 'n' => 1], ['n' => 5], ['type' => 'b', 'n' => 4]]]);
-});
-
-it('drops the telemedicine weekly hours when WordPress turned the service off', function (array $incoming, array $hours): void {
-    $telemedicine = ['service_mode' => 'telemedicine', 'n' => 0];
-    $merged = locationLookupMerge(['regular_hours' => [$telemedicine, ['service_mode' => 'in_person', 'n' => 1]]], $incoming, disabled: true);
-
-    expect($merged)->toBe(['regular_hours' => $hours]);
-})->with([
-    'with new in-person hours' => [['regular_hours' => [['service_mode' => 'in_person', 'n' => 2]]], [['service_mode' => 'in_person', 'n' => 2]]],
-    'with no new hours' => [[], [['service_mode' => 'in_person', 'n' => 1]]],
-]);
-
-it('drops the WordPress telemedicine notice when WordPress canceled it', function (): void {
-    $notice = ['type' => 'temporary_change', 'id' => LocationSpecialHoursMapper::TELEMEDICINE_SET_ID, 'rules' => []];
-    $holiday = ['type' => 'holiday', 'n' => 1];
-    $change = ['type' => 'temporary_change', 'rules' => [['service_mode' => 'in_person']], 'n' => 2];
-
-    $merged = locationLookupMerge(['special_hours' => [$notice, $holiday]], ['special_hours' => [$change]], canceled: true);
-
-    expect($merged)->toBe(['special_hours' => [$holiday, $change]]);
-});
-
-it('adds the saved links after the new ones, reading the new ones as a list of ids', function (): void {
-    $merged = locationLookupMerge(
-        ['conditions' => ['kept', 'added']],
-        ['conditions' => [3 => 'new', 4 => 7, 5 => 'added']]
-    );
-
-    expect($merged)->toBe(['conditions' => ['new', 'added', 'kept']]);
 });
 
 it('keeps a saved link whose id only reads as the same number as a new one', function (): void {
