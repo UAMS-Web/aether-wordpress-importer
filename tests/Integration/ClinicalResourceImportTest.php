@@ -1107,3 +1107,91 @@ it('leaves a resource the site refused to save out of the page data, reporting i
         ->and(ImportWarningManager::getWarnings('content', 'save_refused'))->toHaveCount(1)
         ->and($run['output'])->not->toContain("Created entry 'refused'");
 });
+
+/**
+ * Run an import and collect the warnings it logged.
+ *
+ * @param  list<array<string, mixed>>  $posts  The resource records
+ * @param  string  $behavior  The entry overwrite behavior
+ * @return array{output: string, logged: list<array{string, array<int|string, mixed>}>} The console output and each warning's message and context
+ */
+function resourceImportLogged(array $posts, string $behavior = 'Overwrite matching files'): array
+{
+    $logged = new ArrayObject;
+    Event::listen(MessageLogged::class, static function (MessageLogged $message) use ($logged): void {
+        if ($message->level === 'warning') {
+            $logged->append([$message->message, $message->context]);
+        }
+    });
+
+    $run = resourceImportRun($posts, $behavior);
+
+    return ['output' => $run['output'], 'logged' => array_values($logged->getArrayCopy())];
+}
+
+it('accounts in the log and the console for each resource it counts and does not import (#926)', function (): void {
+    $run = resourceImportLogged([
+        resourcePost(901, 'kept-one', ['clinical_resource_type' => 'text']),
+        resourcePost(902, 'no-type-draft', ['clinical_resource_type' => ''], ['status' => 'draft']),
+        resourcePost(903, 'a-podcast', ['clinical_resource_type' => 'audio']),
+        resourcePost(904, 'kept-two', ['clinical_resource_type' => 'text']),
+    ]);
+
+    $messages = array_column($run['logged'], 0);
+    $noBlueprint = array_values(array_filter($messages, static fn (string $message): bool => str_contains($message, 'is not imported')));
+
+    expect($noBlueprint)->toHaveCount(2)
+        ->and($noBlueprint[0])->toContain("Clinical resource 902 'No Type Draft' is not imported: clinical_resource_type is empty, so no blueprint applies")
+        ->and($noBlueprint[1])->toContain("Clinical resource 903 'A Podcast' is not imported: clinical_resource_type: 'audio' has no field map, so no blueprint applies")
+        ->and($messages)->toContain('ClinicalResourceEntryCreator::createEntries: Clinical resources: 4 read, 2 imported, 2 not imported (2 with no blueprint for their type).')
+        ->and($run['output'])->toContain('Clinical resources: 4 read, 2 imported, 2 not imported (2 with no blueprint for their type).');
+});
+
+it('names the status and context of each resource it leaves out of the log (#926)', function (): void {
+    $link = 'https://example.test/clinical-resource/old-draft/';
+    $run = resourceImportLogged([resourcePost(905, 'old-draft', ['clinical_resource_type' => ''], ['status' => 'draft', 'link' => $link])]);
+
+    expect($run['logged'][0][1] ?? [])->toBe(['site' => 'default', 'post_id' => '905', 'title' => 'Old Draft', 'status' => 'draft', 'entry_url' => $link]);
+});
+
+it('counts a resource left alone under "Skip matching files" as not imported (#926)', function (): void {
+    $posts = [
+        resourcePost(906, 'there-already', ['clinical_resource_type' => 'text']),
+        resourcePost(907, 'brand-new', ['clinical_resource_type' => 'text']),
+    ];
+    resourceImportRun($posts);
+    resourceEntry('brand-new')->delete();
+    LinkProcessor::clearDeferredData();
+
+    $run = resourceImportLogged($posts, 'Skip matching files');
+
+    expect($run['output'])->toContain('Clinical resources: 2 read, 1 imported, 1 not imported (1 already existing).')
+        ->and($run['logged'])->toBe([[
+            'ClinicalResourceEntryCreator::createEntries: Clinical resources: 2 read, 1 imported, 1 not imported (1 already existing).',
+            ['site' => 'default', 'read' => 2, 'imported' => 1, 'outcomes' => ['already existing' => 1]],
+        ]]);
+});
+
+it('counts a resource whose entry did not save as not imported (#926)', function (): void {
+    Event::listen(EntrySaving::class, static fn (): bool => false);
+
+    $link = 'https://example.test/clinical-resource/refused-again/';
+    $run = resourceImportLogged([resourcePost(908, 'refused-again', ['clinical_resource_type' => 'text'], ['link' => $link])]);
+    $messages = array_column($run['logged'], 0);
+
+    $context = array_values(array_filter($run['logged'], static fn (array $line): bool => str_contains($line[0], 'did not save')))[0][1] ?? [];
+
+    expect($context)->toBe(['site' => 'default', 'post_id' => '908', 'title' => 'Refused Again', 'status' => 'publish', 'entry_url' => $link])
+        ->and($messages)->toContain("ClinicalResourceEntryCreator::importResource: Clinical resource 908 'Refused Again' did not save as an entry")
+        ->and($run['output'])->toContain('Clinical resources: 1 read, 0 imported, 1 not imported (1 whose entry was not saved).');
+});
+
+it('adds no account line when every resource it counts imports (#926)', function (): void {
+    $run = resourceImportLogged([
+        resourcePost(909, 'fine-one', ['clinical_resource_type' => 'text']),
+        resourcePost(910, 'fine-two', ['clinical_resource_type' => 'text']),
+    ]);
+
+    expect($run['output'])->not->toContain('Clinical resources:')
+        ->and($run['logged'])->toBe([]);
+});
