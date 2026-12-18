@@ -63,6 +63,9 @@ class GuardedRedirectWalk
         private readonly ?string $userAgent = null,
         private readonly ?int $connectTimeoutSeconds = null,
         private readonly ?Closure $onRefusal = null,
+        // A default value is never a covered line. 'swallows a transport failure by
+        // default' asserts it
+        // @pest-mutate-ignore: TrueToFalse
         private readonly bool $swallowsTransportFailures = true,
     ) {}
 
