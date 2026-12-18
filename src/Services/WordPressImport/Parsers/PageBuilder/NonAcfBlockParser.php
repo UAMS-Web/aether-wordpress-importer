@@ -23,7 +23,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processo
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\TablePressBlockProcessor;
 
 /**
- * Parses WordPress non-ACF blocks into Statamic uamsweb_block_content replicator
+ * Parses the WordPress non-ACF blocks into Statamic uamsweb_block_content replicator
  * sets.
  *
  * Handles non-ACF blocks (e.g., wp:heading, wp:paragraph) in mixed content
