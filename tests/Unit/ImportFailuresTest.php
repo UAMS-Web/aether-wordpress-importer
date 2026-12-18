@@ -2,8 +2,8 @@
 
 declare(strict_types=1);
 
-use Symfony\Component\Console\Output\BufferedOutput;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportFailures;
+use UAMSWeb\Aether\WordPressImporter\Tests\Support\LfBufferedOutput;
 
 /**
  * Tests that `ImportFailures` counts the items a run attempted, keeps the ones
@@ -25,7 +25,7 @@ it('has no failures until one is recorded', function (): void {
     expect(ImportFailures::hasFailures())->toBeFalse()
         ->and(ImportFailures::failures('location'))->toBe([]);
 
-    $output = new BufferedOutput;
+    $output = new LfBufferedOutput;
     ImportFailures::display($output);
 
     expect($output->fetch())->toBe('');
@@ -52,21 +52,20 @@ it('names the failed items and how many were attempted', function (): void {
 
     ImportFailures::record('location', 'pharmacy', '202', 'Could not save.');
 
-    $output = new BufferedOutput;
+    $output = new LfBufferedOutput;
     ImportFailures::display($output);
 
-    expect($output->fetch())->toContain('1 of 3 location items attempted could not be written:')
-        ->toContain('  - pharmacy (post 202): Could not save.');
+    expect($output->fetch())->toBe("\n1 of 3 location items attempted could not be written:\n  - pharmacy (post 202): Could not save.\n");
 });
 
 it('names an item that has no slug or post id', function (): void {
     ImportFailures::attempt('location');
     ImportFailures::record('location', '', '', 'Could not save.');
 
-    $output = new BufferedOutput;
+    $output = new LfBufferedOutput;
     ImportFailures::display($output);
 
-    expect($output->fetch())->toContain('  - no slug (no post id): Could not save.');
+    expect($output->fetch())->toBe("\n1 of 1 location items attempted could not be written:\n  - no slug (no post id): Could not save.\n");
 });
 
 it('starts each run empty', function (): void {
@@ -75,9 +74,18 @@ it('starts each run empty', function (): void {
 
     ImportFailures::clear();
 
-    $output = new BufferedOutput;
+    $output = new LfBufferedOutput;
     ImportFailures::display($output);
 
     expect(ImportFailures::hasFailures())->toBeFalse()
         ->and($output->fetch())->toBe('');
+});
+
+it('counts an item recorded as failed without an attempt as none attempted', function (): void {
+    ImportFailures::record('location', 'pharmacy', '202', 'Could not save.');
+
+    $output = new LfBufferedOutput;
+    ImportFailures::display($output);
+
+    expect($output->fetch())->toBe("\n1 of 0 location items attempted could not be written:\n  - pharmacy (post 202): Could not save.\n");
 });
