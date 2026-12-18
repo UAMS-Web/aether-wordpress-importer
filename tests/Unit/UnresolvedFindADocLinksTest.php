@@ -1,0 +1,171 @@
+<?php
+
+declare(strict_types=1);
+
+use Symfony\Component\Console\Output\BufferedOutput;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\UnresolvedFindADocLinks;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
+
+/**
+ * Tests that a Find-a-Doc link to a post the run never read is reported once per field
+ * per source collection, and one to a post the run read but did not import is reported
+ * against its item (#816).
+ *
+ * @command  php vendor/bin/pest tests/Unit/UnresolvedFindADocLinksTest.php
+ */
+beforeEach(function (): void {
+    UnresolvedFindADocLinks::clear();
+    ImportWarningManager::clearWarnings();
+});
+
+afterEach(function (): void {
+    UnresolvedFindADocLinks::clear();
+    ImportWarningManager::clearWarnings();
+});
+
+/**
+ * Hold one condition's links to locations no entry carries.
+ *
+ * @param  string  $postId  The condition's post id
+ * @param  non-empty-list<string>  $locations  The location post ids
+ * @param  string  $site  The site handle
+ */
+function unresolvedConditionLinks(string $postId, array $locations, string $site = 'default'): void
+{
+    UnresolvedFindADocLinks::add('condition_values_not_imported', 'clinical_conditions', 'Condition', $site, $postId, "Condition {$postId}", [
+        ['key' => 'condition_locations', 'collection' => 'clinical_locations', 'posts' => $locations],
+    ]);
+}
+
+/**
+ * The console lines a pass printed.
+ *
+ * @param  BufferedOutput  $output  The output
+ * @return list<string> The lines
+ */
+function unresolvedLines(BufferedOutput $output): array
+{
+    return array_values(array_filter(explode(PHP_EOL, $output->fetch()), static fn (string $line): bool => $line !== ''));
+}
+
+it('reports links from three items to a post the run never read as one warning for the field, with the ids in its detail', function (): void {
+    unresolvedConditionLinks('1', ['900']);
+    unresolvedConditionLinks('2', ['900', '901']);
+    unresolvedConditionLinks('3', ['900']);
+    $output = new BufferedOutput;
+
+    UnresolvedFindADocLinks::resolve('default', $output);
+
+    expect(ImportWarningManager::getWarnings('content', 'condition_values_not_imported'))->toBe([[
+        'site' => 'default',
+        'collection' => 'clinical_conditions',
+        'field' => 'condition_locations',
+        'target_collection' => 'clinical_locations',
+        'links' => 4,
+        'detail' => 'condition_locations: 4 links to posts that are not clinical_locations posts in this run',
+        'post_ids' => ['900', '901'],
+    ]])
+        ->and(unresolvedLines($output))->toBe(['clinical_conditions condition_locations: 4 links to posts that are not clinical_locations posts in this run; not imported.'])
+        ->and(UnresolvedFindADocLinks::all())->toBe([]);
+});
+
+it('reports a link to a post the run read but did not import against its item', function (): void {
+    UnresolvedFindADocLinks::recordPost('clinical_locations', 'default', '700');
+    UnresolvedFindADocLinks::recordPost('clinical_locations', 'default', '701');
+    unresolvedConditionLinks('1', ['700', '701']);
+    $output = new BufferedOutput;
+
+    UnresolvedFindADocLinks::resolve('default', $output);
+
+    expect(ImportWarningManager::getWarnings('content', 'condition_values_not_imported'))->toBe([[
+        'site' => 'default',
+        'post_id' => '1',
+        'title' => 'Condition 1',
+        'detail' => 'condition_locations: posts 700, 701 have no clinical_locations entry',
+    ]])
+        ->and(unresolvedLines($output))->toBe(["Condition 1 'Condition 1': condition_locations: posts 700, 701 have no clinical_locations entry; not imported."]);
+});
+
+it('splits a field carrying both kinds of link, and groups only the posts the run never read', function (): void {
+    UnresolvedFindADocLinks::recordPost('clinical_locations', 'default', '700');
+    unresolvedConditionLinks('1', ['900', '700']);
+    unresolvedConditionLinks('2', ['900']);
+
+    UnresolvedFindADocLinks::resolve('default', new BufferedOutput);
+
+    expect(array_column(ImportWarningManager::getWarnings('content', 'condition_values_not_imported'), 'detail'))->toBe([
+        'condition_locations: post 700 has no clinical_locations entry',
+        'condition_locations: 2 links to posts that are not clinical_locations posts in this run',
+    ]);
+});
+
+it('groups by field, target collection, source collection and warning type, and says one link in the singular', function (): void {
+    unresolvedConditionLinks('1', ['900']);
+    UnresolvedFindADocLinks::add('condition_values_not_imported', 'clinical_conditions', 'Condition', 'default', '1', 'Condition 1', [
+        ['key' => 'condition_physicians', 'collection' => 'people', 'posts' => ['900']],
+    ]);
+    UnresolvedFindADocLinks::add('treatment_values_not_imported', 'clinical_services', 'Treatment', 'default', '5', 'Treatment 5', [
+        ['key' => 'condition_locations', 'collection' => 'clinical_locations', 'posts' => ['900']],
+    ]);
+
+    UnresolvedFindADocLinks::resolve('default', new BufferedOutput);
+
+    expect(array_column(ImportWarningManager::getWarnings('content', 'condition_values_not_imported'), 'detail'))->toBe([
+        'condition_locations: 1 link to posts that are not clinical_locations posts in this run',
+        'condition_physicians: 1 link to posts that are not people posts in this run',
+    ])
+        ->and(array_column(ImportWarningManager::getWarnings('content', 'treatment_values_not_imported'), 'collection'))->toBe(['clinical_services']);
+});
+
+it('reads a post as carried only on its own site and in its own collection', function (): void {
+    UnresolvedFindADocLinks::recordPost('clinical_locations', 'other', '700');
+    UnresolvedFindADocLinks::recordPost('people', 'default', '700');
+    unresolvedConditionLinks('1', ['700']);
+
+    UnresolvedFindADocLinks::resolve('default', new BufferedOutput);
+
+    expect(array_column(ImportWarningManager::getWarnings('content', 'condition_values_not_imported'), 'post_ids'))->toBe([['700']]);
+});
+
+it('keeps another site\'s links for its own pass, and reports each link once', function (): void {
+    unresolvedConditionLinks('1', ['900']);
+    unresolvedConditionLinks('2', ['901'], 'other');
+
+    UnresolvedFindADocLinks::resolve('default', new BufferedOutput);
+    UnresolvedFindADocLinks::resolve('default', new BufferedOutput);
+
+    expect(ImportWarningManager::getWarnings('content', 'condition_values_not_imported'))->toHaveCount(1)
+        ->and(array_column(UnresolvedFindADocLinks::all(), 'site'))->toBe(['other']);
+
+    UnresolvedFindADocLinks::resolve('other', new BufferedOutput);
+
+    expect(array_column(ImportWarningManager::getWarnings('content', 'condition_values_not_imported'), 'post_ids'))->toBe([['900'], ['901']]);
+});
+
+it('reports this site\'s links held after another site\'s', function (): void {
+    unresolvedConditionLinks('2', ['901'], 'other');
+    unresolvedConditionLinks('1', ['900']);
+
+    UnresolvedFindADocLinks::resolve('default', new BufferedOutput);
+
+    expect(array_column(ImportWarningManager::getWarnings('content', 'condition_values_not_imported'), 'post_ids'))->toBe([['900']])
+        ->and(array_column(UnresolvedFindADocLinks::all(), 'site'))->toBe(['other']);
+});
+
+it('lists the ids in numeric order', function (): void {
+    unresolvedConditionLinks('1', ['1000', '99', '200']);
+
+    UnresolvedFindADocLinks::resolve('default', new BufferedOutput);
+
+    expect(array_column(ImportWarningManager::getWarnings('content', 'condition_values_not_imported'), 'post_ids'))->toBe([['99', '200', '1000']]);
+});
+
+it('forgets the posts read when cleared', function (): void {
+    UnresolvedFindADocLinks::recordPost('clinical_locations', 'default', '700');
+    UnresolvedFindADocLinks::clear();
+    unresolvedConditionLinks('1', ['700']);
+
+    UnresolvedFindADocLinks::resolve('default', new BufferedOutput);
+
+    expect(array_column(ImportWarningManager::getWarnings('content', 'condition_values_not_imported'), 'post_ids'))->toBe([['700']]);
+});

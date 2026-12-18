@@ -70,7 +70,7 @@ beforeEach(function (): void {
         ],
         'building_division' => [
             ...array_fill_keys(['title', 'name', 'parking_facility'], []),
-            'subtype_division' => $radio(['Wikidata_Building_Q41176'], ['schema_object' => 'equals empty']),
+            'subtype_division' => $radio(['Wikidata_Building_Q41176', 'Wikidata_Wing_Q1125776'], ['schema_object' => 'equals empty']),
         ],
         'parking_facility' => array_fill_keys(['title', 'name'], []),
     ];
@@ -327,6 +327,18 @@ it('creates a building and a complex on the blueprint the subtype names', functi
         ->and($complex->get('title'))->toBe('Main Campus')
         ->and($complex->get('subtype_complex'))->toBe('Wikidata_MedicalFacility_Q4260475')
         ->and($result->unmatchedSubtypes)->toBe([]);
+});
+
+it('keeps the subtype an entry has when the imported one is not offered by its blueprint, and reports it', function (): void {
+    buildingCurated('f-wing', 'building_division', ['title' => 'F Wing', 'subtype_division' => 'Wikidata_Wing_Q1125776']);
+
+    $result = buildingImport([buildingTerm(1, 'f-wing', 'F Wing', [
+        'facility_place_subtype' => 'building',
+        'facility_place_subtype_building' => 'SchemaOrg_Hospital',
+    ])]);
+
+    expect($result->unmatchedSubtypes)->toBe([['slug' => 'f-wing', 'subtype' => 'SchemaOrg_Hospital']])
+        ->and(buildingEntry('f-wing')->get('subtype_division'))->toBe('Wikidata_Wing_Q1125776');
 });
 
 it('writes to the entry with the slug, keeping its blueprint', function (): void {

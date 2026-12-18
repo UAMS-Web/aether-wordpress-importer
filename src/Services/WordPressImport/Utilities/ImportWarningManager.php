@@ -174,6 +174,18 @@ class ImportWarningManager
                     return;
                 }
             }
+        } elseif ($category === 'content' && $type === 'missing_reusable_blocks') {
+            // Each content type's pass can reference the same absent block, so a block
+            // missing from a site's export is reported once per run (#918)
+            foreach ($existingWarnings as $existingWarning) {
+                if (
+                    ($existingWarning['post_id'] ?? '') === ($data['post_id'] ?? '')
+                    && ($existingWarning['site'] ?? '') === ($data['site'] ?? '')
+                ) {
+                    // Duplicate found, don't add this warning
+                    return;
+                }
+            }
         } elseif ($category === 'content' && \str_starts_with($type, 'embedded_form_')) {
             // An embedded form block can be read by more than one pass over the same
             // content, so the same report about the same block is recorded once (#731)

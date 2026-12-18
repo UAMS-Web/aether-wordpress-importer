@@ -8,6 +8,8 @@ One entry per symptom, as you meet it: the message or behavior, its cause, and t
 - [Imported content looks wrong after a warning](#imported-content-looks-wrong-after-a-warning)
 - [A warning names an export part that could not be parsed](#a-warning-names-an-export-part-that-could-not-be-parsed)
 - [An unattended run imports one type and exits non-zero](#an-unattended-run-imports-one-type-and-exits-non-zero)
+- [A site's news page is not designated](#a-sites-news-page-is-not-designated)
+- [A reusable block is referenced but is not in the export](#a-reusable-block-is-referenced-but-is-not-in-the-export)
 - [Fixed](#fixed)
 
 ## The command refuses the export file
@@ -81,6 +83,14 @@ The run's output says `department_hub_page` was not set, or was left as it is.
 **Cause:** the news page comes from the WordPress posts page, which only the migration API's options endpoint reports. A run that reads a WXR file, a run that imported no pages, a site with no posts page, and a posts page that did not import all leave it unset.
 
 **Fix:** set a posts page in WordPress (**Settings, Reading**), then import pages with `--source=api` ([Importing from the migration API](Importing-from-the-migration-API.md)). The message names the site and the reason, and a posts page that did not import, like any failure, is also in the warning summary.
+
+## A reusable block is referenced but is not in the export
+
+The run prints `Reusable block <id> is referenced but is not in the export, so it was not imported.`, and the warning summary lists the block under `missing_reusable_blocks` with its site.
+
+**Cause:** a page or another reusable block uses a WordPress reusable block (`wp_block`) whose post is not in the export, for example one that was deleted, or one from another site of the network. Each such block is reported once per run.
+
+**Fix:** where the block still exists, export it with the content that uses it and run the import again; otherwise edit the content that names it in WordPress.
 
 ## Fixed
 

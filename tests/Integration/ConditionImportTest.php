@@ -13,6 +13,7 @@ use Statamic\Fields\Blueprint;
 use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
 use Symfony\Component\Console\Output\BufferedOutput;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\UnresolvedFindADocLinks;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\ConditionEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
@@ -38,6 +39,7 @@ use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
 uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
 
 beforeEach(function (): void {
+    UnresolvedFindADocLinks::clear();
     config(['statamic.search.indexes' => []]);
 
     Site::setSites([
@@ -60,6 +62,7 @@ beforeEach(function (): void {
 });
 
 afterEach(function (): void {
+    UnresolvedFindADocLinks::clear();
     LinkProcessor::clearDeferredData();
     BaseEntryCreator::clearTaxonomyCaches();
     ImportWarningManager::clearWarnings();
@@ -368,6 +371,8 @@ it('links each related post to the entry it was imported as, and reports a post 
         ],
     ])]);
 
+    // The final pass reports the link to a post the run never read (#816)
+    UnresolvedFindADocLinks::resolve('default', new BufferedOutput);
     $entry = conditionEntry('asthma');
     $missing = ImportWarningManager::getWarnings('content', 'condition_values_not_imported');
 
@@ -380,8 +385,31 @@ it('links each related post to the entry it was imported as, and reports a post 
         ->and($entry->get('schema_secondary_prevention'))->toBe(['clinical_services-target'])
         ->and($entry->get('schema_possible_treatment'))->toBe(['clinical_services-target'])
         ->and($entry->get('schema_typical_test'))->toBe(['clinical_services-target'])
-        ->and(array_column($missing, 'detail'))->toBe(['condition_treatments: post 4999 has no clinical_services entry'])
-        ->and(array_column($missing, 'post_id'))->toBe(['310']);
+        ->and(array_column($missing, 'detail'))->toBe(['condition_treatments: 1 link to posts that are not clinical_services posts in this run'])
+        ->and(array_column($missing, 'collection'))->toBe(['clinical_conditions'])
+        ->and(array_column($missing, 'post_ids'))->toBe([['4999']]);
+});
+
+it('notes each condition it reads, so a link to one is reported against the item that holds it (#816)', function (): void {
+    conditionImportRun([MigrationApiFixtures::post('condition', ['id' => 321, 'slug' => 'noted', 'title' => 'Noted', 'status' => 'draft', 'meta' => []])]);
+    UnresolvedFindADocLinks::add('treatment_values_not_imported', 'clinical_services', 'Treatment', 'default', '9', 'Treatment 9', [
+        ['key' => 'treatment_link', 'collection' => 'clinical_conditions', 'posts' => ['321']],
+    ]);
+
+    UnresolvedFindADocLinks::resolve('default', new BufferedOutput);
+
+    expect(array_column(ImportWarningManager::getWarnings('content', 'treatment_values_not_imported'), 'detail'))
+        ->toBe(['treatment_link: post 321 has no clinical_conditions entry']);
+});
+
+it('reports a link value that is not a list of post ids, naming the condition (#816)', function (): void {
+    conditionImportRun([MigrationApiFixtures::post('condition', ['id' => 322, 'slug' => 'gout', 'title' => 'Gout', 'meta' => ['condition_treatments' => 'not-a-list']])]);
+
+    // The fixture's empty body is reported first, by the fields the post maps
+    expect(ImportWarningManager::getWarnings('content', 'condition_values_not_imported'))->toBe([
+        ['site' => 'default', 'post_id' => '322', 'title' => 'Gout', 'detail' => 'post body: the clinical_condition blueprint has no body field'],
+        ['site' => 'default', 'post_id' => '322', 'title' => 'Gout', 'detail' => "condition_treatments: 'not-a-list' is not a list of post ids"],
+    ]);
 });
 
 it('leaves a condition the site refused to save out of the page data, reporting it (#837)', function (): void {

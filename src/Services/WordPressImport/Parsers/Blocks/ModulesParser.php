@@ -34,10 +34,16 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogConte
  *   - modules_uams_section -> SectionParser
  *   - modules_image_side -> SideBySideParser
  *
- * Unsupported module types (not currently implemented):
- *   - modules_hero -> HeroParser (not implemented)
- *   - modules_post_tile -> PostTileParser (not implemented)
- *   - modules_post_tiles -> PostTilesParser (not implemented)
+ * Module types deliberately left unmapped (each is skipped with a warning naming it):
+ *   - modules_hero
+ *   - modules_post_tile
+ *   - modules_post_tiles
+ *
+ * The page builder has no block for a post tile (#921), so there is nothing to map
+ * `modules_post_tile` or `modules_post_tiles` to, and mapping them to an existing block
+ * would change what the tile shows. Neither appears in the 259 sampled exports
+ * (`modules_hero` appears in 4), and the first pilot import met them on one page. A type
+ * moves into SUPPORTED_MODULES once a destination block exists.
  */
 class ModulesParser
 {

@@ -16,8 +16,9 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryQue
  * Each field is a list of WordPress post ids. Each id is resolved to the entry an
  * import made of that post, the one carrying it as `wordpress_post_id` in the target
  * collection on the same site, and the field holds those entries in WordPress order.
- * A post no entry carries yet is reported rather than written: its own import has not
- * run, or the post no longer exists. The host keeps each field in two-way sync with the
+ * A post no entry carries yet is returned under `missing` rather than written: its own
+ * import has not run, or the post no longer exists, which UnresolvedFindADocLinks tells
+ * apart once the run is over (#816). The host keeps each field in two-way sync with the
  * target's provider field, so the link need only be written from one side.
  */
 final class ProviderRelationshipMapper
@@ -65,12 +66,13 @@ final class ProviderRelationshipMapper
      *
      * @param  array<string, string>  $meta  The provider's postmeta, one value per key
      * @param  string  $site  The Statamic site the provider is imported into
-     * @return array{data: array<string, list<string>>, unreadable: list<string>} The fields, and each value left out
+     * @return array{data: array<string, list<string>>, unreadable: list<string>, missing: list<array{key: string, collection: string, posts: non-empty-list<string>}>} The fields, each value left out, and each field's posts no entry carries
      */
     public function map(array $meta, string $site): array
     {
         $data = [];
         $unreadable = [];
+        $missingLinks = [];
 
         foreach (self::RELATIONSHIPS as $key => ['field' => $field, 'collection' => $collection]) {
             $value = trim($meta[$key] ?? '');
@@ -108,6 +110,11 @@ final class ProviderRelationshipMapper
                 $postId = (string) $postId;
                 $entryId = $this->resolve($key, $collection, $site, $postId, $unreadable);
 
+                // A post more than one entry carries is reported already
+                if ($entryId === false) {
+                    continue;
+                }
+
                 if ($entryId === null) {
                     $missing[] = $postId;
                 } elseif (! \in_array($entryId, $entryIds, true)) {
@@ -116,7 +123,7 @@ final class ProviderRelationshipMapper
             }
 
             if ($missing !== []) {
-                $unreadable[] = "{$key}: ".(\count($missing) === 1 ? 'post '.$missing[0].' has' : 'posts '.implode(', ', $missing).' have')." no {$collection} entry";
+                $missingLinks[] = ['key' => $key, 'collection' => $collection, 'posts' => $missing];
             }
 
             if ($entryIds !== []) {
@@ -124,7 +131,7 @@ final class ProviderRelationshipMapper
             }
         }
 
-        return ['data' => $data, 'unreadable' => $unreadable];
+        return ['data' => $data, 'unreadable' => $unreadable, 'missing' => $missingLinks];
     }
 
     /**
@@ -135,9 +142,9 @@ final class ProviderRelationshipMapper
      * @param  string  $site  The Statamic site
      * @param  string  $postId  The WordPress post id
      * @param  list<string>  $unreadable  Each value left out, added to
-     * @return string|null The entry id, or null when no single entry carries the post
+     * @return string|false|null The entry id; false when more than one entry carries the post, which is reported; null when none does
      */
-    private function resolve(string $key, string $collection, string $site, string $postId, array &$unreadable): ?string
+    private function resolve(string $key, string $collection, string $site, string $postId, array &$unreadable): string|false|null
     {
         $cacheKey = "{$collection}::{$site}::{$postId}";
 
@@ -150,7 +157,7 @@ final class ProviderRelationshipMapper
         if (\count($found) > 1) {
             $unreadable[] = "{$key}: post {$postId} is carried by more than one {$collection} entry ('".implode("', '", $found)."')";
 
-            return null;
+            return false;
         }
 
         if ($found === []) {

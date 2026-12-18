@@ -17,6 +17,7 @@ use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\DeferredClinicalResourceLinks;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\UnresolvedFindADocLinks;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\ClinicalResourceEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
@@ -51,6 +52,7 @@ uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
 const RESOURCE_BLUEPRINTS = ['another', 'article', 'document', 'infographic', 'provider_spotlight', 'video'];
 
 beforeEach(function (): void {
+    UnresolvedFindADocLinks::clear();
     config(['statamic.search.indexes' => []]);
 
     Site::setSites([
@@ -72,6 +74,7 @@ beforeEach(function (): void {
 });
 
 afterEach(function (): void {
+    UnresolvedFindADocLinks::clear();
     DeferredClinicalResourceLinks::clear();
     LinkProcessor::clearDeferredData();
     BaseEntryCreator::clearTaxonomyCaches();
@@ -476,6 +479,7 @@ it('links each related post to the entry it was imported as, and reports a post 
     // The post with no entry is reported by the final pass, not when the resource is saved
     $before = ImportWarningManager::getWarnings('content', 'clinical_resource_values_not_imported');
     DeferredClinicalResourceLinks::resolve('default', new BufferedOutput);
+    UnresolvedFindADocLinks::resolve('default', new BufferedOutput);
 
     $entry = resourceEntry('asthma-guide');
     $missing = ImportWarningManager::getWarnings('content', 'clinical_resource_values_not_imported');
@@ -487,8 +491,8 @@ it('links each related post to the entry it was imported as, and reports a post 
         ->and($entry->get('clinical_conditions'))->toBe(['clinical_conditions-target'])
         ->and($entry->get('clinical_services'))->toBe(['clinical_services-target'])
         ->and($entry->get('clinical_resources'))->toBe(['clinical_resources-target'])
-        ->and(array_column($missing, 'detail'))->toBe(['clinical_resource_providers: post 4999 has no people entry'])
-        ->and(array_column($missing, 'post_id'))->toBe(['420'])
+        ->and(array_column($missing, 'detail'))->toBe(['clinical_resource_providers: 1 link to posts that are not people posts in this run'])
+        ->and(array_column($missing, 'post_ids'))->toBe([['4999']])
         ->and($before)->toBe([]);
 });
 
@@ -540,11 +544,14 @@ it('links a resource to a related resource imported after it in the same run, re
         ->and(DeferredClinicalResourceLinks::all())->toBe([]);
 });
 
-it('reports a link whose post never imports once, at the end, naming the resource and the post (#795)', function (): void {
+it('reports a link to a post the run read but never imported once, at the end, naming the resource and the post (#795, #816)', function (): void {
     resourceImportRun([resourcePost(432, 'lonely-guide', ['clinical_resource_type' => 'text', 'clinical_resource_locations' => serialize(['4777'])])]);
 
+    // The run read location 4777, and it did not import
+    UnresolvedFindADocLinks::recordPost('clinical_locations', 'default', '4777');
     $output = new BufferedOutput;
     DeferredClinicalResourceLinks::resolve('default', $output);
+    UnresolvedFindADocLinks::resolve('default', $output);
 
     expect(ImportWarningManager::getWarnings('content', 'clinical_resource_values_not_imported'))->toBe([[
         'site' => 'default',
@@ -569,10 +576,11 @@ it('finishes a mixed field in WordPress order, each entry once, reporting only t
     // The provider imports after the resource
     resourceTarget('people', 4888, 'late-person');
     DeferredClinicalResourceLinks::resolve('default', new BufferedOutput);
+    UnresolvedFindADocLinks::resolve('default', new BufferedOutput);
 
     expect($before)->toBe(['early-person'])
         ->and(resourceEntry('mixed-guide')->get('clinical_providers'))->toBe(['late-person', 'early-person'])
-        ->and(array_column(ImportWarningManager::getWarnings('content', 'clinical_resource_values_not_imported'), 'detail'))->toBe(['clinical_resource_providers: post 4999 has no people entry']);
+        ->and(array_column(ImportWarningManager::getWarnings('content', 'clinical_resource_values_not_imported'), 'detail'))->toBe(['clinical_resource_providers: 1 link to posts that are not people posts in this run']);
 });
 
 it('defers nothing for a field it resolved in full, and leaves the entry unsaved by the pass (#795)', function (): void {
@@ -768,14 +776,18 @@ it('writes no clinical_expertise to a resource with no area of expertise, missin
 
 it('reports an area of expertise that never imports, naming the resource and the post (#62)', function (): void {
     resourceImportRun([resourcePost(616, 'unlinked-expertise-guide', ['clinical_resource_type' => 'text', 'clinical_resource_aoe' => '4778'])]);
+
+    // The run read area of expertise 4778, and it did not import (#816)
+    UnresolvedFindADocLinks::recordPost('clinical_expertise', 'default', '4778');
     DeferredClinicalResourceLinks::resolve('default', new BufferedOutput);
+    UnresolvedFindADocLinks::resolve('default', new BufferedOutput);
 
     // One warning, on the area of expertise field, for this resource
     $warnings = ImportWarningManager::getWarnings('content', 'clinical_resource_values_not_imported');
 
     expect(array_column($warnings, 'post_id'))->toBe(['616'])
         ->and(array_column($warnings, 'site'))->toBe(['default'])
-        ->and(array_column($warnings, 'detail')[0] ?? null)->toBeString()->toStartWith('clinical_resource_aoe: ')
+        ->and(array_column($warnings, 'detail'))->toBe(['clinical_resource_aoe: post 4778 has no clinical_expertise entry'])
         ->and(resourceEntry('unlinked-expertise-guide')->has('clinical_expertise'))->toBeFalse();
 });
 
@@ -1033,12 +1045,13 @@ it('reports a spotlight whose featured provider never imports, naming the post (
     ])]);
 
     DeferredClinicalResourceLinks::resolve('default', new BufferedOutput);
+    UnresolvedFindADocLinks::resolve('default', new BufferedOutput);
     $missing = ImportWarningManager::getWarnings('content', 'clinical_resource_values_not_imported');
 
     expect(resourceEntry('meet-nobody')->has('featured_provider'))->toBeFalse()
         ->and(resourceEntry('meet-nobody')->has('publish_depends_on'))->toBeFalse()
-        ->and(array_column($missing, 'detail'))->toBe(['clinical_resource_spotlight_provider: post 4299 has no people entry'])
-        ->and(array_column($missing, 'post_id'))->toBe(['442']);
+        ->and(array_column($missing, 'detail'))->toBe(['clinical_resource_spotlight_provider: 1 link to posts that are not people posts in this run'])
+        ->and(array_column($missing, 'post_ids'))->toBe([['4299']]);
 });
 
 it('still imports the providers and ontology links of a resource that is not a spotlight (#58)', function (): void {
@@ -1054,6 +1067,35 @@ it('still imports the providers and ontology links of a resource that is not a s
 
     expect($entry->get('clinical_providers'))->toBe(['dr-article'])
         ->and($entry->has('featured_provider'))->toBeFalse();
+});
+
+it('notes each resource it reads, so a link to one is reported against the item that holds it (#816)', function (): void {
+    resourceImportRun([resourcePost(437, 'noted-guide', ['clinical_resource_type' => 'text'], ['status' => 'draft'])]);
+    UnresolvedFindADocLinks::add('treatment_values_not_imported', 'clinical_services', 'Treatment', 'default', '9', 'Treatment 9', [
+        ['key' => 'treatment_link', 'collection' => 'clinical_resources', 'posts' => ['437']],
+    ]);
+
+    UnresolvedFindADocLinks::resolve('default', new BufferedOutput);
+
+    expect(array_column(ImportWarningManager::getWarnings('content', 'treatment_values_not_imported'), 'detail'))
+        ->toBe(['treatment_link: post 437 has no clinical_resources entry']);
+});
+
+it('reports a post two entries carry when the final pass finishes the field, naming the resource (#816)', function (): void {
+    resourceImportRun([resourcePost(436, 'twin-guide', ['clinical_resource_type' => 'text', 'clinical_resource_providers' => serialize(['4890'])])]);
+
+    // Two providers carrying post 4890 import after the resource
+    resourceTarget('people', 4890, 'twin-one');
+    resourceTarget('people', 4890, 'twin-two');
+    $output = new BufferedOutput;
+    DeferredClinicalResourceLinks::resolve('default', $output);
+    $warnings = ImportWarningManager::getWarnings('content', 'clinical_resource_values_not_imported');
+    $first = $warnings[0] ?? [];
+
+    expect($warnings)->toHaveCount(1)
+        ->and(\is_array($first) ? array_diff_key($first, ['detail' => true]) : [])->toBe(['site' => 'default', 'post_id' => '436', 'title' => 'Twin Guide'])
+        ->and(\is_array($first) ? $first['detail'] ?? '' : '')->toStartWith('clinical_resource_providers: post 4890 is carried by more than one people entry (')
+        ->and($output->fetch())->toContain("Clinical resource 436 'Twin Guide': clinical_resource_providers: post 4890 is carried by more than one people entry (");
 });
 
 it('leaves a resource the site refused to save out of the page data, reporting it (#837)', function (): void {

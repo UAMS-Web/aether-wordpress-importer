@@ -1821,3 +1821,23 @@ The standalone test bases now refuse stray HTTP: `StatamicTestCase` for `tests/I
 **Rejected: keeping the merge for hand-maintained values.** The merge kept a saved value wherever the rerun's was blank, so a value deleted in WordPress could never be removed by an import, and a hand edit and a stale WordPress value were indistinguishable. Holiday and mixed-mode modified-hours sets maintained in Statamic were kept the same way, and are now cleared on overwrite.
 
 **Accepted cost.** A link the other side's import added and the location's post does not carry is removed by a locations-only rerun, and returns when the other side's import is rerun. A value entered only in Statamic must be entered in WordPress, or the location skipped rather than overwritten.
+
+## 2026-12-17 The importer splits its large, frequently changed source files into traits for mutation sharding (#899)
+
+**Decided 2026-12-17, on #899.** The mutation job mutates the whole of every changed `src` file, and `mutate-shards` splits a pull request's changed files across jobs by file size without giving one file to two jobs, so one large file is one indivisible job whatever the shard count. On `CI` run `50193378606` (#886), 444 mutants in one file took 2534 s of a 3113 s job, about 5.7 s a mutant. The importer splits the large files that pull requests change often, and it splits them into traits.
+
+**Which files.** The large and frequently changed ones, about 5 to 8 of them. Measured on `main` at `c86597d91`, 37 of 392 `src` files are over 1,000 lines, and the most-changed files over the previous 30 days are mostly not the largest, so a size rule and a churn rule pick different files. `ImportWordPress`, `EntryCreator`, `LocationEntryCreator` and `TablePressEntryCreator` go first, each both large and changed 5 to 15 times in those 30 days.
+
+**How.** Each file is carved into traits the class uses, the pattern `Console/Commands/Concerns` already follows. The declared class names and contracts stay unchanged, so the public surface in `README.md` holds. Collaborator classes come only later, where a part has one clear job, and that is a separate decision.
+
+**Before any file is split.** The first slice counts mutants per file from a mutation log, since line count only stands in for them, and checks two hazards. The first is `declare(strict_types=1)`: Find-a-Doc's split of its location template (#1715) kept the code before the header in the frame, because several `@pest-mutate-ignore` notes rely on PHP's type coercion and Pint adds `strict_types` to a PHP-only file. The second is `tests/mutate-ignore-breadth.baseline.json`, which keys findings by file path, so moving annotated code changes the baseline.
+
+**Rejected: splitting every file over a size threshold.** It is a refactor of 37 files for a gain most of them never deliver, because most large files are rarely changed.
+
+**Rejected: splitting on demand when a job passes a time budget.** The next large-file pull request would absorb a job of about 50 minutes before anything was split.
+
+**Rejected: extracting collaborator classes first.** It is the better end state where a part has a clear responsibility, but it changes wiring and moves tests with the classes, which is more risk than a first slice needs.
+
+**Rejected: not splitting and relying on `--parallel`.** It is the baseline #898 measures against, and it does not help a pull request that changes one large file if `--parallel` does not fit the suite. The decision does not depend on #898's result.
+
+**Accepted cost.** Moving annotated code changes the path-keyed baseline, and a trait keeps the coupling of the class hidden rather than improving the design. Mutants per file stay unmeasured until the first slice counts them.
