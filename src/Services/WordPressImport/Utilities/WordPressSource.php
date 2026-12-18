@@ -118,7 +118,7 @@ final class WordPressSource
     ): ?string {
         $parts = \parse_url(\trim($url));
 
-        if (! \is_array($parts) || ! isset($parts['host']) || $parts['host'] === '') {
+        if (! \is_array($parts) || ! isset($parts['host'])) {
             return null;
         }
 
@@ -145,10 +145,15 @@ final class WordPressSource
     ): array {
         $site = self::siteKey($siteUrl);
 
-        // The export carries ids as text, so take only a string of digits
+        // The export carries ids as text, so take only a string of digits: a cast alone reads `12abc` as 12
         if (\is_string($id)) {
             $id = \trim($id);
-            $id = \ctype_digit($id) ? (int) $id : 0;
+
+            if (! \ctype_digit($id)) {
+                return [];
+            }
+
+            $id = (int) $id;
         }
 
         if ($site === null || $id < 1) {
