@@ -1865,3 +1865,13 @@ The standalone test bases now refuse stray HTTP: `StatamicTestCase` for `tests/I
 **Rejected: not splitting and relying on `--parallel`.** It is the baseline #898 measures against, and it does not help a pull request that changes one large file if `--parallel` does not fit the suite. The decision does not depend on #898's result.
 
 **Accepted cost.** Moving annotated code changes the path-keyed baseline, and a trait keeps the coupling of the class hidden rather than improving the design. Mutants per file stay unmeasured until the first slice counts them.
+
+## 2026-12-18 The mutation job runs its mutants in parallel (#898)
+
+**Decided 2026-12-18, on #898.** The chain's `mutate` job passes `mutate-parallel: true`, so `composer mutate` runs with `--parallel`. Measured on one changed file of 192 mutants (one docblock word in `NonAcfBlockParser.php`), both arms on `ubuntu-latest` in the same chain release: the mutation phase took 698 s serial and 386 s parallel, 192 mutants tested and a 100.00% score in both, and the whole job 1339 s against 633 s, because the chain also runs the base suite under `--parallel` (599 s to 193 s). Both runs passed `composer test:mutation-instrument`, with mutation-to-base ratios of 1.2 and 2.0, inside the healthy band. The figures and run ids are on #898.
+
+**Why it holds here when `--parallel` was rejected for the Pest suite.** That rejection was a `rename()` race in Testbench's cache directory on Windows. The mutation job runs on Ubuntu alone, and the parallel run passed there. `composer mutate` ends in `--path=src` with no fixed test path, and `uams-web/patches-pest-plugin-mutate` is already required, so no `--max-batch-size` was needed.
+
+**Rejected: `mutate-shards`.** It only helps a pull request that changes two or more `src` files, and #899 splits the large files for that. It stays a separate lever, measured against the typical pull request size.
+
+**Accepted cost.** One sample per arm, on Linux, on one file with no survivors: the run shows no false survivor, not that the parallel runner catches every survivor the serial one catches. The speedup on a large file (the 444-mutant file of #886 took 2534 s serial) is not measured, and the first pull request that changes one shows it.
