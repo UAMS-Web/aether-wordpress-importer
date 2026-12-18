@@ -417,3 +417,48 @@ it('does not put the entry data into the message', function (): void {
         ->and($message)->not->toContain('+15015550177')
         ->and($message)->not->toContain('+15015550188');
 });
+
+it('accepts a file a listener re-quoted so a non-breaking space reads back as one', function (): void {
+    $entry = writerEntry('main-clinic');
+    $entry->set('text', 'Parking is available\_adjacent to the building.');
+    // What the host's Bard sanitizer does on save: the single-quoted `\_` value becomes double-quoted
+    Event::listen(EntrySaved::class, static function (EntrySaved $event): void {
+        $path = $event->entry instanceof Entry ? $event->entry->path() : null;
+        \assert(\is_string($path));
+        $requoted = \str_replace("text: 'Parking is available\\_adjacent to the building.'", 'text: "Parking is available\\_adjacent to the building."', LocalFile::get($path));
+        // The rewrite must have happened, or the test would pass on an untouched file
+        expect($requoted)->not->toBe(LocalFile::get($path));
+        LocalFile::put($path, $requoted);
+    });
+
+    LocationEntryWriter::save($entry);
+
+    $path = $entry->path();
+    \assert(\is_string($path));
+    expect(LocalFile::get($path))->toContain('text: "Parking is available\_adjacent to the building."');
+});
+
+it('still refuses a file a listener rewrote to hold a different value', function (): void {
+    $entry = writerEntry('main-clinic');
+    Event::listen(EntrySaved::class, static function (EntrySaved $event): void {
+        $path = $event->entry instanceof Entry ? $event->entry->path() : null;
+        \assert(\is_string($path));
+        LocalFile::put($path, \str_replace("'+15015550100'", "'+15015550109'", LocalFile::get($path)));
+    });
+
+    expect(fn () => LocationEntryWriter::save($entry))
+        ->toThrow(RuntimeException::class, "Could not save location 'main-clinic' in Statamic. The file at");
+});
+
+it('compares two entry files by the data they hold', function (string $onDisk, string $expected, bool $same): void {
+    expect(LocationEntryWriter::holdSameData($onDisk, $expected))->toBe($same);
+})->with([
+    'a double-quoted escape and a single-quoted pair' => ["---\ntext: \"a\\_b\"\n---\n", "---\ntext: 'a\\_b'\n---\n", true],
+    'a quote written two ways' => ["---\ntext: \"it's\"\n---\n", "---\ntext: 'it''s'\n---\n", true],
+    'a nested value' => ["---\nrows:\n  -\n    text: \"a\\_b\"\n---\n", "---\nrows:\n  -\n    text: 'a\\_b'\n---\n", true],
+    'a different value' => ["---\ntext: 'a b'\n---\n", "---\ntext: 'a c'\n---\n", false],
+    'a value missing' => ["---\ntitle: x\n---\n", "---\ntitle: x\ntext: y\n---\n", false],
+    'a plain space for the escape' => ["---\ntext: 'a b'\n---\n", "---\ntext: 'a\\_b'\n---\n", false],
+    'a body that differs' => ["---\ntitle: x\n---\none", "---\ntitle: x\n---\ntwo", false],
+    'a file that does not parse' => ["---\ntext: 'a\n  b: [\n---\n", "---\ntext: a\n---\n", false],
+]);

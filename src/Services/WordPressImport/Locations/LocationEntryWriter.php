@@ -8,6 +8,8 @@ use Illuminate\Support\Facades\File as LocalFile;
 use RuntimeException;
 use Statamic\Entries\Entry;
 use Statamic\Entries\RemoveSuffixFromPath;
+use Statamic\Facades\YAML;
+use Statamic\Yaml\ParseException;
 use Throwable;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\EntryOverwriter;
 
@@ -134,9 +136,50 @@ final class LocationEntryWriter
         // An entry's file contents are always text; the assertion is for the analyzer
         // @pest-mutate-ignore: RemoveFunctionCall
         \assert(\is_string($expected));
-        if ($onDisk !== $expected) {
+        // A host listener may rewrite the file without changing what it holds, so the bytes decide only a match
+        if ($onDisk !== $expected && ! self::holdSameData($onDisk, $expected)) {
             throw new RuntimeException("{$failure} The file at '{$path}' differs from the entry: ".self::describeDifference($onDisk, $expected).'.');
         }
+    }
+
+    /**
+     * Whether two entry files hold the same data once read, counting `\_` as a non-breaking space.
+     *
+     * The Bard parser writes a non-breaking space as the two characters `\_`, and the host's
+     * `EntrySaved` sanitizer rewrites such a value in the saved file as a double-quoted YAML
+     * string, where `\_` reads back as U+00A0 (#908). The file then differs from the entry
+     * byte for byte while holding the same value, as `FacilityEntryWriter` already allows (#698).
+     * Public so the comparison can be pinned directly; the writer is its only caller.
+     *
+     * @param  string  $onDisk  The file as read
+     * @param  string  $expected  The entry's file contents
+     * @return bool Whether both read back as the same data
+     */
+    public static function holdSameData(
+        string $onDisk,
+        string $expected
+    ): bool {
+        try {
+            // A file Statamic cannot read back holds nothing the entry does
+            return self::asStored(YAML::parse($onDisk)) === self::asStored(YAML::parse($expected));
+        } catch (ParseException) {
+            return false;
+        }
+    }
+
+    /**
+     * Read a parsed value with every `\_` in its text as the non-breaking space it stands for.
+     *
+     * @param  mixed  $value  A parsed value
+     * @return mixed The value, with `\_` replaced in every string it holds
+     */
+    private static function asStored(mixed $value): mixed
+    {
+        if (\is_string($value)) {
+            return \str_replace('\\_', "\u{00A0}", $value);
+        }
+
+        return \is_array($value) ? \array_map(self::asStored(...), $value) : $value;
     }
 
     /**
