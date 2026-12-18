@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators;
 
-use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use RuntimeException;
 use SimpleXMLElement;
@@ -69,9 +68,15 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  * imports made, in WordPress order (#700). Most of those post types import after
  * locations, so a post no entry carries yet is finished in the final deferred pass
  * (`DeferredClinicalResourceLinks`), and one still without an entry is reported then.
- * The host keeps each link on both sides, and a target's own import may already have
- * added itself to the field, so the location's links are added to the saved ones rather
- * than replacing them.
+ * The links a save writes are the whole field; the final pass adds the ones it finishes
+ * to the field as that save left it.
+ *
+ * Overwriting a location updates the saved entry in place and replaces its data with
+ * what the import writes, as a first import of the same post would (#818). A value
+ * WordPress no longer holds is gone, links and repeater rows included. The entry keeps
+ * its ID; its slug, title and WordPress URL when the post carries none; and its place in
+ * the tree when the post names no parent. A Press Ganey id set in the Control Panel is
+ * replaced too, which reverses #863's rule that kept it.
  *
  * A value a mapper could not read, or chose not to import, is left out and recorded
  * as a `location_values_not_imported` content warning naming the site, the WordPress
@@ -477,38 +482,6 @@ class LocationEntryCreator extends BaseEntryCreator
             $data['mychart_scheduling_options'] = $options;
         }
 
-        $telemedicineDisabled = ($meta[LocationRegularHoursMapper::TELEMEDICINE_QUERY] ?? null) === '0';
-        $telemedicineNoticeCanceled = $telemedicineDisabled || ($meta[LocationSpecialHoursMapper::TELEMEDICINE_SWITCH] ?? null) === '0';
-        $incomingNotices = $data['special_hours'] ?? null;
-        // Modes are strings, which no loose comparison confuses with these
-        // @pest-mutate-ignore: TrueToFalse
-        $telemedicineNoticeImported = \is_array($incomingNotices)
-            && \in_array('wordpress_telemedicine', array_map(self::specialHoursMode(...), $incomingNotices), true);
-        if ($previous instanceof Entry && ($telemedicineNoticeCanceled || $telemedicineNoticeImported)) {
-            $savedNotices = $previous->get('special_hours');
-            // @pest-mutate-ignore: TrueToFalse
-            if (\is_array($savedNotices) && \in_array('telemedicine', array_map(self::specialHoursMode(...), $savedNotices), true)) {
-                $special['notes'][] = 'telemedicine modified hours: review the saved telemedicine notice without an import ID if it came from WordPress';
-            }
-        }
-
-        // A Press Ganey id the entry already holds is kept, since it may have been set in the
-        // Control Panel; a different one from WordPress is reported for review (#863)
-        $pressGaneyNotes = [];
-        $savedPressGaney = self::rowItems($previous?->get('press_ganey_id'));
-        $incomingPressGaney = self::rowItems($data['press_ganey_id'] ?? null);
-        if ($savedPressGaney !== [] && $incomingPressGaney !== []) {
-            if ($savedPressGaney !== $incomingPressGaney) {
-                $pressGaneyNotes[] = \sprintf(
-                    "press_ganey_id: the entry holds '%s' and WordPress holds '%s', so the entry's value is kept",
-                    implode(', ', $savedPressGaney),
-                    implode(', ', $incomingPressGaney)
-                );
-            }
-
-            unset($data['press_ganey_id']);
-        }
-
         // Report every value left out, and every value to check
         $this->report(
             'location_values_not_imported',
@@ -519,7 +492,7 @@ class LocationEntryCreator extends BaseEntryCreator
             $title,
             $output
         );
-        $this->report('location_values_to_check', '', [...$special['notes'], ...$facility['notes'], ...$pressGaneyNotes], $site, $postId, $title, $output);
+        $this->report('location_values_to_check', '', [...$special['notes'], ...$facility['notes']], $site, $postId, $title, $output);
 
         // Record when WordPress last modified the location
         $this->addUpdatedAtField(
@@ -528,13 +501,21 @@ class LocationEntryCreator extends BaseEntryCreator
             'LocationEntryCreator::importLocation'
         );
 
+        // An overwrite keeps the saved title and URL when the post carries none, since a
+        // location without them could not be named or found again (#818)
         if ($previous instanceof Entry) {
-            $data = $this->mergeLocationUpdate($previous, $data, $telemedicineDisabled, $telemedicineNoticeCanceled);
-        } else {
-            // Statamic also leaves null values out of the file; the filter keeps the entry's data clean
-            // @pest-mutate-ignore: UnwrapArrayFilter
-            $data = array_filter($data, static fn (mixed $value): bool => $value !== null);
+            foreach (['title' => $title, 'original_wordpress_url' => $link] as $handle => $incoming) {
+                if (Str::trim($incoming) === '') {
+                    $data[$handle] = $previous->get($handle);
+                }
+            }
         }
+
+        // An overwrite writes the same data a first import would, replacing the saved data
+        // rather than merging with it (#818). Statamic also leaves null values out of the
+        // file; the filter keeps the entry's data clean
+        // @pest-mutate-ignore: UnwrapArrayFilter
+        $data = array_filter($data, static fn (mixed $value): bool => $value !== null);
 
         $published = $status === 'publish' || ($status === '' && $previous?->published() === true);
         $entry = $this->saveEntry(
@@ -573,166 +554,6 @@ class LocationEntryCreator extends BaseEntryCreator
                 DeferredClinicalResourceLinks::defer($collectionHandle, $savedId, $site, $postId, $title, self::ITEM_LABEL, $links['pending'], $this->relationshipMapper, 'location_values_not_imported');
             }
         }
-    }
-
-    /**
-     * Apply populated WordPress values over saved fields on a location rerun.
-     *
-     * @param  array<int|string, mixed>  $incoming  Mapped WordPress values
-     * @param  bool  $telemedicineDisabled  WordPress explicitly turned off the service
-     * @param  bool  $telemedicineNoticeCanceled  WordPress explicitly turned off the temporary schedule or service
-     * @return array<int|string, mixed> Updated location fields
-     */
-    private function mergeLocationUpdate(
-        Entry $existing,
-        array $incoming,
-        bool $telemedicineDisabled,
-        bool $telemedicineNoticeCanceled
-    ): array {
-        $existingData = $existing->data();
-        // An entry's data is always a collection; the check only narrows the type
-        // @pest-mutate-ignore: InstanceOfToTrue
-        if (! $existingData instanceof Collection) {
-            throw new RuntimeException('Could not read saved location fields before updating the entry.');
-        }
-
-        // Mappers use null only for an explicit "None" selection.
-        $clears = array_filter($incoming, static fn (mixed $value): bool => $value === null);
-        $saved = array_diff_key($existingData->all(), $clears);
-        $updates = array_filter($incoming, static fn (mixed $value): bool => $value !== null
-            && $value !== []
-            && (! \is_string($value) || Str::trim($value) !== ''));
-
-        // Each address component is a separate WordPress field. Populated lists replace the saved list.
-        $address = $updates['address'] ?? null;
-        $savedAddress = $saved['address'] ?? null;
-        if (\is_array($address) && \is_array($savedAddress)) {
-            $updates['address'] = array_replace($savedAddress, $address);
-        }
-
-        // These lists combine independent WordPress sources. Update only the groups an import populated.
-        $groupBy = [
-            'description_sections' => static fn (mixed $row): string => \is_array($row) && \is_string($row['type'] ?? null) ? $row['type'] : '',
-            'regular_hours' => self::weeklyHoursMode(...),
-            'special_hours' => self::specialHoursMode(...),
-        ];
-        foreach ($groupBy as $field => $group) {
-            $rows = $saved[$field] ?? null;
-            $incomingRows = $updates[$field] ?? null;
-            if (\is_array($rows) && \is_array($incomingRows)) {
-                $updates[$field] = $this->mergeRowsByGroup($rows, $incomingRows, $group);
-            }
-        }
-
-        // The service switch also controls the weekly telemedicine schedule.
-        $weeklyHours = $updates['regular_hours'] ?? $saved['regular_hours'] ?? null;
-        if ($telemedicineDisabled && \is_array($weeklyHours)) {
-            $updates['regular_hours'] = array_values(array_filter(
-                $weeklyHours,
-                static fn (mixed $row): bool => self::weeklyHoursMode($row) !== 'telemedicine'
-            ));
-        }
-
-        // Only the entry with a WordPress set ID can be removed by its cancellation.
-        $specialHours = $updates['special_hours'] ?? $saved['special_hours'] ?? null;
-        if ($telemedicineNoticeCanceled && \is_array($specialHours)) {
-            $updates['special_hours'] = array_values(array_filter(
-                $specialHours,
-                static fn (mixed $row): bool => self::specialHoursMode($row) !== 'wordpress_telemedicine'
-            ));
-        }
-
-        // The host adds a link from the other side too, so a location's links join the saved ones
-        foreach (self::RELATIONSHIPS as ['field' => $field]) {
-            $links = $updates[$field] ?? null;
-            if (\is_array($links)) {
-                $updates[$field] = DeferredClinicalResourceLinks::withSavedLinks(array_values(array_filter($links, \is_string(...))), $saved[$field] ?? null);
-            }
-        }
-
-        return array_replace($saved, $updates);
-    }
-
-    /**
-     * Replace incoming groups at their first saved position, keeping other rows in order.
-     *
-     * @param  array<mixed>  $saved  Saved rows
-     * @param  array<mixed>  $incoming  New rows
-     * @param  callable(mixed): string  $group  The group each row came from
-     * @return list<mixed> Updated rows
-     */
-    private function mergeRowsByGroup(array $saved, array $incoming, callable $group): array
-    {
-        $updates = [];
-        foreach ($incoming as $row) {
-            $updates[$group($row)][] = $row;
-        }
-
-        $rows = [];
-        foreach ($saved as $row) {
-            $key = $group($row);
-            if (! isset($updates[$key])) {
-                $rows[] = $row;
-
-                continue;
-            }
-
-            array_push($rows, ...$updates[$key]);
-            $updates[$key] = [];
-        }
-
-        foreach ($updates as $remaining) {
-            array_push($rows, ...$remaining);
-        }
-
-        return $rows;
-    }
-
-    /**
-     * The `item` value of each row of a list field, in order.
-     *
-     * @param  mixed  $rows  The field's saved or mapped rows
-     * @return list<string> Each row's item, leaving out a row without one
-     */
-    private static function rowItems(mixed $rows): array
-    {
-        $items = [];
-
-        foreach (\is_array($rows) ? $rows : [] as $row) {
-            $item = \is_array($row) ? ($row['item'] ?? null) : null;
-
-            if (\is_string($item) && $item !== '') {
-                $items[] = $item;
-            }
-        }
-
-        return $items;
-    }
-
-    private static function weeklyHoursMode(mixed $row): string
-    {
-        return \is_array($row) && ($row['service_mode'] ?? null) === 'telemedicine' ? 'telemedicine' : 'in_person';
-    }
-
-    private static function specialHoursMode(mixed $row): string
-    {
-        // Holiday and mixed-mode sets are maintained in Statamic.
-        if (! \is_array($row) || ($row['type'] ?? null) !== 'temporary_change') {
-            return '';
-        }
-
-        if (($row['id'] ?? null) === LocationSpecialHoursMapper::TELEMEDICINE_SET_ID) {
-            return 'wordpress_telemedicine';
-        }
-
-        $rules = $row['rules'] ?? [];
-        if ($rules === [] && ($row['telemedicine_note_only'] ?? false) === true) {
-            return 'telemedicine';
-        }
-
-        $modes = \is_array($rules) ? array_values(array_unique(array_map(self::weeklyHoursMode(...), $rules))) : [];
-
-        return \count($modes) > 1 ? '' : ($modes[0] ?? 'in_person');
     }
 
     /**

@@ -318,7 +318,7 @@ it('saves a telemedicine notice only when its text converts', function (bool $co
         ->and($run['output'])->toContain('imported as written');
 })->with(['converted text' => [true], 'empty conversion' => [false]]);
 
-it('cancels an imported telemedicine notice only on an explicit no', function (?string $service, ?string $modified, bool $canceled): void {
+it('drops an imported telemedicine notice on an overwrite unless WordPress still holds it (#818)', function (?string $service, ?string $modified): void {
     $prefix = 'location_hours_group_location_telemed_modified_hours';
     $first = [
         'location_hours_group_location_modified_hours' => '0',
@@ -344,23 +344,36 @@ it('cancels an imported telemedicine notice only on an explicit no', function (?
     locationImportRun(path: $second);
 
     $saved = locationEntry('main-clinic');
-    expect($saved->id())->toBe($original->id());
-    if ($canceled) {
-        expect($saved->get('special_hours') ?? [])->toBe([]);
-
-        return;
-    }
-
-    expect($saved->get('special_hours'))->toBe($before);
+    expect($saved->id())->toBe($original->id())
+        ->and($saved->has('special_hours'))->toBeFalse();
 })->with([
-    'service turned off' => ['0', null, true],
-    'notice turned off' => ['1', '0', true],
-    'notice turned off in a partial export' => [null, '0', true],
-    'no switches in the export' => [null, null, false],
-    'blank switches' => ['', '', false],
+    'service turned off' => ['0', null],
+    'notice turned off' => ['1', '0'],
+    'notice turned off in a partial export' => [null, '0'],
+    'no switches in the export' => [null, null],
+    'blank switches' => ['', ''],
 ]);
 
-it('keeps an older telemedicine notice of unknown origin and reports it for review', function (bool $replaced): void {
+it('keeps an imported telemedicine notice on an overwrite while WordPress still holds it', function (): void {
+    $prefix = 'location_hours_group_location_telemed_modified_hours';
+    $meta = [
+        'location_hours_group_location_modified_hours' => '0',
+        'location_hours_group_location_telemed_query' => '1',
+        "{$prefix}_query" => '1',
+        "{$prefix}_start_date" => date('Ymd'),
+        "{$prefix}_end" => '0',
+        "{$prefix}_reason" => '<p>Call before a video visit.</p>',
+    ];
+    locationImportRun(path: locationExport(extraMeta: $meta));
+    $before = locationEntry('main-clinic')->get('special_hours');
+
+    locationImportRun(path: locationExport(extraMeta: $meta));
+
+    expect($before)->toHaveCount(1)
+        ->and(locationEntry('main-clinic')->get('special_hours'))->toBe($before);
+});
+
+it('drops an older telemedicine notice on an overwrite, whatever its origin (#818)', function (bool $replaced): void {
     $prefix = 'location_hours_group_location_telemed_modified_hours';
     $first = [
         'location_hours_group_location_modified_hours' => '0',
@@ -382,12 +395,14 @@ it('keeps an older telemedicine notice of unknown origin and reports it for revi
         : ["{$prefix}_query" => '0'];
     $run = locationImportRun(path: locationExport(extraMeta: [...$first, ...$change]));
 
-    $saved = locationFieldArray(locationEntry('main-clinic')->get('special_hours'));
-    expect($saved)->toHaveCount($replaced ? 2 : 1)
-        ->and($saved[0])->toBe($legacy)
-        ->and($run['output'])->toContain('review the saved telemedicine notice without an import ID');
+    $saved = locationEntry('main-clinic');
+    expect($run['output'])->not->toContain('review the saved telemedicine notice');
     if ($replaced) {
-        expect(locationFieldArray($saved[1])['title'])->toBe('New hours for video visits');
+        $sets = locationFieldArray($saved->get('special_hours'));
+        expect($sets)->toHaveCount(1)
+            ->and(locationFieldArray($sets[0])['title'])->toBe('New hours for video visits');
+    } else {
+        expect($saved->has('special_hours'))->toBeFalse();
     }
 })->with(['canceled' => [false], 'replaced' => [true]]);
 
@@ -420,7 +435,7 @@ it('writes the Press Ganey ids in order as press_ganey_id, and nothing for a loc
         ->and(ImportWarningManager::getWarnings('content', 'location_values_to_check'))->toBe([]);
 })->with(['file' => ['file'], 'migration API' => ['api']]);
 
-it('keeps a different saved press_ganey_id on a re-import and reports the difference', function (string $source): void {
+it('replaces a different saved press_ganey_id on an overwrite without a report (#818)', function (string $source): void {
     [$path, $with] = locationPressGaneyExport($source, ['7730702', '1150044']);
     locationImportRun(path: $path);
 
@@ -431,25 +446,20 @@ it('keeps a different saved press_ganey_id on a re-import and reports the differ
     $entry->save();
     ImportWarningManager::clearWarnings();
 
-    $run = locationImportRun(path: $path);
+    locationImportRun(path: $path);
 
-    expect(locationEntry($with)->get('press_ganey_id'))->toBe($saved)
-        ->and(array_column(ImportWarningManager::getWarnings('content', 'location_values_to_check'), 'detail'))->toBe([
-            "press_ganey_id: the entry holds '5550001' and WordPress holds '7730702, 1150044', so the entry's value is kept",
-        ])
-        ->and($run['output'])->toContain("so the entry's value is kept.");
+    expect(locationPressGaneyItems(locationEntry($with)))->toBe(['7730702', '1150044'])
+        ->and(ImportWarningManager::getWarnings('content', 'location_values_to_check'))->toBe([]);
 })->with(['file' => ['file'], 'migration API' => ['api']]);
 
-it('keeps the saved press_ganey_id rows without a report when a re-import holds the same ids', function (string $source): void {
+it('writes the same press_ganey_id without a report when an overwrite holds the same ids', function (string $source): void {
     [$path, $with] = locationPressGaneyExport($source, ['7730702']);
     locationImportRun(path: $path);
-    $saved = locationEntry($with)->get('press_ganey_id');
     ImportWarningManager::clearWarnings();
 
     locationImportRun(path: $path);
 
-    expect($saved)->toHaveCount(1)
-        ->and(locationEntry($with)->get('press_ganey_id'))->toBe($saved)
+    expect(locationPressGaneyItems(locationEntry($with)))->toBe(['7730702'])
         ->and(ImportWarningManager::getWarnings('content', 'location_values_to_check'))->toBe([]);
 })->with(['file' => ['file'], 'migration API' => ['api']]);
 
@@ -479,7 +489,7 @@ it('writes press_ganey_id on a re-import of an entry whose saved rows hold no id
         ->and(ImportWarningManager::getWarnings('content', 'location_values_to_check'))->toBe([]);
 })->with(['file' => ['file'], 'migration API' => ['api']]);
 
-it('leaves a saved press_ganey_id alone on a re-import of a location that holds none', function (string $source): void {
+it('clears a saved press_ganey_id on an overwrite of a location that holds none (#818)', function (string $source): void {
     [$path, $with] = locationPressGaneyExport($source, []);
     locationImportRun(path: $path);
     $saved = [['id' => 'cp-row', 'type' => 'new_set', 'enabled' => true, 'item' => '5550001']];
@@ -489,7 +499,7 @@ it('leaves a saved press_ganey_id alone on a re-import of a location that holds 
 
     locationImportRun(path: $path);
 
-    expect(locationEntry($with)->get('press_ganey_id'))->toBe($saved);
+    expect(locationEntry($with)->has('press_ganey_id'))->toBeFalse();
 })->with(['file' => ['file'], 'migration API' => ['api']]);
 
 it('splits the description into the lead and its sections, with the affiliation last', function (): void {
@@ -1314,7 +1324,7 @@ it('leaves an existing location alone under "Skip matching files", keeping it in
         ->and(locationPageRow($second['pageData'], 202)['parent'] ?? null)->toBe('201');
 });
 
-it('preserves saved location fields on a rerun while applying real updates', function (?string $blank): void {
+it('replaces the saved location fields on an overwrite, edits and blank values included (#818)', function (?string $blank): void {
     locationImportRun(path: locationExport(extraMeta: [
         'location_hidden' => '1',
         'location_appointment' => '<p>Call before arriving.</p>',
@@ -1331,7 +1341,6 @@ it('preserves saved location fields on a rerun while applying real updates', fun
     $read = static fn (): array => YAML::parse(LocalFile::get($path));
     $before = $read();
     $beforeAddress = locationFieldArray($before['address']);
-    $beforeSections = locationFieldArray($before['description_sections']);
 
     $blankFields = [
         'location_phone' => 'phone',
@@ -1359,25 +1368,23 @@ it('preserves saved location fields on a rerun while applying real updates', fun
     ]));
 
     $after = $read();
-    $afterSections = locationFieldArray($after['description_sections']);
+    $afterAddress = locationFieldArray($after['address']);
     expect(locationEntry('main-clinic')->id())->toBe($original->id())
-        ->and($after['address'])->toBe([...$beforeAddress, 'city' => 'North Little Rock'])
+        ->and($afterAddress['city'])->toBe('North Little Rock')
+        ->and($afterAddress)->not->toHaveKey('street_address_2')
+        ->and($afterAddress['postal_code'] ?? '')->toBe('')
         ->and($after['hidden_query'])->toBeFalse()
         ->and($after['facility_level'])->toBe('false')
-        ->and($after['system_closures'])->toBe('suppress')
-        ->and(array_column($afterSections, 'type'))->toBe(['section', 'affiliation'])
-        ->and($afterSections[0])->toBe($beforeSections[0]);
+        ->and($after)->not->toHaveKey('system_closures');
 
     foreach ($blankFields as $handle) {
-        expect($after[$handle])->toBe($before[$handle]);
+        expect($after[$handle] ?? null)->toBeEmpty();
     }
 })->with(['empty' => [''], 'missing' => [null], 'whitespace' => [" \t "], 'nonbreaking spaces' => ["\u{00A0}"]]);
 
-it('keeps saved in-person hours and locally authored notices as telemedicine hours arrive', function (): void {
+it('replaces saved hours and locally authored notices with the hours WordPress holds on an overwrite (#818)', function (): void {
     locationImportRun();
     $original = locationEntry('main-clinic');
-    $weekly = locationFieldArray($original->get('regular_hours'));
-    $special = locationFieldArray($original->get('special_hours'));
     $holiday = [
         'id' => 'audithol',
         'type' => 'holiday',
@@ -1385,26 +1392,9 @@ it('keeps saved in-person hours and locally authored notices as telemedicine hou
         'title' => 'New Year',
         'rules' => [['type' => 'single', 'date' => '2027-01-01', 'status' => 'closed']],
     ];
-    $notice = [
-        'id' => 'localabc',
-        'type' => 'temporary_change',
-        'enabled' => true,
-        'title' => 'Staff training',
-        'valid_from' => '2027-01-02',
-        'rules' => [['type' => 'custom', 'days' => ['saturday'], 'service_mode' => 'in_person', 'status' => 'closed']],
-    ];
-    $localTelemedicine = [
-        'id' => 'editor12',
-        'type' => 'temporary_change',
-        'enabled' => true,
-        'title' => 'Call the Statamic scheduling team',
-        'valid_from' => '2027-01-02',
-        'telemedicine_note_only' => true,
-        'description' => locationBody(),
-    ];
-    $otherNotices = [...$special, $holiday, $notice, $localTelemedicine];
-    $original->set('special_hours', $otherNotices);
-    expect($original->save())->not->toBeFalse();
+    $original->set('special_hours', [...locationFieldArray($original->get('special_hours')), $holiday]);
+    expect($original->get('regular_hours'))->not->toBeEmpty()
+        ->and($original->save())->not->toBeFalse();
 
     $telemedicine = 'location_hours_group_location_telemed_modified_hours';
     locationImportRun(path: locationExport(extraMeta: [
@@ -1418,34 +1408,12 @@ it('keeps saved in-person hours and locally authored notices as telemedicine hou
     ]));
 
     $saved = locationEntry('main-clinic');
-    $updatedWeekly = locationFieldArray($saved->get('regular_hours'));
-    $updatedSpecial = locationFieldArray($saved->get('special_hours'));
-    $weeklyRule = locationFieldArray($updatedWeekly[2]);
-    $specialSet = locationFieldArray($updatedSpecial[4]);
-    expect($updatedWeekly)->toHaveCount(3)
-        ->and(array_slice($updatedWeekly, 0, 2))->toBe($weekly)
-        ->and($weeklyRule['service_mode'])->toBe('telemedicine')
-        ->and($weeklyRule['status'])->toBe('open_24h')
-        ->and($updatedSpecial)->toHaveCount(5)
-        ->and(array_slice($updatedSpecial, 0, 4))->toBe($otherNotices)
-        ->and($specialSet['telemedicine_note_only'])->toBeTrue();
-
-    locationImportRun(path: locationExport(extraMeta: [
-        'location_hours_group_location_hours' => '',
-        'location_hours_group_location_modified_hours' => '',
-        'location_hours_group_location_telemed_query' => '1',
-        "{$telemedicine}_query" => '1',
-        "{$telemedicine}_start_date" => date('Ymd', strtotime('+1 day')),
-        "{$telemedicine}_title" => 'New temporary video visit hours',
-        "{$telemedicine}_24_7" => '1',
-    ]));
-
-    $replacement = locationFieldArray(locationEntry('main-clinic')->get('special_hours'));
-    expect($replacement)->toHaveCount(5)
-        ->and(array_slice($replacement, 0, 4))->toBe($otherNotices)
-        ->and(locationFieldArray($replacement[4])['id'])->toBe($specialSet['id'])
-        ->and(locationFieldArray($replacement[4])['title'])->toBe('New temporary video visit hours')
-        ->and(locationFieldArray($replacement[4]))->not->toHaveKey('telemedicine_note_only');
+    $weekly = locationFieldArray($saved->get('regular_hours'));
+    $special = locationFieldArray($saved->get('special_hours'));
+    expect($weekly)->toHaveCount(1)
+        ->and(locationFieldArray($weekly[0])['service_mode'])->toBe('telemedicine')
+        ->and($special)->toHaveCount(1)
+        ->and(locationFieldArray($special[0])['telemedicine_note_only'])->toBeTrue();
 
     locationImportRun(path: locationExport(extraMeta: [
         'location_hours_group_location_hours' => '',
@@ -1455,8 +1423,8 @@ it('keeps saved in-person hours and locally authored notices as telemedicine hou
 
     $disabled = locationEntry('main-clinic');
     expect($disabled->get('telemed_query'))->toBeFalse()
-        ->and($disabled->get('regular_hours'))->toBe($weekly)
-        ->and($disabled->get('special_hours'))->toBe($otherNotices);
+        ->and($disabled->has('regular_hours'))->toBeFalse()
+        ->and($disabled->has('special_hours'))->toBeFalse();
 });
 
 it('writes no field for a deselected value on a first import', function (): void {
@@ -1502,7 +1470,7 @@ it('clears an explicitly deselected specialty and building on a rerun', function
         ->and($stored)->not->toHaveKey('facility');
 });
 
-it('keeps the saved parking inheritance when the body contains only formatting', function (string $blank): void {
+it('drops a parking inheritance set by hand when an overwrite finds a body of formatting only (#818)', function (string $blank): void {
     locationImportRun();
     $original = locationEntry('main-clinic');
     $original->set('parking_instructions_inherit_query', true);
@@ -1512,7 +1480,7 @@ it('keeps the saved parking inheritance when the body contains only formatting',
     $run = locationImportRun(path: locationExport(extraMeta: ['location_parking' => $blank]));
 
     expect($run['converted'])->not->toContain($blank)
-        ->and(locationEntry('main-clinic')->get('parking_instructions_inherit_query'))->toBeTrue();
+        ->and(locationEntry('main-clinic')->has('parking_instructions_inherit_query'))->toBeFalse();
 })->with(['<p>&nbsp;<br></p>', '<p><span>&nbsp;</span></p>', '<p>&#160; &#x200B;</p>']);
 
 it('replaces a populated list on a rerun without carrying over old rows', function (): void {
@@ -1676,7 +1644,7 @@ it('keeps explicit copies separate when the original is replaced', function (): 
     \assert($copy instanceof Entry);
     expect(locationEntry('renamed-clinic')->id())->toBe($originalId)
         ->and(locationEntry('renamed-clinic')->get('phone'))->toBe('+15015550109')
-        ->and(locationEntry('renamed-clinic')->get('system_closures'))->toBe('suppress')
+        ->and(locationEntry('renamed-clinic')->get('system_closures'))->toBeNull()
         ->and($copy->get('phone'))->toBe('+15015550100')
         ->and($copy->get('system_closures'))->toBeNull();
 });
@@ -1889,19 +1857,45 @@ it('finishes a link to a post imported after the location, keeping a link the ho
         ->and(DeferredClinicalResourceLinks::all())->toBe([]);
 });
 
-it('adds its links to the saved ones on a rerun, removing none the host added from the other side (#700)', function (): void {
+it('replaces its links on an overwrite, dropping one WordPress removed and one added from the other side (#818)', function (): void {
     locationLinkTarget('people', 901, 'person-901');
     locationLinkTarget('people', 902, 'person-902');
-    locationImportRun(path: locationExport(extraMeta: ['physician_locations' => serialize(['901'])]));
+    locationImportRun(path: locationExport(extraMeta: ['physician_locations' => serialize(['902', '901'])]));
 
     $saved = locationEntry('main-clinic');
-    $saved->set('physician_locations', ['person-901', 'person-other']);
+    expect($saved->get('physician_locations'))->toBe(['person-902', 'person-901']);
+    $saved->set('physician_locations', ['person-902', 'person-901', 'person-other']);
 
     expect($saved->save())->not->toBeFalse();
 
-    locationImportRun(path: locationExport(extraMeta: ['physician_locations' => serialize(['902', '901'])]));
+    locationImportRun(path: locationExport(extraMeta: ['physician_locations' => serialize(['901'])]));
 
-    expect(locationEntry('main-clinic')->get('physician_locations'))->toBe(['person-902', 'person-901', 'person-other'])
+    expect(locationEntry('main-clinic')->get('physician_locations'))->toBe(['person-901'])
+        ->and(DeferredClinicalResourceLinks::all())->toBe([]);
+});
+
+it('clears its links on an overwrite when WordPress holds none (#818)', function (): void {
+    locationLinkTarget('people', 901, 'person-901');
+    locationImportRun(path: locationExport(extraMeta: ['physician_locations' => serialize(['901'])]));
+
+    locationImportRun(path: locationExport(extraMeta: ['physician_locations' => '']));
+
+    expect(locationEntry('main-clinic')->has('physician_locations'))->toBeFalse();
+});
+
+it('finishes a link to a post imported later in an overwrite run, after dropping the one WordPress removed (#818)', function (): void {
+    locationLinkTarget('people', 901, 'person-901');
+    locationImportRun(path: locationExport(extraMeta: ['physician_locations' => serialize(['901'])]));
+
+    // The rerun drops 901 and links 905, whose provider imports after the location
+    locationImportRun(path: locationExport(extraMeta: ['physician_locations' => serialize(['905'])]));
+    $beforePass = locationEntry('main-clinic')->get('physician_locations');
+
+    locationLinkTarget('people', 905, 'person-905');
+    DeferredClinicalResourceLinks::resolve('default', new BufferedOutput);
+
+    expect($beforePass)->toBeNull()
+        ->and(locationEntry('main-clinic')->get('physician_locations'))->toBe(['person-905'])
         ->and(DeferredClinicalResourceLinks::all())->toBe([]);
 });
 
