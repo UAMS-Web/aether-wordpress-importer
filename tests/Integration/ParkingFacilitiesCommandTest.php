@@ -76,8 +76,9 @@ final class ParkingFacilitiesClient extends Client
  * @param  ?Client  $client  The client, or null for a file-sourced run
  * @param  string  $site  The Statamic site the run imports into
  * @param  string  $choice  How existing terms are handled
+ * @param  string  $sourceUrl  The export's `wp:base_blog_url`
  */
-function parkingCommandRun(?Client $client, string $site = 'default', string $choice = 'Overwrite matching terms'): string
+function parkingCommandRun(?Client $client, string $site = 'default', string $choice = 'Overwrite matching terms', string $sourceUrl = ''): string
 {
     $command = new ReflectionClass(ImportWordPress::class)->newInstanceWithoutConstructor();
     new ReflectionMethod(ImportWordPress::class, 'setParkingFacilitiesSource')->invoke($command, $client, 50);
@@ -88,7 +89,7 @@ function parkingCommandRun(?Client $client, string $site = 'default', string $ch
     $command->setInput($input);
     $command->setOutput(new OutputStyle($input, $buffer));
 
-    new ReflectionMethod(ImportWordPress::class, 'importParkingFacilities')->invoke($command, $site);
+    new ReflectionMethod(ImportWordPress::class, 'importParkingFacilities')->invoke($command, $site, $sourceUrl);
 
     return (string) preg_replace('/\s+/', ' ', $buffer->fetch());
 }
@@ -333,3 +334,11 @@ it('replaces an existing parking entry only when terms are overwritten', functio
     ['Skip matching terms', 'Parking facilities: 0 created, 0 updated, 1 unchanged.', 'Renamed by hand'],
     ['Create an additional term', 'Parking facilities: 0 created, 0 updated, 1 unchanged.', 'Renamed by hand'],
 ]);
+
+it('stamps each entry with the term and the export site it was read from', function (): void {
+    $client = new ParkingFacilitiesClient(['terms/parking' => [parkingCommandTerm(7800, 'deck')], 'terms/region' => []]);
+
+    parkingCommandRun($client, 'default', 'Overwrite matching terms', 'https://uamshealth.com/');
+
+    expect(parkingCommandEntry()->get('wordpress_source'))->toBe(['site' => 'uamshealth.com', 'id' => 7800, 'type' => 'term']);
+});
