@@ -1807,6 +1807,7 @@ The standalone test bases now refuse stray HTTP: `StatamicTestCase` for `tests/I
 **Rejected: guard the Feature bases and leave the five files downloading from live hosts.** Keeps that traffic, behind an exception to the guard that a later reader would have to rediscover.
 
 **Accepted cost.** One more line of output: an operator on a site with a UAMS login page sees a `wp-login.php` link they do not need.
+
 ## 2026-12-17 Overwriting a location replaces its data, links included (#818)
 
 **Decided 2026-12-14, on #818, built 2026-12-17.** Overwriting a location writes the same data a first import of the same post would, and that data replaces what the entry holds. A value WordPress no longer holds is gone, and a field changed by hand in the Control Panel does not survive: links, repeater rows, description sections, weekly hours and modified-hours sets included. It is the rule every other entry already follows. This replaces the 2026-12-14 entry for #700, under which the location added its links to the saved ones and removed none.
