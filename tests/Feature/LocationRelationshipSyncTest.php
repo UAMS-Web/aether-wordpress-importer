@@ -18,7 +18,8 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Metadata
 use UAMSWeb\Aether\WordPressImporter\Tests\Feature\WordPressImportTestCase;
 
 /**
- * A location's links reach both sides in the host (#700, #814).
+ * A location's links reach both sides in the host (#700, #814), and an overwrite removes
+ * one WordPress removed from both (#818).
  *
  * The importer writes a location's links on the location only. The host's
  * `stillat/relationships` pairs `clinical_locations.physician_locations` with
@@ -81,6 +82,31 @@ it('shows a root-site location on a provider that imports after it, once the fin
     expect($location->get('physician_locations'))->toBe([$person])
         ->and(locationSyncLinks($person, 'clinical_locations'))->toContain($location->id());
 });
+
+it('unlinks a provider from a location when WordPress removed the link and the import runs again (#818)', function (string $run): void {
+    $person = locationSyncTarget('people', 9_818_001, 'Probe Provider 818');
+    $location = locationSyncImport(['9818001'], []);
+
+    expect(locationSyncLinks($person, 'clinical_locations'))->toContain($location->id());
+
+    // The provider overwrite writes the provider's own links as the whole field, which
+    // without the location is this save
+    if ($run !== 'locations') {
+        $provider = locationSyncEntry($person);
+        $provider->set('clinical_locations', []);
+        $provider->save();
+    }
+
+    if ($run !== 'providers') {
+        $location = locationSyncImport([], []);
+    }
+
+    $locationId = \is_string($location->id()) ? $location->id() : '';
+
+    expect($locationId)->not->toBe('')
+        ->and(locationSyncLinks($person, 'clinical_locations'))->not->toContain($locationId)
+        ->and(locationSyncLinks($locationId, 'physician_locations'))->not->toContain($person);
+})->with(['providers only' => ['providers'], 'locations only' => ['locations'], 'both' => ['both']]);
 
 /**
  * Save an entry carrying a WordPress post id on the `health` site, as another post type's import would.
