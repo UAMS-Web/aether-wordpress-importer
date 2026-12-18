@@ -355,10 +355,29 @@ it('names the path it found no file at when the save wrote none', function (): v
         ->with(Mockery::pattern('/main-clinic\.md$/'), Mockery::type('string'))
         ->once()
         ->andReturnTrue();
+    $entry = writerEntry('main-clinic');
 
-    expect(fn () => LocationEntryWriter::save(writerEntry('main-clinic')))
-        ->toThrow(RuntimeException::class, "Could not save location 'main-clinic' in Statamic. No file was found at '");
+    try {
+        LocationEntryWriter::save($entry);
+        $message = '';
+    } catch (RuntimeException $runtimeException) {
+        $message = $runtimeException->getMessage();
+    }
+
+    $path = $entry->path();
+    \assert(\is_string($path));
+
+    expect($message)->toBe("Could not save location 'main-clinic' in Statamic. No file was found at '{$path}' after the save.");
 });
+
+it('reports where two files first differ, in bytes', function (string $onDisk, string $expected, string $message): void {
+    expect(LocationEntryWriter::describeDifference($onDisk, $expected))->toBe($message);
+})->with([
+    'first byte and last byte differ' => ['abc', 'xbd', 'first difference at byte 0 (file 0x61, entry 0x78), file 3 bytes, entry 3 bytes'],
+    'a middle byte differs' => ['abcd', 'abxd', 'first difference at byte 2 (file 0x63, entry 0x78), file 4 bytes, entry 4 bytes'],
+    'the file stops short' => ['ab', 'abc', 'first difference at byte 2 (file end of text, entry 0x63), file 2 bytes, entry 3 bytes'],
+    'the file runs long' => ['abc', 'ab', 'first difference at byte 2 (file 0x63, entry end of text), file 3 bytes, entry 2 bytes'],
+]);
 
 it('names the first differing byte and both lengths when a listener changes the entry after the write', function (string $phone): void {
     $entry = writerEntry('main-clinic');

@@ -122,7 +122,10 @@ final class LocationEntryWriter
 
         $path = $entry->path();
         if (! \is_string($path) || ! LocalFile::exists($path)) {
-            throw new RuntimeException("{$failure} No file was found at '".(\is_string($path) ? $path : '(no path)')."' after the save.");
+            // The path is exported as written, so an entry with no path reads NULL
+            $shown = \var_export($path, true);
+
+            throw new RuntimeException("{$failure} No file was found at {$shown} after the save.");
         }
 
         // The entry is read after the save, so a listener that changed it since the write shows here
@@ -139,11 +142,13 @@ final class LocationEntryWriter
     /**
      * Say where two strings first differ, in bytes only so no field value reaches a log.
      *
+     * Public so its offsets can be pinned directly; the writer is its only caller.
+     *
      * @param  string  $onDisk  The file as read
      * @param  string  $expected  The entry's file contents
      * @return string The first differing byte, and both lengths
      */
-    private static function describeDifference(
+    public static function describeDifference(
         string $onDisk,
         string $expected
     ): string {
