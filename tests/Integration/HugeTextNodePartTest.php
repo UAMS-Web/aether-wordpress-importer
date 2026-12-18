@@ -162,6 +162,10 @@ it('reports a part it cannot parse once, with its name, however many lookups rea
     $path = $this->exportDirectory.'/broken.xml';
     File::put($path, '<?xml version="1.0"?><rss><channel><item><link>unclosed');
 
+    // Neither link is in the part, so each falls through to fetching its page, which is
+    // not found; the stray-request guard refuses any request not faked here (#883)
+    Http::fake(['93.184.216.34/site/*' => Http::response('', 404)]);
+
     // Two links, each reading the same part; neither can resolve
     $first = hugeNodeLookup('http://93.184.216.34/site/one/', $path);
     $second = hugeNodeLookup('http://93.184.216.34/site/two/', $path);
