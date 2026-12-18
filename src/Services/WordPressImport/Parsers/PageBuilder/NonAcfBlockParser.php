@@ -381,6 +381,21 @@ class NonAcfBlockParser
                         }
                     }
                 }
+            } elseif (
+                \preg_match(
+                    '/^wp:html\s*(?:\{.*\})?\s*$|^wp:shortcode\s*(?:\{.*\})?\s*\/$/s',
+                    $comment
+                ) === 1
+            ) {
+                // ---
+                // A wp:html block holds raw HTML that the element branch below
+                // already passes through, and a self-closing wp:shortcode block
+                // holds nothing to convert. Neither has a destination of its own,
+                // so the opening comment is consumed and not reported as an
+                // unaddressed block (#920)
+                // ---
+                $processed = true;
+                $skipCount = 1;
             } else { // Otherwise
                 // Process node using helper with common block processors
                 $result = BlockProcessorHelper::processBlockNodeWithCommonProcessors(

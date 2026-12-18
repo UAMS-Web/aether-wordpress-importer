@@ -358,6 +358,31 @@ it('leaves a shortcode block unprocessed when it produces nothing', function (?s
     'an empty string' => [''],
 ]);
 
+it('consumes the opening comment of a raw HTML block and of a self-closing shortcode block', function (string $comment): void {
+    $accumulator = [];
+
+    expect(nonAcfParseAt(nonAcfParser(), nonAcfNodes($comment.'<p>After</p>'), 0, $accumulator))
+        ->toBe(['processed' => true, 'skipCount' => 1])
+        ->and($accumulator)->toBe([]);
+})->with([
+    'wp:html' => ['<!-- wp:html -->'],
+    'wp:html with attributes' => ['<!-- wp:html {"a":1} -->'],
+    'self-closing wp:shortcode' => ['<!-- wp:shortcode /-->'],
+    'self-closing wp:shortcode with attributes' => ['<!-- wp:shortcode {"a":1} /-->'],
+]);
+
+it('still leaves a block that only starts like html or shortcode unprocessed', function (string $comment): void {
+    $accumulator = [];
+
+    expect(nonAcfParseAt(nonAcfParser(), nonAcfNodes($comment), 0, $accumulator))
+        ->toBe(['processed' => false, 'skipCount' => 0])
+        ->and($accumulator)->toBe([]);
+})->with([
+    'wp:htmlx' => ['<!-- wp:htmlx -->'],
+    'wp:shortcodes' => ['<!-- wp:shortcodes /-->'],
+    'closing wp:html' => ['<!-- /wp:html -->'],
+]);
+
 it('hands an unclaimed block to the common processors', function (): void {
     $accumulator = [];
 
