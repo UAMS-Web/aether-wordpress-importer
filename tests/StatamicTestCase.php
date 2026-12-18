@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace UAMSWeb\Aether\WordPressImporter\Tests;
 
 use Illuminate\Foundation\Application;
+use Illuminate\Support\Facades\Http;
 use Statamic\Facades\Stache;
 use Statamic\Fields\BlueprintRepository;
 use Statamic\Testing\AddonTestCase;
@@ -103,6 +104,12 @@ abstract class StatamicTestCase extends AddonTestCase
 
         // Each test starts with no Workday ids held, as each import run does (#78)
         WorkdayIds::clear();
+
+        // No test reaches the network: a request no `Http::fake()` answers is refused before
+        // it is sent (#881). The guarded redirect walk and the asset download retries rethrow
+        // the refusal rather than reading it as a transport failure, so a missing fake fails
+        // the test at the request
+        Http::preventStrayRequests();
 
         $this->isolateWorkbench();
 

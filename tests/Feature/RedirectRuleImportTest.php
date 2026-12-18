@@ -170,7 +170,7 @@ it('writes one row per resolveTarget branch to the redirects global', function (
     ];
 
     $xml = str_replace(
-        'https://supplychain.uams.edu/',
+        'https://supplychain.example.test/',
         REDIRECT_RULE_BASE_BLOG_URL,
         $this->buildXmlContent($items)
     );

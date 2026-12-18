@@ -257,12 +257,8 @@ it('skips when the assigned menu is absent from the export', function (): void {
 });
 
 it('keeps the operator prompt and its guidance on a file-sourced run', function (): void {
-    // The constraint the prompt exists for is real for WXR, so this path must not change.
-    // The guidance asks the export's login page whether it answers; answer here rather than
-    // let the check wait out its timeout against a host this suite never reaches. The parser
-    // is built first: its WXR comes from a faked API, which this catch-all would answer
+    // The constraint the prompt exists for is real for WXR, so this path must not change
     $parser = navigationParser($this->workingDirectory, []);
-    Http::fake(['*' => Http::response('', 404)]);
     $selector = new NavigationMenuSelector;
     $selector->clearMigrationApiSource();
 

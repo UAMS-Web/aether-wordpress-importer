@@ -13,9 +13,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\Migra
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\Traits\HasPromptsSupport;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\Traits\HasQuestionHelper;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\GuardedRedirectWalk;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagStripper;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\OutboundUrlGuard;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHelper;
 
 /**
@@ -518,13 +516,16 @@ class NavigationMenuSelector
     }
 
     /**
-     * Build the WordPress menu locations URL with appropriate login redirect.
+     * Build the links to the WordPress menu locations screen.
      *
-     * This method checks which login URL is available (uams-login or wp-login.php)
-     * and builds the appropriate redirect URL to the menu locations page.
+     * A UAMS site is usually logged into through its `uams-login` page, and a site without
+     * that page through the standard `wp-login.php`. Both links are printed rather than
+     * choosing one, because choosing meant requesting the site's login page on every run,
+     * test runs included, and a hosting provider's bot check reads that request as a
+     * crawler. No request is sent from here (#881).
      *
      * @param  string  $baseBlogUrl  The base blog URL from WordPress XML
-     * @return string The complete menu locations URL with login redirect
+     * @return string The login links and the menu locations URL, as console markup
      */
     private function buildMenuLocationsUrl(
         string $baseBlogUrl
@@ -538,65 +539,18 @@ class NavigationMenuSelector
         // Target URL for menu locations
         $targetUrl = "{$baseUrl}/wp-admin/nav-menus.php?action=locations";
 
-        // Encode the target URL
-        $encodedTargetUrl = urlencode($targetUrl);
-
-        // Build the query string
-        $queryString = "redirect_to={$encodedTargetUrl}&reauth=1";
-
-        // Build the Inside UAMS login URL
-        $insideUamsLoginUrl = "{$baseUrl}/classifieds/";
-
-        // Build the UAMS login URL
-        $uamsLoginUrl = "{$baseUrl}/uams-login/";
-
-        // Build the standard WordPress login URL
-        $wpLoginUrl = "{$baseUrl}/wp-login.php";
-        // Check if base URL begins with https://inside.uams.edu
+        // Inside UAMS logs in through its classifieds page
         if (str_starts_with($baseUrl, 'https://inside.uams.edu')) {
+            $insideUamsLoginUrl = "{$baseUrl}/classifieds/";
+
             return "Log in at <href={$insideUamsLoginUrl}>{$insideUamsLoginUrl}</>.\n\nOnce logged in, you can check the menu locations at <href={$targetUrl}>{$targetUrl}</>.";
         }
 
-        // Check if base URL begins with https://inside.uams.edu
-        if ($this->isUamsLoginAccessible($uamsLoginUrl)) {
-            // Check if UAMS login URL is accessible (returns 200)
-            // ---
-            // If user is already authenticated on the relevant site, they will be redirected
-            // to the dashboard. But the user can click the target URL link to access the
-            // menu locations page after that.
-            // ---
-            return "Log in at <href={$uamsLoginUrl}>{$uamsLoginUrl}</>.\n\nOnce logged in, you can check the menu locations at <href={$targetUrl}>{$targetUrl}</>.";
-        }
+        // The UAMS login page, and the standard WordPress login redirecting to the menu
+        // locations for a site that does not have one
+        $uamsLoginUrl = "{$baseUrl}/uams-login/";
+        $wpLoginUrl = "{$baseUrl}/wp-login.php?redirect_to=".urlencode($targetUrl).'&reauth=1';
 
-        // Fall back to WordPress login URL
-        return "You can check the menu locations at <href={$wpLoginUrl}?{$queryString}>{$wpLoginUrl}?{$queryString}</>";
-    }
-
-    /**
-     * Check if UAMS login URL is accessible by making an HTTP request.
-     *
-     * The URL is built from the export's `<wp:base_blog_url>`, which is as attacker-controllable
-     * as any asset URL in the WXR, so the request goes through the same guarded walk every other
-     * fetch of a WXR-supplied URL uses: a non-public host is refused before anything is sent, and
-     * each redirect hop is re-checked against {@see OutboundUrlGuard} instead of being followed
-     * automatically.
-     *
-     * @param  string  $uamsLoginUrl  The UAMS login URL to test
-     * @return bool True if the URL returns 200, false otherwise
-     */
-    private function isUamsLoginAccessible(
-        string $uamsLoginUrl
-    ): bool {
-        // Ten seconds for the whole chain, as the unguarded request allowed. A refused hop, a
-        // timeout or a connection error all end the walk with null, and an unreachable login
-        // page is simply treated as inaccessible
-        $result = new GuardedRedirectWalk(
-            timeoutSeconds: 10,
-            wantsBody: true,
-        )->follow($uamsLoginUrl);
-
-        // Return true only if the terminal hop answered 200
-        return $result !== null
-            && $result['response']->status() === 200;
+        return "Log in at <href={$uamsLoginUrl}>{$uamsLoginUrl}</>.\n\nIf the site has no UAMS login page, log in at <href={$wpLoginUrl}>{$wpLoginUrl}</> instead.\n\nOnce logged in, you can check the menu locations at <href={$targetUrl}>{$targetUrl}</>.";
     }
 }

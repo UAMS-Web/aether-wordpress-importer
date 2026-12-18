@@ -8,6 +8,7 @@ use Illuminate\Console\OutputStyle;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Http;
 use Statamic\Entries\Entry as ConcreteEntry;
 use Statamic\Events\GlobalVariablesSaving;
 use Statamic\Facades\Collection as CollectionFacade;
@@ -376,6 +377,30 @@ it('skips the navigation menu when no menu is active in the primary position', f
         ->and(array_column($selector->calls, 0))->toBe(['confirmActivePrimaryNavigation'])
         ->and($importer->imports)->toBe([])
         ->and(iwpiSettingsFor('default'))->not->toHaveKey('manual_primary_navigation');
+});
+
+it('sends no request to the site named in the export when a run that asks nobody confirms the navigation menu', function (): void {
+    // The real selector, on a run that is not interactive: the step used to request the
+    // site's UAMS login page to choose a link to print, on every file-sourced run (#881).
+    // A recording fake rather than the stray-request guard alone, so an attempt fails the
+    // assertion below instead of throwing from inside the step
+    Http::fake();
+    iwpiSettings();
+    [$command, $buffer] = iwpiCommand();
+    $parser = new XmlParser;
+    $parser->setBaseBlogUrl('https://supplychain.example.test/');
+    (new ReflectionProperty(ImportWordPress::class, 'xmlParser'))->setValue($command, $parser);
+    (new ReflectionProperty(ImportWordPress::class, 'navigationMenuSelector'))->setValue($command, new NavigationMenuSelector);
+    $input = new ArrayInput([]);
+    $input->setInteractive(false);
+    $command->setInput($input);
+
+    expect(iwpiRun($command, $buffer, 'handleNavigationMenuImport'))
+        ->toContain('https://supplychain.example.test/uams-login/')
+        ->toContain('https://supplychain.example.test/wp-login.php?redirect_to=')
+        ->toEndWith("Skipping navigation menu import - no active menu in primary navigation position\n");
+
+    Http::assertNothingSent();
 });
 
 it('marks the navigation manual, then skips the import when no menu is selected', function (): void {
