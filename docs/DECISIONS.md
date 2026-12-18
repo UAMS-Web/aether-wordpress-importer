@@ -1803,6 +1803,7 @@ A title cannot take an entry another term holds by slug, or one a term already w
 **Rejected: matching the two posts to one entry.** It is the real fix for duplicate people, and a person-matching feature larger than #78, with its own question of which source wins.
 
 **Also decided on #78: an id is written verbatim.** The provider mapper's earlier digits-only check dropped every Universal id, which is a 32-character GUID; the host's fields take any text.
+
 ## 2026-12-17 Overwriting a location replaces its data, links included (#818)
 
 **Decided 2026-12-14, on #818, built 2026-12-17.** Overwriting a location writes the same data a first import of the same post would, and that data replaces what the entry holds. A value WordPress no longer holds is gone, and a field changed by hand in the Control Panel does not survive: links, repeater rows, description sections, weekly hours and modified-hours sets included. It is the rule every other entry already follows. This replaces the 2026-12-14 entry for #700, under which the location added its links to the saved ones and removed none.
