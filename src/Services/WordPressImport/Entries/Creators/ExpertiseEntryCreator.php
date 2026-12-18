@@ -173,6 +173,9 @@ class ExpertiseEntryCreator extends BaseEntryCreator
         $title = HtmlTagStripper::strip(XpathHelper::getStringValue($expertise, 'title'));
         $slug = XpathHelper::getStringValue($expertise, 'wp:post_name');
         $postId = XpathHelper::getStringValue($expertise, 'wp:post_id');
+
+        // Note the post as one the run carries, so a link to it is not read as a link to nothing (#816)
+        $this->recordRunPost($collectionHandle, $site, $postId);
         $parentId = XpathHelper::getStringValue($expertise, 'wp:post_parent', '0');
         $status = XpathHelper::getStringValue($expertise, 'wp:status');
         $menuOrder = (int) XpathHelper::getStringValue($expertise, 'wp:menu_order', '0');
@@ -327,6 +330,9 @@ class ExpertiseEntryCreator extends BaseEntryCreator
 
         // Report every value left out, and every value to check
         $this->report('expertise_values_not_imported', '; not imported', $unreadable, $site, $postId, $title, $output);
+
+        // Leave each link to a post no entry carries to the final pass, which reports it (#816)
+        $this->holdUnresolvedLinks('expertise_values_not_imported', $collectionHandle, $site, $postId, $title, $links['missing']);
         $this->report('expertise_values_to_check', '', $notes, $site, $postId, $title, $output);
 
         // Record when WordPress last modified the area

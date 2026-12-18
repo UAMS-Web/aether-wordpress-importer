@@ -19,12 +19,13 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryQue
  * that post, the one carrying it as `wordpress_post_id` in the target collection on the
  * same site, and the field holds those entries in WordPress order. Nothing is created:
  * every Find-a-Doc relationship field is `create: false`. A post no entry carries yet is
- * reported rather than written, as its own import has not run or the post no longer
- * exists. A post carried by more than one entry is reported and left out, as either
- * choice could be the wrong one.
+ * returned under `missing` rather than written, as its own import has not run or the post
+ * no longer exists; the caller hands it to UnresolvedFindADocLinks, which tells the two
+ * apart once the run is over (#816). A post carried by more than one entry is reported
+ * and left out, as either choice could be the wrong one.
  *
  * A caller that resolves the links again later in the run constructs the mapper with
- * `$deferMissing` on: a post no entry carries yet is then left out of `unreadable` and
+ * `$deferMissing` on: a post no entry carries yet is then left out of `missing` and
  * returned under `pending`, the field's posts in WordPress order with each one already
  * resolved replaced by its entry, for `complete()` to finish (#795).
  *
@@ -72,7 +73,7 @@ final class ClinicalRelationshipMapper
      *
      * @param  array<string, string>  $meta  The post's postmeta, one value per key
      * @param  string  $site  The Statamic site the post is imported into
-     * @return array{data: array<string, list<string>>, unreadable: list<string>, pending: array<string, array{field: string, collection: string, slots: list<array{entry: string}|array{post: string}>}>} The fields, a description of each value left out, and, with `$deferMissing` on, each field still waiting on a post by its meta key
+     * @return array{data: array<string, list<string>>, unreadable: list<string>, missing: list<array{key: string, collection: string, posts: non-empty-list<string>}>, pending: array<string, array{field: string, collection: string, slots: list<array{entry: string}|array{post: string}>}>} The fields, a description of each value left out, each field's posts no entry carries, and, with `$deferMissing` on, each field still waiting on a post by its meta key
      */
     public function map(
         array $meta,
@@ -80,6 +81,7 @@ final class ClinicalRelationshipMapper
     ): array {
         $data = [];
         $unreadable = [];
+        $missingLinks = [];
         $pending = [];
 
         foreach ($this->relationships as $key => ['field' => $field, 'collection' => $collection]) {
@@ -119,8 +121,8 @@ final class ClinicalRelationshipMapper
                 $postId = (string) $postId;
                 $entryId = $this->resolve($key, $collection, $site, $postId, $unreadable);
 
-                // A post more than one entry carries is reported already, and waiting cannot settle it
-                if ($entryId === false && $this->deferMissing) {
+                // A post more than one entry carries is reported already, and is not also missing
+                if ($entryId === false) {
                     continue;
                 }
 
@@ -133,11 +135,11 @@ final class ClinicalRelationshipMapper
                 }
             }
 
-            // A post no entry carries yet waits for complete(), or is reported now
+            // A post no entry carries yet waits for complete(), or is returned as missing
             if ($missing !== [] && $this->deferMissing) {
                 $pending[$key] = ['field' => $field, 'collection' => $collection, 'slots' => $slots];
             } elseif ($missing !== []) {
-                $unreadable[] = self::missingNote($key, $collection, $missing);
+                $missingLinks[] = ['key' => $key, 'collection' => $collection, 'posts' => $missing];
             }
 
             if ($entryIds !== []) {
@@ -145,7 +147,7 @@ final class ClinicalRelationshipMapper
             }
         }
 
-        return ['data' => $data, 'unreadable' => $unreadable, 'pending' => $pending];
+        return ['data' => $data, 'unreadable' => $unreadable, 'missing' => $missingLinks, 'pending' => $pending];
     }
 
     /**
@@ -153,11 +155,11 @@ final class ClinicalRelationshipMapper
      *
      * Each waiting post is resolved again, now that more of the run's entries exist. A
      * field holds its entries in WordPress order, each once, those `map()` resolved kept
-     * where they were; a post still no entry carries is reported as `map()` reports it.
+     * where they were; a post still no entry carries is returned as `map()` returns it.
      *
      * @param  array<string, array{field: string, collection: string, slots: list<array{entry: string}|array{post: string}>}>  $pending  The fields `map()` returned as pending, by meta key
      * @param  string  $site  The Statamic site the post is imported into
-     * @return array{data: array<string, list<string>>, unreadable: list<string>} The fields, and a description of each value left out
+     * @return array{data: array<string, list<string>>, unreadable: list<string>, missing: list<array{key: string, collection: string, posts: non-empty-list<string>}>} The fields, a description of each value left out, and each field's posts no entry carries
      */
     public function complete(
         array $pending,
@@ -165,6 +167,7 @@ final class ClinicalRelationshipMapper
     ): array {
         $data = [];
         $unreadable = [];
+        $missingLinks = [];
 
         foreach ($pending as $key => ['field' => $field, 'collection' => $collection, 'slots' => $slots]) {
             $entryIds = [];
@@ -193,7 +196,7 @@ final class ClinicalRelationshipMapper
             }
 
             if ($missing !== []) {
-                $unreadable[] = self::missingNote($key, $collection, $missing);
+                $missingLinks[] = ['key' => $key, 'collection' => $collection, 'posts' => $missing];
             }
 
             if ($entryIds !== []) {
@@ -201,23 +204,7 @@ final class ClinicalRelationshipMapper
             }
         }
 
-        return ['data' => $data, 'unreadable' => $unreadable];
-    }
-
-    /**
-     * Describe the posts of one link that no entry carries.
-     *
-     * @param  string  $key  The meta key
-     * @param  string  $collection  The target collection
-     * @param  non-empty-list<string>  $missing  The post ids, in WordPress order
-     * @return string The description
-     */
-    private static function missingNote(
-        string $key,
-        string $collection,
-        array $missing
-    ): string {
-        return "{$key}: ".(\count($missing) === 1 ? 'post '.$missing[0].' has' : 'posts '.implode(', ', $missing).' have')." no {$collection} entry";
+        return ['data' => $data, 'unreadable' => $unreadable, 'missing' => $missingLinks];
     }
 
     /**

@@ -45,10 +45,11 @@ it('resolves each link to the entry carrying its post, in WordPress order', func
             'clinical_resources' => ['res-50'],
         ],
         'unreadable' => [],
+        'missing' => [],
     ]);
 });
 
-it('reports posts no entry carries, an ambiguous post and a value that is not a list', function (): void {
+it('returns posts no entry carries, and reports an ambiguous post, once, and a value that is not a list', function (): void {
     expect(providerRelationshipMapper()->map([
         'physician_locations' => serialize(['10', '98', '99']),
         'physician_expertise' => serialize(['97']),
@@ -57,12 +58,13 @@ it('reports posts no entry carries, an ambiguous post and a value that is not a 
     ], 'default'))->toBe([
         'data' => ['clinical_locations' => ['loc-10']],
         'unreadable' => [
-            'physician_locations: posts 98, 99 have no clinical_locations entry',
-            'physician_expertise: post 97 has no clinical_expertise entry',
             "physician_conditions_cpt: post 31 is carried by more than one clinical_conditions entry ('con-31a', 'con-31b')",
             "physician_conditions_cpt: 'x' is not a post id",
-            'physician_conditions_cpt: post 31 has no clinical_conditions entry',
             "physician_treatments_cpt: 'forty' is not a list of post ids",
+        ],
+        'missing' => [
+            ['key' => 'physician_locations', 'collection' => 'clinical_locations', 'posts' => ['98', '99']],
+            ['key' => 'physician_expertise', 'collection' => 'clinical_expertise', 'posts' => ['97']],
         ],
     ]);
 });
@@ -91,6 +93,7 @@ it('keeps reading a list after a value that is not a post id', function (): void
     expect(providerRelationshipMapper()->map(['physician_expertise' => serialize(['x', '20'])], 'default'))->toBe([
         'data' => ['expertise' => ['exp-20']],
         'unreadable' => ["physician_expertise: 'x' is not a post id"],
+        'missing' => [],
     ]);
 });
 

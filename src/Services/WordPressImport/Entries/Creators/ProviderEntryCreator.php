@@ -213,6 +213,9 @@ class ProviderEntryCreator extends BaseEntryCreator
         $title = HtmlTagStripper::strip(XpathHelper::getStringValue($provider, 'title'));
         $slug = XpathHelper::getStringValue($provider, 'wp:post_name');
         $postId = XpathHelper::getStringValue($provider, 'wp:post_id');
+
+        // Note the post as one the run carries, so a link to it is not read as a link to nothing (#816)
+        $this->recordRunPost($collectionHandle, $site, $postId);
         $status = XpathHelper::getStringValue($provider, 'wp:status');
         $menuOrder = (int) XpathHelper::getStringValue($provider, 'wp:menu_order', '0');
         $postDate = $this->extractPostDateString($provider);
@@ -304,6 +307,9 @@ class ProviderEntryCreator extends BaseEntryCreator
 
         // Report every value left out, and every value to check
         $this->report('provider_values_not_imported', '; not imported', [...$fields['unreadable'], ...$terms['unreadable'], ...$repeaters['unreadable'], ...$education['unreadable'], ...$titles['unreadable'], ...$publications['unreadable'], ...$contact['unreadable'], ...$resident['unreadable'], ...$traineeType['unreadable'], ...$certifications['unreadable'], ...$recognitions['unreadable'], ...$relationships['unreadable'], ...$portraits['unreadable']], $site, $postId, $title, $output);
+
+        // Leave each link to a post no entry carries to the final pass, which reports it (#816)
+        $this->holdUnresolvedLinks('provider_values_not_imported', $collectionHandle, $site, $postId, $title, $relationships['missing']);
         $this->report('provider_values_to_check', '', [...$fields['notes'], ...$terms['notes'], ...$repeaters['notes'], ...$education['notes']], $site, $postId, $title, $output);
 
         // Record when WordPress last modified the provider

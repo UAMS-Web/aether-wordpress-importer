@@ -30,6 +30,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetDownlo
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\FailedAssetCollector;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\DeferredProcessingCoordinator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\UnresolvedFindADocLinks;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\KbEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\EntryCreator;
@@ -830,6 +831,12 @@ class ImportWordPress extends Command
 
         // Clear failed asset URLs from any previous import sessions
         FailedAssetCollector::clearFailedUrls();
+
+        // Forget the Find-a-Doc posts and unresolved links a previous run held (#816).
+        // Only the host app's command test runs importParts(); the reset itself is
+        // covered by UnresolvedFindADocLinksTest's "forgets the posts read when cleared"
+        // @pest-mutate-ignore: RemoveMethodCall
+        UnresolvedFindADocLinks::clear();
 
         // Forget the assets a previous run wrote, so this run replaces their details (#820).
         // Only the host app's command test runs importParts()
