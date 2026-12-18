@@ -176,7 +176,9 @@ it('words the ambiguity warning with the collection and the remedy', function ()
 
     $warnings = ImportWarningManager::getWarnings('content', 'ambiguous_wordpress_post_id');
 
-    expect($warnings[0]['reason'] ?? null)->toBe(
+    $first = $warnings[0] ?? null;
+
+    expect(\is_array($first) ? ($first['reason'] ?? null) : null)->toBe(
         'More than one `people` entry carries this WordPress post id, so a Find-a-Doc block that names it is ambiguous. '
         .'The lowest entry id was used. Remove whichever entry is the stale one.'
     );
