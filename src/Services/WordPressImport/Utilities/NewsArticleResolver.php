@@ -183,7 +183,7 @@ final class NewsArticleResolver
         // match. Spelling the lookup both ways instead was tried and removed: on
         // this build neither half can be distinguished from the other, so it was
         // redundancy no test could hold to account.
-        WordPressSource::constrain($query, (int) $wordPressPostId, WordPressSource::POST);
+        WordPressSource::constrain($query, (int) $wordPressPostId, WordPressSource::POST, ProcessingContext::getSourceSite());
 
         $matches = $query->get();
         $entryIds = [];
