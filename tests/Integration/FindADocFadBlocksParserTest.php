@@ -136,7 +136,7 @@ it('skips a recognitions block whose list the host does not hold or the export d
     'a term of another taxonomy' => ['7893', [fadbTerm('7893', 'category', 'castle-connolly-top-doctors-2024', 'Castle')]],
 ]);
 
-it('maps a locations facet template onto the locations table and reports the facets it loses', function (): void {
+it('maps a locations facet template onto the locations table and does not report its search facet', function (): void {
     ProcessingContext::setWordPressPageLink('https://old.test/make-an-appointment/');
 
     $set = (new FindADocFacetsParser)->parse(fadbFacetsBlock(), 'default', 'make-an-appointment');
@@ -153,12 +153,7 @@ it('maps a locations facet template onto the locations table and reports the fac
         'table_paginate' => true,
         'table_columns' => ['general_phone', 'appointment_phone'],
     ])
-        ->and(fadbWarnings('fad_facets_features_lost'))->toBe([[
-            'site' => 'default',
-            'page_slug' => 'make-an-appointment',
-            'page_url' => 'https://old.test/make-an-appointment/',
-            'lost' => 'facet search',
-        ]])
+        ->and(fadbWarnings('fad_facets_features_lost'))->toBe([])
         ->and(fadbWarnings('fad_block_missing_description')[0]['block'])->toBe('acf/uamswp-fad-facetwp-blocks');
 });
 

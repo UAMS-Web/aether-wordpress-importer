@@ -17,8 +17,9 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processi
  * and one naming providers an unfiltered `uamsweb_block_fad_providers` set. Either is
  * written with `layout` `table` and `table_paginate` from the block's pager, and the locations set with the phone columns, which take
  * effect once `aether-clinical#238` and `#239` add those fields. A template naming neither
- * is reported with the page and its name and not mapped. The search and other facets have
- * no equivalent and are reported once for the page. The block holds no description, which
+ * is reported with the page and its name and not mapped. The block's pre- and post-template facets are not read: the
+ * search facet was dropped on Josh's observation that it renders no input on the live pages
+ * (its definition lives in FacetWP's settings, which the export does not carry). The block holds no description, which
  * the set requires, so it is left empty and reported.
  */
 class FindADocFacetsParser
@@ -60,23 +61,6 @@ class FindADocFacetsParser
             ]);
 
             return [];
-        }
-
-        // Report the facets the set cannot hold, once for the page
-        $lost = [];
-        foreach ($data as $key => $value) {
-            if (\is_string($key) && \preg_match('/^facetwp_block_(?:pre|post)_template_facets_\d+_facet_name$/', $key) === 1 && \is_scalar($value)) {
-                $lost[] = $value;
-            }
-        }
-
-        if ($lost !== []) {
-            ImportWarningManager::addWarning('content', 'fad_facets_features_lost', [
-                'site' => $site,
-                'page_slug' => $pageSlug,
-                'page_url' => ProcessingContext::getWordPressPageLink(),
-                'lost' => \implode(', ', \array_map(static fn (bool|float|int|string $facet): string => 'facet '.$facet, $lost)),
-            ]);
         }
 
         // The set requires a description the block does not carry, so say it is empty
