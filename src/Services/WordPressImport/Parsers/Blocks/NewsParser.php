@@ -43,7 +43,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  *     is the authority.)
  *
  * `article_id` was reshaped the same way — an `entries` picker over `posts` —
- * and resolves through {@see NewsArticleResolver} against the `wordpress_post_id`
+ * and resolves through {@see NewsArticleResolver} against the `wordpress_source`
  * every imported post already carries. A reference the import has not seen is
  * dropped rather than written as a dangling id; see {@see resolveArticleId()}.
  */
