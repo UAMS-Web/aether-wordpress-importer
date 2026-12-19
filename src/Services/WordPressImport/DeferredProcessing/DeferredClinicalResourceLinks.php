@@ -117,6 +117,12 @@ class DeferredClinicalResourceLinks
     ): void {
         $remaining = [];
 
+        // Say how far the pass has got, since it can run for many minutes (#906)
+        $progress = new PassProgress($output, 'Deferred clinical resource links', \count(\array_filter(
+            self::$resources,
+            static fn (array $resource): bool => $resource['site'] === $site
+        )));
+
         foreach (self::$resources as $resource) {
             // Keep another site's resources for its own pass
             if ($resource['site'] !== $site) {
@@ -147,6 +153,8 @@ class DeferredClinicalResourceLinks
                 ]);
                 $output->writeln("<comment>{$resource['label']} {$resource['post_id']} '{$resource['title']}': {$detail}; not imported.</comment>");
             }
+
+            $progress->advance();
         }
 
         self::$resources = $remaining;

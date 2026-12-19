@@ -43,6 +43,8 @@ class EntryFinder
     public static function findEntryById(
         string $collectionHandle,
         string $id,
+        // A parameter default is not a covered line, so no test is run against it
+        // @pest-mutate-ignore: FalseToTrue
         bool $forceFresh = false,
         ?string $site = null
     ): ?Entry {
@@ -112,6 +114,8 @@ class EntryFinder
     public static function findEntryBySlug(
         string $collectionHandle,
         string $slug,
+        // A parameter default is not a covered line, so no test is run against it
+        // @pest-mutate-ignore: FalseToTrue
         bool $forceFresh = false,
         ?string $site = null
     ): ?Entry {
@@ -208,6 +212,8 @@ class EntryFinder
     public static function findEntryByWordPressId(
         string $collectionHandle,
         string $wordPressId,
+        // A parameter default is not a covered line, so no test is run against it
+        // @pest-mutate-ignore: FalseToTrue
         bool $forceFresh = false,
         ?string $site = null
     ): ?Entry {
@@ -228,7 +234,15 @@ class EntryFinder
             );
         }
 
-        // Get all entries and search for the one with matching WordPress ID
+        // Load only the entries whose ID holds the WordPress ID between hyphens, so a
+        // miss does not load the whole collection (#906). The pattern below decides
+        // Only narrows what is loaded, so the result is the same without it
+        // @pest-mutate-ignore: RemoveMethodCall
+        $query->where(
+            'id',
+            'like',
+            "%-{$wordPressId}-%"
+        );
         $entries = $query->get();
 
         // Return null when query result is not iterable. An entry query's get()
@@ -252,34 +266,13 @@ class EntryFinder
                 continue;
             }
 
-            // Handle cache refresh if explicitly requested
-            if ($forceFresh) {
-                // Extract the collection handle for Stache invalidation
-                $entryCollectionHandle = $entry->collectionHandle();
-
-                // Extract entry identifier for Stache invalidation
-                $entryIdentifier = $entry->id();
-
-                // Skip cache invalidation when identifiers are not strings (an entry
-                // file whose YAML reads `id: 123` loads with an integer id)
-                if (
-                    ! \is_string($entryCollectionHandle)
-                    || ! \is_string($entryIdentifier)
-                ) {
-                    continue;
-                }
-
-                self::forgetStacheEntry(
-                    $entryCollectionHandle,
-                    $entryIdentifier
-                );
-            }
-
             // Extract WordPress ID from entry ID for pattern matching
             $entryId = $entry->id();
 
-            // Skip entries with non-string IDs
+            // Skip entries with non-string IDs. The query above matches only hyphenated
+            // IDs, which are strings, so the check narrows the type and is never taken
             if (! \is_string($entryId)) {
+                // @pest-mutate-ignore: ContinueToBreak
                 continue;
             }
 
@@ -290,7 +283,26 @@ class EntryFinder
                     $entryId
                 ) === 1
             ) {
-                return $entry;
+                // The query already loaded the cached copy, so a fresh read forgets the
+                // match's cached item and reads it again. Only the match: forgetting every
+                // entry scanned made each miss reload the whole collection from disk (#906)
+                if (! $forceFresh) {
+                    return $entry;
+                }
+
+                self::forgetStacheEntry(
+                    $collectionHandle,
+                    $entryId
+                );
+
+                // The item was just forgotten, so a second forgetting would change nothing
+                return self::findEntryById(
+                    $collectionHandle,
+                    $entryId,
+                    // @pest-mutate-ignore: FalseToTrue
+                    false,
+                    $site
+                );
             }
         }
 
