@@ -53,6 +53,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processi
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\PeopleShortcodeProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\SiteManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\SiteResolver;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressSource;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\LfBufferedOutput;
 
@@ -959,7 +960,8 @@ it('tells the importers the export\'s base blog URL', function (): void {
     iwriRun($command, $buffer, [iwriPart($this, ['page'], 'site.xml', 'https://network.test/site')]);
 
     expect(IwriLog::of('assets.baseBlogUrl'))->toBe([['https://network.test/site']])
-        ->and(IwriLog::of('entries.create')[0][6] ?? null)->toBe('https://network.test/site');
+        ->and(IwriLog::of('entries.create')[0][6] ?? null)->toBe('https://network.test/site')
+        ->and(ProcessingContext::getSourceSite())->toBe(WordPressSource::siteKey('https://network.test/site'));
 });
 
 it('skips the asset overwrite question when no asset is uploaded', function (bool $images, bool $files, string $behavior, bool $asked): void {

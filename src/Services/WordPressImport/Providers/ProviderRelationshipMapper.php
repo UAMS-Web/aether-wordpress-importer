@@ -8,6 +8,7 @@ use Closure;
 use Illuminate\Support\Collection;
 use Statamic\Entries\Entry;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryQueryHelper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressSource;
 
 /**
@@ -184,7 +185,7 @@ final class ProviderRelationshipMapper
         // The post id is stored as an integer. The Stache compares loosely, so the string
         // finds the same entries there; the cast keeps a stricter driver matching
         // @pest-mutate-ignore: RemoveIntegerCast
-        WordPressSource::constrain($query, (int) $postId, WordPressSource::POST);
+        WordPressSource::constrain($query, (int) $postId, WordPressSource::POST, ProcessingContext::getSourceSite());
 
         $found = $query->get();
         $ids = [];

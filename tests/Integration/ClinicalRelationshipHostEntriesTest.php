@@ -15,9 +15,14 @@ use Statamic\Facades\Entry as EntryFacade;
 use Statamic\Facades\Site;
 use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\ClinicalRelationshipMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 
 uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
+
+afterEach(function (): void {
+    ProcessingContext::clearSourceSite();
+});
 
 /**
  * Save an entry carrying a WordPress post id.
@@ -28,8 +33,9 @@ uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
  * @param  string  $locale  The site
  * @param  string  $type  The type `wordpress_source` carries
  * @param  bool  $bareKeyOnly  Whether to store only the bare `wordpress_post_id`, as an entry written before #928 does
+ * @param  string  $sourceSite  The source site key `wordpress_source` carries
  */
-function clinicalHostEntry(string $id, string $collection, int $postId, string $locale = 'default', string $type = 'post', bool $bareKeyOnly = false): void
+function clinicalHostEntry(string $id, string $collection, int $postId, string $locale = 'default', string $type = 'post', bool $bareKeyOnly = false, string $sourceSite = 'uamshealth.com'): void
 {
     $entry = EntryFacade::make();
 
@@ -43,7 +49,7 @@ function clinicalHostEntry(string $id, string $collection, int $postId, string $
     $entry->slug($id);
     $entry->data($bareKeyOnly
         ? ['title' => $id, 'wordpress_post_id' => $postId]
-        : ['title' => $id, 'wordpress_source' => ['site' => 'uamshealth.com', 'id' => $postId, 'type' => $type]]);
+        : ['title' => $id, 'wordpress_source' => ['site' => $sourceSite, 'id' => $postId, 'type' => $type]]);
     $entry->save();
 }
 
@@ -95,4 +101,26 @@ it('does not read a term id as a post id', function (): void {
     clinicalHostEntry('exp-term', 'clinical_expertise', 20, 'default', 'term');
 
     expect(ClinicalRelationshipMapper::hostEntries('clinical_expertise', 'default', '20'))->toBe([]);
+});
+
+it('matches the site the run imports from, so the same id on another site does not answer', function (): void {
+    clinicalHostEntry('exp-here', 'clinical_expertise', 20, 'default', 'post', false, 'uamshealth.com');
+    clinicalHostEntry('exp-there', 'clinical_expertise', 20, 'default', 'post', false, 'other.example');
+
+    ProcessingContext::setSourceSite('https://UAMSHealth.com/');
+
+    expect(ClinicalRelationshipMapper::hostEntries('clinical_expertise', 'default', '20'))->toBe(['exp-here']);
+
+    ProcessingContext::setSourceSite('https://other.example');
+
+    expect(ClinicalRelationshipMapper::hostEntries('clinical_expertise', 'default', '20'))->toBe(['exp-there']);
+});
+
+it('matches on id and type alone when the run names no site', function (): void {
+    clinicalHostEntry('exp-here', 'clinical_expertise', 20, 'default', 'post', false, 'uamshealth.com');
+    clinicalHostEntry('exp-there', 'clinical_expertise', 20, 'default', 'post', false, 'other.example');
+
+    ProcessingContext::setSourceSite('not a url');
+
+    expect(ClinicalRelationshipMapper::hostEntries('clinical_expertise', 'default', '20'))->toBe(['exp-here', 'exp-there']);
 });

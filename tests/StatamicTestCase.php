@@ -12,6 +12,7 @@ use Statamic\Testing\AddonTestCase;
 use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
 use UAMSWeb\Aether\WordPressImporter\ServiceProvider;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\People\WorkdayIds;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 
 /**
  * Base test case for the light Statamic band (wordpress-importer-archive#319, decision B).
@@ -104,6 +105,10 @@ abstract class StatamicTestCase extends AddonTestCase
 
         // Each test starts with no Workday ids held, as each import run does (#78)
         WorkdayIds::clear();
+
+        // Nor the source site a run named: the readers match entries on it (#945), and a test that ran the
+        // command would otherwise leave its site for the next
+        ProcessingContext::clearSourceSite();
 
         // No test reaches the network: a request no `Http::fake()` answers is refused before
         // it is sent (#881). The guarded redirect walk and the asset download retries rethrow

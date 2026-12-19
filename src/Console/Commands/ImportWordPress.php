@@ -60,6 +60,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Dataless
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\DefaultSiteCollections;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\SearchIndexUpdates;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\SiteManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\SiteResolver;
@@ -978,6 +979,9 @@ class ImportWordPress extends Command
 
         // Get base blog URL from XML parser for asset URL processing
         $baseBlogUrl = $this->xmlParser->getBaseBlogUrl();
+
+        // Name the site the readers match entries against (#945)
+        ProcessingContext::setSourceSite($baseBlogUrl);
 
         // Get upload images configuration setting. Only the || below reads it, which
         // yields a boolean either way, so the cast only types it.
