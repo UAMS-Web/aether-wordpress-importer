@@ -23,6 +23,10 @@ use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 
 uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
 
+afterEach(function (): void {
+    ProcessingContext::clearSourceSite();
+});
+
 /**
  * Tests that NewsArticleResolver finds the `posts` entry a WordPress post became.
  *
@@ -99,6 +103,7 @@ function makeArticleCollection(
  * @param  string|null  $id  An explicit entry id, or null for a random one
  * @param  string  $type  The type `wordpress_source` carries
  * @param  bool  $bareKeyOnly  Whether to store only the bare `wordpress_post_id`, as an entry written before #928 does
+ * @param  string  $sourceSite  The source site key `wordpress_source` carries
  * @return string The created entry's id
  */
 function makeArticleEntry(
@@ -108,7 +113,8 @@ function makeArticleEntry(
     string $slug = 'an-article',
     ?string $id = null,
     string $type = 'post',
-    bool $bareKeyOnly = false
+    bool $bareKeyOnly = false,
+    string $sourceSite = 'uamshealth.com'
 ): string {
     $entry = EntryFacade::make();
 
@@ -128,7 +134,7 @@ function makeArticleEntry(
     if ($bareKeyOnly) {
         $entry->set('wordpress_post_id', $wordPressPostId);
     } else {
-        $entry->set('wordpress_source', ['site' => 'uamshealth.com', 'id' => $wordPressPostId, 'type' => $type]);
+        $entry->set('wordpress_source', ['site' => $sourceSite, 'id' => $wordPressPostId, 'type' => $type]);
     }
     $entry->published(true);
     $entry->save();
@@ -443,4 +449,18 @@ it('finds no entry that carries only the bare key, or one whose source is a term
 
     expect(NewsArticleResolver::entryIdFor('163336', 'default'))->toBeNull()
         ->and(NewsArticleResolver::entryIdFor('163337', 'default'))->toBeNull();
+});
+
+it('resolves only the article of the site the run imports from', function (): void {
+    $here = makeArticleEntry(163336, 'default', 'posts', 'article-here', null, 'post', false, 'uamshealth.com');
+    $there = makeArticleEntry(163336, 'default', 'posts', 'article-there', null, 'post', false, 'other.example');
+
+    ProcessingContext::setSourceSite('https://uamshealth.com');
+
+    expect(NewsArticleResolver::entryIdFor('163336', 'default'))->toBe($here);
+
+    NewsArticleResolver::clearCache();
+    ProcessingContext::setSourceSite('https://other.example');
+
+    expect(NewsArticleResolver::entryIdFor('163336', 'default'))->toBe($there);
 });
