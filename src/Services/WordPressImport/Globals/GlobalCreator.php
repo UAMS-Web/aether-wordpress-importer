@@ -11,6 +11,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Globals\Creators\R
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 
 /**
  * Coordinates the creation or modification of Statamic global sets from WordPress
@@ -72,6 +73,15 @@ class GlobalCreator
     ): void {
         $creator = $this->getCreator($contentType);
         $creator->setGlobalOverwriteBehavior($this->globalOverwriteBehavior);
+
+        // Name the export a link is looked up in. A run that imports only globals has no entry
+        // pass before this one to name it, and every internal link would stay a URL (#888)
+        ProcessingContext::setXmlPath($xmlParser->getFilePath());
+
+        // A global belongs to no page. The last entry pass leaves its page's link here, and a
+        // target equal to it would be read as a same-page link rather than converted
+        ProcessingContext::clearWordPressPageLink();
+
         $creator->createGlobals(
             $site,
             $globalHandle,
