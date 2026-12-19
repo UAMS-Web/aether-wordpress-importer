@@ -112,7 +112,7 @@ it('names no term, and looks for none, for a malformed id or a taxonomy no block
 })->with([
     'a non-numeric id' => ['region', 'abc'],
     'a blank id' => ['region', ''],
-    'a taxonomy that is not read' => ['portal', '5629'],
+    'a taxonomy that is not read' => ['patient_type', '5629'],
 ]);
 
 it('looks past a term that does not match', function (): void {
