@@ -41,9 +41,13 @@ final class UnresolvedLinkMarkers
         $found = $query->get();
         $carried = [];
 
-        // An entry query answers with a collection of entries; the check only narrows the types
+        // An entry query answers with a collection; the check only narrows the type
         // @pest-mutate-ignore: InstanceOfToTrue
-        foreach ($found instanceof Collection ? $found->all() : [] as $entry) {
+        $entries = $found instanceof Collection ? $found->all() : [];
+
+        foreach ($entries as $entry) {
+            // Every item of an entry query is an entry; the check only narrows the type
+            // @pest-mutate-ignore: InstanceOfToTrue
             $id = $entry instanceof Entry ? $entry->id() : null;
 
             if (! \is_string($id) || $id === '') {
