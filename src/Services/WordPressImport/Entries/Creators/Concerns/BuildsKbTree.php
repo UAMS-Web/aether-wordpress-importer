@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\Concerns;
 
 use Illuminate\Support\Facades\Log;
+use Statamic\Entries\Collection as EntryCollection;
 use Statamic\Entries\Entry;
 use Statamic\Facades\Blink;
 use Statamic\Facades\Collection as CollectionFacade;
+use Statamic\Facades\Entry as EntryFacade;
 use Statamic\Sites\Site;
 use Statamic\Structures\CollectionStructure;
+use Statamic\Structures\Page;
 use Statamic\Structures\Tree;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\KbEntryCreator;
@@ -127,6 +130,77 @@ trait BuildsKbTree
             'entry' => $entryId,
             'parent' => $parentId,
         ];
+    }
+
+    /**
+     * Persist an entry, first giving an existing one the saved tree does not list its place there (#974).
+     *
+     * @param  Entry  $entry  The prepared entry
+     * @return bool Whether it was saved; false when a listener refused it
+     */
+    protected function persistImportedEntry(Entry $entry): bool
+    {
+        $this->placeInKbTree($entry);
+
+        return parent::persistImportedEntry($entry);
+    }
+
+    /**
+     * Move an existing entry with no parent in the saved tree under the parent its data names.
+     *
+     * The host's `ValidateKnowledgeBaseEntry` listener reads an existing entry's parent from the
+     * saved tree, and refuses a topic or article that has none. Statamic lists an entry the tree
+     * does not hold at the top level, with no parent, which is how an import that stopped before
+     * `buildAndSaveKbTree()` leaves every entry it made.
+     *
+     * The tree is saved without events: the rest of the entries may still be out of place, which
+     * the host's tree listener would refuse, and `buildAndSaveKbTree()` saves the whole tree later.
+     *
+     * @param  Entry  $entry  The entry about to be saved
+     */
+    protected function placeInKbTree(Entry $entry): void
+    {
+        // A blank id names no entry and no page, and neither does any other fallback
+        // @pest-mutate-ignore: EmptyStringToNotEmpty
+        $entryId = self::mixedToString($entry->id(), '');
+        // @pest-mutate-ignore: EmptyStringToNotEmpty
+        $parentId = self::mixedToString($entry->get('parent'), '');
+
+        // A new entry's parent is read from its data
+        if (! EntryFacade::find($entryId) instanceof Entry) {
+            return;
+        }
+
+        $tree = $this->savedKbTree($entry);
+
+        if (! $tree instanceof Tree || $tree->find($entryId)?->parent() instanceof Page) {
+            return;
+        }
+
+        // A parent the tree does not hold either, such as one whose save was refused, has no place to offer
+        if (! $tree->find($parentId) instanceof Page) {
+            return;
+        }
+
+        // Write the entries Statamic lists at the top level into the tree, so this one can be moved
+        $tree->tree($tree->tree());
+        $tree->move($entryId, $parentId);
+        $tree->saveQuietly();
+    }
+
+    /**
+     * The saved tree of an entry's collection, for the entry's site.
+     *
+     * @param  Entry  $entry  The entry
+     * @return ?Tree The tree, or null when the collection has none for the site
+     */
+    private function savedKbTree(Entry $entry): ?Tree
+    {
+        $collection = $entry->collection();
+        $structure = $collection instanceof EntryCollection ? $collection->structure() : null;
+        $tree = $structure instanceof CollectionStructure ? $structure->in($entry->locale()) : null;
+
+        return $tree instanceof Tree ? $tree : null;
     }
 
     /**
