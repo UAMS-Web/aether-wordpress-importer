@@ -2019,6 +2019,25 @@ describe('an existing entry the saved tree does not list (#974)', function (): v
         expect(kbEntryTree())->toBe([['kb' => ['billing', ['shipping' => ['get-a-refund']]]]]);
     });
 
+    it('leaves the tree alone for an entry that belongs to another site', function (): void {
+        Site::setSites(['default' => ['name' => 'Default', 'locale' => 'en_US', 'url' => '/'], 'other' => ['name' => 'Other', 'locale' => 'en_US', 'url' => '/other/']]);
+        $collection = CollectionFacade::findByHandle('knowledge_bases');
+        $collection?->sites(['default', 'other']);
+        $collection?->save();
+        (new KbEntryTestCreator)->call('createInitialTreeStructure', new BufferedOutput, 'other', 'knowledge_bases');
+        kbEntryMake('a');
+        kbEntryMake('b');
+        $entry = kbEntry('a');
+        $copy = clone $entry;
+        $entry->locale('other');
+        $entry->save();
+        $copy->set('parent', 'b');
+
+        (new KbEntryTestCreator)->call('placeInKbTree', $copy);
+
+        expect(kbEntryTree())->toBe(['b']);
+    });
+
     it('does nothing in a collection with no structure', function (): void {
         kbEntryCollection(structured: false);
         kbEntryMake('a');

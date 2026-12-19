@@ -173,7 +173,14 @@ trait BuildsKbTree
 
         $tree = $this->savedKbTree($entry);
 
-        if (! $tree instanceof Tree || $tree->find($entryId)?->parent() instanceof Page) {
+        if (! $tree instanceof Tree) {
+            return;
+        }
+
+        // The tree lists every entry of its own site, so an entry it cannot find belongs to another
+        $page = $tree->find($entryId);
+
+        if (! $page instanceof Page || $page->parent() instanceof Page) {
             return;
         }
 
@@ -196,10 +203,14 @@ trait BuildsKbTree
      */
     private function savedKbTree(Entry $entry): ?Tree
     {
+        // An entry being saved always has a collection, so the check only narrows the type
         $collection = $entry->collection();
+        // @pest-mutate-ignore: InstanceOfToTrue
         $structure = $collection instanceof EntryCollection ? $collection->structure() : null;
         $tree = $structure instanceof CollectionStructure ? $structure->in($entry->locale()) : null;
 
+        // A structure gives a tree or null, so the check only narrows the type
+        // @pest-mutate-ignore: InstanceOfToTrue
         return $tree instanceof Tree ? $tree : null;
     }
 
