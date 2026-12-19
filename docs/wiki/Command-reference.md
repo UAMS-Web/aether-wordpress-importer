@@ -1,4 +1,4 @@
-The package registers one console command, `statamic:import:wordpress`, through `UAMSWeb\Aether\WordPressImporter\ServiceProvider`. The command class is `UAMSWeb\Aether\WordPressImporter\Console\Commands\ImportWordPress`.
+The package registers two console commands through `UAMSWeb\Aether\WordPressImporter\ServiceProvider`. `statamic:import:wordpress` runs an import, and this page describes it first; its class is `UAMSWeb\Aether\WordPressImporter\Console\Commands\ImportWordPress`. `statamic:import:backfill-wordpress-source` updates entries an earlier version imported; see [Backfilling the WordPress source](#backfilling-the-wordpress-source).
 
 ## Signature
 
@@ -78,3 +78,27 @@ To clear Laravel's cache and truncate the log before a run:
   ```bat
   php artisan cache:clear && echo. > storage\logs\laravel.log && php artisan statamic:import:wordpress storage\app\imports\example-site.xml
   ```
+
+## Backfilling the WordPress source
+
+Every imported entry records the WordPress object it came from as `wordpress_source`: the site, the id, and whether it is a post or a term. Entries imported before that key existed hold only `wordpress_post_id`, and links to them are not found until they have the key. This command adds it from the stored id and the entry's original WordPress address:
+
+```bash
+php artisan statamic:import:backfill-wordpress-source \
+    --site-url=https://example.com \
+    --site-url=https://example.com/north \
+    --dry-run
+```
+
+| Option | What it does |
+| --- | --- |
+| `--site-url` | The address of a WordPress site the entries came from. Required, and repeated for each site. **Name every subdirectory site**: an entry of one that is left out is recorded as the parent site's. |
+| `--drop-post-id` | Also removes `wordpress_post_id` from an entry, after its `wordpress_source` is read back from the entry's file. Locations and redirect domain entries keep it, because a later import still finds them by it. |
+| `--dry-run` | Reports the same counts and writes nothing. |
+
+- **Back up or commit the content first**, then run it once with `--dry-run`.
+- A second run changes nothing, and an entry that already has the key is left as it is.
+- Each imported entry that cannot be updated is listed with its collection, site and id, and the reason. An entry with no `wordpress_post_id` gets the key when it is imported again. The command exits non-zero only when an entry could not be written or an option is unusable.
+- It covers entries only. Terms, and the building and parking facility entries, hold no `wordpress_post_id`; they get the key when they are imported again.
+
+**Do not use `--drop-post-id` while the site still reads `wordpress_post_id`.** A site that builds redirects for `?p=<id>` addresses from it loses those redirects. A later import also writes the id again.

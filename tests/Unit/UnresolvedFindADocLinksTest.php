@@ -102,7 +102,7 @@ it('splits a field carrying both kinds of link, and groups only the posts the ru
 it('groups by field, target collection, source collection and warning type, and says one link in the singular', function (): void {
     unresolvedConditionLinks('1', ['900']);
     UnresolvedFindADocLinks::add('condition_values_not_imported', 'clinical_conditions', 'Condition', 'default', '1', 'Condition 1', [
-        ['key' => 'condition_physicians', 'collection' => 'people', 'posts' => ['900']],
+        ['key' => 'condition_treatments', 'collection' => 'clinical_services', 'posts' => ['900']],
     ]);
     UnresolvedFindADocLinks::add('treatment_values_not_imported', 'clinical_services', 'Treatment', 'default', '5', 'Treatment 5', [
         ['key' => 'condition_locations', 'collection' => 'clinical_locations', 'posts' => ['900']],
@@ -112,7 +112,7 @@ it('groups by field, target collection, source collection and warning type, and 
 
     expect(array_column(ImportWarningManager::getWarnings('content', 'condition_values_not_imported'), 'detail'))->toBe([
         'condition_locations: 1 link to posts that are not clinical_locations posts in this run',
-        'condition_physicians: 1 link to posts that are not people posts in this run',
+        'condition_treatments: 1 link to posts that are not clinical_services posts in this run',
     ])
         ->and(array_column(ImportWarningManager::getWarnings('content', 'treatment_values_not_imported'), 'collection'))->toBe(['clinical_services']);
 });

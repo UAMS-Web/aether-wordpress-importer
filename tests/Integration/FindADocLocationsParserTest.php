@@ -418,24 +418,21 @@ it('reports each filtered post no entry carries, once per page, and keeps the on
     'a location' => ['block_fad_locations_filter_ids', 'location', 'clinical_locations', 'locations'],
 ]);
 
-it('warns about each filtered term it cannot find, and keeps the ones it can', function (string $key, string $taxonomy, string $label, string $setKey): void {
+it('reports each filtered term it cannot find, once per page, and keeps the ones it can', function (string $key, string $taxonomy, string $setKey): void {
     /** @var MockInterface $logSpy */
     $logSpy = Log::spy();
+    $terms = [fadlTerm('9', $taxonomy, ''), fadlTerm('5', $taxonomy, 'found')];
 
-    expect(fadlParse(fadlData([$key => ['9', '5', '8']]), [
-        fadlTerm('9', $taxonomy, ''),
-        fadlTerm('5', $taxonomy, 'found'),
-    ])[$setKey] ?? null)->toBe(['found']);
+    // Two blocks of one page name the same terms
+    expect(fadlParse(fadlData([$key => ['9', '5', '8']]), $terms)[$setKey] ?? null)->toBe(['found'])
+        ->and(fadlParse(fadlData([$key => ['9', '5', '8']]), $terms)[$setKey] ?? null)->toBe(['found'])
+        ->and(array_column(ImportWarningManager::getWarnings('content', 'find_a_doc_unresolved_term'), 'term_id'))->toBe(['9', '8'])
+        ->and(array_column(ImportWarningManager::getWarnings('content', 'find_a_doc_unresolved_term'), 'taxonomy'))->toBe([$taxonomy, $taxonomy]);
 
-    foreach (['9', '8'] as $id) {
-        $logSpy->shouldHaveReceived('warning', [
-            "FindADocLocationsParser::parse: {$label} term ID '{$id}' not found in XML terms for wp:acf/fad-locations block",
-            ['site' => 'default', 'page_slug' => 'page', 'term_id' => $id],
-        ]);
-    }
+    $logSpy->shouldNotHaveReceived('warning');
 })->with([
-    'a location type' => ['block_fad_locations_filter_type', 'location_type', 'Location type', 'location_types'],
-    'a region' => ['block_fad_locations_filter_region', 'region', 'Region', 'regions'],
+    'a location type' => ['block_fad_locations_filter_type', 'location_type', 'location_types'],
+    'a region' => ['block_fad_locations_filter_region', 'region', 'regions'],
 ]);
 
 it('omits a filter whose ids all miss', function (): void {
@@ -604,14 +601,26 @@ it('resolves a region and a location type the export does not carry to the terms
         ->and(ImportWarningManager::getWarnings('content', 'find_a_doc_unresolved_term'))->toBe([]);
 });
 
-it('takes the export term over an imported one', function (): void {
+it('takes the stamped term over the export one, whose slug can differ', function (): void {
     $set = fadlParseWithTerms(
-        fadlData(['block_fad_locations_filter_region' => ['5629']]),
-        ['regions:5629' => ['imported']],
-        [fadlTerm('5629', 'region', 'exported')]
+        fadlData(['block_fad_locations_filter_region' => ['5629'], 'block_fad_locations_filter_type' => ['5630']]),
+        ['regions:5629' => ['northwest-arkansas'], 'location_types:5630' => ['outpatient-clinic']],
+        [fadlTerm('5629', 'region', 'northwest'), fadlTerm('5630', 'location_type', 'clinic')]
     );
 
-    expect($set['regions'] ?? null)->toBe(['exported']);
+    expect($set['regions'] ?? null)->toBe(['northwest-arkansas'])
+        ->and($set['location_types'] ?? null)->toBe(['outpatient-clinic']);
+});
+
+it('takes the export term when nothing is stamped with its id', function (): void {
+    $set = fadlParseWithTerms(
+        fadlData(['block_fad_locations_filter_region' => ['5629']]),
+        [],
+        [fadlTerm('5629', 'region', 'northwest')]
+    );
+
+    expect($set['regions'] ?? null)->toBe(['northwest'])
+        ->and(ImportWarningManager::getWarnings('content', 'find_a_doc_unresolved_term'))->toBe([]);
 });
 
 it('reports a term neither the export nor an imported term carries, and keeps the block and the others', function (): void {
