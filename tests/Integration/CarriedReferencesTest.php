@@ -317,8 +317,8 @@ it('fills in a page\'s block references in the invocation that imports their tar
             'block_fad_providers_heading' => 'Doctors',
             'block_fad_providers_description' => 'Near you',
             'block_fad_providers_filter_aoe' => ['518'],
-            'block_fad_providers_filter_location' => ['8', '7'],
-            'block_fad_providers_filter_region' => ['42', '41'],
+            'block_fad_providers_filter_location' => ['7', '8'],
+            'block_fad_providers_filter_region' => ['43', '42', '41'],
             'block_fad_providers_filter_ids' => ['55'],
         ]]).' /-->';
 
@@ -339,8 +339,13 @@ it('fills in a page\'s block references in the invocation that imports their tar
 
     expect(carriedBlocks($page, $fields))->toBe([
         ['type' => 'uamsweb_block_fad_locations', 'regions' => ['south'], 'locations' => ['main-clinic-7']],
-        ['type' => 'uamsweb_block_fad_providers', 'locations' => ['main-clinic-7'], 'regions' => ['term-42', 'term-41']],
+        ['type' => 'uamsweb_block_fad_providers', 'locations' => ['main-clinic-7'], 'regions' => ['south', 'term-42', 'term-41']],
     ])
+        // The order kept holds what was found too, so a late one can go beside it
+        ->and(array_column(array_filter(UnresolvedReferenceMarkers::records(carriedData($page)['wordpress_unresolved_references'] ?? null), static fn (array $record): bool => $record['field'] === 'regions'), 'order'))->toEqual([
+            [['value' => 'south'], ['source' => carriedSource(41, 'term')]],
+            [['value' => 'south'], ['value' => 'term-42', 'source' => carriedSource(42, 'term')], ['value' => 'term-41', 'source' => carriedSource(41, 'term')]],
+        ])
         // Each reference still open is reported once for the page
         ->and(array_column(ImportWarningManager::getWarnings('content', 'find_a_doc_unresolved_post'), 'post_id'))->toEqualCanonicalizing(['518', '9', '8', '55'])
         ->and(array_column(ImportWarningManager::getWarnings('content', 'find_a_doc_unresolved_term'), 'term_id'))->toEqualCanonicalizing(['31', '41', '42']);
@@ -381,8 +386,8 @@ it('fills in a page\'s block references in the invocation that imports their tar
         [
             'type' => 'uamsweb_block_fad_providers',
             'expertise' => [$expertise],
-            'regions' => ['central', 'northwest-arkansas'],
-            'locations' => ['north-8', 'main-clinic-7'],
+            'regions' => ['south', 'central', 'northwest-arkansas'],
+            'locations' => ['main-clinic-7', 'north-8'],
             'providers' => ['dr-smith-55'],
         ],
     ])->and(carriedData($page))->not->toHaveKey('wordpress_unresolved_references')
