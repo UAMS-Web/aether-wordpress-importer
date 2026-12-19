@@ -59,6 +59,10 @@ php artisan statamic:import:wordpress storage/app/imports/example-site --source=
 
 Prompts use **Laravel Prompts** where it is supported (macOS, Linux, WSL), with a fallback to Symfony Console questions elsewhere.
 
+## The pass that finishes links
+
+After the content types are imported, the command resolves the links and clinical resource relationships that waited for a target imported later. On a large run this can take many minutes. It prints a line every 100 entries and at the last one, for example `Deferred links: 100 of 4344 entries done.`, so a long pass is not mistaken for a hang.
+
 ## Configuration
 
 The host application can set `migration_api.per_page` (environment variable `UAMSWP_MIGRATION_API_PER_PAGE`, default 100, clamped by the API to 200). The other environment flags, such as `WORDPRESS_IMPORT_MEASURE_FILESIZE`, are listed under Configuration in the [technical reference](https://github.com/UAMS-Web/aether-wordpress-importer/blob/main/docs/technical-reference.md). The package has no configuration file to publish.

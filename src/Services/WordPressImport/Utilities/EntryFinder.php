@@ -228,7 +228,13 @@ class EntryFinder
             );
         }
 
-        // Get all entries and search for the one with matching WordPress ID
+        // Load only the entries whose ID holds the WordPress ID between hyphens, so a
+        // miss does not load the whole collection (#906). The pattern below decides
+        $query->where(
+            'id',
+            'like',
+            "%-{$wordPressId}-%"
+        );
         $entries = $query->get();
 
         // Return null when query result is not iterable. An entry query's get()
@@ -252,29 +258,6 @@ class EntryFinder
                 continue;
             }
 
-            // Handle cache refresh if explicitly requested
-            if ($forceFresh) {
-                // Extract the collection handle for Stache invalidation
-                $entryCollectionHandle = $entry->collectionHandle();
-
-                // Extract entry identifier for Stache invalidation
-                $entryIdentifier = $entry->id();
-
-                // Skip cache invalidation when identifiers are not strings (an entry
-                // file whose YAML reads `id: 123` loads with an integer id)
-                if (
-                    ! \is_string($entryCollectionHandle)
-                    || ! \is_string($entryIdentifier)
-                ) {
-                    continue;
-                }
-
-                self::forgetStacheEntry(
-                    $entryCollectionHandle,
-                    $entryIdentifier
-                );
-            }
-
             // Extract WordPress ID from entry ID for pattern matching
             $entryId = $entry->id();
 
@@ -290,7 +273,24 @@ class EntryFinder
                     $entryId
                 ) === 1
             ) {
-                return $entry;
+                // The query already loaded the cached copy, so a fresh read forgets the
+                // match's cached item and reads it again. Only the match: forgetting every
+                // entry scanned made each miss reload the whole collection from disk (#906)
+                if (! $forceFresh) {
+                    return $entry;
+                }
+
+                self::forgetStacheEntry(
+                    $collectionHandle,
+                    $entryId
+                );
+
+                return self::findEntryById(
+                    $collectionHandle,
+                    $entryId,
+                    false,
+                    $site
+                );
             }
         }
 

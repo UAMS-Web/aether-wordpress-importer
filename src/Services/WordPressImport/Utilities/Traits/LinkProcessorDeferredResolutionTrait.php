@@ -10,6 +10,7 @@ use Statamic\Entries\Entry;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\SameSitePolicy;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\PassProgress;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryFinder;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogContextHelper;
@@ -72,6 +73,9 @@ trait LinkProcessorDeferredResolutionTrait
         // Initialize array to collect unresolved link details
         $unresolvedLinks = [];
 
+        // Say how far the pass has got, since it can run for many minutes (#906)
+        $progress = new PassProgress($output, 'Deferred links', \count(self::$deferredInternalLinks));
+
         // Process each entry's deferred internal links
         foreach (self::$deferredInternalLinks as $statamicSourceEntryId => $deferredLinks) {
             // An all-digit entry ID comes back as an integer key, so read it as the
@@ -112,6 +116,8 @@ trait LinkProcessorDeferredResolutionTrait
                 );
 
                 // Skip to next entry if current one cannot be found
+                $progress->advance();
+
                 continue;
             }
 
@@ -225,6 +231,8 @@ trait LinkProcessorDeferredResolutionTrait
                 $processedLinkIndices,
                 $entryUnresolvedLinks
             );
+
+            $progress->advance();
         }
 
         // Display summary of processing results to user

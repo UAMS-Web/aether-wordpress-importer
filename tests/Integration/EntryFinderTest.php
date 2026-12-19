@@ -216,20 +216,22 @@ it('returns an entry whose id is not a string from a fresh slug lookup', functio
     expect(EntryFinder::findEntryBySlug('legacy', 'numbered', forceFresh: true)?->slug())->toBe('numbered');
 });
 
-it('forgets the cached item of each entry a fresh WordPress id lookup reads', function (): void {
-    // The query has already loaded the stale copies, so the match it returns is one;
-    // what the fresh flag changes is that the cache no longer holds them afterwards
+it('forgets and reads again only the entry a fresh WordPress id lookup matches (#906)', function (): void {
     foreach (['about-12-abc', 'contact-112-mno'] as $id) {
         entryFinderCacheStale('pages', $id);
     }
 
-    entryFinderCacheStale('news', 'story-12-qrs');
+    $found = EntryFinder::findEntryByWordPressId('pages', '12', forceFresh: true);
 
-    EntryFinder::findEntryByWordPressId('pages', '999', forceFresh: true);
+    expect($found?->get('title'))->toBe('about')
+        ->and(entryFinderTitle('contact-112-mno'))->toBe('stale');
+});
 
-    expect(entryFinderTitle('about-12-abc'))->toBe('about')
-        ->and(entryFinderTitle('contact-112-mno'))->toBe('contact')
-        ->and(entryFinderTitle('story-12-qrs'))->toBe('stale');
+it('forgets no cached item when a fresh WordPress id lookup matches nothing', function (): void {
+    entryFinderCacheStale('pages', 'about-12-abc');
+
+    expect(EntryFinder::findEntryByWordPressId('pages', '999', forceFresh: true))->toBeNull()
+        ->and(entryFinderTitle('about-12-abc'))->toBe('stale');
 });
 
 it('passes over an entry whose id is not a string, and keeps looking', function (bool $fresh): void {

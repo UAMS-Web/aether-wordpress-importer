@@ -639,6 +639,7 @@ it('saves each entry with its resolved links, and forgets the links it resolved'
             .'  - Resolving remaining cross-post-type deferred links...'.PHP_EOL
             .'  - Resolved deferred link: http://93.184.216.34/site/about/ -> statamic://entry::about-12-abc'.PHP_EOL
             .'  - Resolved deferred link: http://93.184.216.34/site/news/ -> statamic://entry::news-13-abc'.PHP_EOL
+            .'  - Deferred links: 2 of 2 entries done.'.PHP_EOL
             .'Processed 2 entries with deferred internal links.'.PHP_EOL
             .'Remaining deferred internal links: 2'.PHP_EOL
             ."  - http://93.184.216.34/site/gone/ (WordPress slug: 'gone'; WordPress ID: '98')".PHP_EOL
@@ -1020,6 +1021,15 @@ it('ignores a stored marker record that is not a link', function (): void {
 
     expect(UnresolvedLinkMarkers::carried('default'))->toBe([])
         ->and($output->fetch())->not->toContain('Took up');
+});
+
+it('says how far the pass has got, counting an entry it cannot find (#906)', function (): void {
+    deferredEntry('pages', 'home', 'home-1-abc', ['title' => 'Home', 'content' => 'x']);
+    LinkProcessor::setDeferredInternalLinks(['home-1-abc' => [deferredLink()], 'gone-2-abc' => [deferredLink()]]);
+    $output = new BufferedOutput;
+    LinkProcessor::processDeferredInternalLinks('default', $output);
+
+    expect($output->fetch())->toContain('  - Deferred links: 2 of 2 entries done.');
 });
 
 it('takes up only the markers of the site it is asked about', function (): void {
