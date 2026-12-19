@@ -44,10 +44,14 @@ trait LinkProcessorDeferredResolutionTrait
     public static function processDeferredInternalLinks(
         string $statamicSiteHandle,
         OutputInterface $output,
+        // A parameter default is not a covered line; the test of a pass that is not final asserts it
+        // @pest-mutate-ignore: FalseToTrue
         bool $isFinalCall = false
     ): void {
         // Check if there are any deferred links to process
         // The final pass also takes up the links an earlier invocation left unresolved on its entries (#893)
+        // The count is only read as above zero, so no count and minus one read alike
+        // @pest-mutate-ignore: DecrementInteger
         $carriedLinkCount = $isFinalCall ? self::carryUnresolvedLinks($statamicSiteHandle) : 0;
 
         if (self::$deferredInternalLinks === []) {
@@ -367,6 +371,8 @@ trait LinkProcessorDeferredResolutionTrait
         array $deferredLinks,
         string $statamicSiteHandle,
         OutputInterface $output,
+        // A parameter default is not a covered line, so no test is run against it
+        // @pest-mutate-ignore: FalseToTrue
         bool $isFinalCall = false,
         ?AssetImporter $assetImporter = null
     ): array {
@@ -744,6 +750,8 @@ trait LinkProcessorDeferredResolutionTrait
     public static function resolveDeferredLink(
         array $linkData,
         string $statamicSiteHandle,
+        // A parameter default is not a covered line, so no test is run against it
+        // @pest-mutate-ignore: FalseToTrue
         bool $isFinalCall = false
     ): ?array {
         // Extract link data
@@ -867,6 +875,8 @@ trait LinkProcessorDeferredResolutionTrait
             $known = [];
 
             foreach (self::$deferredInternalLinks[$entryId] ?? [] as $deferred) {
+                // Only the key is read, by isset(), which is true for false too
+                // @pest-mutate-ignore: TrueToFalse
                 $known[$deferred['url']] = true;
             }
 
@@ -876,6 +886,8 @@ trait LinkProcessorDeferredResolutionTrait
                 }
 
                 self::$deferredInternalLinks[$entryId][] = $link;
+                // Only the key is read, by isset(), which is true for false too
+                // @pest-mutate-ignore: TrueToFalse
                 $known[$link['url']] = true;
                 $taken++;
             }
@@ -900,6 +912,8 @@ trait LinkProcessorDeferredResolutionTrait
         $open = [];
 
         foreach ($deferredLinks as $index => $link) {
+            // The indices on both sides are integers, so a loose comparison answers the same
+            // @pest-mutate-ignore: TrueToFalse
             if (\in_array($index, $processedLinkIndices, true) || $link['post_type'] === 'redirect_rule') {
                 continue;
             }

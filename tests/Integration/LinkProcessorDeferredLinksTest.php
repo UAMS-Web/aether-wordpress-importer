@@ -15,10 +15,12 @@ declare(strict_types=1);
  */
 
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Statamic\Entries\Entry;
+use Statamic\Events\EntrySaving;
 use Statamic\Facades\Collection as CollectionFacade;
 use Statamic\Facades\Entry as EntryFacade;
 use Statamic\Facades\Site;
@@ -962,11 +964,17 @@ it('keeps a link a later invocation still cannot resolve on its entry, and repor
     LinkProcessor::setDeferredInternalLinks(['home-1-abc' => [deferredLink()]]);
     LinkProcessor::processDeferredInternalLinks('default', new BufferedOutput, true);
     LinkProcessor::clearDeferredData();
+    $saves = 0;
+    Event::listen(EntrySaving::class, function () use (&$saves): void {
+        $saves++;
+    });
 
     $output = new BufferedOutput;
     LinkProcessor::processDeferredInternalLinks('default', $output, true);
 
-    expect(deferredField('home-1-abc', 'wordpress_unresolved_links'))->toBe([deferredLink()])
+    // Nothing about the entry changed, so it is not saved again
+    expect($saves)->toBe(0)
+        ->and(deferredField('home-1-abc', 'wordpress_unresolved_links'))->toBe([deferredLink()])
         ->and($output->fetch())->toContain('Remaining deferred internal links: 1');
 });
 
@@ -992,6 +1000,17 @@ it('does not repeat a link both the run and an earlier invocation deferred', fun
     LinkProcessor::processDeferredInternalLinks('default', new BufferedOutput, true);
 
     expect(deferredField('home-1-abc', 'wordpress_unresolved_links'))->toBe([deferredLink()]);
+});
+
+it('takes up the stored links that follow one the run already deferred', function (): void {
+    $team = deferredLink(['url' => 'http://93.184.216.34/site/team/', 'post_name' => 'team', 'post_id' => '13']);
+    deferredEntry('pages', 'home', 'home-1-abc', ['title' => 'Home', 'content' => 'x', 'wordpress_unresolved_links' => [deferredLink(), $team]]);
+    LinkProcessor::setDeferredInternalLinks(['home-1-abc' => [deferredLink()]]);
+    $output = new BufferedOutput;
+    LinkProcessor::processDeferredInternalLinks('default', $output, true);
+
+    expect(deferredField('home-1-abc', 'wordpress_unresolved_links'))->toBe([deferredLink(), $team])
+        ->and($output->fetch())->toContain('Took up 1 link(s)');
 });
 
 it('ignores a stored marker record that is not a link', function (): void {
