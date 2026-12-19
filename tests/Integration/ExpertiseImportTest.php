@@ -30,6 +30,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Metadata
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
+use UAMSWeb\Aether\WordPressImporter\Tests\Support\SlugsByPostId;
 
 /**
  * Imports Find-a-Doc areas of expertise into `clinical_expertise` through the production creator (wordpress-importer#6).
@@ -100,6 +101,18 @@ afterEach(function (): void {
             $blueprint->delete();
         }
     }
+});
+
+it('gives a slug-less draft a slug a published expertise of the same title does not hold (#894)', function (): void {
+    // The draft comes first, so only the slugs read from the export can move it
+    $posts = [
+        MigrationApiFixtures::post('expertise', ['id' => 9001, 'slug' => '', 'title' => 'Shoulder Arthritis', 'status' => 'draft', 'content' => '', 'excerpt' => '', 'meta' => [], 'parent' => 0]),
+        MigrationApiFixtures::post('expertise', ['id' => 9002, 'slug' => 'shoulder-arthritis', 'title' => 'Shoulder Arthritis', 'status' => 'publish', 'content' => '', 'excerpt' => '', 'meta' => [], 'parent' => 0]),
+    ];
+
+    expertiseImportRun($posts);
+
+    expect(SlugsByPostId::in('clinical_expertise'))->toBe([9001 => 'shoulder-arthritis-9001', 9002 => 'shoulder-arthritis']);
 });
 
 /**

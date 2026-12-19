@@ -1885,3 +1885,12 @@ The standalone test bases now refuse stray HTTP: `StatamicTestCase` for `tests/I
 **Unresolved links are held under the run's site too.** The final pass reports only the links held for the site the run targets, so a provider's unresolved links, held under `default`, were left out of the summary of any run targeting another site. The warning for such a link now names the run's site.
 
 **Rejected:** falling back to the default site when the run's site holds no entry for a post. A clinical entry on the default site is another import's, and linking it would hide that the run's own entry is missing.
+## 2026-12-19 A WordPress draft is imported unpublished, on a slug of its own (#894)
+
+**Decided 2026-12-19, on #894.** Every draft is imported, as an unpublished entry. A draft exported with an empty `wp:post_name` takes its title slug only where no other item in the export or the collection holds it, and otherwise gets the WordPress post ID appended, the rule posts have followed since #588.
+
+**Why.** Nothing unpublished is lost at cutover, an editor can delete a stale draft, and every content type already imports drafts this way.
+
+**Rejected: skipping a draft that shares its title with a published item.** A title match is a guess and can drop real work.
+
+**Rejected: skipping every draft.** It loses the unpublished work.

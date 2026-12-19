@@ -6,7 +6,9 @@ namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Conc
 
 use Illuminate\Support\Collection;
 use Statamic\Entries\Entry;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlStreamParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryQueryHelper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHelper;
 
 /**
  * Chooses the slug for an item WordPress exported with an empty `wp:post_name` (#588).
@@ -21,6 +23,64 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryQue
  */
 trait ChoosesUnnamedItemSlugs
 {
+    /**
+     * The WordPress post ID that sets each `wp:post_name` of the post type being
+     * imported, keyed by that name, as `readExportSlugs()` last read them.
+     *
+     * @var array<string, string>
+     */
+    private array $exportSlugs = [];
+
+    /**
+     * Read the slug every item of a post type sets in the export, before any is saved,
+     * so an item exported without one cannot take a slug a later item holds (#894).
+     *
+     * @param  XmlStreamParser  $xmlStreamParser  The parser over the export
+     * @param  string  $postType  The post type about to be imported
+     */
+    protected function readExportSlugs(
+        XmlStreamParser $xmlStreamParser,
+        string $postType
+    ): void {
+        $this->exportSlugs = [];
+
+        // An item with an empty name adds an empty key, which no title slug can equal
+        foreach ($xmlStreamParser->streamItems($postType) as $item) {
+            $this->exportSlugs[XpathHelper::getStringValue($item, 'wp:post_name')] = XpathHelper::getStringValue($item, 'wp:post_id');
+        }
+    }
+
+    /**
+     * The slug to import an item under: its own `wp:post_name`, or for an item
+     * exported without one, a slug from its title that no other item holds.
+     *
+     * Call `readExportSlugs()` for the item's post type first.
+     *
+     * @param  string  $collectionHandle  The collection handle
+     * @param  string  $site  The site handle
+     * @param  string  $slug  The item's `wp:post_name`, which may be empty
+     * @param  string  $postId  The WordPress post ID
+     * @param  string  $title  The item's title
+     * @return string The slug to give the entry
+     */
+    protected function slugForItem(
+        string $collectionHandle,
+        string $site,
+        string $slug,
+        string $postId,
+        string $title
+    ): string {
+        if ($slug !== '') {
+            return $slug;
+        }
+
+        // A one-item destructuring has no item to remove: `[] =` does not compile
+        // @pest-mutate-ignore: RemoveArrayItem
+        [$titleSlug] = $this->generateSlugAndId('', $postId, $title);
+
+        return $this->slugForUnnamedItem($collectionHandle, $site, $titleSlug, $postId, $this->exportSlugs);
+    }
+
     /**
      * Choose the slug for an item WordPress exported with an empty `wp:post_name`.
      *

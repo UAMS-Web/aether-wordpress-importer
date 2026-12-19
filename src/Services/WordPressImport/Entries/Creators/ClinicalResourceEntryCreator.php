@@ -162,6 +162,9 @@ class ClinicalResourceEntryCreator extends BaseEntryCreator
             'ClinicalResourceEntryCreator::createEntries'
         );
 
+        // Read the slugs the export sets, for the items that carry none (#894)
+        $this->readExportSlugs($xmlStreamParser, self::POST_TYPE);
+
         // Import each clinical resource, counting what became of every one the stream yields
         $outcomes = [];
 
@@ -269,7 +272,7 @@ class ClinicalResourceEntryCreator extends BaseEntryCreator
 
         // Generate the entry slug and id
         [$entrySlug, $entryId] = $this->generateSlugAndId(
-            $slug,
+            $this->slugForItem($collectionHandle, $site, $slug, $postId, $title),
             $postId,
             $title
         );
