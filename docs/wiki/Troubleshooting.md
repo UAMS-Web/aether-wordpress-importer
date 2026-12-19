@@ -8,6 +8,7 @@ One entry per symptom, as you meet it: the message or behavior, its cause, and t
 - [Imported content looks wrong after a warning](#imported-content-looks-wrong-after-a-warning)
 - [A warning names an export part that could not be parsed](#a-warning-names-an-export-part-that-could-not-be-parsed)
 - [An unattended run imports one type and exits non-zero](#an-unattended-run-imports-one-type-and-exits-non-zero)
+- [A run lists locations that could not be written and exits non-zero](#a-run-lists-locations-that-could-not-be-written-and-exits-non-zero)
 - [A site's news page is not designated](#a-sites-news-page-is-not-designated)
 - [A reusable block is referenced but is not in the export](#a-reusable-block-is-referenced-but-is-not-in-the-export)
 - [Fixed](#fixed)
@@ -75,6 +76,14 @@ A run with no terminal imports the first supported content type, reports the res
 **Cause:** without `--content-type` the run cannot ask which type to import.
 
 **Fix:** pass `--content-type` with the type you want, once per type.
+
+## A run lists locations that could not be written and exits non-zero
+
+The run prints `N of M location items attempted could not be written:` followed by one line per location with its slug, WordPress post id and the reason.
+
+**Cause:** Statamic refused or could not verify the save of those locations. The other locations are imported, and a location that fails leaves the file it had before the run.
+
+**Fix:** correct the cause named for each location, then rerun the location import. A rerun with `Overwrite matching files` writes the locations that failed and rewrites the rest.
 
 ## A site's news page is not designated
 

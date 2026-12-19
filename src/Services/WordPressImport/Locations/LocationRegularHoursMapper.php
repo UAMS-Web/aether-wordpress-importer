@@ -32,6 +32,11 @@ use Statamic\Support\Str;
  * row is reported with its note: on uamshealth.com that pairing is how three
  * locations record a part-day closure on one Thursday a month, beside the hours
  * that hold every other week.
+ *
+ * A location whose in-person hours vary has no in-person rules. Find-a-Doc hides the
+ * 24/7 switch and the weekly rows in the editor while the hours vary, but ACF keeps
+ * what was stored before, and the location page and `uams-enhanced-schema` both
+ * ignore those values then, so a hidden value is not imported as hours (#944).
  */
 final class LocationRegularHoursMapper
 {
@@ -49,6 +54,11 @@ final class LocationRegularHoursMapper
      * The meta key that marks a location open around the clock.
      */
     public const string IN_PERSON_ALWAYS_OPEN = 'location_hours_group_location_24_7';
+
+    /**
+     * The meta key that marks a location's in-person hours as varying.
+     */
+    public const string IN_PERSON_VARIABLE = 'location_hours_group_location_hours_variable';
 
     /**
      * The meta key that marks telemedicine available around the clock.
@@ -113,18 +123,22 @@ final class LocationRegularHoursMapper
     public function map(
         array $meta
     ): array {
-        // Read the in-person week
         $unreadable = [];
-        $inPerson = $this->readWeek(
-            $meta,
-            self::IN_PERSON_PREFIX,
-            self::IN_PERSON_ALWAYS_OPEN,
-            'in-person',
-            $unreadable
-        );
+        $rules = [];
 
-        // Group the in-person days into rules
-        $rules = $this->rules($inPerson, 'in_person');
+        // Hours that vary leave the hidden 24/7 switch and weekly rows unread (#944); a missing switch is off whatever stands in for it
+        // @pest-mutate-ignore: EmptyStringToNotEmpty
+        if (($meta[self::IN_PERSON_VARIABLE] ?? '') !== '1') {
+            // Read the in-person week, and group its days into rules
+            $inPerson = $this->readWeek(
+                $meta,
+                self::IN_PERSON_PREFIX,
+                self::IN_PERSON_ALWAYS_OPEN,
+                'in-person',
+                $unreadable
+            );
+            $rules = $this->rules($inPerson, 'in_person');
+        }
 
         // Telemedicine applies only when the location offers it; a missing switch is off whatever stands in for it
         // @pest-mutate-ignore: EmptyStringToNotEmpty
