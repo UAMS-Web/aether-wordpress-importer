@@ -121,9 +121,10 @@ trait ImportsParkingFacilities
      * and is left to stop the run.
      *
      * @param  string  $site  The Statamic site the run imports into
+     * @param  string  $sourceUrl  The export's `wp:base_blog_url`, which names the site in each entry's `wordpress_source`
      * @return array{terms: list<array<array-key, mixed>>, entries: array<int, string>, kept: list<string>}|null The parking terms read, the entry of each and the entries left as they were, for the building import, or null when none were imported
      */
-    private function importParkingFacilities(string $site): ?array
+    private function importParkingFacilities(string $site, string $sourceUrl): ?array
     {
         try {
             $read = $this->readParkingFacilities();
@@ -137,7 +138,8 @@ trait ImportsParkingFacilities
                 $read['terms'],
                 $read['regions'],
                 $this->parkingFacilitiesSiteFor($site),
-                $this->overwritesTerms()
+                $this->overwritesTerms(),
+                $sourceUrl
             );
         } catch (\Exception $exception) {
             $reason = $exception instanceof MigrationApiException

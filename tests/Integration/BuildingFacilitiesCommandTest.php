@@ -85,8 +85,9 @@ final class BuildingFacilitiesClient extends Client
  *
  * @param  ?Client  $client  The client, or null for a file-sourced run
  * @param  string  $choice  How existing terms are handled
+ * @param  string  $sourceUrl  The export's `wp:base_blog_url`
  */
-function buildingCommandRun(?Client $client, string $choice = 'Overwrite matching terms'): string
+function buildingCommandRun(?Client $client, string $choice = 'Overwrite matching terms', string $sourceUrl = ''): string
 {
     $command = new ReflectionClass(ImportWordPress::class)->newInstanceWithoutConstructor();
     new ReflectionMethod(ImportWordPress::class, 'setParkingFacilitiesSource')->invoke($command, $client, 50);
@@ -97,8 +98,8 @@ function buildingCommandRun(?Client $client, string $choice = 'Overwrite matchin
     $command->setInput($input);
     $command->setOutput(new OutputStyle($input, $buffer));
 
-    $parking = new ReflectionMethod(ImportWordPress::class, 'importParkingFacilities')->invoke($command, 'default');
-    new ReflectionMethod(ImportWordPress::class, 'importBuildingFacilities')->invoke($command, 'default', $parking);
+    $parking = new ReflectionMethod(ImportWordPress::class, 'importParkingFacilities')->invoke($command, 'default', $sourceUrl);
+    new ReflectionMethod(ImportWordPress::class, 'importBuildingFacilities')->invoke($command, 'default', $parking, $sourceUrl);
 
     return (string) preg_replace('/\s+/', ' ', $buffer->fetch());
 }
@@ -404,3 +405,16 @@ it('replaces existing facilities, and moves them, only when terms are overwritte
     ['Overwrite matching terms', 'Building facilities: 0 created, 1 updated, 0 unchanged.', 'tower', true],
     ['Skip matching terms', 'Building facilities: 0 created, 0 updated, 1 unchanged.', 'Renamed by hand', false],
 ]);
+
+it('stamps a building and the parking it links to with their terms and the export site', function (): void {
+    $client = new BuildingFacilitiesClient([
+        'terms/parking' => [buildingCommandParking(7800, 'deck')],
+        'terms/building' => [buildingCommandTerm(11, 'tower', ['facility_parking' => 7800])],
+        'terms/region' => [],
+    ]);
+
+    buildingCommandRun($client, 'Overwrite matching terms', 'https://uamshealth.com');
+
+    expect(buildingCommandEntry('tower')->get('wordpress_source'))->toBe(['site' => 'uamshealth.com', 'id' => 11, 'type' => 'term'])
+        ->and(buildingCommandEntry('deck')->get('wordpress_source'))->toBe(['site' => 'uamshealth.com', 'id' => 7800, 'type' => 'term']);
+});
