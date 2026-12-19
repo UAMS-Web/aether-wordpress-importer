@@ -1038,6 +1038,7 @@ class ImportWordPress extends Command
         // The site the run targets. A pass for a type that belongs to one site only writes
         // there instead, and the run's site is restored when the loop ends (#887).
         $runSite = $site;
+        $this->entryCreator->setRunSite($runSite);
 
         // ---
         // Loop to process multiple content types. Each pass selects a type not yet

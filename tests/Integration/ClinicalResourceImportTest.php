@@ -560,16 +560,21 @@ it('links a resource to a related resource imported after it in the same run, re
     ]);
 
     $before = resourceEntry('first-guide')->get('clinical_resources');
+    // Another site's resource waits for its own pass, so it is not part of this one's total
+    $waiting = DeferredClinicalResourceLinks::all()[0];
+    DeferredClinicalResourceLinks::defer($waiting['collection'], $waiting['entry_id'], 'other', '999', 'Elsewhere', $waiting['label'], $waiting['pending'], $waiting['mapper']);
     $output = new BufferedOutput;
     $saved = resourceSavesDuring(static fn () => DeferredClinicalResourceLinks::resolve('default', $output));
     $second = resourceEntry('second-guide')->id();
+    $printed = $output->fetch();
 
     expect($before)->toBeNull()
         ->and($saved)->toBe([[resourceEntry('first-guide')->id(), [$second]]])
         ->and(resourceEntry('first-guide')->get('clinical_resources'))->toBe([$second])
         ->and(ImportWarningManager::getWarnings('content', 'clinical_resource_values_not_imported'))->toBe([])
-        ->and($output->fetch())->toContain("Linked Clinical resource 430 'First Guide' to entries imported after it.")
-        ->and(DeferredClinicalResourceLinks::all())->toBe([]);
+        ->and($printed)->toContain('Deferred clinical resource links: 1 of 1 entries done.')
+        ->and($printed)->toContain("Linked Clinical resource 430 'First Guide' to entries imported after it.")
+        ->and(array_column(DeferredClinicalResourceLinks::all(), 'site'))->toBe(['other']);
 });
 
 it('reports a link to a post the run read but never imported once, at the end, naming the resource and the post (#795, #816)', function (): void {
@@ -855,7 +860,7 @@ it('saves nothing and prints no link line for a resource whose finished links al
     $saved = resourceSavesDuring(static fn () => DeferredClinicalResourceLinks::resolve('default', $output));
 
     expect($saved)->toBe([])
-        ->and($output->fetch())->toBe('')
+        ->and($output->fetch())->toBe('  - Deferred clinical resource links: 1 of 1 entries done.'.PHP_EOL)
         ->and(resourceEntry('matched-guide')->get('clinical_providers'))->toBe(['matched-person']);
 });
 

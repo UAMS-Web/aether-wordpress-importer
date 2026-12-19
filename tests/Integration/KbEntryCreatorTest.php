@@ -1920,6 +1920,156 @@ describe('a run, more closely', function (): void {
     });
 });
 
+/**
+ * Refuse an entry the way the host's knowledge base listener does.
+ *
+ * A new entry's parent is read from its data. An existing entry's parent is read from the saved tree.
+ */
+function kbEntryRequireParents(): void
+{
+    Event::listen(EntrySaving::class, static function (EntrySaving $event): void {
+        $entry = $event->entry;
+
+        if (! $entry instanceof Entry || $entry->collectionHandle() !== 'knowledge_bases' || ! \in_array($entry->get('blueprint'), ['topic', 'article'], true)) {
+            return;
+        }
+
+        $id = $entry->id();
+        $exists = \is_string($id) && EntryFacade::find($id) instanceof Entry;
+        $parent = $exists ? kbEntryTreeFor('default')?->find($id)?->parent() : $entry->get('parent');
+
+        if ($parent === null) {
+            throw new RuntimeException('A topic or article must have a parent.');
+        }
+    });
+}
+
+describe('an existing entry the saved tree does not list (#974)', function (): void {
+    beforeEach(function (): void {
+        kbEntryRequireParents();
+    });
+
+    it('saves it and puts it back in the tree', function (): void {
+        $export = kbEntryExport(
+            [kbEntryTopic('5', 'billing'), kbEntryTopic('6', 'refunds', ['parent' => 'billing'])],
+            [kbEntryArticle('901', ['refunds'], ['slug' => 'get-a-refund']), kbEntryArticle('902', ['billing'], ['slug' => 'pay-a-bill'])]
+        );
+        kbEntryRun($export);
+        $ids = \array_map(kbEntryId(...), ['billing', 'refunds', 'get-a-refund', 'pay-a-bill']);
+
+        // An import that stopped before its last step leaves the entries and an empty tree
+        $tree = kbEntryTreeFor('default');
+        $tree?->tree([]);
+        $tree?->save();
+        expect(kbEntryTreeFor('default')?->find($ids[0])?->parent())->toBeNull();
+
+        $creator = new KbEntryTestCreator;
+        $creator->setEntryOverwriteBehavior('Overwrite matching files');
+        kbEntryRun($export, creator: $creator);
+
+        expect(kbEntryTree())->toBe([['kb' => [['billing' => [['refunds' => ['get-a-refund']], 'pay-a-bill']]]]])
+            ->and(\array_map(kbEntryId(...), ['billing', 'refunds', 'get-a-refund', 'pay-a-bill']))->toBe($ids);
+    });
+
+    it('puts one back beside entries the tree does list, and saves the tree without events until the end', function (): void {
+        $export = kbEntryExport([kbEntryTopic('5', 'billing')], [kbEntryArticle('901', ['billing'], ['slug' => 'get-a-refund']), kbEntryArticle('902', ['billing'], ['slug' => 'pay-a-bill'])]);
+        kbEntryRun($export);
+        $tree = kbEntryTreeFor('default');
+        $tree?->remove(kbEntry('get-a-refund'));
+        $tree?->save();
+        $saved = kbEntryEvents(CollectionTreeSaved::class);
+
+        $creator = new KbEntryTestCreator;
+        $creator->setEntryOverwriteBehavior('Overwrite matching files');
+        kbEntryRun($export, creator: $creator);
+
+        expect(kbEntryTree())->toBe([['kb' => [['billing' => ['get-a-refund', 'pay-a-bill']]]]])
+            ->and($saved)->toHaveCount(1);
+    });
+
+    it('sees a topic created after the tree was last read', function (): void {
+        kbEntryRun(kbEntryExport([kbEntryTopic('5', 'billing')], [kbEntryArticle('901', ['billing'], ['slug' => 'get-a-refund'])]));
+        $tree = kbEntryTreeFor('default');
+        $tree?->remove(kbEntry('get-a-refund'));
+        $tree?->save();
+        $article = kbEntry('get-a-refund');
+
+        // Read the tree, then add a topic the saved tree does not list
+        $before = kbEntryTree();
+        kbEntryMake('shipping');
+        $article->set('parent', 'shipping');
+
+        (new KbEntryTestCreator)->call('placeInKbTree', $article);
+
+        expect($before)->toBe([['kb' => ['billing']], 'get-a-refund'])
+            ->and(kbEntryTree())->toBe([['kb' => ['billing']], ['shipping' => ['get-a-refund']]]);
+    });
+
+    it('puts one back under a topic this run creates', function (): void {
+        $article = static fn (string $topic): array => [kbEntryArticle('901', [$topic], ['slug' => 'get-a-refund'])];
+        kbEntryRun(kbEntryExport([kbEntryTopic('5', 'billing')], $article('billing')));
+        $tree = kbEntryTreeFor('default');
+        $tree?->tree([]);
+        $tree?->save();
+
+        $creator = new KbEntryTestCreator;
+        $creator->setEntryOverwriteBehavior('Overwrite matching files');
+        kbEntryRun(kbEntryExport([kbEntryTopic('5', 'billing'), kbEntryTopic('7', 'shipping')], $article('shipping')), creator: $creator);
+
+        expect(kbEntryTree())->toBe([['kb' => ['billing', ['shipping' => ['get-a-refund']]]]]);
+    });
+
+    it('leaves the tree alone for an entry that belongs to another site', function (): void {
+        Site::setSites(['default' => ['name' => 'Default', 'locale' => 'en_US', 'url' => '/'], 'other' => ['name' => 'Other', 'locale' => 'en_US', 'url' => '/other/']]);
+        $collection = CollectionFacade::findByHandle('knowledge_bases');
+        $collection?->sites(['default', 'other']);
+        $collection?->save();
+        (new KbEntryTestCreator)->call('createInitialTreeStructure', new BufferedOutput, 'other', 'knowledge_bases');
+        kbEntryMake('a');
+        kbEntryMake('b');
+        $entry = kbEntry('a');
+        $copy = clone $entry;
+        $entry->locale('other');
+        $entry->save();
+        $copy->set('parent', 'b');
+
+        (new KbEntryTestCreator)->call('placeInKbTree', $copy);
+
+        expect(kbEntryTree())->toBe(['b']);
+    });
+
+    it('does nothing in a collection with no structure', function (): void {
+        kbEntryCollection(structured: false);
+        kbEntryMake('a');
+
+        expect((new KbEntryTestCreator)->call('placeInKbTree', kbEntry('a')))->toBeNull()
+            ->and(kbEntryTreeFor('default'))->toBeNull();
+    });
+
+    it('leaves an entry the tree lists under another parent where it is until the tree is rebuilt', function (): void {
+        kbEntryRun(kbEntryExport([kbEntryTopic('5', 'billing'), kbEntryTopic('7', 'shipping')], [kbEntryArticle('901', ['billing'], ['slug' => 'get-a-refund'])]));
+        $article = kbEntry('get-a-refund');
+        $article->set('parent', kbEntryId('shipping'));
+
+        (new KbEntryTestCreator)->call('placeInKbTree', $article);
+
+        expect(kbEntryTree())->toBe([['kb' => [['billing' => ['get-a-refund']], 'shipping']]]);
+    });
+
+    it('leaves the tree alone when the parent is not in it', function (?string $parent): void {
+        kbEntryRun(kbEntryExport([kbEntryTopic('5', 'billing')], [kbEntryArticle('901', ['billing'], ['slug' => 'get-a-refund'])]));
+        $tree = kbEntryTreeFor('default');
+        $tree?->remove(kbEntry('get-a-refund'));
+        $tree?->save();
+        $article = kbEntry('get-a-refund');
+        $article->set('parent', $parent);
+
+        (new KbEntryTestCreator)->call('placeInKbTree', $article);
+
+        expect(kbEntryTree())->toBe([['kb' => ['billing']], 'get-a-refund']);
+    })->with(['no parent' => [null], 'a parent that does not exist' => ['gone']]);
+});
+
 describe('the tree, more closely', function (): void {
     it('saves the collection it gives a structure', function (): void {
         kbEntryCollection(structured: false);

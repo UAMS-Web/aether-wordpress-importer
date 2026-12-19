@@ -1279,6 +1279,17 @@ Shared by the Find-a-Doc post types whose entries live in the clinical collectio
   - `chained()`: Composes a chained value from the root type radio's key and a map of each type to its subtype radio's key.
   - `members()`: Composes a list of enumeration members from a checkbox or multiple select.
 
+#### ProviderRelationshipMapper
+
+- **Purpose**: Resolves a provider's links to locations, areas of expertise, conditions, treatments and clinical resources to the entries an import made of them.
+- **File Path**: `src/Services/WordPressImport/Providers/ProviderRelationshipMapper.php`
+- **Key Functionality**:
+  - Looks each link up on the site the run targets, though the provider itself is written to the default site (#891). A link into a collection that belongs to the default site (`DefaultSiteCollections`) is looked up there.
+  - `ProviderEntryCreator` holds each unresolved link under the run's site, the one the final deferred pass reports.
+- **Methods**:
+  - `map()`: Maps a provider's links, given its postmeta and the run's site, to entry fields, what was left out, and the posts no entry carries.
+  - `hostEntries()`: Finds the entries carrying a post id in a collection on a site, sorted by id.
+
 #### ClinicalRelationshipMapper
 
 - **Purpose**: Resolves a post's links to other Find-a-Doc posts to the entries an import made of them.

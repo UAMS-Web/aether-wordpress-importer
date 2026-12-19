@@ -1876,6 +1876,16 @@ The standalone test bases now refuse stray HTTP: `StatamicTestCase` for `tests/I
 
 **Accepted cost.** One sample per arm, on Linux, on one file with no survivors: the run shows no false survivor, not that the parallel runner catches every survivor the serial one catches. The speedup on a large file (the 444-mutant file of #886 took 2534 s serial) is not measured, and the first pull request that changes one shows it.
 
+## 2026-12-19 A provider's clinical links resolve on the site the run targets (#891)
+
+**Decided 2026-12-19, on #891.** A provider is written to `people` on the default site whatever site a run targets (#887), and the locations, areas of expertise, conditions, treatments and clinical resources it links to are written to the site the run targets. `ProviderRelationshipMapper` therefore looks each link up on the run's site, not on the site the provider is written to. A link into a collection that belongs to the default site (`DefaultSiteCollections`) is looked up there, the rule `ClinicalRelationshipMapper` follows in the other direction; no provider link targets one today.
+
+**How the creator learns the run's site.** `ImportWordPress` sets it on `EntryCreator` with `setRunSite()`, which hands it to the type's creator before `createEntries()`. The site `createEntries()` receives is still the one the entries are written to. A creator never told the run's site uses the one it is given.
+
+**Unresolved links are held under the run's site too.** The final pass reports only the links held for the site the run targets, so a provider's unresolved links, held under `default`, were left out of the summary of any run targeting another site. The warning for such a link now names the run's site.
+
+**Rejected:** falling back to the default site when the run's site holds no entry for a post. A clinical entry on the default site is another import's, and linking it would hide that the run's own entry is missing.
+
 ## 2026-12-19 The `wordpress_source` backfill asks for the source sites, and drops the bare id only when told (#930)
 
 **Context.** #914 replaces the bare `wordpress_post_id` with `wordpress_source: {site, id, type}`, and #930 backfills entries written before the key existed, then drops the bare id. Two things the ticket takes for granted do not hold. An old entry does not store its WordPress site, only its page's address, and an address does not say whether `/northwest` is a subdirectory site or a page. And the bare id still has readers: the host app builds its `?p=<id>` redirects from it (`MigrationRedirectGenerator` in `UAMS-Web/uams-statamic`), a location re-import finds the existing entry by it, and a redirect domain entry counts as imported only while it holds it.

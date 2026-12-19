@@ -127,6 +127,9 @@ trait CreatesEntries
         // Configure taxonomy overwrite behavior for the creator
         $creator->setTaxonomyOverwriteBehavior($this->taxonomyOverwriteBehavior);
 
+        // Tell the creator the site the run targets, which can differ from the one written to (#891)
+        $creator->setRunSite($this->runSite);
+
         // Create entries and collect page data
         // Pass MinervaKB settings to PageEntryCreator for kb_page blueprint detection
         $this->pageData = $creator->createEntries(

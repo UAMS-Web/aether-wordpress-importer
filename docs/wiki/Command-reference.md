@@ -29,7 +29,7 @@ statamic:import:wordpress [<file>] [--source=wxr|api] [--site=<id>] [--statamic-
 
 **`--site` does not name a network**, only a site within one: a blog id is unique only inside its own network, so the same id means a different site on each. The network comes from `--network`, or from the address you paste at the prompt when that option is absent.
 
-**People and facilities always go to the default site.** Providers, people showcase posts and team showcase posts are written to the `people` collection, and building and parking facilities to `facilities`, on the default Statamic site, whatever site `--statamic-site` or the prompt names; a clinical item imported into another site links to its providers there. Every other content type goes to the site the run targets, and the run enables its collection for that site when it is not yet ([Content types and destinations](Content-types-and-destinations.md#collections-globals-and-taxonomies-enabled-for-the-site)).
+**People and facilities always go to the default site.** Providers, people showcase posts and team showcase posts are written to the `people` collection, and building and parking facilities to `facilities`, on the default Statamic site, whatever site `--statamic-site` or the prompt names; a clinical item imported into another site links to its providers there, and a provider links to the locations, areas of expertise, conditions, treatments and clinical resources on the site the run targets. Every other content type goes to the site the run targets, and the run enables its collection for that site when it is not yet ([Content types and destinations](Content-types-and-destinations.md#collections-globals-and-taxonomies-enabled-for-the-site)).
 
 **Form definitions come only from the migration API.** On a `--source=api` run the Gravity Forms, Formidable Forms and Ninja Forms definitions are read from the site itself; there is no form export file to supply. A `--source=wxr` run still imports the pages that embed forms, imports no form definitions, and says so on screen and in the run's warning summary.
 
@@ -58,6 +58,10 @@ php artisan statamic:import:wordpress storage/app/imports/example-site --source=
 ## Prompts
 
 Prompts use **Laravel Prompts** where it is supported (macOS, Linux, WSL), with a fallback to Symfony Console questions elsewhere.
+
+## The pass that finishes links
+
+After the content types are imported, the command resolves the links and clinical resource relationships that waited for a target imported later. On a large run this can take many minutes. It prints a line every 100 entries and at the last one, for example `Deferred links: 100 of 4344 entries done.`, so a long pass is not mistaken for a hang.
 
 ## Configuration
 

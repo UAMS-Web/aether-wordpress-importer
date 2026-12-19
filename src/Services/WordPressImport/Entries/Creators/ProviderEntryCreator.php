@@ -271,7 +271,9 @@ class ProviderEntryCreator extends BaseEntryCreator
         $contact = $this->contactMapper->map($meta);
         $certifications = $this->certificationMapper->map($meta, fn (string $taxonomy): array => $this->exportTerms($xmlParser, $taxonomy));
         $recognitions = $this->recognitionMapper->map($meta, fn (string $taxonomy): array => $this->exportTerms($xmlParser, $taxonomy));
-        $relationships = $this->relationshipMapper->map($meta, $site);
+        // The linked posts' entries are on the site the run targets, not the one the provider is written to (#891)
+        $linkSite = $this->runSite ?? $site;
+        $relationships = $this->relationshipMapper->map($meta, $linkSite);
         $portraits = $this->portraits($meta, $site, $xmlParser, $assetImporter, $output, $link);
 
         // Leave out each Workday id another entry already holds (#78)
@@ -319,8 +321,9 @@ class ProviderEntryCreator extends BaseEntryCreator
         // Report every value left out, and every value to check
         $this->report('provider_values_not_imported', '; not imported', [...$fields['unreadable'], ...$workday['held'], ...$terms['unreadable'], ...$repeaters['unreadable'], ...$education['unreadable'], ...$titles['unreadable'], ...$publications['unreadable'], ...$contact['unreadable'], ...$resident['unreadable'], ...$traineeType['unreadable'], ...$certifications['unreadable'], ...$recognitions['unreadable'], ...$relationships['unreadable'], ...$portraits['unreadable']], $site, $postId, $title, $output);
 
-        // Leave each link to a post no entry carries to the final pass, which reports it (#816)
-        $this->holdUnresolvedLinks('provider_values_not_imported', $collectionHandle, $site, $postId, $title, $relationships['missing']);
+        // Leave each link to a post no entry carries to the final pass, which reports it (#816).
+        // That pass runs for the site the run targets, so the links are held under it (#891)
+        $this->holdUnresolvedLinks('provider_values_not_imported', $collectionHandle, $linkSite, $postId, $title, $relationships['missing']);
         $this->report('provider_values_to_check', '', [...$fields['notes'], ...$terms['notes'], ...$repeaters['notes'], ...$education['notes']], $site, $postId, $title, $output);
 
         // Record when WordPress last modified the provider

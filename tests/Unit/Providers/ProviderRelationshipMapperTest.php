@@ -97,6 +97,25 @@ it('keeps reading a list after a value that is not a post id', function (): void
     ]);
 });
 
+it('looks each link up on the site the run targets (#891)', function (): void {
+    $lookups = [];
+    providerRelationshipMapper($lookups)->map([
+        'physician_locations' => '10',
+        'physician_expertise' => '20',
+        'physician_conditions_cpt' => '30',
+        'physician_treatments_cpt' => '40',
+        'physician_clinical_resources' => '50',
+    ], 'health');
+
+    expect($lookups)->toBe([
+        'clinical_locations::health::10',
+        'clinical_expertise::health::20',
+        'clinical_conditions::health::30',
+        'clinical_services::health::40',
+        'clinical_resources::health::50',
+    ]);
+});
+
 it('does not rebuild an object in a serialized list', function (): void {
     $unreadable = providerRelationshipMapper()->map(['physician_expertise' => serialize([new ArrayObject([1])])], 'default')['unreadable'];
 

@@ -64,6 +64,11 @@ abstract class BaseEntryCreator
     protected $taxonomyOverwriteBehavior = 'Overwrite matching terms';
 
     /**
+     * The site the run targets, or null when the creator was not told one (#891).
+     */
+    protected ?string $runSite = null;
+
+    /**
      * @var array<int|string, mixed> Term map built by TermMapBuilder for efficient term lookups. Maps term IDs to term data including hierarchical slugs.
      */
     protected $termMap = [];
@@ -154,6 +159,20 @@ abstract class BaseEntryCreator
         string $behavior
     ): void {
         $this->entryOverwriteBehavior = $behavior;
+    }
+
+    /**
+     * Set the site the run targets.
+     *
+     * A type whose entries belong to the default site is written there instead, so the site
+     * `createEntries()` is given can differ from this one (#891).
+     *
+     * @param  ?string  $runSite  The site the run targets, or null when it is not known
+     */
+    public function setRunSite(
+        ?string $runSite
+    ): void {
+        $this->runSite = $runSite;
     }
 
     /**
