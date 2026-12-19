@@ -15,6 +15,7 @@ use Statamic\Fields\Blueprint;
 use Statamic\Fieldtypes\RowId;
 use Statamic\Taxonomies\LocalizedTerm;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryQueryHelper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressSource;
 
 /**
  * Writes mapped Find-a-Doc terms to entries in the `facilities` collection (#55, #56).
@@ -25,7 +26,9 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryQue
  * where that blueprint has the field. Its data is replaced, so a value added by hand does not
  * survive, unless the run leaves existing items alone, when a matched entry is only pointed at
  * (#819). An entry is saved only when its data changed, so a re-run that reads the same values
- * writes nothing. The import owns only the entries it imports: an entry no term matches is not
+ * writes nothing. Each entry also records the term it came from in `wordpress_source` (#938). A
+ * missing or different stamp counts as a change, so a re-run stamps an entry written before the
+ * key existed; an entry left as it is (#819) is not stamped. The import owns only the entries it imports: an entry no term matches is not
  * read or written.
  *
  * @phpstan-type Facility array{id: int|null, slug: string, title: string, termName: string, regionId: int|null, values: array<string, mixed>, ...}
@@ -95,9 +98,11 @@ abstract class FacilityEntryWriter
      * @param  string  $site  The Statamic site the entries belong to
      * @param  bool  $overwrite  Whether a matched entry's data is replaced. False leaves it as it is: a facility is
      *                           found by its slug, so an additional copy would never be used (#819)
+     * @param  string  $sourceUrl  The `wp:base_blog_url` of the site the terms were read from, which names the site in
+     *                             each entry's `wordpress_source`. Blank stamps nothing (#938)
      * @return Written What was written, with each written entry, and each one left as it is, keyed by the facility's index
      */
-    protected function write(StatamicCollection $collection, array $facilities, array $regionNames, string $site, bool $overwrite): array
+    protected function write(StatamicCollection $collection, array $facilities, array $regionNames, string $site, bool $overwrite, string $sourceUrl): array
     {
         $existing = $this->existingEntries($site);
         $regionSlugs = $this->regionSlugsByTitle();
@@ -151,7 +156,9 @@ abstract class FacilityEntryWriter
                 }
 
                 $values = [...$facility['values'], ...$this->region($facility, $regionNames, $regionSlugs, $unmatchedRegions)];
-                $changed = $this->replace($entry, $this->valuesFor($index, $entry, $values));
+                // A term with no id, or a site with no host, names no source, so nothing is stamped
+                $stamp = $facility['id'] === null ? [] : WordPressSource::stamp($sourceUrl, $facility['id'], WordPressSource::TERM);
+                $changed = $this->replace($entry, $this->valuesFor($index, $entry, $values), $stamp);
 
                 if ($isNew || $changed || $entry->published() !== true) {
                     $entry->published(true);
@@ -344,9 +351,10 @@ abstract class FacilityEntryWriter
      *
      * @param  Entry  $entry  The entry
      * @param  array<string, mixed>  $values  The values, keyed by field handle
-     * @return bool Whether the entry held anything else
+     * @param  array<string, array{site: string, id: int, type: string}>  $stamp  The `wordpress_source` to record, or nothing
+     * @return bool Whether the entry held anything else, or a different source
      */
-    private function replace(Entry $entry, array $values): bool
+    private function replace(Entry $entry, array $values, array $stamp): bool
     {
         $blueprint = $entry->blueprint();
         $stored = $entry->data();
@@ -358,6 +366,12 @@ abstract class FacilityEntryWriter
         // An entry read from its file holds its blueprint in its data as well as beside it, and
         // saves the one beside it, so the copy says nothing about the content
         unset($stored['blueprint']);
+
+        // The source is not a field, so it is kept or stamped beside the values and compared on its own
+        $source = $stored[WordPressSource::KEY] ?? null;
+        unset($stored[WordPressSource::KEY]);
+        $sourceChanged = $stamp !== [] && WordPressSource::read($source) !== $stamp[WordPressSource::KEY];
+        $sourceData = $stamp !== [] ? $stamp : ($source === null ? [] : [WordPressSource::KEY => $source]);
 
         $record = \array_intersect_key($stored, \array_flip(self::EDIT_RECORD));
         $current = self::filled(\array_diff_key($stored, $record));
@@ -379,11 +393,11 @@ abstract class FacilityEntryWriter
         $sorted = $new;
         \ksort($sorted);
 
-        if ($sorted === $current) {
+        if ($sorted === $current && ! $sourceChanged) {
             return false;
         }
 
-        $entry->data([...$new, ...$record]);
+        $entry->data([...$new, ...$sourceData, ...$record]);
 
         return true;
     }
