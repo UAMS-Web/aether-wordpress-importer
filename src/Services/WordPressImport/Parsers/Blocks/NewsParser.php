@@ -405,16 +405,18 @@ class NewsParser
         // The two ways a reference is dropped are not the same event, and the
         // report must not claim a lookup that never ran: a malformed value is
         // turned away by `isWellFormedId()` before any query is issued.
-        $reason = \is_scalar($articleId) && NewsArticleResolver::isWellFormedId((string) $articleId)
-            ? 'No `posts` entry on this site carries this WordPress post id, so the uamsweb_block_news '
+        if (\is_scalar($articleId) && NewsArticleResolver::isWellFormedId((string) $articleId)) {
+            $reason = 'No `posts` entry on this site carries this WordPress post id, so the uamsweb_block_news '
                 .'`article_id` reference was dropped rather than written as a dangling one. These ids '
                 .'usually name posts on news.uams.edu, which import into their own Statamic site — this '
                 .'lookup is site-scoped, so importing that export will not by itself resolve the '
-                .'reference. Re-link the featured article in the Control Panel.'
-            : 'This uamsweb_block_news `article_id` value is not shaped like a WordPress post id — that '
+                .'reference. Re-link the featured article in the Control Panel.';
+        } else {
+            $reason = 'This uamsweb_block_news `article_id` value is not shaped like a WordPress post id — that '
                 .'is a positive integer with no padding — so no entry could carry it and none was looked '
                 .'up. The reference was dropped rather than written as a dangling one. Re-link the '
                 .'featured article in the Control Panel.';
+        }
 
         // Surface the dropped reference so the loss is visible rather than silent
         ImportWarningManager::addWarning(
