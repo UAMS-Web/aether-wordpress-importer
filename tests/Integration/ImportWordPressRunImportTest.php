@@ -737,6 +737,7 @@ it('imports pages into the pages collection, building their tree, then runs the 
             'site.select',
             'site.validate',
             'assets.baseBlogUrl',
+            'entries.runSite',
             'types.select',
             'sites.isEnabled',
             'entries.entryOverwrite',
