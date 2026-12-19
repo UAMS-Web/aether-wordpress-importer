@@ -111,8 +111,7 @@ it('stamps an entry from its bare id and the longest given site its URL is on, a
     [$status, $output] = runBackfill();
 
     expect($status)->toBe(0)
-        ->and($output)->toContain('4 stamped, 0 wordpress_post_id removed, 0 unchanged, 0 reported, 0 failed.')
-        ->and($output)->not->toContain('Dry run')
+        ->and(\trim($output))->toBe('4 stamped, 0 wordpress_post_id removed, 0 unchanged, 0 reported, 0 failed.')
         ->and(backfillFile($root)['wordpress_source'])->toBe(['site' => 'uamshealth.com', 'id' => 10, 'type' => 'post'])
         ->and(backfillFile($root)['wordpress_post_id'])->toBe(10)
         ->and(backfillFile($sub)['wordpress_source'])->toBe(['site' => 'uamshealth.com/northwest', 'id' => 11, 'type' => 'post'])
@@ -162,6 +161,7 @@ it('changes nothing on a rerun', function (): void {
 it('reports each imported entry it cannot stamp, and leaves it as it was', function (): void {
     backfillEntry('no-id', ['original_wordpress_url' => 'https://uamshealth.com/a/'], 'pages', 'health');
     backfillEntry('zero', ['wordpress_post_id' => 0, 'original_wordpress_url' => 'https://uamshealth.com/b/']);
+    backfillEntry('suffixed', ['wordpress_post_id' => '34abc', 'original_wordpress_url' => 'https://uamshealth.com/d/']);
     backfillEntry('prefixed', ['wordpress_post_id' => 'redirection-7'], 'redirect_domains');
     $elsewhere = backfillEntry('elsewhere', ['wordpress_post_id' => 33, 'original_wordpress_url' => 'https://other.example/c/']);
     backfillEntry('no-url', ['wordpress_post_id' => 34]);
@@ -172,19 +172,24 @@ it('reports each imported entry it cannot stamp, and leaves it as it was', funct
     expect($status)->toBe(0)
         ->and($output)->toContain('pages / health / no-id: it has no wordpress_post_id; import it again to stamp it.')
         ->and($output)->toContain('pages / default / zero: its wordpress_post_id is not a WordPress post id.')
+        ->and($output)->toContain('pages / default / suffixed: its wordpress_post_id is not a WordPress post id.')
         ->and($output)->toContain('redirect_domains / default / prefixed: its wordpress_post_id is not a WordPress post id.')
         ->and($output)->toContain('pages / default / elsewhere: post 33: its original_wordpress_url is on none of the sites given.')
         ->and($output)->toContain('no-url: post 34: its original_wordpress_url is on none of the sites given.')
         ->and($output)->toContain('bad-url: post 35: its original_wordpress_url is on none of the sites given.')
-        ->and($output)->toContain('0 stamped, 0 wordpress_post_id removed, 0 unchanged, 6 reported, 0 failed.')
+        ->and($output)->toContain('0 stamped, 0 wordpress_post_id removed, 0 unchanged, 7 reported, 0 failed.')
         ->and(backfillFile($elsewhere))->not->toHaveKey('wordpress_source');
 });
 
 it('does not count or change an entry no import wrote', function (): void {
-    $entry = backfillEntry('authored', []);
+    $before = backfillEntry('a-authored', []);
+    $imported = backfillEntry('b-imported', ['wordpress_post_id' => 1, 'original_wordpress_url' => 'https://uamshealth.com/b/']);
+    $after = backfillEntry('c-authored', []);
 
-    expect(runBackfill()[1])->toContain('0 stamped, 0 wordpress_post_id removed, 0 unchanged, 0 reported, 0 failed.')
-        ->and(backfillFile($entry))->not->toHaveKey('wordpress_source');
+    expect(runBackfill()[1])->toContain('1 stamped, 0 wordpress_post_id removed, 0 unchanged, 0 reported, 0 failed.')
+        ->and(backfillFile($before))->not->toHaveKey('wordpress_source')
+        ->and(backfillFile($imported)['wordpress_source'])->toBe(['site' => 'uamshealth.com', 'id' => 1, 'type' => 'post'])
+        ->and(backfillFile($after))->not->toHaveKey('wordpress_source');
 });
 
 it('replaces an incomplete key', function (): void {

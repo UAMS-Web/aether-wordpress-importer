@@ -61,15 +61,10 @@ class BackfillWordPressSource extends Command
         foreach (Collection::handles() as $handle) {
             $query = EntryQueryHelper::query();
             $query->where('collection', $handle);
+            /** @var iterable<Entry> $entries */
             $entries = $query->get();
 
-            // A query answers a collection of entries; the two checks only state the types
-            // @pest-mutate-ignore: RemoveFunctionCall
-            \assert(\is_iterable($entries));
-
             foreach ($entries as $entry) {
-                // @pest-mutate-ignore: RemoveFunctionCall, InstanceOfToTrue
-                \assert($entry instanceof Entry);
                 $result = $backfill->backfill($entry);
 
                 // An entry no import wrote is not counted
@@ -77,22 +72,35 @@ class BackfillWordPressSource extends Command
                     continue;
                 }
 
-                $stamped += (int) $result->stamped;
-                $dropped += (int) $result->dropped;
+                if ($result->stamped) {
+                    $stamped++;
+                }
+
+                if ($result->dropped) {
+                    $dropped++;
+                }
 
                 if ($result->problem === null) {
-                    $unchanged += (int) (! $result->stamped && ! $result->dropped);
+                    if (! $result->stamped && ! $result->dropped) {
+                        $unchanged++;
+                    }
 
                     continue;
                 }
 
-                $failed += (int) $result->failed;
-                $reported += (int) ! $result->failed;
+                if ($result->failed) {
+                    $failed++;
+                } else {
+                    $reported++;
+                }
+
                 $this->warn(self::label($entry).": {$result->problem}.");
             }
 
-            // One process reads every collection, so release each before the next
+            // One process reads every collection, so release each before the next. Collecting cycles changes
+            // nothing a test can see
             unset($entries, $query);
+            // @pest-mutate-ignore: RemoveFunctionCall
             \gc_collect_cycles();
         }
 
@@ -110,6 +118,8 @@ class BackfillWordPressSource extends Command
     private static function label(
         Entry $entry
     ): string {
+        // A saved entry has all three, so the filter only states the types
+        // @pest-mutate-ignore: UnwrapArrayFilter
         return \implode(' / ', \array_filter([$entry->collectionHandle(), $entry->locale(), $entry->id()], \is_string(...)));
     }
 

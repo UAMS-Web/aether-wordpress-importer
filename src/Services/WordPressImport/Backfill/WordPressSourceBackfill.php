@@ -89,6 +89,8 @@ final readonly class WordPressSourceBackfill
             $source = WordPressSource::make($site, $id, WordPressSource::POST);
         }
 
+        // Both sides are collection handles, so a loose match accepts the same ones
+        // @pest-mutate-ignore: TrueToFalse
         $drop = $this->dropPostId && $postId !== null && ! \in_array($entry->collectionHandle(), self::KEEPS_POST_ID, true);
 
         // A bare id the key does not carry would be lost
@@ -185,15 +187,12 @@ final readonly class WordPressSourceBackfill
 
         $url = $entry->get('original_wordpress_url');
         $page = \is_string($url) ? WordPressSource::siteKey($url) : null;
-
-        if ($page === null) {
-            return null;
-        }
-
         $match = null;
 
         foreach ($this->siteKeys as $siteKey) {
-            // The slash keeps `/northwest` from matching `/northwest-clinic`
+            // The slash keeps `/northwest` from matching `/northwest-clinic`, and an entry with no usable URL
+            // from matching any site. Two given sites of one length that both match are the same site
+            // @pest-mutate-ignore: GreaterToGreaterOrEqual
             if (\str_starts_with("{$page}/", "{$siteKey}/") && ($match === null || \strlen($siteKey) > \strlen($match))) {
                 $match = $siteKey;
             }
