@@ -138,7 +138,7 @@ final class FindADocTermResolver
      *
      * @param  string  $taxonomy  The Statamic taxonomy handle
      * @param  int  $termId  The WordPress term id
-     * @return list<string> The term slugs, sorted
+     * @return list<string> The term slugs
      */
     public static function hostTerms(string $taxonomy, int $termId): array
     {
@@ -150,24 +150,22 @@ final class FindADocTermResolver
         $slugs = [];
 
         foreach (Term::whereTaxonomy($taxonomy) as $term) {
-            if (! $term instanceof LocalizedTerm) {
-                continue;
-            }
+            // A taxonomy query answers only localized terms, so the check only narrows the type
+            // @pest-mutate-ignore: InstanceOfToTrue
+            if ($term instanceof LocalizedTerm) {
+                $source = WordPressSource::read($term->get(WordPressSource::KEY));
 
-            $source = WordPressSource::read($term->get(WordPressSource::KEY));
+                if ($source === null || $source['type'] !== WordPressSource::TERM || $source['id'] !== $termId) {
+                    continue;
+                }
 
-            if ($source === null || $source['type'] !== WordPressSource::TERM || $source['id'] !== $termId) {
-                continue;
-            }
+                $slug = $term->slug();
 
-            $slug = $term->slug();
-
-            if (\is_string($slug)) {
-                $slugs[] = $slug;
+                if (\is_string($slug)) {
+                    $slugs[] = $slug;
+                }
             }
         }
-
-        \sort($slugs);
 
         return $slugs;
     }

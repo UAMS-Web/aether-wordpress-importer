@@ -74,7 +74,8 @@ function resolverTerm(string $taxonomy, string $slug, mixed $source): void
 it('finds the term stamped with a term id, in the taxonomy the WordPress one maps to', function (string $wordPress, string $taxonomy): void {
     resolverTerm($taxonomy, 'northwest', ['site' => 'uamshealth.com', 'id' => 5629, 'type' => 'term']);
 
-    expect((new FindADocTermResolver)->slugFor($wordPress, '5629'))->toBe('northwest');
+    expect((new FindADocTermResolver)->slugFor($wordPress, '5629'))->toBe('northwest')
+        ->and(ImportWarningManager::getWarnings('content', 'ambiguous_wordpress_term_id'))->toBe([]);
 })->with([
     'a region' => ['region', 'regions'],
     'a location type' => ['location_type', 'location_types'],
@@ -98,15 +99,34 @@ it('finds nothing when the host has no such taxonomy', function (): void {
     expect((new FindADocTermResolver)->slugFor('region', '5629'))->toBeNull();
 });
 
-it('names no term for a malformed id or a taxonomy no block reads', function (string $wordPress, string $id): void {
-    resolverTerm('regions', 'northwest', ['site' => 'uamshealth.com', 'id' => 5629, 'type' => 'term']);
+it('names no term, and looks for none, for a malformed id or a taxonomy no block reads', function (string $wordPress, string $id): void {
+    $asked = 0;
+    $resolver = new FindADocTermResolver(function () use (&$asked): array {
+        $asked++;
 
-    expect((new FindADocTermResolver)->slugFor($wordPress, $id))->toBeNull();
+        return ['northwest'];
+    });
+
+    expect($resolver->slugFor($wordPress, $id))->toBeNull()
+        ->and($asked)->toBe(0);
 })->with([
     'a non-numeric id' => ['region', 'abc'],
     'a blank id' => ['region', ''],
     'a taxonomy that is not read' => ['portal', '5629'],
 ]);
+
+it('looks past a term that does not match', function (): void {
+    resolverTerm('regions', 'alpha', null);
+    resolverTerm('regions', 'northwest', ['site' => 'uamshealth.com', 'id' => 5629, 'type' => 'term']);
+
+    expect((new FindADocTermResolver)->slugFor('region', '5629'))->toBe('northwest');
+});
+
+it('takes the first slug in order, whatever order they are found in', function (): void {
+    $resolver = new FindADocTermResolver(fn (): array => ['zeta', 'alpha']);
+
+    expect($resolver->slugFor('region', '5629'))->toBe('alpha');
+});
 
 it('reads a stamp whose id came back as text', function (): void {
     resolverTerm('regions', 'northwest', ['site' => 'uamshealth.com', 'id' => '5629', 'type' => 'term']);
@@ -149,6 +169,14 @@ it('reports a term no export or imported term carries, with the page and the id'
     $warnings = ImportWarningManager::getWarnings('content', 'find_a_doc_unresolved_term');
 
     expect($warnings)->toHaveCount(1)
-        ->and($warnings[0])->toMatchArray(['term_id' => '5629', 'page_slug' => 'northwest', 'page_url' => 'https://uamshealth.com/northwest/'])
-        ->and(json_encode($warnings[0]))->toContain('`regions` term carries WordPress term id 5629');
+        ->and($warnings[0])->toMatchArray([
+            'site' => 'default',
+            'page_slug' => 'northwest',
+            'page_url' => 'https://uamshealth.com/northwest/',
+            'taxonomy' => 'region',
+            'term_id' => '5629',
+            'reason' => "No `regions` term carries WordPress term id 5629, and the page's export does "
+                .'not hold it. The term is not imported or seeded with its id yet, so run the term import, or the '
+                .'content change that stamps the seeded terms, before pages. The block keeps the terms that did resolve.',
+        ]);
 });
