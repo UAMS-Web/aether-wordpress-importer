@@ -15,6 +15,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentP
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressSource;
 use UAMSWeb\Aether\WordPressImporter\Tests\Feature\WordPressImportTestCase;
 
 /**
@@ -129,7 +130,8 @@ function locationSyncTarget(string $collection, int $postId, string $title, bool
     $entry->collection($collection);
     $entry->locale($collection === 'people' ? 'default' : 'health');
     $entry->slug('probe-814-'.$postId);
-    $entry->data(['title' => $title, 'wordpress_post_id' => $postId]);
+    // Stamped with the export's site, as an import of that post would leave it (#929)
+    $entry->data(['title' => $title, 'wordpress_post_id' => $postId] + WordPressSource::stamp('https://uamshealth.com', $postId, WordPressSource::POST));
     $entry->published($published);
     $entry->save();
 

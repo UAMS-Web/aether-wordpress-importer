@@ -783,6 +783,17 @@ it('records the WordPress blog a location came from, and when WordPress last mod
         ->and(locationEntry('main-clinic')->get('updated_at'))->toBeInt();
 });
 
+it('stamps a created location with its site-qualified source, beside the bare post id (#942)', function (): void {
+    locationImportRun();
+    $entry = locationEntry('main-clinic');
+    $source = $entry->get('wordpress_source');
+
+    expect($source)->toBe(['site' => 'example.test', 'id' => 201, 'type' => 'post'])
+        ->and($entry->get('wordpress_post_id'))->toBe(201)
+        // A reader keyed on either the stamp or the older site key finds the same entry
+        ->and(\is_array($source) ? $source['site'] : null)->toBe($entry->get('wordpress_source_site'));
+});
+
 it('publishes a location by its WordPress status, keeping the saved state when the status is blank', function (): void {
     $run = static function (string $status): bool {
         $path = locationExport();
@@ -1614,7 +1625,10 @@ it('updates the existing location when its WordPress URL changes', function (boo
         ->and(LocalFile::exists($path))->toBeFalse()
         ->and(LocalFile::exists(locationEntryPath($updated)))->toBeTrue()
         ->and(locationPageRow($run['pageData'], 201)['entry'])->toBe($original->id())
-        ->and(locationPageRow($run['pageData'], 202)['parent'])->toBe('201');
+        ->and(locationPageRow($run['pageData'], 202)['parent'])->toBe('201')
+        // An updated entry carries the stamp too, including one saved before it had a site key (#942)
+        ->and($updated->get('wordpress_source'))->toBe(['site' => 'example.test', 'id' => 201, 'type' => 'post'])
+        ->and($updated->get('wordpress_source_site'))->toBe('example.test');
 })->with(['with source metadata' => false, 'without source metadata' => true]);
 
 it('restores the original location if writing the replacement only saves part of the file', function (string $slug): void {
