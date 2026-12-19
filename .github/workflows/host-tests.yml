@@ -1,0 +1,35 @@
+name: Host-app tests
+
+# Runs this package's `tests/Feature` files inside UAMS-Web/uams-statamic for a pull request, and
+# passes or fails with that run (#976). No other check here runs them: they extend that site's
+# `Tests\TestCase`.
+#
+# The reusable workflow decides whether a run is due, starts it, waits for it and links it in the
+# job summary. A draft, a fork and a change to only documentation or tooling files start no run.
+# Keep the reference a release tag.
+#
+# It signs in with a GitHub App installed on UAMS-Web/uams-statamic alone (#977). A run that
+# Dependabot triggers cannot read an Actions secret and would always fail, so the job is SKIPPED
+# there, and skipped is not a pass.
+#
+# Not a required check. The called job is gated on RUN_REMOTE_CI like the rest of CI.
+
+on:
+  pull_request:
+    # `ready_for_review` is what starts a run when a draft is marked ready.
+    types: [opened, synchronize, reopened, ready_for_review]
+
+# Nothing at the workflow level; the call states the scopes the called job needs.
+permissions: {}
+
+jobs:
+  host-tests:
+    if: github.actor != 'dependabot[bot]'
+    uses: UAMS-Web/uams-ci-workflows/.github/workflows/host-tests.yml@v0.31.0
+    permissions:
+      contents: read
+      pull-requests: read
+    with:
+      app-id: ${{ vars.HOST_TESTS_APP_ID }}
+    secrets:
+      app-private-key: ${{ secrets.HOST_TESTS_APP_PRIVATE_KEY }}
