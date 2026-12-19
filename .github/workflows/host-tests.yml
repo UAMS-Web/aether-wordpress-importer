@@ -15,7 +15,8 @@ name: Host-app tests
 # `Host-app tests result` is the check to require on `main` (#981), never `host-tests / Host-app
 # tests`: a skipped call does not report that name, so requiring it would leave every Dependabot
 # pull request waiting for a check that never arrives. The result job always reports, and passes
-# when the call succeeded or was skipped, so a pass does not show that the tests ran.
+# when the call succeeded or was skipped, so a pass does not show that the tests ran. On a draft it
+# reports under another name.
 #
 # The called job is gated on RUN_REMOTE_CI like the rest of CI.
 
@@ -40,8 +41,11 @@ jobs:
       app-private-key: ${{ secrets.HOST_TESTS_APP_PRIVATE_KEY }}
 
   # Renaming this job renames the check, which the ruleset on `main` refers to by name.
+  #
+  # A draft reports under another name. It passes with no run, and marking it ready keeps the same
+  # commit, so a pass under the required name would allow a merge until the run that follows ends.
   result:
-    name: Host-app tests result
+    name: ${{ github.event.pull_request.draft && 'Host-app tests result (draft, no run)' || 'Host-app tests result' }}
     needs: host-tests
     if: always()
     runs-on: ubuntu-latest
