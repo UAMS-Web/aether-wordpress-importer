@@ -166,7 +166,9 @@ trait BuildsKbTree
         // @pest-mutate-ignore: EmptyStringToNotEmpty
         $parentId = self::mixedToString($entry->get('parent'), '');
 
-        // A new entry's parent is read from its data
+        // A new entry's parent is read from its data. The tree does not list one either, so the page
+        // check below would return too; returning here avoids reading the whole tree for each (#464).
+        // @pest-mutate-ignore: InstanceOfToTrue, RemoveEarlyReturn
         if (! EntryFacade::find($entryId) instanceof Entry) {
             return;
         }
