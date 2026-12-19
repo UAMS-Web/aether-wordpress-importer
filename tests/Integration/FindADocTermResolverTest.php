@@ -198,8 +198,8 @@ it('reports a term no export or imported term carries, with the page and the id'
             'taxonomy' => 'region',
             'term_id' => '5629',
             'reason' => "No `regions` term carries WordPress term id 5629, and the page's export does "
-                .'not hold it. The term is not imported or seeded with its id yet, so run the term import, or the '
-                .'content change that stamps the seeded terms, before pages. The block keeps the terms that did resolve.',
+                .'not hold it. The term is not imported or seeded with its id yet, or it '
+                .'no longer exists. The block keeps the terms that did resolve.',
         ]);
 });
 

@@ -16,6 +16,8 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagS
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogContextHelper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\UnresolvedReferenceCollector;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressSource;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHelper;
 
 /**
@@ -177,20 +179,24 @@ class FindADocProvidersParser
     }
 
     /**
-     * Resolves post IDs to the entries those posts were imported as, reporting each one
-     * no entry carries.
+     * Resolves post IDs to the entries those posts were imported as, leaving each one no
+     * entry carries for a later run (#998).
      *
      * @param  array<int, string>  $ids  The WordPress post IDs from the block
      * @param  string  $postType  The WordPress post type (`expertise`, `location` or `provider`)
      * @param  string  $site  The Statamic site handle
      * @param  ?string  $pageSlug  The page slug for the report
+     * @param  string  $field  The block's field
+     * @param  UnresolvedReferenceCollector  $references  Notes each reference, found or not
      * @return list<string> The entry IDs found, in the block's order
      */
     private function resolvePosts(
         array $ids,
         string $postType,
         string $site,
-        ?string $pageSlug
+        ?string $pageSlug,
+        string $field,
+        UnresolvedReferenceCollector $references
     ): array {
         $entryIds = [];
 
@@ -198,10 +204,15 @@ class FindADocProvidersParser
             $entryId = $this->resolver->entryIdFor($postType, $id, $site);
 
             if ($entryId === null) {
-                FindADocEntryResolver::reportUnresolved($postType, $id, $site, $pageSlug);
+                // The final pass reports one a later run can still answer, so only the rest are reported here
+                if (! $references->missing($field, WordPressSource::POST, $postType, $id)) {
+                    FindADocEntryResolver::reportUnresolved($postType, $id, $site, $pageSlug);
+                }
 
                 continue;
             }
+
+            $references->found($field, $entryId);
 
             // A post a block names twice is one entry once
             if (! \in_array($entryId, $entryIds, true)) {
@@ -389,9 +400,10 @@ class FindADocProvidersParser
         }
 
         // Resolve the post IDs to the entries those posts were imported as
-        $expertise = $this->resolvePosts($filterAoe, 'expertise', $site, $pageSlug);
-        $locations = $this->resolvePosts($filterLocation, 'location', $site, $pageSlug);
-        $providers = $this->resolvePosts($filterIds, 'provider', $site, $pageSlug);
+        $references = new UnresolvedReferenceCollector;
+        $expertise = $this->resolvePosts($filterAoe, 'expertise', $site, $pageSlug, 'expertise', $references);
+        $locations = $this->resolvePosts($filterLocation, 'location', $site, $pageSlug, 'locations', $references);
+        $providers = $this->resolvePosts($filterIds, 'provider', $site, $pageSlug, 'providers', $references);
 
         // Map and track region taxonomy terms
         $regions = [];
@@ -401,12 +413,13 @@ class FindADocProvidersParser
             // for `northwest`), so the export's slug is only for a term nothing is stamped with (#931)
             $fullSlug = $this->termResolver->slugFor('region', $id);
 
-            if ($fullSlug === null) {
-                if (! isset($termMap[$id])) {
-                    FindADocTermResolver::reportUnresolved('region', $id, $site, $pageSlug);
-                }
+            $isMissing = $fullSlug === null && ! isset($termMap[$id]);
+            $fullSlug ??= $this->getFullTermSlug($id, $termMap);
 
-                $fullSlug = $this->getFullTermSlug($id, $termMap);
+            if (! $isMissing) {
+                $references->found('regions', $fullSlug);
+            } elseif (! $references->missing('regions', WordPressSource::TERM, 'region', $id, $fullSlug)) {
+                FindADocTermResolver::reportUnresolved('region', $id, $site, $pageSlug);
             }
 
             $regions[] = $fullSlug;
@@ -495,6 +508,9 @@ class FindADocProvidersParser
                 $result['more_button_link_description'] = $moreButtonDescription; // Optional
             }
         }
+
+        // Keep the references still open for the save of the entry that holds the block
+        $references->hold($result);
 
         return $result;
     }

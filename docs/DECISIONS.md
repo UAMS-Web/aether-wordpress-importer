@@ -1909,3 +1909,13 @@ The standalone test bases now refuse stray HTTP: `StatamicTestCase` for `tests/I
 **Rejected: skipping a draft that shares its title with a published item.** A title match is a guess and can drop real work.
 
 **Rejected: skipping every draft.** It loses the unpublished work.
+
+## 2026-12-19 A block's unresolved references are kept on its entry and filled in by a later run (#998)
+
+**Decided by Josh, 2026-12-19, on #998.** A Find-a-Doc block that names a provider, location, expertise, region or location type not imported yet records it on the entry that holds the block, and the final pass of a later invocation fills it in. The record holds the field's whole WordPress order, so a reference resolved late goes where WordPress had it, and it can also name a field of the entry itself, for the relationship fields (#955).
+
+**Rejected: requiring the content types to be imported in order.** Nothing enforces an order, and a page imported early loses its references for good.
+
+**Rejected: widening the page export, or having the page step import the referenced types.** Either makes a page run import content it was not asked for.
+
+**Accepted cost.** A block an editor deletes, or a field they reorder, is theirs: the pass drops the references of a deleted block, and places a late one after the nearest reference before it that is still there.

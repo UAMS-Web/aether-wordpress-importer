@@ -23,6 +23,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processi
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\TablePressShortcodeProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\WpBlockBlockProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\StacheRebuildGuard;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\UnresolvedReferenceMarkers;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WpBlockRegistry;
 
 /**
@@ -282,8 +283,18 @@ class DeferredProcessingCoordinator
             $output
         );
 
+        // ---
+        // Fill in the block references entries still wait for, from this run and earlier
+        // ones, and report those nothing imported answers (#998)
+        // ---
+        CarriedReferences::resolve(
+            $site,
+            $output
+        );
+
         // Clear deferred processing data after all imports are complete
         LinkProcessor::clearDeferredData();
+        UnresolvedReferenceMarkers::clear();
     }
 
     /**

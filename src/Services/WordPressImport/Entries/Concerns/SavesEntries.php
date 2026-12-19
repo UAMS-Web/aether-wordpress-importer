@@ -22,6 +22,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\EntryOverw
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogContextHelper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\SlugGenerator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\UnresolvedReferenceMarkers;
 
 /**
  * Saves an entry under the configured overwrite behavior and finds the entry an item already produced.
@@ -263,6 +264,9 @@ trait SavesEntries
         ) {
             unset($data['published']);
         }
+
+        // Record the references its blocks still wait for, so a later run can fill them in (#998)
+        $data = UnresolvedReferenceMarkers::stamp($data);
 
         // Save the entry with all data
         $entry->data($data);

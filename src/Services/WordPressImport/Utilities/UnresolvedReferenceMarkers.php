@@ -1,0 +1,196 @@
+<?php
+
+declare(strict_types=1);
+
+namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities;
+
+use Illuminate\Support\Collection;
+use Statamic\Entries\Entry;
+
+/**
+ * Keeps the references an invocation could not resolve on the entry that holds them (#998).
+ *
+ * A run imports one content type per invocation, so a page can name a location, provider, expertise or term
+ * that a later invocation imports. Each field with a reference still open is one record under {@see self::KEY}:
+ * the block (`set`) and `field` it belongs to, the WordPress type it names, and the field's whole `order`, so a
+ * reference resolved later goes where WordPress had it. An `order` item is either the `value` written to the
+ * field, or the `source` still waited for, as `wordpress_source` names it ({@see WordPressSource}), with the
+ * placeholder the field holds meanwhile, if it holds one, as its `value`.
+ *
+ * A record with no `set` is for a field of the entry itself.
+ *
+ * A block is parsed before its entry is saved, so a parser holds its records here by block id, and the save
+ * stamps onto the entry the ones whose block it writes.
+ *
+ * @phpstan-import-type Source from WordPressSource
+ *
+ * @phpstan-type Slot array{value?: string, source?: Source}
+ * @phpstan-type Record array{set: ?string, field: string, wordpress_type: string, order: non-empty-list<Slot>}
+ */
+final class UnresolvedReferenceMarkers
+{
+    /**
+     * The entry key holding the references that are still unresolved.
+     */
+    public const string KEY = 'wordpress_unresolved_references';
+
+    /**
+     * The records of the blocks parsed so far, by block id.
+     *
+     * @var array<int|string, list<Record>>
+     */
+    private static array $held = [];
+
+    /**
+     * Hold a parsed block's records until the entry that holds the block is saved.
+     *
+     * @param  string  $set  The block's id
+     * @param  list<Record>  $records  The records
+     */
+    public static function hold(
+        string $set,
+        array $records
+    ): void {
+        self::$held[$set] = $records;
+    }
+
+    /**
+     * Forget the held records.
+     */
+    public static function clear(): void
+    {
+        self::$held = [];
+    }
+
+    /**
+     * Put the held records of the blocks an entry's data holds into that data.
+     *
+     * @param  array<int|string, mixed>  $data  The data about to be saved
+     * @return array<int|string, mixed> The data, with the marker when one of its blocks has an open reference
+     */
+    public static function stamp(
+        array $data
+    ): array {
+        $records = self::heldIn($data);
+
+        // A marker from before this import describes blocks this save replaces
+        unset($data[self::KEY]);
+
+        return $records === [] ? $data : [...$data, self::KEY => $records];
+    }
+
+    /**
+     * The entries of a site that carry a marker.
+     *
+     * @param  string  $site  The Statamic site handle
+     * @return array<int|string, Entry> The entries
+     */
+    public static function carriedBy(
+        string $site
+    ): array {
+        $query = EntryQueryHelper::query();
+        $query->where('locale', $site);
+        $query->whereNotNull(self::KEY);
+
+        $found = $query->get();
+
+        // An entry query answers with a collection of entries; the checks only narrow the types
+        // @pest-mutate-ignore: InstanceOfToTrue
+        $entries = $found instanceof Collection ? $found->all() : [];
+
+        return \array_filter($entries, static fn (mixed $entry): bool => $entry instanceof Entry);
+    }
+
+    /**
+     * Read the records a stored marker holds, leaving out anything that is not one.
+     *
+     * @param  mixed  $value  The stored value
+     * @return list<Record> The well-formed records
+     */
+    public static function records(
+        mixed $value
+    ): array {
+        $records = [];
+
+        foreach (\is_array($value) ? $value : [] as $stored) {
+            $record = \is_array($stored) ? self::record($stored) : null;
+
+            if ($record !== null) {
+                $records[] = $record;
+            }
+        }
+
+        return $records;
+    }
+
+    /**
+     * Read one stored record.
+     *
+     * @param  array<mixed>  $stored  The stored record
+     * @return ?Record The record, or null when a required value is missing
+     */
+    private static function record(
+        array $stored
+    ): ?array {
+        $set = $stored['set'] ?? null;
+        $field = $stored['field'] ?? null;
+        $type = $stored['wordpress_type'] ?? null;
+        $items = $stored['order'] ?? null;
+
+        if (! \is_string($field) || ! \is_string($type) || ! \is_array($items)) {
+            return null;
+        }
+
+        $order = [];
+
+        foreach ($items as $item) {
+            if (! \is_array($item)) {
+                continue;
+            }
+
+            $slot = [];
+            $value = $item['value'] ?? null;
+            $source = WordPressSource::read($item['source'] ?? null);
+
+            if (\is_string($value)) {
+                $slot['value'] = $value;
+            }
+
+            if ($source !== null) {
+                $slot['source'] = $source;
+            }
+
+            if ($slot !== []) {
+                $order[] = $slot;
+            }
+        }
+
+        return $order === [] ? null : [
+            'set' => \is_string($set) ? $set : null,
+            'field' => $field,
+            'wordpress_type' => $type,
+            'order' => $order,
+        ];
+    }
+
+    /**
+     * The held records of every block in a piece of entry data, in the order the blocks appear.
+     *
+     * @param  array<int|string, mixed>  $node  The data
+     * @return list<Record> The records
+     */
+    private static function heldIn(
+        array $node
+    ): array {
+        $id = $node['id'] ?? null;
+        $records = \is_string($id) ? self::$held[$id] ?? [] : [];
+
+        foreach ($node as $child) {
+            if (\is_array($child)) {
+                $records = [...$records, ...self::heldIn($child)];
+            }
+        }
+
+        return $records;
+    }
+}
