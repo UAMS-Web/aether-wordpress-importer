@@ -135,6 +135,9 @@ class ExpertiseEntryCreator extends BaseEntryCreator
             'ExpertiseEntryCreator::createEntries'
         );
 
+        // Read the slugs the export sets, for the items that carry none (#894)
+        $this->readExportSlugs($xmlStreamParser, self::POST_TYPE);
+
         // Import each area of expertise
         foreach (ImportProgress::track($output, self::POST_TYPE, $xmlStreamParser->streamItems(self::POST_TYPE), static fn (): int => $xmlStreamParser->countItems(self::POST_TYPE)) as $expertise) {
             $this->importExpertise($expertise, $site, $collectionHandle, $xmlParser, $assetImporter, $contentProcessor, $output);
@@ -186,7 +189,7 @@ class ExpertiseEntryCreator extends BaseEntryCreator
 
         // Generate the entry slug and id
         [$entrySlug, $entryId] = $this->generateSlugAndId(
-            $slug,
+            $this->slugForItem($collectionHandle, $site, $slug, $postId, $title),
             $postId,
             $title
         );

@@ -42,6 +42,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Metadata
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
+use UAMSWeb\Aether\WordPressImporter\Tests\Support\SlugsByPostId;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\TemporaryFileRegistry;
 
 uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
@@ -864,6 +865,18 @@ it('keeps a parking inheritance choice when the location has no parking body', f
 
     expect(locationEntry('main-clinic')->get('parking_instructions_inherit_query'))->toBe($inherit);
 })->with(['inherit' => ['0', true], 'override' => ['1', false]]);
+
+it('gives a slug-less draft a slug a published location of the same title does not hold (#894)', function (): void {
+    // The draft comes first, so only the slugs read from the export can move it
+    $posts = [
+        MigrationApiFixtures::post('location', ['id' => 9001, 'slug' => '', 'title' => 'Shoulder Arthritis', 'status' => 'draft', 'content' => '', 'excerpt' => '', 'meta' => [], 'terms' => []]),
+        MigrationApiFixtures::post('location', ['id' => 9002, 'slug' => 'shoulder-arthritis', 'title' => 'Shoulder Arthritis', 'status' => 'publish', 'content' => '', 'excerpt' => '', 'meta' => [], 'terms' => []]),
+    ];
+
+    locationImportRun(path: MigrationApiFixtures::wxr(['location' => $posts]));
+
+    expect(SlugsByPostId::in('clinical_locations'))->toBe([9001 => 'shoulder-arthritis-9001', 9002 => 'shoulder-arthritis']);
+});
 
 /**
  * The pharmacy's own address and parking values, as WordPress stores them under switches that may hide them.
