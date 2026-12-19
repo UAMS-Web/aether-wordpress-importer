@@ -75,7 +75,7 @@ final readonly class WordPressSourceBackfill
             $id = self::positiveId($postId);
 
             if ($id === null) {
-                return new WordPressSourceBackfillResult(problem: $postId === null
+                return WordPressSourceBackfillResult::reported($postId === null
                     ? 'it has no wordpress_post_id; import it again to stamp it'
                     : 'its wordpress_post_id is not a WordPress post id');
             }
@@ -83,7 +83,7 @@ final readonly class WordPressSourceBackfill
             $site = $this->siteOf($entry);
 
             if ($site === null) {
-                return new WordPressSourceBackfillResult(problem: "post {$id}: its original_wordpress_url is on none of the sites given");
+                return WordPressSourceBackfillResult::reported("post {$id}: its original_wordpress_url is on none of the sites given");
             }
 
             $source = WordPressSource::make($site, $id, WordPressSource::POST);
@@ -93,11 +93,11 @@ final readonly class WordPressSourceBackfill
 
         // A bare id the key does not carry would be lost
         if ($drop && ($source['type'] !== WordPressSource::POST || $source['id'] !== self::positiveId($postId))) {
-            return new WordPressSourceBackfillResult(problem: "its wordpress_source names {$source['type']} {$source['id']}, which its wordpress_post_id does not match; both were kept");
+            return WordPressSourceBackfillResult::reported("its wordpress_source names {$source['type']} {$source['id']}, which its wordpress_post_id does not match; both were kept");
         }
 
         if ($this->dryRun || (! $stamp && ! $drop)) {
-            return new WordPressSourceBackfillResult($stamp, $drop);
+            return WordPressSourceBackfillResult::done($stamp, $drop);
         }
 
         return $this->write($entry, $source, $stamp, $drop);
@@ -130,7 +130,7 @@ final readonly class WordPressSourceBackfill
 
             // The file is what the next process reads, so it decides whether the bare id can go
             if (self::storedSource($entry) !== $source) {
-                return new WordPressSourceBackfillResult(problem: 'its file does not hold the wordpress_source written to it', failed: true);
+                return WordPressSourceBackfillResult::failed(false, 'its file does not hold the wordpress_source written to it');
             }
 
             $stamped = $stamp;
@@ -141,10 +141,10 @@ final readonly class WordPressSourceBackfill
             }
         } catch (Throwable $throwable) {
             // One entry that cannot be written must not stop the rest, and its message names the cause
-            return new WordPressSourceBackfillResult($stamped, problem: "it could not be written: {$throwable->getMessage()}", failed: true);
+            return WordPressSourceBackfillResult::failed($stamped, "it could not be written: {$throwable->getMessage()}");
         }
 
-        return new WordPressSourceBackfillResult($stamped, $drop);
+        return WordPressSourceBackfillResult::done($stamped, $drop);
     }
 
     /**
