@@ -21,11 +21,18 @@ declare(strict_types=1);
  * except one driven by a `->with(<provider>())` dataset, which contributes that
  * provider's row count. The providers build their rows dynamically (a foreach
  * over variant configs), so the row count comes from invoking the provider, not
- * parsing a literal - which is why this must run inside the full Pest suite,
- * where every file-level provider function is already loaded during collection.
+ * parsing a literal. Each provider therefore lives in a `tests/Support/` file that
+ * this guard loads below, so it counts the same way whether it runs alone or with
+ * the files it guards.
  *
  * @command  php artisan test vendor/uams-web/aether-wordpress-importer/tests/Feature/ProviderCaseCountGuardTest.php
  */
+
+require_once __DIR__.'/../Support/formidable-forms-test-support.php';
+require_once __DIR__.'/../Support/gravity-forms-test-support.php';
+require_once __DIR__.'/../Support/kb-import-test-support.php';
+require_once __DIR__.'/../Support/page-builder-test-support.php';
+require_once __DIR__.'/../Support/post-import-test-support.php';
 
 it('keeps each consolidated import file under its executable-case ceiling', function (string $relativeFile, int $ceiling): void {
     $actual = providerCaseCountGuardCountCases(__DIR__.'/'.$relativeFile);
@@ -92,8 +99,8 @@ function providerCaseCountGuardCountCases(string $absFile): int
     foreach ($providers as $provider) {
         if (! \function_exists($provider)) {
             throw new RuntimeException(
-                "Dataset provider {$provider}() is not loaded. The case-count guard must run as part of "
-                .'the full Pest suite so every file-level provider function is collected.'
+                "Dataset provider {$provider}() is not loaded. Declare it in a tests/Support/ file and "
+                .'require that file in ProviderCaseCountGuardTest.php, so the guard can call it when run alone.'
             );
         }
 
