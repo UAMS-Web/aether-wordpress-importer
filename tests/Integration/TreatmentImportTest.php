@@ -26,6 +26,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Metadata
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
+use UAMSWeb\Aether\WordPressImporter\Tests\Support\SlugsByPostId;
 
 uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
 
@@ -442,6 +443,18 @@ it('carries no ShowPeople shortcodes, categories or tags', function (): void {
     expect($creator->hasShowPeople())->toBeFalse()
         ->and($creator->getPostCategories())->toBe([])
         ->and($creator->getPostTags())->toBe([]);
+});
+
+it('gives a slug-less draft a slug a published treatment of the same title does not hold (#894)', function (): void {
+    // The draft comes first, so only the slugs read from the export can move it
+    $posts = [
+        MigrationApiFixtures::post('treatment', ['id' => 9001, 'slug' => '', 'title' => 'Shoulder Arthritis', 'status' => 'draft', 'content' => '', 'excerpt' => '', 'meta' => []]),
+        MigrationApiFixtures::post('treatment', ['id' => 9002, 'slug' => 'shoulder-arthritis', 'title' => 'Shoulder Arthritis', 'status' => 'publish', 'content' => '', 'excerpt' => '', 'meta' => []]),
+    ];
+
+    treatmentApiImportRun($posts);
+
+    expect(SlugsByPostId::in('clinical_services'))->toBe([9001 => 'shoulder-arthritis-9001', 9002 => 'shoulder-arthritis']);
 });
 
 /**
