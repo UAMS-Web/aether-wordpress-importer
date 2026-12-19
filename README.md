@@ -80,7 +80,7 @@ The declaration is deliberately local. Measuring what `uams-statamic` consumes i
 
 | Channel | Declared |
 | --- | --- |
-| Console command | `statamic:import:wordpress`, and the eight options documented on the wiki's [Command reference](https://github.com/UAMS-Web/aether-wordpress-importer/wiki/Command-reference#options): `--source`, `--site`, `--modified-after`, `--network`, `--key-from-stdin`, `--unsupported-content`, `--content-type`, `--minerva-generation` |
+| Console command | `statamic:import:wordpress`, and the eight options documented on the wiki's [Command reference](https://github.com/UAMS-Web/aether-wordpress-importer/wiki/Command-reference#options): `--source`, `--site`, `--modified-after`, `--network`, `--key-from-stdin`, `--unsupported-content`, `--content-type`, `--minerva-generation`; and `statamic:import:backfill-wordpress-source`, with `--site-url`, `--drop-post-id` and `--dry-run` |
 | Service provider | `UAMSWeb\Aether\WordPressImporter\ServiceProvider`, auto-discovered through `extra.laravel.providers`; the `ImportWordPress` command binding it performs; and the `protect.entry` middleware alias it registers |
 | Classes | the 22 below |
 

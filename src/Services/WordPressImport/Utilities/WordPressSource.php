@@ -18,7 +18,8 @@ use Statamic\Stache\Query\EntryQueryBuilder;
  *
  * Callers build and read the value only through this class, so nothing assembles or parses the array by hand.
  * The bare `wordpress_post_id` is still written beside it. Its readers moved to this key in #929, so nothing reads
- * the bare key except the location finder, which waits on #942.
+ * the bare key except the location finder and the redirect domain entries. Entries written before the key existed get
+ * it from the backfill command (#930).
  *
  * @phpstan-type Source array{site: string, id: int, type: string}
  */

@@ -51,7 +51,7 @@ Pre-commit guard: if `.githooks/pre-commit` exists, run `git config core.hooksPa
 
 ## What this repo is
 
-A **Composer package** — a Statamic addon that imports WordPress WXR exports into Statamic. It is **not** an application. There is no `.env`, no `artisan`, no served URL, no front end, no database of its own. Code is autoloaded as `UAMSWeb\Aether\WordPressImporter\` from `src/`, and the addon registers `UAMSWeb\Aether\WordPressImporter\ServiceProvider` plus one console command, `statamic:import:wordpress`.
+A **Composer package** — a Statamic addon that imports WordPress WXR exports into Statamic. It is **not** an application. There is no `.env`, no `artisan`, no served URL, no front end, no database of its own. Code is autoloaded as `UAMSWeb\Aether\WordPressImporter\` from `src/`, and the addon registers `UAMSWeb\Aether\WordPressImporter\ServiceProvider` plus two console commands, `statamic:import:wordpress` and `statamic:import:backfill-wordpress-source`.
 
 It is consumed by the sibling **`UAMS-Web/uams-statamic`** app, which pins it by a tagged caret range — not `dev-main`. That pin is why releases here are load-bearing; see **Releases** below.
 
