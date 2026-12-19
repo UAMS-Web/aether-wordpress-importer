@@ -301,15 +301,16 @@ function carriedLocations(string $id = 'page-default'): mixed
 }
 
 it('fills in a page\'s block references in the invocation that imports their targets (#998)', function (): void {
-    // One location is imported already; everything else the two blocks name comes later
+    // One location and one region are there already; everything else the two blocks name comes later
     carriedEntry('clinical_locations', 'main-clinic-7', ['wordpress_source' => carriedSource(7)]);
+    carriedTerm('regions', 'south', carriedSource(43, 'term'));
 
     $content = '<!-- wp:acf/fad-locations '.json_encode(['name' => 'acf/fad-locations', 'data' => [
         'block_fad_locations_heading' => 'Clinics',
         'block_fad_locations_description' => 'Near you',
         'block_fad_locations_filter_type' => ['31'],
         'block_fad_locations_filter_aoe' => ['518'],
-        'block_fad_locations_filter_region' => ['41'],
+        'block_fad_locations_filter_region' => ['43', '41'],
         'block_fad_locations_filter_ids' => ['9', '7', '8', '9'],
     ]]).' /-->'."\n\n"
         .'<!-- wp:acf/fad-providers '.json_encode(['name' => 'acf/fad-providers', 'data' => [
@@ -337,7 +338,7 @@ it('fills in a page\'s block references in the invocation that imports their tar
     $fields = ['type', 'location_types', 'expertise', 'regions', 'locations', 'providers'];
 
     expect(carriedBlocks($page, $fields))->toBe([
-        ['type' => 'uamsweb_block_fad_locations', 'locations' => ['main-clinic-7']],
+        ['type' => 'uamsweb_block_fad_locations', 'regions' => ['south'], 'locations' => ['main-clinic-7']],
         ['type' => 'uamsweb_block_fad_providers', 'locations' => ['main-clinic-7'], 'regions' => ['term-42', 'term-41']],
     ])
         // Each reference still open is reported once for the page
@@ -374,7 +375,7 @@ it('fills in a page\'s block references in the invocation that imports their tar
             'type' => 'uamsweb_block_fad_locations',
             'location_types' => ['hospital'],
             'expertise' => [$expertise],
-            'regions' => ['northwest-arkansas'],
+            'regions' => ['south', 'northwest-arkansas'],
             'locations' => ['south-9', 'main-clinic-7', 'north-8'],
         ],
         [
