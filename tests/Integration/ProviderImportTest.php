@@ -35,6 +35,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Metadata
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
+use UAMSWeb\Aether\WordPressImporter\Tests\Support\SlugsByPostId;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\TemporaryFileRegistry;
 
 uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
@@ -938,6 +939,18 @@ it('records the Workday ids a saved provider holds, for the entries imported aft
 
     expect(WorkdayIds::claim('people', 'a-later-person', ['workday_employee_id' => '222'])['held'])
         ->toBe(["workday_employee_id: '222' is already the Workday id of entry {$mccoy}"]);
+});
+
+it('gives a slug-less draft a slug a published provider of the same title does not hold (#894)', function (): void {
+    // The draft comes first, so only the slugs read from the export can move it
+    $posts = [
+        MigrationApiFixtures::post('provider', ['id' => 9001, 'slug' => '', 'title' => 'Shoulder Arthritis', 'status' => 'draft', 'content' => '', 'excerpt' => '', 'meta' => [], 'terms' => []]),
+        MigrationApiFixtures::post('provider', ['id' => 9002, 'slug' => 'shoulder-arthritis', 'title' => 'Shoulder Arthritis', 'status' => 'publish', 'content' => '', 'excerpt' => '', 'meta' => [], 'terms' => []]),
+    ];
+
+    providerImportRun(path: MigrationApiFixtures::wxr(['provider' => $posts]));
+
+    expect(SlugsByPostId::in('people'))->toBe([9001 => 'shoulder-arthritis-9001', 9002 => 'shoulder-arthritis']);
 });
 
 /**
