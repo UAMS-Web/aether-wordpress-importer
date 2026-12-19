@@ -102,7 +102,7 @@ abstract class FacilityEntryWriter
      *                             each entry's `wordpress_source`. Blank stamps nothing (#938)
      * @return Written What was written, with each written entry, and each one left as it is, keyed by the facility's index
      */
-    protected function write(StatamicCollection $collection, array $facilities, array $regionNames, string $site, bool $overwrite, string $sourceUrl = ''): array
+    protected function write(StatamicCollection $collection, array $facilities, array $regionNames, string $site, bool $overwrite, string $sourceUrl): array
     {
         $existing = $this->existingEntries($site);
         $regionSlugs = $this->regionSlugsByTitle();

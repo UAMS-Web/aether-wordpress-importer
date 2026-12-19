@@ -584,7 +584,9 @@ it('leaves the parking link alone when the parking import did not run', function
         null,
         [],
         'default',
-        true
+        true,
+        [],
+        ''
     );
 
     expect(buildingEntry('annex')->get('parking_facility'))->toBe('old-deck')
@@ -879,7 +881,7 @@ it('writes the mapped values as they are when a writer adds none, past a value t
          */
         public function run(StatamicCollection $collection, array $facilities): array
         {
-            $result = $this->write($collection, $facilities, [], 'default', true);
+            $result = $this->write($collection, $facilities, [], 'default', true, '');
 
             return ['created' => $result['created'], 'updated' => $result['updated'], 'unchanged' => $result['unchanged']];
         }

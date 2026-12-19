@@ -222,7 +222,7 @@ function parkingReadFromFiles(): void
  */
 function parkingImport(array $terms, bool $overwrite = true): ParkingFacilityResult
 {
-    return new ParkingFacilityImporter()->import($terms, [5625 => 'Central Arkansas', 5629 => 'Northwest Arkansas'], 'default', $overwrite);
+    return new ParkingFacilityImporter()->import($terms, [5625 => 'Central Arkansas', 5629 => 'Northwest Arkansas'], 'default', $overwrite, '');
 }
 
 it('overwrites the curated entry with the same slug, keeping its id and blueprint', function (): void {
@@ -630,6 +630,23 @@ it('leaves an entry in another site alone, whatever its slug', function (): void
     $kept = EntryFacade::find($other->id());
 
     expect($kept instanceof Entry ? $kept->get('city') : null)->toBe('Conway');
+});
+
+it('writes a new entry into the site the run names', function (): void {
+    config(['statamic.system.multisite' => true]);
+    Site::setSites([
+        'default' => ['name' => 'Default', 'locale' => 'en_US', 'url' => '/'],
+        'other' => ['name' => 'Other', 'locale' => 'en_US', 'url' => '/other/'],
+    ]);
+
+    $collection = CollectionFacade::findByHandle('facilities');
+    $collection?->sites(['default', 'other']);
+    $collection?->save();
+
+    $result = new ParkingFacilityImporter()->import([parkingTerm(8531, 'deck', 'Deck')], [], 'other', true, '');
+
+    expect($result->created)->toBe(1)
+        ->and(parkingEntry('deck')->locale())->toBe('other');
 });
 
 it('writes a later value after earlier rows and a region that already match', function (): void {

@@ -99,7 +99,7 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
      * @param  string  $sourceUrl  The `wp:base_blog_url` of the site the terms were read from, for each entry's `wordpress_source`
      * @return BuildingFacilityResult What was written
      */
-    public function import(array $terms, array $parkingTerms, ?array $parkingEntries, array $regionNames, string $site, bool $overwrite, array $keptParking = [], string $sourceUrl = ''): BuildingFacilityResult
+    public function import(array $terms, array $parkingTerms, ?array $parkingEntries, array $regionNames, string $site, bool $overwrite, array $keptParking, string $sourceUrl): BuildingFacilityResult
     {
         $collection = CollectionFacade::findByHandle(self::COLLECTION);
 
