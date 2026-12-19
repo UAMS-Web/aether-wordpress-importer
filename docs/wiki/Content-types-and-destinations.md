@@ -14,6 +14,8 @@ What the importer reads from WordPress, where each kind of content lands in Stat
 
 Other post types in the export are reported but not imported.
 
+**A post with no slug gets one from its title.** WordPress leaves the slug empty on many drafts. For posts, locations, providers, areas of expertise, conditions, treatments and clinical resources, a title slug that another item in the export or the collection already holds gets the WordPress post ID appended, so a draft never takes a published item's address. A draft is imported unpublished.
+
 ## Default destinations
 
 The destinations in the table above are used when they exist. When a default destination is not available, the command asks for one.
