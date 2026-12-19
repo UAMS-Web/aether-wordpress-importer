@@ -46,3 +46,5 @@ The selected directories also define the PR-side support overlay. Changes inside
 ## The two mirrors
 
 `.github/workflows/ci.yml` and `local-ci.json` are hand-maintained mirrors. `spell`, `node-test` and `python-test` mirror the jobs of `ci.yml` itself. `validate`, `pint`, `phpstan`, `rector` and `pest` mirror the called chain, whose jobs run the Composer scripts, so each of those local commands is its script with `vendor/bin/` in front (or the `node` command `test:pint` names). The chain runs `pest` whole on each runner, as `local-ci.json` does. `.githooks/pre-commit` blocks a commit that stages exactly one of `ci.yml` and `local-ci.json`; for a genuinely one-sided edit, `git commit --no-verify`. [`scripts/ci-local.test.mjs`](../scripts/ci-local.test.mjs) checks the parts that can be compared mechanically: every job of `ci.yml` and every chain job mirrored is in `local-ci.json`, each mirrored command matches, and the call pins a release tag.
+
+Scratch line for #976, never to merge.
