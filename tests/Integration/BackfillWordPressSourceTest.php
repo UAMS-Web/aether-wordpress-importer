@@ -250,13 +250,14 @@ it('marks a redirect domain entry with its rule id, and keeps the bare id until 
 it('reports a redirect domain entry whose ids it cannot use, and leaves it as it was (#990)', function (int|string $postId, ?string $rule, string $problem): void {
     $data = ['wordpress_post_id' => $postId, ...($rule === null ? [] : ['wordpress_redirect_rule' => $rule])];
     $entry = backfillEntry('rule', $data, 'redirect_domains');
+    $before = backfillFile($entry);
 
     [$status, $output] = runBackfill(['--site-url' => ['https://uamshealth.com'], '--drop-post-id' => true]);
 
     expect($status)->toBe(0)
         ->and($output)->toContain("redirect_domains / default / rule: {$problem}.")
         ->and($output)->toContain('0 stamped, 0 wordpress_post_id removed, 0 unchanged, 1 reported, 0 failed.')
-        ->and(backfillFile($entry))->toMatchArray($data);
+        ->and(backfillFile($entry))->toBe($before);
 })->with([
     'a blank id' => ['', null, 'its wordpress_post_id names no redirect rule'],
     'an id that is not text' => [13, null, 'its wordpress_post_id names no redirect rule'],
