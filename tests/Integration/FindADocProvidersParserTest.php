@@ -529,14 +529,25 @@ it('resolves a region the export does not carry to the term imported for it', fu
         ->and(ImportWarningManager::getWarnings('content', 'find_a_doc_unresolved_term'))->toBe([]);
 });
 
-it('takes the export region over an imported one, and keeps the ancestors in its path', function (): void {
+it('takes the stamped region over the export one, whose slug can differ', function (): void {
+    $set = fadParseWithTerms(
+        fadData(['block_fad_providers_filter_region' => ['5629']]),
+        ['regions:5629' => ['northwest-arkansas']],
+        [fadTerm('5629', 'northwest')]
+    );
+
+    expect($set['regions'] ?? null)->toBe(['northwest-arkansas']);
+});
+
+it('takes the export region when nothing is stamped with its id, and keeps the ancestors in its path', function (): void {
     $set = fadParseWithTerms(
         fadData(['block_fad_providers_filter_region' => ['3']]),
-        ['regions:3' => ['imported']],
+        [],
         [fadTerm('9', 'state'), fadTerm('3', 'city', 'state')]
     );
 
-    expect($set['regions'] ?? null)->toBe(['state_city']);
+    expect($set['regions'] ?? null)->toBe(['state_city'])
+        ->and(ImportWarningManager::getWarnings('content', 'find_a_doc_unresolved_term'))->toBe([]);
 });
 
 it('reports a region neither the export nor an imported term carries, and keeps the placeholder and the block', function (): void {

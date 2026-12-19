@@ -200,6 +200,12 @@ class ImportWarningManager
                     return;
                 }
             }
+        } elseif ($category === 'content' && $type === 'find_a_doc_unresolved_term') {
+            // A page's blocks can name the same region or location type, so a term nothing
+            // carries is reported once per page (#931)
+            if (\in_array($data, $existingWarnings, true)) {
+                return;
+            }
         } elseif ($category === 'content' && \str_starts_with($type, 'embedded_form_')) {
             // An embedded form block can be read by more than one pass over the same
             // content, so the same report about the same block is recorded once (#731)

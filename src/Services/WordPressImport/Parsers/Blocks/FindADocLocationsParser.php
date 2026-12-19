@@ -43,7 +43,7 @@ class FindADocLocationsParser
      * Create the parser.
      *
      * @param  FindADocEntryResolver  $resolver  Resolves a block's post IDs to the entries those posts became
-     * @param  FindADocTermResolver  $termResolver  Resolves the term IDs the export does not carry to the terms those became
+     * @param  FindADocTermResolver  $termResolver  Resolves a block's term IDs to the terms those became
      */
     public function __construct(
         private readonly FindADocEntryResolver $resolver = new FindADocEntryResolver,
@@ -168,9 +168,9 @@ class FindADocLocationsParser
 
         // Resolve the filters, tracking the terms and warning about each miss
         $link = $this->getStringFieldValue($data, 'link');
-        $locationTypes = $this->resolveTerms($filterType, $terms, 'location_type', 'Location type', $site, $pageSlug, $link);
+        $locationTypes = $this->resolveTerms($filterType, $terms, 'location_type', $site, $pageSlug, $link);
         $expertise = $this->resolvePosts($filterAoe, 'expertise', $site, $pageSlug);
-        $regions = $this->resolveTerms($filterRegion, $terms, 'region', 'Region', $site, $pageSlug, $link);
+        $regions = $this->resolveTerms($filterRegion, $terms, 'region', $site, $pageSlug, $link);
         $locations = $this->resolvePosts($filterIds, 'location', $site, $pageSlug);
 
         // Validate "more" link fields if enabled
@@ -271,7 +271,6 @@ class FindADocLocationsParser
      * @param  array<int|string, mixed>  $termIds  The filtered term IDs
      * @param  array<int|string, mixed>  $terms  Array of SimpleXMLElement term objects from the WordPress XML
      * @param  string  $taxonomy  The taxonomy handle (e.g., 'location_type', 'region')
-     * @param  string  $label  The taxonomy as the warning names it
      * @param  string  $site  Statamic site handle
      * @param  ?string  $pageSlug  Page slug for logging and term tracking
      * @param  string  $link  The block link recorded with each term
@@ -281,7 +280,6 @@ class FindADocLocationsParser
         array $termIds,
         array $terms,
         string $taxonomy,
-        string $label,
         string $site,
         ?string $pageSlug,
         string $link
@@ -293,9 +291,10 @@ class FindADocLocationsParser
                 continue;
             }
 
-            // A page run's export holds no region or location type term, so the imported term is the fallback
-            $termSlug = $this->getTermSlug($termIdString, $terms, $taxonomy)
-                ?? $this->termResolver->slugFor($taxonomy, $termIdString);
+            // The stamped term decides: a seeded term's slug can differ from the WordPress one (`northwest-arkansas`
+            // for `northwest`), so the export's slug is only for a term nothing is stamped with (#931)
+            $termSlug = $this->termResolver->slugFor($taxonomy, $termIdString)
+                ?? $this->getTermSlug($termIdString, $terms, $taxonomy);
             if ($termSlug !== null && $termSlug !== '') {
                 $slugs[] = $termSlug;
                 // Track term for validation
@@ -307,25 +306,8 @@ class FindADocLocationsParser
                 continue;
             }
 
-            // Enhance log context with entry information
-            $logData = LogContextHelper::enhanceWithEntryContext(
-                [
-                    'site' => $site,
-                    'page_slug' => $pageSlug,
-                    'term_id' => $termIdString,
-                ]
-            );
-
+            // The run's summary names it once for the page, however many blocks read it
             FindADocTermResolver::reportUnresolved($taxonomy, $termIdString, $site, $pageSlug);
-
-            // Log warning about missing term
-            Log::warning(
-                LogContextHelper::formatMessageWithEntry(
-                    "FindADocLocationsParser::parse: {$label} term ID '$termIdString' not found in XML terms for wp:acf/fad-locations block",
-                    $logData['page_url']
-                ),
-                $logData['context']
-            );
         }
 
         return $slugs;
