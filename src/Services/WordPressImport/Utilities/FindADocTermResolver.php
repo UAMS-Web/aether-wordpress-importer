@@ -16,8 +16,8 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\Location
  * A `fad-providers` or `fad-locations` block holds raw term ids, and a page run exports only pages, posts
  * and the like, so the region and location type terms a block names are not in its export. What links an id
  * to a term is `wordpress_source` ({@see WordPressSource}), which an imported term carries in its data and
- * the host-seeded region and location type terms receive from a reviewed content change. The block's
- * export is asked first by the parsers; this resolver answers for the terms it does not carry.
+ * the host-seeded region and location type terms receive from a reviewed content change. The parsers ask
+ * this resolver first, and take the export's slug only for a term nothing is stamped with (#931).
  *
  * Only hits are remembered, because a term's own import can run later in the same process.
  */
@@ -134,7 +134,7 @@ final class FindADocTermResolver
     }
 
     /**
-     * Find the host's terms carrying a WordPress term id.
+     * Find the host's terms carrying a WordPress term id, from the site the run imports from.
      *
      * @param  string  $taxonomy  The Statamic taxonomy handle
      * @param  int  $termId  The WordPress term id
@@ -148,6 +148,7 @@ final class FindADocTermResolver
         }
 
         $slugs = [];
+        $sourceSite = ProcessingContext::getSourceSite();
 
         foreach (Term::whereTaxonomy($taxonomy) as $term) {
             // A taxonomy query answers only localized terms, so the check only narrows the type
@@ -156,6 +157,11 @@ final class FindADocTermResolver
                 $source = WordPressSource::read($term->get(WordPressSource::KEY));
 
                 if ($source === null || $source['type'] !== WordPressSource::TERM || $source['id'] !== $termId) {
+                    continue;
+                }
+
+                // Another site's term can carry the same id; a run that names no site matches on id and type (#945)
+                if ($sourceSite !== null && $source['site'] !== $sourceSite) {
                     continue;
                 }
 

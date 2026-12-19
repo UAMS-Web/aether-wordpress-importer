@@ -8,6 +8,7 @@ use App\Http\Middleware\ProtectEntry;
 use Illuminate\Console\Command;
 use Illuminate\Routing\Router;
 use Statamic\Providers\AddonServiceProvider;
+use UAMSWeb\Aether\WordPressImporter\Console\Commands\BackfillWordPressSource;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\ImportWordPress;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\FormidableForms\DataManager as FormidableFormsDataManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\GravityForms\DataManager as GravityFormsDataManager;
@@ -20,7 +21,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Collecti
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\SiteManager;
 
 /**
- * Registers the WordPress importer command, the `protect.entry` middleware
+ * Registers the WordPress importer commands, the `protect.entry` middleware
  * alias, and container bindings.
  *
  * The addon does not attach any middleware to a route group. It exposes the
@@ -36,10 +37,11 @@ class ServiceProvider extends AddonServiceProvider
      *
      * @var list<class-string<Command>>
      */
-    // PCOV records no line for a property default, so the mutation plugin never runs this
-    // item's mutant; removing it by hand fails ServiceProviderMiddlewareTest (#102)
+    // PCOV records no line for a property default, so the mutation plugin never runs either
+    // item's mutant; removing one by hand fails ServiceProviderMiddlewareTest (#102)
     // @pest-mutate-ignore: RemoveArrayItem
     protected $commands = [
+        BackfillWordPressSource::class,
         ImportWordPress::class,
     ];
 

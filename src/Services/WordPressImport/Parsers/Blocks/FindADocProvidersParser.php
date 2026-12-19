@@ -48,7 +48,7 @@ class FindADocProvidersParser
      * Create the parser.
      *
      * @param  FindADocEntryResolver  $resolver  Resolves a block's post IDs to the entries those posts became
-     * @param  FindADocTermResolver  $termResolver  Resolves the region IDs the export does not carry to the terms those became
+     * @param  FindADocTermResolver  $termResolver  Resolves a block's region IDs to the terms those became
      */
     public function __construct(
         private readonly FindADocEntryResolver $resolver = new FindADocEntryResolver,
@@ -397,13 +397,15 @@ class FindADocProvidersParser
         $regions = [];
         $termMap = $this->buildTermMap($terms);
         foreach ($filterRegion as $id) {
-            // A page run's export holds no region term, so the imported term answers for one it lacks
-            $fullSlug = isset($termMap[$id])
-                ? $this->getFullTermSlug($id, $termMap)
-                : $this->termResolver->slugFor('region', $id);
+            // The stamped term decides: a seeded term's slug can differ from the WordPress one (`northwest-arkansas`
+            // for `northwest`), so the export's slug is only for a term nothing is stamped with (#931)
+            $fullSlug = $this->termResolver->slugFor('region', $id);
 
             if ($fullSlug === null) {
-                FindADocTermResolver::reportUnresolved('region', $id, $site, $pageSlug);
+                if (! isset($termMap[$id])) {
+                    FindADocTermResolver::reportUnresolved('region', $id, $site, $pageSlug);
+                }
+
                 $fullSlug = $this->getFullTermSlug($id, $termMap);
             }
 
