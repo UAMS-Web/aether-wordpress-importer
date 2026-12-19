@@ -135,6 +135,7 @@ it('reads a stamp whose id came back as text', function (): void {
 });
 
 it('uses the first slug in order and reports the tie when two terms carry one id', function (): void {
+    ProcessingContext::setWordPressPageLink('https://uamshealth.com/northwest/');
     resolverTerm('regions', 'zeta', ['site' => 'uamshealth.com', 'id' => 5629, 'type' => 'term']);
     resolverTerm('regions', 'alpha', ['site' => 'uamshealth.com', 'id' => 5629, 'type' => 'term']);
 
@@ -143,7 +144,14 @@ it('uses the first slug in order and reports the tie when two terms carry one id
 
     expect($slug)->toBe('alpha')
         ->and($warnings)->toHaveCount(1)
-        ->and($warnings[0])->toMatchArray(['slugs' => ['alpha', 'zeta'], 'taxonomy' => 'regions']);
+        ->and($warnings[0])->toMatchArray([
+            'taxonomy' => 'regions',
+            'wordpress_term_id' => '5629',
+            'slugs' => ['alpha', 'zeta'],
+            'page_url' => 'https://uamshealth.com/northwest/',
+            'reason' => 'More than one `regions` term carries this WordPress term id, so a Find-a-Doc block that '
+                .'names it is ambiguous. The first slug in order was used. Remove whichever term is the stale one.',
+        ]);
 });
 
 it('remembers a hit and asks again for a miss', function (): void {
