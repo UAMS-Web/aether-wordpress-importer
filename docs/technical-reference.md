@@ -1066,7 +1066,7 @@ The `src/Services/WordPressImport/Entries` directory contains several classes th
 ### EntryCreator
 
 - **Purpose**: Orchestrates the entry creation process and manages dependencies.
-- **File Path**: `src/Services/WordPressImport/Entries/EntryCreator.php`
+- **File Path**: `src/Services/WordPressImport/Entries/EntryCreator.php`, with five traits under `src/Services/WordPressImport/Entries/Concerns/` that keep each file small enough for the mutation job to shard (#902): `ConfiguresEntryCreator` (the collaborators, overwrite behaviors and their setters), `TracksBlockPages` (the block pages and the page lookup), `ImportsTables` (the table import), `CreatesEntries` (the entry creation loop and creator selection) and `ExposesImportState` (the page data and accessors). The class name, namespace and public and protected methods are unchanged.
 - **Key Functionality**:
   - Coordinates the creation of entries across different content types.
   - Manages dependencies between entry creation, taxonomy validation, and tree building.
