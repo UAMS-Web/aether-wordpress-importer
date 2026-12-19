@@ -12,10 +12,11 @@ The gate's jobs, what each one checks, and how the remote and local runs relate.
 
 ## The host-app tests check
 
-`.github/workflows/host-tests.yml` is not a required check and not part of `CI`. It calls the shared `host-tests.yml` in `UAMS-Web/uams-ci-workflows`, pinned to a release tag (#976), which starts the **Package host tests** workflow on `UAMS-Web/uams-statamic`'s `main` for the pull request's head commit, waits for it, passes or fails with it, and links the run in the job summary. It is the only check that runs `tests/Feature`.
+`.github/workflows/host-tests.yml` is not part of `CI`. It calls the shared `host-tests.yml` in `UAMS-Web/uams-ci-workflows`, pinned to a release tag (#976), which starts the **Package host tests** workflow on `UAMS-Web/uams-statamic`'s `main` for the pull request's head commit, waits for it, passes or fails with it, and links the run in the job summary. It is the only check that runs `tests/Feature`.
 
 - **No run starts** for a draft, a fork, or a pull request whose every changed file is Markdown or under `docs/`, `.claude/`, `.agents/`, `.cursor/` or `.vscode/`. The check then passes and its summary says why, so a pass alone does not show that the tests ran: read the summary.
 - **The check is skipped on a run Dependabot triggers**, which cannot read the Actions secret `HOST_TESTS_APP_PRIVATE_KEY`.
+- **`Host-app tests result` is the check to require** (#981). It always reports: it passes when `host-tests / Host-app tests` succeeded or was skipped, and fails when that check failed or was canceled. On a draft it reports as `Host-app tests result (draft, no run)` instead, so that a draft's pass does not count for the same commit once it is marked ready. Never require `host-tests / Host-app tests` itself, because a skipped call does not report that name and a Dependabot pull request would wait for it forever.
 - **The site's installed dependency versions are used**, not a pull request's new or raised ones. The summary says so when `composer.json` dependencies change.
 - **A newer push cancels** the waiting job and the run it started.
 
