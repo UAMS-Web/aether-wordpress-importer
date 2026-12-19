@@ -218,3 +218,10 @@ it('reports a term once per page, however many blocks name it', function (): voi
         ->and(array_column($warnings, 'taxonomy'))->toBe(['region', 'region', 'location_type', 'region'])
         ->and(array_column($warnings, 'page_slug'))->toBe(['northwest', 'northwest', 'northwest', 'other']);
 });
+
+it('tells two pages apart whose slugs only compare equal loosely', function (): void {
+    FindADocTermResolver::reportUnresolved('region', '5629', 'default', '1');
+    FindADocTermResolver::reportUnresolved('region', '5629', 'default', '01');
+
+    expect(array_column(ImportWarningManager::getWarnings('content', 'find_a_doc_unresolved_term'), 'page_slug'))->toBe(['1', '01']);
+});
