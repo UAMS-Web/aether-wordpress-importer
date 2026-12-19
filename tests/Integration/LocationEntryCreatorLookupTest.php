@@ -133,6 +133,50 @@ it('finds the location by post id in its own collection and site', function (): 
     expect(locationLookupFind(12)?->id())->toBe('main');
 });
 
+it('finds the location by its stamp alone, in its own collection, site, type and blog (#990)', function (): void {
+    $source = ['site' => 'example.test', 'id' => 12, 'type' => 'post'];
+    locationLookupEntry('main', 'main-clinic', ['wordpress_source' => $source]);
+    locationLookupEntry('facility', 'main-clinic', ['wordpress_source' => $source], 'facilities');
+    locationLookupEntry('elsewhere', 'main-clinic', ['wordpress_source' => $source], 'clinical_locations', 'other');
+    locationLookupEntry('a-term', 'a-term', ['wordpress_source' => [...$source, 'type' => 'term']]);
+    locationLookupEntry('branch', 'branch', ['wordpress_source' => [...$source, 'site' => 'example.test/branch']]);
+
+    expect(locationLookupFind(12)?->id())->toBe('main')
+        ->and(locationLookupFind(12, sourceSite: 'example.test/branch')?->id())->toBe('branch');
+});
+
+it('takes a stamped entry by its stamp, not by a bare id that differs (#990)', function (): void {
+    locationLookupEntry('stamped', 'main-clinic', [
+        'wordpress_post_id' => 12,
+        'wordpress_source_site' => 'example.test',
+        'wordpress_source' => ['site' => 'example.test', 'id' => 99, 'type' => 'post'],
+    ]);
+
+    expect(locationLookupFind(12))->toBeNull()
+        ->and(locationLookupFind(99)?->id())->toBe('stamped');
+});
+
+it('finds an entry holding both keys once, and refuses a stamped and an unstamped original (#990)', function (): void {
+    $source = ['site' => 'example.test', 'id' => 12, 'type' => 'post'];
+    locationLookupEntry('both', 'main-clinic', ['wordpress_post_id' => 12, 'wordpress_source' => $source]);
+
+    expect(locationLookupFind(12)?->id())->toBe('both');
+
+    locationLookupEntry('older', 'main-clinic-2', ['wordpress_post_id' => 12, 'wordpress_source_site' => 'example.test']);
+
+    expect(fn (): ?Entry => locationLookupFind(12))->toThrow(RuntimeException::class, 'More than one location');
+});
+
+it('compares the URL of a stamped entry when the export names no blog (#990)', function (): void {
+    locationLookupEntry('main', 'main-clinic', [
+        'wordpress_source' => ['site' => 'other.test', 'id' => 12, 'type' => 'post'],
+        'original_wordpress_url' => 'https://example.test/location/main-clinic/',
+    ]);
+
+    expect(locationLookupFind(12, 'https://example.test/location/main-clinic/', null)?->id())->toBe('main')
+        ->and(locationLookupFind(12, 'https://example.test/location/annex/', null))->toBeNull();
+});
+
 it('finds the location by URL when there is no post id', function (): void {
     locationLookupEntry('main', 'main-clinic', ['original_wordpress_url' => 'https://example.test/location/main-clinic/']);
     locationLookupEntry('annex', 'annex', ['original_wordpress_url' => 'https://example.test/location/annex/']);
@@ -160,6 +204,8 @@ it('tells whether an entry is the original import from a WordPress blog', functi
     'an explicit copy' => [['wordpress_source_site' => 'example.test'], 'example.test', false, 'main-clinic_copy-2'],
     'the same blog' => [['wordpress_source_site' => 'example.test'], 'example.test', true],
     'another blog' => [['wordpress_source_site' => 'other.test'], 'example.test', false],
+    'stamped with the same blog' => [['wordpress_source' => ['site' => 'example.test', 'id' => 12, 'type' => 'post'], 'wordpress_source_site' => 'other.test'], 'example.test', true],
+    'stamped with another blog' => [['wordpress_source' => ['site' => 'other.test', 'id' => 12, 'type' => 'post'], 'wordpress_source_site' => 'example.test'], 'example.test', false],
     'no blog to compare, the same URL' => [['wordpress_source_site' => 'other.test', 'original_wordpress_url' => 'https://example.test/location/main-clinic/'], null, true],
     'no blog to compare, another URL' => [['original_wordpress_url' => 'https://example.test/location/annex/'], null, false],
     'no saved URL' => [[], 'example.test', false],

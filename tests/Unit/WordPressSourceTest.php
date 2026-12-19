@@ -125,6 +125,20 @@ describe('stamping data', function (): void {
             ->and(WordPressSource::stamp('https://uamshealth.com', ' 9 ', WordPressSource::TERM))->toBe(['wordpress_source' => ['site' => 'uamshealth.com', 'id' => 9, 'type' => 'term']]);
     });
 
+    it('reads an id as the export carries it', function (int|string $id, ?int $expected): void {
+        expect(WordPressSource::id($id))->toBe($expected);
+    })->with([
+        'digits' => ['42', 42],
+        'a number' => [42, 42],
+        'the smallest id' => ['1', 1],
+        'padded with spaces' => [' 42 ', 42],
+        'zero' => ['0', null],
+        'zero as a number' => [0, null],
+        'a negative number' => [-1, null],
+        'digits then letters' => ['12abc', null],
+        'blank' => ['', null],
+    ]);
+
     it('stamps the smallest id a WordPress object can have', function (): void {
         expect(WordPressSource::stamp('https://uamshealth.com', 1, WordPressSource::POST))->toBe(['wordpress_source' => ['site' => 'uamshealth.com', 'id' => 1, 'type' => 'post']])
             ->and(WordPressSource::stamp('https://uamshealth.com', '1', WordPressSource::POST))->toBe(['wordpress_source' => ['site' => 'uamshealth.com', 'id' => 1, 'type' => 'post']]);

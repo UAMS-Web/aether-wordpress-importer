@@ -15,6 +15,8 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPres
 /**
  * Writes `wordpress_source` on the entries an import wrote before the key existed (#930).
  *
+ * A redirect domain entry gets `wordpress_redirect_rule` instead (#990).
+ *
  * Safe to run again: an entry that holds the key is left as it is. Every imported entry that cannot be stamped is
  * listed with its collection, site and id.
  */
@@ -27,7 +29,7 @@ class BackfillWordPressSource extends Command
      */
     protected $signature = 'statamic:import:backfill-wordpress-source
         {--site-url=* : The address of a WordPress site the entries came from; repeat it for every site, subdirectory sites included}
-        {--drop-post-id : Also remove wordpress_post_id from each entry once its wordpress_source is confirmed in the file}
+        {--drop-post-id : Also remove wordpress_post_id from each entry once its new key is confirmed in the file}
         {--dry-run : Report what would change and write nothing}';
 
     /**

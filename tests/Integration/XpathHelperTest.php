@@ -343,33 +343,17 @@ it('quotes an ordinary value in single quotes, and one with a single quote in do
         ->and(XpathHelper::xpathStringLiteral("it's"))->toBe('"it\'s"');
 });
 
-it('stamps the post id and author a migration redirect needs', function (string $postId, ?int $expected): void {
+it('gives the author a migration redirect needs, and not the post id', function (string $creator, array $expected): void {
     $item = new SimpleXMLElement(
         '<item xmlns:wp="http://wordpress.org/export/1.2/" xmlns:dc="http://purl.org/dc/elements/1.1/">'
-        .'<wp:post_id>'.$postId.'</wp:post_id><dc:creator> jdoe </dc:creator></item>'
+        .'<wp:post_id>9</wp:post_id><dc:creator>'.$creator.'</dc:creator></item>'
     );
 
-    $metadata = XpathHelper::extractMigrationRedirectMetadata($item);
-
-    expect($metadata['wordpress_post_id'] ?? null)->toBe($expected)
-        ->and($metadata['wordpress_author_login'] ?? null)->toBe('jdoe');
+    expect(XpathHelper::extractMigrationRedirectMetadata($item))->toBe($expected);
 })->with([
-    'an id' => ['42', 42],
-    'id one' => ['1', 1],
-    'padded with spaces' => [' 42 ', 42],
-    'zero' => ['0', null],
-    'digits then letters' => ['12abc', null],
-    'blank' => ['', null],
+    'an author' => [' jdoe ', ['wordpress_author_login' => 'jdoe']],
+    'a blank author' => ['  ', []],
 ]);
-
-it('leaves out a blank author', function (): void {
-    $item = new SimpleXMLElement(
-        '<item xmlns:wp="http://wordpress.org/export/1.2/" xmlns:dc="http://purl.org/dc/elements/1.1/">'
-        .'<wp:post_id>9</wp:post_id><dc:creator>  </dc:creator></item>'
-    );
-
-    expect(XpathHelper::extractMigrationRedirectMetadata($item))->toBe(['wordpress_post_id' => 9]);
-});
 
 it('extracts every attachment field, decoding entities in the title', function (): void {
     $attachment = new SimpleXMLElement(

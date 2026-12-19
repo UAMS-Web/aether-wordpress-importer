@@ -218,6 +218,7 @@ function postEntryExport(array $posts): string
         $status = postEntryField($post, 'status', 'publish');
         $content = postEntryField($post, 'content', '<p>Body.</p>');
         $excerpt = postEntryField($post, 'excerpt', '');
+        $author = postEntryField($post, 'author', '');
         $sticky = postEntryField($post, 'sticky', '0');
         $stickyXml = $sticky === 'absent' ? '' : "<wp:is_sticky>{$sticky}</wp:is_sticky>";
         $modified = postEntryField($post, 'modified', '2025-04-02 10:00:00');
@@ -241,6 +242,7 @@ function postEntryExport(array $posts): string
   <link>https://example.test/news/{$postId}/</link>
   <content:encoded><![CDATA[{$content}]]></content:encoded>
   <excerpt:encoded><![CDATA[{$excerpt}]]></excerpt:encoded>
+  <dc:creator><![CDATA[{$author}]]></dc:creator>
   <wp:post_id>{$postId}</wp:post_id>
   <wp:post_name>{$slug}</wp:post_name>
   <wp:post_date>2025-04-01 09:00:00</wp:post_date>
@@ -264,6 +266,7 @@ XML;
 <rss version="2.0"
   xmlns:excerpt="http://wordpress.org/export/1.2/excerpt/"
   xmlns:content="http://purl.org/rss/1.0/modules/content/"
+  xmlns:dc="http://purl.org/dc/elements/1.1/"
   xmlns:wp="http://wordpress.org/export/1.2/">
 <channel>
 <title>News</title>
@@ -702,7 +705,7 @@ describe('the entry data', function (): void {
             'featured_image_1_1', 'scripts_head', 'scripts_body', 'scripts_body_position', 'robots_index_meta',
             'robots_follow_meta', 'robots_odp_meta', 'robots_imageindex_meta', 'robots_archive_meta',
             'robots_snippet_meta', 'robots_canonical_meta', 'hide_creator_query', 'series', 'segments', 'intro',
-            'original_wordpress_url', 'wordpress_post_id', 'wordpress_source', 'content', 'mapped', 'updated_at',
+            'original_wordpress_url', 'wordpress_source', 'content', 'mapped', 'updated_at',
         ]);
     });
 
@@ -961,10 +964,11 @@ describe('what reaches the entry from the export', function (): void {
             ->and(PostEntryCreator::getTaxonomyHandlesForPostImport())->toBe(['category', 'post_tag']);
     });
 
-    it('records the WordPress post id the redirect generator reads, and the post with its site', function (): void {
-        postEntryRun(postEntryExport([['id' => '301', 'slug' => 'redirected']]), PostEntryTestConverter::returning(postEntryBody()));
+    it('records the author, and the WordPress post with its site but not its bare id (#990)', function (): void {
+        postEntryRun(postEntryExport([['id' => '301', 'slug' => 'redirected', 'author' => 'jdoe']]), PostEntryTestConverter::returning(postEntryBody()));
 
-        expect(postEntry('redirected')->get('wordpress_post_id'))->toBe(301)
+        expect(postEntry('redirected')->get('wordpress_post_id'))->toBeNull()
+            ->and(postEntry('redirected')->get('wordpress_author_login'))->toBe('jdoe')
             ->and(postEntry('redirected')->get('wordpress_source'))->toBe(['site' => 'example.test', 'id' => 301, 'type' => 'post']);
     });
 

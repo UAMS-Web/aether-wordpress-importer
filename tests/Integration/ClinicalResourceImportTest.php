@@ -380,7 +380,8 @@ it('registers each resource URL and page link, records its page data and redirec
         ->and(ProcessingContext::getWordPressPageLink())->toBe('https://example.test/clinical-resource/untitled-one/')
         ->and($guide->get('title'))->toBe('Sleep Guide')
         ->and($guide->get('original_wordpress_url'))->toBe('https://example.test/clinical-resource/sleep-guide/')
-        ->and($guide->get('wordpress_post_id'))->toEqual(414)
+        ->and($guide->get('wordpress_post_id'))->toBeNull()
+        ->and($guide->get('wordpress_author_login'))->toBe('example-author-1')
         ->and($guide->get('wordpress_source'))->toBe(['site' => 'example.test', 'id' => 414, 'type' => 'post'])
         ->and($guide->get('updated_at'))->toBe(new DateTime('2025-06-07 08:09:10')->getTimestamp());
 });

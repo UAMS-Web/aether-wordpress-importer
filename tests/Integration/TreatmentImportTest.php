@@ -125,7 +125,8 @@ it('imports every treatment on the clinical service blueprint, publishing only t
         ->and(treatmentEntry('craniotomy')->published())->toBeFalse()
         ->and(treatmentEntry('mri')->get('title'))->toBe('MRI')
         ->and(treatmentEntry('mri')->get('original_wordpress_url'))->toBe('https://example.test/treatment/mri/')
-        ->and(treatmentEntry('mri')->get('wordpress_post_id'))->toBe(401)
+        ->and(treatmentEntry('mri')->get('wordpress_post_id'))->toBeNull()
+        ->and(treatmentEntry('mri')->get('wordpress_author_login'))->toBe('example-author-1')
         ->and(treatmentEntry('mri')->get('wordpress_source'))->toBe(['site' => 'example.test', 'id' => 401, 'type' => 'post'])
         ->and(array_keys($run['pageData']))->toEqualCanonicalizing([401, 402])
         ->and($run['output'])->toContain("Processing treatment 'mri")
@@ -346,7 +347,7 @@ it('imports the treatment records of the captured migration API fixture as serve
         expect($blueprint instanceof Blueprint ? $blueprint->handle() : null)->toBe('clinical_service')
             ->and($entry->published())->toBeTrue()
             ->and($entry->get('title'))->toBe($record['title'])
-            ->and($entry->get('wordpress_post_id'))->toBe($record['id'])
+            ->and($entry->get('wordpress_source'))->toMatchArray(['id' => $record['id'], 'type' => 'post'])
             ->and($entry->get('original_wordpress_url'))->toBe($record['link'])
             ->and($entry->get('excerpt'))->toBeString()->toBe($shortDesc);
     }

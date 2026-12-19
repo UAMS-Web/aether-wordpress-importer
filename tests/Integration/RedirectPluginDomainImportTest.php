@@ -304,7 +304,7 @@ it('imports every expressible Redirection and Pretty Links rule as one entry for
 
     expect(redirectPluginData($entries['/old']))->toBe([
         'host' => 'go.uams.edu',
-        'wordpress_post_id' => 'redirection-1',
+        'wordpress_redirect_rule' => 'redirection-1',
         'enabled' => true,
         'whole_domain' => false,
         'source' => '/old',
@@ -318,7 +318,7 @@ it('imports every expressible Redirection and Pretty Links rule as one entry for
         ->and($entries['^/news/(.*)$']->get('use_regex'))->toBeTrue()
         ->and($entries['^/news/(.*)$']->get('response'))->toBe('302')
         ->and($entries['^/news/(.*)$']->get('target_url'))->toBe('https://news.uams.edu/$1')
-        ->and($entries['/flu']->get('wordpress_post_id'))->toBe('pretty-links-10')
+        ->and($entries['/flu']->get('wordpress_redirect_rule'))->toBe('pretty-links-10')
         ->and($entries['/flu']->get('target_url'))->toBe('https://uamshealth.com/flu/')
         ->and($entries['/flu']->get('response'))->toBe('302')
         ->and($entries['/flu']->get('notes'))->toBe('Flu')
@@ -429,7 +429,7 @@ it('keeps the Pretty Links link when a Redirection rule shares its source, and r
 
     // Pretty Links redirects on `init` at priority 1, ahead of Redirection's priority 10
     expect(\array_keys($entries))->toEqualCanonicalizing(['/flu', '/old'])
-        ->and($entries['/flu']->get('wordpress_post_id'))->toBe('pretty-links-10')
+        ->and($entries['/flu']->get('wordpress_redirect_rule'))->toBe('pretty-links-10')
         ->and($entries['/flu']->get('target_url'))->toBe('https://uamshealth.com/flu/')
         ->and($counts)->toBe(['created' => 2, 'updated' => 0, 'disabled' => 0, 'skipped' => 0, 'shadowed' => 1])
         ->and($counts['created'] + $counts['updated'] + $counts['skipped'] + $counts['shadowed'])->toBe(\count($parser->getItems('redirect_rule')))
@@ -459,9 +459,9 @@ it('keeps the Redirection rule tried first when two share a source, whatever the
 
     // The disabled rule serves nothing, so it does not shadow the rules after it
     expect($entries)->toHaveCount(2)
-        ->and($entries['/give']->get('wordpress_post_id'))->toBe('redirection-7')
+        ->and($entries['/give']->get('wordpress_redirect_rule'))->toBe('redirection-7')
         ->and($entries['/give']->get('target_url'))->toBe('https://uams.edu/seventh/')
-        ->and($entries['/same']->get('wordpress_post_id'))->toBe('redirection-9')
+        ->and($entries['/same']->get('wordpress_redirect_rule'))->toBe('redirection-9')
         ->and(redirectPluginSummary($output, 'go.uams.edu'))->toBe(['created' => 2, 'updated' => 0, 'disabled' => 0, 'skipped' => 1, 'shadowed' => 2])
         ->and(ImportWarningManager::getWarnings('redirects', 'shadowed_rules'))->toEqualCanonicalizing([
             ['host' => 'go.uams.edu', 'source' => '/give', 'served' => 'redirection-7', 'served_source' => '/give', 'shadowed' => 'redirection-3'],
@@ -489,7 +489,7 @@ it('keeps the same rule and reports the same collapse on a second run (#108)', f
     expect(redirectPluginSummary($output, 'go.uams.edu'))->toBe(['created' => 0, 'updated' => 1, 'disabled' => 0, 'skipped' => 0, 'shadowed' => 1])
         ->and($second)->toHaveCount(1)
         ->and($second['/a']->id())->toBe($first['/a']->id())
-        ->and($second['/a']->get('wordpress_post_id'))->toBe('redirection-5')
+        ->and($second['/a']->get('wordpress_redirect_rule'))->toBe('redirection-5')
         ->and($second['/a']->get('enabled'))->toBeTrue()
         ->and(ImportWarningManager::getWarnings('redirects', 'shadowed_rules'))->toBe($firstWarnings)
         ->and($firstWarnings)->toBe([['host' => 'go.uams.edu', 'source' => '/a', 'served' => 'redirection-5', 'served_source' => '/a', 'shadowed' => 'redirection-6']]);

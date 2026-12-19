@@ -18,7 +18,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryC
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\NewsArticleResolver;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHelper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressSource;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 
 uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
@@ -30,14 +30,13 @@ afterEach(function (): void {
 /**
  * Tests that NewsArticleResolver finds the `posts` entry a WordPress post became.
  *
- * These tests create real entries carrying `wordpress_post_id`, so a hit is
+ * These tests create real entries carrying `wordpress_source`, so a hit is
  * asserted as a hit rather than inferred from an absence — a query naming the
  * wrong collection, the wrong locale or the wrong key would satisfy every
  * "omits `article_id`" assertion in `NewsBlockFieldsetShapeTest` while resolving
  * nothing at all.
  *
- * `wordpress_post_id` is written by
- * {@see XpathHelper::extractMigrationRedirectMetadata()}
+ * Its id is written by {@see WordPressSource::stamp()}
  * as an **int**, so the int-valued cases below are the shape the importer
  * actually produces; the string-valued one covers an entry edited in the Control
  * Panel, where the same key comes back as a string.
@@ -193,8 +192,7 @@ it('returns null for an empty id without consulting the collection', function ()
 });
 
 it('ignores an entry outside the posts collection', function (): void {
-    // A `pages` entry carries `wordpress_post_id` too — the same
-    // `extractMigrationRedirectMetadata()` call writes it — so an unscoped query
+    // A `pages` entry carries `wordpress_source` too, so an unscoped query
     // would answer a news lookup with a page.
     makeArticleEntry(163336, 'default', 'pages', 'a-page');
 
@@ -269,7 +267,7 @@ it('still resolves after the cache is cleared', function (): void {
 });
 
 it('treats a zero id as no selection rather than a lookup', function (): void {
-    // `extractMigrationRedirectMetadata()` stamps only a non-zero numeric id, so
+    // `WordPressSource::id()` stamps only a non-zero numeric id, so
     // nothing can carry `0` — but an entry hand-edited in the Control Panel could,
     // and a `0` selection must not find it.
     makeArticleEntry(0, 'default', 'posts', 'a-zero-stamped-article');
@@ -326,7 +324,7 @@ it('keys the memoized hit by site, not by WordPress id alone', function (): void
 });
 
 it('normalizes a leading-zero id the way the writer would have', function (): void {
-    // `extractMigrationRedirectMetadata()` accepts `0163336` — it is `ctype_digit`
+    // `WordPressSource::id()` accepts `0163336` — it is `ctype_digit`
     // and non-zero — and stamps `(int) 163336`. The reader casts for the same
     // reason, and the cast is the only thing that makes this match: the Stache
     // stringifies both sides, so an uncast `'0163336'` needle misses an entry

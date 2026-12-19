@@ -359,9 +359,8 @@ class PageEntryCreator extends BaseEntryCreator
                 'excerpt' => $excerpt,
                 'original_wordpress_url' => $link,
                 // ---
-                // Loose keys for the migration redirect generator; a page's `?page_id=<id>`
-                // ugly permalink needs the numeric post id, which is otherwise only folded
-                // into the Statamic entry id (wordpress-importer-archive#446).
+                // The author the migration redirect generator builds
+                // `/author/<nicename>/` archive redirects from (wordpress-importer-archive#446).
                 // ---
                 ...XpathHelper::extractMigrationRedirectMetadata($page),
                 // The WordPress post this entry came from, named with its site (#928)

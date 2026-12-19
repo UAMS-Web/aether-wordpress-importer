@@ -15,7 +15,6 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWa
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\NewsArticleResolver;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\NewsBlockSourceSites;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHelper;
 
 /**
  * Parses WordPress ACF uams-news blocks into Statamic page_builder replicator
@@ -43,7 +42,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  *     is the authority.)
  *
  * `article_id` was reshaped the same way — an `entries` picker over `posts` —
- * and resolves through {@see NewsArticleResolver} against the `wordpress_post_id`
+ * and resolves through {@see NewsArticleResolver} against the `wordpress_source`
  * every imported post already carries. A reference the import has not seen is
  * dropped rather than written as a dangling id; see {@see resolveArticleId()}.
  */
@@ -354,11 +353,7 @@ class NewsParser
      *
      * The reshaped field is an `entries` picker holding a Statamic entry id, and
      * WordPress carries the selection as a raw post id. The map between them is
-     * `wordpress_post_id`, which {@see XpathHelper::extractMigrationRedirectMetadata()}
-     * has stamped into the data of every imported post and page since wordpress-importer-archive#446 for the
-     * host app's migration redirect generator. Nothing in *this importer* had ever
-     * read it back off a saved entry, which is why
-     * `UAMS-Web/wordpress-importer-archive#621` was filed believing no durable id existed.
+     * `wordpress_source`, which every imported post carries in its data.
      * {@see NewsArticleResolver} is the lookup.
      *
      * **A reference nothing matches is dropped, not written.** The picker cannot
@@ -410,16 +405,18 @@ class NewsParser
         // The two ways a reference is dropped are not the same event, and the
         // report must not claim a lookup that never ran: a malformed value is
         // turned away by `isWellFormedId()` before any query is issued.
-        $reason = \is_scalar($articleId) && NewsArticleResolver::isWellFormedId((string) $articleId)
-            ? 'No `posts` entry on this site carries this WordPress post id, so the uamsweb_block_news '
+        if (\is_scalar($articleId) && NewsArticleResolver::isWellFormedId((string) $articleId)) {
+            $reason = 'No `posts` entry on this site carries this WordPress post id, so the uamsweb_block_news '
                 .'`article_id` reference was dropped rather than written as a dangling one. These ids '
                 .'usually name posts on news.uams.edu, which import into their own Statamic site — this '
                 .'lookup is site-scoped, so importing that export will not by itself resolve the '
-                .'reference. Re-link the featured article in the Control Panel.'
-            : 'This uamsweb_block_news `article_id` value is not shaped like a WordPress post id — that '
+                .'reference. Re-link the featured article in the Control Panel.';
+        } else {
+            $reason = 'This uamsweb_block_news `article_id` value is not shaped like a WordPress post id — that '
                 .'is a positive integer with no padding — so no entry could carry it and none was looked '
                 .'up. The reference was dropped rather than written as a dangling one. Re-link the '
                 .'featured article in the Control Panel.';
+        }
 
         // Surface the dropped reference so the loss is visible rather than silent
         ImportWarningManager::addWarning(
