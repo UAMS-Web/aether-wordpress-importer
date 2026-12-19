@@ -238,6 +238,46 @@ it('ignores telemedicine hours when telemedicine is switched off', function (): 
     expect(hoursMapper()->map($meta))->toBe(['rules' => [], 'unreadable' => []]);
 });
 
+it('imports no in-person hours from a hidden 24/7 value when the hours vary (#944)', function (): void {
+    $meta = [
+        LocationRegularHoursMapper::IN_PERSON_VARIABLE => '1',
+        LocationRegularHoursMapper::IN_PERSON_ALWAYS_OPEN => '1',
+    ];
+
+    expect(hoursMapper()->map($meta))->toBe(['rules' => [], 'unreadable' => []]);
+});
+
+it('imports and reports none of the hidden weekly rows when the hours vary (#944)', function (): void {
+    $meta = [
+        LocationRegularHoursMapper::IN_PERSON_VARIABLE => '1',
+        ...weeklyRows(LocationRegularHoursMapper::IN_PERSON_PREFIX, [['Monday', '08:00:00', '17:00:00'], ['Mon - Fri', '08:00:00', '17:00:00']]),
+    ];
+
+    expect(hoursMapper()->map($meta))->toBe(['rules' => [], 'unreadable' => []]);
+});
+
+it('keeps the telemedicine hours when the in-person hours vary (#944)', function (): void {
+    $meta = [
+        LocationRegularHoursMapper::IN_PERSON_VARIABLE => '1',
+        LocationRegularHoursMapper::IN_PERSON_ALWAYS_OPEN => '1',
+        LocationRegularHoursMapper::TELEMEDICINE_QUERY => '1',
+        LocationRegularHoursMapper::TELEMEDICINE_ALWAYS_OPEN => '1',
+    ];
+
+    expect(array_map(static fn (array $rule): array => [$rule['type'], $rule['service_mode'], $rule['status']], hoursMapper()->map($meta)['rules']))
+        ->toBe([['daily', 'telemedicine', 'open_24h']]);
+});
+
+it('still imports a 24/7 location whose hours do not vary as open around the clock (#944)', function (string $variable): void {
+    $meta = [
+        LocationRegularHoursMapper::IN_PERSON_VARIABLE => $variable,
+        LocationRegularHoursMapper::IN_PERSON_ALWAYS_OPEN => '1',
+    ];
+
+    expect(array_map(static fn (array $rule): array => [$rule['type'], $rule['service_mode'], $rule['status']], hoursMapper()->map($meta)['rules']))
+        ->toBe([['daily', 'in_person', 'open_24h']]);
+})->with(['switched off' => '0', 'blank' => '', 'neither 0 nor 1' => 'yes']);
+
 it('writes telemedicine around the clock as a daily rule', function (): void {
     $meta = [
         LocationRegularHoursMapper::TELEMEDICINE_QUERY => '1',
