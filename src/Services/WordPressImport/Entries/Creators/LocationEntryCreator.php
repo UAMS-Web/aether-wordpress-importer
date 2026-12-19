@@ -37,6 +37,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportPr
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressSource;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHelper;
 
 /**
@@ -401,6 +402,8 @@ class LocationEntryCreator extends BaseEntryCreator
             'original_wordpress_url' => $link,
             // Loose keys the migration redirect generator reads (wordpress-importer-archive#446)
             ...$migrationMetadata,
+            // The site-qualified source key, beside the bare post id (#942)
+            ...WordPressSource::forItem($xmlParser->getBaseBlogUrl(), $location),
         ];
 
         if ($sourceSite !== null) {

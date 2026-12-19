@@ -10,6 +10,7 @@ use Statamic\Facades\Entry as EntryFacade;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\LocationEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationEntryWriter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryQueryHelper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressSource;
 
 /**
  * Finds the entry a location import overwrites, and saves the imported one.
@@ -97,17 +98,12 @@ trait FindsExistingLocations
 
     /**
      * Keep the blog path to distinguish subdirectory sites with overlapping post IDs.
+     *
+     * This is the site key `wordpress_source` names its site by, so the two always agree (#942).
      */
     private static function sourceUrlKey(string $url): ?string
     {
-        $parts = \parse_url($url);
-        if (! isset($parts['host'])) {
-            return null;
-        }
-
-        $port = isset($parts['port']) ? ':'.$parts['port'] : '';
-
-        return \strtolower($parts['host']).$port.\rtrim($parts['path'] ?? '', '/');
+        return WordPressSource::siteKey($url);
     }
 
     /**
