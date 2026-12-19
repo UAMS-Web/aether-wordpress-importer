@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Statamic\Facades\Site;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\ClinicalRelationshipMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderRelationshipMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\DefaultSiteCollections;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 
@@ -13,7 +14,7 @@ uses(StatamicTestCase::class);
  * Tests that the default-site collections (`people`, `facilities` and the read-only lookups)
  * belong to the default Statamic site whatever site a run targets (#887): which site
  * `DefaultSiteCollections` answers, and that a clinical item imported into another site
- * looks its providers up on the default site.
+ * looks its providers up on the default site, as a provider's link to another person is (#891).
  *
  * The default site is named `main` here rather than `default`, so an answer that only
  * happened to spell the usual handle would fail.
@@ -82,4 +83,19 @@ it('looks a provider up on the default site, and a location on the run site', fu
             'physician_locations' => ['people-main-5'],
             'clinical_locations' => ['clinical_locations-health-9'],
         ]);
+});
+
+it('looks a provider\'s link to a person up on the default site, and one to a location on the run site (#891)', function (): void {
+    $mapper = new ProviderRelationshipMapper(
+        static fn (string $collection, string $site, string $postId): array => ["{$collection}-{$site}-{$postId}"],
+        [
+            'physician_colleagues' => ['field' => 'colleagues', 'collection' => 'people'],
+            'physician_locations' => ['field' => 'clinical_locations', 'collection' => 'clinical_locations'],
+        ]
+    );
+
+    expect($mapper->map(['physician_colleagues' => '5', 'physician_locations' => '9'], 'health')['data'])->toBe([
+        'colleagues' => ['people-main-5'],
+        'clinical_locations' => ['clinical_locations-health-9'],
+    ]);
 });
