@@ -1018,6 +1018,8 @@ trait LinkProcessorDeferredResolutionTrait
         $statamicEntry = null;
 
         // Attempt to find the entry with lightweight retry logic
+        // Counting down never ends for an entry that is not found, so that mutant hangs instead of failing a test
+        // @pest-mutate-ignore: PostIncrementToPostDecrement
         for ($i = 0; $i < $retryCount; $i++) {
             try {
                 // Force a fresh, targeted per-entry invalidation on every
