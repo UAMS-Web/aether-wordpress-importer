@@ -188,6 +188,9 @@ class LocationEntryCreator extends BaseEntryCreator
             'LocationEntryCreator::createEntries'
         );
 
+        // Read the slugs the export sets, for the items that carry none (#894)
+        $this->readExportSlugs($xmlStreamParser, self::POST_TYPE);
+
         // Import each location
         foreach (ImportProgress::track($output, self::POST_TYPE, $xmlStreamParser->streamItems(self::POST_TYPE), static fn (): int => $xmlStreamParser->countItems(self::POST_TYPE)) as $location) {
             ImportFailures::attempt(self::POST_TYPE);
@@ -317,7 +320,7 @@ class LocationEntryCreator extends BaseEntryCreator
 
         // Generate the entry slug and id
         [$entrySlug, $entryId] = $this->generateSlugAndId(
-            $slug,
+            $this->slugForItem($collectionHandle, $site, $slug, $postId, $title),
             $postId,
             $title
         );
