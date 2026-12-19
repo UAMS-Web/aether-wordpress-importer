@@ -77,6 +77,8 @@ A run with no terminal imports the first supported content type, reports the res
 
 **Fix:** pass `--content-type` with the type you want, once per type.
 
+A link to a type imported by a later run stays in the entry as its WordPress address, and the entry records it under `wordpress_unresolved_links`. The end of each later run resolves the ones its entries now answer, clears them from the record, and lists those still open, so the order of the runs does not lose a link.
+
 ## A run lists locations that could not be written and exits non-zero
 
 The run prints `N of M location items attempted could not be written:` followed by one line per location with its slug, WordPress post id and the reason.

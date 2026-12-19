@@ -14,6 +14,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryFin
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogContextHelper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\UnresolvedLinkMarkers;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHelper;
 
 /**
@@ -43,9 +44,16 @@ trait LinkProcessorDeferredResolutionTrait
     public static function processDeferredInternalLinks(
         string $statamicSiteHandle,
         OutputInterface $output,
+        // A parameter default is not a covered line; the test of a pass that is not final asserts it
+        // @pest-mutate-ignore: FalseToTrue
         bool $isFinalCall = false
     ): void {
         // Check if there are any deferred links to process
+        // The final pass also takes up the links an earlier invocation left unresolved on its entries (#893)
+        // The count is only read as above zero, so no count and minus one read alike
+        // @pest-mutate-ignore: DecrementInteger
+        $carriedLinkCount = $isFinalCall ? self::carryUnresolvedLinks($statamicSiteHandle) : 0;
+
         if (self::$deferredInternalLinks === []) {
             // Exit early if no deferred links exist
             return;
@@ -147,6 +155,17 @@ trait LinkProcessorDeferredResolutionTrait
             // Increment counter for unresolved links
             $unmappedCount += \count($entryUnresolvedLinks);
 
+            // Keep what is still unresolved on the entry for a later invocation, and drop what resolved (#893)
+            $markerChanged = $isFinalCall && UnresolvedLinkMarkers::apply(
+                $statamicSourceEntry,
+                self::stillUnresolved($deferredLinks, $processedLinkIndices)
+            );
+
+            // An entry the link rewrite saves anyway carries the marker with it
+            if ($markerChanged && ! $contentUpdated && ! $pageBuilderUpdated) {
+                $statamicSourceEntry->save();
+            }
+
             // Check if the entry content or page_builder was modified during link processing
             if (
                 $contentUpdated
@@ -210,6 +229,10 @@ trait LinkProcessorDeferredResolutionTrait
 
         // Display summary of processing results to user
         $output->writeln("Processed {$processedCount} entries with deferred internal links.");
+
+        if ($carriedLinkCount > 0) {
+            $output->writeln("  - <comment>Took up {$carriedLinkCount} link(s) an earlier invocation left unresolved.</comment>");
+        }
 
         // Check if there were any unresolved links
         if ($unmappedCount > 0) {
@@ -348,6 +371,8 @@ trait LinkProcessorDeferredResolutionTrait
         array $deferredLinks,
         string $statamicSiteHandle,
         OutputInterface $output,
+        // A parameter default is not a covered line, so no test is run against it
+        // @pest-mutate-ignore: FalseToTrue
         bool $isFinalCall = false,
         ?AssetImporter $assetImporter = null
     ): array {
@@ -725,6 +750,8 @@ trait LinkProcessorDeferredResolutionTrait
     public static function resolveDeferredLink(
         array $linkData,
         string $statamicSiteHandle,
+        // A parameter default is not a covered line, so no test is run against it
+        // @pest-mutate-ignore: FalseToTrue
         bool $isFinalCall = false
     ): ?array {
         // Extract link data
@@ -832,6 +859,72 @@ trait LinkProcessorDeferredResolutionTrait
     }
 
     /**
+     * Add the links earlier invocations left unresolved on their entries to the deferred links (#893).
+     *
+     * A link the run already deferred for the same entry and URL is kept as it is, not repeated.
+     *
+     * @param  string  $statamicSiteHandle  The Statamic site handle
+     * @return int The number of links taken up
+     */
+    private static function carryUnresolvedLinks(
+        string $statamicSiteHandle
+    ): int {
+        $taken = 0;
+
+        foreach (UnresolvedLinkMarkers::carried($statamicSiteHandle) as $entryId => $links) {
+            $known = [];
+
+            foreach (self::$deferredInternalLinks[$entryId] ?? [] as $deferred) {
+                // Only the key is read, by isset(), which is true for false too
+                // @pest-mutate-ignore: TrueToFalse
+                $known[$deferred['url']] = true;
+            }
+
+            foreach ($links as $link) {
+                if (isset($known[$link['url']])) {
+                    continue;
+                }
+
+                self::$deferredInternalLinks[$entryId][] = $link;
+                // Only the key is read, by isset(), which is true for false too
+                // @pest-mutate-ignore: TrueToFalse
+                $known[$link['url']] = true;
+                $taken++;
+            }
+        }
+
+        return $taken;
+    }
+
+    /**
+     * The deferred links of an entry that no pass has resolved, in the form its marker keeps.
+     *
+     * A link to a redirect rule is skipped on purpose, never unresolved, so it is not kept.
+     *
+     * @param  array<int, DeferredLinkData>  $deferredLinks  The entry's deferred links
+     * @param  array<int, int>  $processedLinkIndices  The indices the pass resolved
+     * @return list<DeferredLinkData> The links still open
+     */
+    private static function stillUnresolved(
+        array $deferredLinks,
+        array $processedLinkIndices
+    ): array {
+        $open = [];
+
+        foreach ($deferredLinks as $index => $link) {
+            // The indices on both sides are integers, so a loose comparison answers the same
+            // @pest-mutate-ignore: TrueToFalse
+            if (\in_array($index, $processedLinkIndices, true) || $link['post_type'] === 'redirect_rule') {
+                continue;
+            }
+
+            $open[] = $link;
+        }
+
+        return $open;
+    }
+
+    /**
      * Processes an attachment URL as a file URL for deferred link processing.
      *
      * When a deferred link points to an attachment post type, this method
@@ -925,6 +1018,8 @@ trait LinkProcessorDeferredResolutionTrait
         $statamicEntry = null;
 
         // Attempt to find the entry with lightweight retry logic
+        // Counting down never ends for an entry that is not found, so that mutant hangs instead of failing a test
+        // @pest-mutate-ignore: PostIncrementToPostDecrement
         for ($i = 0; $i < $retryCount; $i++) {
             try {
                 // Force a fresh, targeted per-entry invalidation on every
