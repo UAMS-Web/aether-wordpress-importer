@@ -11,6 +11,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\PageBuilde
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\BardParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HeadingDemoter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\FormidableFormsBlockProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\GravityFormsBlockProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\NinjaFormsBlockProcessor;
@@ -541,6 +542,11 @@ it('folds the accumulated HTML into one content set', function (): void {
 });
 
 it('runs the HTML through the link processor, the Bard parser and the heading demoter in turn', function (): void {
+    // The parser passes these on, and an earlier test in the same process may have set them
+    ProcessingContext::clearStatamicEntryId();
+    ProcessingContext::clearCollectionHandle();
+    ProcessingContext::clearXmlPath();
+
     /** @var LinkProcessor&MockInterface $linkProcessor */
     $linkProcessor = Mockery::mock(LinkProcessor::class, ['process' => '<p>Linked</p>']);
     /** @var BardParser&MockInterface $bardParser */
