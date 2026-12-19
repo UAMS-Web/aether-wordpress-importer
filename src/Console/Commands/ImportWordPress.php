@@ -13,38 +13,33 @@ use Illuminate\Support\Facades\Log;
 use RuntimeException;
 use Statamic\Facades\Collection;
 use Statamic\Facades\Entry;
-use Statamic\Facades\GlobalSet;
 use Statamic\Facades\Stache;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\ChecksImportMemory;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\DesignatesDepartmentHubPage;
+use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\FinishesImportRun;
+use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\GatesImportContentTypes;
+use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\ImportGate;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\ImportsBuildingFacilities;
+use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\ImportsContentTypeDestinations;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\ImportsFindADocSettings;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\ImportsParkingFacilities;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\ImportWordPressMappings;
+use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\PreparesImportRun;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\PreparesImportSite;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\ReportsEmbeddedFormOrigins;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\ReportsImportResults;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\ScansImportContent;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns\SourcesImportFromApi;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetDownloader;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\FailedAssetCollector;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\DeferredProcessingCoordinator;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\UnresolvedFindADocLinks;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\KbEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\EntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\FormPluginCoordinator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Globals\GlobalCreator;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\ContentTypeReads;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\MaterializationScope;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Navigation\NavigationMenuImporter;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\FindADocLocationsParser;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\FindADocProvidersParser;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\LogoListParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\SplitExportPartLocator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\People\WorkdayIds;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\ContentTypeSelector;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\Loaders\FormidableFormsLoader;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\Loaders\GravityFormsLoader;
@@ -58,20 +53,13 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\Traits\Has
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\Traits\HasQuestionHelper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\ReusableBlocks\ReusableBlockCoordinator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Structures\TreeBuilder;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Taxonomies\BaseTaxonomyValidator;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Taxonomies\Validators\LogosItemCategoriesValidator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\AssetReferenceUpdates;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\CollectionStructureManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentRoot;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\DatalessEntrySweeper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\DefaultSiteCollections;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\DroppedAnchorTracker;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EmbeddedFormOrigins;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportFailures;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningDisplayService;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\PeopleShortcodeProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\SearchIndexUpdates;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\SiteManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\SiteResolver;
@@ -146,6 +134,16 @@ class ImportWordPress extends Command
     use DesignatesDepartmentHubPage;
 
     /**
+     * Include the FinishesImportRun trait for the passes that follow the content types and the report of the run.
+     */
+    use FinishesImportRun;
+
+    /**
+     * Include the GatesImportContentTypes trait for the checks a content type passes before it is written.
+     */
+    use GatesImportContentTypes;
+
+    /**
      * Include the HasPromptsSupport trait to provide platform detection for Laravel
      * Prompts support.
      */
@@ -162,6 +160,11 @@ class ImportWordPress extends Command
     use ImportsBuildingFacilities;
 
     /**
+     * Include the ImportsContentTypeDestinations trait for writing one content type to its destination.
+     */
+    use ImportsContentTypeDestinations;
+
+    /**
      * Include the ImportsFindADocSettings trait for the Find-a-Doc ontology removal rules read from the migration API (#71).
      */
     use ImportsFindADocSettings;
@@ -175,6 +178,11 @@ class ImportWordPress extends Command
      * Include the ImportWordPressMappings trait for the content type, taxonomy and handle mapping tables (#546).
      */
     use ImportWordPressMappings;
+
+    /**
+     * Include the PreparesImportRun trait for the steps that ready a run before its content types are chosen.
+     */
+    use PreparesImportRun;
 
     /**
      * Include the PreparesImportSite trait for the site, navigation and department organization setup (#546).
@@ -785,106 +793,14 @@ class ImportWordPress extends Command
         // Clear deferred processing data from previous imports
         LinkProcessor::clearDeferredData();
 
-        // ---
-        // Measure initial filesize of the entire application directory (when enabled)
-        // ---
+        // Measure the application directory before the import, when enabled
+        $this->measureInitialFilesize();
 
-        // An if reads the setting as a boolean, so the cast only types it
-        // @pest-mutate-ignore: RemoveBooleanCast
-        if (
-            (bool) config(
-                'wordpress-import.measure_filesize',
-                true
-            )
-        ) {
-            // Display informational message to user about filesize measurement
-            $this->info('Measuring initial filesize of the codebase...');
+        // Forget what a previous run recorded, and clear the warnings unless the run already did
+        $this->forgetPreviousRunState($warningsStarted);
 
-            // Get the absolute path to the application root directory for filesize calculation
-            $applicationDirectory = base_path();
-
-            // Calculate and store the initial filesize of the application directory
-            $this->initialFilesize = $this->calculateDirectoryFilesize($applicationDirectory);
-
-            // Format the initial filesize for display in multiple units
-            $initialFormatted = $this->formatFilesize($this->initialFilesize);
-
-            // Display the initial filesize to the user in megabytes
-            $this->info("Initial application directory filesize: {$initialFormatted['mb']} MB");
-
-            // Clean up variables to free up memory
-            unset(
-                $initialFormatted,
-                $applicationDirectory
-            );
-        }
-
-        // Clear all import warnings at the start of import, unless the run already did so
-        // before materializing its parts, whose warnings must reach the summary
-        if (! $warningsStarted) {
-            ImportWarningManager::clearWarnings();
-        }
-
-        // Start the run's failed-item list empty (#909)
-        ImportFailures::clear();
-
-        // Forget the ids and fragment links a previous run recorded (#502)
-        DroppedAnchorTracker::clear();
-
-        // Forget the Embedded Form origins a previous run recorded (#732)
-        EmbeddedFormOrigins::clear();
-
-        // ---
-        // Forget the Workday ids a previous run held, so this one reads them afresh (#78).
-        // A run is one process outside the host-app suite, so only a second run in the same
-        // process could observe a missing clear, and the standalone suite never runs one.
-        // ---
-        // @pest-mutate-ignore: RemoveMethodCall
-        WorkdayIds::clear();
-
-        // Clear failed asset URLs from any previous import sessions
-        FailedAssetCollector::clearFailedUrls();
-
-        // Forget the Find-a-Doc posts and unresolved links a previous run held (#816).
-        // Only the host app's command test runs importParts(); the reset itself is
-        // covered by UnresolvedFindADocLinksTest's "forgets the posts read when cleared"
-        // @pest-mutate-ignore: RemoveMethodCall
-        UnresolvedFindADocLinks::clear();
-
-        // Forget the assets a previous run wrote, so this run replaces their details (#820).
-        // Only the host app's command test runs importParts()
-        // @pest-mutate-ignore: RemoveMethodCall
-        AssetDownloader::forgetWrittenAssets();
-
-        // Clear processed terms cache for a fresh import session
-        BaseTaxonomyValidator::clearCaches();
-
-        // Clear taxonomy term caches for a fresh import session
-        BaseEntryCreator::clearTaxonomyCaches();
-
-        // Check memory requirements across every part and prompt user if needed. The check
-        // is the first step to read the parts, so a part the reader cannot open or parse
-        // fails here, as the reader's warning raised as an `ErrorException`, and is reported
-        // the way the parse below reports it (#289). Only that exception is caught, so an
-        // aborted prompt still ends the run as it did.
-        try {
-            $this->checkMemoryRequirements($parts);
-        } catch (\ErrorException $errorException) {
-            // Show error for the part the reader could not read
-            $this->error("Failed to parse XML file: {$errorException->getMessage()}");
-
-            // Exit with error status code
-            return 1;
-        }
-
-        // Parse the XML part(s)
-        try {
-            // Parse XML part(s) using streaming parser
-            $this->parseXmlFile($parts);
-        } catch (\Exception $exception) {
-            // Show error for failed XML parsing
-            $this->error("Failed to parse XML file: {$exception->getMessage()}");
-
+        // Check the memory the parts need, then parse them
+        if (! $this->readParts($parts)) {
             // Exit with error status code
             return 1;
         }
@@ -1047,32 +963,14 @@ class ImportWordPress extends Command
         // Select site
         // ---
 
-        // Take the site the command named, or prompt for one (#887). The option was
-        // validated before the run started, so false is not answered here.
-        $requestedSite = $this->requestedStatamicSite();
-        $site = \is_string($requestedSite)
-            ? $requestedSite
-            : $this->siteSelector->select(
-                $this->input,
-                $this->output,
-                $this
-            );
+        // Take the site the command named, or prompt for one
+        $site = $this->selectImportSite();
 
-        // Store selected site in resolver for later use
-        SiteResolver::setSelectedSite($site);
-
-        // Check if the selected site is valid
-        if (! $this->siteSelector->validate($site)) {
-            // Show error for invalid site
-            $this->error("The site '$site' does not exist in the configuration.");
-
+        // An unknown site ends the run
+        if ($site === null) {
             // Exit with error status code
             return 1;
         }
-
-        // Confirm to user that the selected site is valid
-        $this->info("Selected site '$site' is valid.");
-
         // Apply this site's Departmental News Hub designation (wordpress-importer-archive#768). Runs once per
         // site, before the content-type loop, because the designation is a property
         // of the site rather than of anything being imported into it.
@@ -1212,456 +1110,38 @@ class ImportWordPress extends Command
                 goto import_complete;
             }
 
-            // Scan for mixed Classic and Gutenberg block content
-            $classicPages = $this->scanForClassicBlocks($contentType);
+            // Gate the type on Classic, Freeform and Details blocks and on KB entries without topics
+            $gate = $this->gateUnsupportedBlocks($contentType, $unsupportedContentPolicy);
 
-            // Check if Classic block pages were found
-            if ($classicPages !== []) {
-                // Warn user about detected Classic block content
-                $this->warn("Mixed Classic and Gutenberg block content detected in '$contentType' content:");
-
-                // Loop through Classic block pages to display details
-                foreach ($classicPages as $page) {
-                    // Display page details to user
-                    $this->line(" - Title: '{$page['title']}', ID: {$page['id']}, Permalink: {$page['link']}");
-                }
-
-                // Warn user about mapping limitations and provide guidance
-                $this->warn('Mixed Classic and Gutenberg block content is not currently mapped to the Statamic Bard format. To import it correctly, edit the original page(s) and choose the "Convert to blocks" option. Once the affected pages have been updated, re-run the WordPress export tool and then restart this importer with the new XML file.');
-
-                // Resolve the policy: prompt when interactive, otherwise honor --unsupported-content
-                $decision = $this->resolveUnsupportedContent(
-                    "Would you like to continue importing '$contentType' content?",
-                    $unsupportedContentPolicy,
-                    $this->input,
-                    $this->output,
-                    $this
-                );
-
-                // Check if the run should abort on unsupported content
-                if ($decision === 'abort') {
-                    // Fail the run so unattended imports cannot silently drop content
-                    $this->error("Aborting import of '$contentType' due to Classic block presence (see affected pages above).");
-
-                    // Exit with error status code
-                    return 1;
-                }
-
-                // Check if the content type should be skipped
-                if ($decision !== 'import') {
-                    // Inform user that import is being skipped
-                    $this->info("Skipping import of '$contentType' due to Classic block presence.");
-
-                    // Skip to next iteration of loop
-                    continue;
-                }
-
-                // Pass Classic block pages to EntryCreator for note addition
-                $this->entryCreator->setClassicBlockPages($classicPages); // Pass to EntryCreator for note addition
-            }
-
-            // Scan for Freeform blocks
-            $freeformPages = $this->scanForFreeformBlocks($contentType);
-
-            // Check if Freeform block pages were found
-            if ($freeformPages !== []) {
-                // Warn user about detected Freeform block content
-                $this->warn("Freeform block content detected in '$contentType' content:");
-
-                // Loop through Freeform block pages to display details
-                foreach ($freeformPages as $page) {
-                    // Display page details to user
-                    $this->line(" - Title: '{$page['title']}', ID: {$page['id']}, Permalink: {$page['link']}");
-                }
-
-                // Warn user about mapping limitations and provide guidance
-                $this->warn('Freeform blocks are not currently mapped to the Statamic Bard format. To import it correctly, edit the original page(s) and choose the "Convert to blocks" option. Once the affected pages have been updated, re-run the WordPress export tool and then restart this importer with the new XML file.');
-
-                // Resolve the policy: prompt when interactive, otherwise honor --unsupported-content
-                $decision = $this->resolveUnsupportedContent(
-                    "Would you like to continue importing '$contentType' content?",
-                    $unsupportedContentPolicy,
-                    $this->input,
-                    $this->output,
-                    $this
-                );
-
-                // Check if the run should abort on unsupported content
-                if ($decision === 'abort') {
-                    // Fail the run so unattended imports cannot silently drop content
-                    $this->error("Aborting import of '$contentType' due to Freeform block presence (see affected pages above).");
-
-                    // Exit with error status code
-                    return 1;
-                }
-
-                // Check if the content type should be skipped
-                if ($decision !== 'import') {
-                    // Inform user that import is being skipped
-                    $this->info("Skipping import of '$contentType' due to Freeform block presence.");
-
-                    // Skip to next iteration of loop
-                    continue;
-                }
-
-                // Pass to EntryCreator for note addition
-                $this->entryCreator->setFreeformBlockPages($freeformPages);
-            }
-
-            // Scan for Details blocks
-            $detailsPages = $this->scanForDetailsBlocks($contentType);
-
-            // Check if Details block pages were found
-            if ($detailsPages !== []) {
-                // Warn user about detected Details block content
-                $this->warn("Details block content detected in '$contentType' content:");
-
-                // Loop through Details block pages to display details
-                foreach ($detailsPages as $page) {
-                    // Display page details to user
-                    $this->line(" - Title: '{$page['title']}', ID: {$page['id']}, Permalink: {$page['link']}");
-                }
-
-                // Warn user about mapping limitations and provide guidance
-                $this->warn('Details blocks are not currently mapped to the Statamic Bard format. To import it correctly, edit the original page(s) and choose the "Convert to blocks" option. Once the affected pages have been updated, re-run the WordPress export tool and then restart this importer with the new XML file.');
-
-                // Resolve the policy: prompt when interactive, otherwise honor --unsupported-content
-                $decision = $this->resolveUnsupportedContent(
-                    "Would you like to continue importing '$contentType' content?",
-                    $unsupportedContentPolicy,
-                    $this->input,
-                    $this->output,
-                    $this
-                );
-
-                // Check if the run should abort on unsupported content
-                if ($decision === 'abort') {
-                    // Fail the run so unattended imports cannot silently drop content
-                    $this->error("Aborting import of '$contentType' due to Details block presence (see affected pages above).");
-
-                    // Exit with error status code
-                    return 1;
-                }
-
-                // Check if the content type should be skipped
-                if ($decision !== 'import') {
-                    // Inform user that import is being skipped
-                    $this->info("Skipping import of '$contentType' due to Details block presence.");
-
-                    // Skip to next iteration of loop
-                    continue;
-                }
-
-                // Pass to EntryCreator for note addition
-                $this->entryCreator->setDetailsBlockPages($detailsPages);
-            }
-
-            // ---
-            // Scan for kb entries without associated topics
-            // ---
-
-            // Check if content type is knowledge base
-            if ($contentType === 'kb') {
-                // Call the method to scan for kb entries missing associated topics
-                $kbWithoutTopics = $this->scanForKbWithoutTopics($contentType);
-
-                // Check if any entries without topics were found
-                if ($kbWithoutTopics !== []) {
-                    // Warn the user about the detected entries without topics
-                    $this->warn("Knowledge Base entries without associated topics detected in '$contentType' content:");
-
-                    // ---
-                    // List each affected entry with details for user reference
-                    // ---
-
-                    // Loop through entries without topics to display details
-                    foreach ($kbWithoutTopics as $entry) {
-                        // Display entry details to user
-                        $this->line(" - Title: '{$entry['title']}', ID: {$entry['id']}, Permalink: {$entry['link']}");
-                    }
-
-                    // Provide guidance on resolving the issue before import
-                    $this->warn('Knowledge Base entries without associated topics will not be imported. To include these entries, resolve the issue on the source site by assigning topics to all entries, then re-run the WordPress export tool and restart this importer with the new XML file.');
-
-                    // ---
-                    // Resolve the policy: prompt when interactive, otherwise honor --unsupported-content
-                    // ---
-                    $decision = $this->resolveUnsupportedContent(
-                        "Would you like to continue importing '$contentType' content despite entries without topics?",
-                        $unsupportedContentPolicy,
-                        $this->input,
-                        $this->output,
-                        $this
-                    );
-
-                    // ---
-                    // Abort, skip, or import the affected entries per the resolved decision
-                    // ---
-
-                    // Check if the run should abort on unsupported content
-                    if ($decision === 'abort') {
-                        // Fail the run so unattended imports cannot silently drop content
-                        $this->error("Aborting import of '$contentType' due to entries without associated topics (see affected entries above).");
-
-                        // Exit with error status code
-                        return 1;
-                    }
-
-                    // Check if the content type should be skipped
-                    if ($decision !== 'import') {
-                        // Inform user that import is being skipped
-                        $this->info("Skipping import of '$contentType' due to entries without associated topics.");
-
-                        // Skip to next iteration of loop
-                        continue;
-                    }
-
-                    // Pass the list of affected entries to EntryCreator for potential note addition
-                    $this->entryCreator->setKbWithoutTopics($kbWithoutTopics);
-                }
-            }
-
-            // Check for default mapping
-            if (isset($this->defaultMappings[$contentType])) {
-                // Get default mapping configuration for this content type
-                $default = $this->defaultMappings[$contentType];
-
-                // Extract default handle from mapping
-                $defaultHandle = $default['handle'];
-
-                // Extract default type from mapping
-                $defaultType = $default['type'];
-
-                // Set destination from default mapping
-                $destination = ['type' => $defaultType, 'handle' => $defaultHandle];
-
-                // Check if default type is collection
-                if ($defaultType === 'collection') {
-                    // Find collection by handle
-                    $collection = Collection::findByHandle($defaultHandle);
-
-                    // Check if collection does not exist
-                    if ($collection === null) {
-                        // Warn user that collection is missing
-                        $this->warn("The '$defaultHandle' collection does not exist in Statamic.");
-
-                        // Inform user that collection needs to be created
-                        $this->info("Please create and configure the '$defaultHandle' collection before importing '$contentType' content.");
-
-                        // Record the abandonment so the exit code reflects it (#291)
-                        $skippedAtGate[] = "$contentType (needs the '$defaultHandle' collection)";
-
-                        // Skip to next iteration of loop
-                        continue;
-                    }
-
-                    // Check if collection is not enabled for the site
-                    if (
-                        ! $this->isCollectionEnabledForSite(
-                            $site,
-                            $defaultHandle
-                        )
-                    ) {
-                        // Enable collection for the site
-                        $this->enableCollectionForSite(
-                            $site,
-                            $defaultHandle
-                        );
-
-                        // Confirm to user that collection was enabled
-                        $this->info("Enabled '$site' for collection '$defaultHandle'.");
-                    }
-                } elseif ($defaultType === 'global') { // Check if default type is global
-                    // Find global set by handle
-                    $global = GlobalSet::findByHandle($defaultHandle);
-
-                    // Check if global set does not exist
-                    if ($global === null) {
-                        // Warn user that global set is missing
-                        $this->warn("The '$defaultHandle' global set does not exist in Statamic.");
-
-                        // Inform user that global set needs to be created
-                        $this->info("Please create and configure the '$defaultHandle' global set before importing '$contentType' content.");
-
-                        // Record the abandonment so the exit code reflects it (#291)
-                        $skippedAtGate[] = "$contentType (needs the '$defaultHandle' global set)";
-
-                        // Skip to next iteration of loop
-                        continue;
-                    }
-
-                    // Check if global set is not enabled for the site
-                    if (
-                        ! $this->isGlobalEnabledForSite(
-                            $site,
-                            $defaultHandle
-                        )
-                    ) {
-                        // Enable global set for the site
-                        $this->enableGlobalForSite(
-                            $site,
-                            $defaultHandle
-                        );
-
-                        // Confirm to user that global set was enabled
-                        $this->info("Enabled '$site' for global set '$defaultHandle'.");
-                    }
-                }
-            } else {
-                // Report a content type with no default mapping, and end the run (#213)
-                $this->error("'$contentType' content has no default mapping to a Statamic collection or global set.");
-
-                // Exit with error status code
+            // An abort fails the run
+            if ($gate === ImportGate::Abort) {
                 return 1;
             }
 
-            $destinationType = $destination['type'];
-            $destinationHandle = $destination['handle'];
-
-            // Check and enable relevant taxonomies
-            if (
-                $destinationType === 'collection'
-                && $contentType === 'page'
-            ) {
-                // Check logos_item_categories only if wp:acf/logo-list blocks are present
-                if (
-                    $this->hasAcfBlockType(
-                        $contentType,
-                        'logo-list'
-                    )
-                ) {
-                    // Check if taxonomy enabling was successful
-                    if (
-                        ! $this->enableTaxonomyIfNeeded(
-                            $site,
-                            'logos_item_categories',
-                            $contentType
-                        )
-                    ) {
-                        // Inform user that import is being skipped
-                        $this->info("Skipping import of '$contentType' as 'logos_item_categories' is not enabled for '$site'.");
-
-                        // Record the abandonment so the exit code reflects it.
-                        $skippedAtGate[] = "$contentType (needs 'logos_item_categories')";
-
-                        // Skip to next iteration of loop
-                        continue;
-                    }
-                }
-
-                // ---
-                // Check region only if wp:acf/fad-providers or wp:acf/fad-locations blocks are
-                // present
-                // ---
-                if (
-                    $this->hasAcfBlockType(
-                        $contentType,
-                        'fad-providers'
-                    )
-                    || $this->hasAcfBlockType(
-                        $contentType,
-                        'fad-locations'
-                    )
-                ) {
-                    // Check if taxonomy enabling was successful
-                    if (
-                        ! $this->enableTaxonomyIfNeeded(
-                            $site,
-                            'regions',
-                            $contentType
-                        )
-                    ) {
-                        // Inform user that import is being skipped
-                        $this->info("Skipping import of '$contentType' as 'regions' is not enabled for '$site'.");
-
-                        // Record the abandonment so the exit code reflects it.
-                        $skippedAtGate[] = "$contentType (needs 'regions')";
-
-                        // Skip to next iteration of loop
-                        continue;
-                    }
-                }
-
-                // Check location_type only if wp:acf/fad-locations blocks are present
-                if (
-                    $this->hasAcfBlockType(
-                        $contentType,
-                        'fad-locations'
-                    )
-                ) {
-                    // Check if taxonomy enabling was successful
-                    if (
-                        ! $this->enableTaxonomyIfNeeded(
-                            $site,
-                            'location_types',
-                            $contentType
-                        )
-                    ) {
-                        // Inform user that import is being skipped
-                        $this->info("Skipping import of '$contentType' as 'location_types' is not enabled for '$site'.");
-
-                        // Record the abandonment so the exit code reflects it.
-                        $skippedAtGate[] = "$contentType (needs 'location_types')";
-
-                        // Skip to next iteration of loop
-                        continue;
-                    }
-                }
+            // A skip moves on to the next type
+            if ($gate === ImportGate::Skip) {
+                continue;
             }
 
-            // ---
-            // Check people_groups for uamspeople and tshowcase. Pages with show-people
-            // shortcodes need no check here: EntryCreator::createEntries() enables
-            // people and people_groups for them once they are imported.
-            // ---
-            if (
-                $destinationType === 'collection'
-                && (
-                    $contentType === 'uamspeople'
-                    || $contentType === 'tshowcase'
-                )
-            ) {
-                // Check if taxonomy enabling was successful
-                if (
-                    ! $this->enableTaxonomyIfNeeded(
-                        $site,
-                        'people_groups',
-                        $contentType
-                    )
-                ) {
-                    // Inform user that import is being skipped
-                    $this->info("Skipping import of '$contentType' as 'people_groups' is not enabled for '$site'.");
+            // Gate the type on its default mapping and destination
+            $gate = $this->gateDefaultMapping($contentType, $site, $skippedAtGate);
 
-                    // Record the abandonment so the exit code reflects it.
-                    $skippedAtGate[] = "$contentType (needs 'people_groups')";
-
-                    // Skip to next iteration of loop
-                    continue;
-                }
+            // An abort fails the run
+            if ($gate === ImportGate::Abort) {
+                return 1;
             }
 
-            // Check classified_categories for WP Adverts listings
-            if (
-                $destinationType === 'collection'
-                && $contentType === 'advert'
-            ) {
-                // Check if taxonomy enabling was successful
-                if (
-                    ! $this->enableTaxonomyIfNeeded(
-                        $site,
-                        'classified_categories',
-                        $contentType
-                    )
-                ) {
-                    // Inform user that import is being skipped
-                    $this->info("Skipping import of '$contentType' as 'classified_categories' is not enabled for '$site'.");
+            // A skip moves on to the next type
+            if ($gate === ImportGate::Skip) {
+                continue;
+            }
 
-                    // Record the abandonment so the exit code reflects it.
-                    $skippedAtGate[] = "$contentType (needs 'classified_categories')";
+            $destinationType = $this->defaultMappings[$contentType]['type'];
+            $destinationHandle = $this->defaultMappings[$contentType]['handle'];
 
-                    // Skip to next iteration of loop
-                    continue;
-                }
+            // Gate the type on the taxonomies its destination needs
+            if ($this->gateTaxonomies($destinationType, $contentType, $site, $skippedAtGate) === ImportGate::Skip) {
+                continue;
             }
 
             // ---
@@ -1670,345 +1150,21 @@ class ImportWordPress extends Command
 
             // Check if destination type is collection
             if ($destinationType === 'collection') {
-                // ---
-                // Prompt for entry overwrite behavior
-                // ---
+                // Ask how existing entries, assets and tables are handled
+                $this->promptForCollectionOverwrites($contentType, $destinationHandle, $assetsEnabled);
 
-                // Define options for entry overwrite behavior
-                $entryOptions = [
-                    'Overwrite matching files',
-                    'Skip matching files',
-                    'Create an additional file',
-                ];
-
-                // Prompt user to select entry overwrite behavior
-                $entryOverwriteChoice = $this->isPromptsSupported() && $this->input->isInteractive()
-                    ? select(
-                        label: "How should existing entries in the '{$destinationHandle}' collection with matching IDs be handled?",
-                        options: $entryOptions,
-                        default: $entryOptions[0]
-                    )
-                    : $this->choice(
-                        "How should existing entries in the '{$destinationHandle}' collection with matching IDs be handled?",
-                        $entryOptions,
-                        0
-                    );
-
-                // Set entry overwrite behavior on EntryCreator. Both prompts answer one of the options,
-                // a string, so the assertion only types it.
-                // @pest-mutate-ignore: RemoveFunctionCall
-                \assert(is_string($entryOverwriteChoice));
-                $this->entryCreator->setEntryOverwriteBehavior($entryOverwriteChoice);
-
-                // Set the taxonomy overwrite behavior, asked once per run, for the entry creator
-                $this->entryCreator->setTaxonomyOverwriteBehavior($this->taxonomyOverwriteChoice());
-
-                // ---
-                // Prompt for asset overwrite behavior
-                // ---
-
-                // Check if asset uploads are enabled
-                if ($assetsEnabled) {
-                    // Define options for asset overwrite behavior
-                    $assetOptions = [
-                        'Overwrite matching files',
-                        'Skip matching files',
-                        'Create an additional file',
-                    ];
-
-                    // Prompt user to select asset overwrite behavior
-                    $assetOverwriteChoice = $this->isPromptsSupported() && $this->input->isInteractive()
-                        ? select(
-                            label: 'How should existing assets in the relevant container be handled?',
-                            options: $assetOptions,
-                            default: $assetOptions[0]
-                        )
-                        : $this->choice(
-                            'How should existing assets in the relevant container be handled?',
-                            $assetOptions,
-                            0
-                        );
-
-                    // Set asset overwrite behavior on AssetImporter. Both prompts answer one of the options,
-                    // a string, so the assertion only types it.
-                    // @pest-mutate-ignore: RemoveFunctionCall
-                    \assert(is_string($assetOverwriteChoice));
-                    $this->assetImporter->setAssetOverwriteBehavior($assetOverwriteChoice);
-                } else { // Otherwise
-                    // Inform user that asset uploads are disabled
-                    $this->info('Asset uploads disabled (images and files off); skipping overwrite prompt.');
-
-                    // Set default asset overwrite behavior to skip
-                    $this->assetImporter->setAssetOverwriteBehavior('Skip matching files');
-                }
-
-                // ---
-                // Prompt for table overwrite behavior if TablePress content is detected
-                // ---
-
-                // Check if TablePress content is present in this content type
-                if ($this->hasTablePressContent($contentType)) {
-                    // Define options for table overwrite behavior
-                    $tableOptions = [
-                        'Overwrite matching files',
-                        'Skip matching files',
-                        'Create an additional file',
-                    ];
-
-                    // Prompt user to select table overwrite behavior
-                    $tableOverwriteChoice = $this->isPromptsSupported() && $this->input->isInteractive()
-                        ? select(
-                            label: 'How should existing table entries with matching IDs be handled?',
-                            options: $tableOptions,
-                            default: $tableOptions[0]
-                        )
-                        : $this->choice(
-                            "How should existing entries in the 'tables' collection with matching IDs be handled?",
-                            $tableOptions,
-                            0
-                        );
-
-                    // Set table overwrite behavior on EntryCreator. Both prompts answer one of the options,
-                    // a string, so the assertion only types it.
-                    // @pest-mutate-ignore: RemoveFunctionCall
-                    \assert(is_string($tableOverwriteChoice));
-                    $this->entryCreator->setTableOverwriteBehavior($tableOverwriteChoice);
-                }
-
-                // ---
-                // Set dependencies and create entries
-                // ---
-
-                // Set XML parser on EntryCreator
-                $this->entryCreator->setXmlParser($this->xmlParser);
-
-                // Set asset importer on EntryCreator
-                $this->entryCreator->setAssetImporter($this->assetImporter);
-
-                // Check if content type is not knowledge base
-                if ($contentType !== 'kb') {
-                    // Create entries for this content type
-                    $this->entryCreator->createEntries(
-                        $site,
-                        $contentType,
-                        $destinationHandle,
-                        $this->xmlParser,
-                        $this->assetImporter,
-                        $this->output,
-                        $baseBlogUrl,
-                        $minervaKbSettings
-                    );
-
-                    // The next pass replaces the page data, so keep the page pass's entries
-                    // for the news page designation (#683). Only a full import reaches this, and
-                    // only the host-app suite runs one; DepartmentHubPageCommandTest tests the map.
-                    // @pest-mutate-ignore: IfNegated, IdenticalToNotIdentical, RemoveMethodCall
-                    if ($contentType === 'page') {
-                        $this->rememberImportedPageEntries($this->entryCreator->getPageData());
-                    }
-                }
-
-                // ---
-                // Validate taxonomy terms after entry creation
-                // ---
-
-                // Check if content type is page
-                if ($contentType === 'page') {
-                    // Check if logo-list ACF blocks are present
-                    if (
-                        $this->hasAcfBlockType(
-                            $contentType,
-                            'logo-list'
-                        )
-                    ) {
-                        // ---
-                        // Validate logos_item_categories terms
-                        // ---
-
-                        // Create validator instance for logos item categories
-                        $categoriesValidator = new LogosItemCategoriesValidator;
-
-                        // Validate logos item categories terms
-                        $categoriesValidator->validateTerms(
-                            LogoListParser::getTermsUsed()['logos_item_categories'] ?? [],
-                            $destinationHandle,
-                            $site,
-                            $this->output
-                        );
-
-                        // ---
-                        // Labels are not validated: `logos_item_labels` is a
-                        // site-scoped collection whose entries the term pass
-                        // creates, and the block records only resolved entry
-                        // ids (wordpress-importer-archive#1220).
-                        // ---
-                    }
-
-                    // Note: Region and LocationType validators not yet implemented
-                    // These will need to be created as specific validators in the future
-
-                    // Check if fad-providers or fad-locations ACF blocks are present
-                    if (
-                        $this->hasAcfBlockType(
-                            $contentType,
-                            'fad-providers'
-                        )
-                        || $this->hasAcfBlockType(
-                            $contentType,
-                            'fad-locations'
-                        )
-                    ) {
-                        // Warn user that Region taxonomy validation is not yet implemented
-                        $this->output->writeln('<comment>Warning: Region taxonomy validation not yet implemented with new validator system.</comment>');
-                    }
-
-                    // Check if fad-locations ACF blocks are present
-                    if (
-                        $this->hasAcfBlockType(
-                            $contentType,
-                            'fad-locations'
-                        )
-                    ) {
-                        // Warn user that LocationType taxonomy validation is not yet implemented
-                        $this->output->writeln('<comment>Warning: LocationType taxonomy validation not yet implemented with new validator system.</comment>');
-                    }
-                } elseif ($contentType === 'post') { // Posts reference no taxonomy terms left to validate
-                    // ---
-                    // Post CATEGORIES are not validated here. `post_categories`
-                    // stopped being a taxonomy in `UAMS-Web/uams-statamic-archive#1433`
-                    // and is now a structured collection, so the validator that
-                    // ran here scanned an absent `content/taxonomies/post_categories`,
-                    // judged every category missing, and tried to create terms in
-                    // a taxonomy that does not exist (wordpress-importer-archive#422). The entries the field
-                    // references are created by the term pass instead.
-                    // ---
-
-                    // ---
-                    // Post TAGS are not validated either, for the same reason:
-                    // `UAMS-Web/uams-statamic-archive#2532` made `post_tags` a
-                    // site-scoped structured collection, and the term pass
-                    // creates the entries a post references (wordpress-importer-archive#1220).
-                    // ---
-                } elseif ($contentType === 'kb') { // Process knowledge base content with specialized KbEntryCreator
-                    // Set taxonomy overwrite behavior for KbEntryCreator
-                    $this->kbEntryCreator->setTaxonomyOverwriteBehavior($this->taxonomyOverwriteChoice());
-
-                    // Process KbEntry content
-                    $this->kbEntryCreator->process(
-                        $this->xmlParser,
-                        $this->assetImporter,
-                        $this->output,
-                        $baseBlogUrl,
-                        $site,
-                        $this->entryCreator->getSiteManager(),
-                        $this->collectionStructureManager,
-                        $minervaKbSettings
-                    );
-                }
-
-                // ---
-                // Only build tree for non-KbEntry content types
-                // ---
-
-                // Check if content type is not knowledge base
-                if ($contentType !== 'kb') {
-                    // Build and save collection tree structure
-                    $this->treeBuilder->buildAndSaveTree(
-                        $site,
-                        $contentType,
-                        $destinationHandle,
-                        $this->entryCreator->getPageData(),
-                        $this->output,
-                        $baseBlogUrl
-                    );
-                }
+                // Create the entries and the structures that depend on them
+                $this->importCollectionContent($site, $contentType, $destinationHandle, $baseBlogUrl, $minervaKbSettings);
             } elseif ($destinationType === 'global') { // Check if destination type is global
-                // ---
-                // Prompt for redirect overwrite behavior
-                // ---
-
-                // Check if content type is redirect rule
-                if ($contentType === 'redirect_rule') {
-                    // Define options for redirect overwrite behavior
-                    $redirectOptions = [
-                        'Overwrite matching sets',
-                        'Skip matching sets',
-                        'Create an additional set',
-                    ];
-
-                    // Prompt user to select redirect overwrite behavior
-                    $redirectOverwriteChoice = $this->isPromptsSupported() && $this->input->isInteractive()
-                        ? select(
-                            label: 'How should existing redirect sets with matching source URLs be handled?',
-                            options: $redirectOptions,
-                            default: $redirectOptions[0]
-                        )
-                        : $this->choice(
-                            'How should existing redirect sets with matching source URLs be handled?',
-                            $redirectOptions,
-                            0
-                        );
-
-                    // Set redirect overwrite behavior on GlobalCreator. Both prompts answer one of the options,
-                    // a string, so the assertion only types it.
-                    // @pest-mutate-ignore: RemoveFunctionCall
-                    \assert(is_string($redirectOverwriteChoice));
-                    $this->globalCreator->setGlobalOverwriteBehavior($redirectOverwriteChoice);
-                }
-
-                // Create global sets for this content type
-                $this->globalCreator->createGlobals(
-                    $site,
-                    $contentType,
-                    $destinationHandle,
-                    $this->xmlParser,
-                    $this->assetImporter,
-                    $this->output
-                );
+                // Create the globals
+                $this->importGlobalContent($site, $contentType, $destinationHandle);
             } else { // Otherwise
                 // Inform user that taxonomy import is not yet implemented
                 $this->info('Taxonomy import not implemented yet. Stopping this cycle.');
             }
 
-            // ---
-            // Reset term usage for next cycle
-            // ---
-
-            // Reset terms used by PeopleShortcodeProcessor
-            PeopleShortcodeProcessor::resetTermsUsed();
-
-            // Reset terms used by LogoListParser
-            LogoListParser::resetTermsUsed();
-
-            // Reset terms used by FindADocProvidersParser
-            FindADocProvidersParser::resetTermsUsed();
-
-            // Reset terms used by FindADocLocationsParser
-            FindADocLocationsParser::resetTermsUsed();
-
-            // Clear any deferred taxonomy terms queued during this cycle. The flush
-            // before validation already drains the queue per site; this guards
-            // against leakage across content-type cycles and test runs.
-            BaseEntryCreator::clearDeferredTermQueue();
-
-            // ---
-            // Display failed asset downloads for this content type
-            // ---
-
-            // Check if there were any failed asset downloads
-            if (FailedAssetCollector::hasFailedDownloads()) {
-                // Add blank line for readability
-                $this->line('');
-
-                // Display formatted list of failed asset URLs
-                $this->warn(FailedAssetCollector::formatFailedUrlsForDisplay());
-
-                // Add blank line for readability
-                $this->line('');
-            }
-
-            // Clear failed assets for next cycle
-            FailedAssetCollector::clearFailedUrls();
+            // Forget what this pass recorded, and report the assets it failed to fetch
+            $this->finishContentTypePass();
 
             // Label for import complete
             import_complete:
@@ -2034,194 +1190,14 @@ class ImportWordPress extends Command
         $site = $runSite;
         SiteResolver::setSelectedSite($runSite);
 
-        // ---
-        // Clear and refresh Stache cache before navigation import. This ensures all newly
-        // created entries are properly indexed and findable.
-        // ---
-        $this->clearStacheBeforeNavigation();
-
-        // Handle navigation menu import after all content types are imported
-        // This ensures all entries are fully processed and cached before navigation import.
-        // A run whose imported types none declare the pass skips it, so a redirect run,
-        // scoped or picked interactively, neither reads the menus nor changes the site's
-        // navigation setting (#109).
-        if (ContentTypeReads::runsPass(ContentTypeReads::PASS_NAVIGATION, $importedContentTypes)) {
-            $this->handleNavigationMenuImport();
-        } else {
-            $this->info('Skipping navigation menu import - no imported content type declares it.');
-        }
-
-        // ---
-        // Process final deferred operations after all content types are imported
-        // ---
-
-        // ---
-        // Process any remaining deferred internal links after all content types are
-        // imported. This handles cross-post-type links that couldn't be resolved during
-        // individual post type imports.
-        // ---
-        $this->deferredProcessingCoordinator->processFinal(
+        // Run the passes that follow the content types, and report the run
+        return $this->finishImport(
             $site,
-            $this->output
-        );
-
-        // Designate the site's news page from the WordPress posts page (#68), now that the
-        // run's pages are saved and findable
-        $this->designateDepartmentHubPageAfter(
-            $site,
-            $importedContentTypes
-        );
-
-        // Import the Find-a-Doc ontology removal rules (#71). They are network-wide and kept by
-        // one WordPress site, so every API-sourced run asks, whatever content types it selected.
-        // Only the host-bound ImportWordPressCommandTest runs the finalize sequence this call sits in;
-        // FindADocSettingsCommandTest covers the method it calls
-        // @pest-mutate-ignore: RemoveMethodCall
-        $this->importFindADocSettings($site);
-
-        // ---
-        // Measure final filesize and display difference when user is done importing (when enabled)
-        // ---
-
-        // An if reads the setting as a boolean, so the cast only types it
-        // @pest-mutate-ignore: RemoveBooleanCast
-        if (
-            (bool) config(
-                'wordpress-import.measure_filesize',
-                true
-            )
-        ) {
-            // Notify user that final filesize measurement is starting
-            $this->info('Measuring final filesize of the codebase...');
-
-            // Get the absolute path to the application root directory
-            $applicationDirectory = base_path();
-
-            // Calculate final filesize of the application directory
-            $finalFilesize = $this->calculateDirectoryFilesize($applicationDirectory);
-
-            // Display the filesize difference to the user
-            $this->displayFilesizeDifference($finalFilesize);
-
-            // Clean up variables to free up memory
-            unset(
-                $finalFilesize,
-                $applicationDirectory
-            );
-        }
-
-        // Clear the selected site to avoid persistence
-        SiteResolver::clearSelectedSite();
-
-        // Clear form creation cache
-        $this->formPluginCoordinator->clearAllCaches();
-
-        // A verification run's cache is its own, and is dropped with the workspace
-        if (! $this->isVerificationRun()) {
-            // Clear Laravel cache
-            Artisan::call('cache:clear');
-
-            // Confirm to user that cache was cleared
-            $this->info('Laravel cache cleared.');
-        }
-
-        // Sanitize Bard content (YAML separators and unquoted nbsp text) in all
-        // entries so YAML is formatted properly when the import is completed. The pass
-        // rewrites entries whichever run wrote them, so a run whose imported types none
-        // declare it, such as a redirect run, leaves them alone (#109).
-        if (ContentTypeReads::runsPass(ContentTypeReads::PASS_BARD_SANITIZATION, $importedContentTypes)) {
-            $this->runBardContentSanitization();
-        } else {
-            $this->info('Skipping Bard content sanitization - no imported content type declares it.');
-        }
-
-        // Rebuild search indexes once now that all content is imported. Live
-        // search-index updates were disabled for the run (see handle()), so this
-        // single pass replaces the hundreds of per-save full rebuilds that would
-        // otherwise have dominated the import. A verification run skips it: search
-        // indexes live outside the workspace, so a rebuild would fill the host's real
-        // indexes with content that is about to be deleted (#254). A run whose imported
-        // types none declare the pass wrote nothing for reader-facing search, but its
-        // redirect domain entries belong in the Control Panel's own index, so only that
-        // one is rebuilt (#229).
-        if ($this->isVerificationRun()) {
-            $this->info('Skipping search index rebuild - a verification run leaves the indexes as they are.');
-        } elseif (ContentTypeReads::runsPass(ContentTypeReads::PASS_SEARCH_INDEX, $importedContentTypes)) {
-            SearchIndexUpdates::reindexAll($this->output);
-        } else {
-            $this->info('Rebuilding only the Control Panel search index - no imported content type declares the full rebuild.');
-            SearchIndexUpdates::reindexAll($this->output, [SearchIndexUpdates::CP_INDEX]);
-        }
-
-        // Remove any dataless entry files this run materialized, before the summary is
-        // rendered so the removals appear in it rather than after it (wordpress-importer-archive#1160).
-        $this->sweepDatalessEntries();
-
-        // Report each link that names an id the import dropped, now that every page
-        // this run imports has recorded its ids (#502)
-        DroppedAnchorTracker::reportLinksToDroppedIds();
-
-        // Report the Embedded Form origins the pages need on the destination's allowed list (#732)
-        $this->reportEmbeddedFormOrigins();
-
-        // Display all import warnings
-        ImportWarningDisplayService::displayAllWarnings($this->output);
-
-        // Name each item that could not be written, so a caller sees what is missing (#909)
-        ImportFailures::display($this->output);
-
-        // Notify user that import process is complete
-        $this->info('Import process complete.');
-
-        // A run imports one content type. That is the intended unit — the interactive
-        // continuation prompt defaults to "no" as well — but an unattended caller that
-        // named no type got one picked for it, and used to be told nothing about the
-        // rest. Naming them, and failing, is what stops 1-of-7 passing for a whole
-        // import (wordpress-importer-archive#706). A caller that *did* name a type asked for exactly this, so it
-        // succeeds.
-        $untouched = \array_diff(
+            $importedContentTypes,
             $availableContentTypes,
-            $importedContentTypes
+            $requestedContentType,
+            $skippedAtGate
         );
-
-        if ($requestedContentType === null && $untouched !== []) {
-            $this->newLine();
-            $this->error('This export contains supported content types that were not imported:');
-
-            foreach ($untouched as $type) {
-                $this->line("  - $type");
-            }
-
-            $this->info('Re-run with --content-type=<handle> for each, or import them interactively.');
-
-            // Return failure so a partial import cannot be read as a complete one.
-            return 1;
-        }
-
-        // A gate skip drops every item of its content type, so a run that skipped one
-        // imported nothing for it. Reporting that as success is how 39 pages went
-        // missing behind an exit 0 (wordpress-importer-archive#704) — name what was dropped and fail.
-        if ($skippedAtGate !== []) {
-            $this->newLine();
-            $this->error('Nothing was imported for the following content types, because a destination was missing:');
-
-            foreach ($skippedAtGate as $skipped) {
-                $this->line("  - $skipped");
-            }
-
-            $this->warn('Create the missing destinations and re-run; the import is incomplete.');
-
-            // Return failure so a caller, a script or CI cannot read this as a success.
-            return 1;
-        }
-
-        // An item that could not be written is missing from the result, so the run fails (#909)
-        if (ImportFailures::hasFailures()) {
-            return 1;
-        }
-
-        // Return success status code
-        return 0;
     }
 
     /**
