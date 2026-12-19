@@ -1889,6 +1889,7 @@ The standalone test bases now refuse stray HTTP: `StatamicTestCase` for `tests/I
 **Rejected: a step inside the import.** An import reads one export, and the entries to stamp come from every earlier one.
 
 **Accepted cost.** A subdirectory site the operator leaves out is recorded as its parent's. The importer still writes the bare id on each import, so dropping it lasts until the next one; the id retires only when its readers have moved.
+
 ## 2026-12-19 A WordPress draft is imported unpublished, on a slug of its own (#894)
 
 **Decided 2026-12-19, on #894.** Every draft is imported, as an unpublished entry. A draft exported with an empty `wp:post_name` takes its title slug only where no other item in the export or the collection holds it, and otherwise gets the WordPress post ID appended, the rule posts have followed since #588.
