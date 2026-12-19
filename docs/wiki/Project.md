@@ -15,7 +15,7 @@ The developer documentation stays in the repository, next to the code it describ
 
 ## The host-app tests check on a pull request
 
-The files under `tests/Feature` run only inside [`UAMS-Web/uams-statamic`](https://github.com/UAMS-Web/uams-statamic). A pull request that is ready for review, from a branch in this repository, starts them there for its newest commit. The check `host-tests / Host-app tests` waits for that run, passes or fails with it, and links it in the job summary. It is not required for merging.
+The files under `tests/Feature` run only inside [`UAMS-Web/uams-statamic`](https://github.com/UAMS-Web/uams-statamic). A pull request that is ready for review, from a branch in this repository, starts them there for its newest commit. The check `host-tests / Host-app tests` waits for that run, passes or fails with it, and links it in the job summary. A second check, `Host-app tests result`, always reports: it fails when the first one failed or was canceled, and passes when it succeeded or was skipped.
 
 **Read the summary before relying on a pass.** The check also passes, without starting a run, when:
 
