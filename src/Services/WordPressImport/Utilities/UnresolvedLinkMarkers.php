@@ -36,6 +36,8 @@ final class UnresolvedLinkMarkers
     ): array {
         $query = EntryQueryHelper::query();
         $query->where('locale', $site);
+        // Only narrows what is loaded: an entry without the marker yields no links below
+        // @pest-mutate-ignore: RemoveMethodCall
         $query->whereNotNull(self::KEY);
 
         $found = $query->get();
@@ -50,14 +52,12 @@ final class UnresolvedLinkMarkers
             // @pest-mutate-ignore: InstanceOfToTrue
             $id = $entry instanceof Entry ? $entry->id() : null;
 
-            if (! \is_string($id) || $id === '') {
-                continue;
-            }
+            if (\is_string($id)) {
+                $links = self::links($entry->get(self::KEY));
 
-            $links = self::links($entry->get(self::KEY));
-
-            if ($links !== []) {
-                $carried[$id] = $links;
+                if ($links !== []) {
+                    $carried[$id] = $links;
+                }
             }
         }
 

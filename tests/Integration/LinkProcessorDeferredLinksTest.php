@@ -1002,3 +1002,46 @@ it('ignores a stored marker record that is not a link', function (): void {
     expect(UnresolvedLinkMarkers::carried('default'))->toBe([])
         ->and($output->fetch())->not->toContain('Took up');
 });
+
+it('takes up only the markers of the site it is asked about', function (): void {
+    Site::setSites([
+        'default' => ['name' => 'Default', 'locale' => 'en_US', 'url' => '/'],
+        'other' => ['name' => 'Other', 'locale' => 'en_US', 'url' => '/other/'],
+    ]);
+    $collection = CollectionFacade::make('pages');
+    $collection->sites(['default', 'other']);
+    $collection->save();
+    deferredEntry('pages', 'home', 'home-1-abc', ['wordpress_unresolved_links' => [deferredLink()]]);
+    $elsewhere = deferredEntry('pages', 'away', 'away-1-abc', ['wordpress_unresolved_links' => [deferredLink()]]);
+    $elsewhere->locale('other');
+    $elsewhere->save();
+
+    expect(UnresolvedLinkMarkers::carried('default'))->toBe(['home-1-abc' => [deferredLink()]]);
+});
+
+it('says whether putting the open links on an entry changed its marker', function (): void {
+    $entry = deferredEntry('pages', 'home', 'home-1-abc');
+
+    expect(UnresolvedLinkMarkers::apply($entry, []))->toBeFalse()
+        ->and(UnresolvedLinkMarkers::apply($entry, [deferredLink()]))->toBeTrue()
+        ->and(UnresolvedLinkMarkers::apply($entry, [deferredLink()]))->toBeFalse()
+        ->and($entry->get('wordpress_unresolved_links'))->toBe([deferredLink()])
+        ->and(UnresolvedLinkMarkers::apply($entry, []))->toBeTrue()
+        ->and($entry->has('wordpress_unresolved_links'))->toBeFalse();
+});
+
+it('reads every value of a stored link, past a record that is not one', function (): void {
+    $link = deferredLink(['fragment' => 'team', 'query' => 'a=1']);
+
+    expect(UnresolvedLinkMarkers::links(['nope', $link]))->toBe([$link]);
+});
+
+it('reads an optional value that is not a string as absent', function (): void {
+    $record = array_merge(deferredLink(), ['collection_handle' => 1, 'fragment' => 2, 'query' => 3]);
+
+    expect(UnresolvedLinkMarkers::links([$record]))->toBe([deferredLink(['collection_handle' => null])]);
+});
+
+it('drops a stored link whose required value is not a string', function (string $key): void {
+    expect(UnresolvedLinkMarkers::links([array_merge(deferredLink(), [$key => 5])]))->toBe([]);
+})->with(['url', 'post_name', 'post_id', 'post_type', 'source_collection_handle', 'site']);
