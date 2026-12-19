@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities;
 
 use Facades\Statamic\Fields\FieldRepository;
+use Illuminate\Support\Str;
 use Statamic\Facades\Blueprint;
+use Statamic\Fields\Blueprint as BlueprintFields;
 use Statamic\Fields\Field;
 
 /**
@@ -61,6 +63,11 @@ class FieldDefaultHelper
      * carries no `field` reference key, which is why this method no longer looks
      * one up itself (#1314).
      *
+     * A collection's blueprint is read from the collection's blueprint
+     * namespace, as the collection itself reads it, so a blueprint an add-on
+     * serves is found. `Blueprint::find()` with a dot handle reads only the
+     * host's own blueprint directory (#971).
+     *
      * @param  string  $blueprintHandle  The blueprint handle (e.g., 'collections.knowledge_bases.article')
      * @param  string  $fieldHandle  The field handle within the blueprint (e.g., 'title_options')
      * @return mixed The default value, or null if not found
@@ -69,8 +76,10 @@ class FieldDefaultHelper
         string $blueprintHandle,
         string $fieldHandle
     ): mixed {
-        $blueprint = Blueprint::find($blueprintHandle);
-        if ($blueprint === null) {
+        $blueprint = Str::startsWith($blueprintHandle, 'collections.')
+            ? Blueprint::in(Str::beforeLast($blueprintHandle, '.'))->get(Str::afterLast($blueprintHandle, '.'))
+            : Blueprint::find($blueprintHandle);
+        if (! $blueprint instanceof BlueprintFields) {
             return null;
         }
 
