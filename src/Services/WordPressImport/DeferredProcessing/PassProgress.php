@@ -12,11 +12,6 @@ use Symfony\Component\Console\Output\OutputInterface;
 final class PassProgress
 {
     /**
-     * The number of entries between two progress lines.
-     */
-    public const int INTERVAL = 100;
-
-    /**
      * The number of entries the pass has finished.
      */
     private int $done = 0;
@@ -33,13 +28,13 @@ final class PassProgress
     ) {}
 
     /**
-     * Count one more entry as finished, printing a line at each interval and at the last entry.
+     * Count one more entry as finished, printing a line every 100 entries and at the last entry.
      */
     public function advance(): void
     {
         $this->done++;
 
-        if ($this->done % self::INTERVAL === 0 || $this->done === $this->total) {
+        if ($this->done % 100 === 0 || $this->done === $this->total) {
             $this->output->writeln("  - {$this->label}: {$this->done} of {$this->total} entries done.");
         }
     }
