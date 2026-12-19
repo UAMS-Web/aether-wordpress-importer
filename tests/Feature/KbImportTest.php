@@ -108,6 +108,7 @@ afterEach(function (): void {
             'sample-article-12', // Article entry from kb post type
             'sample-article-13', // Article entry from kb post type
             'sample-article-14', // Article entry from kb post type
+            'sample-article-15', // Article entry with a credited featured image
             'sample-topic-1', // Topic entry from kbtopic term
             'sample-topic-2', // Topic entry from kbtopic term
             'sample-topic-3', // Topic entry from kbtopic term
@@ -588,6 +589,7 @@ it('orchestrates the MinervaKB import workflow', function (): void {
             'sample-article-12', // Article entry from kb post type
             'sample-article-13', // Article entry from kb post type
             'sample-article-14', // Article entry from kb post type
+            'sample-article-15', // Article entry with a credited featured image
             'sample-topic-1', // Topic entry from kbtopic term
             'sample-topic-2', // Topic entry from kbtopic term
             'sample-topic-3', // Topic entry from kbtopic term
