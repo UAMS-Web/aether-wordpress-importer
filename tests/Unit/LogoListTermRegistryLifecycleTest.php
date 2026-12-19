@@ -42,7 +42,9 @@ $sourceOf = function (string $relativePath): string {
 };
 
 $entryCreatorPath = 'src/Services/WordPressImport/Entries/EntryCreator.php';
-$commandPath = 'src/Console/Commands/ImportWordPress.php';
+// The reads and the end-of-cycle reset moved into this trait with the code around them (#901)
+$commandPath = 'src/Console/Commands/Concerns/ImportsContentTypeDestinations.php';
+$commandClassPath = 'src/Console/Commands/ImportWordPress.php';
 
 it('does not reset the term registry anywhere in the entry-creation path', function () use ($sourceOf, $entryCreatorPath): void {
     // ---
@@ -78,7 +80,7 @@ it('keeps the end-of-cycle reset in the import command', function () use ($sourc
     expect($sourceOf($commandPath))->toContain('LogoListParser::resetTermsUsed()');
 });
 
-it('resets the registry only after the validators have read it', function () use ($sourceOf, $commandPath): void {
+it('resets the registry only after the validators have read it', function () use ($sourceOf, $commandPath, $commandClassPath): void {
     // ---
     // The invariant the fix restores: within the command's content-type loop the
     // reads must precede the reset. A future reordering that hoists the reset above
@@ -101,6 +103,16 @@ it('resets the registry only after the validators have read it', function () use
 
     expect($beforeLastRead)->not->toContain('LogoListParser::resetTermsUsed()');
     expect($afterLastRead)->toContain('LogoListParser::resetTermsUsed()');
+
+    // The command runs the import step before the step that resets, so the order above holds at run time
+    $command = $sourceOf($commandClassPath);
+
+    $import = strpos($command, '$this->importCollectionContent(');
+    $reset = strpos($command, '$this->finishContentTypePass()');
+
+    expect($import)->not->toBeFalse('expected the command to import the collection');
+    expect($reset)->not->toBeFalse('expected the command to finish the pass');
+    expect($import)->toBeLessThan((int) $reset);
 });
 
 it('reads the registry for the logos-item categories', function () use ($sourceOf, $commandPath): void {

@@ -46,6 +46,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Collecti
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentRoot;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\DroppedAnchorTracker;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EmbeddedFormOrigins;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportFailures;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
@@ -551,6 +552,7 @@ final class IwriNavigation extends NavigationMenuSelector
 beforeEach(function (): void {
     IwriLog::$calls = [];
     IwriEntries::$onCreate = null;
+    ImportFailures::clear();
     IwriDeferred::$resolvedSite = null;
     IwriTypes::$prefer = null;
     IwriPagesStore::$failures = [];
@@ -1546,6 +1548,32 @@ it('starts from a clean slate: no deferred links, warnings, failed downloads or 
         ->and($output)->not->toContain('stale.jpg')
         ->and((new ReflectionProperty(BaseTaxonomyValidator::class, 'existingTermsCache'))->getValue())->toBe([])
         ->and((new ReflectionProperty(BaseEntryCreator::class, 'siteNamesCache'))->getValue())->toBe([]);
+});
+
+it('names an item that could not be written, ahead of the closing line, and fails the run (#909)', function (): void {
+    iwriCollection('pages');
+    IwriEntries::$onCreate = static function (): void {
+        ImportFailures::attempt('page');
+        ImportFailures::attempt('page');
+        ImportFailures::record('page', 'about', '12', 'boom');
+    };
+    [$command, $buffer] = iwriCommand();
+
+    [$status, $output] = iwriRun($command, $buffer, [iwriPart($this, ['page', 'page'])]);
+
+    expect($status)->toBe(1)
+        ->and($output)->toContain("\n1 of 2 page items attempted could not be written:\n  - about (post 12): boom\nImport process complete.\n");
+});
+
+it('forgets the failures of an earlier run when a run starts (#909)', function (): void {
+    iwriCollection('pages');
+    ImportFailures::record('page', 'stale-slug', '99', 'stale message');
+    [$command, $buffer] = iwriCommand();
+
+    [$status, $output] = iwriRun($command, $buffer, [iwriPart($this, ['page'])]);
+
+    expect($status)->toBe(0)
+        ->and($output)->not->toContain('stale message');
 });
 
 // The API path clears the summary before it materializes, so the import must keep what the
