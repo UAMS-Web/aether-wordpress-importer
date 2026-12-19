@@ -18,10 +18,11 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\Loaders\Ni
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\MinervaKbSettings\Loader as MinervaKbSettingsLoader;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\CollectionStructureManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\SiteManager;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressSourceIndex;
 
 /**
  * Registers the WordPress importer command, the `protect.entry` middleware
- * alias, and container bindings.
+ * alias, the entry indexes the importer's lookups read, and container bindings.
  *
  * The addon does not attach any middleware to a route group. It exposes the
  * `protect.entry` alias for the app-owned `App\Http\Middleware\ProtectEntry`;
@@ -94,5 +95,25 @@ class ServiceProvider extends AddonServiceProvider
         $this->app->singleton(GravityFormsDataManager::class);
         $this->app->singleton(FormidableFormsDataManager::class);
         $this->app->singleton(NinjaFormsDataManager::class);
+    }
+
+    /**
+     * Register the indexes the `wordpress_source` lookups read.
+     *
+     * Statamic's own index would resolve a blueprint for every entry it reads (#907).
+     */
+    public function bootAddon(): void
+    {
+        $key = 'statamic.stache.stores.entries';
+        $store = config($key);
+
+        // A site that keeps its entries outside the Stache has no store to index
+        if (! \is_array($store)) {
+            return;
+        }
+
+        // An index the site already chose for a column is kept
+        $indexes = \is_array($store['indexes'] ?? null) ? $store['indexes'] : [];
+        config(["{$key}.indexes" => [...WordPressSourceIndex::columns(), ...$indexes]]);
     }
 }

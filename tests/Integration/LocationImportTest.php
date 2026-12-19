@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File as LocalFile;
 use Statamic\Entries\Collection as EntryCollection;
 use Statamic\Entries\Entry;
+use Statamic\Events\EntryBlueprintFound;
 use Statamic\Events\EntrySaved;
 use Statamic\Events\EntrySaving;
 use Statamic\Facades\Blink;
@@ -42,6 +43,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Metadata
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
+use UAMSWeb\Aether\WordPressImporter\Tests\Support\SourceIndexes;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\TemporaryFileRegistry;
 
 uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
@@ -1890,6 +1892,29 @@ it('links a location to the entries its WordPress post links to, in WordPress or
         ->and($before)->toBe([])
         ->and(locationLinkWarnings())->toBe([['site' => 'default', 'post_id' => '201', 'title' => 'Main Clinic', 'detail' => 'location_clinical_resources: post 949 has no clinical_resources entry']])
         ->and($output->fetch())->toContain("Location 201 'Main Clinic': location_clinical_resources: post 949 has no clinical_resources entry; not imported.");
+});
+
+it('links a large location without asking any person for a blueprint, and times its stages (#907)', function (): void {
+    // The shape of the location that held a pilot import for 28 minutes: hundreds of postmeta rows, and
+    // links into a collection whose lookup has not been built in this process
+    foreach (range(1001, 1060) as $postId) {
+        locationLinkTarget('people', $postId, "person-{$postId}");
+    }
+
+    SourceIndexes::forget('people');
+    $asked = [];
+    Event::listen(EntryBlueprintFound::class, static function (EntryBlueprintFound $event) use (&$asked): void {
+        $asked[] = $event->entry instanceof Entry ? $event->entry->collectionHandle() : null;
+    });
+
+    $links = array_map(strval(...), range(1060, 1031));
+    $rows = array_fill_keys(array_map(static fn (int $row): string => "unused_location_row_{$row}", range(1, 450)), 'value');
+    $run = locationImportRun(path: locationExport(extraMeta: [...$rows, 'physician_locations' => serialize($links)]), output: new BufferedOutput(OutputInterface::VERBOSITY_VERBOSE));
+
+    expect(locationEntry('main-clinic')->get('physician_locations'))->toBe(array_map(static fn (string $postId): string => "person-{$postId}", $links))
+        // The saves ask the locations, so the listener hears an entry that is asked
+        ->and($asked)->toContain('clinical_locations')->not->toContain('people')
+        ->and($run['output'])->toMatch("/Location 'main-clinic' took [0-9.]+ s: finding the saved entry [0-9.]+ s, fields and terms [0-9.]+ s, images [0-9.]+ s, links [0-9.]+ s, rich text [0-9.]+ s, save [0-9.]+ s, the rest [0-9.]+ s/");
 });
 
 it('finishes a link to a post imported after the location, keeping a link the host added from the other side (#700)', function (): void {

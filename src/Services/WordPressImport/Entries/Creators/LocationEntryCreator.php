@@ -37,6 +37,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportPr
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\StageTimer;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressSource;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHelper;
 
@@ -190,6 +191,7 @@ class LocationEntryCreator extends BaseEntryCreator
         // Import each location
         foreach (ImportProgress::track($output, self::POST_TYPE, $xmlStreamParser->streamItems(self::POST_TYPE), static fn (): int => $xmlStreamParser->countItems(self::POST_TYPE)) as $location) {
             ImportFailures::attempt(self::POST_TYPE);
+            $stages = new StageTimer;
 
             // A location Statamic cannot save is reported and the rest still import (#909)
             try {
@@ -200,7 +202,8 @@ class LocationEntryCreator extends BaseEntryCreator
                     $xmlParser,
                     $assetImporter,
                     $output,
-                    $contentProcessor
+                    $contentProcessor,
+                    $stages
                 );
             } catch (RuntimeException $failure) {
                 $slug = Str::trim(XpathHelper::getStringValue($location, 'wp:post_name'));
@@ -208,6 +211,9 @@ class LocationEntryCreator extends BaseEntryCreator
                 ImportFailures::record(self::POST_TYPE, $slug, $postId, $failure->getMessage());
                 $output->writeln("<error>Location '{$slug}' (post {$postId}) was not imported: {$failure->getMessage()}</error>");
             }
+
+            // Name the stage a slow location spent its time in, a location that failed included (#907)
+            $stages->report($output, "Location '".Str::trim(XpathHelper::getStringValue($location, 'wp:post_name'))."'");
 
             // Release the location before the next one in this long-running loop
             unset($location);
@@ -281,6 +287,7 @@ class LocationEntryCreator extends BaseEntryCreator
      * @param  AssetImporter  $assetImporter  Service for importing assets
      * @param  OutputInterface  $output  Console output
      * @param  ContentProcessor  $contentProcessor  Converts rich text to Bard
+     * @param  StageTimer  $stages  Times each stage
      */
     private function importLocation(
         SimpleXMLElement $location,
@@ -289,7 +296,8 @@ class LocationEntryCreator extends BaseEntryCreator
         XmlParser $xmlParser,
         AssetImporter $assetImporter,
         OutputInterface $output,
-        ContentProcessor $contentProcessor
+        ContentProcessor $contentProcessor,
+        StageTimer $stages
     ): void {
         // Read the location's identity
         $title = HtmlTagStripper::strip(XpathHelper::getStringValue($location, 'title'));
@@ -325,6 +333,7 @@ class LocationEntryCreator extends BaseEntryCreator
             $sourceSite,
             $link
         );
+        $stages->mark('finding the saved entry');
 
         // An empty parent signals a rerun that should use the saved tree. Zero places the entry at the root.
         // A missing value is blank: neither 0 nor 1, and no parent id
@@ -382,8 +391,11 @@ class LocationEntryCreator extends BaseEntryCreator
         $interpreter = $this->languageMapper->map($languages['terms']);
         $schema = $this->schemaMapper->map($meta);
         $brand = $this->brandMatcher->map($meta, $this->exportTerms($xmlParser, 'brand_organization'));
+        $stages->mark('fields and terms');
         $images = $this->images($meta, $site, $xmlParser, $assetImporter, $output, $link);
+        $stages->mark('images');
         $links = $this->relationshipMapper->map($meta, $site);
+        $stages->mark('links');
 
         $data = [
             'blueprint' => self::BLUEPRINT,
@@ -499,6 +511,8 @@ class LocationEntryCreator extends BaseEntryCreator
             $data['mychart_scheduling_options'] = $options;
         }
 
+        $stages->mark('rich text');
+
         // Report every value left out, and every value to check
         $this->report(
             'location_values_not_imported',
@@ -545,6 +559,7 @@ class LocationEntryCreator extends BaseEntryCreator
             $published,
             $postDate
         );
+        $stages->mark('save');
 
         // A save either returns the entry or throws; the check only narrows the type
         // @pest-mutate-ignore: InstanceOfToTrue
