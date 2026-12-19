@@ -9,10 +9,11 @@ declare(strict_types=1);
  * overridden default, because Statamic resolves the import before the helper
  * reads the field.
  *
- * The two lookups it makes, `FieldRepository::find()` and `Blueprint::find()`,
- * are faked so no fieldset or blueprint is written to disk: the field repository
- * by a subclass bound in the container, which the real-time facade resolves, and
- * the blueprint facade by Mockery. The `Field` objects returned are real, so
+ * The lookups it makes, `FieldRepository::find()` and `Blueprint::in()` or
+ * `Blueprint::find()`, are faked so no fieldset or blueprint is written to the
+ * app: the field repository by a subclass bound in the container, which the
+ * real-time facade resolves, and the blueprint facade by Mockery. One case
+ * serves a blueprint from a temporary directory, as an add-on does (#971). The `Field` objects returned are real, so
  * `defaultValue()` runs through Statamic's fieldtypes.
  * Routed to the light Statamic band for that reason.
  *
@@ -20,6 +21,7 @@ declare(strict_types=1);
  */
 
 use Illuminate\Support\Facades\Facade;
+use Illuminate\Support\Facades\File;
 use Statamic\Facades\Blueprint;
 use Statamic\Fields\Field;
 use Statamic\Fields\FieldRepository;
@@ -120,7 +122,7 @@ it('returns null for a fieldset field that does not exist', function (): void {
 });
 
 it('returns null when the blueprint does not exist', function (): void {
-    Blueprint::shouldReceive('find')->once()->with('collections.pages.page')->andReturn(null);
+    Blueprint::shouldReceive('in')->once()->with('collections.pages')->andReturn(collect());
 
     expect(FieldDefaultHelper::getDefaultValueForBlueprintField('collections.pages.page', 'title'))->toBeNull();
 });
@@ -129,7 +131,7 @@ it('returns null when the blueprint has no such field', function (): void {
     $blueprint = Blueprint::make('page')->setContents(['fields' => [
         ['handle' => 'title', 'field' => ['type' => 'text', 'default' => 'T']],
     ]]);
-    Blueprint::shouldReceive('find')->once()->with('collections.pages.page')->andReturn($blueprint);
+    Blueprint::shouldReceive('in')->once()->with('collections.pages')->andReturn(collect(['page' => $blueprint]));
 
     expect(FieldDefaultHelper::getDefaultValueForBlueprintField('collections.pages.page', 'missing'))->toBeNull();
 });
@@ -138,7 +140,7 @@ it('returns an inline blueprint field default', function (): void {
     $blueprint = Blueprint::make('page')->setContents(['fields' => [
         ['handle' => 'layout', 'field' => ['type' => 'text', 'default' => 'wide']],
     ]]);
-    Blueprint::shouldReceive('find')->once()->with('collections.pages.page')->andReturn($blueprint);
+    Blueprint::shouldReceive('in')->once()->with('collections.pages')->andReturn(collect(['page' => $blueprint]));
 
     expect(FieldDefaultHelper::getDefaultValueForBlueprintField('collections.pages.page', 'layout'))->toBe('wide');
 });
@@ -147,10 +149,37 @@ it('resolves a blueprint field that imports a fieldset field, applying its overr
     $blueprint = Blueprint::make('page')->setContents(['fields' => [
         ['handle' => 'title_options', 'field' => 'header_basic.title_options', 'config' => ['default' => 'h3']],
     ]]);
-    Blueprint::shouldReceive('find')->once()->with('collections.pages.page')->andReturn($blueprint);
+    Blueprint::shouldReceive('in')->once()->with('collections.pages')->andReturn(collect(['page' => $blueprint]));
 
     // The blueprint resolves the import itself, through the same repository
     defaultHelperFields(['header_basic.title_options' => ['default' => 'h1']]);
 
     expect(FieldDefaultHelper::getDefaultValueForBlueprintField('collections.pages.page', 'title_options'))->toBe('h3');
+});
+
+it('reads a collection blueprint that an add-on serves through a namespace', function (): void {
+    $directory = \sys_get_temp_dir().'/field-default-helper-'.\bin2hex(\random_bytes(6));
+    File::ensureDirectoryExists($directory);
+    File::put($directory.'/topic.yaml', <<<'YAML'
+    title: Topic
+    fields:
+      -
+        handle: title_options
+        field:
+          type: text
+          default: graphic
+    YAML);
+    Blueprint::addNamespace('collections.addon_served', $directory);
+
+    try {
+        expect(FieldDefaultHelper::getDefaultValueForBlueprintField('collections.addon_served.topic', 'title_options'))->toBe('graphic');
+    } finally {
+        File::deleteDirectory($directory);
+    }
+});
+
+it('looks up a handle outside the collections namespace directly', function (): void {
+    Blueprint::shouldReceive('find')->once()->with('globals.settings')->andReturn(null);
+
+    expect(FieldDefaultHelper::getDefaultValueForBlueprintField('globals.settings', 'title'))->toBeNull();
 });
