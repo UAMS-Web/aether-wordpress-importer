@@ -1060,7 +1060,12 @@ it('resolves the remaining links, mounts the knowledge bases, then forgets what 
         ->and($text)->toContain("Remaining deferred internal links: 1\n")
         ->and($text)->toContain("WordPress ID '55'")
         ->and(dpcMessages($warnings))->toContain('LinkProcessor::resolveDeferredLink: Entry not found by slug or WordPress ID after all content types imported')
-        ->and(dpcData('home-1-abc'))->toBe(['blueprint' => 'page', 'content' => 'see statamic://entry::about-12-abc and http://93.184.216.34/site/gone/'])
+        ->and(dpcData('home-1-abc'))->toBe([
+            'blueprint' => 'page',
+            'content' => 'see statamic://entry::about-12-abc and http://93.184.216.34/site/gone/',
+            // The link still unanswered is kept on the entry for a later run (#893)
+            'wordpress_unresolved_links' => [dpcGoneLink()],
+        ])
         ->and(LinkProcessor::getDeferredInternalLinks())->toBe([])
         ->and(DeferredKnowledgeBaseMounts::all())->toBe([['kb_root_id' => 'kb-other', 'parent_wp_id' => '56', 'site' => 'other']]);
 });
