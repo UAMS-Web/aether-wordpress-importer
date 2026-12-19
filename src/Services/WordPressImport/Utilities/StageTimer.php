@@ -46,6 +46,8 @@ final class StageTimer
      */
     public function __construct(?Closure $clock = null)
     {
+        // Nanoseconds to seconds; one more or less in a billion changes no reading a test could tell apart
+        // @pest-mutate-ignore: IncrementFloat, DecrementFloat
         $this->clock = $clock ?? static fn (): float => hrtime(true) / 1e9;
         $this->since = ($this->clock)();
     }
