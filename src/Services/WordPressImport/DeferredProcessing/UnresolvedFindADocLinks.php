@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing;
 
 use Symfony\Component\Console\Output\OutputInterface;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\DefaultSiteCollections;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 
 /**
@@ -41,7 +42,7 @@ class UnresolvedFindADocLinks
      * Note a post the run read, whether or not it imports.
      *
      * @param  string  $collection  The collection the post is imported into
-     * @param  string  $site  The site handle
+     * @param  string  $site  The handle of the site its entry is written to
      * @param  string  $postId  The WordPress post id
      */
     public static function recordPost(
@@ -131,11 +132,13 @@ class UnresolvedFindADocLinks
                 continue;
             }
 
-            // Split the posts the run carried from those it never read
+            // Split the posts the run carried from those it never read. A provider is read on the
+            // default site, whatever site the run targets (#986)
+            $readOn = DefaultSiteCollections::for($link['collection'], $site);
             $carried = [];
 
             foreach ($link['posts'] as $post) {
-                if (isset(self::$posts["{$link['collection']}::{$site}::{$post}"])) {
+                if (isset(self::$posts["{$link['collection']}::{$readOn}::{$post}"])) {
                     $carried[] = $post;
                 } else {
                     $group = "{$link['type']}::{$link['source']}::{$link['key']}::{$link['collection']}";
