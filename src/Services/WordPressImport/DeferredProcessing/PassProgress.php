@@ -12,9 +12,9 @@ use Symfony\Component\Console\Output\OutputInterface;
 final class PassProgress
 {
     /**
-     * The number of entries the pass has finished.
+     * The number of entries the pass has yet to finish.
      */
-    private int $done = 0;
+    private int $remaining;
 
     /**
      * @param  OutputInterface  $output  Console output interface
@@ -25,17 +25,20 @@ final class PassProgress
         private readonly OutputInterface $output,
         private readonly string $label,
         private readonly int $total
-    ) {}
+    ) {
+        $this->remaining = $total;
+    }
 
     /**
      * Count one more entry as finished, printing a line every 100 entries and at the last entry.
      */
     public function advance(): void
     {
-        $this->done++;
+        $this->remaining--;
+        $done = $this->total - $this->remaining;
 
-        if ($this->done % 100 === 0 || $this->done === $this->total) {
-            $this->output->writeln("  - {$this->label}: {$this->done} of {$this->total} entries done.");
+        if ($done % 100 === 0 || $this->remaining === 0) {
+            $this->output->writeln("  - {$this->label}: {$done} of {$this->total} entries done.");
         }
     }
 }
