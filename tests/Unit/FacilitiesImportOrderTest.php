@@ -18,7 +18,7 @@ it('imports the parking and building facilities before the content-type loop', f
     expect($source)->toBeString();
 
     $source = (string) $source;
-    $parking = strpos($source, '$parking = $this->importParkingFacilities($site);');
+    $parking = strpos($source, '$parking = $this->importParkingFacilities($site,');
     $buildings = strpos($source, '$this->importBuildingFacilities($site,');
     $loop = strpos($source, 'foreach ($supportedContentTypes as $unused) {');
 

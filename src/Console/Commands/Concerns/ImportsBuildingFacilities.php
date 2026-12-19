@@ -70,8 +70,9 @@ trait ImportsBuildingFacilities
      *
      * @param  string  $site  The Statamic site the run imports into
      * @param  array{terms: list<array<array-key, mixed>>, entries: array<int, string>, kept: list<string>}|null  $parking  What the parking import answered, or null when it did not run, so the links are left as they are
+     * @param  string  $sourceUrl  The export's `wp:base_blog_url`, which names the site in each entry's `wordpress_source`
      */
-    private function importBuildingFacilities(string $site, ?array $parking): void
+    private function importBuildingFacilities(string $site, ?array $parking, string $sourceUrl): void
     {
         try {
             $read = $this->readBuildingFacilities();
@@ -88,7 +89,8 @@ trait ImportsBuildingFacilities
                 $read['regions'],
                 $this->parkingFacilitiesSiteFor($site),
                 $this->overwritesTerms(),
-                $parking['kept'] ?? []
+                $parking['kept'] ?? [],
+                $sourceUrl
             );
         } catch (\Exception $exception) {
             $reason = $exception instanceof MigrationApiException

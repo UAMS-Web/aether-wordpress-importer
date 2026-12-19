@@ -274,10 +274,11 @@ function buildingTree(): array
  * @param  array<int, string>  $parking  The parking entry ids, keyed by WordPress term id
  * @param  bool  $overwrite  Whether an existing entry's data is replaced
  * @param  list<string>  $keptParking  The parking entries the parking import left as they were
+ * @param  string  $sourceUrl  The site the terms were read from, for each entry's `wordpress_source`
  */
-function buildingImport(array $terms, array $parking = [], bool $overwrite = true, array $keptParking = []): BuildingFacilityResult
+function buildingImport(array $terms, array $parking = [], bool $overwrite = true, array $keptParking = [], string $sourceUrl = ''): BuildingFacilityResult
 {
-    return new BuildingFacilityImporter()->import($terms, [buildingAdjacentParking()], $parking, [7 => 'Central Arkansas'], 'default', $overwrite, $keptParking);
+    return new BuildingFacilityImporter()->import($terms, [buildingAdjacentParking()], $parking, [7 => 'Central Arkansas'], 'default', $overwrite, $keptParking, $sourceUrl);
 }
 
 it('creates a building and a complex on the blueprint the subtype names', function (): void {
@@ -583,7 +584,9 @@ it('leaves the parking link alone when the parking import did not run', function
         null,
         [],
         'default',
-        true
+        true,
+        [],
+        ''
     );
 
     expect(buildingEntry('annex')->get('parking_facility'))->toBe('old-deck')
@@ -878,7 +881,7 @@ it('writes the mapped values as they are when a writer adds none, past a value t
          */
         public function run(StatamicCollection $collection, array $facilities): array
         {
-            $result = $this->write($collection, $facilities, [], 'default', true);
+            $result = $this->write($collection, $facilities, [], 'default', true, '');
 
             return ['created' => $result['created'], 'updated' => $result['updated'], 'unchanged' => $result['unchanged']];
         }
@@ -964,4 +967,17 @@ it('leaves existing buildings and parking, and their places, as they are when te
             ]],
             ['entry' => 'campus'],
         ]);
+});
+
+it('stamps a created and a matched building with their terms, and a rerun writes nothing', function (): void {
+    buildingCurated('annex', 'building', ['title' => 'Annex']);
+    $terms = [buildingTerm(11, 'tower', 'Tower'), buildingTerm(12, 'annex', 'Annex')];
+
+    $first = buildingImport($terms, sourceUrl: 'https://uamshealth.com/');
+    $second = buildingImport($terms, sourceUrl: 'https://uamshealth.com/');
+
+    expect(buildingEntry('tower')->get('wordpress_source'))->toBe(['site' => 'uamshealth.com', 'id' => 11, 'type' => 'term'])
+        ->and(buildingEntry('annex')->get('wordpress_source'))->toBe(['site' => 'uamshealth.com', 'id' => 12, 'type' => 'term'])
+        ->and([$first->created, $first->updated])->toBe([1, 1])
+        ->and([$second->created, $second->updated, $second->unchanged])->toBe([0, 0, 2]);
 });

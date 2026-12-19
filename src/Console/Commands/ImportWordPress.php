@@ -1026,10 +1026,10 @@ class ImportWordPress extends Command
         // warns rather than throws, so a failure here leaves the content import to run. Only
         // the host-bound ImportWordPressCommandTest runs the sequence these calls sit in;
         // ParkingFacilitiesCommandTest and BuildingFacilitiesCommandTest cover the methods they call
-        $parking = $this->importParkingFacilities($site);
+        $parking = $this->importParkingFacilities($site, $baseBlogUrl);
 
         // @pest-mutate-ignore: RemoveMethodCall
-        $this->importBuildingFacilities($site, $parking);
+        $this->importBuildingFacilities($site, $parking, $baseBlogUrl);
 
         // The site the run targets. A pass for a type that belongs to one site only writes
         // there instead, and the run's site is restored when the loop ends (#887).
