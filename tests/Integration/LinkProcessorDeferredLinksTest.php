@@ -30,6 +30,7 @@ use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\SameSitePolicy;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryFinder;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\UnresolvedLinkMarkers;
@@ -199,7 +200,8 @@ function deferredEntry(string $collection, string $slug, string $id, array $data
  */
 function deferredData(string $id): array
 {
-    $entry = EntryFacade::find($id);
+    // Read from the file: the cached copy would show a change that was never saved
+    $entry = EntryFinder::findEntryById('pages', $id, true) ?? EntryFinder::findEntryById('posts', $id, true);
 
     $data = $entry instanceof Entry ? $entry->data() : null;
 

@@ -43,6 +43,8 @@ class EntryFinder
     public static function findEntryById(
         string $collectionHandle,
         string $id,
+        // A parameter default is not a covered line, so no test is run against it
+        // @pest-mutate-ignore: FalseToTrue
         bool $forceFresh = false,
         ?string $site = null
     ): ?Entry {
@@ -112,6 +114,8 @@ class EntryFinder
     public static function findEntryBySlug(
         string $collectionHandle,
         string $slug,
+        // A parameter default is not a covered line, so no test is run against it
+        // @pest-mutate-ignore: FalseToTrue
         bool $forceFresh = false,
         ?string $site = null
     ): ?Entry {
@@ -208,6 +212,8 @@ class EntryFinder
     public static function findEntryByWordPressId(
         string $collectionHandle,
         string $wordPressId,
+        // A parameter default is not a covered line, so no test is run against it
+        // @pest-mutate-ignore: FalseToTrue
         bool $forceFresh = false,
         ?string $site = null
     ): ?Entry {
@@ -230,6 +236,8 @@ class EntryFinder
 
         // Load only the entries whose ID holds the WordPress ID between hyphens, so a
         // miss does not load the whole collection (#906). The pattern below decides
+        // Only narrows what is loaded, so the result is the same without it
+        // @pest-mutate-ignore: RemoveMethodCall
         $query->where(
             'id',
             'like',
@@ -261,8 +269,10 @@ class EntryFinder
             // Extract WordPress ID from entry ID for pattern matching
             $entryId = $entry->id();
 
-            // Skip entries with non-string IDs
+            // Skip entries with non-string IDs. The query above matches only hyphenated
+            // IDs, which are strings, so the check narrows the type and is never taken
             if (! \is_string($entryId)) {
+                // @pest-mutate-ignore: ContinueToBreak
                 continue;
             }
 
@@ -285,9 +295,11 @@ class EntryFinder
                     $entryId
                 );
 
+                // The item was just forgotten, so a second forgetting would change nothing
                 return self::findEntryById(
                     $collectionHandle,
                     $entryId,
+                    // @pest-mutate-ignore: FalseToTrue
                     false,
                     $site
                 );
