@@ -18,6 +18,8 @@ Other post types in the export are reported but not imported.
 
 The destinations in the table above are used when they exist. When a default destination is not available, the command asks for one.
 
+**Import pages and posts before the redirect rules that point at them.** A rule whose target is the full URL of an imported page or post is stored as a link to its entry, whether the run reads a file or the migration API. If the entry does not exist yet, the rule keeps the WordPress URL. Rerun the redirect rules after importing the content to replace it.
+
 ## Overwrite choices
 
 The command asks how an item that already exists is handled, for each kind of data a content type carries. It asks about terms once per run, before it writes the first term or facility:

@@ -1012,6 +1012,7 @@ The `src/Services/WordPressImport/Globals` directory contains classes that handl
   - Coordinates the creation of global sets across different content types.
   - Manages dependencies between global creation and metadata mapping.
   - Delegates type-specific global set modifications to dedicated creator classes.
+  - Names the export being imported in `ProcessingContext` and clears the last entry's page link before it delegates, so `LinkProcessor` can find a redirect target's page in a run that imports only globals, from a file or the migration API (#888).
   - Reports unaddressed XML keys for debugging.
 - **Methods**:
   - `createGlobals()`: Main entry point for creating global sets.
