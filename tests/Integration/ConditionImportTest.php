@@ -332,6 +332,7 @@ it('registers each condition URL and page link, records its page data and redire
         ->and($run['output'])->toContain("Processing condition 'asthma")
         ->and($asthma->get('original_wordpress_url'))->toBe('https://example.test/condition/asthma/')
         ->and($asthma->get('wordpress_post_id'))->toBeNull()
+        ->and($asthma->get('wordpress_author_login'))->toBe('example-author-1')
         ->and($asthma->get('wordpress_source'))->toBe(['site' => 'example.test', 'id' => 307, 'type' => 'post'])
         ->and($asthma->get('updated_at'))->toBe(new DateTime('2025-06-07 08:09:10')->getTimestamp());
 });

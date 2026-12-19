@@ -791,6 +791,7 @@ it('stamps a created location with its site-qualified source, and no bare post i
 
     expect($source)->toBe(['site' => 'example.test', 'id' => 201, 'type' => 'post'])
         ->and($entry->get('wordpress_post_id'))->toBeNull()
+        ->and($entry->get('wordpress_author_login'))->toBe('clinic-editor')
         // A reader keyed on either the stamp or the older site key finds the same entry
         ->and(\is_array($source) ? $source['site'] : null)->toBe($entry->get('wordpress_source_site'));
 });
@@ -2496,7 +2497,7 @@ function locationExport(
 
     file_put_contents($path, <<<XML
 <?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:wp="http://wordpress.org/export/1.2/">
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:wp="http://wordpress.org/export/1.2/">
 <channel>
 <title>UAMS Health</title>
 <link>{$blogUrl}</link>
@@ -2544,6 +2545,7 @@ function locationExport(
   <category domain="building" nicename="education-building-ii"><![CDATA[Education Building II]]></category>
   <category domain="gmb_cat_location" nicename="physical-therapy-clinic"><![CDATA[Physical Therapy Clinic]]></category>
   <category domain="language" nicename="spanish"><![CDATA[Spanish]]></category>
+  <dc:creator><![CDATA[clinic-editor]]></dc:creator>
 {$main}</item>
 <item>
   <title>Pharmacy</title>

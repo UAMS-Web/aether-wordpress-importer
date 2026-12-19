@@ -565,6 +565,7 @@ it('registers each area URL and page link, records its id, redirect values and u
         ->and($allergy->get('title'))->toBe('Allergy')
         ->and($allergy->get('original_wordpress_url'))->toBe('https://example.test/expertise/allergy/')
         ->and($allergy->get('wordpress_post_id'))->toBeNull()
+        ->and($allergy->get('wordpress_author_login'))->toBe('example-author-1')
         ->and($allergy->get('wordpress_source'))->toBe(['site' => 'example.test', 'id' => 522, 'type' => 'post'])
         ->and($allergy->get('updated_at'))->toBe(new DateTime('2025-06-07 08:09:10')->getTimestamp());
 });
