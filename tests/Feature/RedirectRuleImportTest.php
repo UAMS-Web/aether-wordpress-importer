@@ -570,9 +570,9 @@ function redirectRuleRunImport(
     );
     $globalCreator->setGlobalOverwriteBehavior('Overwrite matching sets');
 
-    // Seed the ProcessingContext with the fixture path so LinkProcessor's
-    // internal-link resolution can read page metadata from the XML
-    ProcessingContext::setXmlPath($xmlPath);
+    // Start with no export path, as a run of redirect rules alone does. GlobalCreator
+    // names the export itself, and seeding it here hid that it did not (#888)
+    ProcessingContext::clearXmlPath();
 
     try {
         // Run the same call ImportWordPress.php makes at runtime
