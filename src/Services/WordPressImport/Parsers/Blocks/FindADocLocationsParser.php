@@ -11,6 +11,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\AcfFieldNormalizer;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\FindADocEntryResolver;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\FindADocTermResolver;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagStripper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogContextHelper;
@@ -42,9 +43,11 @@ class FindADocLocationsParser
      * Create the parser.
      *
      * @param  FindADocEntryResolver  $resolver  Resolves a block's post IDs to the entries those posts became
+     * @param  FindADocTermResolver  $termResolver  Resolves the term IDs the export does not carry to the terms those became
      */
     public function __construct(
-        private readonly FindADocEntryResolver $resolver = new FindADocEntryResolver
+        private readonly FindADocEntryResolver $resolver = new FindADocEntryResolver,
+        private readonly FindADocTermResolver $termResolver = new FindADocTermResolver
     ) {}
 
     /**
@@ -290,7 +293,9 @@ class FindADocLocationsParser
                 continue;
             }
 
-            $termSlug = $this->getTermSlug($termIdString, $terms, $taxonomy);
+            // A page run's export holds no region or location type term, so the imported term is the fallback
+            $termSlug = $this->getTermSlug($termIdString, $terms, $taxonomy)
+                ?? $this->termResolver->slugFor($taxonomy, $termIdString);
             if ($termSlug !== null && $termSlug !== '') {
                 $slugs[] = $termSlug;
                 // Track term for validation
@@ -310,6 +315,8 @@ class FindADocLocationsParser
                     'term_id' => $termIdString,
                 ]
             );
+
+            FindADocTermResolver::reportUnresolved($taxonomy, $termIdString, $site, $pageSlug);
 
             // Log warning about missing term
             Log::warning(

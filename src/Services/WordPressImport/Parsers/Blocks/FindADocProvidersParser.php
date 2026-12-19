@@ -11,6 +11,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\AcfFieldNormalizer;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\FindADocEntryResolver;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\FindADocTermResolver;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagStripper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogContextHelper;
@@ -47,9 +48,11 @@ class FindADocProvidersParser
      * Create the parser.
      *
      * @param  FindADocEntryResolver  $resolver  Resolves a block's post IDs to the entries those posts became
+     * @param  FindADocTermResolver  $termResolver  Resolves the region IDs the export does not carry to the terms those became
      */
     public function __construct(
-        private readonly FindADocEntryResolver $resolver = new FindADocEntryResolver
+        private readonly FindADocEntryResolver $resolver = new FindADocEntryResolver,
+        private readonly FindADocTermResolver $termResolver = new FindADocTermResolver
     ) {}
 
     /**
@@ -394,10 +397,16 @@ class FindADocProvidersParser
         $regions = [];
         $termMap = $this->buildTermMap($terms);
         foreach ($filterRegion as $id) {
-            $fullSlug = $this->getFullTermSlug(
-                $id,
-                $termMap
-            );
+            // A page run's export holds no region term, so the imported term answers for one it lacks
+            $fullSlug = isset($termMap[$id])
+                ? $this->getFullTermSlug($id, $termMap)
+                : $this->termResolver->slugFor('region', $id);
+
+            if ($fullSlug === null) {
+                FindADocTermResolver::reportUnresolved('region', $id, $site, $pageSlug);
+                $fullSlug = $this->getFullTermSlug($id, $termMap);
+            }
+
             $regions[] = $fullSlug;
             if ($pageSlug !== null && $pageSlug !== '') {
                 self::$termsUsed[$id] ??= [];
