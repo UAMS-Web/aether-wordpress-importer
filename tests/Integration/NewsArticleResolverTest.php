@@ -84,7 +84,7 @@ function makeArticleCollection(
 }
 
 /**
- * Create an entry carrying a `wordpress_post_id` and return its id.
+ * Create an entry carrying a `wordpress_source` and return its id.
  *
  * Passing `$id` pins the entry id instead of taking a random one, which is what
  * makes the ambiguity cases below deterministic: entries come back in creation
@@ -92,11 +92,13 @@ function makeArticleCollection(
  * with it. Without that, a dropped `sort()` would go unnoticed whenever the
  * random ids happened to be created in ascending order — roughly half the time.
  *
- * @param  int|string  $wordPressPostId  The value to store under `wordpress_post_id`
+ * @param  int|string  $wordPressPostId  The value to store as the `id` of `wordpress_source`
  * @param  string  $site  The site handle
  * @param  string  $collection  The collection handle
  * @param  string  $slug  The entry slug
  * @param  string|null  $id  An explicit entry id, or null for a random one
+ * @param  string  $type  The type `wordpress_source` carries
+ * @param  bool  $bareKeyOnly  Whether to store only the bare `wordpress_post_id`, as an entry written before #928 does
  * @return string The created entry's id
  */
 function makeArticleEntry(
@@ -104,7 +106,9 @@ function makeArticleEntry(
     string $site = 'default',
     string $collection = 'posts',
     string $slug = 'an-article',
-    ?string $id = null
+    ?string $id = null,
+    string $type = 'post',
+    bool $bareKeyOnly = false
 ): string {
     $entry = EntryFacade::make();
 
@@ -120,7 +124,12 @@ function makeArticleEntry(
     $entry->locale($site);
     $entry->slug($slug);
     $entry->set('title', $slug);
-    $entry->set('wordpress_post_id', $wordPressPostId);
+    // The key the resolver reads (#929); the id stays as given so a string-valued one is still covered
+    if ($bareKeyOnly) {
+        $entry->set('wordpress_post_id', $wordPressPostId);
+    } else {
+        $entry->set('wordpress_source', ['site' => 'uamshealth.com', 'id' => $wordPressPostId, 'type' => $type]);
+    }
     $entry->published(true);
     $entry->save();
 
@@ -425,4 +434,13 @@ it('skips matches that are not entries or carry no id', function (): void {
 
     expect(NewsArticleResolver::entryIdFor('163336', 'default'))->toBe('the-real-one')
         ->and(ambiguousArticleWarnings())->toBe([]);
+});
+
+it('finds no entry that carries only the bare key, or one whose source is a term', function (): void {
+    // Written before #928: the bare id alone, until the backfill (#930) stamps it
+    makeArticleEntry(163336, 'default', 'posts', 'an-old-article', null, 'post', true);
+    makeArticleEntry(163337, 'default', 'posts', 'a-term-article', null, 'term');
+
+    expect(NewsArticleResolver::entryIdFor('163336', 'default'))->toBeNull()
+        ->and(NewsArticleResolver::entryIdFor('163337', 'default'))->toBeNull();
 });

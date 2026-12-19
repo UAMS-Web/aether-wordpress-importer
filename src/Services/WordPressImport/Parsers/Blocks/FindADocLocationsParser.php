@@ -25,7 +25,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  *     Statamic `uamsweb_block_fad_locations` fieldset. Validates required fields,
  *     tracks `location_type` and `region` taxonomy terms for validation, and
  *     resolves `expertise` and `locations` post IDs to the entries those posts
- *     were imported as, by `wordpress_post_id` (#914).
+ *     were imported as, by `wordpress_source` (#914, #929).
  *   - Normalizes ACF field names using `AcfFieldNormalizer` utility for
  *     consistent field mapping across different WordPress ACF data structures.
  */

@@ -2009,7 +2009,7 @@ function locationLinkTarget(string $collection, int $postId, string $id): void
     $entry->collection($collection);
     $entry->locale('default');
     $entry->slug($id);
-    $entry->data(['title' => $id, 'wordpress_post_id' => $postId]);
+    $entry->data(['title' => $id, 'wordpress_source' => ['site' => 'uamshealth.com', 'id' => $postId, 'type' => 'post']]);
     $entry->save();
 }
 
