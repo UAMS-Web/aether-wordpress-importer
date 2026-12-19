@@ -28,8 +28,11 @@ name: CI
 #   chain's default is 45 and its cap 360). At the 3.2 seconds per mutant measured on #536, a file
 #   of about 3,800 mutants takes about 200 minutes, so it fits; a pull request whose changed files
 #   need longer still fails `CI` until a file is split or annotated. There is no schedule: the full
-#   pass ran 2h52m without finishing under the chain's 180-minute limit, so it stays a local run.
-#   A manual `workflow_dispatch` run would start the full pass and hit the same limit.
+#   pass ran 2h52m without finishing in one job under the chain's 180-minute limit. `mutate-shards`
+#   splits the work across 8 jobs, as `UAMS-Web/UAMSWP-Find-a-Doc` does (#963): a pull request's
+#   or a push's changed files (one job when fewer than two change), and a manual `workflow_dispatch`
+#   run's full pass, each full-pass job held to `mutate-full-timeout-minutes`. Whether the full
+#   pass fits 8 jobs of 345 minutes is not yet measured, so a schedule is decided after it is.
 #   `mutate-parallel` passes `--parallel` to `composer mutate`, so the mutants run concurrently (#898).
 #   `mutate-ignore` runs only while `mutate` is on.
 # - Since `v0.28.0` the chain runs `changed-tests` by default, on Linux, over `tests/Unit` unless
@@ -87,7 +90,7 @@ on:
   push:
     branches: [main]
   # Lets the workflow be run on demand against a branch. The chain's mutate job mutates everything
-  # on a manual run, which does not finish on a hosted runner (#519).
+  # on a manual run, split across `mutate-shards` jobs (#519, #963).
   workflow_dispatch:
 
 # A new push to a pull request cancels that pull request's stale run. Every other run (a push to
@@ -121,6 +124,13 @@ jobs:
       # Runs the mutants of the mutate job concurrently (#898). On one changed file of 192 mutants the
       # mutation phase fell from 698 s to 386 s with the same count and score; see docs/DECISIONS.md.
       mutate-parallel: true
+      # Splits the mutation work across up to 8 jobs, balanced by file size, as UAMSWP-Find-a-Doc
+      # does (#963). A pull request or a push splits its changed files (never more jobs than files,
+      # and one file stays one job), each job held to mutate-timeout-minutes.
+      mutate-shards: 8
+      # The limit of each job of a manual run's full pass, which mutates every file under src; the
+      # Find-a-Doc caller's value, below the chain's 360-minute cap (#963).
+      mutate-full-timeout-minutes: 345
       # Fails on a tracked file named like a secret or personal data (#826).
       guard: true
       # The chain's report of changed tests against base reads the suites this package's CI runs (#685).
