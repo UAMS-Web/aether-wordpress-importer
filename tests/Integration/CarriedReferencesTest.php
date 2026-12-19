@@ -408,6 +408,8 @@ it('puts a resolved reference where WordPress had it, around what an editor chan
 })->with([
     'between two others' => [[['value' => 'a'], ['source' => carriedSource(8)], ['value' => 'b']], ['a', 'b'], ['a', 'loc-8', 'b']],
     'first' => [[['source' => carriedSource(8)], ['value' => 'a']], ['a'], ['loc-8', 'a']],
+    'first of several' => [[['source' => carriedSource(8)], ['value' => 'a'], ['value' => 'b']], ['a', 'b'], ['loc-8', 'a', 'b']],
+    'a field stored with keys' => [[['value' => 'a'], ['source' => carriedSource(8)]], ['first' => 'a'], ['a', 'loc-8']],
     'last' => [[['value' => 'a'], ['value' => 'b'], ['source' => carriedSource(8)]], ['a', 'b'], ['a', 'b', 'loc-8']],
     'two in a row' => [[['value' => 'a'], ['source' => carriedSource(9)], ['source' => carriedSource(8)], ['value' => 'b']], ['a', 'b'], ['a', 'loc-9', 'loc-8', 'b']],
     'the one before it removed' => [[['value' => 'a'], ['value' => 'b'], ['source' => carriedSource(8)]], ['a', 'mine'], ['a', 'loc-8', 'mine']],
@@ -432,16 +434,16 @@ it('does not take a value that only reads as the same number for the reference',
 
 it('keeps what is still open, and reports it with the page and the id', function (): void {
     carriedEntry('clinical_locations', 'loc-8', ['wordpress_source' => carriedSource(8)]);
-    carriedPage([['source' => carriedSource(9)], ['source' => carriedSource(8)], ['value' => 'a']], ['a']);
+    carriedPage([['value' => 'a'], ['source' => carriedSource(9)], ['source' => carriedSource(8)]], ['a']);
     ProcessingContext::setWordPressPageLink('https://uamshealth.com/the-last-page-imported/');
 
     $output = new BufferedOutput;
     CarriedReferences::resolve('default', $output);
     $warnings = ImportWarningManager::getWarnings('content', 'find_a_doc_unresolved_post');
 
-    expect(carriedLocations())->toBe(['loc-8', 'a'])
+    expect(carriedLocations())->toBe(['a', 'loc-8'])
         ->and(carriedData('page-default')['wordpress_unresolved_references'] ?? null)->toBe([
-            ['set' => 'block001', 'field' => 'locations', 'wordpress_type' => 'location', 'order' => [['source' => carriedSource(9)], ['value' => 'loc-8'], ['value' => 'a']]],
+            ['set' => 'block001', 'field' => 'locations', 'wordpress_type' => 'location', 'order' => [['value' => 'a'], ['source' => carriedSource(9)], ['value' => 'loc-8']]],
         ])
         ->and($warnings)->toHaveCount(1)
         ->and($warnings[0])->toMatchArray(['site' => 'default', 'page_slug' => 'page-default', 'page_url' => 'https://uamshealth.com/northwest/', 'post_type' => 'location', 'post_id' => '9'])
@@ -490,6 +492,20 @@ it('drops the references of a block an editor deleted, without reporting them', 
         ->and(carriedData('page-default'))->not->toHaveKey('wordpress_unresolved_references')
         ->and(ImportWarningManager::getWarnings('content', 'find_a_doc_unresolved_post'))->toBe([])
         ->and($output->fetch())->toBe('');
+});
+
+it('counts only what it filled in when another block is gone', function (): void {
+    carriedEntry('clinical_locations', 'loc-8', ['wordpress_source' => carriedSource(8)]);
+    carriedEntry('pages', 'two', ['wordpress_unresolved_references' => [
+        ['set' => 'deleted1', 'field' => 'locations', 'wordpress_type' => 'location', 'order' => [['source' => carriedSource(8)]]],
+        ['field' => 'locations', 'wordpress_type' => 'location', 'order' => [['source' => carriedSource(8)]]],
+    ]]);
+    $output = new BufferedOutput;
+
+    CarriedReferences::resolve('default', $output);
+
+    expect(carriedData('two'))->toBe(['title' => 'two', 'locations' => ['loc-8']])
+        ->and($output->fetch())->toBe("Filled in 1 reference(s) of 'two' to content imported after it.".PHP_EOL);
 });
 
 it('matches a target on the site the page came from, whatever site the run imports', function (): void {

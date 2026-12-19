@@ -98,6 +98,7 @@ final class UnresolvedReferenceMarkers
         // @pest-mutate-ignore: InstanceOfToTrue
         $entries = $found instanceof Collection ? $found->all() : [];
 
+        // @pest-mutate-ignore: UnwrapArrayFilter, InstanceOfToTrue
         return \array_filter($entries, static fn (mixed $entry): bool => $entry instanceof Entry);
     }
 

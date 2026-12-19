@@ -38,13 +38,6 @@ final class CarriedReferences
     private array $answers = [];
 
     /**
-     * The resolvers of each source site.
-     *
-     * @var array<string, array{FindADocEntryResolver, FindADocTermResolver}>
-     */
-    private array $resolvers = [];
-
-    /**
      * @param  string  $site  The Statamic site handle
      */
     private function __construct(
@@ -285,14 +278,11 @@ final class CarriedReferences
         // Many pages can wait for one target, and nothing is imported during this pass, so a miss is kept as well
         if (! \array_key_exists($key, $this->answers)) {
             // The target is the one on the site the page came from, whatever site this run imports
-            [$entries, $terms] = $this->resolvers[$source['site']] ??= [
-                new FindADocEntryResolver(static fn (string $collection, string $site, string $postId): array => ProviderRelationshipMapper::hostEntries($collection, $site, $postId, $source['site'])),
-                new FindADocTermResolver(static fn (string $taxonomy, int $termId): array => FindADocTermResolver::hostTerms($taxonomy, $termId, $source['site'])),
-            ];
-
             $this->answers[$key] = $source['type'] === WordPressSource::TERM
-                ? $terms->slugFor($wordPressType, (string) $source['id'])
-                : $entries->entryIdFor($wordPressType, (string) $source['id'], $this->site);
+                ? new FindADocTermResolver(static fn (string $taxonomy, int $termId): array => FindADocTermResolver::hostTerms($taxonomy, $termId, $source['site']))
+                    ->slugFor($wordPressType, (string) $source['id'])
+                : new FindADocEntryResolver(static fn (string $collection, string $site, string $postId): array => ProviderRelationshipMapper::hostEntries($collection, $site, $postId, $source['site']))
+                    ->entryIdFor($wordPressType, (string) $source['id'], $this->site);
         }
 
         return $this->answers[$key];
