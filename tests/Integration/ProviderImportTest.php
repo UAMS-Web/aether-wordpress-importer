@@ -941,14 +941,43 @@ it('records the Workday ids a saved provider holds, for the entries imported aft
 });
 
 /**
+ * Add a `health` site, with the location of post 900 imported into it as well.
+ */
+function providerHealthLocation(): void
+{
+    Site::setSites([
+        'default' => ['name' => 'Default', 'locale' => 'en_US', 'url' => '/'],
+        'health' => ['name' => 'Health', 'locale' => 'en_US', 'url' => '/health/'],
+    ]);
+
+    $collection = CollectionFacade::make('clinical_locations');
+    $collection->sites(['default', 'health']);
+    $collection->save();
+
+    $entry = EntryFacade::make();
+
+    if (! $entry instanceof Entry) {
+        throw new RuntimeException('Could not make an entry.');
+    }
+
+    $entry->collection('clinical_locations');
+    $entry->locale('health');
+    $entry->id('loc-900-health');
+    $entry->slug('uams-medical-center');
+    $entry->data(['title' => 'UAMS Medical Center', 'wordpress_source' => ['site' => 'uamshealth.com', 'id' => 900, 'type' => 'post']]);
+    $entry->save();
+}
+
+/**
  * Run the creator over the fixture export.
  *
  * @param  string  $entryBehavior  The entry overwrite behavior
  * @param  string|null  $path  The export to read, or null for the hand-written one
  * @param  AssetImporter|null  $assetImporter  The asset importer, or null for the default
+ * @param  string|null  $runSite  The site the run targets, or null to leave it unset
  * @return array{output: string, pageData: array<int|string, mixed>, converted: list<string>} What the run printed, returned and converted
  */
-function providerImportRun(string $entryBehavior = 'Overwrite matching files', ?string $path = null, ?AssetImporter $assetImporter = null): array
+function providerImportRun(string $entryBehavior = 'Overwrite matching files', ?string $path = null, ?AssetImporter $assetImporter = null, ?string $runSite = null): array
 {
     $parser = new XmlParser;
     $parser->parse($path ?? providerExport());
@@ -958,6 +987,7 @@ function providerImportRun(string $entryBehavior = 'Overwrite matching files', ?
 
     $creator = new ProviderEntryCreator;
     $creator->setEntryOverwriteBehavior($entryBehavior);
+    $creator->setRunSite($runSite);
 
     $pageData = $creator->createEntries('default', 'people', $parser, $assetImporter ?? new AssetImporter, $output, new MetadataMapper, $converter);
 
@@ -1511,6 +1541,29 @@ final class ProviderEmptyPathImporter extends AssetImporter
         return \in_array($url, $this->emptyFor, true) ? '' : $url;
     }
 }
+
+it('links a provider to the location on the site the run targets, not the one on the default site (#891)', function (): void {
+    providerHealthLocation();
+
+    providerImportRun(runSite: 'health');
+    $mccoy = providerEntry('leonard-mccoy');
+
+    // Post 900 is also `loc-900` on the default site, so a link resolved there would name that one
+    expect($mccoy->locale())->toBe('default')
+        ->and($mccoy->get('clinical_locations'))->toBe(['loc-900-health']);
+});
+
+it('reports a link no entry resolved in the final pass of the site the run targets (#891)', function (): void {
+    providerHealthLocation();
+    providerImportRun(runSite: 'health');
+    ImportWarningManager::clearWarnings();
+
+    UnresolvedFindADocLinks::resolve('health', new BufferedOutput);
+
+    expect(ImportWarningManager::getWarnings('content', 'provider_values_not_imported'))->toBe([
+        ['site' => 'health', 'collection' => 'people', 'field' => 'physician_locations', 'target_collection' => 'clinical_locations', 'links' => 1, 'detail' => 'physician_locations: 1 link to posts that are not clinical_locations posts in this run', 'post_ids' => ['901']],
+    ]);
+});
 
 it('notes each provider it reads, so a link to one is reported against the item that holds it (#816)', function (): void {
     providerImportRun();

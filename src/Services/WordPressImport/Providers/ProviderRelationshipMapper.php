@@ -7,6 +7,7 @@ namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers;
 use Closure;
 use Illuminate\Support\Collection;
 use Statamic\Entries\Entry;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\DefaultSiteCollections;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryQueryHelper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressSource;
@@ -17,7 +18,10 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPres
  *
  * Each field is a list of WordPress post ids. Each id is resolved to the entry an
  * import made of that post, the one carrying it as `wordpress_source` in the target
- * collection on the same site (#929), and the field holds those entries in WordPress order.
+ * collection (#929), and the field holds those entries in WordPress order. A provider is
+ * written to the default site whatever site the run targets, and the posts it links to are
+ * not, so each is looked up on the site the run targets (#891); a link into a collection
+ * whose entries belong to the default site, such as `people`, is looked up there.
  * A post no entry carries yet is returned under `missing` rather than written: its own
  * import has not run, or the post no longer exists, which UnresolvedFindADocLinks tells
  * apart once the run is over (#816). The host keeps each field in two-way sync with the
@@ -57,9 +61,12 @@ final class ProviderRelationshipMapper
      * Create the mapper.
      *
      * @param  (Closure(string, string, string): list<string>)|null  $find  Finds the entry ids carrying a post id, by collection, site and post id; reads Statamic when null
+     * @param  array<string, array{field: string, collection: string}>  $relationships  Each link: its meta key, as its entry field and target collection
      */
-    public function __construct(?Closure $find = null)
-    {
+    public function __construct(
+        ?Closure $find = null,
+        private readonly array $relationships = self::RELATIONSHIPS
+    ) {
         $this->find = $find ?? self::hostEntries(...);
     }
 
@@ -67,16 +74,16 @@ final class ProviderRelationshipMapper
      * Map a provider's links.
      *
      * @param  array<string, string>  $meta  The provider's postmeta, one value per key
-     * @param  string  $site  The Statamic site the provider is imported into
+     * @param  string  $runSite  The Statamic site the run targets, which holds the linked posts' entries; not the site the provider is written to
      * @return array{data: array<string, list<string>>, unreadable: list<string>, missing: list<array{key: string, collection: string, posts: non-empty-list<string>}>} The fields, each value left out, and each field's posts no entry carries
      */
-    public function map(array $meta, string $site): array
+    public function map(array $meta, string $runSite): array
     {
         $data = [];
         $unreadable = [];
         $missingLinks = [];
 
-        foreach (self::RELATIONSHIPS as $key => ['field' => $field, 'collection' => $collection]) {
+        foreach ($this->relationships as $key => ['field' => $field, 'collection' => $collection]) {
             $value = trim($meta[$key] ?? '');
 
             if ($value === '') {
@@ -98,6 +105,7 @@ final class ProviderRelationshipMapper
                 continue;
             }
 
+            $site = DefaultSiteCollections::for($collection, $runSite);
             $entryIds = [];
             $missing = [];
 

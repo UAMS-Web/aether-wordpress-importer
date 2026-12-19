@@ -327,6 +327,14 @@ final class IwriEntries extends EntryCreator
     /**
      * {@inheritDoc}
      */
+    public function setRunSite(?string $runSite): void
+    {
+        IwriLog::add('entries.runSite', $runSite);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
     public function setTaxonomyOverwriteBehavior(string $behavior): void
     {
         IwriLog::add('entries.taxonomyOverwrite', $behavior);
@@ -2060,6 +2068,8 @@ it('writes people content to the default site whatever site the run targets (#88
         ->and(array_map(static fn (array $call): array => [$call[0], $call[1], $call[2]], IwriLog::of('entries.create')))
         ->toBe([['default', $type, 'people']])
         ->and($resolved)->toBe(['default'])
+        // The entry creator is told the site the run targets, where a provider's links are (#891)
+        ->and(IwriLog::of('entries.runSite'))->toBe([['health']])
         ->and(IwriLog::of('deferred.final'))->toBe([['health']])
         ->and(IwriDeferred::$resolvedSite)->toBe('health')
         ->and($output)->toContain("'$type' content belongs to the 'default' site, so it is written there rather than to 'health'.\n");
