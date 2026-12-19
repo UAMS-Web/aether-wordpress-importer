@@ -51,7 +51,7 @@ final class WordPressSourceIndex extends Value
         // An index is always named by a column; the check narrows the type
         // @pest-mutate-ignore: BooleanAndToBooleanOr
         return \is_array($source) && \is_string($column)
-            ? ($source[Str::after($column, WordPressSource::KEY.'->')] ?? null)
+            ? ($source[Str::after($column, '->')] ?? null)
             : null;
     }
 }
