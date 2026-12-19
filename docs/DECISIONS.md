@@ -1885,6 +1885,7 @@ The standalone test bases now refuse stray HTTP: `StatamicTestCase` for `tests/I
 **Unresolved links are held under the run's site too.** The final pass reports only the links held for the site the run targets, so a provider's unresolved links, held under `default`, were left out of the summary of any run targeting another site. The warning for such a link now names the run's site.
 
 **Rejected:** falling back to the default site when the run's site holds no entry for a post. A clinical entry on the default site is another import's, and linking it would hide that the run's own entry is missing.
+
 ## 2026-12-19 The `wordpress_source` backfill asks for the source sites, and drops the bare id only when told (#930)
 
 **Context.** #914 replaces the bare `wordpress_post_id` with `wordpress_source: {site, id, type}`, and #930 backfills entries written before the key existed, then drops the bare id. Two things the ticket takes for granted do not hold. An old entry does not store its WordPress site, only its page's address, and an address does not say whether `/northwest` is a subdirectory site or a page. And the bare id still has readers: the host app builds its `?p=<id>` redirects from it (`MigrationRedirectGenerator` in `UAMS-Web/uams-statamic`), a location re-import finds the existing entry by it, and a redirect domain entry counts as imported only while it holds it.
