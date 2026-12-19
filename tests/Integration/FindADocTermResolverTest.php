@@ -33,11 +33,13 @@ beforeEach(function (): void {
 
     ImportWarningManager::clearWarnings();
     ProcessingContext::clearWordPressPageLink();
+    ProcessingContext::clearSourceSite();
 });
 
 afterEach(function (): void {
     ImportWarningManager::clearWarnings();
     ProcessingContext::clearWordPressPageLink();
+    ProcessingContext::clearSourceSite();
 });
 
 /**
@@ -122,6 +124,18 @@ it('looks past a term that does not match', function (): void {
     expect((new FindADocTermResolver)->slugFor('region', '5629'))->toBe('northwest');
 });
 
+it('matches the site the run imports from, so the same id on another site does not answer', function (): void {
+    resolverTerm('regions', 'elsewhere', ['site' => 'other.example', 'id' => 5629, 'type' => 'term']);
+    resolverTerm('regions', 'northwest-arkansas', ['site' => 'uamshealth.com', 'id' => 5629, 'type' => 'term']);
+
+    ProcessingContext::setSourceSite('https://uamshealth.com/');
+    expect((new FindADocTermResolver)->slugFor('region', '5629'))->toBe('northwest-arkansas')
+        ->and(ImportWarningManager::getWarnings('content', 'ambiguous_wordpress_term_id'))->toBe([]);
+
+    ProcessingContext::setSourceSite('https://third.example/');
+    expect((new FindADocTermResolver)->slugFor('region', '5629'))->toBeNull();
+});
+
 it('takes the first slug in order, whatever order they are found in', function (): void {
     $resolver = new FindADocTermResolver(fn (): array => ['zeta', 'alpha']);
 
@@ -187,4 +201,20 @@ it('reports a term no export or imported term carries, with the page and the id'
                 .'not hold it. The term is not imported or seeded with its id yet, so run the term import, or the '
                 .'content change that stamps the seeded terms, before pages. The block keeps the terms that did resolve.',
         ]);
+});
+
+it('reports a term once per page, however many blocks name it', function (): void {
+    ProcessingContext::setWordPressPageLink('https://uamshealth.com/northwest/');
+    FindADocTermResolver::reportUnresolved('region', '5629', 'default', 'northwest');
+    FindADocTermResolver::reportUnresolved('region', '5629', 'default', 'northwest');
+    FindADocTermResolver::reportUnresolved('region', '5630', 'default', 'northwest');
+    FindADocTermResolver::reportUnresolved('location_type', '5629', 'default', 'northwest');
+    ProcessingContext::setWordPressPageLink('https://uamshealth.com/other/');
+    FindADocTermResolver::reportUnresolved('region', '5629', 'default', 'other');
+
+    $warnings = ImportWarningManager::getWarnings('content', 'find_a_doc_unresolved_term');
+
+    expect(array_column($warnings, 'term_id'))->toBe(['5629', '5630', '5629', '5629'])
+        ->and(array_column($warnings, 'taxonomy'))->toBe(['region', 'region', 'location_type', 'region'])
+        ->and(array_column($warnings, 'page_slug'))->toBe(['northwest', 'northwest', 'northwest', 'other']);
 });
