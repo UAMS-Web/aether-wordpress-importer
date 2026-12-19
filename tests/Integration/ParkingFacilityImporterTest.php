@@ -222,7 +222,7 @@ function parkingReadFromFiles(): void
  */
 function parkingImport(array $terms, bool $overwrite = true): ParkingFacilityResult
 {
-    return new ParkingFacilityImporter()->import($terms, [5625 => 'Central Arkansas', 5629 => 'Northwest Arkansas'], 'default', $overwrite);
+    return new ParkingFacilityImporter()->import($terms, [5625 => 'Central Arkansas', 5629 => 'Northwest Arkansas'], 'default', $overwrite, '');
 }
 
 it('overwrites the curated entry with the same slug, keeping its id and blueprint', function (): void {
@@ -632,6 +632,23 @@ it('leaves an entry in another site alone, whatever its slug', function (): void
     expect($kept instanceof Entry ? $kept->get('city') : null)->toBe('Conway');
 });
 
+it('writes a new entry into the site the run names', function (): void {
+    config(['statamic.system.multisite' => true]);
+    Site::setSites([
+        'default' => ['name' => 'Default', 'locale' => 'en_US', 'url' => '/'],
+        'other' => ['name' => 'Other', 'locale' => 'en_US', 'url' => '/other/'],
+    ]);
+
+    $collection = CollectionFacade::findByHandle('facilities');
+    $collection?->sites(['default', 'other']);
+    $collection?->save();
+
+    $result = new ParkingFacilityImporter()->import([parkingTerm(8531, 'deck', 'Deck')], [], 'other', true, '');
+
+    expect($result->created)->toBe(1)
+        ->and(parkingEntry('deck')->locale())->toBe('other');
+});
+
 it('writes a later value after earlier rows and a region that already match', function (): void {
     parkingCurated('deck', 'parking_facility', [
         'title' => 'Deck',
@@ -788,4 +805,85 @@ it('gives an entry left as it is to one term only', function (): void {
     expect([$result->created, $result->unchanged])->toBe([1, 1])
         ->and(parkingEntry('curated-deck')->get('city'))->toBe('Conway')
         ->and(parkingEntry('deck-west')->get('city'))->toBe('Benton');
+});
+
+/**
+ * Import the terms from a site, as the command does with the export's `wp:base_blog_url`.
+ *
+ * @param  list<array<string, mixed>>  $terms  The term records
+ * @param  string  $sourceUrl  The site the terms were read from
+ * @param  bool  $overwrite  Whether an existing entry's data is replaced
+ */
+function parkingImportFrom(array $terms, string $sourceUrl, bool $overwrite = true): ParkingFacilityResult
+{
+    return new ParkingFacilityImporter()->import($terms, [], 'default', $overwrite, $sourceUrl);
+}
+
+it('stamps a created entry with the term it came from', function (): void {
+    parkingImportFrom([parkingTerm(7800, 'deck', 'Deck')], 'https://UAMShealth.com/');
+
+    expect(parkingEntry('deck')->get('wordpress_source'))->toBe(['site' => 'uamshealth.com', 'id' => 7800, 'type' => 'term']);
+});
+
+it('stamps an entry it matched, and keeps the values it writes', function (): void {
+    parkingCurated('deck', 'parking_facility', ['title' => 'Deck', 'city' => 'Conway']);
+
+    $result = parkingImportFrom([parkingTerm(7800, 'deck', 'Deck', ['parking_city' => 'Little Rock'])], 'https://uamshealth.com');
+
+    expect($result->updated)->toBe(1)
+        ->and(parkingEntry('deck')->get('wordpress_source'))->toBe(['site' => 'uamshealth.com', 'id' => 7800, 'type' => 'term'])
+        ->and(parkingEntry('deck')->get('city'))->toBe('Little Rock');
+});
+
+it('counts a missing stamp as a change once, then writes nothing, also over entries read from their files', function (): void {
+    $terms = [parkingTerm(7800, 'deck', 'Deck')];
+
+    parkingImportFrom($terms, '');
+    $stamped = parkingImportFrom($terms, 'https://uamshealth.com');
+    parkingReadFromFiles();
+    $again = parkingImportFrom($terms, 'https://uamshealth.com');
+
+    expect(parkingEntry('deck')->get('wordpress_source'))->toBe(['site' => 'uamshealth.com', 'id' => 7800, 'type' => 'term'])
+        ->and([$stamped->created, $stamped->updated, $stamped->unchanged])->toBe([0, 1, 0])
+        ->and([$again->created, $again->updated, $again->unchanged])->toBe([0, 0, 1]);
+});
+
+it('corrects a stamp that names another term or site', function (string $sourceUrl, int $id): void {
+    parkingImportFrom([parkingTerm(7800, 'deck', 'Deck')], 'https://uamshealth.com');
+
+    $result = parkingImportFrom([parkingTerm($id, 'deck', 'Deck')], $sourceUrl);
+
+    expect($result->updated)->toBe(1)
+        ->and(parkingEntry('deck')->get('wordpress_source'))->toBe(['site' => parse_url($sourceUrl, PHP_URL_HOST), 'id' => $id, 'type' => 'term']);
+})->with([
+    'another term' => ['https://uamshealth.com', 7801],
+    'another site' => ['https://example.org', 7800],
+]);
+
+it('keeps the stamp an entry holds when a run names no site', function (): void {
+    $terms = [parkingTerm(7800, 'deck', 'Deck')];
+    parkingImportFrom($terms, 'https://uamshealth.com');
+
+    $result = parkingImportFrom([parkingTerm(7800, 'deck', 'Deck', ['parking_city' => 'Conway'])], '');
+
+    expect($result->updated)->toBe(1)
+        ->and(parkingEntry('deck')->get('wordpress_source'))->toBe(['site' => 'uamshealth.com', 'id' => 7800, 'type' => 'term'])
+        ->and(parkingEntry('deck')->get('city'))->toBe('Conway');
+});
+
+it('stamps nothing for a term with no id or a site with no host', function (): void {
+    parkingImportFrom([parkingTerm(0, 'deck', 'Deck')], 'https://uamshealth.com');
+    parkingImportFrom([parkingTerm(7801, 'lot', 'Lot')], 'not a url');
+
+    expect(parkingEntry('deck')->get('wordpress_source'))->toBeNull()
+        ->and(parkingEntry('lot')->get('wordpress_source'))->toBeNull();
+});
+
+it('does not stamp an entry it leaves as it is', function (): void {
+    parkingCurated('deck', 'parking_facility', ['title' => 'Deck']);
+
+    $result = parkingImportFrom([parkingTerm(7800, 'deck', 'Deck')], 'https://uamshealth.com', false);
+
+    expect($result->unchanged)->toBe(1)
+        ->and(parkingEntry('deck')->get('wordpress_source'))->toBeNull();
 });
