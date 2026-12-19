@@ -165,6 +165,10 @@ The command includes specialized support for importing MinervaKB articles from W
    - Build content trees if applicable.
 5. **Completion**: When the user is done importing (declines "import more content"), the command clears the Stache, runs navigation import and deferred processing, measures filesize (when `WORDPRESS_IMPORT_MEASURE_FILESIZE` is not false), clears the selected site and form caches, clears the Laravel cache, runs Bard content sanitization on all collection entries (so YAML is formatted properly), displays import warnings, and reports "Import process complete." Until then, the command offers to import additional content types after each run.
 
+### How the command is laid out
+
+`ImportWordPress` keeps the command's name, signature and options, and the run's order in `importParts()`. The steps of that run live in traits under `src/Console/Commands/Concerns/`, so a change to one step is mutation-tested on its own file: `PreparesImportRun` (forgetting the previous run, reading the parts, selecting the site), `GatesImportContentTypes` (the checks a type passes before it is written, each answering with an `ImportGate`), `ImportsContentTypeDestinations` (writing a type to its collection or global set and resetting what the pass left behind) and `FinishesImportRun` (the passes after the last type, and the exit status).
+
 ### File Validation
 
 The command checks if the provided XML file exists using the `file_exists()` function within `src/Console/Commands/ImportWordPress.php`. If the file is not found, an error message is displayed, and the process exits with a failure code.
