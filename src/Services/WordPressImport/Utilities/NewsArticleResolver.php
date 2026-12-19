@@ -13,18 +13,9 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Taxonomies\PostCat
  *
  * `uamsweb_block_news`'s `full` format picks its featured article through an
  * `entries` field over `posts`, while WordPress stores that selection as a raw
- * post id. The map between them already exists and needed no new field: since
- * wordpress-importer-archive#446 every imported post carries `wordpress_post_id` in its entry data (and, since #928, `wordpress_source`), spread
- * in by {@see XpathHelper::extractMigrationRedirectMetadata()} for the migration
- * redirect generator. Nothing in *this importer* read it back off a saved entry
- * until now — the host app does, in `MigrationRedirectGenerator::…` — which is
- * why `UAMS-Web/wordpress-importer-archive#621` was filed believing no durable id
- * existed.
- *
- * Verified against `uams-statamic@origin/main` before relying on it: the key
- * persists in entry data as an `integer` with no blueprint field defining it, it
- * survives serialization to the entry file, and an `Entry::query()` `where()` on
- * it matches by int and by string alike.
+ * post id. The map between them is `wordpress_source`, which every imported post
+ * carries in its entry data and {@see WordPressSource} builds and reads. It
+ * replaced the bare `wordpress_post_id` (#929, #990).
  *
  * **Only hits are memoized.** A miss is deliberately re-queried, for the reason
  * {@see PostCategoryEntryResolver}
@@ -107,7 +98,7 @@ final class NewsArticleResolver
     /**
      * Whether this raw ACF value is shaped like a WordPress post id at all.
      *
-     * Adopts two of the three rules {@see XpathHelper::extractMigrationRedirectMetadata()}
+     * Adopts two of the three rules {@see WordPressSource::id()}
      * applies before stamping — `ctype_digit` and greater than zero — because a
      * value failing either can name no stamped entry. It deliberately does **not**
      * adopt the third. The writer `trim()`s first, and it is right to: its input is

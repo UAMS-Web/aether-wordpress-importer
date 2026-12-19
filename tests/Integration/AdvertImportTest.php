@@ -204,7 +204,7 @@ it('maps every populated listing field to its blueprint handle', function (): vo
 
     // What the migration redirect generator and the change tracking read
     expect($entry->get('original_wordpress_url'))->toBe('https://example.test/classifieds/advert/bike-for-sale/')
-        ->and($entry->get('wordpress_post_id'))->toBe(101)
+        ->and($entry->get('wordpress_post_id'))->toBeNull()
         ->and($entry->get('wordpress_source'))->toBe(['site' => 'example.test/classifieds', 'id' => 101, 'type' => 'post'])
         ->and($entry->get('updated_at'))->toBeInt();
 

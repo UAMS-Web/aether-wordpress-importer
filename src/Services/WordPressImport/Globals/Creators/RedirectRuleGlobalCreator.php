@@ -43,6 +43,14 @@ class RedirectRuleGlobalCreator extends BaseGlobalCreator
     public const DOMAIN_COLLECTION = 'redirect_domains';
 
     /**
+     * The data key naming the rule a redirect domains entry was imported from, and so marking it as imported.
+     *
+     * It holds the rule's `wp:post_id` from the export: a Safe Redirect Manager post id, or a plugin-prefixed id
+     * such as `redirection-12`. A plugin rule is not a WordPress post, so it has no `wordpress_source` (#990).
+     */
+    public const string RULE_KEY = 'wordpress_redirect_rule';
+
+    /**
      * The domain list a redirect domains entry's `host` refers to, where the host application keeps one (#347).
      *
      * `UAMS-Web/aether-redirects` stores one published record per trusted domain here, and a rule's
@@ -484,7 +492,7 @@ class RedirectRuleGlobalCreator extends BaseGlobalCreator
         // What the domain holds after the run, so a check needs no look at the content tree (#254)
         $stored = \count($this->importedDomainEntries($host, $hostValue));
 
-        $output->writeln("<info>Redirect domain {$host}: {$stored} stored with a wordpress_post_id.</info>");
+        $output->writeln("<info>Redirect domain {$host}: {$stored} imported entries stored.</info>");
 
         if ($unsupportedResponses > 0) {
             $output->writeln("  - <comment>{$unsupportedResponses} rule(s) for {$host} use a response code the redirect domains blueprint does not offer; it was kept as WordPress served it.</comment>");
@@ -614,7 +622,7 @@ class RedirectRuleGlobalCreator extends BaseGlobalCreator
      * @param  string  $site  The Statamic site handle being imported into, for target resolution
      * @param  AssetImporter  $assetImporter  Instance for importing linked files
      * @param  OutputInterface  $output  Console output for logging
-     * @return array{host: string, wordpress_post_id: string, enabled: bool, whole_domain: bool, source: string, use_regex: bool, response: string, order: int, notes?: string, target_type: string, target_url?: string, target_entry?: list<string>}
+     * @return array{host: string, wordpress_redirect_rule: string, enabled: bool, whole_domain: bool, source: string, use_regex: bool, response: string, order: int, notes?: string, target_type: string, target_url?: string, target_entry?: list<string>}
      */
     private function domainEntryFields(
         string $hostValue,
@@ -640,7 +648,7 @@ class RedirectRuleGlobalCreator extends BaseGlobalCreator
 
         $fields = [
             'host' => $hostValue,
-            'wordpress_post_id' => XpathHelper::getStringValue($rule, 'wp:post_id'),
+            self::RULE_KEY => XpathHelper::getStringValue($rule, 'wp:post_id'),
             'enabled' => true,
             'whole_domain' => false,
             'source' => $source,
@@ -762,8 +770,9 @@ class RedirectRuleGlobalCreator extends BaseGlobalCreator
     /**
      * Every redirect domains entry for a host that an import wrote (wordpress-importer-archive#1311).
      *
-     * Only entries carrying a `wordpress_post_id` came from a WordPress rule. An entry an editor
-     * authored in the control panel has none, so a re-import never disables it.
+     * Only an entry carrying {@see self::RULE_KEY} came from a WordPress rule, or one imported before
+     * that key existed, which carries the same id as `wordpress_post_id` (#990). An entry an editor
+     * authored in the control panel has neither, so a re-import never disables it.
      *
      * An entry is the host's whether it holds the domain record's id or, written before the
      * domain list existed, the domain itself (#347).
@@ -795,9 +804,9 @@ class RedirectRuleGlobalCreator extends BaseGlobalCreator
                 continue;
             }
 
-            $postId = $entry->get('wordpress_post_id');
+            $ruleId = $entry->get(self::RULE_KEY) ?? $entry->get('wordpress_post_id');
 
-            if (\is_string($postId) && $postId !== '') {
+            if (\is_string($ruleId) && $ruleId !== '') {
                 $entries[] = $entry;
             }
         }

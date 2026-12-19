@@ -162,7 +162,7 @@ it('reports each imported entry it cannot stamp, and leaves it as it was', funct
     backfillEntry('no-id', ['original_wordpress_url' => 'https://uamshealth.com/a/'], 'pages', 'health');
     backfillEntry('zero', ['wordpress_post_id' => 0, 'original_wordpress_url' => 'https://uamshealth.com/b/']);
     backfillEntry('suffixed', ['wordpress_post_id' => '34abc', 'original_wordpress_url' => 'https://uamshealth.com/d/']);
-    backfillEntry('prefixed', ['wordpress_post_id' => 'redirection-7'], 'redirect_domains');
+    backfillEntry('prefixed', ['wordpress_post_id' => 'redirection-7']);
     $elsewhere = backfillEntry('elsewhere', ['wordpress_post_id' => 33, 'original_wordpress_url' => 'https://other.example/c/']);
     backfillEntry('no-url', ['wordpress_post_id' => 34]);
     backfillEntry('bad-url', ['wordpress_post_id' => 35, 'original_wordpress_url' => 'not an address']);
@@ -173,7 +173,7 @@ it('reports each imported entry it cannot stamp, and leaves it as it was', funct
         ->and($output)->toContain('pages / health / no-id: it has no wordpress_post_id; import it again to stamp it.')
         ->and($output)->toContain('pages / default / zero: its wordpress_post_id is not a WordPress post id.')
         ->and($output)->toContain('pages / default / suffixed: its wordpress_post_id is not a WordPress post id.')
-        ->and($output)->toContain('redirect_domains / default / prefixed: its wordpress_post_id is not a WordPress post id.')
+        ->and($output)->toContain('pages / default / prefixed: its wordpress_post_id is not a WordPress post id.')
         ->and($output)->toContain('pages / default / elsewhere: post 33: its original_wordpress_url is on none of the sites given.')
         ->and($output)->toContain('no-url: post 34: its original_wordpress_url is on none of the sites given.')
         ->and($output)->toContain('bad-url: post 35: its original_wordpress_url is on none of the sites given.')
@@ -204,7 +204,7 @@ it('replaces an incomplete key', function (): void {
     expect(backfillFile($entry)['wordpress_source'])->toBe(['site' => 'uamshealth.com', 'id' => 10, 'type' => 'post']);
 });
 
-it('drops the bare id once the key is in the file, and only where no import looks for it', function (): void {
+it('drops the bare id once the key is in the file, locations and redirect domain entries included (#990)', function (): void {
     $new = backfillEntry('new', ['wordpress_post_id' => 10, 'original_wordpress_url' => 'https://uamshealth.com/about/']);
     $stamped = backfillEntry('stamped', ['wordpress_post_id' => '11', 'wordpress_source' => ['site' => 'uamshealth.com', 'id' => 11, 'type' => 'post']]);
     $location = backfillEntry('loc', ['wordpress_post_id' => 12, 'original_wordpress_url' => 'https://uamshealth.com/location/loc/'], 'clinical_locations');
@@ -214,15 +214,54 @@ it('drops the bare id once the key is in the file, and only where no import look
     [$status, $output] = runBackfill($options);
 
     expect($status)->toBe(0)
-        ->and($output)->toContain('2 stamped, 2 wordpress_post_id removed, 1 unchanged, 0 reported, 0 failed.')
+        ->and($output)->toContain('3 stamped, 4 wordpress_post_id removed, 0 unchanged, 0 reported, 0 failed.')
         ->and(backfillFile($new))->not->toHaveKey('wordpress_post_id')
         ->and(backfillFile($new)['wordpress_source'])->toBe(['site' => 'uamshealth.com', 'id' => 10, 'type' => 'post'])
         ->and(backfillFile($stamped))->not->toHaveKey('wordpress_post_id')
-        ->and(backfillFile($location)['wordpress_post_id'])->toBe(12)
+        ->and(backfillFile($location))->not->toHaveKey('wordpress_post_id')
         ->and(backfillFile($location)['wordpress_source'])->toBe(['site' => 'uamshealth.com', 'id' => 12, 'type' => 'post'])
-        ->and(backfillFile($rule)['wordpress_post_id'])->toBe('13')
+        ->and(backfillFile($rule))->not->toHaveKey('wordpress_post_id')
+        ->and(backfillFile($rule)['wordpress_redirect_rule'])->toBe('13')
         ->and(runBackfill($options)[1])->toContain('0 stamped, 0 wordpress_post_id removed, 4 unchanged, 0 reported, 0 failed.');
 });
+
+it('marks a redirect domain entry with its rule id, and keeps the bare id until asked (#990)', function (): void {
+    $plugin = backfillEntry('a-plugin', ['wordpress_post_id' => 'redirection-7'], 'redirect_domains');
+    $post = backfillEntry('b-post', ['wordpress_post_id' => '13'], 'redirect_domains');
+    $marked = backfillEntry('c-marked', ['wordpress_redirect_rule' => 'pretty-links-4'], 'redirect_domains');
+    $authored = backfillEntry('d-authored', ['source' => '/by-hand'], 'redirect_domains');
+    $options = ['--site-url' => ['https://uamshealth.com'], '--drop-post-id' => true];
+
+    expect(runBackfill([...$options, '--dry-run' => true])[1])->toContain('2 stamped, 2 wordpress_post_id removed, 1 unchanged, 0 reported, 0 failed.')
+        ->and(backfillFile($plugin))->not->toHaveKey('wordpress_redirect_rule')
+        ->and(runBackfill()[1])->toContain('2 stamped, 0 wordpress_post_id removed, 1 unchanged, 0 reported, 0 failed.')
+        ->and(backfillFile($plugin)['wordpress_redirect_rule'])->toBe('redirection-7')
+        ->and(backfillFile($plugin)['wordpress_post_id'])->toBe('redirection-7')
+        ->and(backfillFile($plugin))->not->toHaveKey('wordpress_source')
+        ->and(backfillFile($post)['wordpress_redirect_rule'])->toBe('13')
+        ->and(runBackfill()[1])->toContain('0 stamped, 0 wordpress_post_id removed, 3 unchanged, 0 reported, 0 failed.')
+        ->and(runBackfill($options)[1])->toContain('0 stamped, 2 wordpress_post_id removed, 1 unchanged, 0 reported, 0 failed.')
+        ->and(backfillFile($plugin))->not->toHaveKey('wordpress_post_id')
+        ->and(backfillFile($plugin)['wordpress_redirect_rule'])->toBe('redirection-7')
+        ->and(backfillFile($marked)['wordpress_redirect_rule'])->toBe('pretty-links-4')
+        ->and(backfillFile($authored))->not->toHaveKey('wordpress_redirect_rule');
+});
+
+it('reports a redirect domain entry whose ids it cannot use, and leaves it as it was (#990)', function (int|string $postId, ?string $rule, string $problem): void {
+    $data = ['wordpress_post_id' => $postId, ...($rule === null ? [] : ['wordpress_redirect_rule' => $rule])];
+    $entry = backfillEntry('rule', $data, 'redirect_domains');
+
+    [$status, $output] = runBackfill(['--site-url' => ['https://uamshealth.com'], '--drop-post-id' => true]);
+
+    expect($status)->toBe(0)
+        ->and($output)->toContain("redirect_domains / default / rule: {$problem}.")
+        ->and($output)->toContain('0 stamped, 0 wordpress_post_id removed, 0 unchanged, 1 reported, 0 failed.')
+        ->and(backfillFile($entry))->toMatchArray($data);
+})->with([
+    'a blank id' => ['', null, 'its wordpress_post_id names no redirect rule'],
+    'an id that is not text' => [13, null, 'its wordpress_post_id names no redirect rule'],
+    'another rule' => ['13', '14', 'its wordpress_redirect_rule does not match its wordpress_post_id; both were kept'],
+]);
 
 it('keeps a bare id the key does not carry', function (int $id, string $type): void {
     $source = ['site' => 'uamshealth.com', 'id' => $id, 'type' => $type];

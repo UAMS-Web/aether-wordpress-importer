@@ -15,7 +15,6 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWa
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\NewsArticleResolver;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\NewsBlockSourceSites;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHelper;
 
 /**
  * Parses WordPress ACF uams-news blocks into Statamic page_builder replicator
@@ -43,7 +42,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  *     is the authority.)
  *
  * `article_id` was reshaped the same way — an `entries` picker over `posts` —
- * and resolves through {@see NewsArticleResolver} against the `wordpress_post_id`
+ * and resolves through {@see NewsArticleResolver} against the `wordpress_source`
  * every imported post already carries. A reference the import has not seen is
  * dropped rather than written as a dangling id; see {@see resolveArticleId()}.
  */
@@ -354,11 +353,7 @@ class NewsParser
      *
      * The reshaped field is an `entries` picker holding a Statamic entry id, and
      * WordPress carries the selection as a raw post id. The map between them is
-     * `wordpress_post_id`, which {@see XpathHelper::extractMigrationRedirectMetadata()}
-     * has stamped into the data of every imported post and page since wordpress-importer-archive#446 for the
-     * host app's migration redirect generator. Nothing in *this importer* had ever
-     * read it back off a saved entry, which is why
-     * `UAMS-Web/wordpress-importer-archive#621` was filed believing no durable id existed.
+     * `wordpress_source`, which every imported post carries in its data.
      * {@see NewsArticleResolver} is the lookup.
      *
      * **A reference nothing matches is dropped, not written.** The picker cannot

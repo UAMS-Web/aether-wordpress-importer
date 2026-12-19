@@ -632,9 +632,8 @@ class PostEntryCreator extends BaseEntryCreator
                 'intro' => [],
                 'original_wordpress_url' => $originalWordPressUrl,
                 // ---
-                // Loose keys the migration redirect generator reads to synthesize
-                // structural WordPress redirects: `?p=<id>` ugly permalinks and
-                // `/author/<nicename>/` archives (wordpress-importer-archive#446).
+                // The author the migration redirect generator builds
+                // `/author/<nicename>/` archive redirects from (wordpress-importer-archive#446).
                 // ---
                 ...XpathHelper::extractMigrationRedirectMetadata($post),
                 // The WordPress post this entry came from, named with its site (#928)

@@ -338,7 +338,7 @@ it('re-enables an entry whose rule is published again', function (): void {
 it('disables nothing for another host or an entry an editor authored', function (): void {
     redirectDomainRun(redirectDomainParser('https://uams.health', [['id' => 1, 'from' => '/other', 'to' => 'https://a.example/']]));
 
-    // An entry authored in the control panel carries no WordPress post id
+    // An entry authored in the control panel carries no rule id
     $authored = new Entry;
     $authored->collection(RedirectRuleGlobalCreator::DOMAIN_COLLECTION);
     $authored->locale('default');
@@ -475,9 +475,9 @@ it('keeps the Safe Redirect Manager rule tried first when two share a source (#1
     $entries = redirectDomainEntries();
 
     expect($entries)->toHaveCount(2)
-        ->and($entries['/give']->get('wordpress_post_id'))->toBe('32')
+        ->and($entries['/give']->get('wordpress_redirect_rule'))->toBe('32')
         ->and($entries['/give']->get('wordpress_source'))->toBe(['site' => 'uams.info', 'id' => 32, 'type' => 'post'])
-        ->and($entries['/tie']->get('wordpress_post_id'))->toBe('9')
+        ->and($entries['/tie']->get('wordpress_redirect_rule'))->toBe('9')
         ->and($output)->toContain('Redirect domain uams.info: 2 created, 0 updated, 0 disabled, 0 unpublished skipped, 2 shadowed.')
         ->and(ImportWarningManager::getWarnings('redirects', 'shadowed_rules'))->toBe([
             ['host' => 'uams.info', 'source' => '/give', 'served' => '32', 'served_source' => '/give', 'shadowed' => '31'],
@@ -497,7 +497,7 @@ it('collapses sources that differ only in case, since the entry lookup ignores c
     $stored = redirectDomainStored();
 
     expect($stored)->toHaveCount(1)
-        ->and($stored[0]->get('wordpress_post_id'))->toBe('51')
+        ->and($stored[0]->get('wordpress_redirect_rule'))->toBe('51')
         ->and($stored[0]->get('source'))->toBe('/Flu')
         ->and($output)->toContain('1 created, 0 updated, 0 disabled, 0 unpublished skipped, 1 shadowed.')
         ->and($output)->toContain('uams.info/flu: 52 shares its source with 51 (/Flu), which WordPress serves; only 51 was imported.')
@@ -544,7 +544,7 @@ it('rewrites an entry an earlier import left holding a shadowed rule (#108)', fu
     expect($before)->toHaveCount(1)
         ->and($after)->toHaveCount(1)
         ->and(redirectDomainId($after[0]))->toBe(redirectDomainId($before[0]))
-        ->and($after[0]->get('wordpress_post_id'))->toBe('32')
+        ->and($after[0]->get('wordpress_redirect_rule'))->toBe('32')
         ->and($after[0]->get('target_url'))->toBe('https://uams.edu/first/')
         ->and($after[0]->get('enabled'))->toBeTrue()
         ->and($output)->toContain('Redirect domain uams.info: 0 created, 1 updated, 0 disabled, 0 unpublished skipped, 1 shadowed.');
@@ -622,7 +622,7 @@ it('writes each rule\'s host as the id of the domain record, creating one record
 
     expect($output)->toContain("Redirect domain uams.info: domain record created in 'redirect_hosts'.")
         ->toContain('Redirect domain uams.info: 5 created, 0 updated, 0 disabled, 1 unpublished skipped, 0 shadowed.')
-        ->toContain('Redirect domain uams.info: 5 stored with a wordpress_post_id.');
+        ->toContain('Redirect domain uams.info: 5 imported entries stored.');
 });
 
 it('refers to the record that already names the domain, however it was typed (#347)', function (): void {
@@ -687,7 +687,7 @@ it('rewrites an entry imported before the domain list existed rather than adding
         ->and($after['/gone']->get('host'))->toBe(redirectDomainId($record))
         ->and($after['/gone']->get('enabled'))->toBeFalse()
         ->and($output)->toContain('Redirect domain uams.info: 0 created, 1 updated, 1 disabled, 0 unpublished skipped, 0 shadowed.')
-        ->toContain('Redirect domain uams.info: 2 stored with a wordpress_post_id.');
+        ->toContain('Redirect domain uams.info: 2 imported entries stored.');
 });
 
 it('gives each vanity domain its own record (#347)', function (): void {

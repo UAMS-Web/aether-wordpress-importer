@@ -335,7 +335,7 @@ class AdvertEntryCreator extends BaseEntryCreator
             'location' => $this->meta($advert, 'adverts_location'),
             'expiration_date' => $this->mapExpirationDate($advert, $entrySlug, $site),
             'original_wordpress_url' => $link,
-            // Loose keys the migration redirect generator reads (wordpress-importer-archive#446)
+            // The author key the migration redirect generator reads (wordpress-importer-archive#446)
             ...XpathHelper::extractMigrationRedirectMetadata($advert),
             // The WordPress post this entry came from, named with its site (#928)
             ...WordPressSource::forItem($xmlParser->getBaseBlogUrl(), $advert),

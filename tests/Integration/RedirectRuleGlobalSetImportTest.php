@@ -573,7 +573,42 @@ it('saves an entry it disables', function (): void {
     );
 });
 
-it('disables neither another collection\'s entry nor one with an empty post id', function (): void {
+it('disables a rule deleted at the source, whichever plugin it came from, and never an authored entry (#990)', function (string $ruleId, bool $older): void {
+    redirectGlobalRun(redirectGlobalParser('https://uams.info', [['id' => $ruleId, 'from' => '/gone']]));
+    $imported = redirectGlobalEntries()[0];
+
+    expect($imported->get('wordpress_redirect_rule'))->toBe($ruleId)
+        ->and($imported->get('wordpress_post_id'))->toBeNull();
+
+    // An entry imported before the marker existed holds the same id under the older key
+    if ($older) {
+        $imported->remove('wordpress_redirect_rule');
+        $imported->set('wordpress_post_id', $ruleId);
+        $imported->save();
+    }
+
+    $authored = redirectGlobalSaveEntry(RedirectRuleGlobalCreator::DOMAIN_COLLECTION, ['host' => 'uams.info', 'source' => '/by-hand', 'enabled' => true]);
+
+    $output = redirectGlobalRun(redirectGlobalParser('https://uams.info', []));
+    $enabled = [];
+
+    foreach (redirectGlobalEntries() as $entry) {
+        $source = $entry->get('source');
+        $enabled[\is_string($source) ? $source : ''] = $entry->get('enabled');
+    }
+
+    expect($enabled)->toEqualCanonicalizing(['/gone' => false, '/by-hand' => true])
+        ->and($enabled['/gone'])->toBeFalse()
+        ->and($authored->get('enabled'))->toBeTrue()
+        ->and($output)->toContain('1 disabled')
+        ->and($output)->toContain('Redirect domain uams.info: 1 imported entries stored.');
+})->with([
+    'Safe Redirect Manager' => ['11'],
+    'Redirection' => ['redirection-11'],
+    'Pretty Links' => ['pretty-links-11'],
+])->with(['marked' => [false], 'imported before the marker' => [true]]);
+
+it('disables neither another collection\'s entry nor one with an empty rule id', function (): void {
     $other = CollectionFacade::make('other_collection');
     $other->sites(['default']);
     $other->save();
@@ -581,10 +616,13 @@ it('disables neither another collection\'s entry nor one with an empty post id',
     $elsewhere = redirectGlobalSaveEntry('other_collection', ['host' => 'uams.info', 'source' => '/x', 'wordpress_post_id' => '7', 'enabled' => true]);
     $blankId = redirectGlobalSaveEntry(RedirectRuleGlobalCreator::DOMAIN_COLLECTION, ['host' => 'uams.info', 'source' => '/y', 'wordpress_post_id' => '', 'enabled' => true]);
 
+    $blankRule = redirectGlobalSaveEntry(RedirectRuleGlobalCreator::DOMAIN_COLLECTION, ['host' => 'uams.info', 'source' => '/z', 'wordpress_redirect_rule' => '', 'enabled' => true]);
+
     $output = redirectGlobalRun(redirectGlobalParser('https://uams.info', []));
 
     expect($elsewhere->get('enabled'))->toBeTrue()
         ->and($blankId->get('enabled'))->toBeTrue()
+        ->and($blankRule->get('enabled'))->toBeTrue()
         ->and($output)->toContain('0 disabled');
 });
 
