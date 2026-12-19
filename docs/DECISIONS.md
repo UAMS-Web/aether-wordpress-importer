@@ -1875,3 +1875,13 @@ The standalone test bases now refuse stray HTTP: `StatamicTestCase` for `tests/I
 **Rejected: `mutate-shards`.** It only helps a pull request that changes two or more `src` files, and #899 splits the large files for that. It stays a separate lever, measured against the typical pull request size.
 
 **Accepted cost.** One sample per arm, on Linux, on one file with no survivors: the run shows no false survivor, not that the parallel runner catches every survivor the serial one catches. The speedup on a large file (the 444-mutant file of #886 took 2534 s serial) is not measured, and the first pull request that changes one shows it.
+
+## 2026-12-19 A WordPress draft is imported unpublished, on a slug of its own (#894)
+
+**Decided 2026-12-19, on #894.** Every draft is imported, as an unpublished entry. A draft exported with an empty `wp:post_name` takes its title slug only where no other item in the export or the collection holds it, and otherwise gets the WordPress post ID appended, the rule posts have followed since #588.
+
+**Why.** Nothing unpublished is lost at cutover, an editor can delete a stale draft, and every content type already imports drafts this way.
+
+**Rejected: skipping a draft that shares its title with a published item.** A title match is a guess and can drop real work.
+
+**Rejected: skipping every draft.** It loses the unpublished work.

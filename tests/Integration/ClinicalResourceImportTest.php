@@ -28,6 +28,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Metadata
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
+use UAMSWeb\Aether\WordPressImporter\Tests\Support\SlugsByPostId;
 
 /**
  * Imports Find-a-Doc clinical resources into `clinical_resources` through the production creator (wordpress-importer#5).
@@ -89,6 +90,32 @@ afterEach(function (): void {
             $blueprint->delete();
         }
     }
+});
+
+it('gives a slug-less draft a slug a published clinical-resource of the same title does not hold (#894)', function (): void {
+    // The draft comes first, so only the slugs read from the export can move it
+    $posts = [
+        MigrationApiFixtures::post('clinical-resource', ['id' => 9001, 'slug' => '', 'title' => 'Shoulder Arthritis', 'status' => 'draft', 'content' => '', 'excerpt' => '', 'meta' => ['clinical_resource_type' => ['text']]]),
+        MigrationApiFixtures::post('clinical-resource', ['id' => 9002, 'slug' => 'shoulder-arthritis', 'title' => 'Shoulder Arthritis', 'status' => 'publish', 'content' => '', 'excerpt' => '', 'meta' => ['clinical_resource_type' => ['text']]]),
+    ];
+
+    resourceImportRun($posts);
+    $first = SlugsByPostId::in('clinical_resources');
+
+    // A second run finds both entries again rather than adding copies
+    resourceImportRun($posts);
+
+    expect(SlugsByPostId::in('clinical_resources'))->toBe($first)
+        ->and($first)->toBe([9001 => 'shoulder-arthritis-9001', 9002 => 'shoulder-arthritis']);
+});
+
+it('tells two slug-less drafts of one title apart (#894)', function (): void {
+    resourceImportRun([
+        resourcePost(9003, '', ['clinical_resource_type' => 'text'], ['title' => 'Stroke and Seniors PSA', 'status' => 'draft']),
+        resourcePost(9004, '', ['clinical_resource_type' => 'text'], ['title' => 'Stroke and Seniors PSA', 'status' => 'draft']),
+    ]);
+
+    expect(SlugsByPostId::in('clinical_resources'))->toBe([9003 => 'stroke-and-seniors-psa', 9004 => 'stroke-and-seniors-psa-9004']);
 });
 
 /**
