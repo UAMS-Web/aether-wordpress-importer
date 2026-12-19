@@ -1876,6 +1876,20 @@ The standalone test bases now refuse stray HTTP: `StatamicTestCase` for `tests/I
 
 **Accepted cost.** One sample per arm, on Linux, on one file with no survivors: the run shows no false survivor, not that the parallel runner catches every survivor the serial one catches. The speedup on a large file (the 444-mutant file of #886 took 2534 s serial) is not measured, and the first pull request that changes one shows it.
 
+## 2026-12-19 The `wordpress_source` backfill asks for the source sites, and drops the bare id only when told (#930)
+
+**Context.** #914 replaces the bare `wordpress_post_id` with `wordpress_source: {site, id, type}`, and #930 backfills entries written before the key existed, then drops the bare id. Two things the ticket takes for granted do not hold. An old entry does not store its WordPress site, only its page's address, and an address does not say whether `/northwest` is a subdirectory site or a page. And the bare id still has readers: the host app builds its `?p=<id>` redirects from it (`MigrationRedirectGenerator` in `UAMS-Web/uams-statamic`), a location re-import finds the existing entry by it, and a redirect domain entry counts as imported only while it holds it.
+
+**Decision.** `statamic:import:backfill-wordpress-source` is its own command. It requires `--site-url` for each source site and gives an entry the longest one its address is on. It leaves the bare id in place unless `--drop-post-id` is passed, removes it only after reading the key back from the entry's file, and never removes it from locations or redirect domain entries.
+
+**Rejected: guessing the site from the address.** A wrong site is a key that matches nothing, or another site's post, and nothing would report it.
+
+**Rejected: dropping the bare id by default.** It would remove the host app's redirects and make the next location import write duplicates.
+
+**Rejected: a step inside the import.** An import reads one export, and the entries to stamp come from every earlier one.
+
+**Accepted cost.** A subdirectory site the operator leaves out is recorded as its parent's. The importer still writes the bare id on each import, so dropping it lasts until the next one; the id retires only when its readers have moved.
+
 ## 2026-12-19 A WordPress draft is imported unpublished, on a slug of its own (#894)
 
 **Decided 2026-12-19, on #894.** Every draft is imported, as an unpublished entry. A draft exported with an empty `wp:post_name` takes its title slug only where no other item in the export or the collection holds it, and otherwise gets the WordPress post ID appended, the rule posts have followed since #588.
