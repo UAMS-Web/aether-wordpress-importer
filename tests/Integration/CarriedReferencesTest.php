@@ -413,6 +413,7 @@ it('puts a resolved reference where WordPress had it, around what an editor chan
     'last' => [[['value' => 'a'], ['value' => 'b'], ['source' => carriedSource(8)]], ['a', 'b'], ['a', 'b', 'loc-8']],
     'two in a row' => [[['value' => 'a'], ['source' => carriedSource(9)], ['source' => carriedSource(8)], ['value' => 'b']], ['a', 'b'], ['a', 'loc-9', 'loc-8', 'b']],
     'the one before it removed' => [[['value' => 'a'], ['value' => 'b'], ['source' => carriedSource(8)]], ['a', 'mine'], ['a', 'loc-8', 'mine']],
+    'every one before it removed' => [[['value' => 'a'], ['source' => carriedSource(8)], ['value' => 'b']], ['mine', 'b'], ['loc-8', 'mine', 'b']],
     'the field emptied' => [[['value' => 'a'], ['source' => carriedSource(8)]], null, ['loc-8']],
     'added by the editor already' => [[['source' => carriedSource(8)], ['value' => 'a']], ['a', 'loc-8'], ['a', 'loc-8']],
     'in its placeholder\'s place' => [[['value' => 'hold-8', 'source' => carriedSource(8)], ['value' => 'a']], ['mine', 'hold-8', 'a'], ['mine', 'loc-8', 'a']],
