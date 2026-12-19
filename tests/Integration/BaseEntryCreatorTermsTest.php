@@ -102,12 +102,16 @@ final class BaseEntryTermsTestParser extends XmlParser
      * @param  array<int|string, mixed>  $terms  What getTerms() answers
      * @param  array<int|string, mixed>  $categories  What getCategories() answers
      * @param  array<int|string, mixed>  $tags  What getTags() answers
+     * @param  string  $siteUrl  What getBaseBlogUrl() answers
      */
     public function __construct(
         private readonly array $terms = [],
         private readonly array $categories = [],
-        private readonly array $tags = []
-    ) {}
+        private readonly array $tags = [],
+        string $siteUrl = 'https://example.test'
+    ) {
+        $this->baseBlogUrl = $siteUrl;
+    }
 
     /**
      * The terms.
@@ -539,6 +543,11 @@ final class TermsOverwriteLog
      * @var list<bool> The choices, in order
      */
     public static array $choices = [];
+
+    /**
+     * @var list<?string> The site URLs, in order
+     */
+    public static array $siteUrls = [];
 }
 
 /**
@@ -551,6 +560,7 @@ function termsHanded(): ArrayObject
     /** @var ArrayObject<int, mixed> $handed */
     $handed = new ArrayObject;
     TermsOverwriteLog::$choices = [];
+    TermsOverwriteLog::$siteUrls = [];
 
     app()->instance(StructuredTermImporter::class, new class($handed) extends StructuredTermImporter
     {
@@ -570,12 +580,14 @@ function termsHanded(): ArrayObject
          * @param  string  $site  The site
          * @param  OutputInterface  $output  Console output
          * @param  bool  $overwrite  Whether existing entries are replaced
+         * @param  ?string  $siteUrl  The export's `wp:base_blog_url`
          * @return int No entries imported
          */
-        public function import(array $terms, string $wordpressTaxonomy, string $collectionHandle, string $site, OutputInterface $output, bool $overwrite = true): int
+        public function import(array $terms, string $wordpressTaxonomy, string $collectionHandle, string $site, OutputInterface $output, bool $overwrite = true, ?string $siteUrl = null): int
         {
             $this->handed->append([$wordpressTaxonomy, $collectionHandle, termsSlugs($terms)]);
             TermsOverwriteLog::$choices[] = $overwrite;
+            TermsOverwriteLog::$siteUrls[] = $siteUrl;
 
             return 0;
         }
@@ -843,6 +855,49 @@ describe('the flat term pass', function (): void {
         termsProbe()->call('createTaxonomyTermsFromStoredData', [['original' => 'my-old_term']], 'probe_tax', 'default', new BufferedOutput);
 
         expect(termsSaved())->toBe(['probe_tax::default_my-old_term' => 'Default — My Old Term']);
+    });
+
+    it('stores the WordPress term each new term came from, and nothing for an entry that names none', function (): void {
+        $source = ['site' => 'example.test', 'id' => 4, 'type' => 'term'];
+
+        termsProbe()->call('createTaxonomyTermsFromStoredData', [['original' => 'sourced', 'name' => 'Sourced', 'wordpress_source' => $source], ['original' => 'bare', 'name' => 'Bare']], 'probe_tax', 'default', new BufferedOutput);
+
+        expect(termsSaved('wordpress_source'))->toBe(['probe_tax::default_bare' => null, 'probe_tax::default_sourced' => $source]);
+    });
+
+    it('stores the WordPress term on an additional term, under Create an additional term', function (): void {
+        termsSave('default_dup', 'Old title');
+        $probe = termsProbe();
+        $probe->setTaxonomyOverwriteBehavior('Create an additional term');
+
+        $probe->call('createTaxonomyTermsFromStoredData', [['original' => 'dup', 'name' => 'Dup', 'wordpress_source' => ['site' => 'example.test', 'id' => 9, 'type' => 'term']]], 'probe_tax', 'default', new BufferedOutput);
+
+        expect(termsSaved('wordpress_source'))->toBe([
+            'probe_tax::default_dup' => null,
+            'probe_tax::default_dup-1' => ['site' => 'example.test', 'id' => 9, 'type' => 'term'],
+        ]);
+    });
+
+    it('stores the WordPress term on a term it overwrites, under Overwrite matching terms', function (): void {
+        termsSave('default_old', 'Old title');
+
+        termsProbe()->call('createTaxonomyTermsFromStoredData', [['original' => 'old', 'name' => 'Old', 'wordpress_source' => ['site' => 'example.test', 'id' => 3, 'type' => 'term']]], 'probe_tax', 'default', new BufferedOutput);
+
+        expect(termsSaved('wordpress_source'))->toBe(['probe_tax::default_old' => ['site' => 'example.test', 'id' => 3, 'type' => 'term']]);
+    });
+
+    it('stamps a matching term imported before it carried one, under Overwrite matching terms', function (): void {
+        termsSave('default_same', 'Default — Same');
+
+        termsProbe()->call('createTaxonomyTermsFromStoredData', [['original' => 'same', 'name' => 'Same', 'wordpress_source' => ['site' => 'example.test', 'id' => 5, 'type' => 'term']]], 'probe_tax', 'default', new BufferedOutput);
+
+        expect(termsSaved('wordpress_source'))->toBe(['probe_tax::default_same' => ['site' => 'example.test', 'id' => 5, 'type' => 'term']]);
+    });
+
+    it('stores no WordPress term for an entry whose source is not one', function (): void {
+        termsProbe()->call('createTaxonomyTermsFromStoredData', [['original' => 'odd', 'name' => 'Odd', 'wordpress_source' => ['site' => 'example.test', 'id' => 0, 'type' => 'term']]], 'probe_tax', 'default', new BufferedOutput);
+
+        expect(termsSaved('wordpress_source'))->toBe(['probe_tax::default_odd' => null]);
     });
 
     it('lists a matching term that needs no change', function (): void {
@@ -1220,14 +1275,23 @@ describe('the term pass at the start of an import', function (): void {
         expect(termsSaved())->toBe(['probe_tax::default_kept' => 'Default — Kept']);
     });
 
-    it('tells the structured importer to replace existing entries only for an overwrite', function (string $behavior, bool $overwrite): void {
+    it('stores the WordPress term each flat term came from, named with its site', function (): void {
+        termsToggleSupported(false);
+
+        termsProbe()->call('importTaxonomyTermsAtBeginning', new BaseEntryTermsTestParser([termsTerm('12', 'kept', 'Kept')], siteUrl: 'https://Example.test/Sub/'), ['probe_tax'], 'default', new BufferedOutput);
+
+        expect(termsSaved('wordpress_source'))->toBe(['probe_tax::default_kept' => ['site' => 'example.test/Sub', 'id' => 12, 'type' => 'term']]);
+    });
+
+    it('tells the structured importer to replace existing entries only for an overwrite, and names the export\'s site', function (string $behavior, bool $overwrite): void {
         termsHanded();
         $probe = termsProbe();
         $probe->setTaxonomyOverwriteBehavior($behavior);
 
         $probe->call('importTaxonomyTermsAtBeginning', new BaseEntryTermsTestParser([termsTerm('7', 'filed', 'Filed', 'category')]), ['category'], 'default', new BufferedOutput);
 
-        expect(TermsOverwriteLog::$choices)->toBe([$overwrite]);
+        expect(TermsOverwriteLog::$choices)->toBe([$overwrite])
+            ->and(TermsOverwriteLog::$siteUrls)->toBe(['https://example.test']);
     })->with([
         ['Overwrite matching terms', true],
         ['Skip matching terms', false],

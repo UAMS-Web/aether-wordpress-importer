@@ -864,6 +864,7 @@ it('imports the migration API fixture providers as captured, reporting each valu
         ->and(providerEntry('example-provider-1')->get('title'))->toBe('Example Provider 1')
         ->and(providerEntry('example-provider-1')->get('bio_research'))->not->toBeNull()
         ->and(providerEntry('example-provider-2')->get('wordpress_post_id'))->toBe(1002)
+        ->and(providerEntry('example-provider-2')->get('wordpress_source'))->toBe(['site' => 'example.test', 'id' => 1002, 'type' => 'post'])
         // The award row is reached (#776); its placeholder year is not a date, so it imports undated
         ->and(array_column(ImportWarningManager::getWarnings('content', 'provider_values_to_check'), 'detail'))->toBe([
             "physician_awards: 'example physician_awards_0_title 1' has the year 'example physician_awards_0_year 1', which is not a date, and is imported undated",

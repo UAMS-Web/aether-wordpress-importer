@@ -53,6 +53,11 @@ final class StructuredTermImporterProbe extends StructuredTermImporter
     public array $written = [];
 
     /**
+     * @var array<string, array<string, mixed>> The source data each entry write was given, keyed by slug
+     */
+    public array $sources = [];
+
+    /**
      * @var array<int|string, mixed> The flat nodes handed to the tree writer
      */
     public array $captured = [];
@@ -69,15 +74,18 @@ final class StructuredTermImporterProbe extends StructuredTermImporter
      * @param  string  $title  The term name
      * @param  string  $collectionHandle  The destination collection handle
      * @param  string  $site  The Statamic site handle
+     * @param  array<string, mixed>  $source  The `wordpress_source` key and its value, or nothing
      * @return ?string The stubbed entry id, or null for a slug listed as unsaved
      */
     protected function createOrUpdateEntry(
         string $slug,
         string $title,
         string $collectionHandle,
-        string $site
+        string $site,
+        array $source = []
     ): ?string {
         $this->written[] = ['slug' => $slug, 'title' => $title];
+        $this->sources[$slug] = $source;
 
         if (\in_array($slug, $this->unsaved, true)) {
             return null;
@@ -275,6 +283,26 @@ it('leaves a term top-level when its parent is absent from the export', function
 
     expect($result['tree']->nodeField('20', 'parent'))->toBe('')
         ->and($result['imported'])->toBe(1);
+});
+
+it('hands each entry write the WordPress term it came from, named with its site', function (): void {
+    structuredTermCollectionExists();
+    $importer = new StructuredTermImporterProbe;
+
+    $importer->import([structuredTerm('10', 'health', 'Health'), structuredTerm('20', 'cardiology', 'Cardiology', parentSlug: 'health')], 'category', 'post_categories', 'default', new BufferedOutput, true, 'https://example.test/news/');
+
+    expect($importer->sources)->toBe([
+        'health' => ['wordpress_source' => ['site' => 'example.test/news', 'id' => 10, 'type' => 'term']],
+        'cardiology' => ['wordpress_source' => ['site' => 'example.test/news', 'id' => 20, 'type' => 'term']],
+    ]);
+});
+
+it('hands an entry write no WordPress term when the export names no site', function (): void {
+    structuredTermCollectionExists();
+
+    $result = runStructuredTermImport([structuredTerm('10', 'health', 'Health')]);
+
+    expect($result['importer']->sources)->toBe(['health' => []]);
 });
 
 it('titles an entry by its slug when the term has no name', function (): void {

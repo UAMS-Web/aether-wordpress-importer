@@ -36,6 +36,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogConte
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\TablePressTableDataRepairer;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressSource;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHelper;
 
 /**
@@ -567,6 +568,9 @@ class TablePressEntryCreator extends BaseEntryCreator
                 [],
                 $output
             );
+
+            // The WordPress post this entry came from, named with its site (#928)
+            $data = \array_replace($data, WordPressSource::forItem($xmlParser->getBaseBlogUrl(), $table));
 
             // Add updated_at field from post modified date
             $this->addUpdatedAtField(

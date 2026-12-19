@@ -20,6 +20,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Taxonomies\TermDat
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportProgress;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\StacheIndexUpdateToggle;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\TaxonomySlugProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressSource;
 
 /**
  * Stores per-site taxonomy data during the import and writes the terms it describes afterward.
@@ -71,7 +72,7 @@ trait PersistsStoredTaxonomyTerms
      * Groups terms by operation type (create, update, already exist) for
      * efficient processing with proper memory management.
      *
-     * @param  array<int|string, mixed>  $siteSpecificData  Array of term data with 'original', 'name' keys
+     * @param  array<int|string, mixed>  $siteSpecificData  Array of term data with 'original', 'name' keys, and a `wordpress_source` key naming the WordPress term where the export carries one (#928)
      * @param  string  $statamicTaxonomyHandle  The Statamic taxonomy handle (e.g., 'post_categories', 'people_groups')
      * @param  string  $site  The Statamic site handle
      * @param  OutputInterface  $output  Console output for logging
@@ -146,6 +147,9 @@ trait PersistsStoredTaxonomyTerms
             $termName = isset($termData['name']) && \is_string($termData['name'])
                 ? $termData['name']
                 : '';
+
+            // The WordPress term this term came from, when the caller read one (#928)
+            $source = WordPressSource::read($termData[WordPressSource::KEY] ?? null);
             $siteSpecificSlug = TaxonomySlugProcessor::addSitePrefixToSlug(
                 $originalSlug,
                 $site
@@ -239,6 +243,7 @@ trait PersistsStoredTaxonomyTerms
                             'slug' => $newSlug,
                             'title' => $title,
                             'cacheKey' => $newCacheKey,
+                            'source' => $source,
                         ];
 
                         // Reserve the slug so later iterations treat it as taken. Only
@@ -287,6 +292,7 @@ trait PersistsStoredTaxonomyTerms
                                 [
                                     'title' => $expectedTitle,
                                     'blueprint' => $statamicTaxonomyHandle,
+                                    ...($source !== null ? [WordPressSource::KEY => $source] : []),
                                 ]
                             )
                         ) {
@@ -331,6 +337,7 @@ trait PersistsStoredTaxonomyTerms
                     'slug' => $siteSpecificSlug,
                     'title' => $title,
                     'cacheKey' => $cacheKey,
+                    'source' => $source,
                 ];
 
                 // Reserve the slug so repeated input slugs are not queued twice. Only
@@ -532,6 +539,14 @@ trait PersistsStoredTaxonomyTerms
                 'blueprint',
                 $statamicTaxonomyHandle
             );
+
+            // The WordPress term this term came from, when the export named one (#928)
+            $source = WordPressSource::read($termData['source'] ?? null);
+
+            if ($source !== null) {
+                $term->set(WordPressSource::KEY, $source);
+            }
+
             $saveSuccess = self::saveTaxonomyTermSafely(
                 $term,
                 $statamicTaxonomyHandle,

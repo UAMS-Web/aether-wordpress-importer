@@ -19,6 +19,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Collecti
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryQueryHelper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportProgress;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\SiteManager;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressSource;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHelper;
 
 /**
@@ -85,6 +86,8 @@ class StructuredTermImporter
      * @param  bool  $overwrite  Whether an existing entry's data is replaced. False leaves the entry, and its
      *                           place in the tree, as they are. A post finds its category by slug, so an
      *                           additional copy would never be used: that choice passes false too (#819)
+     * @param  ?string  $siteUrl  The export's `wp:base_blog_url`, which names the site each entry's
+     *                            `wordpress_source` records (#928). Null writes no source
      * @return int The number of terms imported
      */
     public function import(
@@ -93,7 +96,8 @@ class StructuredTermImporter
         string $collectionHandle,
         string $site,
         OutputInterface $output,
-        bool $overwrite
+        bool $overwrite,
+        ?string $siteUrl = null
     ): int {
         // A missing destination is a configuration problem in the host app, not
         // a reason to abort the whole import — report it and skip the taxonomy.
@@ -158,7 +162,8 @@ class StructuredTermImporter
                 $parsedTerm['slug'],
                 $parsedTerm['name'],
                 $collectionHandle,
-                $site
+                $site,
+                $siteUrl === null ? [] : WordPressSource::stamp($siteUrl, $termId, WordPressSource::TERM)
             );
 
             if ($entryId === null) {
@@ -708,13 +713,15 @@ class StructuredTermImporter
      * @param  string  $title  The term name, used as the entry title
      * @param  string  $collectionHandle  The destination Statamic collection handle
      * @param  string  $site  The Statamic site handle
+     * @param  array<string, mixed>  $source  The `wordpress_source` key and its value, or nothing (#928)
      * @return ?string The Statamic entry id, or null when it could not be saved
      */
     protected function createOrUpdateEntry(
         string $slug,
         string $title,
         string $collectionHandle,
-        string $site
+        string $site,
+        array $source = []
     ): ?string {
         $entry = $this->findExistingEntry(
             $slug,
@@ -744,7 +751,7 @@ class StructuredTermImporter
             $entry->slug($slug);
         }
 
-        $entry->data(['title' => $title]);
+        $entry->data(['title' => $title, ...$source]);
         $entry->published(true);
         $entry->save();
 

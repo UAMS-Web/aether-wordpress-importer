@@ -591,6 +591,7 @@ describe('importing a logo list item', function (): void {
             'logo_longdescr' => logoItemBody()['content'],
             'order_values' => ['default-general' => '3'],
             'original_wordpress_url' => 'https://example.test/logos/701/',
+            'wordpress_source' => ['site' => 'example.test', 'id' => 701, 'type' => 'post'],
             'updated_at' => (new DateTime('2025-04-02 10:00:00'))->getTimestamp(),
         ])
             ->and($entry->id())->toStartWith('acme-701-')

@@ -405,6 +405,7 @@ describe('importing a table', function (): void {
                 'column_filter_enable' => false,
                 'responsive_stack_enable' => false,
                 'mapped' => true,
+                'wordpress_source' => ['site' => 'example.test', 'id' => 601, 'type' => 'post'],
                 'updated_at' => (new DateTime('2025-04-02 10:00:00'))->getTimestamp(),
             ])
             ->and($run['mapper']->mapped)->toBe(['601'])

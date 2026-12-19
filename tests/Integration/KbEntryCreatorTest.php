@@ -438,6 +438,9 @@ function kbEntryParser(string $export): XmlParser
     $parser = new XmlParser;
     $parser->setFilePath($export);
 
+    // The import command sets the site URL on a streaming parser before any creator runs; mirror it
+    $parser->setBaseBlogUrl('https://example.test');
+
     return $parser;
 }
 
@@ -1287,6 +1290,7 @@ describe('articles', function (): void {
             'template' => 'kb/article',
             'restriction_query' => 'no',
             'original_wordpress_url' => 'https://example.test/kb/901/',
+            'wordpress_source' => ['site' => 'example.test', 'id' => 901, 'type' => 'post'],
             'updated_at' => 1743588000,
             'content' => [['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'Body.']], 'attrs' => []]],
         ])

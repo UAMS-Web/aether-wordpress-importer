@@ -712,6 +712,9 @@ function entryCreatorParser(string $export): XmlParser
     $parser = new XmlParser;
     $parser->setFilePath($export);
 
+    // The import command sets the site URL on a streaming parser before any creator runs; mirror it
+    $parser->setBaseBlogUrl('https://example.test');
+
     return $parser;
 }
 
@@ -1371,6 +1374,26 @@ describe('tables', function (): void {
             ->and($output->fetch())->toContain('Progress: tablepress_table 3 of 3 (100%)');
     });
 
+    it('stamps a referenced table with the export\'s site, which its own parser cannot read', function (): void {
+        $creator = entryCreatorRig()->creator;
+        $parser = entryCreatorParser(entryCreatorExport([['type' => 'tablepress_table', 'id' => '801', 'export' => '9', 'title' => 'Nine']]));
+        $parser->setBaseBlogUrl('https://example.test/tables-site/');
+        $creator->setXmlParser($parser);
+        $creator->setAssetImporter(new AssetImporter);
+        entryCreatorTableIds(['9']);
+
+        $creator->importTables('default', new BufferedOutput, 'page');
+        $sources = [];
+
+        foreach (EntryFacade::all() as $entry) {
+            if ($entry instanceof Entry && $entry->collectionHandle() === 'tables') {
+                $sources[] = $entry->get('wordpress_source');
+            }
+        }
+
+        expect($sources)->toBe([['site' => 'example.test/tables-site', 'id' => 801, 'type' => 'post']]);
+    });
+
     it('reports a table whose file appeared, and removes one at the old slug', function (): void {
         $creator = entryCreatorRig()->creator;
         $creator->setXmlParser(entryCreatorParser(entryCreatorExport([['type' => 'tablepress_table', 'id' => '801', 'export' => '9']])));
@@ -1430,6 +1453,7 @@ describe('tables', function (): void {
     it('skips a table when the parser has no file', function (): void {
         $parser = new XmlParser;
         $parser->setItems([kbItemFromExport(entryCreatorExport([['type' => 'tablepress_table', 'id' => '801', 'export' => '9']]))]);
+        $parser->setBaseBlogUrl('https://example.test');
         $creator = entryCreatorRig()->creator;
         $creator->setXmlParser($parser);
         $creator->setAssetImporter(new AssetImporter);

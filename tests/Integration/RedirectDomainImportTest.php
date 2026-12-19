@@ -476,6 +476,7 @@ it('keeps the Safe Redirect Manager rule tried first when two share a source (#1
 
     expect($entries)->toHaveCount(2)
         ->and($entries['/give']->get('wordpress_post_id'))->toBe('32')
+        ->and($entries['/give']->get('wordpress_source'))->toBe(['site' => 'uams.info', 'id' => 32, 'type' => 'post'])
         ->and($entries['/tie']->get('wordpress_post_id'))->toBe('9')
         ->and($output)->toContain('Redirect domain uams.info: 2 created, 0 updated, 0 disabled, 0 unpublished skipped, 2 shadowed.')
         ->and(ImportWarningManager::getWarnings('redirects', 'shadowed_rules'))->toBe([

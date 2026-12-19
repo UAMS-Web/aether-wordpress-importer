@@ -571,6 +571,7 @@ describe('importing a page', function (): void {
             'excerpt' => 'Summary.',
             'original_wordpress_url' => 'https://example.test/pages/801/',
             'wordpress_post_id' => 801,
+            'wordpress_source' => ['site' => 'example.test', 'id' => 801, 'type' => 'post'],
             '_thumbnail_id' => '5',
             'content' => pageEntryBody()['content'],
             'mapped' => true,

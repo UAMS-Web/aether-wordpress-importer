@@ -26,6 +26,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processi
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\TaxonomySlugProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\TermLookupHelper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\TextProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressSource;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHelper;
 
 /**
@@ -939,6 +940,9 @@ class PeopleEntryCreator extends BaseEntryCreator
                 $attachments,
                 $output
             );
+
+            // The WordPress post this entry came from, named with its site (#928)
+            $data = \array_replace($data, WordPressSource::forItem($xmlParser->getBaseBlogUrl(), $person));
 
             // Add updated_at field from post modified date
             $this->addUpdatedAtField(

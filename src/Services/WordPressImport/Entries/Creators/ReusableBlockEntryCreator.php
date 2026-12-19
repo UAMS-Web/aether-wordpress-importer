@@ -19,6 +19,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogConte
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\TextProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressSource;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WpBlockRegistry;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHelper;
 
@@ -335,6 +336,9 @@ class ReusableBlockEntryCreator extends BaseEntryCreator
                 $link,
                 $postId
             );
+
+            // The WordPress post this entry came from, named with its site (#928)
+            $data = \array_replace($data, WordPressSource::forItem($xmlParser->getBaseBlogUrl(), $wpBlock));
 
             // Add updated_at field from post modified date
             $this->addUpdatedAtField(

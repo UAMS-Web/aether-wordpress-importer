@@ -453,12 +453,13 @@ describe('importing a block', function (): void {
         expect(WpBlockRegistry::getAllMappings())->toBe(['701' => reusableBlockEntry('one')->id(), '702' => reusableBlockEntry('two')->id()]);
     });
 
-    it('registers each block\'s URL for internal links', function (): void {
+    it('registers each block\'s URL for internal links, and records the post it came from', function (): void {
         reusableBlockRun(reusableBlockExport([['id' => '701', 'slug' => 'one']]), ReusableBlockTestConverter::returning(['content' => [], 'page_builder' => []]));
 
         $map = (new ReflectionProperty(LinkProcessor::class, 'urlToPostIdMap'))->getValue();
 
-        expect(\is_array($map) ? ($map['https://example.test/wp_block/701/'] ?? null) : null)->toBe('701');
+        expect(\is_array($map) ? ($map['https://example.test/wp_block/701/'] ?? null) : null)->toBe('701')
+            ->and(reusableBlockEntry('one')->get('wordpress_source'))->toBe(['site' => 'example.test', 'id' => 701, 'type' => 'post']);
     });
 
     it('names an untitled block, and stores no thumbnail it has none of', function (): void {
@@ -488,6 +489,7 @@ describe('importing a block', function (): void {
         $items = $xml instanceof SimpleXMLElement ? $xml->xpath('//item') : null;
         $parser = new XmlParser;
         $parser->setItems(\is_array($items) ? $items : []);
+        $parser->setBaseBlogUrl('https://example.test');
         $converter = ReusableBlockTestConverter::returning(['content' => [], 'page_builder' => []]);
         $output = new BufferedOutput;
         (new ReusableBlockEntryCreator)->createEntries('default', 'reusable_content', $parser, new AssetImporter, $output, new ReusableBlockTestMapper, $converter);
