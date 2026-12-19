@@ -7,6 +7,7 @@ namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Crea
 use RuntimeException;
 use Statamic\Entries\Entry;
 use Statamic\Facades\Entry as EntryFacade;
+use Statamic\Stache\Query\EntryQueryBuilder;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\LocationEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationEntryWriter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryQueryHelper;
@@ -22,6 +23,9 @@ trait FindsExistingLocations
 {
     /**
      * Find the original import within the destination site and collection, even after a rename.
+     *
+     * A location is found by its `wordpress_source`. One imported before that key existed holds only the bare
+     * `wordpress_post_id`, so it is found by that until the backfill or this import stamps it (#990).
      */
     private function findExistingLocation(
         string $collectionHandle,
@@ -34,27 +38,30 @@ trait FindsExistingLocations
             return null;
         }
 
-        $query = EntryQueryHelper::query();
-        $query->where('collection', $collectionHandle);
-        $query->where('site', $site);
-        if ($postId !== null) {
-            $query->where('wordpress_post_id', $postId);
-        } else {
+        if ($postId === null) {
+            $query = self::locationQuery($collectionHandle, $site);
             $query->where('original_wordpress_url', $link);
+            $matches = self::entries($query);
+        } else {
+            $stamped = self::locationQuery($collectionHandle, $site);
+            WordPressSource::constrain($stamped, $postId, WordPressSource::POST, $sourceSite);
+
+            // A stamped entry's bare id says nothing the key does not, so only an unstamped one is taken by it
+            $bare = self::locationQuery($collectionHandle, $site);
+            $bare->where('wordpress_post_id', $postId);
+            $unstamped = \array_filter(
+                self::entries($bare),
+                static fn (Entry $entry): bool => WordPressSource::read($entry->get(WordPressSource::KEY)) === null
+            );
+
+            $matches = [...self::entries($stamped), ...$unstamped];
         }
 
-        $matches = $query->get();
-
-        // A query answers a collection; the assertion only states the type
-        // @pest-mutate-ignore: RemoveFunctionCall
-        \assert(\is_iterable($matches));
         $original = null;
 
         foreach ($matches as $match) {
-            // Imports made with "Create an additional file" are intentionally separate. An entry query
-            // answers only entries, so the type check only narrows the type
-            // @pest-mutate-ignore: InstanceOfToTrue
-            if (! $match instanceof Entry || ! self::isOriginalFromSource($match, $sourceSite, $link)) {
+            // Imports made with "Create an additional file" are intentionally separate
+            if (! self::isOriginalFromSource($match, $sourceSite, $link)) {
                 continue;
             }
 
@@ -68,6 +75,46 @@ trait FindsExistingLocations
         return $original;
     }
 
+    /**
+     * A query over one collection's entries on one site.
+     */
+    private static function locationQuery(
+        string $collectionHandle,
+        string $site
+    ): EntryQueryBuilder {
+        $query = EntryQueryHelper::query();
+        $query->where('collection', $collectionHandle);
+        $query->where('site', $site);
+
+        return $query;
+    }
+
+    /**
+     * The entries a query finds.
+     *
+     * @return list<Entry>
+     */
+    private static function entries(
+        EntryQueryBuilder $query
+    ): array {
+        $matches = $query->get();
+
+        // A query answers a collection; the assertion only states the type
+        // @pest-mutate-ignore: RemoveFunctionCall
+        \assert(\is_iterable($matches));
+        $entries = [];
+
+        foreach ($matches as $match) {
+            // An entry query answers only entries, so the type check only narrows the type
+            // @pest-mutate-ignore: InstanceOfToTrue
+            if ($match instanceof Entry) {
+                $entries[] = $match;
+            }
+        }
+
+        return $entries;
+    }
+
     private static function isOriginalFromSource(
         Entry $entry,
         ?string $sourceSite,
@@ -76,6 +123,11 @@ trait FindsExistingLocations
         $slug = $entry->slug();
         if (\is_string($slug) && \preg_match('/_copy-\d+$/D', $slug) === 1) {
             return false;
+        }
+
+        $source = WordPressSource::read($entry->get(WordPressSource::KEY));
+        if ($source !== null && $sourceSite !== null) {
+            return $source['site'] === $sourceSite;
         }
 
         $storedSite = $entry->get('wordpress_source_site');

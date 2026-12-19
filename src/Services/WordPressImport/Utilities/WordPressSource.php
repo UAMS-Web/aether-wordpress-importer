@@ -17,9 +17,8 @@ use Statamic\Stache\Query\EntryQueryBuilder;
  * (`uamshealth.com`, `uamshealth.com/northwest`), `id` is the post or term id, and `type` is `post` or `term`.
  *
  * Callers build and read the value only through this class, so nothing assembles or parses the array by hand.
- * The bare `wordpress_post_id` is still written beside it. Its readers moved to this key in #929, so nothing reads
- * the bare key except the location finder and the redirect domain entries. Entries written before the key existed get
- * it from the backfill command (#930).
+ * It replaces the bare `wordpress_post_id`, which no import writes any more (#990). An entry written before the key
+ * existed holds only the bare id until the backfill command (#930) or another import gives it the key.
  *
  * @phpstan-type Source array{site: string, id: int, type: string}
  */
@@ -131,6 +130,29 @@ final class WordPressSource
     }
 
     /**
+     * Read a WordPress id as the export carries it.
+     *
+     * @param  int|string  $id  The post or term id
+     * @return ?int The id, or null when it is not a positive whole number
+     */
+    public static function id(
+        int|string $id
+    ): ?int {
+        // The export carries ids as text, so take only a string of digits: a cast alone reads `12abc` as 12
+        if (\is_string($id)) {
+            $id = \trim($id);
+
+            if (! \ctype_digit($id)) {
+                return null;
+            }
+
+            $id = (int) $id;
+        }
+
+        return $id > 0 ? $id : null;
+    }
+
+    /**
      * Narrow an entry query to the entries that carry a WordPress object.
      *
      * The value is stored as an array, so the query reaches into it with the `->` path the Stache reads, one
@@ -172,19 +194,9 @@ final class WordPressSource
         string $type
     ): array {
         $site = self::siteKey($siteUrl);
+        $id = self::id($id);
 
-        // The export carries ids as text, so take only a string of digits: a cast alone reads `12abc` as 12
-        if (\is_string($id)) {
-            $id = \trim($id);
-
-            if (! \ctype_digit($id)) {
-                return [];
-            }
-
-            $id = (int) $id;
-        }
-
-        if ($site === null || $id < 1) {
+        if ($site === null || $id === null) {
             return [];
         }
 

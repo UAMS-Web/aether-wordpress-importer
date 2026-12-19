@@ -1909,3 +1909,15 @@ The standalone test bases now refuse stray HTTP: `StatamicTestCase` for `tests/I
 **Rejected: skipping a draft that shares its title with a published item.** A title match is a guess and can drop real work.
 
 **Rejected: skipping every draft.** It loses the unpublished work.
+
+## 2026-12-19 An imported redirect domain entry is marked by its rule's id, and no import writes `wordpress_post_id` (#990)
+
+**Context.** #914 replaces the bare `wordpress_post_id` with `wordpress_source: {site, id, type}`. Two readers here still needed the bare id: the lookup a location re-import overwrites by, and the check that a redirect domain entry was imported rather than authored in the Control Panel. The second cannot move to `wordpress_source`, because a Redirection or Pretty Links rule is not a WordPress post. The host app's redirect generator moved in `UAMS-Web/uams-statamic#2198`.
+
+**Decision.** An imported redirect domain entry holds `wordpress_redirect_rule`, the rule's id as the export carries it (`32`, `redirection-12`, `pretty-links-4`), for all three rule sources. A location is found by `wordpress_source`. Both fall back to the bare id for an entry that holds no new key, so an import works before the backfill has run. No import writes the bare id, and `--drop-post-id` covers locations and redirect domain entries, marking a redirect domain entry before it removes the id. This supersedes the two exceptions recorded for #930.
+
+**Rejected: a plain `imported: true` flag.** It does not say which rule an entry came from, which the bare id did.
+
+**Rejected: a `rule` type for `wordpress_source`.** Its readers take the id as a whole number, and a plugin rule's id is not one.
+
+**Accepted cost.** A location whose `wordpress_source` names the wrong site, because a subdirectory site was left out of the backfill, is no longer found by its bare id, so a re-import writes a second entry. The command's `--site-url` help already asks for every site.

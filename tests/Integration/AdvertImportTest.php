@@ -204,7 +204,8 @@ it('maps every populated listing field to its blueprint handle', function (): vo
 
     // What the migration redirect generator and the change tracking read
     expect($entry->get('original_wordpress_url'))->toBe('https://example.test/classifieds/advert/bike-for-sale/')
-        ->and($entry->get('wordpress_post_id'))->toBe(101)
+        ->and($entry->get('wordpress_post_id'))->toBeNull()
+        ->and($entry->get('wordpress_author_login'))->toBe('pposter')
         ->and($entry->get('wordpress_source'))->toBe(['site' => 'example.test/classifieds', 'id' => 101, 'type' => 'post'])
         ->and($entry->get('updated_at'))->toBeInt();
 
@@ -857,6 +858,7 @@ XML;
 <?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0"
   xmlns:content="http://purl.org/rss/1.0/modules/content/"
+  xmlns:dc="http://purl.org/dc/elements/1.1/"
   xmlns:wp="http://wordpress.org/export/1.2/">
 <channel>
 <title>Classifieds</title>
@@ -872,6 +874,7 @@ XML;
   <title>Bike &amp;amp; Helmet</title>
   <link>https://example.test/classifieds/advert/bike-for-sale/</link>
   <content:encoded><![CDATA[<p>Gently used.</p>]]></content:encoded>
+  <dc:creator><![CDATA[pposter]]></dc:creator>
   <wp:post_id>101</wp:post_id>
   <wp:post_name>bike-for-sale</wp:post_name>
   <wp:post_date>2025-02-14 09:00:00</wp:post_date>

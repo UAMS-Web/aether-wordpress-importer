@@ -786,13 +786,14 @@ it('records the WordPress blog a location came from, and when WordPress last mod
         ->and(locationEntry('main-clinic')->get('updated_at'))->toBeInt();
 });
 
-it('stamps a created location with its site-qualified source, beside the bare post id (#942)', function (): void {
+it('stamps a created location with its site-qualified source, and no bare post id (#942, #990)', function (): void {
     locationImportRun();
     $entry = locationEntry('main-clinic');
     $source = $entry->get('wordpress_source');
 
     expect($source)->toBe(['site' => 'example.test', 'id' => 201, 'type' => 'post'])
-        ->and($entry->get('wordpress_post_id'))->toBe(201)
+        ->and($entry->get('wordpress_post_id'))->toBeNull()
+        ->and($entry->get('wordpress_author_login'))->toBe('clinic-editor')
         // A reader keyed on either the stamp or the older site key finds the same entry
         ->and(\is_array($source) ? $source['site'] : null)->toBe($entry->get('wordpress_source_site'));
 });
@@ -1101,7 +1102,7 @@ it('keeps a saved parent chain outside a partial export', function (): void {
     expect(locationParentReference(locationEntry('pharmacy')))->toBe($parent->id())
         ->and(locationParentReference($parent))->toBe($grandparent);
 
-    $parent->remove('wordpress_post_id');
+    $parent->remove('wordpress_source');
     expect($parent->save())->not->toBeFalse();
 
     $path = locationExport(pharmacyMeta: ['location_parent_id' => '']);
@@ -1133,7 +1134,7 @@ it('keeps locations omitted from a partial export under their saved parent', fun
     locationImportTree($initial);
     $parent = locationEntry('main-clinic')->id();
     $omitted = locationEntry('old-annex');
-    $omitted->remove('wordpress_post_id');
+    $omitted->remove('wordpress_source');
 
     expect($omitted->save())->not->toBeFalse();
 
@@ -1200,6 +1201,8 @@ it('moves a location to a saved parent outside a partial export while its omitte
     $moving = locationEntry('main-clinic')->id();
     $legacyParent = locationEntry('old-annex');
     $legacyParent->remove('wordpress_source_site');
+    $legacyParent->remove('wordpress_source');
+    $legacyParent->set('wordpress_post_id', 203);
 
     expect($legacyParent->save())->not->toBeFalse();
     $parent = $legacyParent->id();
@@ -1241,6 +1244,7 @@ it('keeps a saved parent when the requested parent is unavailable from the same 
     locationImportTree();
     $otherSite = locationEntry('old-annex');
     $otherSite->set('wordpress_source_site', 'other.example.test');
+    $otherSite->set('wordpress_source', ['site' => 'other.example.test', 'id' => 203, 'type' => 'post']);
 
     expect($otherSite->save())->not->toBeFalse();
     $original = locationEntry('main-clinic')->id();
@@ -1620,13 +1624,20 @@ it('reports a location that fails to save and imports the others (#909)', functi
         ->toContain("  - pharmacy (post 202): Could not save location 'pharmacy' in Statamic. A listener refused the save.");
 });
 
-it('updates the existing location when its WordPress URL changes', function (bool $legacy): void {
+it('updates the existing location when its WordPress URL changes', function (array $stored): void {
     locationImportRun();
     $original = locationEntry('main-clinic');
-    if ($legacy) {
-        $original->remove('wordpress_source_site');
-        $original->save();
+
+    // Leave only the source keys the case names, as an earlier import or the backfill would
+    foreach (['wordpress_source', 'wordpress_source_site', 'wordpress_post_id'] as $key) {
+        $original->remove($key);
     }
+
+    foreach ($stored as $key => $value) {
+        $original->set((string) $key, $value);
+    }
+
+    $original->save();
 
     $path = locationEntryPath($original);
     expect(LocalFile::exists($path))->toBeTrue();
@@ -1644,7 +1655,12 @@ it('updates the existing location when its WordPress URL changes', function (boo
         // An updated entry carries the stamp too, including one saved before it had a site key (#942)
         ->and($updated->get('wordpress_source'))->toBe(['site' => 'example.test', 'id' => 201, 'type' => 'post'])
         ->and($updated->get('wordpress_source_site'))->toBe('example.test');
-})->with(['with source metadata' => false, 'without source metadata' => true]);
+})->with([
+    'holding only wordpress_source (#990)' => [['wordpress_source' => ['site' => 'example.test', 'id' => 201, 'type' => 'post']]],
+    'holding only wordpress_post_id (#990)' => [['wordpress_post_id' => 201]],
+    'holding the bare id and the older site key' => [['wordpress_post_id' => 201, 'wordpress_source_site' => 'example.test']],
+    'holding every key' => [['wordpress_post_id' => 201, 'wordpress_source_site' => 'example.test', 'wordpress_source' => ['site' => 'example.test', 'id' => 201, 'type' => 'post']]],
+]);
 
 it('restores the original location if writing the replacement only saves part of the file', function (string $slug): void {
     locationImportRun();
@@ -1795,7 +1811,7 @@ it('imports the migration API fixture locations as captured, reporting each valu
     // Both records import, keeping only the values their fields accept
     expect(array_keys($run['pageData']))->toBe([1001, 1002])
         ->and(locationEntry('example-location-1')->get('title'))->toBe('Example Location 1')
-        ->and(locationEntry('example-location-1')->get('wordpress_post_id'))->toBe(1001)
+        ->and(locationEntry('example-location-1')->get('wordpress_source'))->toMatchArray(['id' => 1001, 'type' => 'post'])
         ->and(array_filter(
             ['fax', 'closing_query', 'location_types', 'portals', 'regions', 'facility'],
             static fn (string $handle): bool => locationEntry('example-location-1')->get($handle) !== null
@@ -1803,7 +1819,7 @@ it('imports the migration API fixture locations as captured, reporting each valu
         // A choice field holds one of its declared choices, so it imports (#776)
         ->and(locationEntry('example-location-1')->get('hidden_query'))->not->toBeNull()
         ->and(locationEntry('example-location-1')->get('alert_modification'))->not->toBeNull()
-        ->and(locationEntry('example-location-2')->get('wordpress_post_id'))->toBe(1002)
+        ->and(locationEntry('example-location-2')->get('wordpress_source'))->toMatchArray(['id' => 1002, 'type' => 'post'])
         // The Press Ganey id is plain text, so the placeholder imports as written (#863)
         ->and(locationPressGaneyItems(locationEntry('example-location-1')))->toBe(['example location_press_ganey_ids_0_location_press_ganey_id_item 1'])
         ->and(ImportWarningManager::getWarnings('content', 'location_values_to_check'))->toBe([])
@@ -2506,7 +2522,7 @@ function locationExport(
 
     file_put_contents($path, <<<XML
 <?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:wp="http://wordpress.org/export/1.2/">
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:wp="http://wordpress.org/export/1.2/">
 <channel>
 <title>UAMS Health</title>
 <link>{$blogUrl}</link>
@@ -2554,6 +2570,7 @@ function locationExport(
   <category domain="building" nicename="education-building-ii"><![CDATA[Education Building II]]></category>
   <category domain="gmb_cat_location" nicename="physical-therapy-clinic"><![CDATA[Physical Therapy Clinic]]></category>
   <category domain="language" nicename="spanish"><![CDATA[Spanish]]></category>
+  <dc:creator><![CDATA[clinic-editor]]></dc:creator>
 {$main}</item>
 <item>
   <title>Pharmacy</title>

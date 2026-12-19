@@ -292,6 +292,7 @@ function pageEntryExport(array $pages): string
         $type = pageEntryField($page, 'type', 'page');
         $content = pageEntryField($page, 'content', '<p>Body.</p>');
         $excerpt = pageEntryField($page, 'excerpt', '');
+        $author = pageEntryField($page, 'author', '');
         $link = pageEntryField($page, 'link', "https://example.test/pages/{$postId}/");
         $parent = pageEntryField($page, 'parent', '0');
         $order = pageEntryField($page, 'order', '2');
@@ -309,6 +310,7 @@ function pageEntryExport(array $pages): string
   <link>{$link}</link>
   <content:encoded><![CDATA[{$content}]]></content:encoded>
   <excerpt:encoded><![CDATA[{$excerpt}]]></excerpt:encoded>
+  <dc:creator><![CDATA[{$author}]]></dc:creator>
   <wp:post_id>{$postId}</wp:post_id>
   {$slugXml}
   <wp:post_date>2025-04-01 09:00:00</wp:post_date>
@@ -330,6 +332,7 @@ XML;
 <rss version="2.0"
   xmlns:excerpt="http://wordpress.org/export/1.2/excerpt/"
   xmlns:content="http://purl.org/rss/1.0/modules/content/"
+  xmlns:dc="http://purl.org/dc/elements/1.1/"
   xmlns:wp="http://wordpress.org/export/1.2/">
 <channel>
 <title>Pages</title>
@@ -545,7 +548,7 @@ function pageEntryHero(Entry $entry): mixed
 describe('importing a page', function (): void {
     it('saves a basic page with its defaults, excerpt and content, and reports it as page data', function (): void {
         $converter = PageEntryTestConverter::returning(pageEntryBody());
-        $run = pageEntryRun(pageEntryExport([['id' => '801', 'slug' => 'about', 'title' => 'About &amp; Us', 'excerpt' => 'Summary.', 'order' => '4', 'meta' => ['_thumbnail_id' => '5']]]), $converter);
+        $run = pageEntryRun(pageEntryExport([['id' => '801', 'slug' => 'about', 'title' => 'About &amp; Us', 'excerpt' => 'Summary.', 'order' => '4', 'author' => 'jdoe', 'meta' => ['_thumbnail_id' => '5']]]), $converter);
         $entry = pageEntry('about');
         $id = $entry->id();
 
@@ -570,7 +573,7 @@ describe('importing a page', function (): void {
             'robots_snippet_meta' => false,
             'excerpt' => 'Summary.',
             'original_wordpress_url' => 'https://example.test/pages/801/',
-            'wordpress_post_id' => 801,
+            'wordpress_author_login' => 'jdoe',
             'wordpress_source' => ['site' => 'example.test', 'id' => 801, 'type' => 'post'],
             '_thumbnail_id' => '5',
             'content' => pageEntryBody()['content'],

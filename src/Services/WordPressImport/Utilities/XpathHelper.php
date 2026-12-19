@@ -568,10 +568,10 @@ class XpathHelper
     /**
      * Extracts the WordPress metadata the migration redirect generator needs.
      *
-     * `UAMS-Web/uams-statamic-archive#1641` synthesizes structural WordPress redirects —
-     * `?p=<id>` / `?page_id=<id>` ugly permalinks and `/author/<nicename>/` archives —
-     * from values the importer otherwise discards: the numeric post id is folded into
-     * the Statamic entry id rather than stored, and the author is dropped entirely.
+     * `UAMS-Web/uams-statamic-archive#1641` synthesizes `/author/<nicename>/` archive redirects
+     * from the author, which the importer otherwise drops. It builds the `?p=<id>` and
+     * `?page_id=<id>` redirects from `wordpress_source` ({@see WordPressSource}), which replaced
+     * the bare `wordpress_post_id` this method wrote until #990.
      *
      * The author is stamped as `wordpress_author_login`, NOT as a nicename. `dc:creator`
      * carries the WordPress `user_login` (`Ashley`, `Brent`), while an author archive URL
@@ -585,30 +585,12 @@ class XpathHelper
      * drive a redirect never reaches the generator (wordpress-importer-archive#446).
      *
      * @param  SimpleXMLElement  $item  The WordPress item element
-     * @return array<string, int|string> Stamped metadata, empty when the item carries none
+     * @return array<string, string> Stamped metadata, empty when the item carries none
      */
     public static function extractMigrationRedirectMetadata(
         SimpleXMLElement $item
     ): array {
         $metadata = [];
-
-        // Read the numeric post id that drives `?p=` and `?page_id=` redirects
-        $postId = \trim(
-            self::getStringValue(
-                $item,
-                'wp:post_id'
-            )
-        );
-
-        // Stamp only a genuinely numeric, non-zero id, stored as an integer so
-        // `?p=<id>` lookups compare numerically. `ctype_digit('')` is false, so a
-        // blank id counts as zero. Any fallback of zero or below behaves the same.
-        // @pest-mutate-ignore: DecrementInteger
-        $numericPostId = \ctype_digit($postId) ? (int) $postId : 0;
-
-        if ($numericPostId > 0) {
-            $metadata['wordpress_post_id'] = $numericPostId;
-        }
 
         // Read the author login that an `/author/…/` archive redirect derives from
         $author = \trim(

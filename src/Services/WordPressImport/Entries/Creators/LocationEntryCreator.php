@@ -326,13 +326,11 @@ class LocationEntryCreator extends BaseEntryCreator
         );
 
         // The WordPress site and post ID stay the same when a location is renamed.
-        $migrationMetadata = XpathHelper::extractMigrationRedirectMetadata($location);
-        $postNumber = $migrationMetadata['wordpress_post_id'] ?? null;
         $sourceSite = self::sourceUrlKey($xmlParser->getBaseBlogUrl());
         $existing = $this->findExistingLocation(
             $collectionHandle,
             $site,
-            \is_int($postNumber) ? $postNumber : null,
+            WordPressSource::id($postId),
             $sourceSite,
             $link
         );
@@ -415,9 +413,9 @@ class LocationEntryCreator extends BaseEntryCreator
             ...$images['data'],
             ...$links['data'],
             'original_wordpress_url' => $link,
-            // Loose keys the migration redirect generator reads (wordpress-importer-archive#446)
-            ...$migrationMetadata,
-            // The site-qualified source key, beside the bare post id (#942)
+            // The author key the migration redirect generator reads (wordpress-importer-archive#446)
+            ...XpathHelper::extractMigrationRedirectMetadata($location),
+            // The site-qualified source key (#942)
             ...WordPressSource::forItem($xmlParser->getBaseBlogUrl(), $location),
         ];
 

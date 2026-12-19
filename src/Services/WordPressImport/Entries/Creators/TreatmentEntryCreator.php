@@ -217,7 +217,7 @@ class TreatmentEntryCreator extends BaseEntryCreator
             ...$fields['data'],
             ...$relationships['data'],
             'original_wordpress_url' => $link,
-            // Loose keys the migration redirect generator reads (wordpress-importer-archive#446)
+            // The author key the migration redirect generator reads (wordpress-importer-archive#446)
             ...XpathHelper::extractMigrationRedirectMetadata($treatment),
             // The WordPress post this entry came from, named with its site (#928)
             ...WordPressSource::forItem($siteUrl, $treatment),

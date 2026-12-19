@@ -5,17 +5,13 @@ declare(strict_types=1);
 /**
  * Tests the WordPress metadata stamped for the migration redirect generator.
  *
- * `UAMS-Web/uams-statamic-archive#1641` synthesizes structural WordPress redirects —
- * `?p=<id>` / `?page_id=<id>` ugly permalinks, `/author/<nicename>/` archives,
- * and attachment pages. It can only do that if the importer stamps the values
- * those URLs derive from as queryable keys. Today the numeric post id is folded
- * into the Statamic entry id (`<slug>-<postId>-<random>`) rather than stored,
- * and the author nicename is discarded entirely (wordpress-importer-archive#446).
+ * `UAMS-Web/uams-statamic-archive#1641` synthesizes `/author/<nicename>/` archive
+ * redirects from the author the importer stamps (wordpress-importer-archive#446). It
+ * builds the `?p=<id>` redirects from `wordpress_source`, so no bare post id is
+ * stamped here (#990).
  *
- * These are loose data keys, not blueprint fields — no host blueprint declares
- * `wordpress_post_id`, `wordpress_author_login`, or
- * `wordpress_attachment_page_url`, exactly as none declares the
- * `original_wordpress_url` the importer already stamps successfully.
+ * It is a loose data key, not a blueprint field: no host blueprint declares
+ * `wordpress_author_login`, as none declares `original_wordpress_url`.
  *
  * The author key is deliberately `wordpress_author_login`, not a nicename:
  * `dc:creator` carries the WordPress `user_login` (`Ashley`), while an author
@@ -62,47 +58,16 @@ function migrationRedirectItem(
     return $rss->channel->item[0];
 }
 
-it('stamps the numeric WordPress post id', function (): void {
-    $metadata = XpathHelper::extractMigrationRedirectMetadata(migrationRedirectItem());
-
-    // Numeric so `?p=<id>` lookups compare against an integer, not a string
-    expect($metadata['wordpress_post_id'] ?? null)->toBe(4207);
-});
-
 it('stamps the author login', function (): void {
     $metadata = XpathHelper::extractMigrationRedirectMetadata(migrationRedirectItem());
 
     expect($metadata['wordpress_author_login'] ?? null)->toBe('jane-doe');
 });
 
-it('omits the post id when the item carries none', function (): void {
-    $metadata = XpathHelper::extractMigrationRedirectMetadata(
-        migrationRedirectItem(null, 'jane-doe')
-    );
-
-    expect($metadata)->not->toHaveKey('wordpress_post_id');
-    expect($metadata['wordpress_author_login'] ?? null)->toBe('jane-doe');
+it('stamps no bare post id, with an author or without one (#990)', function (): void {
+    expect(XpathHelper::extractMigrationRedirectMetadata(migrationRedirectItem()))->toBe(['wordpress_author_login' => 'jane-doe'])
+        ->and(XpathHelper::extractMigrationRedirectMetadata(migrationRedirectItem('4207', null)))->toBe([]);
 });
-
-it('omits the author when the item carries none', function (): void {
-    $metadata = XpathHelper::extractMigrationRedirectMetadata(
-        migrationRedirectItem('4207', null)
-    );
-
-    expect($metadata)->not->toHaveKey('wordpress_author_login');
-    expect($metadata['wordpress_post_id'] ?? null)->toBe(4207);
-});
-
-it('omits a post id that is not numeric', function (string $postId): void {
-    // A non-numeric id cannot drive a `?p=` redirect, so it is not stamped
-    expect(XpathHelper::extractMigrationRedirectMetadata(migrationRedirectItem($postId)))
-        ->not->toHaveKey('wordpress_post_id');
-})->with([
-    'empty' => [''],
-    'whitespace' => ['   '],
-    'non-numeric' => ['abc'],
-    'zero' => ['0'],
-]);
 
 it('omits a blank author login', function (string $creator): void {
     expect(XpathHelper::extractMigrationRedirectMetadata(migrationRedirectItem('4207', $creator)))

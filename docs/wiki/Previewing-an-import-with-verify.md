@@ -9,7 +9,7 @@ You want to know what an import would do (how many entries, how many redirects, 
    php artisan statamic:import:wordpress storage/app/imports/example-site --source=api --network=https://wordpress.example.test --site=3 --content-type=redirect_rule --verify
    ```
 
-3. Read the summary. It prints the counts a real import prints and, for each redirect domain host, the number of entries stored with a `wordpress_post_id`.
+3. Read the summary. It prints the counts a real import prints and, for each redirect domain host, the number of imported entries stored.
 4. When the counts are what you expect, run the same command without `--verify`.
 
 ## How it works
