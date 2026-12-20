@@ -74,7 +74,7 @@ it('names no entry for a type no collection holds, or a value that is not a post
     expect(resolverOver(['people:default:42' => ['x-42-y']], $lookups)->entryIdFor($postType, $postId, 'default'))->toBeNull()
         ->and($lookups)->toBe([]);
 })->with([
-    'an unread type' => ['condition', '42'],
+    'an unread type' => ['region', '42'],
     'an empty id' => ['provider', ''],
     'a padded id' => ['provider', ' 42 '],
     'a word' => ['provider', 'abc'],
