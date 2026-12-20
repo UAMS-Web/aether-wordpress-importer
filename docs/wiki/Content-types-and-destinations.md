@@ -42,7 +42,7 @@ The command asks how an item that already exists is handled, for each kind of da
 
 **Overwriting a term, an entry built from a term, or a facility** keeps the item, so its ID and every link to it still work, and replaces what it holds with what the import writes. Anything added or edited by hand in Statamic is lost: a description, an image, a facility's photo, a value WordPress leaves blank, or an unpublished state. The item keeps its slug, and an entry keeps its blueprint. A collection tree of entries built from terms is rebuilt from WordPress.
 
-**Skipping** leaves an existing one as it is, with its place in the tree. New ones are still created.
+**Skipping** leaves an existing one as it is. New ones are still created. A skipped page, area of expertise or location still moves in the tree when its WordPress parent changed.
 
 **A run that carries only some pages leaves the rest of the page tree alone.** A page the export does not hold keeps its address and its place among its siblings. This covers a WXR file with a few pages in it and a `--modified-after` run, and it is the same for areas of expertise and locations.
 
