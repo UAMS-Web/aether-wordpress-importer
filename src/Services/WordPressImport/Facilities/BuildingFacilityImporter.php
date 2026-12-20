@@ -40,7 +40,7 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
     /**
      * The terms being written, in the order they are written.
      *
-     * @var list<array{id: int|null, slug: string, title: string, termName: string, regionId: int|null, parentId: int|null, complex: bool, subtype: string, parkingId: int|null, photo: bool, brandOrganization: bool, values: array<string, mixed>}>
+     * @var list<array{id: int|null, slug: string, title: string, termName: string, regionId: int|null, parentId: int|null, complex: bool, subtype: string, parkingId: int|null, photo: bool, photoId: int|null, brandOrganization: bool, values: array<string, mixed>}>
      */
     private array $buildings = [];
 
@@ -80,6 +80,20 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
     private bool $parkingKnown = true;
 
     /**
+     * Imports a building's photo, or null when the run brings no media in (#1054).
+     *
+     * @var (\Closure(int, string): ?string)|null
+     */
+    private ?\Closure $photoImporter = null;
+
+    /**
+     * The buildings whose photo was imported, keyed by the building's index.
+     *
+     * @var array<int, true>
+     */
+    private array $importedPhotos = [];
+
+    /**
      * A subtype resolver for each blueprint, built once.
      *
      * @var array<string, PlaceSubtypeResolver>
@@ -97,9 +111,10 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
      * @param  bool  $overwrite  Whether a matched entry's data is replaced. False leaves it, and its place in the tree, as they are
      * @param  list<string>  $keptParking  The parking entry ids the parking import left as they were, which keep their place too
      * @param  string  $sourceUrl  The `wp:base_blog_url` of the site the terms were read from, for each entry's `wordpress_source`
+     * @param  (\Closure(int, string): ?string)|null  $photoImporter  Imports a photo by its WordPress attachment id for the building with the given slug, answering the asset path or null when it was not imported. Null when the run brings no media in, so every photo is reported
      * @return BuildingFacilityResult What was written
      */
-    public function import(array $terms, array $parkingTerms, ?array $parkingEntries, array $regionNames, string $site, bool $overwrite, array $keptParking, string $sourceUrl): BuildingFacilityResult
+    public function import(array $terms, array $parkingTerms, ?array $parkingEntries, array $regionNames, string $site, bool $overwrite, array $keptParking, string $sourceUrl, ?\Closure $photoImporter = null): BuildingFacilityResult
     {
         $collection = CollectionFacade::findByHandle(self::COLLECTION);
 
@@ -114,6 +129,8 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
         $this->unlinkedParking = [];
         $this->resolvers = [];
         $this->buildings = [];
+        $this->photoImporter = $photoImporter;
+        $this->importedPhotos = [];
         $sentinels = 0;
 
         foreach ($parkingTerms as $term) {
@@ -139,13 +156,17 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
 
         $result = $this->write($collection, $this->buildings, $regionNames, $site, $overwrite, $sourceUrl);
         $photos = [];
+        $importedPhotos = [];
         $brands = [];
 
         foreach ($result['written'] as $index => $entry) {
             $building = $this->buildings[$index];
 
-            // Only a written entry can take the photo or the brand organization by hand
-            if ($building['photo']) {
+            // Only a written entry can take the photo or the brand organization by hand,
+            // and a photo the run imported needs nothing
+            if ($this->photoImported($index)) {
+                $importedPhotos[] = $building['slug'];
+            } elseif ($building['photo']) {
                 $photos[] = $building['slug'];
             }
 
@@ -184,6 +205,7 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
             treeCycles: $cycles,
             unplacedParents: $unplaced,
             treeError: $treeError,
+            importedPhotos: $importedPhotos,
         );
     }
 
@@ -234,6 +256,12 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
             $values = [...$values, ...$subtypes];
         }
 
+        // The photo is imported where the run brings media in. One that is not imported is left
+        // to be added by hand, so the entry keeps any photo it already has (#1054)
+        if ($blueprint->hasField('photo') === true && $building['photo']) {
+            $values['photo'] = $this->importPhoto($index) ?? $entry->get('photo');
+        }
+
         // Only a blueprint that asks whether there is parking takes the link
         $parkingId = $building['parkingId'];
 
@@ -264,6 +292,45 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
         }
 
         return $values;
+    }
+
+    /**
+     * Import a building's photo.
+     *
+     * @param  int  $index  The building's position in the list written
+     * @return string|null The asset path, or null when the run brings no media in, the term
+     *                     names no attachment id, or the attachment was not imported
+     */
+    private function importPhoto(int $index): ?string
+    {
+        $building = $this->buildings[$index];
+        $id = $building['photoId'];
+
+        if ($id === null || ! $this->photoImporter instanceof \Closure) {
+            return null;
+        }
+
+        $path = ($this->photoImporter)($id, $building['slug']);
+
+        if (! \is_string($path) || $path === '') {
+            return null;
+        }
+
+        // Only the key is read, through isset(), so the value carries nothing
+        // @pest-mutate-ignore: TrueToFalse
+        $this->importedPhotos[$index] = true;
+
+        return $path;
+    }
+
+    /**
+     * Whether a building's photo was imported.
+     *
+     * @param  int  $index  The building's position in the list written
+     */
+    private function photoImported(int $index): bool
+    {
+        return isset($this->importedPhotos[$index]);
     }
 
     /**
