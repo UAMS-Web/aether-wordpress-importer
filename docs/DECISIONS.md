@@ -1942,4 +1942,4 @@ The standalone test bases now refuse stray HTTP: `StatamicTestCase` for `tests/I
 
 **Rejected: keeping a block without a description and dropping one without a heading.** It saves the blocks that render and still loses the others.
 
-**Accepted cost.** Until an editor fills it in, a block without a heading shows nothing on the front end and its page cannot be saved in the Control Panel. A logo list without a category shows nothing until an editor picks one and switches the block on.
+**Accepted cost.** Until an editor fills it in, a block without a heading shows nothing on the front end and its page cannot be saved in the Control Panel. A page with a logo list without a category cannot be saved either, and the list shows nothing until an editor picks a category and switches the block on.
