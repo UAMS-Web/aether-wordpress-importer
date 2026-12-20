@@ -210,7 +210,7 @@ it('notes a clinical focus over the limit, counting text rather than markup', fu
 it('writes no name for a provider with no name parts', function (): void {
     $data = (new ProviderFieldMapper)->map(['physician_gender' => 'female'])['data'];
 
-    expect($data)->toBe(['gender' => 'Female', 'treatment_team_query' => false, 'npi_query' => false, 'epic_ser_id_query' => false]);
+    expect($data)->toBe(['gender' => 'Female', 'clinical_profile_disable_query' => false, 'treatment_team_query' => false, 'npi_query' => false, 'epic_ser_id_query' => false]);
 });
 
 it('keeps every generational suffix the name field offers', function (string $suffix): void {
