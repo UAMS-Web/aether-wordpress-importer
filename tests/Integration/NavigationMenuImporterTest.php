@@ -401,7 +401,7 @@ it('names every item left out because an item above it was dropped (#955)', func
             'site' => 'default',
             'wordpress_item_ids' => '2, 3',
             'reason' => 'A child of an item that was not imported is left out with it, at every depth. '
-                .NavigationMenuImporter::RERUN_ADVICE,
+                .'If a target belongs to a content type that has not been imported yet, import it, then run the menu import again. That rebuilds primary_navigation, so hand edits to the menu are lost.',
         ]]);
 });
 

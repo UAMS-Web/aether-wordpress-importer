@@ -48,9 +48,7 @@ class NavigationMenuImporter
      *
      * @var string
      */
-    public const string RERUN_ADVICE = 'If a target belongs to a content type that has not been '
-        .'imported yet, import it, then run the menu import again. That rebuilds '
-        .'primary_navigation, so hand edits to the menu are lost.';
+    public const string RERUN_ADVICE = 'If a target belongs to a content type that has not been imported yet, import it, then run the menu import again. That rebuilds primary_navigation, so hand edits to the menu are lost.';
 
     /**
      * Hierarchy item data used while constructing the menu tree.
@@ -495,11 +493,13 @@ class NavigationMenuImporter
             if (
                 $itemData['parent_id'] !== ''
                 && ! isset($importedItems[$itemData['parent_id']])
-                && ! \in_array($itemId, $unreachableItems, true)
             ) {
                 $underDroppedItems[] = $itemId;
             }
         }
+
+        // Items with no place in the tree are already named above.
+        $underDroppedItems = \array_diff($underDroppedItems, $unreachableItems);
 
         if ($underDroppedItems !== []) {
             $output->writeln(
