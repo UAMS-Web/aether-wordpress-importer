@@ -380,9 +380,10 @@ it('says why a deferred link is unresolved only on the final call', function (bo
 it('names the link and its target in the final call\'s warning', function (): void {
     $warnings = deferredWarnings();
 
-    LinkProcessor::resolveDeferredLink(deferredLink(), 'default', true);
+    LinkProcessor::resolveDeferredLink(deferredLink(), 'default', true, 'home-1-abc');
 
     expect($warnings->getArrayCopy()[0][1] ?? null)->toBe([
+        'statamic_source_entry_id' => 'home-1-abc',
         'wordpress_post_name' => 'about',
         'wordpress_post_id' => '12',
         'wordpress_post_type' => 'page',
@@ -525,6 +526,7 @@ it('skips a deferred attachment link, with a warning, when its file URL cannot b
 
     expect([$result['processed_link_indices'], $result['unresolved_links'], $result['content_updated']])->toBe([[], [], false])
         ->and($warnings->getArrayCopy())->toBe([['LinkProcessor::processDeferredLinksForEntry: Could not extract attachment URL', [
+            'statamic_source_entry_id' => 'home-1-abc',
             'wordpress_url' => 'http://93.184.216.34/site/about/',
             'wordpress_post_id' => '30',
             'wordpress_post_type' => 'attachment',
@@ -575,6 +577,7 @@ it('names an unresolved link\'s details in its warnings', function (): void {
 
     expect($warnings->getArrayCopy())->toBe([
         ["LinkProcessor::processDeferredLinksForEntry: No collection handle found for post type 'nav_menu_item'", [
+            'statamic_source_entry_id' => 'home-1-abc',
             'wordpress_url' => 'http://93.184.216.34/site/about/',
             'wordpress_post_name' => 'about',
             'wordpress_post_id' => '12',
@@ -1076,3 +1079,40 @@ it('reads an optional value that is not a string as absent', function (): void {
 it('drops a stored link whose required value is not a string', function (string $key): void {
     expect(UnresolvedLinkMarkers::links([array_merge(deferredLink(), [$key => 5])]))->toBe([]);
 })->with(['url', 'post_name', 'post_id', 'post_type', 'source_collection_handle', 'site']);
+
+it('names each link\'s own entry page in its warnings, not the page processed last (#997)', function (): void {
+    deferredEntry('pages', 'home', 'home-1-abc', ['original_wordpress_url' => 'http://93.184.216.34/site/home/']);
+    deferredEntry('pages', 'blog', 'blog-2-abc');
+    LinkProcessor::setDeferredInternalLinks([
+        'home-1-abc' => [deferredLink()],
+        'blog-2-abc' => [deferredLink()],
+        'missing-1' => [deferredLink()],
+    ]);
+    ProcessingContext::setWordPressPageLink('http://93.184.216.34/site/processed-last/');
+    $warnings = deferredWarnings();
+
+    LinkProcessor::processDeferredInternalLinks('default', new BufferedOutput, true);
+
+    $named = [];
+
+    foreach ($warnings->getArrayCopy() as [$message, $context]) {
+        $context = is_array($context) ? $context : [];
+        $named[] = [
+            $context['statamic_source_entry_id'] ?? null,
+            $context['entry_url'] ?? null,
+            str_contains($message, '(from entry: http://93.184.216.34/site/home/)'),
+            str_contains($message, 'processed-last'),
+        ];
+    }
+
+    // Each unresolved link warns twice; the missing entry once
+    expect($named)->toBe([
+        ['home-1-abc', 'http://93.184.216.34/site/home/', true, false],
+        ['home-1-abc', 'http://93.184.216.34/site/home/', true, false],
+        ['blog-2-abc', null, false, false],
+        ['blog-2-abc', null, false, false],
+        ['missing-1', null, false, false],
+    ])->and(ProcessingContext::getWordPressPageLink())->toBe('http://93.184.216.34/site/processed-last/');
+
+    ProcessingContext::clearWordPressPageLink();
+});

@@ -21,6 +21,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryFin
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagStripper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogContextHelper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHelper;
 
 /**
@@ -90,6 +91,9 @@ class NavigationMenuImporter
         string $site,
         OutputInterface $output
     ): void {
+        // A menu is no entry's page, so no warning names the one the run processed last (#997)
+        ProcessingContext::clearWordPressPageLink();
+
         // Log that the navigation menu import is starting for the selected menu
         $output->writeln("Starting navigation menu import for the '{$selectedMenuSlug}' menu...");
 
