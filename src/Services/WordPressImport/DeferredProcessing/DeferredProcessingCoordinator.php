@@ -275,19 +275,28 @@ class DeferredProcessingCoordinator
         );
 
         // ---
-        // Report the Find-a-Doc links no entry resolved, now that the run has read every
-        // post: one at a time where the run carried the post, grouped where it did not (#816)
+        // Fill in the references entries still wait for, from earlier runs, and report
+        // those nothing imported answers (#998)
         // ---
-        UnresolvedFindADocLinks::resolve(
+        CarriedReferences::resolve(
             $site,
             $output
         );
 
         // ---
-        // Fill in the block references entries still wait for, from this run and earlier
-        // ones, and report those nothing imported answers (#998)
+        // Keep the relationship links nothing answers on their entries, for a later run (#955).
+        // After the pass above, so this run's are reported once, below
         // ---
-        CarriedReferences::resolve(
+        CarriedReferences::keep(
+            UnresolvedFindADocLinks::all(),
+            $site
+        );
+
+        // ---
+        // Report the Find-a-Doc links no entry resolved, now that the run has read every
+        // post: one at a time where the run carried the post, grouped where it did not (#816)
+        // ---
+        UnresolvedFindADocLinks::resolve(
             $site,
             $output
         );

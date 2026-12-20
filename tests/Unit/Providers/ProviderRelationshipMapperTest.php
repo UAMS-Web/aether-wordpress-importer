@@ -63,8 +63,8 @@ it('returns posts no entry carries, and reports an ambiguous post, once, and a v
             "physician_treatments_cpt: 'forty' is not a list of post ids",
         ],
         'missing' => [
-            ['key' => 'physician_locations', 'collection' => 'clinical_locations', 'posts' => ['98', '99']],
-            ['key' => 'physician_expertise', 'collection' => 'clinical_expertise', 'posts' => ['97']],
+            ['key' => 'physician_locations', 'collection' => 'clinical_locations', 'posts' => ['98', '99'], 'field' => 'clinical_locations', 'slots' => [['entry' => 'loc-10'], ['post' => '98'], ['post' => '99']]],
+            ['key' => 'physician_expertise', 'collection' => 'clinical_expertise', 'posts' => ['97'], 'field' => 'expertise', 'slots' => [['post' => '97']]],
         ],
     ]);
 });

@@ -34,7 +34,7 @@ class UnresolvedFindADocLinks
     /**
      * The unresolved links, each with the item that holds them.
      *
-     * @var list<array{type: string, source: string, label: string, site: string, post_id: string, title: string, key: string, collection: string, posts: non-empty-list<string>}>
+     * @var list<array{type: string, source: string, label: string, site: string, post_id: string, title: string, key: string, collection: string, posts: non-empty-list<string>, field?: string, slots?: list<array{entry: string}|array{post: string}>}>
      */
     private static array $links = [];
 
@@ -64,7 +64,7 @@ class UnresolvedFindADocLinks
      * @param  string  $site  The site handle
      * @param  string  $postId  The item's WordPress post id
      * @param  string  $title  The item's title
-     * @param  list<array{key: string, collection: string, posts: non-empty-list<string>}>  $missing  Each field's unresolved posts, in WordPress order
+     * @param  list<array{key: string, collection: string, posts: non-empty-list<string>, field?: string, slots?: list<array{entry: string}|array{post: string}>}>  $missing  Each field's unresolved posts, in WordPress order, with the entry field and its whole order when they can be kept (#955)
      */
     public static function add(
         string $type,
@@ -75,7 +75,7 @@ class UnresolvedFindADocLinks
         string $title,
         array $missing
     ): void {
-        foreach ($missing as ['key' => $key, 'collection' => $collection, 'posts' => $posts]) {
+        foreach ($missing as $link) {
             self::$links[] = [
                 'type' => $type,
                 'source' => $source,
@@ -83,9 +83,7 @@ class UnresolvedFindADocLinks
                 'site' => $site,
                 'post_id' => $postId,
                 'title' => $title,
-                'key' => $key,
-                'collection' => $collection,
-                'posts' => $posts,
+                ...$link,
             ];
         }
     }
@@ -93,7 +91,7 @@ class UnresolvedFindADocLinks
     /**
      * Return the held links (for tests and inspection).
      *
-     * @return list<array{type: string, source: string, label: string, site: string, post_id: string, title: string, key: string, collection: string, posts: non-empty-list<string>}>
+     * @return list<array{type: string, source: string, label: string, site: string, post_id: string, title: string, key: string, collection: string, posts: non-empty-list<string>, field?: string, slots?: list<array{entry: string}|array{post: string}>}>
      */
     public static function all(): array
     {

@@ -21,10 +21,12 @@ use Statamic\Taxonomies\Term;
 use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
 use Symfony\Component\Console\Output\BufferedOutput;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\ClinicalResources\ClinicalResourceFieldMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\CarriedReferences;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\DeferredProcessingCoordinator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\UnresolvedFindADocLinks;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\ConditionEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\ExpertiseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\PageEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\EntryCreator;
@@ -617,4 +619,113 @@ it('forgets the held records at the end of the final pass', function (): void {
     (new DeferredProcessingCoordinator)->processFinal('default', new BufferedOutput);
 
     expect(UnresolvedReferenceMarkers::stamp(['id' => 'held0001']))->toBe(['id' => 'held0001']);
+});
+
+it('fills in an entry\'s relationship in the invocation after the one that imports the entry (#955)', function (): void {
+    CollectionFacade::make('clinical_conditions')->sites(['default'])->save();
+
+    // Invocation 1 imports a condition that names an area of expertise not imported yet
+    (new ConditionEntryCreator)->createEntries(
+        'default',
+        'clinical_conditions',
+        carriedExport('condition', ['id' => 700, 'slug' => 'stones', 'title' => 'Stones', 'meta' => ['condition_expertise' => 'a:1:{i:0;i:518;}']]),
+        carriedImporter(),
+        new BufferedOutput,
+        new MetadataMapper,
+        new ContentProcessor
+    );
+    (new DeferredProcessingCoordinator)->processFinal('default', new BufferedOutput);
+    $condition = carriedOnlyId('clinical_conditions');
+
+    expect(carriedData($condition))->not->toHaveKey('clinical_expertise')
+        ->and(carriedData($condition)['wordpress_unresolved_references'] ?? null)->toEqual([
+            ['set' => null, 'field' => 'clinical_expertise', 'wordpress_type' => 'expertise', 'order' => [['source' => carriedSource(518)]]],
+        ])
+        // This run's link is reported once, by the pass that reports the run's links
+        ->and(ImportWarningManager::getWarnings('content', 'find_a_doc_unresolved_post'))->toBe([]);
+
+    carriedEndProcess();
+
+    // Invocation 2 imports the area of expertise
+    (new ExpertiseEntryCreator)->createEntries(
+        'default',
+        'clinical_expertise',
+        carriedExport('expertise', ['id' => 518, 'slug' => 'urology', 'title' => 'Urology']),
+        carriedImporter(),
+        new BufferedOutput,
+        new MetadataMapper,
+        new ContentProcessor
+    );
+    (new DeferredProcessingCoordinator)->processFinal('default', new BufferedOutput);
+
+    expect(carriedData($condition)['clinical_expertise'] ?? null)->toBe([carriedOnlyId('clinical_expertise')])
+        ->and(carriedData($condition))->not->toHaveKey('wordpress_unresolved_references');
+});
+
+it('keeps each open field on its entry, replacing the one it had and leaving the rest (#955)', function (): void {
+    $block = ['set' => 'abc', 'field' => 'expertise', 'wordpress_type' => 'expertise', 'order' => [['source' => carriedSource(1)]]];
+    $old = ['set' => null, 'field' => 'clinical_expertise', 'wordpress_type' => 'expertise', 'order' => [['source' => carriedSource(2)]]];
+    $other = ['set' => null, 'field' => 'clinical_services', 'wordpress_type' => 'treatment', 'order' => [['source' => carriedSource(3)]]];
+    carriedEntry('pages', 'holder', ['wordpress_source' => carriedSource(700), 'wordpress_unresolved_references' => [$block, $old, $other]]);
+    ProcessingContext::setSourceSite('https://uamshealth.com');
+
+    $link = ['source' => 'pages', 'site' => 'default', 'post_id' => '700', 'collection' => 'clinical_expertise', 'field' => 'clinical_expertise', 'slots' => [['entry' => 'found'], ['post' => '518'], ['post' => '0']]];
+
+    CarriedReferences::keep([$link], 'default');
+
+    expect(carriedData('holder')['wordpress_unresolved_references'])->toEqual([
+        $block,
+        $other,
+        ['set' => null, 'field' => 'clinical_expertise', 'wordpress_type' => 'expertise', 'order' => [['value' => 'found'], ['source' => carriedSource(518)]]],
+    ]);
+});
+
+it('keeps nothing it could not fill in later', function (array $change, ?string $sourceSite): void {
+    carriedEntry('pages', 'holder', ['wordpress_source' => carriedSource(700)]);
+
+    if ($sourceSite !== null) {
+        ProcessingContext::setSourceSite($sourceSite);
+    }
+
+    $link = ['source' => 'pages', 'site' => 'default', 'post_id' => '700', 'collection' => 'clinical_expertise', 'field' => 'clinical_expertise', 'slots' => [['post' => '518']]];
+
+    CarriedReferences::keep([[...$link, ...$change]], 'default');
+
+    expect(carriedData('holder'))->not->toHaveKey('wordpress_unresolved_references');
+})->with([
+    'no source site' => [[], null],
+    'another site\'s link' => [['site' => 'other'], 'https://uamshealth.com'],
+    'a collection no WordPress type maps to' => [['collection' => 'organizations'], 'https://uamshealth.com'],
+    'no post to wait for' => [['slots' => [['entry' => 'found']]], 'https://uamshealth.com'],
+    'no entry for the post' => [['post_id' => '999'], 'https://uamshealth.com'],
+]);
+
+it('fills in a provider\'s link from the site of the run that imported it (#955)', function (): void {
+    carriedEntry('people', 'dr-smith-55', ['wordpress_source' => carriedSource(55)]);
+    ProcessingContext::setSourceSite('https://uamshealth.com');
+
+    CarriedReferences::keep([
+        ['source' => 'people', 'site' => 'other', 'post_id' => '55', 'collection' => 'clinical_locations', 'field' => 'clinical_locations', 'slots' => [['post' => '8']]],
+    ], 'other');
+
+    expect(carriedData('dr-smith-55')['wordpress_unresolved_references'][0]['statamic_site'] ?? null)->toBe('other');
+
+    carriedEntry('clinical_locations', 'default-8', ['wordpress_source' => carriedSource(8)]);
+    carriedEntry('clinical_locations', 'other-8', ['wordpress_source' => carriedSource(8)], 'other');
+
+    CarriedReferences::resolve('other', new BufferedOutput);
+
+    expect(carriedData('dr-smith-55')['clinical_locations'])->toBe(['other-8'])
+        ->and(carriedData('dr-smith-55'))->not->toHaveKey('wordpress_unresolved_references');
+});
+
+it('tethers a Provider Spotlight to the featured provider filled in later (#955)', function (): void {
+    carriedEntry('pages', 'spotlight', ['wordpress_unresolved_references' => [
+        ['set' => null, 'field' => ClinicalResourceFieldMapper::FEATURED_PROVIDER, 'wordpress_type' => 'provider', 'order' => [['source' => carriedSource(55)]]],
+    ]]);
+    carriedEntry('people', 'dr-smith-55', ['wordpress_source' => carriedSource(55)]);
+
+    CarriedReferences::resolve('default', new BufferedOutput);
+
+    expect(carriedData('spotlight')[ClinicalResourceFieldMapper::PUBLISH_DEPENDENCY] ?? null)->toBe(['dr-smith-55']);
 });

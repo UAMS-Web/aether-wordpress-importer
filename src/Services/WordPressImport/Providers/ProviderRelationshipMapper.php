@@ -75,7 +75,7 @@ final class ProviderRelationshipMapper
      *
      * @param  array<string, string>  $meta  The provider's postmeta, one value per key
      * @param  string  $runSite  The Statamic site the run targets, which holds the linked posts' entries; not the site the provider is written to
-     * @return array{data: array<string, list<string>>, unreadable: list<string>, missing: list<array{key: string, collection: string, posts: non-empty-list<string>}>} The fields, each value left out, and each field's posts no entry carries
+     * @return array{data: array<string, list<string>>, unreadable: list<string>, missing: list<array{key: string, collection: string, posts: non-empty-list<string>, field: string, slots: list<array{entry: string}|array{post: string}>}>} The fields, each value left out, and each field's posts no entry carries
      */
     public function map(array $meta, string $runSite): array
     {
@@ -108,6 +108,7 @@ final class ProviderRelationshipMapper
             $site = DefaultSiteCollections::for($collection, $runSite);
             $entryIds = [];
             $missing = [];
+            $slots = [];
 
             // Resolve each post in WordPress order, once each
             foreach ($postIds as $postId) {
@@ -127,13 +128,15 @@ final class ProviderRelationshipMapper
 
                 if ($entryId === null) {
                     $missing[] = $postId;
+                    $slots[] = ['post' => $postId];
                 } elseif (! \in_array($entryId, $entryIds, true)) {
                     $entryIds[] = $entryId;
+                    $slots[] = ['entry' => $entryId];
                 }
             }
 
             if ($missing !== []) {
-                $missingLinks[] = ['key' => $key, 'collection' => $collection, 'posts' => $missing];
+                $missingLinks[] = ['key' => $key, 'collection' => $collection, 'posts' => $missing, 'field' => $field, 'slots' => $slots];
             }
 
             if ($entryIds !== []) {
