@@ -75,7 +75,7 @@ final class ClinicalRelationshipMapper
      *
      * @param  array<string, string>  $meta  The post's postmeta, one value per key
      * @param  string  $site  The Statamic site the post is imported into
-     * @return array{data: array<string, list<string>>, unreadable: list<string>, missing: list<array{key: string, collection: string, posts: non-empty-list<string>}>, pending: array<string, array{field: string, collection: string, slots: list<array{entry: string}|array{post: string}>}>} The fields, a description of each value left out, each field's posts no entry carries, and, with `$deferMissing` on, each field still waiting on a post by its meta key
+     * @return array{data: array<string, list<string>>, unreadable: list<string>, missing: list<array{key: string, collection: string, posts: non-empty-list<string>, field: string, slots: list<array{entry: string}|array{post: string}>}>, pending: array<string, array{field: string, collection: string, slots: list<array{entry: string}|array{post: string}>}>} The fields, a description of each value left out, each field's posts no entry carries, and, with `$deferMissing` on, each field still waiting on a post by its meta key
      */
     public function map(
         array $meta,
@@ -141,7 +141,7 @@ final class ClinicalRelationshipMapper
             if ($missing !== [] && $this->deferMissing) {
                 $pending[$key] = ['field' => $field, 'collection' => $collection, 'slots' => $slots];
             } elseif ($missing !== []) {
-                $missingLinks[] = ['key' => $key, 'collection' => $collection, 'posts' => $missing];
+                $missingLinks[] = ['key' => $key, 'collection' => $collection, 'posts' => $missing, 'field' => $field, 'slots' => $slots];
             }
 
             if ($entryIds !== []) {
@@ -161,7 +161,7 @@ final class ClinicalRelationshipMapper
      *
      * @param  array<string, array{field: string, collection: string, slots: list<array{entry: string}|array{post: string}>}>  $pending  The fields `map()` returned as pending, by meta key
      * @param  string  $site  The Statamic site the post is imported into
-     * @return array{data: array<string, list<string>>, unreadable: list<string>, missing: list<array{key: string, collection: string, posts: non-empty-list<string>}>} The fields, a description of each value left out, and each field's posts no entry carries
+     * @return array{data: array<string, list<string>>, unreadable: list<string>, missing: list<array{key: string, collection: string, posts: non-empty-list<string>, field: string, slots: list<array{entry: string}|array{post: string}>}>} The fields, a description of each value left out, and each field's posts no entry carries
      */
     public function complete(
         array $pending,
@@ -174,6 +174,7 @@ final class ClinicalRelationshipMapper
         foreach ($pending as $key => ['field' => $field, 'collection' => $collection, 'slots' => $slots]) {
             $entryIds = [];
             $missing = [];
+            $order = [];
 
             // Keep each resolved entry in its place, and resolve each waiting post there
             foreach ($slots as $slot) {
@@ -186,6 +187,7 @@ final class ClinicalRelationshipMapper
                     if (! \is_string($entryId)) {
                         if ($entryId === null) {
                             $missing[] = $slot['post'];
+                            $order[] = $slot;
                         }
 
                         continue;
@@ -194,11 +196,12 @@ final class ClinicalRelationshipMapper
 
                 if (! \in_array($entryId, $entryIds, true)) {
                     $entryIds[] = $entryId;
+                    $order[] = ['entry' => $entryId];
                 }
             }
 
             if ($missing !== []) {
-                $missingLinks[] = ['key' => $key, 'collection' => $collection, 'posts' => $missing];
+                $missingLinks[] = ['key' => $key, 'collection' => $collection, 'posts' => $missing, 'field' => $field, 'slots' => $order];
             }
 
             if ($entryIds !== []) {

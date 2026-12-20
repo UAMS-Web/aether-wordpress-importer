@@ -32,6 +32,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImport
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\SameSitePolicy;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\PeopleEntryCreator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\ProviderEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\People\WorkdayIds;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Taxonomies\TermDestinationRegistry;
@@ -43,6 +44,8 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Metadata
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\CompilesCleanly;
+use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
+use UAMSWeb\Aether\WordPressImporter\Tests\Support\SlugsByPostId;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\TemporaryFileRegistry;
 
 uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
@@ -1263,4 +1266,37 @@ describe('a person\'s short bio paragraphs', function (): void {
 
         expect(peopleEntry('two-paragraphs')->get('bio_short'))->toHaveCount(2);
     });
+});
+
+describe('a person exported without a slug', function (): void {
+    it('keeps off the slug a later person holds, and finds the same entries again (#987)', function (string $postType): void {
+        $export = peopleEntryExport([
+            ['id' => '501', 'slug' => '', 'title' => 'Jamie Fox', 'status' => 'draft'],
+            ['id' => '502', 'slug' => 'jamie-fox', 'title' => 'Jamie Fox'],
+            ['id' => '503', 'slug' => '', 'title' => 'Robin Lane', 'status' => 'draft'],
+        ], $postType);
+        $slugs = [501 => 'jamie-fox-501', 502 => 'jamie-fox', 503 => 'robin-lane'];
+
+        peopleEntryRun($export, PeopleEntryTestConverter::returning(peopleEntryBody()), peopleEntryTestCreator($postType));
+        expect(SlugsByPostId::in('people'))->toBe($slugs);
+
+        peopleEntryRun($export, PeopleEntryTestConverter::returning(peopleEntryBody()), peopleEntryTestCreator($postType));
+        expect(SlugsByPostId::in('people'))->toBe($slugs);
+    })->with(['uamspeople', 'tshowcase']);
+
+    it('keeps people and providers off each other\'s slugs, whichever is imported first (#987)', function (bool $providersFirst): void {
+        $item = static fn (string $type, int $id, string $slug, string $title): array => MigrationApiFixtures::post($type, ['id' => $id, 'slug' => $slug, 'title' => $title, 'status' => $slug === '' ? 'draft' : 'publish', 'content' => '', 'excerpt' => '', 'meta' => [], 'terms' => []]);
+        $export = MigrationApiFixtures::wxr([
+            'uamspeople' => [$item('uamspeople', 501, '', 'Jamie Fox'), $item('uamspeople', 502, 'robin-lane', 'Robin Lane')],
+            'provider' => [$item('provider', 601, 'jamie-fox', 'Jamie Fox'), $item('provider', 602, '', 'Robin Lane')],
+        ]);
+
+        foreach ($providersFirst ? [new ProviderEntryCreator, peopleEntryTestCreator()] : [peopleEntryTestCreator(), new ProviderEntryCreator] as $creator) {
+            $parser = new XmlParser;
+            $parser->parse($export);
+            $creator->createEntries('default', 'people', $parser, new AssetImporter, new BufferedOutput, new PeopleEntryTestMapper, PeopleEntryTestConverter::returning(peopleEntryBody()));
+        }
+
+        expect(SlugsByPostId::in('people'))->toBe([501 => 'jamie-fox-501', 502 => 'robin-lane', 601 => 'jamie-fox', 602 => 'robin-lane-602']);
+    })->with(['people first' => [false], 'providers first' => [true]]);
 });

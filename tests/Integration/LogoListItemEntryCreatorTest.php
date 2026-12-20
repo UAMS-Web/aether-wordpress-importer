@@ -41,6 +41,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Metadata
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\SiteManager;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
+use UAMSWeb\Aether\WordPressImporter\Tests\Support\SlugsByPostId;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\TemporaryFileRegistry;
 
 uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
@@ -851,5 +852,22 @@ describe('what an item carries', function (): void {
         logoItemRun(logoItemExport([['slug' => 'cached']]), LogoItemEntryTestConverter::returning(logoItemBody()));
 
         expect($cache->getValue())->toBe([]);
+    });
+});
+
+describe('an item exported without a slug', function (): void {
+    it('keeps off the slug a later item holds, and finds the same entries again (#987)', function (): void {
+        $export = logoItemExport([
+            ['id' => '701', 'slug' => '', 'title' => 'Acme', 'status' => 'draft'],
+            ['id' => '702', 'slug' => 'acme', 'title' => 'Acme'],
+            ['id' => '703', 'slug' => '', 'title' => 'Globex', 'status' => 'draft'],
+        ]);
+        $slugs = [701 => 'acme-701', 702 => 'acme', 703 => 'globex'];
+
+        logoItemRun($export, LogoItemEntryTestConverter::returning(logoItemBody()));
+        expect(SlugsByPostId::in('logo_list_items'))->toBe($slugs);
+
+        logoItemRun($export, LogoItemEntryTestConverter::returning(logoItemBody()));
+        expect(SlugsByPostId::in('logo_list_items'))->toBe($slugs);
     });
 });

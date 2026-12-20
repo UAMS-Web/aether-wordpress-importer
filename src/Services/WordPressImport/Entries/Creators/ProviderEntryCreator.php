@@ -163,8 +163,9 @@ class ProviderEntryCreator extends BaseEntryCreator
             'ProviderEntryCreator::createEntries'
         );
 
-        // Read the slugs the export sets, for the items that carry none (#894)
-        $this->readExportSlugs($xmlStreamParser, self::POST_TYPE);
+        // Read the slugs the export sets, for the items that carry none (#894). People are
+        // imported into the same collection, so a provider keeps off their slugs too (#987)
+        $this->readExportSlugs($xmlStreamParser, self::POST_TYPE, ...PeopleEntryCreator::POST_TYPES);
 
         // Import each provider
         foreach (ImportProgress::track($output, self::POST_TYPE, $xmlStreamParser->streamItems(self::POST_TYPE), static fn (): int => $xmlStreamParser->countItems(self::POST_TYPE)) as $provider) {

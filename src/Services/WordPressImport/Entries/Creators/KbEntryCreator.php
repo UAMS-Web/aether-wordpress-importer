@@ -842,6 +842,9 @@ class KbEntryCreator extends BaseEntryCreator
         $items = $xmlParser->getItems('kb'); // Retrieve all items of type 'kb' from the XML export
         $articleCount = 0; // Initialize a counter to track the number of articles created
 
+        // Hold the slugs the export sets, for the articles that carry none (#987)
+        $this->holdExportSlugs($items);
+
         // Process each kb item to create article entries
         foreach (ImportProgress::track($output, 'kb', $items) as $item) {
             // Verify this is actually a kb post type to avoid processing other content types
@@ -1059,7 +1062,7 @@ class KbEntryCreator extends BaseEntryCreator
         // types
         // ---
         [$entrySlug, $entryId] = $this->generateSlugAndId(
-            $postName,
+            $this->slugForItem($collectionHandle, $site, $postName, $postId, $title),
             $postId,
             $title
         );

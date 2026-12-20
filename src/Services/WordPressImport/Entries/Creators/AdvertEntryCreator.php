@@ -230,6 +230,9 @@ class AdvertEntryCreator extends BaseEntryCreator
             $attachments[] = $attachment;
         }
 
+        // Read the slugs the export sets, for the listings that carry none (#987)
+        $this->readExportSlugs($xmlStreamParser, self::POST_TYPE);
+
         // Import each listing
         foreach (ImportProgress::track($output, self::POST_TYPE, $xmlStreamParser->streamItems(self::POST_TYPE), static fn (): int => $xmlStreamParser->countItems(self::POST_TYPE)) as $advert) {
             $this->importAdvert(
@@ -304,7 +307,7 @@ class AdvertEntryCreator extends BaseEntryCreator
 
         // Generate the entry slug and id
         [$entrySlug, $entryId] = $this->generateSlugAndId(
-            $slug,
+            $this->slugForItem($collectionHandle, $site, $slug, $postId, $title),
             $postId,
             $title
         );

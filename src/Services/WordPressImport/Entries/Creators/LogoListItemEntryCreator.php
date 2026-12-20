@@ -161,6 +161,9 @@ class LogoListItemEntryCreator extends BaseEntryCreator
             $items[] = $item;
         }
 
+        // Read the slugs the export sets, for the items that carry none (#987)
+        $this->readExportSlugs($xmlStreamParser, 'logo-list-item');
+
         // Initialize processed count
         $processedCount = 0;
 
@@ -363,7 +366,7 @@ class LogoListItemEntryCreator extends BaseEntryCreator
 
         // Generate unique slug and ID
         [$entrySlug, $entryId] = $this->generateSlugAndId(
-            $postName,
+            $this->slugForItem($collectionHandle, $site, $postName, $postId, $title),
             $postId,
             $title
         );

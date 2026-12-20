@@ -2432,3 +2432,24 @@ describe('what the review asked about', function (): void {
         expect(kbEntryMessages($warnings))->toBe([]);
     });
 });
+
+describe('an article exported without a slug', function (): void {
+    it('keeps off the slug a later article or a topic holds, and finds the same entries again (#987)', function (): void {
+        $export = kbEntryExport(
+            [kbEntryTopic('5', 'billing')],
+            [
+                kbEntryArticle('901', ['billing'], ['slug' => '', 'title' => 'Pay a Bill', 'status' => 'draft']),
+                kbEntryArticle('902', ['billing'], ['slug' => 'pay-a-bill', 'title' => 'Pay a Bill']),
+                kbEntryArticle('903', ['billing'], ['slug' => '', 'title' => 'Billing', 'status' => 'draft']),
+                kbEntryArticle('904', ['billing'], ['slug' => '', 'title' => 'Refunds', 'status' => 'draft']),
+            ]
+        );
+        $slugs = ['billing', 'billing-903', 'kb', 'pay-a-bill', 'pay-a-bill-901', 'refunds'];
+
+        kbEntryRun($export);
+        expect(kbEntrySlugs())->toBe($slugs);
+
+        kbEntryRun($export);
+        expect(kbEntrySlugs())->toBe($slugs);
+    });
+});

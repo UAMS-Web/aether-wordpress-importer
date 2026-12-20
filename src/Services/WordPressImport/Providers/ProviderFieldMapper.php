@@ -142,6 +142,16 @@ class ProviderFieldMapper
             }
         }
 
+        // A request not to have a clinical profile. A post never saved with the field holds none, so
+        // it reads as off (#866)
+        $disabled = $value('physician_profile_disable') === ''
+            ? false
+            : $this->flag($value('physician_profile_disable'), 'physician_profile_disable', $unreadable);
+
+        if ($disabled !== null) {
+            $data['clinical_profile_disable_query'] = $disabled;
+        }
+
         // A resident is a UAMS worker. The stored trainee type radio decides when it holds a
         // key, and the old toggle only without it (#874)
         $resident = ProviderTraineeTypeMapper::storedResident($meta) ?? $this->flag($value('physician_resident'), 'physician_resident', $unreadable);
