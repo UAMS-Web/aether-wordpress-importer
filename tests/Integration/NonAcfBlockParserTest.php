@@ -39,6 +39,7 @@ beforeEach(function (): void {
 
 afterEach(function (): void {
     (new NonAcfBlockParser)->resetStaticVariables();
+    ProcessingContext::clearEntryData();
 });
 
 it('preserves a standalone Formidable shortcode before any explicit reset', function (): void {

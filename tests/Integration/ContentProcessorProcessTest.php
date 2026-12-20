@@ -492,7 +492,7 @@ it('puts text outside a page\'s blocks in a row under the page\'s hidden title',
     $processor = new ContentProcessor(new PageBuilderParser);
     (new ReflectionProperty(ContentProcessor::class, 'bardContentSanitizer'))->setValue($processor, new ContentProcessFakeSanitizer);
 
-    $rows = contentProcess($processor, '<p>Loose text</p>', 'pages', ['blueprint' => 'landing_page', ...$data])['page_builder'];
+    $rows = contentProcess($processor, '<!-- wp:paragraph --><p>Loose text</p><!-- /wp:paragraph -->', 'pages', ['blueprint' => 'landing_page', ...$data])['page_builder'];
     $row = is_array($rows[0] ?? null) ? $rows[0] : [];
 
     expect($rows)->toHaveCount(1)
