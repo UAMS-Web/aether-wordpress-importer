@@ -6,6 +6,7 @@ namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical;
 
 use Closure;
 use Illuminate\Support\Str;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagStripper;
 
 /**
  * Maps a Find-a-Doc treatment's plain and schema values to `clinical_service` fields
@@ -40,6 +41,9 @@ use Illuminate\Support\Str;
  *   drug field is shown behind: a value in a hidden field is dropped the next time an
  *   editor saves the entry. A device or drug row on a type that hides its field is noted
  *   for the same reason.
+ *
+ * The post body has no field on the blueprint, so a body with text is reported rather
+ * than imported (#1021).
  */
 final class TreatmentFieldMapper
 {
@@ -138,10 +142,12 @@ final class TreatmentFieldMapper
      * Map a treatment's values.
      *
      * @param  array<string, string>  $meta  The treatment's postmeta, one value per key
+     * @param  string  $body  The post body
      * @return array{data: array<string, mixed>, unreadable: list<string>, notes: list<string>} The fields, a description of each value left out, and each value to check
      */
     public function map(
-        array $meta
+        array $meta,
+        string $body = ''
     ): array {
         $data = [];
         $unreadable = [];
@@ -257,6 +263,11 @@ final class TreatmentFieldMapper
             ) {
                 $notes[] = 'schema_drug: imported, but schema_drug shows only for '.self::DRUG_TYPE.", and an editor's save drops a hidden field";
             }
+        }
+
+        // The blueprint has no body field, so a body with text is reported
+        if (HtmlTagStripper::strip($body) !== '') {
+            $unreadable[] = 'post body: the clinical_service blueprint has no body field';
         }
 
         return ['data' => $data, 'unreadable' => $unreadable, 'notes' => $notes];

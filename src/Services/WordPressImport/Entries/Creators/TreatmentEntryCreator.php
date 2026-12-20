@@ -32,11 +32,12 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  * expertise, locations, providers, clinical resources and other treatments from a
  * `ClinicalRelationshipMapper`, which links existing entries and creates none. A link to
  * another treatment resolves only once that treatment is imported, so a first run
- * reports it and a rerun links it. The collection has no body field, so the post body
- * (`treatment_procedure_content`) is not read, and the fields the #4 field mapping drops
- * (the CTA bar, embed codes, MedlinePlus code, podcast and clinical trials switch)
- * are left alone. The searchable switch, also dropped there, is imported now that the
- * blueprint has a `searchable` field (#61).
+ * reports it and a rerun links it. The collection has no body field, so a post body with
+ * text is reported rather than imported (#1021). The fields the #4 field mapping drops
+ * (the CTA bar, embed codes, MedlinePlus code, podcast and clinical trials switch) are
+ * left alone, as is `treatment_procedure_content`, a custom field separate from the post
+ * body, which the WordPress template does not print. The searchable switch, also dropped
+ * there, is imported now that the blueprint has a `searchable` field (#61).
  *
  * A value a mapper could not read, or chose not to import, is left out and recorded
  * as a `treatment_values_not_imported` content warning naming the site, the WordPress
@@ -207,7 +208,7 @@ class TreatmentEntryCreator extends BaseEntryCreator
         $output->writeln("Processing treatment '$entrySlug'...");
 
         // Map the plain and schema values, and the links
-        $fields = $this->fieldMapper->map($meta);
+        $fields = $this->fieldMapper->map($meta, XpathHelper::getStringValue($treatment, 'content:encoded'));
         $relationships = $this->relationshipMapper->map($meta, $site);
 
         $data = [
