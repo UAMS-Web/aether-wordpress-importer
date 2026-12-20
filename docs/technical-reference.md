@@ -1317,7 +1317,7 @@ Shared by the Find-a-Doc post types whose entries live in the clinical collectio
   - WordPress's `0` in the imaging technique or procedure type radio is the field's "None", stored as false. A "None" in the specialty or medicine system list leaves the field empty and is noted, as neither field offers one.
   - The medical code, device and drug repeaters become `schema_code`, `schema_uses_device` and `schema_drug` through `MedicalSchemaRepeaterMapper`. A drug row also turns on `schema_drug_query`, which the drug field is shown behind. A device or drug on a type whose blueprint hides that field is noted, as an editor's save drops a hidden field.
 - **Methods**:
-  - `map()`: Maps a treatment's postmeta to entry fields, a list of what was left out, and a list of values to check.
+  - `map()`: Maps a treatment's postmeta to entry fields, a list of what was left out (including a post body with text, which the blueprint has no field for), and a list of values to check.
 
 #### MedicalSchemaRepeaterMapper
 
@@ -1339,7 +1339,7 @@ Shared by the Find-a-Doc post types whose entries live in the clinical collectio
 - **Key Functionality**:
   - Every entry is saved on the `clinical_service` blueprint, published only when the post is published.
   - Its links to conditions, expertise, locations, providers (in `people`), clinical resources and other treatments go through a `ClinicalRelationshipMapper`. A link to a treatment imported later in the run is reported on the first run and made on a rerun.
-  - The post body and the fields the #4 field mapping drops are not read: the collection has no body field.
+  - The collection has no body field, so a post body with text is not imported and is reported as a value left out. The fields the #4 field mapping drops are not read, nor is `treatment_procedure_content`, a custom field separate from the post body.
   - Values left out are reported as `treatment_values_not_imported`, and values to check as `treatment_values_to_check`, each naming the site, post id and title.
 - **Methods**:
   - `createEntries()`: Streams the export's treatments and imports each.

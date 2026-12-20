@@ -278,6 +278,23 @@ it('reports each value it left out, and each value to check, naming the treatmen
         ->and(treatmentEntry('craniotomy')->has('schema_procedure_type'))->toBeFalse();
 });
 
+it('reports a post body with text, naming the treatment, and not an empty one or the content custom field (#1021)', function (): void {
+    $run = treatmentImportRun(extra: [
+        treatmentRecord(406, 'with-body', 'With Body', [], ['content' => '<p>About this treatment.</p>']),
+        treatmentRecord(407, 'without-body', 'Without Body', ['treatment_procedure_content' => '<p>Not printed.</p>']),
+    ]);
+    $reports = array_values(array_filter(
+        ImportWarningManager::getWarnings('content', 'treatment_values_not_imported'),
+        static fn (mixed $warning): bool => \is_array($warning) && \in_array($warning['post_id'] ?? null, ['401', '406', '407'], true),
+    ));
+
+    expect($reports)->toBe([
+        ['site' => 'default', 'post_id' => '406', 'title' => 'With Body', 'detail' => 'post body: the clinical_service blueprint has no body field'],
+    ])
+        ->and($run['output'])->toContain("Treatment 406 'With Body': post body: the clinical_service blueprint has no body field; not imported.")
+        ->and(treatmentEntry('with-body')->get('title'))->toBe('With Body');
+});
+
 it('reports a repeater count that is not digits, naming the treatment, the key and the count', function (): void {
     treatmentImportRun(extra: [treatmentRecord(405, 'uncounted', 'Uncounted', [
         'treatment_procedure_alternate' => 'two',
@@ -353,7 +370,8 @@ it('imports the treatment records of the captured migration API fixture as serve
     }
 
     // The fixture's invented values are not post ids, so each link is reported rather than guessed
-    // at, and the drug row the fixture now fills (#776) has an invented RxCUI that is not digits
+    // at, and the drug row the fixture now fills (#776) has an invented RxCUI that is not digits.
+    // Each record's body has text, which the blueprint has no field for (#1021)
     $reported = [];
 
     foreach ($missing as $warning) {
@@ -364,6 +382,7 @@ it('imports the treatment records of the captured migration API fixture as serve
 
     expect($reported)->toBe([
         '1001 schema_drug_0_schema_drug_rxcui',
+        '1001 post body',
         '1001 treatment_conditions',
         '1001 treatment_procedure_schema_primaryprevention',
         '1001 treatment_procedure_schema_secondaryprevention',
@@ -373,6 +392,7 @@ it('imports the treatment records of the captured migration API fixture as serve
         '1001 treatment_procedure_physicians',
         '1001 treatment_procedure_clinical_resources',
         '1002 schema_drug_0_schema_drug_rxcui',
+        '1002 post body',
         '1002 treatment_conditions',
         '1002 treatment_procedure_schema_primaryprevention',
         '1002 treatment_procedure_schema_secondaryprevention',
@@ -401,6 +421,7 @@ it('maps the values and links of a treatment the migration API serves', function
         'slug' => 'mri',
         'title' => 'MRI',
         'link' => 'https://example.test/treatment/mri/',
+        'content' => '',
         'meta' => [
             'treatment_procedure_alternate' => ['1'],
             '_treatment_procedure_alternate' => ['field_5a1b2c3d4e5f6'],
