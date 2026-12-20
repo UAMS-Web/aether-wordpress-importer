@@ -32,6 +32,14 @@ it('maps nothing, and reports nothing, for a treatment with no values', function
     expect(treatmentFields([]))->toBe(['data' => [], 'unreadable' => [], 'notes' => []]);
 });
 
+it('reports a post body with text, which the blueprint has no field for', function (string $body, array $unreadable): void {
+    expect(new TreatmentFieldMapper()->map([], $body))->toBe(['data' => [], 'unreadable' => $unreadable, 'notes' => []]);
+})->with([
+    'text' => ['<p>About this treatment.</p>', ['post body: the clinical_service blueprint has no body field']],
+    'empty' => ['', []],
+    'tags and spaces only' => ['<p> </p>', []],
+]);
+
 it('maps every value of a fully filled treatment', function (): void {
     $result = treatmentFields([
         'treatment_procedure_alternate' => '2',
