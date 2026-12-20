@@ -1438,6 +1438,25 @@ it('reports the description, service line, language and schema values it left ou
         ->and(locationEntry('pharmacy')->get('facility'))->toBe('facility-campus');
 });
 
+it('reports a modified-hours range that runs more than ten years as a value to check', function (): void {
+    $modified = 'location_hours_group_location_modified_hours';
+    $path = locationExport(pharmacyMeta: [
+        "{$modified}_start_date" => '20300703',
+        "{$modified}_end_date" => '21300703',
+    ]);
+
+    $output = locationImportRun(path: $path)['output'];
+
+    $details = array_column(array_filter(
+        ImportWarningManager::getWarnings('content', 'location_values_to_check'),
+        static fn (mixed $warning): bool => \is_array($warning) && ($warning['post_id'] ?? null) === '202'
+    ), 'detail');
+
+    expect($details)->toHaveCount(1)
+        ->and($details[0])->toContain('the range 2030-07-03 to 2130-07-03 ends more than ten years after it starts')
+        ->and($output)->toContain("Location 202 'Pharmacy': modified hours: the range 2030-07-03 to 2130-07-03 ends more than ten years after it starts");
+});
+
 it('leaves an existing location alone under "Skip matching files", keeping it in the tree', function (): void {
     locationImportRun();
     $before = locationEntry('main-clinic')->get('phone');
