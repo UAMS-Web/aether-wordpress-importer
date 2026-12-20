@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace UAMSWeb\Aether\WordPressImporter\Tests\Support;
 
+use GuzzleHttp\Promise\PromiseInterface;
+use Illuminate\Http\Client\Factory;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\Client;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\WxrMaterializer;
 use UnexpectedValueException;
@@ -31,6 +35,20 @@ final class MigrationApiFixtures
      * @var array<string, array<mixed>>
      */
     private static array $documents = [];
+
+    /**
+     * The API the last export built serves: each URL pattern with its body, status and headers.
+     *
+     * @var array<string, array{body: array<mixed>, status: int, headers: array<string, string>}>
+     */
+    private static array $served = [];
+
+    /**
+     * The HTTP clients already answering from `$served`, so each gets its fake once.
+     *
+     * @var \WeakMap<Factory, true>|null
+     */
+    private static ?\WeakMap $answering = null;
 
     /**
      * A decoded fixture document.
@@ -185,7 +203,7 @@ final class MigrationApiFixtures
     ): array {
         // Expose exactly the given types; an unlisted type is never requested
         $routes = [
-            '*/sites' => Http::response([[
+            '*/sites' => self::served([[
                 'id' => 1,
                 'title' => 'Example Site',
                 'link' => self::BASE_URL,
@@ -195,29 +213,78 @@ final class MigrationApiFixtures
                 'base_site_url' => $baseSiteUrl ?? $baseBlogUrl,
                 'base_blog_url' => $baseBlogUrl,
             ]], 200),
-            '*/post-types*' => Http::response(\array_map(
+            '*/post-types*' => self::served(\array_map(
                 static fn (string $type): array => ['name' => $type, 'exposed' => true],
                 \array_keys($posts)
             ), 200),
-            '*/taxonomies*' => Http::response(\array_map(
+            '*/taxonomies*' => self::served(\array_map(
                 static fn (string $taxonomy): array => ['name' => $taxonomy, 'exposed' => true],
                 \array_keys($terms)
             ), 200),
-            '*/authors*' => Http::response([], 200, ['X-WP-Total' => '0']),
+            '*/authors*' => self::served([], 200, ['X-WP-Total' => '0']),
         ];
 
         // Serve each type's and taxonomy's records as one complete page
         foreach ($terms as $taxonomy => $records) {
-            $routes["*/terms/{$taxonomy}*"] = Http::response($records, 200, ['X-WP-Total' => (string) \count($records)]);
+            $routes["*/terms/{$taxonomy}*"] = self::served($records, 200, ['X-WP-Total' => (string) \count($records)]);
         }
 
         foreach ($posts as $type => $records) {
-            $routes["*/posts/{$type}*"] = Http::response($records, 200, ['X-WP-Total' => (string) \count($records)]);
+            $routes["*/posts/{$type}*"] = self::served($records, 200, ['X-WP-Total' => (string) \count($records)]);
         }
 
-        Http::fake($routes);
+        // Serve this export alone: an earlier one's records would otherwise answer first (#1026)
+        self::$served = $routes;
+        self::answerFromServed();
 
         return (new WxrMaterializer(new Client(self::BASE_URL, 'example-secret'), $directory))->materialize(1);
+    }
+
+    /**
+     * A response for the faked API to serve.
+     *
+     * @param  array<mixed>  $body  The JSON body
+     * @param  int  $status  The status code
+     * @param  array<string, string>  $headers  The headers
+     * @return array{body: array<mixed>, status: int, headers: array<string, string>} The response
+     */
+    private static function served(array $body, int $status, array $headers = []): array
+    {
+        return ['body' => $body, 'status' => $status, 'headers' => $headers];
+    }
+
+    /**
+     * Have the current HTTP client answer the faked API from `$served`.
+     *
+     * Laravel keeps every fake a client is given and answers with the first that matches,
+     * so one fake per client reads whatever export was built last. A request it does not
+     * match falls through to the fakes a test set up itself.
+     */
+    private static function answerFromServed(): void
+    {
+        $factory = Http::getFacadeRoot();
+
+        if (! $factory instanceof Factory) {
+            throw new UnexpectedValueException('The HTTP client is not a Laravel client factory.');
+        }
+
+        self::$answering ??= new \WeakMap;
+
+        if (isset(self::$answering[$factory])) {
+            return;
+        }
+
+        self::$answering[$factory] = true;
+
+        $factory->fake(static function (Request $request): ?PromiseInterface {
+            foreach (self::$served as $pattern => $response) {
+                if (Str::is($pattern, $request->url())) {
+                    return Factory::response($response['body'], $response['status'], $response['headers']);
+                }
+            }
+
+            return null;
+        });
     }
 
     /**
