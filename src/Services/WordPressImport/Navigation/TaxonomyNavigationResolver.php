@@ -337,7 +337,8 @@ final class TaxonomyNavigationResolver
                 'not_imported_into_site',
                 "no '{$collectionHandle}' entry is slugged '{$slug}' on the '{$site}' site. Import "
                     .'the content type that creates those terms into this site, then re-run the '
-                    .'navigation import.'
+                    .'navigation import. Items under this one are left out with it, and the '
+                    .'re-run rebuilds primary_navigation, so hand edits to the menu are lost.'
             );
         }
 
