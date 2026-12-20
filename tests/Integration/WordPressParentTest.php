@@ -114,7 +114,8 @@ it('records a parent on the saved entry, quietly, keeping what the run wrote sin
     WordPressParent::record($held, '7');
     Stache::clear();
 
-    expect(wordPressParentData(wordPressParentSaved('page')))->toBe(['title' => 'Kept', 'wordpress_parent' => 7]);
+    // Statamic writes the blueprint with any entry it saves
+    expect(wordPressParentData(wordPressParentSaved('page')))->toBe(['blueprint' => 'page', 'title' => 'Kept', 'wordpress_parent' => 7]);
 
     // An entry that already stores the parent is not saved again
     $held->set('wordpress_parent', 9);
