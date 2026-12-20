@@ -30,6 +30,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProc
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
+use UAMSWeb\Aether\WordPressImporter\Tests\Support\SlugsByPostId;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\TemporaryFileRegistry;
 
 uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
@@ -1102,4 +1103,31 @@ it('reports progress through the category term passes, counting only advert cate
         ->and($output)->toContain('Progress: classified_categories terms created 0 of 5 (0%)'.\PHP_EOL)
         ->and($output)->toContain('Progress: advert category terms finished 0 of 5 (0%)'.\PHP_EOL)
         ->and($output)->toContain('Progress: advert category terms finished 5 of 5 (100%)'.\PHP_EOL);
+});
+
+it('keeps a listing exported without a slug off the slug a later listing holds, and finds the same entries again (#987)', function (): void {
+    // The bike comes first with no slug of its own, under the title of the truck listing after it
+    $export = file_get_contents(advertExport());
+
+    if (! is_string($export)) {
+        throw new RuntimeException('Could not read the fixture export.');
+    }
+
+    $path = TemporaryFileRegistry::create('advert-unnamed');
+    file_put_contents($path, str_replace(
+        ['<title>Bike &amp;amp; Helmet</title>', '<wp:post_name>bike-for-sale</wp:post_name>'],
+        ['<title>Old Truck</title>', '<wp:post_name></wp:post_name>'],
+        $export,
+        $count
+    ));
+    $slugs = [101 => 'old-truck-101', 102 => 'old-truck', 103 => 'unfinished-post'];
+
+    advertImportRun($path);
+
+    expect($count)->toBe(2)
+        ->and(SlugsByPostId::in('classifieds'))->toBe($slugs);
+
+    advertImportRun($path);
+
+    expect(SlugsByPostId::in('classifieds'))->toBe($slugs);
 });

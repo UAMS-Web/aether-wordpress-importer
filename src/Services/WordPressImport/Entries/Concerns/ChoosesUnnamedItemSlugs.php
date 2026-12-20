@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Concerns;
 
 use Illuminate\Support\Collection;
+use SimpleXMLElement;
 use Statamic\Entries\Entry;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlStreamParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryQueryHelper;
@@ -24,8 +25,9 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
 trait ChoosesUnnamedItemSlugs
 {
     /**
-     * The WordPress post ID that sets each `wp:post_name` of the post type being
-     * imported, keyed by that name, as `readExportSlugs()` last read them.
+     * The WordPress post ID that sets each `wp:post_name` of the post types being
+     * imported, keyed by that name, as `readExportSlugs()` or `holdExportSlugs()`
+     * last read them.
      *
      * @var array<string, string>
      */
@@ -35,17 +37,34 @@ trait ChoosesUnnamedItemSlugs
      * Read the slug every item of a post type sets in the export, before any is saved,
      * so an item exported without one cannot take a slug a later item holds (#894).
      *
+     * Name every post type imported into the same collection, so an item cannot take
+     * a slug of the other type either (#987).
+     *
      * @param  XmlStreamParser  $xmlStreamParser  The parser over the export
-     * @param  string  $postType  The post type about to be imported
+     * @param  string  ...$postTypes  The post types sharing the collection
      */
     protected function readExportSlugs(
         XmlStreamParser $xmlStreamParser,
-        string $postType
+        string ...$postTypes
     ): void {
         $this->exportSlugs = [];
 
+        foreach ($postTypes as $postType) {
+            $this->holdExportSlugs($xmlStreamParser->streamItems($postType));
+        }
+    }
+
+    /**
+     * Add the slug each item sets to the ones `slugForItem()` keeps clear of, for a
+     * creator that already holds its items rather than streaming them (#987).
+     *
+     * @param  iterable<SimpleXMLElement>  $items  The items
+     */
+    protected function holdExportSlugs(
+        iterable $items
+    ): void {
         // An item with an empty name adds an empty key, which no title slug can equal
-        foreach ($xmlStreamParser->streamItems($postType) as $item) {
+        foreach ($items as $item) {
             $this->exportSlugs[XpathHelper::getStringValue($item, 'wp:post_name')] = XpathHelper::getStringValue($item, 'wp:post_id');
         }
     }
@@ -54,7 +73,7 @@ trait ChoosesUnnamedItemSlugs
      * The slug to import an item under: its own `wp:post_name`, or for an item
      * exported without one, a slug from its title that no other item holds.
      *
-     * Call `readExportSlugs()` for the item's post type first.
+     * Call `readExportSlugs()` or `holdExportSlugs()` for the item's post type first.
      *
      * @param  string  $collectionHandle  The collection handle
      * @param  string  $site  The site handle
