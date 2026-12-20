@@ -683,3 +683,12 @@ it('reports a body holding only media the converter cannot keep, rather than rea
     'embed' => ['<embed src="https://example.test/a.pdf">'],
     'object' => ['<object></object>'],
 ]);
+
+it('reports the ACF blocks of a body that otherwise converts to nothing (#1035)', function (): void {
+    treatmentImportRun(extra: [treatmentRecord(409, 'acf-only', 'Acf Only', [], ['content' => "<iframe src=\"https://example.test/map\"></iframe>\n<!-- wp:acf/cta {\"name\":\"acf/cta\"} /-->"])]);
+
+    $reported = array_column(ImportWarningManager::getWarnings('content', 'treatment_values_not_imported'), 'detail');
+
+    expect($reported)->toContain('content: the page content converted to nothing')
+        ->and($reported)->toContain('content: ACF blocks are not imported for this collection (acf/cta)');
+});

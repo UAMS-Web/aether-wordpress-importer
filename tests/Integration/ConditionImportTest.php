@@ -353,7 +353,7 @@ it('imports a saved condition again under "Overwrite matching files"', function 
 
 it('registers each condition URL and page link, records its page data and redirect values, and titles an untitled one', function (): void {
     $titled = MigrationApiFixtures::post('condition', ['id' => 307, 'slug' => 'asthma', 'title' => 'Asthma', 'link' => 'https://example.test/condition/asthma/', 'date_modified' => '2025-06-07 08:09:10', 'date_modified_gmt' => '2025-06-07 08:09:10']);
-    $untitled = MigrationApiFixtures::post('condition', ['id' => 308, 'slug' => 'untitled-one', 'title' => '', 'link' => 'https://example.test/condition/untitled-one/']);
+    $untitled = MigrationApiFixtures::post('condition', ['id' => 308, 'slug' => 'untitled-one', 'title' => '', 'content' => '', 'link' => 'https://example.test/condition/untitled-one/']);
 
     $run = conditionImportPages([$titled, $untitled]);
     $asthma = conditionEntry('asthma');
