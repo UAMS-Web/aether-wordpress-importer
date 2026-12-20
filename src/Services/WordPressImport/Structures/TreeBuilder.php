@@ -129,7 +129,7 @@ class TreeBuilder
             $pageData = $this->mergeSavedLocationTree($pageData, $collectionTree);
         } elseif ($collectionTree instanceof CollectionTree) {
             // Leave the entries this run does not carry where the saved tree has them (#1017)
-            $sourceSite = WordPressSource::siteKey($baseBlogUrl ?? '');
+            $sourceSite = $baseBlogUrl === null ? null : WordPressSource::siteKey($baseBlogUrl);
             $pageData = new SavedTreeRows($collectionHandle, $site, $sourceSite)->prepare(
                 $pageData,
                 $collectionTree,

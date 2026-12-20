@@ -92,12 +92,14 @@ function savedTreeRow(string $entry, string $parent = '0', int $order = 0, ?stri
  * @param  string  $id  The entry ID, also its slug unless one is given
  * @param  array<string, mixed>  $data  The entry's data
  * @param  ?string  $slug  The slug
+ * @param  string  $handle  The collection
+ * @param  string  $site  The site
  */
-function savedTreeEntry(string $id, array $data = [], ?string $slug = null): void
+function savedTreeEntry(string $id, array $data = [], ?string $slug = null, string $handle = 'pages', string $site = 'default'): void
 {
-    if (! CollectionFacade::findByHandle('pages') instanceof EntryCollection) {
-        $collection = CollectionFacade::make('pages');
-        $collection->sites(['default']);
+    if (! CollectionFacade::findByHandle($handle) instanceof EntryCollection) {
+        $collection = CollectionFacade::make($handle);
+        $collection->sites(array_values(array_unique(['default', $site])));
         $collection->structureContents(['root' => true]);
         $collection->save();
     }
@@ -108,8 +110,8 @@ function savedTreeEntry(string $id, array $data = [], ?string $slug = null): voi
         throw new RuntimeException('Could not make an entry.');
     }
 
-    $entry->collection('pages');
-    $entry->locale('default');
+    $entry->collection($handle);
+    $entry->locale($site);
     $entry->id($id);
     $entry->slug($slug ?? $id);
     $entry->data(['title' => ucfirst($id), ...$data]);
@@ -255,6 +257,15 @@ it('places a page under a parent an earlier run imported', function (): void {
     ]);
 });
 
+it('lists a page whose WordPress parent is the saved root at the top level', function (): void {
+    savedPages([['entry' => 'home'], ['entry' => 'about']]);
+    savedTreeEntry('home', ['wordpress_source' => ['site' => 'example.test', 'id' => 50, 'type' => 'post']]);
+    savedTreeEntry('child');
+
+    expect(savedTreeRun(['901' => savedTreeRow('child', parent: '50')]))
+        ->toBe([['entry' => 'home'], ['entry' => 'about'], ['entry' => 'child']]);
+});
+
 it('makes the front page the root when the run carries it, and lists its children at the top level', function (): void {
     savedPages([['entry' => 'home'], ['entry' => 'front'], ['entry' => 'about']]);
     savedTreeEntry('child');
@@ -304,22 +315,42 @@ it('keeps the first placed entry at the root on a run without the front page', f
     $file = [['entry' => 'deleted'], ['entry' => 'home'], ['entry' => 'b']];
 
     expect(preparedRows([
+        '3' => 'not a row',
         '1' => savedTreeRow('home', parent: '2'),
         '2' => savedTreeRow('b', parent: '1'),
-        '3' => 'not a row',
         '4' => savedTreeRow('c', parent: '2'),
     ], $file, [['entry' => 'home'], ['entry' => 'b']]))->toBe([
+        '3' => 'not a row',
         '1' => [...savedTreeRow('home'), 'saved_sibling_position' => 0],
         '2' => savedTreeRow('b'),
-        '3' => 'not a row',
         '4' => savedTreeRow('c', parent: '2'),
     ]);
 });
 
 it('keeps no root for a tree that has none', function (): void {
-    $rows = ['1' => savedTreeRow('a', parent: '2'), '2' => savedTreeRow('b')];
+    $rows = ['1' => savedTreeRow('a', parent: '2'), '2' => savedTreeRow('b', parent: '')];
 
     expect(preparedRows($rows, [['entry' => 'a'], ['entry' => 'b']], expectsRoot: false))->toBe($rows);
+});
+
+it('makes a carried front page the root of a partial run, with nothing below it', function (): void {
+    expect(preparedRows([
+        '1' => savedTreeRow('front'),
+        '2' => savedTreeRow('child', parent: '1'),
+    ], [['entry' => 'home'], ['entry' => 'front']], frontKey: '1'))->toBe([
+        '1' => [...savedTreeRow('front'), 'saved_sibling_position' => 0],
+        '2' => savedTreeRow('child'),
+    ]);
+});
+
+it('keeps a root whose entry ID is numeric', function (): void {
+    expect(preparedRows([
+        '1' => [...savedTreeRow('home', parent: '2'), 'entry' => 42],
+        '2' => savedTreeRow('b'),
+    ], [['entry' => '42'], ['entry' => 'b']]))->toBe([
+        '1' => [...savedTreeRow('home'), 'entry' => 42, 'saved_sibling_position' => 0],
+        '2' => savedTreeRow('b'),
+    ]);
 });
 
 it('lists entries no tree places after the rest', function (): void {
@@ -343,6 +374,37 @@ it('keeps the saved parent of a page whose WordPress parent is not on the site, 
         'reason' => 'its WordPress parent has not been imported',
     ]]);
 })->with(['a known source site' => ['example.test'], 'an unknown one' => [null]]);
+
+it('reports only the page whose WordPress parent is missing, after pages that need no lookup', function (): void {
+    $file = [['entry' => 'home'], ['entry' => 'a', 'children' => [['entry' => 'b'], ['entry' => 'c']]]];
+
+    expect(preparedRows(['1' => savedTreeRow('b', parent: ''), '2' => savedTreeRow('c', parent: '77')], $file))->toBe([
+        '1' => savedTreeRow('b', parent: ''),
+        '2' => savedTreeRow('c', parent: ''),
+    ])->and(savedParentReasons())->toBe(['2' => 'its WordPress parent has not been imported']);
+});
+
+it('looks for no parent without a source site or a whole-number post ID', function (string $parent, ?string $sourceSite): void {
+    savedTreeEntry('match', ['wordpress_source' => ['site' => 'example.test', 'id' => 50, 'type' => 'post']]);
+    $rows = ['1' => savedTreeRow('new', parent: $parent)];
+
+    expect(preparedRows($rows, [['entry' => 'home']], [['entry' => 'home']], sourceSite: $sourceSite))->toBe($rows);
+})->with(['no source site' => ['50', null], 'not a number' => ['fifty', 'example.test']]);
+
+it('finds no parent in another collection or on another site', function (): void {
+    Site::setSites([
+        'default' => ['name' => 'Default', 'locale' => 'en_US', 'url' => '/'],
+        'second' => ['name' => 'Second', 'locale' => 'en_US', 'url' => '/second/'],
+    ]);
+    $source = ['wordpress_source' => ['site' => 'example.test', 'id' => 50, 'type' => 'post']];
+    savedTreeEntry('source-collection', $source, handle: 'posts');
+    savedTreeEntry('source-site', $source, site: 'second');
+    savedTreeEntry('bare-collection', ['wordpress_post_id' => 50], handle: 'posts');
+    savedTreeEntry('bare-site', ['wordpress_post_id' => 50], site: 'second');
+    $rows = ['1' => savedTreeRow('new', parent: '50')];
+
+    expect(preparedRows($rows, [['entry' => 'home']], sourceSite: 'example.test'))->toBe($rows);
+});
 
 it('finds the parent entry of a post by its source, or by its bare ID when it has no source', function (array $entries, ?string $expected): void {
     savedTreeEntries($entries);
@@ -373,6 +435,14 @@ it('keeps a saved parent where the WordPress parent is below the page', function
     // The run carries `top`, now below `child` in WordPress, but not `child`, which is still saved below `top`
     expect(preparedRows(['1' => savedTreeRow('top', parent: '50')], $file, sourceSite: 'example.test'))
         ->toBe(['1' => savedTreeRow('top', parent: '')])
+        ->and(savedParentReasons())->toBe(['1' => 'its WordPress parent is below it in the saved tree']);
+});
+
+it('reports the page that was moved, not the one below it that keeps its place', function (): void {
+    $file = [['entry' => 'home'], ['entry' => 'top', 'children' => [['entry' => 'child']]]];
+
+    expect(preparedRows(['2' => savedTreeRow('child', parent: ''), '1' => savedTreeRow('top', parent: '2')], $file))
+        ->toBe(['2' => savedTreeRow('child', parent: ''), '1' => savedTreeRow('top', parent: '')])
         ->and(savedParentReasons())->toBe(['1' => 'its WordPress parent is below it in the saved tree']);
 });
 

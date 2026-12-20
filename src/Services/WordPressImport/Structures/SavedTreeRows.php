@@ -65,10 +65,7 @@ final readonly class SavedTreeRows
 
         $keys = [];
         foreach ($rows as $key => $row) {
-            $entry = self::text($row, 'entry');
-            if ($entry !== '') {
-                $keys[$entry] = $key;
-            }
+            $keys[self::text($row, 'entry')] = $key;
         }
 
         $rows = $this->findParents($rows, $saved);
@@ -81,8 +78,10 @@ final readonly class SavedTreeRows
             $root = $partial ? self::text($rows[$frontKey] ?? null, 'entry') : null;
         }
 
-        if ($root !== null) {
-            $rows = self::keepRoot($rows, (string) $root);
+        // Entry IDs can be numeric, which an array key gives back as an integer
+        $root = (string) $root;
+        if ($root !== '') {
+            $rows = self::keepRoot($rows, $root);
         }
 
         $rows = $this->keepParentsOutOfCycles($rows, $keys, $saved);
@@ -293,18 +292,18 @@ final readonly class SavedTreeRows
         $at = $entry;
 
         do {
-            $passed[$at] = true;
+            $passed[$at] = $at;
             $row = isset($keys[$at]) ? $rows[$keys[$at]] : null;
 
             // An entry the run does not carry, or gives no parent, keeps its saved one
             $at = self::text($row, 'parent') === ''
-                ? ($saved[$at] ?? null)
+                ? self::text($saved, $at)
                 : self::requestedParent($row, $rows);
 
             if ($at === $entry) {
                 return true;
             }
-        } while ($at !== null && ! isset($passed[$at]));
+        } while (! isset($passed[$at]));
 
         return false;
     }
@@ -314,19 +313,15 @@ final readonly class SavedTreeRows
      *
      * @param  mixed  $row  The row
      * @param  array<int|string, mixed>  $rows  The run's rows
-     * @return ?string The parent's entry ID, or null when the row names none the run or an earlier one imported
+     * @return string The parent's entry ID, or an empty string when the row names none the run or an earlier one imported
      */
     private static function requestedParent(
         mixed $row,
         array $rows
-    ): ?string {
+    ): string {
         $parent = self::text($row, 'requested_parent_entry');
 
-        if ($parent === '') {
-            $parent = self::text($rows[self::text($row, 'parent')] ?? null, 'entry');
-        }
-
-        return $parent === '' ? null : $parent;
+        return $parent !== '' ? $parent : self::text($rows[self::text($row, 'parent')] ?? null, 'entry');
     }
 
     /**
