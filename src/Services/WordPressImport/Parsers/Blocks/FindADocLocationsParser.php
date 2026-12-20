@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks;
 
-use Illuminate\Support\Facades\Log;
 use SimpleXMLElement;
 use Statamic\Fieldtypes\RowId;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -13,8 +12,8 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\AcfField
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\FindADocEntryResolver;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\FindADocTermResolver;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagStripper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\IncompleteBlockReporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogContextHelper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\UnresolvedReferenceCollector;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressSource;
@@ -25,10 +24,10 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  * replicator sets.
  *
  *   - Handles the `wp:acf/fad-locations` block, mapping its attributes to the
- *     Statamic `uamsweb_block_fad_locations` fieldset. Validates required fields,
- *     tracks `location_type` and `region` taxonomy terms for validation, and
- *     resolves `expertise` and `locations` post IDs to the entries those posts
- *     were imported as, by `wordpress_source` (#914, #929).
+ *     Statamic `uamsweb_block_fad_locations` fieldset. Keeps a block that
+ *     lacks a required field and reports it (#919), tracks `location_type` and
+ *     `region` taxonomy terms for validation, and resolves `expertise` and
+ *     `locations` post IDs to the entries those posts were imported as, by `wordpress_source` (#914, #929).
  *   - Normalizes ACF field names using `AcfFieldNormalizer` utility for
  *     consistent field mapping across different WordPress ACF data structures.
  */
@@ -79,11 +78,11 @@ class FindADocLocationsParser
     /**
      * Parses a Find-a-Doc Locations block into a Statamic replicator set.
      *
-     *   - Maps WordPress ACF fields to Statamic fields, validates required fields,
-     *     and resolves post IDs for `expertise` and `locations`. Tracks
-     *     `location_type` and `region` terms for validation. Returns a replicator set
-     *     for the `uamsweb_block_fad_locations` fieldset or an empty array if
-     *     validation fails.
+     *   - Maps WordPress ACF fields to Statamic fields, keeps a block that lacks a
+     *     required field and reports it (#919), and resolves post IDs for `expertise`
+     *     and `locations`. Tracks `location_type` and `region` terms for validation.
+     *     Returns a replicator set
+     *     for the `uamsweb_block_fad_locations` fieldset.
      *   - Uses AcfFieldNormalizer for consistent field mapping across different
      *     WordPress ACF data structures.
      *
@@ -94,7 +93,7 @@ class FindADocLocationsParser
      * @param  array<int|string, mixed>  $terms  Array of SimpleXMLElement term objects from the WordPress XML
      * @param  array<int|string, mixed>  $items  Unused: a block's posts are resolved against imported entries, not the export (#914)
      * @param  ?string  $pageSlug  Page slug for logging and term tracking (optional)
-     * @return array<int|string, mixed> Replicator set for `page_builder` or empty array if validation fails
+     * @return array<int|string, mixed> Replicator set for `page_builder`
      */
     public function parse(
         array $attributes,
@@ -156,17 +155,18 @@ class FindADocLocationsParser
             $this->getStringFieldValue($normalizedData, 'block_fad_locations_more_button_description')
         );
 
-        // Validate required fields, skipping the block at the first one missing
-        $missing = match (true) {
-            $heading === '' => 'required heading',
-            $description === '' => 'required description',
-            $filterType === [] && $filterAoe === [] && $filterRegion === [] && $filterIds === [] => 'required filters',
-            $backgroundColor === '' => 'required background color',
-            default => null,
-        };
-        if ($missing !== null) {
-            return $this->skip($missing, $site, $pageSlug, $normalizedData);
-        }
+        // Keep a block that lacks a required field, and report the empty ones (#919)
+        IncompleteBlockReporter::report('acf/fad-locations', $site, $pageSlug, $heading, [
+            'block_description' => $description,
+            'filters' => [...$filterType, ...$filterAoe, ...$filterRegion, ...$filterIds],
+            'background_color' => $backgroundColor,
+            ...($moreQuery ? [
+                'more_heading' => $moreHeading,
+                'more_button_text' => $moreButtonText,
+                'more_button_url' => $moreButtonUrl,
+                'more_button_link_description' => $moreButtonDescription,
+            ] : []),
+        ]);
 
         // Resolve the filters, tracking the terms and noting each miss
         $references = new UnresolvedReferenceCollector;
@@ -175,20 +175,6 @@ class FindADocLocationsParser
         $expertise = $this->resolvePosts($filterAoe, 'expertise', $site, $pageSlug, 'expertise', $references);
         $regions = $this->resolveTerms($filterRegion, $terms, 'region', $site, $pageSlug, $link, 'regions', $references);
         $locations = $this->resolvePosts($filterIds, 'location', $site, $pageSlug, 'clinical_locations', $references);
-
-        // Validate "more" link fields if enabled
-        if ($moreQuery) {
-            $missing = match (true) {
-                $moreHeading === '' => 'required more heading',
-                $moreButtonText === '' => 'required more button text',
-                $moreButtonUrl === '' => 'or invalid required more button URL',
-                $moreButtonDescription === '' => 'required more button description',
-                default => null,
-            };
-            if ($missing !== null) {
-                return $this->skip($missing, $site, $pageSlug, $normalizedData);
-            }
-        }
 
         // Build the replicator set
         $result = [
@@ -231,43 +217,6 @@ class FindADocLocationsParser
         $references->hold($result);
 
         return $result;
-    }
-
-    /**
-     * Logs that the block is skipped for a missing field, and returns the empty
-     * skip result.
-     *
-     * @param  string  $missing  What is missing, as the warning names it
-     * @param  string  $site  Statamic site handle
-     * @param  ?string  $pageSlug  Page slug for logging
-     * @param  array<int|string, mixed>  $normalizedData  The normalized block data
-     * @return array<int|string, mixed> The empty skip result
-     */
-    private function skip(
-        string $missing,
-        string $site,
-        ?string $pageSlug,
-        array $normalizedData
-    ): array {
-        // Enhance log context with entry information
-        $logData = LogContextHelper::enhanceWithEntryContext(
-            [
-                'site' => $site,
-                'page_slug' => $pageSlug,
-                'available_keys' => \array_keys($normalizedData),
-            ]
-        );
-
-        // Log warning about the missing field
-        Log::warning(
-            LogContextHelper::formatMessageWithEntry(
-                "FindADocLocationsParser::parse: Skipping wp:acf/fad-locations block due to missing {$missing}",
-                $logData['page_url']
-            ),
-            $logData['context']
-        );
-
-        return [];
     }
 
     /**

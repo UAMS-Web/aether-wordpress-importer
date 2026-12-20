@@ -20,10 +20,12 @@ use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
  * onto the `uamsweb_block_fad_locations` set: its required fields, the
  * location type and region term lookups, the expertise and location post
  * lookups against the entries already imported (#914), the terms it records, the optional more
- * link, and the warning each skip and each miss logs.
+ * link, and the warning each incomplete block (#919) and each miss gives.
  *
  * @command  php vendor/bin/pest tests/Integration/FindADocLocationsParserTest.php
  */
+require_once __DIR__.'/../Support/incomplete-block-test-support.php';
+
 uses(StatamicTestCase::class);
 
 beforeEach(function (): void {
@@ -235,15 +237,23 @@ it('reads attributes that carry no data key', function (): void {
     expect($set)->toBe(fadlExpected());
 });
 
-it('reads a data key that is not an array as empty data, and skips the block', function (): void {
-    expect((new FindADocLocationsParser(fadlResolver(fadlEntries())))->parse(
+it('reads a data key that is not an array as empty data, and keeps the block empty', function (): void {
+    $set = (new FindADocLocationsParser(fadlResolver(fadlEntries())))->parse(
         array_merge(fadlData(), ['data' => 'x']),
         'default',
         fadlAssetImporter(),
         new NullOutput,
         [],
         []
-    ))->toBe([]);
+    );
+    unset($set['id']);
+
+    $expected = fadlExpected(['block_heading' => '', 'block_description' => '']);
+    unset($expected['clinical_locations']);
+
+    expect($set)->toBe($expected)
+        ->and(ImportWarningManager::getWarnings('content', 'block_kept_incomplete'))
+        ->toBe([incompleteBlockWarning('acf/fad-locations', 'block_heading, block_description, filters', '', null)]);
 });
 
 it('reads integer and float text values as strings', function (mixed $value, string $text): void {
@@ -278,34 +288,34 @@ it('truncates the description to 290 characters', function (int $length, int $ke
     'exactly' => [290, 290],
 ]);
 
-it('skips a block missing a required field, with a warning', function (array $fields, string $reason): void {
+it('keeps a block missing a required field, and reports it once with the page and the field', function (array $fields, array $changed, string $empty): void {
+    /** @var array<string, mixed> $changed */
     ProcessingContext::setWordPressPageLink('https://example.org/clinics/');
 
-    /** @var MockInterface $logSpy */
-    $logSpy = Log::spy();
-    $data = fadlData($fields);
+    $expected = array_filter(fadlExpected($changed), static fn (mixed $value): bool => $value !== null);
+    $set = fadlParse(fadlData($fields));
 
-    expect(fadlParse($data))->toBe([]);
+    /** @var string $heading */
+    $heading = $set['block_heading'] ?? null;
 
-    $logSpy->shouldHaveReceived('warning', [
-        "FindADocLocationsParser::parse: Skipping wp:acf/fad-locations block due to missing required {$reason} (from entry: https://example.org/clinics/)",
-        ['site' => 'default', 'page_slug' => 'page', 'available_keys' => array_keys($data), 'entry_url' => 'https://example.org/clinics/'],
-    ]);
+    expect($set)->toBe($expected)
+        ->and(ImportWarningManager::getAllWarnings())->toBe(['content' => ['block_kept_incomplete' => [
+            incompleteBlockWarning('acf/fad-locations', $empty, $heading, pageUrl: 'https://example.org/clinics/'),
+        ]]]);
 })->with([
-    'no heading' => [['block_fad_locations_heading' => null], 'heading'],
-    'a heading of tags only' => [['block_fad_locations_heading' => '<b></b>'], 'heading'],
-    'a heading of true' => [['block_fad_locations_heading' => true], 'heading'],
-    'no description' => [['block_fad_locations_description' => ''], 'description'],
-    'no filter' => [['block_fad_locations_filter_ids' => []], 'filters'],
-    'a filter that is not an array' => [['block_fad_locations_filter_ids' => '7'], 'filters'],
-    'an empty background color' => [['block_fad_locations_background_color' => ''], 'background color'],
+    'no heading' => [['block_fad_locations_heading' => null], ['block_heading' => ''], 'block_heading'],
+    'a heading of tags only' => [['block_fad_locations_heading' => '<b></b>'], ['block_heading' => ''], 'block_heading'],
+    'a heading of true' => [['block_fad_locations_heading' => true], ['block_heading' => ''], 'block_heading'],
+    'no description' => [['block_fad_locations_description' => ''], ['block_description' => ''], 'block_description'],
+    'no filter' => [['block_fad_locations_filter_ids' => []], ['clinical_locations' => null], 'filters'],
+    'a filter that is not an array' => [['block_fad_locations_filter_ids' => '7'], ['clinical_locations' => null], 'filters'],
+    'an empty background color' => [['block_fad_locations_background_color' => ''], ['background_color' => ''], 'background_color'],
+    'several fields' => [
+        ['block_fad_locations_heading' => '', 'block_fad_locations_description' => '', 'block_fad_locations_background_color' => ''],
+        ['block_heading' => '', 'block_description' => '', 'background_color' => ''],
+        'block_heading, block_description, background_color',
+    ],
 ]);
-
-it('stops at the first missing required field', function (): void {
-    expect(fadlWarnings(fn (): array => fadlParse(['block_fad_locations_background_color' => ''])))->toBe([
-        'FindADocLocationsParser::parse: Skipping wp:acf/fad-locations block due to missing required heading',
-    ]);
-});
 
 /**
  * The set a block with only one filter maps to.
@@ -328,7 +338,8 @@ it('keeps a block with any one filter', function (string $key, array $entries, a
         'block_fad_locations_heading' => 'Heading',
         'block_fad_locations_description' => 'Description',
         $key => ['5'],
-    ], $terms, $entries))->toBe($expected);
+    ], $terms, $entries))->toBe($expected)
+        ->and(ImportWarningManager::getWarnings('content', 'block_kept_incomplete'))->toBe([]);
 })->with([
     'a location type' => ['block_fad_locations_filter_type', [], [fadlTerm('5', 'location_type', 'clinic')], fadlOneFilter('location_types', ['clinic'])],
     'expertise' => ['block_fad_locations_filter_aoe', ['clinical_expertise:5' => ['aoe-5-x']], [], fadlOneFilter('expertise', ['aoe-5-x'])],
@@ -520,42 +531,41 @@ it('maps the more link fields, stripping their tags', function (mixed $urlData, 
     'a target that is not a string' => [['url' => 'https://example.org/find/', 'target' => ['_blank']], false],
 ]);
 
-it('skips a block whose more link is missing a field, with a warning', function (array $fields, string $reason): void {
-    $data = fadlMoreData($fields);
+it('keeps a block whose more link is missing a field, and reports it', function (array $fields, array $empty): void {
+    /** @var list<string> $empty */
+    $complete = fadlParse(fadlMoreData());
 
-    expect(fadlWarnings(fn (): array => fadlParse($data)))
-        ->toBe(["FindADocLocationsParser::parse: Skipping wp:acf/fad-locations block due to missing {$reason}"]);
-
-    /** @var MockInterface $logSpy */
-    $logSpy = Log::spy();
-
-    expect(fadlParse($data))->toBe([]);
-
-    $logSpy->shouldHaveReceived('warning', [
-        "FindADocLocationsParser::parse: Skipping wp:acf/fad-locations block due to missing {$reason}",
-        ['site' => 'default', 'page_slug' => 'page', 'available_keys' => array_keys($data)],
-    ]);
+    expect(fadlParse(fadlMoreData($fields)))->toBe(array_merge($complete, array_fill_keys($empty, '')))
+        ->and(ImportWarningManager::getWarnings('content', 'block_kept_incomplete'))
+        ->toBe([incompleteBlockWarning('acf/fad-locations', implode(', ', $empty))]);
 })->with([
-    'no heading' => [['block_fad_locations_more_text' => '<b></b>'], 'required more heading'],
-    'no button text' => [['block_fad_locations_more_button_text' => null], 'required more button text'],
-    'no button URL' => [['block_fad_locations_more_button_url' => ['target' => '_blank']], 'or invalid required more button URL'],
-    'a button URL that is not an array' => [['block_fad_locations_more_button_url' => 'https://example.org/find/'], 'or invalid required more button URL'],
-    'no button description' => [['block_fad_locations_more_button_description' => ''], 'required more button description'],
+    'no heading' => [['block_fad_locations_more_text' => '<b></b>'], ['more_heading']],
+    'no button text' => [['block_fad_locations_more_button_text' => null], ['more_button_text']],
+    'no button URL' => [['block_fad_locations_more_button_url' => ['target' => '']], ['more_button_url']],
+    'a button URL that is not an array' => [['block_fad_locations_more_button_url' => 'https://example.org/find/'], ['more_button_url']],
+    'no button description' => [['block_fad_locations_more_button_description' => ''], ['more_button_link_description']],
     'every more field missing' => [[
         'block_fad_locations_more_text' => '',
         'block_fad_locations_more_button_text' => '',
         'block_fad_locations_more_button_url' => [],
         'block_fad_locations_more_button_description' => '',
-    ], 'required more heading'],
+    ], ['more_heading', 'more_button_text', 'more_button_url', 'more_button_link_description']],
 ]);
 
-it('logs no warning for a block it maps', function (): void {
-    /** @var MockInterface $logSpy */
-    $logSpy = Log::spy();
+it('reports two incomplete blocks on one page separately', function (): void {
+    $fields = fadlData(['block_fad_locations_description' => '']);
+    fadlParse($fields);
+    fadlParse($fields);
 
-    expect(fadlParse(fadlMoreData()))->not->toBe([]);
+    expect(ImportWarningManager::getWarnings('content', 'block_kept_incomplete'))->toBe([
+        incompleteBlockWarning('acf/fad-locations', 'block_description'),
+        incompleteBlockWarning('acf/fad-locations', 'block_description'),
+    ]);
+});
 
-    $logSpy->shouldNotHaveReceived('warning');
+it('reports nothing for a complete block', function (): void {
+    expect(fadlParse(fadlMoreData()))->not->toBe([])
+        ->and(ImportWarningManager::getAllWarnings())->toBe([]);
 });
 
 it('keeps two entries whose ids only compare equal loosely', function (): void {

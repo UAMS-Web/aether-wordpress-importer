@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks;
 
-use Illuminate\Support\Facades\Log;
 use SimpleXMLElement;
 use Statamic\Fieldtypes\RowId;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -13,8 +12,8 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\AcfField
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\FindADocEntryResolver;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\FindADocTermResolver;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagStripper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\IncompleteBlockReporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogContextHelper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\UnresolvedReferenceCollector;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressSource;
@@ -31,8 +30,8 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  *     page_builder field. Processes post IDs for expertise, locations, and
  *     providers, resolving each to the entry that post was imported as by its
  *     `wordpress_source` (#914, #929), and
- *     tracks region taxonomy terms for validation. Validates required fields and
- *     handles conditional "more" link fields.
+ *     tracks region taxonomy terms for validation. Keeps a block that lacks a
+ *     required field and reports it (#919), and handles conditional "more" link fields.
  *   - Normalizes ACF field names using `AcfFieldNormalizer` utility for
  *     consistent field mapping across different WordPress ACF data structures.
  */
@@ -230,7 +229,8 @@ class FindADocProvidersParser
      *   - Maps block attributes to a uamsweb_block_fad_providers set, processing post
      *     IDs for expertise, locations, and providers into the Statamic entry IDs
      *     found by `wordpress_source` (#914, #929), and region taxonomy terms into full
-     *     hierarchical slugs. Validates required fields, omits empty optional fields, and tracks
+     *     hierarchical slugs. Keeps a block that lacks a required field and reports
+     *     it (#919), omits empty optional fields, and tracks
      *     region terms for validation.
      *   - Uses AcfFieldNormalizer for consistent field mapping across different
      *     WordPress ACF data structures.
@@ -335,69 +335,17 @@ class FindADocProvidersParser
             )
         );
 
-        // Validate required fields
-        if ($heading === '') {
-            // Enhance log context with entry information
-            $logData = LogContextHelper::enhanceWithEntryContext(
-                [
-                    'site' => $site,
-                    'page_slug' => $pageSlug,
-                ]
-            );
-
-            // Log warning about missing required heading
-            Log::warning(
-                LogContextHelper::formatMessageWithEntry(
-                    'FindADocProvidersParser::parse: Skipping wp:acf/fad-providers block due to missing required heading',
-                    $logData['page_url']
-                ),
-                $logData['context']
-            );
-
-            return [];
-        }
-
-        if ($description === '') {
-            // Enhance log context with entry information
-            $logData = LogContextHelper::enhanceWithEntryContext(
-                [
-                    'site' => $site,
-                    'page_slug' => $pageSlug,
-                ]
-            );
-
-            // Log warning about missing required description
-            Log::warning(
-                LogContextHelper::formatMessageWithEntry(
-                    'FindADocProvidersParser::parse: Skipping wp:acf/fad-providers block due to missing required description',
-                    $logData['page_url']
-                ),
-                $logData['context']
-            );
-
-            return [];
-        }
-
-        if ($filterAoe === [] && $filterLocation === [] && $filterRegion === [] && $filterIds === []) {
-            // Enhance log context with entry information
-            $logData = LogContextHelper::enhanceWithEntryContext(
-                [
-                    'site' => $site,
-                    'page_slug' => $pageSlug,
-                ]
-            );
-
-            // Log warning about missing required filters
-            Log::warning(
-                LogContextHelper::formatMessageWithEntry(
-                    'FindADocProvidersParser::parse: Skipping wp:acf/fad-providers block due to missing required filters',
-                    $logData['page_url']
-                ),
-                $logData['context']
-            );
-
-            return [];
-        }
+        // Keep a block that lacks a required field, and report the empty ones (#919)
+        IncompleteBlockReporter::report('acf/fad-providers', $site, $pageSlug, $heading, [
+            'block_description' => $description,
+            'filters' => [...$filterAoe, ...$filterLocation, ...$filterRegion, ...$filterIds],
+            'background_color' => $backgroundColor,
+            ...($moreQuery ? [
+                'more_heading' => $moreHeading,
+                'more_button_text' => $moreButtonText,
+                'more_button_url' => $moreButtonUrl,
+            ] : []),
+        ]);
 
         // Resolve the post IDs to the entries those posts were imported as
         $references = new UnresolvedReferenceCollector;
@@ -436,31 +384,6 @@ class FindADocProvidersParser
                     self::$termsUsed[$id][] = $pageSlug;
                 }
             }
-        }
-
-        // Validate "more" link fields if enabled
-        if ($moreQuery && ($moreHeading === '' || $moreButtonText === '' || $moreButtonUrl === '')) {
-            // Enhance log context with entry information
-            $logData = LogContextHelper::enhanceWithEntryContext(
-                [
-                    'site' => $site,
-                    'page_slug' => $pageSlug,
-                    'more_heading' => $moreHeading,
-                    'more_button_text' => $moreButtonText,
-                    'more_button_url' => $moreButtonUrl,
-                ]
-            );
-
-            // Log warning about missing required more link fields
-            Log::warning(
-                LogContextHelper::formatMessageWithEntry(
-                    'FindADocProvidersParser::parse: Skipping wp:acf/fad-providers block due to missing required more link fields',
-                    $logData['page_url']
-                ),
-                $logData['context']
-            );
-
-            return [];
         }
 
         // Build the replicator set

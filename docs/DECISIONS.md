@@ -1931,3 +1931,15 @@ The standalone test bases now refuse stray HTTP: `StatamicTestCase` for `tests/I
 **Rejected: a `rule` type for `wordpress_source`.** Its readers take the id as a whole number, and a plugin rule's id is not one.
 
 **Accepted cost.** A location whose `wordpress_source` names the wrong site, because a subdirectory site was left out of the backfill, is no longer found by its bare id, so a re-import writes a second entry. The command's `--site-url` help already asks for every site.
+
+## 2026-12-19 A block that lacks a required field is kept and reported (#919)
+
+**Decided by Josh, 2026-12-18, on #919.** A Find-a-Doc or logo list block with a required field empty is imported with that field empty, and the run's summary reports each one once, with the page and the fields. An editor sees the block and fills in the rest. The parsers dropped these blocks before, with only a log line.
+
+**Decided by Josh, 2026-12-19, on #919.** A logo list with no category is kept switched off (`enabled: false`) until an editor picks one and switches it on. Switched on, it would list every logo on the site, which the WordPress page never showed.
+
+**Rejected: dropping the block.** The page loses its list and nobody sees that it did.
+
+**Rejected: keeping a block without a description and dropping one without a heading.** It saves the blocks that render and still loses the others.
+
+**Accepted cost.** Until an editor fills it in, a block without a heading shows nothing on the front end and its page cannot be saved in the Control Panel. A page with a logo list without a category cannot be saved either, and the list shows nothing until an editor picks a category and switches the block on.

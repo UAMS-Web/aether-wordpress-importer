@@ -25,6 +25,7 @@ use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
  * @command  php vendor/bin/pest tests/Integration/LogoListParserSetTest.php
  */
 require_once __DIR__.'/../Support/logo-list-test-support.php';
+require_once __DIR__.'/../Support/incomplete-block-test-support.php';
 
 uses(StatamicTestCase::class);
 
@@ -190,9 +191,7 @@ it('reads attributes passed without a data wrapper', function (): void {
     expect($set['block_heading'] ?? null)->toBe('Top level');
 })->group('blocks', 'logo-list');
 
-it('treats a non-array data key as an empty block', function (): void {
-    $logSpy = Log::spy();
-
+it('treats a non-array data key as an empty block, and keeps it', function (): void {
     $set = (new LogoListParser)->parse(
         ['data' => 'not an array', 'block_logo_list_heading' => 'Ignored'],
         'default',
@@ -201,13 +200,11 @@ it('treats a non-array data key as an empty block', function (): void {
         logoListFixtureTerms(),
     );
 
-    expect($set)->toBe([]);
-
-    expectLogoListWarning(
-        $logSpy,
-        'LogoListParser::parse: Skipping wp:acf/logo-list block due to missing required heading',
-        ['site' => 'default', 'page_slug' => null],
-    );
+    expect($set['block_heading'] ?? null)->toBe('')
+        ->and($set['logo_list_filter_category'] ?? null)->toBe([])
+        ->and($set['enabled'] ?? null)->toBeFalse()
+        ->and(ImportWarningManager::getWarnings('content', 'block_kept_incomplete'))
+        ->toBe([incompleteBlockWarning('acf/logo-list', 'block_heading, logo_list_filter_category', '', null)]);
 })->group('blocks', 'logo-list');
 
 it('applies the documented defaults when optional attributes are absent', function (): void {
@@ -501,87 +498,57 @@ it('ignores the more-link fields when the more query is off', function (): void 
         ->and($set)->not->toHaveKey('more_button_url');
 })->group('blocks', 'logo-list');
 
-it('skips a more-link block missing any one required field, and names all three', function (array $more, array $expectedContext): void {
+it('keeps a more-link block missing any one required field, and reports it', function (array $more, string $empty): void {
     /** @var array<string, mixed> $more */
-    /** @var array<string, mixed> $expectedContext */
-    $logSpy = Log::spy();
-
-    $set = logoListSet(array_merge([
+    $complete = [
         'block_logo_list_more' => '1',
         'block_logo_list_more_text' => 'More',
         'block_logo_list_more_button_text' => 'See all',
         'block_logo_list_more_button_url' => ['url' => 'https://example.org/all'],
-    ], $more));
+    ];
+    $expected = logoListSetWithoutIds(logoListSet($complete));
+    $set = logoListSet(array_merge($complete, $more));
 
-    expect($set)->toBe([]);
+    /** @var string $heading */
+    $heading = $set['block_heading'] ?? null;
 
-    expectLogoListWarning(
-        $logSpy,
-        'LogoListParser::parse: Skipping wp:acf/logo-list block due to missing required more link fields',
-        array_merge([
-            'site' => 'default',
-            'page_slug' => 'logo-list-set-test',
-            'more_heading' => 'More',
-            'more_button_text' => 'See all',
-            'more_button_url' => 'https://example.org/all',
-        ], $expectedContext),
-    );
+    expect(logoListSetWithoutIds($set))->toBe(array_merge($expected, [$empty => '']))
+        ->and(ImportWarningManager::getWarnings('content', 'block_kept_incomplete'))
+        ->toBe([incompleteBlockWarning('acf/logo-list', $empty, $heading, 'logo-list-set-test')]);
 })->with([
-    'no heading' => [['block_logo_list_more_text' => ''], ['more_heading' => '']],
-    'no button text' => [['block_logo_list_more_button_text' => '<i></i>'], ['more_button_text' => '']],
-    'no url key' => [['block_logo_list_more_button_url' => ['target' => '_blank']], ['more_button_url' => '']],
-    'an empty url' => [['block_logo_list_more_button_url' => ['url' => '']], ['more_button_url' => '']],
-    'a url that is not a string' => [['block_logo_list_more_button_url' => ['url' => ['x']]], ['more_button_url' => '']],
+    'no heading' => [['block_logo_list_more_text' => ''], 'more_heading'],
+    'no button text' => [['block_logo_list_more_button_text' => '<i></i>'], 'more_button_text'],
+    'no url key' => [['block_logo_list_more_button_url' => ['target' => '']], 'more_button_url'],
+    'an empty url' => [['block_logo_list_more_button_url' => ['url' => '']], 'more_button_url'],
+    'a url that is not a string' => [['block_logo_list_more_button_url' => ['url' => ['x']]], 'more_button_url'],
 ])->group('blocks', 'logo-list');
 
-it('names the site and page in the missing-heading warning', function (): void {
-    $logSpy = Log::spy();
-
-    expect(logoListSet(['block_logo_list_heading' => '<p> </p>'], 'about-us'))->toBe([]);
-
-    expectLogoListWarning(
-        $logSpy,
-        'LogoListParser::parse: Skipping wp:acf/logo-list block due to missing required heading',
-        ['site' => 'default', 'page_slug' => 'about-us'],
-    );
-})->group('blocks', 'logo-list');
-
-it('names the site and page in the missing-categories warning', function (): void {
-    $logSpy = Log::spy();
-
-    expect(logoListSet(['block_logo_list_filter_ids' => '7908'], 'about-us'))->toBe([]);
-
-    expectLogoListWarning(
-        $logSpy,
-        'LogoListParser::parse: Skipping wp:acf/logo-list block due to missing required filter categories',
-        ['site' => 'default', 'page_slug' => 'about-us'],
-    );
-})->group('blocks', 'logo-list');
-
-it('names the orders it could not map in the invalid-sort warning', function (): void {
-    $logSpy = Log::spy();
-
-    expect(logoListSet(['block_logo_list_order' => ['bogus|ASC', '']], 'about-us'))->toBe([]);
-
-    expectLogoListWarning(
-        $logSpy,
-        'LogoListParser::parse: Skipping wp:acf/logo-list block due to invalid sort order',
-        ['site' => 'default', 'page_slug' => 'about-us', 'orders' => ['bogus|ASC', '']],
-    );
-})->group('blocks', 'logo-list');
-
-it('appends the page link to a warning when one is known', function (): void {
+it('keeps a block missing a required field, and reports it once with the page and the field', function (array $fields, array $changed, string $empty): void {
+    /** @var array<string, mixed> $fields */
     ProcessingContext::setWordPressPageLink('https://uamshealth.com/about-us/');
-    $logSpy = Log::spy();
 
-    expect(logoListSet(['block_logo_list_heading' => ''], 'about-us'))->toBe([]);
+    $expected = logoListSetWithoutIds(logoListSet(pageSlug: 'about-us'));
+    $set = logoListSet($fields, 'about-us');
 
-    expectLogoListWarning(
-        $logSpy,
-        'LogoListParser::parse: Skipping wp:acf/logo-list block due to missing required heading (from entry: https://uamshealth.com/about-us/)',
-        ['site' => 'default', 'page_slug' => 'about-us', 'entry_url' => 'https://uamshealth.com/about-us/'],
-    );
-})->group('blocks', 'logo-list');
+    /** @var string $heading */
+    $heading = $set['block_heading'] ?? null;
+
+    expect(logoListSetWithoutIds($set))->toBe(array_merge($expected, $changed))
+        ->and(ImportWarningManager::getWarnings('content', 'block_kept_incomplete'))
+        ->toBe([incompleteBlockWarning('acf/logo-list', $empty, $heading, 'about-us', 'https://uamshealth.com/about-us/')]);
+})->with([
+    'no heading' => [['block_logo_list_heading' => '<p> </p>'], ['block_heading' => ''], 'block_heading'],
+    'no category' => [['block_logo_list_filter_ids' => ''], ['logo_list_filter_category' => [], 'enabled' => false], 'logo_list_filter_category'],
+    'a category filter that is not a list' => [['block_logo_list_filter_ids' => '7908'], ['logo_list_filter_category' => [], 'enabled' => false], 'logo_list_filter_category'],
+    'a category the export does not hold' => [['block_logo_list_filter_ids' => ['999999']], ['logo_list_filter_category' => [], 'enabled' => false], 'logo_list_filter_category'],
+    'an empty background color' => [['block_logo_list_background_color' => ''], ['background_color' => ''], 'background_color'],
+    'no sort order that can be mapped' => [['block_logo_list_order' => ['bogus|ASC', '']], ['logo_list_sort' => []], 'logo_list_sort'],
+    'no heading and no category' => [
+        ['block_logo_list_heading' => '', 'block_logo_list_filter_ids' => ''],
+        ['block_heading' => '', 'logo_list_filter_category' => [], 'enabled' => false],
+        'block_heading, logo_list_filter_category',
+    ],
+])->group('blocks', 'logo-list');
 
 it('resolves integer filter ids and skips ids that are neither strings nor integers', function (): void {
     $set = logoListSet(['block_logo_list_filter_ids' => [null, ['7256'], 7908, 1.5, '7256']]);

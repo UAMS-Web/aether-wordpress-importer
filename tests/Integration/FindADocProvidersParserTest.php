@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use Illuminate\Support\Facades\Log;
 use Mockery\MockInterface;
 use Symfony\Component\Console\Output\NullOutput;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
@@ -18,10 +17,12 @@ use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
  * onto the `uamsweb_block_fad_providers` set: its required fields, the
  * expertise, location and provider lookups against the entries already imported
  * (#914), the region term paths, the optional more link, and the warning each
- * skip logs.
+ * incomplete block gives (#919).
  *
  * @command  php vendor/bin/pest tests/Integration/FindADocProvidersParserTest.php
  */
+require_once __DIR__.'/../Support/incomplete-block-test-support.php';
+
 uses(StatamicTestCase::class);
 
 beforeEach(function (): void {
@@ -234,26 +235,51 @@ it('truncates the description to 290 characters', function (int $length, int $ke
     'exactly' => [290, 290],
 ]);
 
-it('skips a block missing a required field, with a warning', function (array $fields, string $reason): void {
+it('keeps a block missing a required field, and reports it once with the page and the field', function (array $fields, array $changed, string $empty): void {
+    /** @var array<string, mixed> $changed */
     ProcessingContext::setWordPressPageLink('https://example.org/doctors/');
 
-    /** @var MockInterface $logSpy */
-    $logSpy = Log::spy();
+    $expected = array_filter(fadExpected($changed), static fn (mixed $value): bool => $value !== null);
+    $set = fadParse(fadData($fields));
 
-    expect(fadParse(fadData($fields)))->toBe([]);
+    /** @var string $heading */
+    $heading = $set['block_heading'] ?? null;
 
-    $logSpy->shouldHaveReceived('warning', [
-        "FindADocProvidersParser::parse: Skipping wp:acf/fad-providers block due to missing required {$reason} (from entry: https://example.org/doctors/)",
-        ['site' => 'default', 'page_slug' => 'page', 'entry_url' => 'https://example.org/doctors/'],
-    ]);
+    expect($set)->toBe($expected)
+        ->and(ImportWarningManager::getAllWarnings())->toBe(['content' => ['block_kept_incomplete' => [
+            incompleteBlockWarning('acf/fad-providers', $empty, $heading, pageUrl: 'https://example.org/doctors/'),
+        ]]]);
 })->with([
-    'no heading' => [['block_fad_providers_heading' => null], 'heading'],
-    'a heading of tags only' => [['block_fad_providers_heading' => '<b></b>'], 'heading'],
-    'a heading that is an array' => [['block_fad_providers_heading' => ['x']], 'heading'],
-    'no description' => [['block_fad_providers_description' => ''], 'description'],
-    'no filter' => [['block_fad_providers_filter_ids' => []], 'filters'],
-    'filters that are all empty' => [['block_fad_providers_filter_ids' => ['', null, ['7']]], 'filters'],
+    'no heading' => [['block_fad_providers_heading' => null], ['block_heading' => ''], 'block_heading'],
+    'a heading of tags only' => [['block_fad_providers_heading' => '<b></b>'], ['block_heading' => ''], 'block_heading'],
+    'a heading that is an array' => [['block_fad_providers_heading' => ['x']], ['block_heading' => ''], 'block_heading'],
+    'no description' => [['block_fad_providers_description' => ''], ['block_description' => ''], 'block_description'],
+    'no filter' => [['block_fad_providers_filter_ids' => []], ['providers' => null], 'filters'],
+    'filters that are all empty' => [['block_fad_providers_filter_ids' => ['', null, ['7']]], ['providers' => null], 'filters'],
+    'an empty background color' => [['block_fad_providers_background_color' => ''], ['background_color' => ''], 'background_color'],
+    'several fields' => [
+        ['block_fad_providers_heading' => '', 'block_fad_providers_description' => ''],
+        ['block_heading' => '', 'block_description' => ''],
+        'block_heading, block_description',
+    ],
 ]);
+
+it('keeps a block that carries no data at all', function (): void {
+    $set = (new FindADocProvidersParser(fadResolver([])))->parse(
+        ['name' => 'acf/fad-providers', 'align' => 'full', 'mode' => 'auto'],
+        'default',
+        fadAssetImporter(),
+        new NullOutput
+    );
+    unset($set['id']);
+
+    $expected = fadExpected(['block_heading' => '', 'block_description' => '']);
+    unset($expected['providers']);
+
+    expect($set)->toBe($expected)
+        ->and(ImportWarningManager::getWarnings('content', 'block_kept_incomplete'))
+        ->toBe([incompleteBlockWarning('acf/fad-providers', 'block_heading, block_description, filters', '', null)]);
+});
 
 /**
  * The set a block with only one filter maps to.
@@ -276,7 +302,8 @@ it('keeps a block with any one filter', function (string $key, array $entries, a
         'block_fad_providers_heading' => 'Heading',
         'block_fad_providers_description' => 'Description',
         $key => ['5'],
-    ], $terms, $entries))->toBe($expected);
+    ], $terms, $entries))->toBe($expected)
+        ->and(ImportWarningManager::getWarnings('content', 'block_kept_incomplete'))->toBe([]);
 })->with([
     'expertise' => ['block_fad_providers_filter_aoe', ['clinical_expertise:5' => ['aoe-5-x']], [], fadOneFilter('expertise', ['aoe-5-x'])],
     'a location' => ['block_fad_providers_filter_location', ['clinical_locations:5' => ['loc-5-x']], [], fadOneFilter('clinical_locations', ['loc-5-x'])],
@@ -440,32 +467,24 @@ it('opens the more link in a new tab only for a _blank target', function (mixed 
     'another target' => [['url' => 'https://example.org/find/', 'target' => '_self'], false, ''],
 ]);
 
-it('skips a block whose more link is missing a field, with a warning', function (array $fields, array $context): void {
-    /** @var MockInterface $logSpy */
-    $logSpy = Log::spy();
-
-    expect(fadParse(fadData(array_merge([
+it('keeps a block whose more link is missing a field, and reports it', function (array $fields, string $empty): void {
+    $more = fadData([
         'block_fad_providers_more' => '1',
         'block_fad_providers_more_text' => 'More',
         'block_fad_providers_more_button_text' => 'See all',
         'block_fad_providers_more_button_url' => ['url' => 'https://example.org/find/'],
-    ], $fields))))->toBe([]);
-
-    $logSpy->shouldHaveReceived('warning', [
-        'FindADocProvidersParser::parse: Skipping wp:acf/fad-providers block due to missing required more link fields',
-        array_merge([
-            'site' => 'default',
-            'page_slug' => 'page',
-            'more_heading' => 'More',
-            'more_button_text' => 'See all',
-            'more_button_url' => 'https://example.org/find/',
-        ], $context),
     ]);
+    $complete = fadParse($more);
+
+    expect(ImportWarningManager::getAllWarnings())->toBe([])
+        ->and(fadParse(array_merge($more, $fields)))->toBe(array_merge($complete, [$empty => '']))
+        ->and(ImportWarningManager::getWarnings('content', 'block_kept_incomplete'))
+        ->toBe([incompleteBlockWarning('acf/fad-providers', $empty)]);
 })->with([
-    'no heading' => [['block_fad_providers_more_text' => '<b></b>'], ['more_heading' => '']],
-    'no button text' => [['block_fad_providers_more_button_text' => null], ['more_button_text' => '']],
-    'no button URL' => [['block_fad_providers_more_button_url' => ['target' => '_blank']], ['more_button_url' => '']],
-    'a button URL that is not an array' => [['block_fad_providers_more_button_url' => 'https://example.org/find/'], ['more_button_url' => '']],
+    'no heading' => [['block_fad_providers_more_text' => '<b></b>'], 'more_heading'],
+    'no button text' => [['block_fad_providers_more_button_text' => null], 'more_button_text'],
+    'no button URL' => [['block_fad_providers_more_button_url' => ['target' => '']], 'more_button_url'],
+    'a button URL that is not an array' => [['block_fad_providers_more_button_url' => 'https://example.org/find/'], 'more_button_url'],
 ]);
 
 it('tells numeric term ids apart while walking the ancestors', function (): void {

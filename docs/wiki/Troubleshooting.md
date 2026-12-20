@@ -81,6 +81,14 @@ A link to a type imported by a later run stays in the entry as its WordPress add
 
 A Find-a-Doc block is handled the same way. A provider, location, area of expertise, region or location type it names before that content is imported is recorded under `wordpress_unresolved_references`. The end of each later run adds the ones it can now find to the block, in their WordPress order, and the summary lists those still open with the page and the WordPress id.
 
+## The summary reports blocks kept incomplete
+
+Warnings of type `block_kept_incomplete` each name a page, a block, its heading and the fields that are empty.
+
+**Cause:** the Find-a-Doc or logo list block has no usable value for those fields in WordPress. The block is imported with them empty.
+
+**Fix:** open the page in the Control Panel and fill in the fields. A block without a heading shows nothing on the front end until then, and a logo list without a category is switched off: choose a category, then turn on **Included in output** for the block. A description can be left empty.
+
 ## A run lists locations that could not be written and exits non-zero
 
 The run prints `N of M location items attempted could not be written:` followed by one line per location with its slug, WordPress post id and the reason.
