@@ -7,7 +7,6 @@ use Statamic\Facades\Site as SiteFacade;
 use Statamic\Forms\Form;
 use Statamic\Sites\Site;
 use Symfony\Component\Yaml\Yaml;
-use Tests\TestCase;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\FormidableForms\ContentDetector;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\FormidableForms\DataManager;
@@ -20,9 +19,10 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\Fo
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\FormidableForms\Selector;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\FormidableForms\Validator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\Loaders\FormidableFormsLoader;
+use UAMSWeb\Aether\WordPressImporter\Tests\Feature\HostTestCase;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\FormidableXmlExport;
 
-uses(TestCase::class);
+uses(HostTestCase::class);
 
 beforeEach(function (): void {
     // Reset the created-handle tracker so teardown never touches a stale list
@@ -88,7 +88,7 @@ it('persists an email config matching the audit reproducer from a real export', 
         $fixturesDir === ''
         || ! is_dir($fixturesDir)
     ) {
-        TestCase::markTestSkipped(
+        HostTestCase::markTestSkipped(
             "Formidable export corpus unavailable; set FRM_AUDIT_FIXTURES_DIR. Looked in: \"{$fixturesDir}\""
         );
     }
@@ -98,7 +98,7 @@ it('persists an email config matching the audit reproducer from a real export', 
 
     // Skip when the specific sampled export is missing from the corpus
     if (! is_file($path)) {
-        TestCase::markTestSkipped("Sampled export not found at: \"{$path}\"");
+        HostTestCase::markTestSkipped("Sampled export not found at: \"{$path}\"");
     }
 
     // Read the export from disk

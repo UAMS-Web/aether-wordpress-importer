@@ -7,16 +7,16 @@ use PHPUnit\Framework\Assert;
 use Statamic\Facades\Form as FormFacade;
 use Statamic\Forms\Form;
 use Symfony\Component\Yaml\Yaml;
-use Tests\TestCase;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\GravityForms\FormConfigurationManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\Loaders\GravityFormsLoader;
+use UAMSWeb\Aether\WordPressImporter\Tests\Feature\HostTestCase;
 
 // Shared formAuditGravityFormsFixturesDir() resolver — the committed corpus by
 // default, overridable host-side. See that file's header for the full contract.
 require_once __DIR__.'/../Support/form-audit-test-support.php';
 
-uses(TestCase::class)->group('serial');
+uses(HostTestCase::class)->group('serial');
 
 /**
  * One-shot dump test for the Gravity Forms notification import audit (issue wordpress-importer-archive#25).

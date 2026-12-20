@@ -6,10 +6,10 @@ use Illuminate\Events\Dispatcher;
 use PHPUnit\Framework\Assert;
 use Statamic\Events\AssetDeleted;
 use Statamic\Listeners\UpdateAssetReferences;
-use Tests\TestCase;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\AssetReferenceUpdates;
+use UAMSWeb\Aether\WordPressImporter\Tests\Feature\HostTestCase;
 
-uses(TestCase::class);
+uses(HostTestCase::class);
 
 /**
  * Tests for the `AssetReferenceUpdates` import-run guard that disables Statamic's
