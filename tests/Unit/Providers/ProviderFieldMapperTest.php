@@ -63,6 +63,7 @@ it('maps a provider who takes appointments, turning on every switch that gates t
         'referral_required' => false,
         'second_opinions_query' => true,
         'hidden_from_provider_list_query' => false,
+        'clinical_profile_disable_query' => false,
         'resident_query' => false,
         'treatment_team_query' => false,
         'npi_query' => true,
@@ -79,6 +80,24 @@ it('maps a provider who takes appointments, turning on every switch that gates t
         ->and($mapped['richText'])->toBe(['bio_clinical' => '<p>Bio.</p>', 'clinical_focus' => '<p>Focus.</p>'])
         ->and($mapped['unreadable'])->toBe([])
         ->and($mapped['notes'])->toBe([]);
+});
+
+it('reads the request not to have a clinical profile, off when nothing is stored', function (?string $stored, bool $expected): void {
+    $data = (new ProviderFieldMapper)->map(providerMeta($stored === null ? [] : ['physician_profile_disable' => $stored]))['data'];
+
+    expect($data['clinical_profile_disable_query'])->toBe($expected);
+})->with([
+    'on' => ['1', true],
+    'off' => ['0', false],
+    'empty' => ['', false],
+    'absent' => [null, false],
+]);
+
+it('reports a profile request it cannot read, and writes nothing for it', function (): void {
+    $mapped = (new ProviderFieldMapper)->map(providerMeta(['physician_profile_disable' => 'yes']));
+
+    expect($mapped['unreadable'])->toBe(["physician_profile_disable: 'yes' is not 0 or 1"])
+        ->and($mapped['data'])->not->toHaveKey('clinical_profile_disable_query');
 });
 
 it('marks an absent middle name and suffix, and reads a stored 0 as no identifier', function (): void {
@@ -191,7 +210,7 @@ it('notes a clinical focus over the limit, counting text rather than markup', fu
 it('writes no name for a provider with no name parts', function (): void {
     $data = (new ProviderFieldMapper)->map(['physician_gender' => 'female'])['data'];
 
-    expect($data)->toBe(['gender' => 'Female', 'treatment_team_query' => false, 'npi_query' => false, 'epic_ser_id_query' => false]);
+    expect($data)->toBe(['gender' => 'Female', 'clinical_profile_disable_query' => false, 'treatment_team_query' => false, 'npi_query' => false, 'epic_ser_id_query' => false]);
 });
 
 it('keeps every generational suffix the name field offers', function (string $suffix): void {
