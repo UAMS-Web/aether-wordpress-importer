@@ -388,7 +388,7 @@ The following classes in `src/Services/WordPressImport/Parsers/PageBuilder` hand
   - Manages content transformation.
   - **Static variable management**: Includes reset functionality to prevent cross-contamination between pages.
   - **Enhanced finalization**: Improved validation to only create blocks when meaningful content exists, preventing empty blocks.
-  - **Row heading**: The content row comes from `ContentRow::build()`, in the same folder, which `ExpertiseEntryCreator` uses too. Its heading is the entry's title, or the slug where there is no title, with `hide_block_heading` on. The template renders the row only when it has a heading, so the heading is never blank.
+  - **Row heading**: The content row comes from `ContentRow::build()`, in the same folder, which `PageContentImporter` uses for Find-a-Doc posts. Its heading is the entry's title, or the slug where there is no title, with `hide_block_heading` on. The template renders the row only when it has a heading, so the heading is never blank.
 - **Methods**:
   - `parseNode()`: Processes non-ACF block nodes.
   - `finalizeNonAcfContent()`: Finalizes non-ACF content with improved empty content validation.
@@ -1152,6 +1152,15 @@ The following classes in `src/Services/WordPressImport/Entries/Creators` extend 
   - The digital source type is not imported: WordPress never released its field (#775).
   - A link the final deferred pass finishes is added to the links the field already holds, after the resource's own, and none is removed: the host relates each pair on both sides, and a target imported after the resource has already added itself (#700).
 
+#### PageContentImporter
+
+- **Purpose**: Converts the post body of an area of expertise, a condition or a treatment into its entry's page builder (wordpress-importer#1035).
+- **File Path**: `src/Services/WordPressImport/Entries/PageContentImporter.php`
+- **Key Functionality**:
+  - Converts block and classic markup with `ContentProcessor::process()` and writes one `uamsweb_block_content` row of `page_builder`, built by `ContentRow::build()`, with the body's headings demoted.
+  - A body with no text and no image or embedded media adds no row.
+  - `ContentProcessor` builds page-builder rows only for the `pages` and `reusable_content` collections, so an ACF block has no conversion here and is reported by name. A body that converts to nothing is reported too.
+
 #### ExpertiseEntryCreator
 
 - **Purpose**: Creates `clinical_expertise` entries for WordPress Find-a-Doc `expertise` posts (wordpress-importer#6).
@@ -1163,7 +1172,7 @@ The following classes in `src/Services/WordPressImport/Entries/Creators` extend 
   - Imports `_thumbnail_id` into `featured_image_16_9` and each section's feature-page image into its `fpage_featured_image` field; an attachment id that is not digits, or one that does not import, is reported.
   - Sets `featured_image_credit_query` to `true` when the imported featured image carries a photo credit, through `FeaturedImageCreditResolver`, only where the blueprint has the field. The host `clinical_expertise` blueprint takes only the three image fields from `uamsweb_post_cover_image`, so it does not, and an area of expertise is saved without the toggle until that blueprint gains it (#789).
   - Matches the area's `region` term to an existing `regions` term through `LocationTermMatcher`, by slug and then by title, and creates none. ACF saves `expertise_region` as the post's terms (`save_terms`), so the terms are read rather than the postmeta; a term with no match is reported.
-  - Converts the page content with `ContentProcessor::process()` and writes it as one `uamsweb_block_content` row of `page_builder`, the row `NonAcfBlockParser` builds for a page's non-block content, with its headings demoted. `ContentProcessor` builds page-builder rows only for the `pages` and `reusable_content` collections, so an ACF block in the content has no conversion here and is reported by name.
+  - Writes the page content through `PageContentImporter` (see below).
   - Reports, as `expertise_values_not_imported`, each value this version does not write yet (the two sub-menu options), any medical code (not imported, as decided on #6), each linked post no entry carries yet, and each value it cannot read, and any ACF block in the page content; an excerpt or intro past its field's limit is reported as `expertise_values_to_check`.
   - Resolves the links (`physician_expertise`, `location_expertise`, `expertise_associated`, `expertise_clinical_resources`, `expertise_conditions_cpt`, `expertise_treatments_cpt`) with `ClinicalRelationshipMapper` to the entries those posts were imported as, writing `clinical_providers` (from `people`), `clinical_locations`, `clinical_expertise_related`, `clinical_resources`, `clinical_conditions` and `clinical_services`.
   - Composes the medical specialty and medicine system selections (listed in `ExpertiseFieldMapper::MEMBERS`) into the member lists `schema_medical_specialty` and `schema_medicine_system` with `FindADocSchemaTypeComposer::members()`; an explicit "None" writes null.
@@ -1176,7 +1185,7 @@ The following classes in `src/Services/WordPressImport/Entries/Creators` extend 
 - **Key Functionality**:
   - Maps each condition onto the `clinical_condition` blueprint through `ConditionFieldMapper` (`src/Services/WordPressImport/Conditions/`): alternate names, the excerpt (`condition_short_desc`, else the post excerpt), `same_as`, `schema_additional_type`, `schema_code` (read through `MedicalSchemaRepeaterMapper::codes()`, as the treatment import reads it), the chained `schema_type`, the infectious agent and its class, and `searchable`.
   - Builds the chained `schema_type` value with `FindADocSchemaTypeComposer` (`src/Services/WordPressImport/Clinical/`), shared with the other Find-a-Doc post types, passing the fixed `MedicalCondition` starting type in place of a root radio.
-  - Records a value left out (including a post body, which the blueprint has no field for) as a `condition_values_not_imported` content warning, and a value worth an editor's check as `condition_values_to_check`.
+  - Writes the post body through `PageContentImporter` (see below), and records a value left out as a `condition_values_not_imported` content warning, and a value worth an editor's check as `condition_values_to_check`.
   - Resolves the links to treatments, expertise, locations, providers and clinical resources (`condition_treatments`, `condition_expertise`, `condition_locations`, `condition_physicians`, `condition_clinical_resources`) with `ClinicalRelationshipMapper` to the entries those posts were imported as, writing `clinical_services`, `clinical_expertise`, `clinical_locations`, `clinical_providers` (from `people`) and `clinical_resources`. The condition group's four schema relationship fields to treatments (listed in `ConditionEntryCreator::RELATIONSHIPS`) are resolved the same way into `schema_primary_prevention`, `schema_secondary_prevention`, `schema_possible_treatment` and `schema_typical_test`. The condition field group has no source for the blueprint's sign-or-symptom and identifying exam or test fields. A linked post no entry carries yet is reported by the final deferred pass (see `ClinicalRelationshipMapper`), so a condition imported before its targets reports each link it could not resolve.
 
 #### PageEntryCreator
@@ -1318,7 +1327,7 @@ Shared by the Find-a-Doc post types whose entries live in the clinical collectio
   - WordPress's `0` in the imaging technique or procedure type radio is the field's "None", stored as false. A "None" in the specialty or medicine system list leaves the field empty and is noted, as neither field offers one.
   - The medical code, device and drug repeaters become `schema_code`, `schema_uses_device` and `schema_drug` through `MedicalSchemaRepeaterMapper`. A drug row also turns on `schema_drug_query`, which the drug field is shown behind. A device or drug on a type whose blueprint hides that field is noted, as an editor's save drops a hidden field.
 - **Methods**:
-  - `map()`: Maps a treatment's postmeta to entry fields, a list of what was left out (including a post body with text, which the blueprint has no field for), and a list of values to check.
+  - `map()`: Maps a treatment's postmeta to entry fields, a list of what was left out, and a list of values to check.
 
 #### MedicalSchemaRepeaterMapper
 
@@ -1340,7 +1349,7 @@ Shared by the Find-a-Doc post types whose entries live in the clinical collectio
 - **Key Functionality**:
   - Every entry is saved on the `clinical_service` blueprint, published only when the post is published.
   - Its links to conditions, expertise, locations, providers (in `people`), clinical resources and other treatments go through a `ClinicalRelationshipMapper`. A link to a treatment imported later in the run is reported on the first run and made on a rerun.
-  - The collection has no body field, so a post body with text is not imported and is reported as a value left out. The fields the #4 field mapping drops are not read, nor is `treatment_procedure_content`, a custom field separate from the post body.
+  - The post body is written through `PageContentImporter` (see below). The fields the #4 field mapping drops are not read, nor is `treatment_procedure_content`, a custom field separate from the post body.
   - Values left out are reported as `treatment_values_not_imported`, and values to check as `treatment_values_to_check`, each naming the site, post id and title.
 - **Methods**:
   - `createEntries()`: Streams the export's treatments and imports each.

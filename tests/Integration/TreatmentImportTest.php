@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Services\BardContentSanitizer;
 use Illuminate\Support\Facades\Event;
 use Statamic\Entries\Entry;
 use Statamic\Events\EntrySaving;
@@ -47,6 +48,12 @@ uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
  *
  * @command  php vendor/bin/pest tests/Integration/TreatmentImportTest.php
  */
+// The content processor makes the host app's sanitizer; outside the host app, load the
+// pass-through stand-in the package keeps for analysis
+if (! class_exists(BardContentSanitizer::class)) {
+    require_once __DIR__.'/../Support/IdeStubs/App/Services/BardContentSanitizer.php';
+}
+
 beforeEach(function (): void {
     UnresolvedFindADocLinks::clear();
     config(['statamic.search.indexes' => []]);
@@ -278,21 +285,38 @@ it('reports each value it left out, and each value to check, naming the treatmen
         ->and(treatmentEntry('craniotomy')->has('schema_procedure_type'))->toBeFalse();
 });
 
-it('reports a post body with text, naming the treatment, and not an empty one or the content custom field (#1021)', function (): void {
-    $run = treatmentImportRun(extra: [
-        treatmentRecord(406, 'with-body', 'With Body', [], ['content' => '<p>About this treatment.</p>']),
-        treatmentRecord(407, 'without-body', 'Without Body', ['treatment_procedure_content' => '<p>Not printed.</p>']),
-    ]);
-    $reports = array_values(array_filter(
-        ImportWarningManager::getWarnings('content', 'treatment_values_not_imported'),
-        static fn (mixed $warning): bool => \is_array($warning) && \in_array($warning['post_id'] ?? null, ['401', '406', '407'], true),
-    ));
+it('puts a block or classic body in one page builder row headed by the title, hidden (#1035)', function (string $content): void {
+    treatmentImportRun(extra: [treatmentRecord(406, 'described', 'Described', [], ['content' => $content])]);
 
-    expect($reports)->toBe([
-        ['site' => 'default', 'post_id' => '406', 'title' => 'With Body', 'detail' => 'post body: the clinical_service blueprint has no body field'],
-    ])
-        ->and($run['output'])->toContain("Treatment 406 'With Body': post body: the clinical_service blueprint has no body field; not imported.")
-        ->and(treatmentEntry('with-body')->get('title'))->toBe('With Body');
+    $rows = treatmentEntry('described')->get('page_builder');
+    $row = \is_array($rows) ? $rows[0] ?? null : null;
+
+    expect($rows)->toHaveCount(1)
+        ->and(\is_array($row) ? [$row['type'] ?? null, $row['block_heading'] ?? null, $row['hide_block_heading'] ?? null] : null)->toBe(['uamsweb_block_content', 'Described', true])
+        ->and(json_encode(\is_array($row) ? $row['body'] ?? null : null))->toContain('About this treatment.')
+        ->and(json_encode($rows))->not->toContain('Placeholder');
+})->with([
+    'block markup' => ["<!-- wp:paragraph -->\n<p>About this treatment.</p>\n<!-- /wp:paragraph -->"],
+    'classic HTML' => ['<h2>Overview</h2><p>About this treatment.</p>'],
+]);
+
+it('adds no row for an empty body (#1035)', function (string $content): void {
+    treatmentImportRun(extra: [treatmentRecord(406, 'blank', 'Blank', [], ['content' => $content])]);
+
+    expect(treatmentEntry('blank')->has('page_builder'))->toBeFalse();
+})->with(['', '<p> </p>', "<!-- wp:paragraph -->\n<p></p>\n<!-- /wp:paragraph -->"]);
+
+it('reports the ACF blocks of a body, which are not imported (#1035)', function (): void {
+    treatmentImportRun(extra: [treatmentRecord(406, 'blocks', 'Blocks', [], ['content' => "<p>About this treatment.</p>\n<!-- wp:acf/cta {\"name\":\"acf/cta\"} /-->"])]);
+
+    expect(array_column(ImportWarningManager::getWarnings('content', 'treatment_values_not_imported'), 'detail'))
+        ->toContain('content: ACF blocks are not imported for this collection (acf/cta)');
+});
+
+it('does not import the content custom field, which WordPress does not print (#1021)', function (): void {
+    treatmentImportRun(extra: [treatmentRecord(407, 'without-body', 'Without Body', ['treatment_procedure_content' => '<p>Not printed.</p>'])]);
+
+    expect(treatmentEntry('without-body')->has('page_builder'))->toBeFalse();
 });
 
 it('reports a repeater count that is not digits, naming the treatment, the key and the count', function (): void {
@@ -382,7 +406,6 @@ it('imports the treatment records of the captured migration API fixture as serve
 
     expect($reported)->toBe([
         '1001 schema_drug_0_schema_drug_rxcui',
-        '1001 post body',
         '1001 treatment_conditions',
         '1001 treatment_procedure_schema_primaryprevention',
         '1001 treatment_procedure_schema_secondaryprevention',
@@ -392,7 +415,6 @@ it('imports the treatment records of the captured migration API fixture as serve
         '1001 treatment_procedure_physicians',
         '1001 treatment_procedure_clinical_resources',
         '1002 schema_drug_0_schema_drug_rxcui',
-        '1002 post body',
         '1002 treatment_conditions',
         '1002 treatment_procedure_schema_primaryprevention',
         '1002 treatment_procedure_schema_secondaryprevention',
@@ -513,9 +535,7 @@ function treatmentApiImportRun(array $treatments, array $otherTypes = [], ?Treat
     $creator ??= new TreatmentEntryCreator;
     $creator->setEntryOverwriteBehavior($entryBehavior);
 
-    // Treatments carry no rich text, so the content processor is never called
-    $contentProcessor = new ReflectionClass(ContentProcessor::class)->newInstanceWithoutConstructor();
-    $pageData = $creator->createEntries('default', 'clinical_services', $parser, new AssetImporter, $output, new MetadataMapper, $contentProcessor);
+    $pageData = $creator->createEntries('default', 'clinical_services', $parser, new AssetImporter, $output, new MetadataMapper, new ContentProcessor);
 
     return ['output' => $output->fetch(), 'pageData' => $pageData];
 }
@@ -649,3 +669,17 @@ it('leaves a treatment the site refused to save out of the page data, reporting 
         ->and(ImportWarningManager::getWarnings('content', 'save_refused'))->not->toBe([])
         ->and($run['output'])->not->toContain('Created entry');
 });
+
+it('reports a body holding only media the converter cannot keep, rather than reading it as empty (#1035)', function (string $content): void {
+    treatmentImportRun(extra: [treatmentRecord(408, 'media', 'Media', [], ['content' => $content])]);
+
+    expect(treatmentEntry('media')->has('page_builder'))->toBeFalse()
+        ->and(array_column(ImportWarningManager::getWarnings('content', 'treatment_values_not_imported'), 'detail'))
+        ->toContain('content: the page content converted to nothing');
+})->with([
+    'iframe' => ['<iframe src="https://www.youtube.com/embed/abc123"></iframe>'],
+    'video' => ['<video></video>'],
+    'audio' => ['<audio></audio>'],
+    'embed' => ['<embed src="https://example.test/a.pdf">'],
+    'object' => ['<object></object>'],
+]);

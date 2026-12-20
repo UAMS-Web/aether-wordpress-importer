@@ -80,6 +80,8 @@ An unattended run answers with `--unsupported-content` ([Command reference](Comm
 
 **Find-a-Doc posts import only from the network's root site.** The `location`, `provider`, `condition`, `treatment`, `expertise` and `clinical-resource` post types belong to the uamshealth.com root site. An export from any other site, whether a WXR file or the migration API, imports none of them: the run says so, and names each post it skipped, with its site, post type, post id and title, on screen and in the warning summary (`find_a_doc_posts_on_subsite`). The root is the site whose `base_blog_url` matches the export's `base_site_url`.
 
+**The page content of an area of expertise, a condition or a treatment goes into one row of the entry's page builder.** Block and classic content both convert. The row's heading is the entry's title, hidden on the page and read by screen readers, and headings inside the content move down a level. An empty body adds no row. ACF blocks in the content are not imported, and the run names them; it also reports content that converts to nothing. Conditions and treatments need `aether-clinical` v0.15.0 or later, which added their page builder field.
+
 ## What a run does, in order
 
 1. Validates the export path.

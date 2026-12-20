@@ -12,6 +12,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\ClinicalR
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Conditions\ConditionFieldMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Concerns\ReadsFindADocItems;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\PageContentImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\ContentStreamFactory;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
@@ -27,7 +28,8 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  * Creates `clinical_conditions` entries for WordPress Find-a-Doc `condition` posts (wordpress-importer#3).
  *
  * Each condition becomes an entry on the `clinical_condition` blueprint. Its values come
- * from `ConditionFieldMapper`. Its links to treatments, expertise, locations, providers
+ * from `ConditionFieldMapper`, and its post body becomes one content row of the page
+ * builder (wordpress-importer#1035). Its links to treatments, expertise, locations, providers
  * and clinical resources, and its four schema links to treatments (primary and secondary
  * prevention, possible treatment, typical test), are resolved by `ClinicalRelationshipMapper` to the entries
  * those posts were imported as; a linked post no entry carries yet is reported, not
@@ -81,10 +83,12 @@ class ConditionEntryCreator extends BaseEntryCreator
      *
      * @param  ConditionFieldMapper  $fieldMapper  Maps the values
      * @param  ClinicalRelationshipMapper  $relationshipMapper  Resolves the links to other Find-a-Doc posts
+     * @param  PageContentImporter  $pageContent  Converts the post body into the page builder's row
      */
     public function __construct(
         private readonly ConditionFieldMapper $fieldMapper = new ConditionFieldMapper,
-        private readonly ClinicalRelationshipMapper $relationshipMapper = new ClinicalRelationshipMapper(self::RELATIONSHIPS)
+        private readonly ClinicalRelationshipMapper $relationshipMapper = new ClinicalRelationshipMapper(self::RELATIONSHIPS),
+        private readonly PageContentImporter $pageContent = new PageContentImporter
     ) {}
 
     /**
@@ -93,10 +97,10 @@ class ConditionEntryCreator extends BaseEntryCreator
      * @param  string  $site  The Statamic site handle
      * @param  string  $collectionHandle  The collection handle (`clinical_conditions`)
      * @param  XmlParser  $xmlParser  Parser instance for accessing WordPress XML data
-     * @param  AssetImporter  $assetImporter  Unused; a condition imports no images
+     * @param  AssetImporter  $assetImporter  Imports the body's images and files
      * @param  OutputInterface  $output  Console output interface for progress logging
      * @param  MetadataMapper  $metadataMapper  Unused; the blueprint's SEO fields are not mapped here
-     * @param  ContentProcessor  $contentProcessor  Unused; the blueprint has no rich text
+     * @param  ContentProcessor  $contentProcessor  Converts the post body to Bard
      * @param  array<int|string, mixed>|null  $minervaKbSettings  Unused; part of the shared signature
      * @return array<int|string, mixed> The page data recorded for each saved condition
      */
@@ -121,7 +125,7 @@ class ConditionEntryCreator extends BaseEntryCreator
 
         // Import each condition
         foreach (ImportProgress::track($output, self::POST_TYPE, $xmlStreamParser->streamItems(self::POST_TYPE), static fn (): int => $xmlStreamParser->countItems(self::POST_TYPE)) as $condition) {
-            $this->importCondition($condition, $site, $collectionHandle, $output, $xmlParser->getBaseBlogUrl());
+            $this->importCondition($condition, $site, $collectionHandle, $xmlParser, $assetImporter, $contentProcessor, $output);
 
             // Release the condition before the next one in this long-running loop
             unset($condition);
@@ -140,15 +144,19 @@ class ConditionEntryCreator extends BaseEntryCreator
      * @param  SimpleXMLElement  $condition  The condition's `<item>` element
      * @param  string  $site  The Statamic site handle
      * @param  string  $collectionHandle  The collection handle
+     * @param  XmlParser  $xmlParser  Parser instance, for the attachments and the source site
+     * @param  AssetImporter  $assetImporter  Imports the body's images and files
+     * @param  ContentProcessor  $contentProcessor  Converts the post body to Bard
      * @param  OutputInterface  $output  Console output
-     * @param  string  $siteUrl  The export's `wp:base_blog_url`, which names the source site
      */
     private function importCondition(
         SimpleXMLElement $condition,
         string $site,
         string $collectionHandle,
-        OutputInterface $output,
-        string $siteUrl
+        XmlParser $xmlParser,
+        AssetImporter $assetImporter,
+        ContentProcessor $contentProcessor,
+        OutputInterface $output
     ): void {
         // Read the condition's identity
         $title = HtmlTagStripper::strip(XpathHelper::getStringValue($condition, 'title'));
@@ -185,11 +193,7 @@ class ConditionEntryCreator extends BaseEntryCreator
         $output->writeln("Processing condition '$entrySlug'...");
 
         // Map the values
-        $fields = $this->fieldMapper->map(
-            $meta,
-            XpathHelper::getStringValue($condition, 'excerpt:encoded'),
-            XpathHelper::getStringValue($condition, 'content:encoded')
-        );
+        $fields = $this->fieldMapper->map($meta, XpathHelper::getStringValue($condition, 'excerpt:encoded'));
 
         // Resolve the links to the entries their posts were imported as
         $links = $this->relationshipMapper->map($meta, $site);
@@ -204,11 +208,29 @@ class ConditionEntryCreator extends BaseEntryCreator
             // The author key the migration redirect generator reads (wordpress-importer-archive#446)
             ...XpathHelper::extractMigrationRedirectMetadata($condition),
             // The WordPress post this entry came from, named with its site (#928)
-            ...WordPressSource::forItem($siteUrl, $condition),
+            ...WordPressSource::forItem($xmlParser->getBaseBlogUrl(), $condition),
         ];
 
+        // Convert the post body into one content row of the page builder
+        $content = $this->pageContent->import(
+            XpathHelper::getStringValue($condition, 'content:encoded'),
+            $contentProcessor,
+            $site,
+            $assetImporter,
+            $output,
+            $xmlParser,
+            $title,
+            $postId,
+            $link,
+            $data,
+            $collectionHandle,
+            $entrySlug,
+            $entryId
+        );
+        $data = [...$data, ...$content['data']];
+
         // Report every value left out, and every value to check
-        $this->report('condition_values_not_imported', '; not imported', [...$fields['unreadable'], ...$links['unreadable']], $site, $postId, $title, $output);
+        $this->report('condition_values_not_imported', '; not imported', [...$fields['unreadable'], ...$links['unreadable'], ...$content['unreadable']], $site, $postId, $title, $output);
 
         // Leave each link to a post no entry carries to the final pass, which reports it (#816)
         $this->holdUnresolvedLinks('condition_values_not_imported', $collectionHandle, $site, $postId, $title, $links['missing']);

@@ -35,10 +35,9 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagS
  *   listed it as dropped before the blueprint gained a `searchable` field; both ask
  *   whether the condition helps return its related items in search.
  *
- * The post body has no field on the blueprint, so a body with text is reported rather
- * than imported. A value the field does not accept is left out and reported; a value
- * imported as written but worth an editor's check is noted. An empty value or row is
- * not written.
+ * The post body is not read here: `PageContentImporter` converts it. A value the field
+ * does not accept is left out and reported; a value imported as written but worth an
+ * editor's check is noted. An empty value or row is not written.
  */
 final class ConditionFieldMapper
 {
@@ -111,13 +110,11 @@ final class ConditionFieldMapper
      *
      * @param  array<string, string>  $meta  The condition's postmeta, one value per key
      * @param  string  $excerpt  The post excerpt
-     * @param  string  $body  The post body
      * @return array{data: array<string, mixed>, unreadable: list<string>, notes: list<string>} The entry data, a description of each value left out, and of each value to check
      */
     public function map(
         array $meta,
-        string $excerpt = '',
-        string $body = ''
+        string $excerpt = ''
     ): array {
         $data = [];
         $unreadable = [];
@@ -211,11 +208,6 @@ final class ConditionFieldMapper
             $data['searchable'] = $searchable === '1';
         } elseif ($searchable !== '') {
             $unreadable[] = "condition_searchable: '{$searchable}' is not 0 or 1";
-        }
-
-        // The blueprint has no body field, so a body with text is reported
-        if (HtmlTagStripper::strip($body) !== '') {
-            $unreadable[] = 'post body: the clinical_condition blueprint has no body field';
         }
 
         return ['data' => $data, 'unreadable' => $unreadable, 'notes' => $notes];
