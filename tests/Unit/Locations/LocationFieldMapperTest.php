@@ -370,6 +370,9 @@ it('accepts every option of each choice', function (string $key, string $handle,
     'location_hours_group_location_telemed_patients all' => ['location_hours_group_location_telemed_patients', 'telemed_patients', 'all'],
     'location_hours_group_location_telemed_patients existing' => ['location_hours_group_location_telemed_patients', 'telemed_patients', 'existing'],
     'location_hours_group_location_telemed_patients new' => ['location_hours_group_location_telemed_patients', 'telemed_patients', 'new'],
+    'provider_qualification usual_rules' => ['provider_qualification', 'provider_qualification', 'usual_rules'],
+    'provider_qualification every_provider' => ['provider_qualification', 'provider_qualification', 'every_provider'],
+    'provider_qualification treatment_team' => ['provider_qualification', 'provider_qualification', 'treatment_team'],
 ]);
 
 /**

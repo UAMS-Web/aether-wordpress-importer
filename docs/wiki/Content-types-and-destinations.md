@@ -118,6 +118,12 @@ A WordPress location's **Press Ganey Location ID(s)** (`location_press_ganey_ids
 
 **Overwriting replaces the IDs on the entry.** When you overwrite a location, its `press_ganey_id` list becomes the IDs WordPress holds, and is cleared when WordPress holds none, as every other field is. IDs entered in the Control Panel do not survive: enter them in WordPress, or skip the location rather than overwrite it.
 
+## How providers qualify at a location
+
+A WordPress location's **How can providers here qualify?** choice (`provider_qualification`) imports into the location entry's field of the same name, with the value unchanged: `usual_rules`, `every_provider` or `treatment_team`. A location with no stored choice gets `usual_rules`. So does one holding any other value, which the run reports.
+
+**Overwriting replaces the choice on the entry**, as it does every other field. A choice a Super Admin made in the Control Panel does not survive: make it in WordPress, or skip the location rather than overwrite it.
+
 ## Two types with their own flow
 
 - [Importing navigation menus](Importing-navigation-menus.md): `nav_menu_item`.

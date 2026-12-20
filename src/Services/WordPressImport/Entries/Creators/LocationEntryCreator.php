@@ -402,6 +402,8 @@ class LocationEntryCreator extends BaseEntryCreator
             'blueprint' => self::BLUEPRINT,
             'id' => $existing?->id() ?? $entryId,
             'title' => $title,
+            // A location whose post stores no usable choice follows the usual rules (#867)
+            'provider_qualification' => LocationFieldMapper::DEFAULT_PROVIDER_QUALIFICATION,
             ...$fields['data'],
             ...$repeaters['data'],
             ...$terms['data'],
