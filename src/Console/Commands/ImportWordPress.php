@@ -8,6 +8,7 @@ use App\Services\BardContentSanitizer;
 use Illuminate\Console\Command;
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Context;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
@@ -430,6 +431,8 @@ class ImportWordPress extends Command
      * Both restore their listeners afterwards — even if the import throws — so the
      * changes never leak into other commands sharing the process.
      *
+     * The import also runs marked as a bulk write: see {@see self::runMarkedAsBulkWrite()}.
+     *
      * @return int Exit code (0 for success, 1 for failure)
      */
     public function handle(): int
@@ -440,11 +443,32 @@ class ImportWordPress extends Command
 
         $run = fn (): int => AssetReferenceUpdates::withDisabled(
             fn (): int => SearchIndexUpdates::withDisabled(
-                fn (): int => $this->runImport()
+                fn (): int => $this->runMarkedAsBulkWrite()
             )
         );
 
         return $this->isVerificationRun() ? $this->runInWorkspace($run) : $run();
+    }
+
+    /**
+     * Run the import with the process marked as doing a bulk write (#1030).
+     *
+     * The mark is hidden Laravel context, `bulk_write`, true until the import ends, however
+     * it ends. A host app can read it to skip work meant for one editor's save. Laravel
+     * carries the context into a job queued meanwhile, so the mark outlasts a job run on the
+     * `sync` queue and reaches a worker that runs one later.
+     *
+     * @return int Exit code (0 for success, 1 for failure)
+     */
+    private function runMarkedAsBulkWrite(): int
+    {
+        Context::addHidden('bulk_write', true);
+
+        try {
+            return $this->runImport();
+        } finally {
+            Context::forgetHidden('bulk_write');
+        }
     }
 
     /**

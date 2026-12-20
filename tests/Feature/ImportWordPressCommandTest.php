@@ -6,6 +6,8 @@ use App\Services\BardContentSanitizer;
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Context;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\PendingCommand;
 use Mockery\CompositeExpectation;
@@ -16,6 +18,7 @@ use Mockery\MockInterface;
 use PHPUnit\Framework\Assert;
 use Statamic\Assets\AssetUploader;
 use Statamic\Entries\Entry;
+use Statamic\Events\EntrySaved;
 use Statamic\Facades\Collection as CollectionFacade;
 use Statamic\Fields\Blueprint;
 use Statamic\Stache\Query\EntryQueryBuilder;
@@ -591,6 +594,28 @@ it('creates the imported entry in the pages collection', function (): void {
 
     expect($entry)->not->toBeNull();
     expect($entry?->get('title'))->toBe('Foo');
+});
+
+it('saves the entry with its events, marked as a bulk write until the command ends', function (): void {
+    $marks = [];
+    Event::listen(EntrySaved::class, static function () use (&$marks): void {
+        $marks[] = Context::getHidden('bulk_write');
+    });
+
+    $xmlPath = $this->createTemporaryXmlFile($this->buildXmlContent([$this->getGutenbergPageItem()]));
+    importCommandTempFiles($xmlPath);
+
+    expect(importCommandRun($xmlPath)['exit'])->toBe(0);
+
+    // At least one save fired its event, and every one that did was marked
+    expect($marks)->not->toBeEmpty()
+        ->each->toBeTrue();
+    expect(Context::hasHidden('bulk_write'))->toBeFalse();
+
+    importCommandPagesEntry('foo')?->save();
+
+    // A save after the command is an ordinary one
+    expect(end($marks))->toBeNull();
 });
 
 // ---

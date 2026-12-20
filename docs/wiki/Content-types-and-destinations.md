@@ -92,6 +92,7 @@ An unattended run answers with `--unsupported-content` ([Command reference](Comm
 8. Builds collection trees where needed.
 9. Offers to import another content type from the same export.
 10. After the run, when it imported `location` entries, the region backfill is yours to run, not the command's: see [After a location import: derive the regions](#after-a-location-import-derive-the-regions).
+11. After the run, a full link scan is yours to run too: see [The bulk write mark, and scanning links afterwards](#the-bulk-write-mark-and-scanning-links-afterwards).
 
 When you answer **no** to importing more content types, the command finalizes: it clears the Stache, runs deferred work (including navigation import where it applies), designates the site's news page, optionally measures the change in codebase file size (`WORDPRESS_IMPORT_MEASURE_FILESIZE`), clears the relevant caches, runs Bard and YAML sanitization on the collection entries, shows the warnings it collected, and completes.
 
@@ -102,6 +103,12 @@ When you answer **no** to importing more content types, the command finalizes: i
 **The building facilities** are the Find-a-Doc `building` terms, read from the migration API right after the parking facilities and written to the `facilities` collection on the same terms: matched by slug, then by title among the building entries, and created otherwise, as a `building_complex` entry when WordPress calls the building a complex and a `building` entry when not. A matched entry keeps its blueprint, so a Building Division stays one and keeps inheriting its building's parking. A building naming a parking term links to that term's entry and turns `parking_query` on; one naming "None / Building-Adjacent Parking" turns `parking_query` on and links to none. The "None" building term names no building and is skipped. The imported buildings take their place in the collection's tree under their WordPress parent, and each imported parking entry goes under the lowest building that every building naming it sits in or under, or at the root when they share none; every other entry keeps its place, and so does an existing one you chose not to overwrite. When the parking terms cannot be read, or the one a building names was not written, the building keeps the parking link it has. A subtype the entry's blueprint does not offer is not written, and the entry keeps the subtype it has. Besides what the parking import names, the run names each subtype the entry's blueprint does not offer, each parking term with no entry to link to, and each brand organization, which is not imported.
 
 The per-step scans, the streaming parser and the completion order are described in the [technical reference](https://github.com/UAMS-Web/aether-wordpress-importer/blob/main/docs/technical-reference.md).
+
+## The bulk write mark, and scanning links afterwards
+
+While `statamic:import:wordpress` runs, it marks its own process as a bulk write: `Context::getHidden('bulk_write')` is `true` in Laravel's context, and the mark is removed when the command ends, whether it succeeds or fails. Entries are still saved with their events. A host application may read the mark to skip work meant for an editor saving one entry, such as scanning that entry's links. Laravel also carries the mark into a job queued during the import. A save in the Control Panel is not marked.
+
+A host application that skips its link scan this way has not checked the imported links. Once the import has finished, run its full link scan to report on them; in `uams-statamic` that is `php artisan link-health:scan`.
 
 ## After a location import: derive the regions
 
