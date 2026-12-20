@@ -201,7 +201,8 @@ it('imports every location on the location blueprint, publishing only the publis
         ->and(locationEntry('main-clinic')->published())->toBeTrue()
         ->and(locationEntry('pharmacy')->published())->toBeTrue()
         ->and(locationEntry('old-annex')->published())->toBeFalse()
-        ->and(locationEntry('main-clinic')->id())->toBeString()->toContain('-201-');
+        ->and(locationEntry('main-clinic')->id())->toBeString()->toContain('-201-')
+        ->and(locationEntry('pharmacy')->get('wordpress_parent'))->toBe(201);
 });
 
 it('maps the plain values and converts the rich text', function (): void {

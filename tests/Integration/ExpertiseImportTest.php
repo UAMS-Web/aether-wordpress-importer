@@ -289,6 +289,7 @@ it('leaves a saved area alone under "Skip matching files", keeping its place in 
     $run = expertiseImportRun([expertisePost(508, 'kept-once', [], ['excerpt' => 'Second.', 'parent' => 503])], 'Skip matching files');
 
     expect(expertiseEntry('kept-once')->get('excerpt'))->toBe('First.')
+        ->and(expertiseEntry('kept-once')->get('wordpress_parent'))->toBe(503)
         ->and(expertiseParent($run['pages'], '508'))->toBe('503')
         ->and($run['output'])->toContain('as it already exists');
 });

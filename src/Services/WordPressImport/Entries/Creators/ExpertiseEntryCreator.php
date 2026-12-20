@@ -59,11 +59,6 @@ class ExpertiseEntryCreator extends BaseEntryCreator
     use ReadsFindADocItems;
 
     /**
-     * Whether the entries store the WordPress parent the tree places them by (#1023).
-     */
-    protected bool $tracksWordPressParent = true;
-
-    /**
      * The WordPress post type this creator imports.
      */
     public const string POST_TYPE = 'expertise';
@@ -111,6 +106,14 @@ class ExpertiseEntryCreator extends BaseEntryCreator
         private readonly ClinicalRelationshipMapper $relationshipMapper = new ClinicalRelationshipMapper(self::RELATIONSHIPS),
         private readonly ProviderTermMapper $specializationMapper = new ProviderTermMapper
     ) {}
+
+    /**
+     * Whether the entries store the WordPress parent the tree places them by (#1023).
+     */
+    protected function tracksWordPressParent(): bool
+    {
+        return true;
+    }
 
     /**
      * Create entries for every area of expertise in the export.

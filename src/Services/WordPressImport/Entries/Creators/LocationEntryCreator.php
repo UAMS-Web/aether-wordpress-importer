@@ -92,11 +92,6 @@ class LocationEntryCreator extends BaseEntryCreator
     use ReadsLocationMedia;
 
     /**
-     * Whether the entries store the WordPress parent the tree places them by (#1023).
-     */
-    protected bool $tracksWordPressParent = true;
-
-    /**
      * The WordPress post type this creator imports.
      */
     public const string POST_TYPE = 'location';
@@ -164,6 +159,14 @@ class LocationEntryCreator extends BaseEntryCreator
         private readonly LocationParentOverrides $parentOverrides = new LocationParentOverrides,
         private readonly ClinicalRelationshipMapper $relationshipMapper = new ClinicalRelationshipMapper(self::RELATIONSHIPS, deferMissing: true)
     ) {}
+
+    /**
+     * Whether the entries store the WordPress parent the tree places them by (#1023).
+     */
+    protected function tracksWordPressParent(): bool
+    {
+        return true;
+    }
 
     /**
      * Create entries for every location in the export.

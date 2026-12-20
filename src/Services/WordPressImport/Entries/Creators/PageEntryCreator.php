@@ -45,11 +45,6 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
 class PageEntryCreator extends BaseEntryCreator
 {
     /**
-     * Whether the entries store the WordPress parent the tree places them by (#1023).
-     */
-    protected bool $tracksWordPressParent = true;
-
-    /**
      * Flag indicating if show-people shortcodes are present.
      */
     private bool $hasShowPeople;
@@ -66,6 +61,14 @@ class PageEntryCreator extends BaseEntryCreator
         // No show-people shortcode has been seen yet. Set here rather than as the
         // property's default, so line coverage reaches it and a mutation run tests it
         $this->hasShowPeople = false;
+    }
+
+    /**
+     * Whether the entries store the WordPress parent the tree places them by (#1023).
+     */
+    protected function tracksWordPressParent(): bool
+    {
+        return true;
     }
 
     /**
