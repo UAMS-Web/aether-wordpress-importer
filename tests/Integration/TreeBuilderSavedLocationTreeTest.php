@@ -5,7 +5,7 @@ declare(strict_types=1);
 /**
  * Tests how the tree builder merges a saved location tree into the rows of a rerun:
  * omitted entries keep their saved placement, a requested parent is resolved, a partial
- * rerun keeps the saved sibling order, and only a location tree is merged at all (#7).
+ * rerun keeps the saved sibling order (#7). What a page tree adds is in `SavedTreeRowsTest` (#1017).
  *
  * @command  php vendor/bin/pest tests/Integration/TreeBuilderSavedLocationTreeTest.php
  */
@@ -161,7 +161,7 @@ function savedLocationCollection(object $tree): void
 {
     /** @var CollectionStructure&MockInterface $structure */
     $structure = Mockery::mock(CollectionStructure::class);
-    $structure->allows(['in' => $tree, 'makeTree' => $tree]);
+    $structure->allows(['in' => $tree, 'makeTree' => $tree, 'expectsRoot' => false]);
 
     /** @var StatamicCollection&MockInterface $collection */
     $collection = Mockery::mock(StatamicCollection::class);
@@ -249,7 +249,7 @@ it('accepts rows that end at the root or at a parent outside the run', function 
     expect(savedLocationMerge($pageData, new SavedLocationTree([], [])))->toBe($pageData);
 });
 
-it('merges the saved tree for locations only', function (string $contentType, array $expected): void {
+it('merges the saved tree for a location and for a page', function (string $contentType, array $expected): void {
     $saved = [['entry' => 'old']];
     $tree = new SavedLocationTree($saved, $saved);
     savedLocationCollection($tree);
@@ -261,7 +261,7 @@ it('merges the saved tree for locations only', function (string $contentType, ar
     expect(savedLocationRoots($tree->saved))->toBe($expected);
 })->with([
     'a location' => ['location', ['old', 'new']],
-    'a page' => ['page', ['new']],
+    'a page' => ['page', ['old', 'new']],
 ]);
 
 it('builds a location tree held by an object that is not a collection tree', function (): void {

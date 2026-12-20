@@ -19,6 +19,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentR
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogContextHelper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Traits\StacheCacheManagementTrait;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressSource;
 
 /**
  * Builds and saves the nested tree structure for Statamic collections.
@@ -62,8 +63,8 @@ class TreeBuilder
      *
      * Creates a nested tree, identifies the front page by matching its link to the
      * base blog URL, sets it as the root, and sorts remaining pages by wp:menu_order
-     * and title. A location export that omits saved entries keeps their sibling
-     * order. Skips unstructured collections and collections already processed.
+     * and title. A run that omits saved entries leaves them where they are. Skips
+     * unstructured collections and collections already processed.
      *
      * @param  string  $site  The selected site handle (e.g., 'student_information_system')
      * @param  string  $contentType  The selected content type (e.g., 'page', 'post')
@@ -126,6 +127,16 @@ class TreeBuilder
 
         if ($contentType === 'location' && $collectionTree instanceof CollectionTree) {
             $pageData = $this->mergeSavedLocationTree($pageData, $collectionTree);
+        } elseif ($collectionTree instanceof CollectionTree) {
+            // Leave the entries this run does not carry where the saved tree has them (#1017)
+            $sourceSite = WordPressSource::siteKey($baseBlogUrl ?? '');
+            $pageData = new SavedTreeRows($collectionHandle, $site, $sourceSite)->prepare(
+                $pageData,
+                $collectionTree,
+                $structure->expectsRoot() === true,
+                self::frontPageKey($pageData, $baseBlogUrl)
+            );
+            $pageData = $this->mergeSavedTree($pageData, $collectionTree);
         }
 
         $tree = $this->buildTree($pageData, $baseBlogUrl);
@@ -171,13 +182,42 @@ class TreeBuilder
      */
     private function mergeSavedLocationTree(array $pageData, CollectionTree $tree): array
     {
+        $pageData = $this->mergeSavedTree($pageData, $tree);
+
+        // A parent cycle has no root to attach to. Refuse it before replacing the saved tree.
+        // Each walk ends at a parent with no row, the root's `0` among them.
+        foreach (array_keys($pageData) as $start) {
+            // A numeric key and its string name the same row
+            // @pest-mutate-ignore: RemoveStringCast
+            $key = (string) $start;
+            $path = [];
+            while (\is_array($ancestor = $pageData[$key] ?? null)) {
+                if (isset($path[$key])) {
+                    throw new RuntimeException("Could not update the location tree: a parent cycle includes '{$key}'.");
+                }
+
+                $path[$key] = $key;
+                $key = self::extractScalarString($ancestor['parent'] ?? null);
+            }
+        }
+
+        return $pageData;
+    }
+
+    /**
+     * Carry saved placements into the rows of a run, for the entries it omits and the parents it leaves blank.
+     *
+     * @param  array<int|string, mixed>  $pageData  The entries in this run
+     * @return array<int|string, mixed> Input for the tree rebuild
+     */
+    private function mergeSavedTree(array $pageData, CollectionTree $tree): array
+    {
         $branches = $tree->tree();
         if (! \is_array($branches)) {
             throw new RuntimeException('Could not read the saved location tree before rebuilding it.');
         }
 
-        $parents = [];
-        $this->collectSavedLocationParents($branches, null, $parents);
+        $parents = SavedTreeRows::parents($branches);
 
         $keysByEntry = [];
         foreach ($pageData as $key => $record) {
@@ -195,9 +235,7 @@ class TreeBuilder
             throw new RuntimeException('Could not read the saved location order before rebuilding the tree.');
         }
 
-        $savedParents = [];
-        $this->collectSavedLocationParents($savedBranches, null, $savedParents);
-        $savedParents = array_intersect_key($savedParents, $parents);
+        $savedParents = array_intersect_key(SavedTreeRows::parents($savedBranches), $parents);
         $partial = array_diff_key($savedParents, $keysByEntry) !== [];
 
         // Saved entries may have no WordPress post ID. Give omitted entries keys that cannot collide with one.
@@ -239,50 +277,33 @@ class TreeBuilder
             }
         }
 
-        // A parent cycle has no root to attach to. Refuse it before replacing the saved tree.
-        // Each walk ends at a parent with no row, the root's `0` among them.
-        foreach (array_keys($pageData) as $start) {
-            // A numeric key and its string name the same row
-            // @pest-mutate-ignore: RemoveStringCast
-            $key = (string) $start;
-            $path = [];
-            while (\is_array($ancestor = $pageData[$key] ?? null)) {
-                if (isset($path[$key])) {
-                    throw new RuntimeException("Could not update the location tree: a parent cycle includes '{$key}'.");
-                }
-
-                $path[$key] = $key;
-                $key = self::extractScalarString($ancestor['parent'] ?? null);
-            }
-        }
-
         return $pageData;
     }
 
     /**
-     * Index the saved parent links by Statamic entry ID in tree order.
+     * Find the row of the source site's front page: the first whose link is the base blog URL.
      *
-     * @param  array<mixed>  $branches  A level of the saved tree
-     * @param  array<int|string, ?string>  $parents  Parent entry IDs, with null for roots
+     * @param  array<int|string, mixed>  $pageData  Page data keyed by WordPress post ID
+     * @param  ?string  $baseBlogUrl  The base blog URL
+     * @return int|string|null The row's key, or null when the run does not carry the front page
      */
-    private function collectSavedLocationParents(array $branches, ?string $parent, array &$parents): void
-    {
-        foreach ($branches as $branch) {
-            if (! \is_array($branch)) {
-                continue;
-            }
+    private static function frontPageKey(
+        array $pageData,
+        ?string $baseBlogUrl
+    ): int|string|null {
+        if ($baseBlogUrl === null || $baseBlogUrl === '') {
+            return null;
+        }
 
-            $id = self::extractScalarString($branch['entry'] ?? null);
-            if ($id === '') {
-                continue;
-            }
+        foreach ($pageData as $postId => $data) {
+            $link = self::extractNullableString(\is_array($data) ? ($data['link'] ?? null) : null);
 
-            $parents[$id] = $parent;
-            $children = $branch['children'] ?? null;
-            if (\is_array($children)) {
-                $this->collectSavedLocationParents($children, $id, $parents);
+            if ($link !== null && \rtrim($link, '/') === \rtrim($baseBlogUrl, '/')) {
+                return $postId;
             }
         }
+
+        return null;
     }
 
     /**
@@ -308,29 +329,10 @@ class TreeBuilder
         $unassigned = []; // Track pages not assigned to children or tree
 
         // Step 1: Identify front page and separate it
-        if ($baseBlogUrl !== null && $baseBlogUrl !== '') {
-            foreach ($pageData as $postId => $data) {
-                if (! \is_array($data)) {
-                    continue;
-                }
-
-                $link = self::extractNullableString($data['link'] ?? null);
-
-                if (
-                    $link !== null
-                    && \rtrim(
-                        $link,
-                        '/'
-                    ) === \rtrim(
-                        $baseBlogUrl,
-                        '/'
-                    )
-                ) {
-                    $frontPage = $data;
-                    unset($pageData[$postId]);
-                    break;
-                }
-            }
+        $frontKey = self::frontPageKey($pageData, $baseBlogUrl);
+        if ($frontKey !== null) {
+            $frontPage = $pageData[$frontKey];
+            unset($pageData[$frontKey]);
         }
 
         // Step 2: Build hierarchy for remaining pages
@@ -449,7 +451,7 @@ class TreeBuilder
             )),
             self::normalizeStringList($assignedEntries),
             $addedUnassigned,
-            $frontPage !== null ? [self::extractScalarString($frontPage['entry'] ?? null)] : []
+            \is_array($frontPage) ? [self::extractScalarString($frontPage['entry'] ?? null)] : []
         );
         if ($missingEntries !== []) {
             $missingEntriesMap = array_combine(
@@ -473,7 +475,7 @@ class TreeBuilder
         }
 
         // Step 7: Prepend front page as root if found
-        if ($frontPage !== null) {
+        if (\is_array($frontPage)) {
             $frontNode = $this->cleanNode($frontPage);
             $frontEntry = self::extractScalarString($frontNode['entry'] ?? null);
 
