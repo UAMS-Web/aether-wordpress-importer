@@ -9,6 +9,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Facilities\Buildin
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Facilities\BuildingFacilityResult;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\Client as MigrationApiClient;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\MigrationApiException;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\FileProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 
 /**
@@ -82,15 +83,17 @@ trait ImportsBuildingFacilities
                 return;
             }
 
+            $facilitiesSite = $this->parkingFacilitiesSiteFor($site);
             $result = new BuildingFacilityImporter()->import(
                 $read['terms'],
                 $parking['terms'] ?? [],
                 $parking['entries'] ?? null,
                 $read['regions'],
-                $this->parkingFacilitiesSiteFor($site),
+                $facilitiesSite,
                 $this->overwritesTerms(),
                 $parking['kept'] ?? [],
-                $sourceUrl
+                $sourceUrl,
+                $this->buildingPhotoImporter($facilitiesSite)
             );
         } catch (\Exception $exception) {
             $reason = $exception instanceof MigrationApiException
@@ -113,6 +116,35 @@ trait ImportsBuildingFacilities
         }
 
         $this->reportBuildingFacilities($site, $result);
+    }
+
+    /**
+     * The importer for a building's photo, through the path a location's images take (#1054).
+     *
+     * A run with media imports the attachment the term names, read from the export of the
+     * site the terms came from, into the `images` container. A run without media imports
+     * nothing, so each photo is reported to be added by hand.
+     *
+     * @param  string  $site  The Statamic site the facilities are written to
+     * @return (\Closure(int, string): ?string)|null The importer, answering the asset path or null, or null when the run brings no media in
+     */
+    private function buildingPhotoImporter(string $site): ?\Closure
+    {
+        // With uploads off the attachment helper answers the file's URL, which an assets field cannot hold
+        if (! $this->assetImporter->getUploadFiles()) {
+            return null;
+        }
+
+        return fn (int $attachmentId, string $slug): ?string => FileProcessor::importFileFromAttachmentWithDisabledUploadHandling(
+            (string) $attachmentId,
+            $this->xmlParser->getAttachments(),
+            $site,
+            $this->assetImporter,
+            $this->output,
+            'images',
+            "building '{$slug}' photo",
+            'ImportWordPress::importBuildingFacilities'
+        );
     }
 
     /**
@@ -144,6 +176,10 @@ trait ImportsBuildingFacilities
             $this->line('Placed the imported buildings and parking in the facilities tree.');
         }
 
+        if ($result->importedPhotos !== []) {
+            $this->line('Imported the photo for '.\count($result->importedPhotos).' building(s): '.\implode(', ', $result->importedPhotos).'.');
+        }
+
         foreach ($result->unmatchedRegions as $item) {
             $this->buildingAttention("Building '{$item['slug']}' names the region '{$item['region']}', which matches no regions term - left out", 'building_region_unmatched', ['site' => $site, ...$item]);
         }
@@ -157,7 +193,7 @@ trait ImportsBuildingFacilities
         }
 
         foreach ($result->photos as $slug) {
-            $this->buildingAttention("Building '{$slug}' carries a photo, which is not imported - add it by hand", 'building_photo_not_imported', ['site' => $site, 'slug' => $slug]);
+            $this->buildingAttention("Building '{$slug}' carries a photo, which was not imported - add it by hand", 'building_photo_not_imported', ['site' => $site, 'slug' => $slug]);
         }
 
         foreach ($result->brandOrganizations as $slug) {

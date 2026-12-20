@@ -61,6 +61,7 @@ beforeEach(function (): void {
     $blueprints = [
         'building' => [
             ...array_fill_keys([...$common, 'parking_query', 'parking_facility'], []),
+            'photo' => ['type' => 'assets', 'container' => 'images', 'max_files' => 1],
             'subtype_building' => $radio(['Wikidata_Building_Q41176', 'Wikidata_MedicalFacility_Q4260475'], ['schema_object' => 'equals empty']),
             'subtype_building_medicalfacility' => $radio(['Wikidata_MedicalFacility_Q4260475', 'SchemaOrg_Hospital'], ['subtype_building' => 'equals Wikidata_MedicalFacility_Q4260475']),
         ],
@@ -275,10 +276,11 @@ function buildingTree(): array
  * @param  bool  $overwrite  Whether an existing entry's data is replaced
  * @param  list<string>  $keptParking  The parking entries the parking import left as they were
  * @param  string  $sourceUrl  The site the terms were read from, for each entry's `wordpress_source`
+ * @param  (Closure(int, string): ?string)|null  $photos  The photo importer a run with media passes, or null for a run without
  */
-function buildingImport(array $terms, array $parking = [], bool $overwrite = true, array $keptParking = [], string $sourceUrl = ''): BuildingFacilityResult
+function buildingImport(array $terms, array $parking = [], bool $overwrite = true, array $keptParking = [], string $sourceUrl = '', ?Closure $photos = null): BuildingFacilityResult
 {
-    return new BuildingFacilityImporter()->import($terms, [buildingAdjacentParking()], $parking, [7 => 'Central Arkansas'], 'default', $overwrite, $keptParking, $sourceUrl);
+    return new BuildingFacilityImporter()->import($terms, [buildingAdjacentParking()], $parking, [7 => 'Central Arkansas'], 'default', $overwrite, $keptParking, $sourceUrl, $photos);
 }
 
 /**
@@ -432,6 +434,65 @@ it('reports a subtype the blueprint does not offer, a photo and a brand organiza
         ->and($result->photos)->toBe(['arena'])
         ->and($result->brandOrganizations)->toBe(['arena'])
         ->and(buildingEntry('arena')->get('subtype_building'))->toBeNull();
+});
+
+it('imports a photo through the importer a run with media passes, and reports none (#1054)', function (): void {
+    $calls = [];
+    $photos = static function (int $id, string $slug) use (&$calls): string {
+        $calls[] = [$id, $slug];
+
+        return "buildings/{$slug}.jpg";
+    };
+
+    $result = buildingImport([buildingTerm(1, 'arena', 'Arena', ['facility_photo' => '42'])], photos: $photos);
+
+    expect($calls)->toBe([[42, 'arena']])
+        ->and(buildingEntry('arena')->get('photo'))->toBe('buildings/arena.jpg')
+        ->and($result->importedPhotos)->toBe(['arena'])
+        ->and($result->photos)->toBe([]);
+});
+
+it('reports a photo the run could not import, and keeps the one the entry has (#1054)', function (?Closure $photos, string $value): void {
+    buildingCurated('arena', 'building', ['title' => 'Arena', 'photo' => 'buildings/by-hand.jpg']);
+
+    $result = buildingImport([buildingTerm(1, 'arena', 'Arena', ['facility_photo' => $value])], photos: $photos);
+
+    expect($result->photos)->toBe(['arena'])
+        ->and($result->importedPhotos)->toBe([])
+        ->and(buildingEntry('arena')->get('photo'))->toBe('buildings/by-hand.jpg');
+})->with([
+    'a run without media' => [null, '42'],
+    'an attachment that did not import' => [static fn (int $id, string $slug): ?string => null, '42'],
+    'an attachment that imported to a blank path' => [static fn (int $id, string $slug): string => '', '42'],
+    'a value that is not an attachment id' => [static fn (int $id, string $slug): string => throw new RuntimeException('The importer was asked for a photo with no id.'), 'photo.jpg'],
+]);
+
+it('imports no photo for a building whose term has none, and asks for none (#1054)', function (): void {
+    $result = buildingImport([buildingTerm(1, 'arena', 'Arena')], photos: static fn (int $id, string $slug): string => throw new RuntimeException('The importer was asked for a photo the term does not have.'));
+
+    expect($result->importedPhotos)->toBe([])
+        ->and($result->photos)->toBe([])
+        ->and(buildingEntry('arena')->get('photo'))->toBeNull();
+});
+
+it('reports the photo of an entry whose blueprint has no photo field, and asks for none (#1054)', function (): void {
+    buildingCurated('wing', 'building_division', ['title' => 'Wing']);
+
+    $result = buildingImport([buildingTerm(1, 'wing', 'Wing', ['facility_photo' => '42'])], photos: static fn (int $id, string $slug): string => throw new RuntimeException('The importer was asked for a photo the blueprint cannot hold.'));
+
+    expect($result->photos)->toBe(['wing'])
+        ->and($result->importedPhotos)->toBe([])
+        ->and(buildingBlueprint(buildingEntry('wing')))->toBe('building_division');
+});
+
+it('clears the photo of an entry whose term has none, as an overwrite clears any field the term leaves empty (#1054)', function (): void {
+    buildingCurated('arena', 'building', ['title' => 'Arena', 'photo' => 'buildings/old.jpg']);
+
+    $result = buildingImport([buildingTerm(1, 'arena', 'Arena')], photos: static fn (int $id, string $slug): string => 'buildings/new.jpg');
+
+    expect(buildingEntry('arena')->get('photo'))->toBeNull()
+        ->and($result->photos)->toBe([])
+        ->and($result->importedPhotos)->toBe([]);
 });
 
 it('places buildings under their term parents and parking under the buildings that share it', function (): void {

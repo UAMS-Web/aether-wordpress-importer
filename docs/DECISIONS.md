@@ -1965,3 +1965,13 @@ The standalone test bases now refuse stray HTTP: `StatamicTestCase` for `tests/I
 **Rejected: the same protection on a full run that overwrites.** Such a run rebuilds the tree in WordPress order, hand moves included, as it does today. Changing that is a separate question.
 
 **Accepted cost.** An entry imported before the value existed cannot be judged: it keeps its place, and the run's summary lists it when WordPress has it elsewhere. On a run that skips every location, a hand move and a WordPress move that together put two locations below each other stop the tree update with an error, as they already did on a partial run.
+
+## 2026-12-20 A building's photo is imported on a run with media (#1022, #1054)
+
+**Decided by Josh, 2026-12-20, on #1022.** A run with media imports a Find-a-Doc building's photo the way it imports a location's images: the attachment the term names, read from the export of the site the terms came from, goes into the `images` container and the building entry's `photo` field. A run without media imports none, and reports each one as `building_photo_not_imported`, as before.
+
+**A photo that is not imported is still reported, and the entry keeps the photo it has.** That covers a run without media, an attachment the export does not carry, and a value that is not an attachment id. Overwriting no longer drops a photo an editor added by hand.
+
+**Rejected: an editor adds the 12 photos by hand before launch.** The importer already brings in every other image, and a by-hand photo was dropped again by the next run that overwrote the building.
+
+**Accepted cost.** A run given `--content-type` reads only the attachments its content refers to, and a building photo is not one of them, so on such a run the photo is reported instead of imported.

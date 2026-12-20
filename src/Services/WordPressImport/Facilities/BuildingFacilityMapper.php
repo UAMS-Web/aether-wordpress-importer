@@ -39,7 +39,7 @@ final class BuildingFacilityMapper
      * Map a term record to the building it describes.
      *
      * @param  array<array-key, mixed>  $term  The term record, with its `acf` view
-     * @return array{id: int|null, slug: string, title: string, termName: string, regionId: int|null, parentId: int|null, complex: bool, subtype: string, parkingId: int|null, photo: bool, brandOrganization: bool, values: array<string, mixed>} The mapped building
+     * @return array{id: int|null, slug: string, title: string, termName: string, regionId: int|null, parentId: int|null, complex: bool, subtype: string, parkingId: int|null, photo: bool, photoId: int|null, brandOrganization: bool, values: array<string, mixed>} The mapped building
      */
     public static function map(array $term): array
     {
@@ -134,6 +134,7 @@ final class BuildingFacilityMapper
             'subtype' => $subtype,
             'parkingId' => AcfValues::integer(\is_array($parking) ? ($parking[0] ?? null) : $parking),
             'photo' => AcfValues::truthy($names['facility_photo'] ?? null),
+            'photoId' => AcfValues::integer($names['facility_photo'] ?? null),
             'brandOrganization' => AcfValues::truthy($brand),
             'values' => $values,
         ];

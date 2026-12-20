@@ -21,12 +21,13 @@ final readonly class BuildingFacilityResult
      * @param  list<array{slug: string, region: string}>  $unmatchedRegions  Terms whose region no `regions` term carries
      * @param  list<array{slug: string, subtype: string}>  $unmatchedSubtypes  Terms whose subtype the entry's blueprint does not offer
      * @param  list<array{slug: string, parking_id: int}>  $unlinkedParking  Terms naming a parking term no entry was written for
-     * @param  list<string>  $photos  Slugs of written entries whose term has a photo, to be added by hand
+     * @param  list<string>  $photos  Slugs of written entries whose term has a photo the run did not import, to be added by hand
      * @param  list<string>  $brandOrganizations  Slugs of written entries whose term names a brand organization, to be set by hand
      * @param  list<array{slug: string, term_id: int|null, error: string}>  $failed  Terms that could not be written, with their WordPress term id, and why
      * @param  list<string>  $treeCycles  Slugs of entries put at the root because their parent sits under them
      * @param  list<array{slug: string, parent_id: int}>  $unplacedParents  Terms whose parent term has no entry, so the entry kept its place in the tree
      * @param  string|null  $treeError  Why the tree could not be placed, or null when it was
+     * @param  list<string>  $importedPhotos  Slugs of written entries whose photo was imported
      */
     public function __construct(
         public bool $collectionMissing,
@@ -44,5 +45,6 @@ final readonly class BuildingFacilityResult
         public array $treeCycles = [],
         public array $unplacedParents = [],
         public ?string $treeError = null,
+        public array $importedPhotos = [],
     ) {}
 }
