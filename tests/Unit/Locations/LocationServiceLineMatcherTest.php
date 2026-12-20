@@ -15,7 +15,7 @@ function serviceLineMatcher(): LocationServiceLineMatcher
         ['id' => 'o-msk', 'slug' => 'musculoskeletal-service-line', 'title' => 'Musculoskeletal Service Line'],
         ['id' => 'o-cv', 'slug' => 'cardio-sl', 'title' => 'Cardiovascular Diseases Service Line'],
         ['id' => 'o-core', 'slug' => 'core', 'title' => 'Core'],
-    ]);
+    ], static fn (): bool => false);
 }
 
 /**

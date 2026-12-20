@@ -17,7 +17,7 @@ function brandMatcher(): LocationBrandMatcher
         ['id' => 'o-cavhs', 'slug' => 'va_cavhs', 'title' => 'Central Arkansas Veterans Healthcare System'],
         ['id' => 'o-twin-1', 'slug' => 'twin-one', 'title' => 'Twin'],
         ['id' => 'o-twin-2', 'slug' => 'twin-two', 'title' => 'Twin'],
-    ]);
+    ], static fn (): bool => false);
 }
 
 /**
@@ -72,7 +72,7 @@ it('reads the organizations once', function (): void {
         $reads++;
 
         return [['id' => 'o-ach', 'slug' => 'arkansas-childrens', 'title' => 'Arkansas Children’s']];
-    });
+    }, static fn (): bool => false);
 
     $matcher->map(['schema_brandorg_query' => '1', 'schema_brandorg' => 'arkansas-childrens'], brandTerms());
     $matcher->map(['schema_brandorg_query' => '1', 'schema_brandorg' => 'baptist-health'], brandTerms());

@@ -85,3 +85,18 @@ it('matches only an origin third-party brand organization', function (string $sl
     'another provenance' => ['owned', 'Owned Brand', ['data' => [], 'unreadable' => ["brand_organization 'owned' (Owned Brand) has no third_party brand organization"]]],
     'another role' => ['unit', 'Unit Brand', ['data' => [], 'unreadable' => ["brand_organization 'unit' (Unit Brand) has no third_party brand organization"]]],
 ]);
+
+it('takes the entry chosen for a brand (#1037)', function (string $slug, string $id): void {
+    brandHostEntry('organizations', $id, 'another-slug', ['title' => 'Another Title']);
+
+    expect(new LocationBrandMatcher()->map(['schema_brandorg_query' => '1', 'schema_brandorg' => $slug], []))
+        ->toBe(['data' => ['brand_organization' => $id], 'unreadable' => []]);
+})->with([
+    ['dhs', 'ae6d806b-00b3-4d00-99e9-94659b6a3221'],
+    ['baptist-health', 'da29bc86-b61a-4d0b-8f29-7d74aca834df'],
+]);
+
+it('reports a chosen brand whose entry the site does not hold (#1037)', function (string $slug): void {
+    expect(new LocationBrandMatcher()->map(['schema_brandorg_query' => '1', 'schema_brandorg' => $slug], []))
+        ->toBe(['data' => [], 'unreadable' => ["brand_organization '{$slug}' has no third_party brand organization"]]);
+})->with(['dhs', 'baptist-health']);

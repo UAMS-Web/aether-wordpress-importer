@@ -120,6 +120,20 @@ Once the import has finished, run these in the host application you imported int
 2. `php artisan queue:work --stop-when-empty` runs the queued jobs and exits. Skip it when `QUEUE_CONNECTION` is `sync`: each job then runs as soon as it is queued.
 3. `php artisan content:backfill-location-regions --dry-run` lists the locations still without a region and queues nothing. Each one left has a coordinate that falls in no region, or a job that failed, which the application log records as `BackfillLocationRegion: failed to backfill region`.
 
+## Three values that name their organization
+
+Matching a location's or provider's organizations reads the entry's role, slug and title. Three WordPress values cannot be matched that way, so each names one `organizations` entry by its ID:
+
+| WordPress value | Entry ID |
+| --- | --- |
+| `service_line` `college-of-medicine` | `f26c8fc0-1674-5eb9-ba0c-818c78c6297b` |
+| `brand_organization` `dhs` | `ae6d806b-00b3-4d00-99e9-94659b6a3221` |
+| `brand_organization` `baptist-health` | `da29bc86-b61a-4d0b-8f29-7d74aca834df` |
+
+The `service_line` value applies to a location's service lines, a provider's service line and a clinical leadership title; the two brands apply to a location's third-party brand. Where the site has no entry with that ID, the value is matched as any other, and reported when nothing matches.
+
+**College of Medicine has the `college` role**, so the import links it but the Control Panel's service-line picker does not offer it. An editor who removes it cannot select it again there.
+
 ## A location's Press Ganey IDs
 
 A WordPress location's **Press Ganey Location ID(s)** (`location_press_ganey_ids`, a repeater of `location_press_ganey_id_item` values) import into the location entry's `press_ganey_id` list, one row per ID, in WordPress order and as written. This works the same for a WXR file and the migration API. A location with no ID writes nothing to the field.

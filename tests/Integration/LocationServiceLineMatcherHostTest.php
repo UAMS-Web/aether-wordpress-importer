@@ -91,3 +91,23 @@ it('matches nothing when the host has no organizations', function (): void {
     expect(new LocationServiceLineMatcher()->map('1', ['1' => ['slug' => 'heart', 'name' => 'Heart']])['unreadable'])
         ->toBe(["service_line 'heart' (Heart) has no service-line organization"]);
 });
+
+it('takes the entry chosen for a college, whatever its role (#1037)', function (): void {
+    serviceLineHostEntry('organizations', 'f26c8fc0-1674-5eb9-ba0c-818c78c6297b', 'college-of-medicine', ['title' => 'College of Medicine', 'organization_role' => 'college']);
+
+    expect(new LocationServiceLineMatcher()->map('1', ['1' => ['slug' => 'college-of-medicine', 'name' => 'College of Medicine']]))->toBe([
+        'data' => ['service_line_query' => true, 'service_line' => ['f26c8fc0-1674-5eb9-ba0c-818c78c6297b']],
+        'unreadable' => [],
+    ]);
+});
+
+it('reports the college when the chosen id is not an organization (#1037)', function (?string $collection): void {
+    if ($collection !== null) {
+        serviceLineHostEntry($collection, 'f26c8fc0-1674-5eb9-ba0c-818c78c6297b', 'college-of-medicine', ['title' => 'College of Medicine']);
+    }
+
+    expect(new LocationServiceLineMatcher()->map('1', ['1' => ['slug' => 'college-of-medicine', 'name' => 'College of Medicine']]))->toBe([
+        'data' => [],
+        'unreadable' => ["service_line 'college-of-medicine' (College of Medicine) has no service-line organization"],
+    ]);
+})->with([null, 'pages']);

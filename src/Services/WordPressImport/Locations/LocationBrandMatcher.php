@@ -16,7 +16,8 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryQue
  * term, rather than as a term relationship. uams-statamic-archive#956 made those terms
  * `organizations` entries with `third_party` provenance and the `brand` role, which is what
  * the location's `brand_organization` field offers, so an entry is matched among those by
- * the term's slug, then by its name. No entry is created. The brand is linked only when
+ * the term's slug, then by its name. A slug `PinnedOrganizations` names takes that entry
+ * instead. No entry is created. The brand is linked only when
  * `schema_brandorg_query` is on, because the field shows only then. A brand with no match, or
  * with more than one, and a brand set while the switch is off are reported.
  */
@@ -38,6 +39,11 @@ final class LocationBrandMatcher
     private readonly Closure $organizations;
 
     /**
+     * Says whether the site holds a pinned organization.
+     */
+    private readonly Closure $holds;
+
+    /**
      * The organizations, once read: the ids by slug, and the ids by normalized title.
      *
      * @var ?array{slugs: array<string, string>, titles: array<string, list<string>>}
@@ -48,10 +54,14 @@ final class LocationBrandMatcher
      * Create the matcher.
      *
      * @param  ?Closure  $organizations  Lists the third-party brand organizations; reads `organizations` when null
+     * @param  ?Closure  $holds  Says whether the site holds the entry an id names; `PinnedOrganizations::holds()` when null
      */
     public function __construct(
-        ?Closure $organizations = null
+        ?Closure $organizations = null,
+        ?Closure $holds = null
     ) {
+        $this->holds = $holds ?? PinnedOrganizations::holds(...);
+
         $this->organizations = $organizations ?? static function (): array {
             $query = EntryQueryHelper::query();
             $query->where('collection', 'organizations');
@@ -119,7 +129,8 @@ final class LocationBrandMatcher
             return ['data' => [], 'unreadable' => ["schema_brandorg {$label} is set while schema_brandorg_query is off, so it is not linked"]];
         }
 
-        $matches = $this->match($slug, $name);
+        $pinned = PinnedOrganizations::BRANDS[$slug] ?? null;
+        $matches = $pinned !== null && ($this->holds)($pinned) === true ? [$pinned] : $this->match($slug, $name);
 
         if (\count($matches) !== 1) {
             $found = $matches === [] ? 'has no' : 'matches more than one';
