@@ -316,6 +316,14 @@ it('gives a division only the street line of its address, and inherits the rest 
     expect(parkingEntry('ed-parking')->get('address'))->toBe(['preset' => 'american', 'street_address' => '4301 W Markham St']);
 });
 
+it('gives a division no address when WordPress has no street line for it', function (): void {
+    parkingCurated('ed-parking', 'parking_division', ['title' => 'ED Parking', 'address' => ['preset' => 'american', 'street_address' => '1 Old St']]);
+
+    parkingImport([parkingTerm(7700, 'ed-parking', 'ED Parking', ['parking_city' => 'Little Rock', 'parking_zip' => '72205'])]);
+
+    expect(parkingEntry('ed-parking')->get('address'))->toBeNull();
+});
+
 it('matches by the parking name as well as the term name, ignoring case and surrounding space', function (): void {
     parkingCurated('lot', 'parking_facility', ['title' => '  medical towers i parking ']);
 

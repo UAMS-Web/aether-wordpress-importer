@@ -152,11 +152,15 @@ final class ParkingFacilityImporter extends FacilityEntryWriter
         // A city, state or postal code stored on a division would hide the ones it inherits (#1041)
         $blueprint = $entry->blueprint();
 
+        // An entry in a collection with blueprints always resolves one, so the check only narrows the type
+        // @pest-mutate-ignore: InstanceOfToTrue
         if ($blueprint instanceof Blueprint && $blueprint->handle() === self::DIVISION_BLUEPRINT) {
-            $address = \is_array($values['address'] ?? null) ? $values['address'] : [];
-            $values['address'] = isset($address['street_address'])
-                ? \array_intersect_key($address, ['preset' => true, 'street_address' => true])
-                : [];
+            $street = \is_array($values['address'] ?? null) ? ($values['address']['street_address'] ?? null) : null;
+            unset($values['address']);
+
+            if (\is_string($street)) {
+                $values['address'] = ['preset' => 'american', 'street_address' => $street];
+            }
         }
 
         return $values;
