@@ -56,18 +56,11 @@ final class BuildingFacilityMapper
 
         $values = ['title' => $title, 'name' => $title];
 
-        // Plain text fields, each written only when WordPress holds a value
-        foreach ([
-            'facility_streetaddress' => 'streetaddress',
-            'facility_city' => 'city',
-            'facility_state' => 'state',
-            'facility_zip' => 'zip',
-        ] as $source => $handle) {
-            $value = AcfValues::string($names[$source] ?? null);
+        // The address, written only when some part of it is filled
+        $address = AcfValues::address($names, 'facility_');
 
-            if ($value !== '') {
-                $values[$handle] = $value;
-            }
+        if ($address !== []) {
+            $values['address'] = $address;
         }
 
         $alternateNames = AcfValues::rows($names['facility_alternatename'] ?? null, 'schema_alternatename', 'schema_alternatename_text');

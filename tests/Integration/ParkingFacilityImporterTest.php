@@ -51,9 +51,9 @@ beforeEach(function (): void {
 
     // `building` sorts first, so a created entry that did not name its blueprint would land there
     $fields = [
-        'building' => ['title', 'name', 'city'],
-        'parking_division' => ['title', 'name', 'parking_instructions'],
-        'parking_facility' => ['title', 'name', 'alternate_name', 'subtype', 'streetaddress', 'city', 'state', 'zip', 'regions', 'map', 'parking_instructions', 'google_business_profile_cid_query', 'google_business_profile_cid', 'globallocationnumber', 'same_as', 'additional_type'],
+        'building' => ['title', 'name', 'address'],
+        'parking_division' => ['title', 'name', 'address', 'parking_instructions'],
+        'parking_facility' => ['title', 'name', 'alternate_name', 'subtype', 'address', 'regions', 'map', 'parking_instructions', 'google_business_profile_cid_query', 'google_business_profile_cid', 'globallocationnumber', 'same_as', 'additional_type'],
     ];
 
     foreach ($fields as $handle => $handles) {
@@ -225,10 +225,24 @@ function parkingImport(array $terms, bool $overwrite = true): ParkingFacilityRes
     return new ParkingFacilityImporter()->import($terms, [5625 => 'Central Arkansas', 5629 => 'Northwest Arkansas'], 'default', $overwrite, '');
 }
 
+/**
+ * An address as the `address` field stores it, holding a city.
+ *
+ * @param  string  $city  The city
+ * @param  array<string, string>  $more  Other subfields
+ * @return array<string, string> The stored address
+ */
+function parkingAddress(string $city, array $more = []): array
+{
+    return ['preset' => 'american', 'city' => $city, ...$more];
+}
+
 it('overwrites the curated entry with the same slug, keeping its id and blueprint', function (): void {
     $curated = parkingCurated('uams-medical-center-parking-1', 'parking_facility', [
         'title' => 'UAMS main campus Parking 1',
+        'streetaddress' => '1 Old St',
         'city' => 'Old City',
+        'state' => 'AR',
         'zip' => '72205',
     ]);
 
@@ -251,8 +265,9 @@ it('overwrites the curated entry with the same slug, keeping its id and blueprin
     expect(parkingBlueprint($entry))->toBe('parking_facility');
     expect($entry->get('title'))->toBe('Parking 1');
     expect($entry->get('name'))->toBe('Parking 1');
-    expect($entry->get('city'))->toBe('Little Rock');
-    expect($entry->get('zip'))->toBeNull();
+    expect($entry->get('address'))->toBe(parkingAddress('Little Rock'));
+    // The fields the address replaced leave nothing behind (#1041)
+    expect(array_map(static fn (string $field): mixed => $entry->get($field), ['streetaddress', 'city', 'state', 'zip']))->toBe([null, null, null, null]);
     expect($entry->get('regions'))->toBe('central-arkansas');
     expect($entry->get('map'))->toBe(['lat' => 34.75, 'lng' => -92.32]);
     expect($entry->get('google_business_profile_cid_query'))->toBeTrue();
@@ -283,8 +298,22 @@ it('matches by title when no entry has the slug, and keeps a division a division
     expect($entry->id())->toBe($curated->id());
     expect(parkingBlueprint($entry))->toBe('parking_division');
     expect($entry->get('title'))->toBe('Emergency Department Parking');
-    expect($entry->get('city'))->toBeNull();
+    expect($entry->get('address'))->toBeNull();
     expect(json_encode($entry->get('parking_instructions')))->toContain('Enter from the ED drive.');
+});
+
+it('gives a division only the street line of its address, and inherits the rest (#1041)', function (): void {
+    parkingCurated('ed-parking', 'parking_division', ['title' => 'ED Parking']);
+
+    parkingImport([parkingTerm(7700, 'ed-parking', 'ED Parking', [
+        'parking_streetaddress' => '4301 W Markham St',
+        'parking_city' => 'Little Rock',
+        'parking_state' => 'AR',
+        'parking_zip' => '72205',
+    ])]);
+
+    expect(parkingBlueprint(parkingEntry('ed-parking')))->toBe('parking_division');
+    expect(parkingEntry('ed-parking')->get('address'))->toBe(['preset' => 'american', 'street_address' => '4301 W Markham St']);
 });
 
 it('matches by the parking name as well as the term name, ignoring case and surrounding space', function (): void {
@@ -294,7 +323,7 @@ it('matches by the parking name as well as the term name, ignoring case and surr
     parkingImport([parkingTerm(7710, 'medical-towers-i-parking', 'Lot 7', ['parking_name' => 'Medical Towers I Parking', 'parking_city' => 'Little Rock'])]);
 
     expect(array_keys(parkingEntries()))->toBe(['lot']);
-    expect(parkingEntry('lot')->get('city'))->toBe('Little Rock');
+    expect(parkingEntry('lot')->get('address'))->toBe(parkingAddress('Little Rock'));
 });
 
 it('creates a parking_facility entry when nothing matches', function (): void {
@@ -307,7 +336,7 @@ it('creates a parking_facility entry when nothing matches', function (): void {
     expect(parkingBlueprint($entry))->toBe('parking_facility');
     expect($entry->published())->toBeTrue();
     expect($entry->locale())->toBe('default');
-    expect($entry->get('city'))->toBe('Little Rock');
+    expect($entry->get('address'))->toBe(parkingAddress('Little Rock'));
 });
 
 it('matches a later term to an entry an earlier term created', function (): void {
@@ -318,7 +347,7 @@ it('matches a later term to an entry an earlier term created', function (): void
 
     expect([$result->created, $result->updated])->toBe([1, 1]);
     expect(array_keys(parkingEntries()))->toBe(['deck']);
-    expect(parkingEntry('deck')->get('city'))->toBe('Conway');
+    expect(parkingEntry('deck')->get('address'))->toBe(parkingAddress('Conway'));
 });
 
 it('writes nothing on a re-run that reads the same values, and keeps each row id', function (): void {
@@ -420,14 +449,14 @@ it('rewrites rows changed by hand, keeping the id of each row whose text matches
 ]);
 
 it('skips the building-adjacent sentinel and leaves a curated entry no term names alone', function (): void {
-    parkingCurated('visitor-lot', 'parking_facility', ['title' => 'Visitor lot', 'city' => 'Conway']);
+    parkingCurated('visitor-lot', 'parking_facility', ['title' => 'Visitor lot', 'address' => parkingAddress('Conway')]);
 
     $result = parkingImport([parkingTerm(7770, 'none-building-adjacent-parking', 'None / Building-Adjacent Parking')]);
 
     expect($result->sentinels)->toBe(1);
     expect([$result->created, $result->updated, $result->unchanged])->toBe([0, 0, 0]);
     expect(array_keys(parkingEntries()))->toBe(['visitor-lot']);
-    expect(parkingEntry('visitor-lot')->get('city'))->toBe('Conway');
+    expect(parkingEntry('visitor-lot')->get('address'))->toBe(parkingAddress('Conway'));
 });
 
 it('reports a region with no regions term of the same title, and writes no region', function (): void {
@@ -444,21 +473,21 @@ it('reports a region with no regions term of the same title, and writes no regio
 });
 
 it('refuses a slug a building holds rather than writing parking onto it', function (): void {
-    parkingCurated('shared-slug', 'building', ['title' => 'A building', 'city' => 'Conway']);
+    parkingCurated('shared-slug', 'building', ['title' => 'A building', 'address' => parkingAddress('Conway')]);
 
     $result = parkingImport([parkingTerm(8000, 'shared-slug', 'Deck', ['parking_city' => 'Little Rock'])]);
 
     expect($result->failed)->toBe([['slug' => 'shared-slug', 'term_id' => 8000, 'error' => 'the slug is held by a building entry, not a parking one']]);
-    expect(parkingEntry('shared-slug')->get('city'))->toBe('Conway');
+    expect(parkingEntry('shared-slug')->get('address'))->toBe(parkingAddress('Conway'));
 });
 
 it('does not match a building by title', function (): void {
-    parkingCurated('a-building', 'building', ['title' => 'Deck', 'city' => 'Conway']);
+    parkingCurated('a-building', 'building', ['title' => 'Deck', 'address' => parkingAddress('Conway')]);
 
     parkingImport([parkingTerm(8050, 'deck', 'Deck', ['parking_city' => 'Little Rock'])]);
 
-    expect(parkingEntry('a-building')->get('city'))->toBe('Conway');
-    expect(parkingEntry('deck')->get('city'))->toBe('Little Rock');
+    expect(parkingEntry('a-building')->get('address'))->toBe(parkingAddress('Conway'));
+    expect(parkingEntry('deck')->get('address'))->toBe(parkingAddress('Little Rock'));
 });
 
 it('refuses a title two parking entries share rather than picking one', function (): void {
@@ -468,8 +497,8 @@ it('refuses a title two parking entries share rather than picking one', function
     $result = parkingImport([parkingTerm(8100, 'deck', 'Deck', ['parking_city' => 'Little Rock'])]);
 
     expect($result->failed)->toBe([['slug' => 'deck', 'term_id' => 8100, 'error' => '2 parking entries carry the title Deck']]);
-    expect(parkingEntry('deck-a')->get('city'))->toBeNull();
-    expect(parkingEntry('deck-b')->get('city'))->toBeNull();
+    expect(parkingEntry('deck-a')->get('address'))->toBeNull();
+    expect(parkingEntry('deck-b')->get('address'))->toBeNull();
 });
 
 it('refuses a term with no slug and goes on to the next', function (): void {
@@ -501,8 +530,8 @@ it('does not let a title take the entry another term holds by slug', function ()
 
     expect([$first->created, $first->updated])->toBe([2, 0]);
     expect([$second->updated, $second->unchanged])->toBe([0, 2]);
-    expect(parkingEntry('lot-a')->get('city'))->toBe('Little Rock');
-    expect(parkingEntry('lot-a-2')->get('city'))->toBe('Conway');
+    expect(parkingEntry('lot-a')->get('address'))->toBe(parkingAddress('Little Rock'));
+    expect(parkingEntry('lot-a-2')->get('address'))->toBe(parkingAddress('Conway'));
 });
 
 it('does not let a title take the entry another term holds by slug, whichever term comes first', function (): void {
@@ -515,8 +544,8 @@ it('does not let a title take the entry another term holds by slug, whichever te
     ]);
 
     expect([$result->created, $result->updated])->toBe([1, 1]);
-    expect(parkingEntry('lot-b')->get('city'))->toBe('Little Rock');
-    expect(parkingEntry('lot-b-2')->get('city'))->toBe('Conway');
+    expect(parkingEntry('lot-b')->get('address'))->toBe(parkingAddress('Little Rock'));
+    expect(parkingEntry('lot-b-2')->get('address'))->toBe(parkingAddress('Conway'));
 });
 
 it('gives a curated entry to the first term whose title matches it, and a new entry to the next', function (): void {
@@ -528,8 +557,8 @@ it('gives a curated entry to the first term whose title matches it, and a new en
     ]);
 
     expect([$result->created, $result->updated])->toBe([1, 1]);
-    expect(parkingEntry('curated-deck')->get('city'))->toBe('Little Rock');
-    expect(parkingEntry('deck-west')->get('city'))->toBe('Conway');
+    expect(parkingEntry('curated-deck')->get('address'))->toBe(parkingAddress('Little Rock'));
+    expect(parkingEntry('deck-west')->get('address'))->toBe(parkingAddress('Conway'));
 });
 
 it('refuses to create an entry when the collection has no parking_facility blueprint', function (): void {
@@ -621,7 +650,7 @@ it('leaves an entry in another site alone, whatever its slug', function (): void
     $other->blueprint('parking_facility');
     $other->locale('other');
     $other->slug('deck');
-    $other->data(['title' => 'Deck', 'city' => 'Conway']);
+    $other->data(['title' => 'Deck', 'address' => parkingAddress('Conway')]);
     $other->save();
 
     $result = parkingImport([parkingTerm(8530, 'deck', 'Deck', ['parking_city' => 'Little Rock'])]);
@@ -629,7 +658,7 @@ it('leaves an entry in another site alone, whatever its slug', function (): void
     expect([$result->created, $result->updated])->toBe([1, 0]);
     $kept = EntryFacade::find($other->id());
 
-    expect($kept instanceof Entry ? $kept->get('city') : null)->toBe('Conway');
+    expect($kept instanceof Entry ? $kept->get('address') : null)->toBe(parkingAddress('Conway'));
 });
 
 it('writes a new entry into the site the run names', function (): void {
@@ -681,22 +710,22 @@ it('reports every region as unmatched when the regions taxonomy does not exist',
 });
 
 it('does not match an untitled entry to a term with no name', function (): void {
-    parkingCurated('untitled', 'parking_facility', ['title' => '  ', 'city' => 'Conway']);
+    parkingCurated('untitled', 'parking_facility', ['title' => '  ', 'address' => parkingAddress('Conway')]);
 
     // With no name either way the entry is titled with the slug, and the blank term name matches nothing
     $result = parkingImport([array_replace(parkingTerm(8560, 'deck', '', ['parking_city' => 'Little Rock']), ['name' => ''])]);
 
     expect($result->created)->toBe(1);
-    expect(parkingEntry('untitled')->get('city'))->toBe('Conway');
+    expect(parkingEntry('untitled')->get('address'))->toBe(parkingAddress('Conway'));
 });
 
 it('matches only a parking entry carrying the title', function (): void {
-    parkingCurated('other-lot', 'parking_facility', ['title' => 'Other', 'city' => 'Conway']);
+    parkingCurated('other-lot', 'parking_facility', ['title' => 'Other', 'address' => parkingAddress('Conway')]);
 
     $result = parkingImport([parkingTerm(8570, 'deck', 'Deck', ['parking_city' => 'Little Rock'])]);
 
     expect($result->created)->toBe(1);
-    expect(parkingEntry('other-lot')->get('city'))->toBe('Conway');
+    expect(parkingEntry('other-lot')->get('address'))->toBe(parkingAddress('Conway'));
 });
 
 it('looks past an entry another term holds by slug to the next one with the title', function (): void {
@@ -709,7 +738,7 @@ it('looks past an entry another term holds by slug to the next one with the titl
     ]);
 
     expect($result->created)->toBe(0);
-    expect(parkingEntry('free')->get('city'))->toBe('Little Rock');
+    expect(parkingEntry('free')->get('address'))->toBe(parkingAddress('Little Rock'));
 });
 
 it('looks past an entry an earlier term wrote to the next one with the title', function (): void {
@@ -723,8 +752,8 @@ it('looks past an entry an earlier term wrote to the next one with the title', f
     ]);
 
     expect($result->created)->toBe(0);
-    expect(parkingEntry('alpha')->get('city'))->toBe('Conway');
-    expect(parkingEntry('beta')->get('city'))->toBe('Little Rock');
+    expect(parkingEntry('alpha')->get('address'))->toBe(parkingAddress('Conway'));
+    expect(parkingEntry('beta')->get('address'))->toBe(parkingAddress('Little Rock'));
 });
 
 it('keys no written entry under a term with no id', function (): void {
@@ -740,8 +769,7 @@ it('replaces what was added by hand on a re-run, and publishes the entry', funct
 
     $entry = parkingEntry('deck');
     $id = $entry->id();
-    $entry->set('city', 'Conway');
-    $entry->set('zip', '72205');
+    $entry->set('address', parkingAddress('Conway', ['postal_code' => '72205']));
     $entry->set('photo', 'by-hand.jpg');
     $entry->set('updated_by', 'an-editor');
     $entry->published(false);
@@ -754,8 +782,7 @@ it('replaces what was added by hand on a re-run, and publishes the entry', funct
         ->and($result->kept)->toBe([])
         ->and($entry->id())->toBe($id)
         ->and($entry->published())->toBeTrue()
-        ->and($entry->get('city'))->toBe('Little Rock')
-        ->and($entry->get('zip'))->toBeNull()
+        ->and($entry->get('address'))->toBe(parkingAddress('Little Rock'))
         ->and($entry->get('photo'))->toBeNull()
         ->and($entry->get('updated_by'))->toBe('an-editor');
 });
@@ -772,7 +799,7 @@ it('publishes an entry whose data already matches', function (): void {
 });
 
 it('leaves existing entries as they are when terms are not overwritten, and still creates new ones', function (): void {
-    $curated = parkingCurated('deck', 'parking_facility', ['title' => 'Deck', 'city' => 'Conway']);
+    $curated = parkingCurated('deck', 'parking_facility', ['title' => 'Deck', 'address' => parkingAddress('Conway')]);
     $curated->published(false);
     $curated->save();
 
@@ -789,13 +816,13 @@ it('leaves existing entries as they are when terms are not overwritten, and stil
         ->and($result->entries[7800] ?? null)->toBe($curated->id())
         ->and($result->entries[7802] ?? null)->toBe(parkingEntry('lot')->id())
         ->and(parkingEntry('deck')->get('title'))->toBe('Deck')
-        ->and(parkingEntry('deck')->get('city'))->toBe('Conway')
+        ->and(parkingEntry('deck')->get('address'))->toBe(parkingAddress('Conway'))
         ->and(parkingEntry('deck')->published())->toBeFalse()
-        ->and(parkingEntry('lot')->get('city'))->toBe('Little Rock');
+        ->and(parkingEntry('lot')->get('address'))->toBe(parkingAddress('Little Rock'));
 });
 
 it('gives an entry left as it is to one term only', function (): void {
-    parkingCurated('curated-deck', 'parking_facility', ['title' => 'Deck', 'city' => 'Conway']);
+    parkingCurated('curated-deck', 'parking_facility', ['title' => 'Deck', 'address' => parkingAddress('Conway')]);
 
     $result = parkingImport([
         parkingTerm(8420, 'deck-east', 'Deck', ['parking_city' => 'Little Rock']),
@@ -803,8 +830,8 @@ it('gives an entry left as it is to one term only', function (): void {
     ], false);
 
     expect([$result->created, $result->unchanged])->toBe([1, 1])
-        ->and(parkingEntry('curated-deck')->get('city'))->toBe('Conway')
-        ->and(parkingEntry('deck-west')->get('city'))->toBe('Benton');
+        ->and(parkingEntry('curated-deck')->get('address'))->toBe(parkingAddress('Conway'))
+        ->and(parkingEntry('deck-west')->get('address'))->toBe(parkingAddress('Benton'));
 });
 
 /**
@@ -826,13 +853,13 @@ it('stamps a created entry with the term it came from', function (): void {
 });
 
 it('stamps an entry it matched, and keeps the values it writes', function (): void {
-    parkingCurated('deck', 'parking_facility', ['title' => 'Deck', 'city' => 'Conway']);
+    parkingCurated('deck', 'parking_facility', ['title' => 'Deck', 'address' => parkingAddress('Conway')]);
 
     $result = parkingImportFrom([parkingTerm(7800, 'deck', 'Deck', ['parking_city' => 'Little Rock'])], 'https://uamshealth.com');
 
     expect($result->updated)->toBe(1)
         ->and(parkingEntry('deck')->get('wordpress_source'))->toBe(['site' => 'uamshealth.com', 'id' => 7800, 'type' => 'term'])
-        ->and(parkingEntry('deck')->get('city'))->toBe('Little Rock');
+        ->and(parkingEntry('deck')->get('address'))->toBe(parkingAddress('Little Rock'));
 });
 
 it('counts a missing stamp as a change once, then writes nothing, also over entries read from their files', function (): void {
@@ -868,7 +895,7 @@ it('keeps the stamp an entry holds when a run names no site', function (): void 
 
     expect($result->updated)->toBe(1)
         ->and(parkingEntry('deck')->get('wordpress_source'))->toBe(['site' => 'uamshealth.com', 'id' => 7800, 'type' => 'term'])
-        ->and(parkingEntry('deck')->get('city'))->toBe('Conway');
+        ->and(parkingEntry('deck')->get('address'))->toBe(parkingAddress('Conway'));
 });
 
 it('stamps nothing for a term with no id or a site with no host', function (): void {

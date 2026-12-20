@@ -422,6 +422,20 @@ abstract class FacilityEntryWriter
     }
 
     /**
+     * The values that hold something, in the order of their handles.
+     *
+     * @param  array<array-key, mixed>  $values  The values, keyed by field handle
+     * @return array<string, mixed> The filled values, sorted by handle
+     */
+    private static function sorted(array $values): array
+    {
+        $filled = self::filled($values);
+        \ksort($filled);
+
+        return $filled;
+    }
+
+    /**
      * The form of a value to store: the stored one where it already says the same.
      *
      * @param  Entry  $entry  The entry
@@ -448,6 +462,11 @@ abstract class FacilityEntryWriter
         }
 
         if ($current === self::asStored($value)) {
+            return $current;
+        }
+
+        // An address an editor saved may hold blank subfields, or the same ones in another order
+        if ($handle === 'address' && \is_array($value) && \is_array($current) && self::sorted($current) === self::sorted($value)) {
             return $current;
         }
 
