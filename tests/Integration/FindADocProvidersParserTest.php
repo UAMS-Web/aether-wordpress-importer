@@ -182,7 +182,7 @@ it('maps every field of a full block', function (): void {
         'enable_filtering' => true,
         'enabled' => true,
         'expertise' => ['cardiology-1-bbbb'],
-        'locations' => ['main-clinic-2-cccc'],
+        'clinical_locations' => ['main-clinic-2-cccc'],
         'regions' => ['central'],
         'providers' => ['dr-smith-7-aaaa'],
         'more_heading' => 'More doctors',
@@ -279,7 +279,7 @@ it('keeps a block with any one filter', function (string $key, array $entries, a
     ], $terms, $entries))->toBe($expected);
 })->with([
     'expertise' => ['block_fad_providers_filter_aoe', ['clinical_expertise:5' => ['aoe-5-x']], [], fadOneFilter('expertise', ['aoe-5-x'])],
-    'a location' => ['block_fad_providers_filter_location', ['clinical_locations:5' => ['loc-5-x']], [], fadOneFilter('locations', ['loc-5-x'])],
+    'a location' => ['block_fad_providers_filter_location', ['clinical_locations:5' => ['loc-5-x']], [], fadOneFilter('clinical_locations', ['loc-5-x'])],
     'a region' => ['block_fad_providers_filter_region', [], [fadTerm('5', 'north')], fadOneFilter('regions', ['north'])],
     'a provider' => ['block_fad_providers_filter_ids', ['people:5' => ['doc-5-x']], [], fadOneFilter('providers', ['doc-5-x'])],
 ]);
@@ -326,7 +326,7 @@ it('reports each filtered post no entry carries, once per page, and keeps the re
         ]);
 })->with([
     'expertise' => ['block_fad_providers_filter_aoe', 'expertise', 'clinical_expertise', 'expertise'],
-    'a location' => ['block_fad_providers_filter_location', 'location', 'clinical_locations', 'locations'],
+    'a location' => ['block_fad_providers_filter_location', 'location', 'clinical_locations', 'clinical_locations'],
 ]);
 
 it('reports a provider no entry carries, and keeps the ones it can', function (): void {

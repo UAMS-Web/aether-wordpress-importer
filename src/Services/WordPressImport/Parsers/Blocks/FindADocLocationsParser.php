@@ -174,7 +174,7 @@ class FindADocLocationsParser
         $locationTypes = $this->resolveTerms($filterType, $terms, 'location_type', $site, $pageSlug, $link, 'location_types', $references);
         $expertise = $this->resolvePosts($filterAoe, 'expertise', $site, $pageSlug, 'expertise', $references);
         $regions = $this->resolveTerms($filterRegion, $terms, 'region', $site, $pageSlug, $link, 'regions', $references);
-        $locations = $this->resolvePosts($filterIds, 'location', $site, $pageSlug, 'locations', $references);
+        $locations = $this->resolvePosts($filterIds, 'location', $site, $pageSlug, 'clinical_locations', $references);
 
         // Validate "more" link fields if enabled
         if ($moreQuery) {
@@ -216,7 +216,7 @@ class FindADocLocationsParser
         }
 
         if ($locations !== []) {
-            $result['locations'] = $locations; // Optional entries
+            $result['clinical_locations'] = $locations; // Optional entries
         }
 
         if ($moreQuery) {

@@ -284,9 +284,9 @@ function carriedPage(array $order, ?array $locations = null, array $record = [],
         'original_wordpress_url' => 'https://uamshealth.com/northwest/',
         'page_builder' => [
             ['id' => 'other001', 'type' => 'text'],
-            ['id' => 'block001', 'type' => 'uamsweb_block_fad_locations', ...($locations === null ? [] : ['locations' => $locations])],
+            ['id' => 'block001', 'type' => 'uamsweb_block_fad_locations', ...($locations === null ? [] : ['clinical_locations' => $locations])],
         ],
-        'wordpress_unresolved_references' => [['set' => 'block001', 'field' => 'locations', 'wordpress_type' => 'location', 'order' => $order, ...$record]],
+        'wordpress_unresolved_references' => [['set' => 'block001', 'field' => 'clinical_locations', 'wordpress_type' => 'location', 'order' => $order, ...$record]],
     ], $site);
 }
 
@@ -297,7 +297,7 @@ function carriedPage(array $order, ?array $locations = null, array $record = [],
  */
 function carriedLocations(string $id = 'page-default'): mixed
 {
-    return carriedBlocks($id, ['locations'])[1]['locations'] ?? null;
+    return carriedBlocks($id, ['clinical_locations'])[1]['clinical_locations'] ?? null;
 }
 
 it('fills in a page\'s block references in the invocation that imports their targets (#998)', function (): void {
@@ -335,11 +335,11 @@ it('fills in a page\'s block references in the invocation that imports their tar
     (new DeferredProcessingCoordinator)->processFinal('default', new BufferedOutput);
 
     $page = carriedOnlyId('pages');
-    $fields = ['type', 'location_types', 'expertise', 'regions', 'locations', 'providers'];
+    $fields = ['type', 'location_types', 'expertise', 'regions', 'clinical_locations', 'providers'];
 
     expect(carriedBlocks($page, $fields))->toBe([
-        ['type' => 'uamsweb_block_fad_locations', 'regions' => ['south'], 'locations' => ['main-clinic-7']],
-        ['type' => 'uamsweb_block_fad_providers', 'locations' => ['main-clinic-7'], 'regions' => ['south', 'term-42', 'term-41']],
+        ['type' => 'uamsweb_block_fad_locations', 'regions' => ['south'], 'clinical_locations' => ['main-clinic-7']],
+        ['type' => 'uamsweb_block_fad_providers', 'clinical_locations' => ['main-clinic-7'], 'regions' => ['south', 'term-42', 'term-41']],
     ])
         // The order kept holds what was found too, so a late one can go beside it
         ->and(array_column(array_filter(UnresolvedReferenceMarkers::records(carriedData($page)['wordpress_unresolved_references'] ?? null), static fn (array $record): bool => $record['field'] === 'regions'), 'order'))->toEqual([
@@ -381,13 +381,13 @@ it('fills in a page\'s block references in the invocation that imports their tar
             'location_types' => ['hospital'],
             'expertise' => [$expertise],
             'regions' => ['south', 'northwest-arkansas'],
-            'locations' => ['south-9', 'main-clinic-7', 'north-8'],
+            'clinical_locations' => ['south-9', 'main-clinic-7', 'north-8'],
         ],
         [
             'type' => 'uamsweb_block_fad_providers',
             'expertise' => [$expertise],
             'regions' => ['south', 'central', 'northwest-arkansas'],
-            'locations' => ['main-clinic-7', 'north-8'],
+            'clinical_locations' => ['main-clinic-7', 'north-8'],
             'providers' => ['dr-smith-55'],
         ],
     ])->and(carriedData($page))->not->toHaveKey('wordpress_unresolved_references')
@@ -444,7 +444,7 @@ it('keeps what is still open, and reports it with the page and the id', function
 
     expect(carriedLocations())->toBe(['a', 'loc-8'])
         ->and(carriedData('page-default')['wordpress_unresolved_references'] ?? null)->toBe([
-            ['set' => 'block001', 'field' => 'locations', 'wordpress_type' => 'location', 'order' => [['value' => 'a'], ['source' => carriedSource(9)], ['value' => 'loc-8']]],
+            ['set' => 'block001', 'field' => 'clinical_locations', 'wordpress_type' => 'location', 'order' => [['value' => 'a'], ['source' => carriedSource(9)], ['value' => 'loc-8']]],
         ])
         ->and($warnings)->toHaveCount(1)
         ->and($warnings[0])->toMatchArray(['site' => 'default', 'page_slug' => 'page-default', 'page_url' => 'https://uamshealth.com/northwest/', 'post_type' => 'location', 'post_id' => '9'])
@@ -498,14 +498,14 @@ it('drops the references of a block an editor deleted, without reporting them', 
 it('counts only what it filled in when another block is gone', function (): void {
     carriedEntry('clinical_locations', 'loc-8', ['wordpress_source' => carriedSource(8)]);
     carriedEntry('pages', 'two', ['wordpress_unresolved_references' => [
-        ['set' => 'deleted1', 'field' => 'locations', 'wordpress_type' => 'location', 'order' => [['source' => carriedSource(8)]]],
-        ['field' => 'locations', 'wordpress_type' => 'location', 'order' => [['source' => carriedSource(8)]]],
+        ['set' => 'deleted1', 'field' => 'clinical_locations', 'wordpress_type' => 'location', 'order' => [['source' => carriedSource(8)]]],
+        ['field' => 'clinical_locations', 'wordpress_type' => 'location', 'order' => [['source' => carriedSource(8)]]],
     ]]);
     $output = new BufferedOutput;
 
     CarriedReferences::resolve('default', $output);
 
-    expect(carriedData('two'))->toBe(['title' => 'two', 'locations' => ['loc-8']])
+    expect(carriedData('two'))->toBe(['title' => 'two', 'clinical_locations' => ['loc-8']])
         ->and($output->fetch())->toBe("Filled in 1 reference(s) of 'two' to content imported after it.".PHP_EOL);
 });
 
@@ -513,14 +513,14 @@ it('matches a target on the site the page came from, whatever site the run impor
     carriedEntry('clinical_locations', 'theirs-8', ['wordpress_source' => carriedSource(8, 'post', 'uamshealth.com/northwest')]);
     carriedTerm('regions', 'theirs', carriedSource(41, 'term', 'uamshealth.com/northwest'));
     carriedEntry('pages', 'two', ['wordpress_unresolved_references' => [
-        ['field' => 'locations', 'wordpress_type' => 'location', 'order' => [['source' => carriedSource(8)], ['source' => carriedSource(8, 'post', 'uamshealth.com/northwest')]]],
+        ['field' => 'clinical_locations', 'wordpress_type' => 'location', 'order' => [['source' => carriedSource(8)], ['source' => carriedSource(8, 'post', 'uamshealth.com/northwest')]]],
         ['field' => 'regions', 'wordpress_type' => 'region', 'order' => [['source' => carriedSource(41, 'term')], ['source' => carriedSource(41, 'term', 'uamshealth.com/northwest')]]],
     ]]);
     ProcessingContext::setSourceSite('https://uamshealth.com/health');
 
     CarriedReferences::resolve('default', new BufferedOutput);
 
-    expect(carriedData('two'))->toMatchArray(['locations' => ['theirs-8'], 'regions' => ['theirs']])
+    expect(carriedData('two'))->toMatchArray(['clinical_locations' => ['theirs-8'], 'regions' => ['theirs']])
         ->and(array_column(ImportWarningManager::getWarnings('content', 'find_a_doc_unresolved_post'), 'post_id'))->toBe(['8'])
         ->and(array_column(ImportWarningManager::getWarnings('content', 'find_a_doc_unresolved_term'), 'term_id'))->toBe(['41']);
 });
@@ -561,12 +561,12 @@ it('reads only the well-formed records and references of a stored marker', funct
         ->and(UnresolvedReferenceMarkers::records([
             'not a record',
             ['field' => 1, 'wordpress_type' => 'location', 'order' => [$slot]],
-            ['field' => 'locations', 'wordpress_type' => 1, 'order' => [$slot]],
-            ['field' => 'locations', 'wordpress_type' => 'location', 'order' => 'a'],
-            ['field' => 'locations', 'wordpress_type' => 'location', 'order' => ['a', [], ['value' => 1], ['source' => ['id' => 8]]]],
-            ['set' => 1, 'field' => 'locations', 'wordpress_type' => 'location', 'order' => ['a', $slot, ['source' => ['site' => 'uamshealth.com', 'id' => '8', 'type' => 'post']]]],
+            ['field' => 'clinical_locations', 'wordpress_type' => 1, 'order' => [$slot]],
+            ['field' => 'clinical_locations', 'wordpress_type' => 'location', 'order' => 'a'],
+            ['field' => 'clinical_locations', 'wordpress_type' => 'location', 'order' => ['a', [], ['value' => 1], ['source' => ['id' => 8]]]],
+            ['set' => 1, 'field' => 'clinical_locations', 'wordpress_type' => 'location', 'order' => ['a', $slot, ['source' => ['site' => 'uamshealth.com', 'id' => '8', 'type' => 'post']]]],
         ]))->toBe([
-            ['set' => null, 'field' => 'locations', 'wordpress_type' => 'location', 'order' => [$slot, ['source' => carriedSource(8)]]],
+            ['set' => null, 'field' => 'clinical_locations', 'wordpress_type' => 'location', 'order' => [$slot, ['source' => carriedSource(8)]]],
         ]);
 });
 
@@ -575,18 +575,18 @@ it('puts a held record on the data that holds its block, and drops a marker from
 
     foreach (['held0001', 'held0002'] as $set) {
         $references = new UnresolvedReferenceCollector;
-        $references->found('locations', 'a');
-        $references->found('locations', 'a');
-        $references->found('locations', '7');
-        $references->found('locations', '07');
+        $references->found('clinical_locations', 'a');
+        $references->found('clinical_locations', 'a');
+        $references->found('clinical_locations', '7');
+        $references->found('clinical_locations', '07');
         $references->found('expertise', 'b');
-        expect($references->missing('locations', 'post', 'location', '8'))->toBeTrue()
-            ->and($references->missing('locations', 'post', 'location', '8'))->toBeTrue();
+        expect($references->missing('clinical_locations', 'post', 'location', '8'))->toBeTrue()
+            ->and($references->missing('clinical_locations', 'post', 'location', '8'))->toBeTrue();
         $references->hold(['id' => $set]);
     }
 
     $stale = ['wordpress_unresolved_references' => ['stale']];
-    $record = static fn (string $set): array => ['set' => $set, 'field' => 'locations', 'wordpress_type' => 'location', 'order' => [['value' => 'a'], ['value' => '7'], ['value' => '07'], ['source' => carriedSource(8)]]];
+    $record = static fn (string $set): array => ['set' => $set, 'field' => 'clinical_locations', 'wordpress_type' => 'location', 'order' => [['value' => 'a'], ['value' => '7'], ['value' => '07'], ['source' => carriedSource(8)]]];
     $nested = ['id' => 'page', 'page_builder' => [['id' => 'held0002', 'inner' => [['id' => 'held0001']]]]];
 
     expect(UnresolvedReferenceMarkers::stamp([...$nested, ...$stale]))->toBe([...$nested, 'wordpress_unresolved_references' => [$record('held0002'), $record('held0001')]])
@@ -600,7 +600,7 @@ it('puts a held record on the data that holds its block, and drops a marker from
 it('cannot keep a reference without a WordPress id, or in a run that names no source site', function (?string $site, string $id, bool $kept): void {
     ProcessingContext::setSourceSite($site);
 
-    expect((new UnresolvedReferenceCollector)->missing('locations', 'post', 'location', $id))->toBe($kept);
+    expect((new UnresolvedReferenceCollector)->missing('clinical_locations', 'post', 'location', $id))->toBe($kept);
 })->with([
     'a post id' => ['https://uamshealth.com', '8', true],
     'not an id' => ['https://uamshealth.com', 'main', false],
@@ -611,7 +611,7 @@ it('cannot keep a reference without a WordPress id, or in a run that names no so
 it('forgets the held records at the end of the final pass', function (): void {
     ProcessingContext::setSourceSite('https://uamshealth.com');
     $references = new UnresolvedReferenceCollector;
-    $references->missing('locations', 'post', 'location', '8');
+    $references->missing('clinical_locations', 'post', 'location', '8');
     $references->hold(['id' => 'held0001']);
 
     (new DeferredProcessingCoordinator)->processFinal('default', new BufferedOutput);
