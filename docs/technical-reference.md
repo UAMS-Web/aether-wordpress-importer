@@ -692,7 +692,7 @@ The following classes in `src/Services/WordPressImport/Parsers/Blocks` handle sp
   - Maps block attributes (heading, description, filters, layout) to `uamsweb_block_logo_list` set.
   - Processes taxonomy terms for categories and labels.
   - Handles sort orders and conditional fields for layout and "more" link.
-  - Keeps a block that lacks a required field and reports it as `block_kept_incomplete` (#919). The front end lists every logo for a block with no category, until an editor picks one.
+  - Keeps a block that lacks a required field and reports it as `block_kept_incomplete` (#919). A block with no category is written with `enabled: false`, because the front end would list every logo for it.
   - Tracks taxonomy terms for validation.
 - **Methods**:
   - `parse()`: Parses a Logo List block into a Statamic replicator set, mapping fields and processing taxonomy terms.

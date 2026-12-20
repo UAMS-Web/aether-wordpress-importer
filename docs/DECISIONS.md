@@ -1936,8 +1936,10 @@ The standalone test bases now refuse stray HTTP: `StatamicTestCase` for `tests/I
 
 **Decided by Josh, 2026-12-18, on #919.** A Find-a-Doc or logo list block with a required field empty is imported with that field empty, and the run's summary reports each one once, with the page and the fields. An editor sees the block and fills in the rest. The parsers dropped these blocks before, with only a log line.
 
+**Decided by Josh, 2026-12-19, on #919.** A logo list with no category is kept switched off (`enabled: false`) until an editor picks one and switches it on. Switched on, it would list every logo on the site, which the WordPress page never showed.
+
 **Rejected: dropping the block.** The page loses its list and nobody sees that it did.
 
 **Rejected: keeping a block without a description and dropping one without a heading.** It saves the blocks that render and still loses the others.
 
-**Accepted cost.** Until an editor fills it in, a block without a heading shows nothing on the front end and its page cannot be saved in the Control Panel. A logo list without a category cannot be saved either, and lists every logo.
+**Accepted cost.** Until an editor fills it in, a block without a heading shows nothing on the front end and its page cannot be saved in the Control Panel. A logo list without a category shows nothing until an editor picks one and switches the block on.

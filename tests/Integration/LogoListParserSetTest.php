@@ -202,6 +202,7 @@ it('treats a non-array data key as an empty block, and keeps it', function (): v
 
     expect($set['block_heading'] ?? null)->toBe('')
         ->and($set['logo_list_filter_category'] ?? null)->toBe([])
+        ->and($set['enabled'] ?? null)->toBeFalse()
         ->and(ImportWarningManager::getWarnings('content', 'block_kept_incomplete'))
         ->toBe([incompleteBlockWarning('acf/logo-list', 'block_heading, logo_list_filter_category', '', null)]);
 })->group('blocks', 'logo-list');
@@ -537,14 +538,14 @@ it('keeps a block missing a required field, and reports it once with the page an
         ->toBe([incompleteBlockWarning('acf/logo-list', $empty, $heading, 'about-us', 'https://uamshealth.com/about-us/')]);
 })->with([
     'no heading' => [['block_logo_list_heading' => '<p> </p>'], ['block_heading' => ''], 'block_heading'],
-    'no category' => [['block_logo_list_filter_ids' => ''], ['logo_list_filter_category' => []], 'logo_list_filter_category'],
-    'a category filter that is not a list' => [['block_logo_list_filter_ids' => '7908'], ['logo_list_filter_category' => []], 'logo_list_filter_category'],
-    'a category the export does not hold' => [['block_logo_list_filter_ids' => ['999999']], ['logo_list_filter_category' => []], 'logo_list_filter_category'],
+    'no category' => [['block_logo_list_filter_ids' => ''], ['logo_list_filter_category' => [], 'enabled' => false], 'logo_list_filter_category'],
+    'a category filter that is not a list' => [['block_logo_list_filter_ids' => '7908'], ['logo_list_filter_category' => [], 'enabled' => false], 'logo_list_filter_category'],
+    'a category the export does not hold' => [['block_logo_list_filter_ids' => ['999999']], ['logo_list_filter_category' => [], 'enabled' => false], 'logo_list_filter_category'],
     'an empty background color' => [['block_logo_list_background_color' => ''], ['background_color' => ''], 'background_color'],
     'no sort order that can be mapped' => [['block_logo_list_order' => ['bogus|ASC', '']], ['logo_list_sort' => []], 'logo_list_sort'],
     'no heading and no category' => [
         ['block_logo_list_heading' => '', 'block_logo_list_filter_ids' => ''],
-        ['block_heading' => '', 'logo_list_filter_category' => []],
+        ['block_heading' => '', 'logo_list_filter_category' => [], 'enabled' => false],
         'block_heading, logo_list_filter_category',
     ],
 ])->group('blocks', 'logo-list');

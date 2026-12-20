@@ -528,7 +528,7 @@ class LogoListParser
             'logo_list_links' => $links, // Required TrueFalse
             'logo_list_sort' => $sortOptions, // Required replicator
             'more_query' => $moreQuery, // Required TrueFalse
-            'enabled' => true, // Standard for replicator sets
+            'enabled' => $filterCategories !== [], // Off without a category, which would list every logo (#919)
         ];
 
         // Include optional and conditional fields
