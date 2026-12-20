@@ -42,7 +42,7 @@ final class LocationFacilityMatcher
     /**
      * The entries, once read: by slug, and the ids by normalized title.
      *
-     * @var ?array{slugs: array<string, array{id: string, blueprint: string}>, titles: array<string, list<array{id: string, blueprint: string}>>}
+     * @var ?array{slugs: array<string, string>, titles: array<string, list<string>>}
      */
     private ?array $index = null;
 
@@ -126,7 +126,7 @@ final class LocationFacilityMatcher
                 continue;
             }
 
-            $data['facility'] = $matches[0]['id'];
+            $data['facility'] = $matches[0];
         }
 
         return ['data' => $data, 'unreadable' => $unreadable];
@@ -137,7 +137,7 @@ final class LocationFacilityMatcher
      *
      * @param  string  $slug  The term slug
      * @param  string  $name  The term name
-     * @return list<array{id: string, blueprint: string}> The matches
+     * @return list<string> The matching entry ids
      */
     private function match(
         string $slug,
@@ -155,7 +155,7 @@ final class LocationFacilityMatcher
     /**
      * Index the entries by slug and by normalized title.
      *
-     * @return array{slugs: array<string, array{id: string, blueprint: string}>, titles: array<string, list<array{id: string, blueprint: string}>>} The index
+     * @return array{slugs: array<string, string>, titles: array<string, list<string>>} The index
      */
     private function buildIndex(): array
     {
@@ -169,12 +169,11 @@ final class LocationFacilityMatcher
                 continue;
             }
 
-            $found = ['id' => $entry['id'], 'blueprint' => $entry['blueprint']];
-            $index['slugs'][$entry['slug']] = $found;
+            $index['slugs'][$entry['slug']] = $entry['id'];
             $title = $entry['title'] ?? null;
 
             if (\is_string($title) && trim($title) !== '') {
-                $index['titles'][self::normalize($title)][] = $found;
+                $index['titles'][self::normalize($title)][] = $entry['id'];
             }
         }
 
