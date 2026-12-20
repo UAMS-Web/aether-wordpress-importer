@@ -1955,3 +1955,13 @@ The standalone test bases now refuse stray HTTP: `StatamicTestCase` for `tests/I
 **Rejected: the guard in the host app's own `Tests\TestCase`.** It would change the host's whole suite to fix this package's tests.
 
 **Accepted cost.** A new Feature test that imports a file must list its address, or it fails naming the address.
+
+## 2026-12-20 An entry that moved in WordPress moves in Statamic, also when existing entries are skipped (#1023)
+
+**Decision.** Pages, areas of expertise and locations store the WordPress parent they were last placed by, as `wordpress_parent`. A run that skips existing entries, or carries only some of them, moves an entry only when the export names a different parent. An entry moved by hand in Statamic otherwise keeps its parent and its place among its siblings.
+
+**Rejected: "Skip" never moves an entry.** Skipping protects an entry's content. A page that moved in WordPress would then stay at its old address with nothing to say so.
+
+**Rejected: the same protection on a full run that overwrites.** Such a run rebuilds the tree in WordPress order, hand moves included, as it does today. Changing that is a separate question.
+
+**Accepted cost.** An entry imported before the value existed cannot be judged: it keeps its place, and the run's summary lists it when WordPress has it elsewhere. On a run that skips every location, a hand move and a WordPress move that together put two locations below each other stop the tree update with an error, as they already did on a partial run.

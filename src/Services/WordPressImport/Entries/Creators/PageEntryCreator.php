@@ -29,6 +29,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processi
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\PeopleShortcodeProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\WpBlockBlockProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\TextProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressParent;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressSource;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHelper;
 
@@ -60,6 +61,14 @@ class PageEntryCreator extends BaseEntryCreator
         // No show-people shortcode has been seen yet. Set here rather than as the
         // property's default, so line coverage reaches it and a mutation run tests it
         $this->hasShowPeople = false;
+    }
+
+    /**
+     * Whether the entries store the WordPress parent the tree places them by (#1023).
+     */
+    protected function tracksWordPressParent(): bool
+    {
+        return true;
     }
 
     /**
@@ -365,6 +374,8 @@ class PageEntryCreator extends BaseEntryCreator
                 ...XpathHelper::extractMigrationRedirectMetadata($page),
                 // The WordPress post this entry came from, named with its site (#928)
                 ...WordPressSource::forItem($xmlParser->getBaseBlogUrl(), $page),
+                // The WordPress parent the tree places it by (#1023)
+                ...WordPressParent::stamp($parentId),
             ];
 
             // Store thumbnail ID in entry data for block processors

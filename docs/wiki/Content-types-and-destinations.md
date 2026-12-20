@@ -42,14 +42,15 @@ The command asks how an item that already exists is handled, for each kind of da
 
 **Overwriting a term, an entry built from a term, or a facility** keeps the item, so its ID and every link to it still work, and replaces what it holds with what the import writes. Anything added or edited by hand in Statamic is lost: a description, an image, a facility's photo, a value WordPress leaves blank, or an unpublished state. The item keeps its slug, and an entry keeps its blueprint. A collection tree of entries built from terms is rebuilt from WordPress.
 
-**Skipping** leaves an existing one as it is. New ones are still created. A skipped page, area of expertise or location still moves in the tree when its WordPress parent changed.
+**Skipping** leaves an existing one as it is. New ones are still created. A skipped page, area of expertise or location keeps its place in the tree too, including one moved by hand in Statamic, on a run that carries every page as well as on one that carries a few. It moves only when its WordPress parent changed since the last import, and its content is still left alone.
 
 **A run that carries only some pages leaves the rest of the page tree alone.** A page the export does not hold keeps its address and its place among its siblings. This covers a WXR file with a few pages in it and a `--modified-after` run, and it is the same for areas of expertise and locations.
 
 - A new page goes under its WordPress parent, including a parent an earlier run imported, after the pages already there. A page whose parent is not on the site goes to the top level.
-- A page the run carries again moves when its WordPress parent changed, and otherwise keeps its place. When its WordPress parent is not on the site, or is now below it in the tree, it keeps the parent it has and the run's summary lists it as `saved_parent_kept`.
+- A page the run carries again moves when its WordPress parent changed since the last import, and otherwise keeps its place, including one moved by hand in Statamic. When its WordPress parent is not on the site, or is now below it in the tree, it keeps the parent it has and the run's summary lists it as `saved_parent_kept`.
 - The home page stays the home page unless the run carries the WordPress site's front page, which then takes its place.
-- A run that carries every page in the tree rebuilds it in WordPress order.
+- An entry imported before the importer recorded WordPress parents keeps its place on its next import. When WordPress has it under a different parent, the run's summary lists it as `saved_parent_kept`, because nothing shows whether it was moved in Statamic or in WordPress. Move it by hand if WordPress is right; later imports compare against the parent recorded on this one.
+- A run that overwrites every page in the tree rebuilds it in WordPress order, and a page moved by hand goes back under its WordPress parent.
 
 **Creating an additional term** makes a second term beside an existing one. It does not apply to entries built from terms or to facilities, because the content that uses them finds them by slug and would never use the copy, so that answer leaves an existing one as it is.
 

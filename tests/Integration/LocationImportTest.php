@@ -20,6 +20,8 @@ use Statamic\Facades\Taxonomy as TaxonomyFacade;
 use Statamic\Facades\Term as TermFacade;
 use Statamic\Facades\YAML;
 use Statamic\Fields\Blueprint;
+use Statamic\Structures\CollectionStructure;
+use Statamic\Structures\CollectionTree;
 use Statamic\Structures\Page;
 use Statamic\Structures\Pages;
 use Statamic\Taxonomies\Taxonomy;
@@ -199,7 +201,8 @@ it('imports every location on the location blueprint, publishing only the publis
         ->and(locationEntry('main-clinic')->published())->toBeTrue()
         ->and(locationEntry('pharmacy')->published())->toBeTrue()
         ->and(locationEntry('old-annex')->published())->toBeFalse()
-        ->and(locationEntry('main-clinic')->id())->toBeString()->toContain('-201-');
+        ->and(locationEntry('main-clinic')->id())->toBeString()->toContain('-201-')
+        ->and(locationEntry('pharmacy')->get('wordpress_parent'))->toBe(201);
 });
 
 it('maps the plain values and converts the rich text', function (): void {
@@ -1192,6 +1195,48 @@ it('keeps locations omitted from a partial export under their saved parent', fun
     expect(locationParentReference(locationEntry('pharmacy')))->toBe($parent)
         ->and(locationParentReference(locationEntry('old-annex')))->toBe($parent)
         ->and(LocalFile::get($omittedPath))->toBe($contents);
+});
+
+it('keeps a location moved in Statamic in place, and moves one that moved in WordPress (#1023)', function (string $behavior, bool $partial): void {
+    locationImportTree();
+    moveLocationPharmacyBelowAnnex();
+    $annex = locationEntry('old-annex')->id();
+
+    $same = locationExport();
+    $moved = locationExport(pharmacyMeta: ['location_parent' => '0']);
+    if ($partial) {
+        keepLocationExportPosts($same, [202]);
+        keepLocationExportPosts($moved, [202]);
+    }
+
+    locationImportTree($same, $behavior);
+    expect(locationParentReference(locationEntry('pharmacy')))->toBe($annex)
+        ->and(locationEntry('pharmacy')->get('wordpress_parent'))->toBe(201);
+
+    locationImportTree($moved, $behavior);
+    expect(locationParentReference(locationEntry('pharmacy')))->toBeNull()
+        ->and(locationEntry('pharmacy')->get('wordpress_parent'))->toBe(0);
+})->with([
+    'skipping, every location' => ['Skip matching files', false],
+    'skipping, that location alone' => ['Skip matching files', true],
+    'overwriting, that location alone' => ['Overwrite matching files', true],
+]);
+
+it('keeps a location with no recorded WordPress parent in place, and reports it (#1023)', function (): void {
+    locationImportTree();
+    moveLocationPharmacyBelowAnnex();
+    $pharmacy = locationEntry('pharmacy');
+    $pharmacy->remove('wordpress_parent');
+    expect($pharmacy->save())->not->toBeFalse();
+    ImportWarningManager::clearWarnings();
+
+    locationImportTree(behavior: 'Skip matching files');
+
+    $warnings = ImportWarningManager::getWarnings('content', 'saved_parent_kept');
+    expect(locationParentReference(locationEntry('pharmacy')))->toBe(locationEntry('old-annex')->id())
+        ->and(locationEntry('pharmacy')->get('wordpress_parent'))->toBe(201)
+        ->and(array_column($warnings, 'post_id'))->toBe(['202'])
+        ->and(array_column($warnings, 'collection'))->toBe(['clinical_locations']);
 });
 
 it('keeps saved sibling order until a rerun covers the entire saved tree', function (): void {
@@ -2287,6 +2332,26 @@ function locationImportTree(?string $path = null, string $behavior = 'Overwrite 
     $run = locationImportRun(entryBehavior: $behavior, path: $path);
     TreeBuilder::resetProcessedCollections();
     app(TreeBuilder::class)->buildAndSaveTree('default', 'location', 'clinical_locations', $run['pageData'], new BufferedOutput);
+}
+
+/**
+ * Save the tree an editor leaves after moving the pharmacy below the annex.
+ */
+function moveLocationPharmacyBelowAnnex(): void
+{
+    $collection = CollectionFacade::findByHandle('clinical_locations');
+    $structure = $collection instanceof EntryCollection ? $collection->structure() : null;
+    $tree = $structure instanceof CollectionStructure ? $structure->in('default') : null;
+
+    if (! $tree instanceof CollectionTree) {
+        throw new RuntimeException('The test location collection has no tree.');
+    }
+
+    $tree->tree([
+        ['entry' => locationEntry('main-clinic')->id()],
+        ['entry' => locationEntry('old-annex')->id(), 'children' => [['entry' => locationEntry('pharmacy')->id()]]],
+    ]);
+    $tree->save();
 }
 
 function locationParentReference(Entry $entry): ?string

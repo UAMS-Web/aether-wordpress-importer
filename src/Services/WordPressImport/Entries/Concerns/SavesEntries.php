@@ -23,6 +23,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWa
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogContextHelper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\SlugGenerator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\UnresolvedReferenceMarkers;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressParent;
 
 /**
  * Saves an entry under the configured overwrite behavior and finds the entry an item already produced.
@@ -263,6 +264,11 @@ trait SavesEntries
             && $data['published'] === true
         ) {
             unset($data['published']);
+        }
+
+        // Until the tree is built, an overwritten entry keeps the WordPress parent it was placed by (#1023)
+        if ($overwrittenEntry instanceof Entry) {
+            $data = WordPressParent::carry($data, $overwrittenEntry);
         }
 
         // Record the references its blocks still wait for, so a later run can fill them in (#998)

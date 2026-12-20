@@ -3,8 +3,11 @@
 declare(strict_types=1);
 
 use App\Services\BardContentSanitizer;
+use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Http;
 use Statamic\Contracts\Entries\Collection;
+use Statamic\Entries\Collection as EntryCollection;
 use Statamic\Entries\Entry;
 use Statamic\Events\EntrySaving;
 use Statamic\Facades\Blueprint as BlueprintFacade;
@@ -14,6 +17,9 @@ use Statamic\Facades\Site;
 use Statamic\Facades\Taxonomy as TaxonomyFacade;
 use Statamic\Facades\Term as TermFacade;
 use Statamic\Fields\Blueprint;
+use Statamic\Structures\CollectionStructure;
+use Statamic\Structures\CollectionTree;
+use Statamic\Structures\Page;
 use Statamic\Taxonomies\Taxonomy;
 use Statamic\Taxonomies\Term;
 use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
@@ -23,6 +29,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\ExpertiseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Structures\TreeBuilder;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
@@ -282,6 +289,7 @@ it('leaves a saved area alone under "Skip matching files", keeping its place in 
     $run = expertiseImportRun([expertisePost(508, 'kept-once', [], ['excerpt' => 'Second.', 'parent' => 503])], 'Skip matching files');
 
     expect(expertiseEntry('kept-once')->get('excerpt'))->toBe('First.')
+        ->and(expertiseEntry('kept-once')->get('wordpress_parent'))->toBe(503)
         ->and(expertiseParent($run['pages'], '508'))->toBe('503')
         ->and($run['output'])->toContain('as it already exists');
 });
@@ -740,3 +748,90 @@ it('leaves an area the site refused to save out of the tree, reporting it (#837)
         ->and(ImportWarningManager::getWarnings('content', 'save_refused'))->toHaveCount(1)
         ->and($run['output'])->not->toContain("Created entry 'refused'");
 });
+
+/**
+ * The saved tree of `clinical_expertise`, giving the collection a structure first when it has none.
+ */
+function expertiseTree(): CollectionTree
+{
+    $collection = CollectionFacade::findByHandle('clinical_expertise');
+
+    if (! $collection instanceof EntryCollection) {
+        throw new RuntimeException('The test collection was not created.');
+    }
+
+    if ($collection->hasStructure() !== true) {
+        $collection->structureContents(['root' => false]);
+        $collection->save();
+    }
+
+    $structure = $collection->structure();
+    $tree = $structure instanceof CollectionStructure ? ($structure->in('default') ?? $structure->makeTree('default', [])) : null;
+
+    if (! $tree instanceof CollectionTree) {
+        throw new RuntimeException('The test collection has no tree.');
+    }
+
+    return $tree;
+}
+
+/**
+ * Import areas and build the tree, as a fresh run does.
+ *
+ * @param  list<array<string, mixed>>  $posts  The area records
+ * @param  string  $behavior  The entry overwrite behavior
+ */
+function expertiseImportTree(array $posts, string $behavior = 'Overwrite matching files'): void
+{
+    expertiseTree();
+
+    // The first faked response to match a request answers it, so drop the ones an earlier export faked
+    Http::swap(new Factory);
+    $run = expertiseImportRun($posts, $behavior);
+    TreeBuilder::resetProcessedCollections();
+    app(TreeBuilder::class)->buildAndSaveTree('default', 'expertise', 'clinical_expertise', $run['pages'], new BufferedOutput, 'https://example.test');
+    TreeBuilder::resetProcessedCollections();
+}
+
+/**
+ * The entry ID of an area's parent in the tree.
+ *
+ * @param  string  $slug  The area's slug
+ */
+function expertiseTreeParent(string $slug): ?string
+{
+    $parent = expertiseEntry($slug)->parent();
+    $reference = $parent instanceof Page ? $parent->reference() : null;
+
+    return is_string($reference) ? $reference : null;
+}
+
+it('keeps an area moved in Statamic in place, and moves one that moved in WordPress (#1023)', function (string $behavior, bool $partial, string $excerpt): void {
+    $heart = static fn (int $parent, string $excerpt): array => expertisePost(603, 'heart-failure', [], ['parent' => $parent, 'excerpt' => $excerpt]);
+    $others = [expertisePost(601, 'cardiology'), expertisePost(602, 'surgery')];
+    expertiseImportTree([...$others, $heart(601, 'First.')]);
+    $surgery = expertiseEntry('surgery')->id();
+    expect(expertiseTreeParent('heart-failure'))->toBe(expertiseEntry('cardiology')->id());
+
+    $tree = expertiseTree();
+    $tree->tree([
+        ['entry' => expertiseEntry('cardiology')->id()],
+        ['entry' => $surgery, 'children' => [['entry' => expertiseEntry('heart-failure')->id()]]],
+    ]);
+    $tree->save();
+
+    expertiseImportTree([...($partial ? [] : $others), $heart(601, 'Second.')], $behavior);
+
+    expect(expertiseTreeParent('heart-failure'))->toBe($surgery)
+        ->and(expertiseEntry('heart-failure')->get('excerpt'))->toBe($excerpt);
+
+    expertiseImportTree([...($partial ? [] : $others), $heart(0, 'Second.')], $behavior);
+
+    expect(expertiseTreeParent('heart-failure'))->toBeNull()
+        ->and(expertiseEntry('heart-failure')->get('excerpt'))->toBe($excerpt)
+        ->and(expertiseEntry('heart-failure')->get('wordpress_parent'))->toBe(0);
+})->with([
+    'skipping, every area' => ['Skip matching files', false, 'First.'],
+    'skipping, that area alone' => ['Skip matching files', true, 'First.'],
+    'overwriting, that area alone' => ['Overwrite matching files', true, 'Second.'],
+]);

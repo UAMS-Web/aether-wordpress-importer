@@ -38,6 +38,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProc
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\StageTimer;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressParent;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressSource;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHelper;
 
@@ -158,6 +159,14 @@ class LocationEntryCreator extends BaseEntryCreator
         private readonly LocationParentOverrides $parentOverrides = new LocationParentOverrides,
         private readonly ClinicalRelationshipMapper $relationshipMapper = new ClinicalRelationshipMapper(self::RELATIONSHIPS, deferMissing: true)
     ) {}
+
+    /**
+     * Whether the entries store the WordPress parent the tree places them by (#1023).
+     */
+    protected function tracksWordPressParent(): bool
+    {
+        return true;
+    }
 
     /**
      * Create entries for every location in the export.
@@ -419,6 +428,8 @@ class LocationEntryCreator extends BaseEntryCreator
             ...XpathHelper::extractMigrationRedirectMetadata($location),
             // The site-qualified source key (#942)
             ...WordPressSource::forItem($xmlParser->getBaseBlogUrl(), $location),
+            // The WordPress parent the tree places it by (#1023)
+            ...WordPressParent::stamp($parentId),
         ];
 
         if ($sourceSite !== null) {

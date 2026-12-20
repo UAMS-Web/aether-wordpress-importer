@@ -9,6 +9,7 @@ use Statamic\Entries\Entry;
 use Statamic\Structures\CollectionTree;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryQueryHelper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressParent;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressSource;
 
 /**
@@ -19,7 +20,11 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPres
  * rows alone: the parent an earlier run imported, the root a run without the front page must keep, and a parent
  * that would put an entry below itself.
  *
- * Locations are prepared by their own creator and do not pass through here.
+ * It also tells an entry moved in Statamic from one moved in WordPress, by the parent {@see WordPressParent} keeps
+ * on each entry (#1023). An entry that did not move in WordPress keeps its saved place when the run skips existing
+ * entries or carries only some of them. A run that overwrites every entry rebuilds the tree in WordPress order.
+ *
+ * A location's creator finds the parents the run does not carry, so locations take {@see self::prepareLocations()}.
  */
 final readonly class SavedTreeRows
 {
@@ -51,37 +56,26 @@ final readonly class SavedTreeRows
         bool $expectsRoot,
         int|string|null $frontKey
     ): array {
-        $validated = $tree->tree();
-        $fileData = $tree->fileData();
-        $written = \is_array($fileData) ? ($fileData['tree'] ?? null) : null;
+        [$present, $saved] = $this->placements($tree);
+        $keys = self::keysByEntry($rows);
+        $keeps = self::keepsPlace($rows, $saved, $keys);
 
-        if (! \is_array($validated) || ! \is_array($written)) {
-            throw new RuntimeException("Could not read the saved tree of '{$this->collection}' before rebuilding it.");
-        }
+        $rows = $this->findParents(self::keepUnmoved($rows, $keeps), $saved);
 
-        // The validated tree also lists entries the file does not place, and leaves out deleted ones
-        $present = self::parents($validated);
-        $saved = \array_intersect_key(self::parents($written), $present);
-
-        $keys = [];
-        foreach ($rows as $key => $row) {
-            $keys[self::text($row, 'entry')] = $key;
-        }
-
-        $rows = $this->findParents($rows, $saved);
-
-        // A run that carries every placed entry, the front page included, is built as it always was
+        // A run that overwrites every placed entry, the front page included, is built as it always was
         if ($frontKey === null) {
             $root = $expectsRoot ? \array_key_first($saved) : null;
         } else {
             $partial = \array_diff_key($saved, $keys) !== [];
-            $root = $partial ? self::text($rows[$frontKey] ?? null, 'entry') : null;
+            $root = $partial || self::skipsExisting($rows[$frontKey] ?? null) ? self::text($rows[$frontKey] ?? null, 'entry') : null;
         }
 
         // Entry IDs can be numeric, which an array key gives back as an integer
         $root = (string) $root;
+        $rows = $this->keepUnrecorded($rows, $saved, $keeps, $root);
+
         if ($root !== '') {
-            $rows = self::keepRoot($rows, $root);
+            $rows = self::keepRoot($rows, $saved, $root);
         }
 
         $rows = $this->keepParentsOutOfCycles($rows, $keys, $saved, \array_intersect_key($keys, $saved));
@@ -92,6 +86,245 @@ final readonly class SavedTreeRows
         }
 
         return $rows;
+    }
+
+    /**
+     * Prepare the rows of a location run, whose creator already found the parents the run does not carry.
+     *
+     * @param  array<int|string, mixed>  $rows  The run's rows, keyed by WordPress post ID
+     * @param  CollectionTree  $tree  The saved tree
+     * @return array<int|string, mixed> The prepared rows
+     *
+     * @throws RuntimeException When the saved tree cannot be read
+     */
+    public function prepareLocations(
+        array $rows,
+        CollectionTree $tree
+    ): array {
+        [, $saved] = $this->placements($tree);
+        $keeps = self::keepsPlace($rows, $saved, self::keysByEntry($rows));
+
+        return $this->keepUnrecorded(self::keepUnmoved($rows, $keeps), $saved, $keeps, null);
+    }
+
+    /**
+     * The WordPress parent each entry is placed by once the prepared rows are saved.
+     *
+     * An entry that keeps its place because its parent could not be applied is left out, so its stored parent still
+     * differs from the export's and a later run tries again. A new entry in that position is at the top level.
+     *
+     * @param  array<int|string, mixed>  $rows  The run's rows, as the creator gave them
+     * @param  array<int|string, mixed>  $prepared  The same rows, prepared
+     * @param  CollectionTree  $tree  The saved tree, before the run replaces it
+     * @return list<array{Entry, string}> Each entry, and the post ID of its parent
+     *
+     * @throws RuntimeException When the saved tree cannot be read
+     */
+    public function placedBy(
+        array $rows,
+        array $prepared,
+        CollectionTree $tree
+    ): array {
+        [, $saved] = $this->placements($tree);
+        $placed = [];
+
+        foreach ($rows as $key => $row) {
+            $entry = self::trackedEntry($row);
+
+            if (! $entry instanceof Entry) {
+                continue;
+            }
+
+            $after = $prepared[$key] ?? null;
+            $parent = self::text($after, 'parent');
+
+            if (
+                self::text($after, 'record_parent') !== ''
+                || $parent === '0'
+                || self::requestedParent($after, $prepared) !== ''
+            ) {
+                $placed[] = [$entry, self::text($row, 'parent')];
+            } elseif (! \array_key_exists(self::text($row, 'entry'), $saved)) {
+                $placed[] = [$entry, '0'];
+            }
+        }
+
+        return $placed;
+    }
+
+    /**
+     * Whether a row comes from a run that leaves existing entries as they are.
+     *
+     * @param  mixed  $row  The row
+     */
+    public static function skipsExisting(
+        mixed $row
+    ): bool {
+        return \is_array($row) && ($row['skip_existing'] ?? false) === true;
+    }
+
+    /**
+     * The entry of a row whose content type stores the WordPress parent.
+     *
+     * Only such a row says whether the run skips existing entries. The other types have no WordPress parent to compare.
+     *
+     * @param  mixed  $row  The row
+     * @return ?Entry The entry, or null when the row has none or its type stores no parent
+     */
+    private static function trackedEntry(
+        mixed $row
+    ): ?Entry {
+        $entry = \is_array($row) && isset($row['skip_existing']) ? ($row['entry_object'] ?? null) : null;
+
+        return $entry instanceof Entry ? $entry : null;
+    }
+
+    /**
+     * Read where the saved tree places each entry.
+     *
+     * @param  CollectionTree  $tree  The saved tree
+     * @return array{array<int|string, ?string>, array<int|string, ?string>} The parent of each entry there is, and of each one the tree file places
+     *
+     * @throws RuntimeException When the saved tree cannot be read
+     */
+    private function placements(
+        CollectionTree $tree
+    ): array {
+        $validated = $tree->tree();
+        $fileData = $tree->fileData();
+        $written = \is_array($fileData) ? ($fileData['tree'] ?? null) : null;
+
+        if (! \is_array($validated) || ! \is_array($written)) {
+            throw new RuntimeException("Could not read the saved tree of '{$this->collection}' before rebuilding it.");
+        }
+
+        // The validated tree also lists entries the file does not place, and leaves out deleted ones
+        $present = self::parents($validated);
+
+        return [$present, \array_intersect_key(self::parents($written), $present)];
+    }
+
+    /**
+     * Index the row key of each entry a run carries.
+     *
+     * @param  array<int|string, mixed>  $rows  The run's rows
+     * @return array<int|string, int|string> Row keys by entry ID
+     */
+    private static function keysByEntry(
+        array $rows
+    ): array {
+        $keys = [];
+
+        foreach ($rows as $key => $row) {
+            $keys[self::text($row, 'entry')] = $key;
+        }
+
+        return $keys;
+    }
+
+    /**
+     * Find the carried entries that move only when they moved in WordPress.
+     *
+     * Those are the placed entries of a run that skips existing entries, or that carries only some of them.
+     *
+     * @param  array<int|string, mixed>  $rows  The run's rows
+     * @param  array<int|string, ?string>  $saved  The parent of each placed entry
+     * @param  array<int|string, int|string>  $keys  The row key of each entry the run carries
+     * @return array<int|string, ?string> The WordPress parent each one stores, or null for none, by row key
+     */
+    private static function keepsPlace(
+        array $rows,
+        array $saved,
+        array $keys
+    ): array {
+        $partial = \array_diff_key($saved, $keys) !== [];
+        $keeps = [];
+
+        foreach (\array_intersect_key($keys, $saved) as $key) {
+            $row = $rows[$key];
+            $entry = self::trackedEntry($row);
+
+            if ($entry instanceof Entry && ($partial || self::skipsExisting($row))) {
+                $keeps[$key] = WordPressParent::stored($entry);
+            }
+        }
+
+        return $keeps;
+    }
+
+    /**
+     * Keep the saved parent of each entry whose WordPress parent is the one it was last placed by.
+     *
+     * @param  array<int|string, mixed>  $rows  The run's rows
+     * @param  array<int|string, ?string>  $keeps  The stored parent of each entry that can keep its place, by row key
+     * @return array<int|string, mixed> The rows
+     */
+    private static function keepUnmoved(
+        array $rows,
+        array $keeps
+    ): array {
+        foreach ($keeps as $key => $stored) {
+            if (self::text($rows[$key], 'parent') === $stored) {
+                $rows[$key] = self::withSavedParent($rows[$key]);
+            }
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Keep the saved parent of each entry that stores no WordPress parent, and report the ones WordPress places elsewhere.
+     *
+     * Nothing tells whether such an entry moved here or in WordPress. Its parent is stored from this run on.
+     *
+     * @param  array<int|string, mixed>  $rows  The run's rows
+     * @param  array<int|string, ?string>  $saved  The parent of each placed entry
+     * @param  array<int|string, ?string>  $keeps  The stored parent of each entry that can keep its place, by row key
+     * @param  ?string  $root  The root's entry ID, empty when the run keeps none and null when the tree never has one
+     * @return array<int|string, mixed> The rows
+     */
+    private function keepUnrecorded(
+        array $rows,
+        array $saved,
+        array $keeps,
+        ?string $root
+    ): array {
+        foreach ($keeps as $key => $stored) {
+            $row = $rows[$key];
+            $entry = self::text($row, 'entry');
+
+            // A blank parent already keeps the saved one, and the root is placed by its own rule
+            if ($stored !== null || ! \is_array($row) || self::text($row, 'parent') === '' || $entry === $root) {
+                continue;
+            }
+
+            $requested = self::requestedParent($row, $rows);
+            $current = self::text($saved, $entry);
+
+            // An entry below the root is listed at the top level, so the two name the same place
+            if (($requested === $root ? '' : $requested) !== ($current === $root ? '' : $current)) {
+                $this->reportKeptParent($key, $row, 'its WordPress parent is another one, and no earlier run recorded whether it moved in WordPress');
+            }
+
+            $rows[$key] = [...self::withSavedParent($row), 'record_parent' => '1'];
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Make a row keep the parent the saved tree gives its entry.
+     *
+     * @param  mixed  $row  The row
+     * @return array<array-key, mixed> The row
+     */
+    private static function withSavedParent(
+        mixed $row
+    ): array {
+        $kept = \is_array($row) ? $row : [];
+        unset($kept['requested_parent_entry']);
+
+        return [...$kept, 'parent' => ''];
     }
 
     /**
@@ -214,11 +447,13 @@ final readonly class SavedTreeRows
      * Statamic refuses a root with children, so an entry whose parent is the root is listed at the top level.
      *
      * @param  array<int|string, mixed>  $rows  The run's rows
+     * @param  array<int|string, ?string>  $saved  The parent of each placed entry
      * @param  string  $root  The root's entry ID
      * @return array<int|string, mixed> The rows
      */
     private static function keepRoot(
         array $rows,
+        array $saved,
         string $root
     ): array {
         foreach ($rows as $key => $row) {
@@ -226,9 +461,13 @@ final readonly class SavedTreeRows
                 continue;
             }
 
-            $isRoot = self::text($row, 'entry') === $root;
+            $entry = self::text($row, 'entry');
+            $isRoot = $entry === $root;
 
-            if ($isRoot || self::requestedParent($row, $rows) === $root) {
+            // An entry that keeps its saved parent can be below a page that is only now the root
+            $parent = self::text($row, 'parent') === '' ? self::text($saved, $entry) : self::requestedParent($row, $rows);
+
+            if ($isRoot || $parent === $root) {
                 unset($row['requested_parent_entry']);
                 $rows[$key] = [...$row, 'parent' => '0', ...($isRoot ? ['saved_sibling_position' => 0] : [])];
             }
@@ -263,8 +502,8 @@ final readonly class SavedTreeRows
                 continue;
             }
 
-            unset($row['requested_parent_entry'], $movable[$entry]);
-            $rows[$key] = [...$row, 'parent' => ''];
+            unset($movable[$entry]);
+            $rows[$key] = self::withSavedParent($row);
             $this->reportKeptParent($key, $row, 'its WordPress parent is below it in the saved tree');
 
             // The saved parent can close a cycle through an entry already passed, so check the others again

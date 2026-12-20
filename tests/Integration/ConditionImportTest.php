@@ -295,6 +295,8 @@ it('leaves a saved condition alone under "Skip matching files", keeping it in th
         ->and($run['output'])->toContain('as it already exists')
         ->and($run['output'])->not->toContain("Processing condition 'kept")
         ->and(conditionPageTitles($run['pageData']))->toBe([305 => 'Kept'])
+        // Conditions have no WordPress parent, so the tree builder is not asked to compare one (#1023)
+        ->and($run['pageData']['305'] ?? null)->toBeArray()->not->toHaveKey('skip_existing')
         ->and(new ReflectionProperty(LinkProcessor::class, 'urlToPostIdMap')->getValue())->toMatchArray([$link => '305']);
 });
 
