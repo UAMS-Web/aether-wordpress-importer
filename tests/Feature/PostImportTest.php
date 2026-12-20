@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Config;
-use Illuminate\Support\Facades\Http;
 use Statamic\Assets\Asset as StatamicAsset;
 use Statamic\Entries\Collection as PostsCollection;
 use Statamic\Entries\Entry;
@@ -28,6 +27,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentP
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHelper;
 use UAMSWeb\Aether\WordPressImporter\Tests\Feature\WordPressImportTestCase;
+use UAMSWeb\Aether\WordPressImporter\Tests\Support\DownloadFakes;
 
 uses(WordPressImportTestCase::class);
 
@@ -47,6 +47,16 @@ const POST_FEATURED_IMAGE_CREDIT = 'Bruce Wayne/UAMS';
 beforeEach(function (): void {
     // Guard the live `content/` submodule against anything this test leaves behind (wordpress-importer-archive#570)
     $this->captureSubmoduleStates();
+
+    // Answer this file's downloads with small files, so no test fetches them from the live site (#882)
+    DownloadFakes::register([
+        'https://communications.uams.edu/web/wp-content/uploads/sites/2/2020/05/fpo_100.jpg',
+        'https://communications.uams.edu/web/wp-content/uploads/sites/2/2020/05/fpo_200.jpg',
+        'https://communications.uams.edu/web/wp-content/uploads/sites/2/2020/05/fpo_400.jpg',
+        'https://news.uams.edu/wp-content/uploads/2025/09/HTYH-09-08-25-Teen-Health-Once-a-year.mp3',
+        'https://news.uams.edu/wp-content/uploads/2025/09/HTYH-09-09-25-Teen-Health-Vaccinations.mp3',
+        'https://news.uams.edu/wp-content/uploads/2025/09/REL-Fall-Career-Expo-2025.pdf',
+    ]);
 
     // Snapshot the content/assets this test mutates so afterEach can restore them
     // verbatim. The slug-list cleanup misses audio assets that Statamic re-imports
@@ -732,20 +742,6 @@ it('stores the news release entry ID in the imported PDF asset metadata', functi
         // Skip test if asset uploads are disabled in config
         $this::markTestSkipped('Asset uploads disabled in config.');
     }
-
-    // Prevent live HTTP for the PDF URL used in news release test XML
-    $pdfUrl = 'https://news.uams.edu/wp-content/uploads/2025/09/REL-Fall-Career-Expo-2025.pdf';
-
-    // Fake the PDF URL response
-    Http::fake([
-        $pdfUrl => Http::response(
-            "%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n",
-            200,
-            [
-                'Content-Type' => 'application/pdf',
-            ]
-        ),
-    ]);
 
     // Clear importer caches so this test does not reuse another case's path
     AssetImporter::clearFileCache();

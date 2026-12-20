@@ -8,6 +8,7 @@ use Statamic\Facades\Entry as EntryFacade;
 use Statamic\Facades\Stache;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Tests\Feature\WordPressImportTestCase;
+use UAMSWeb\Aether\WordPressImporter\Tests\Support\DownloadFakes;
 
 uses(WordPressImportTestCase::class);
 
@@ -15,6 +16,11 @@ uses(WordPressImportTestCase::class);
 // to leave anything behind afterwards (wordpress-importer-archive#570).
 beforeEach(function (): void {
     $this->captureSubmoduleStates();
+
+    // Answer this file's downloads with small files, so no test fetches them from the live site (#882)
+    DownloadFakes::register([
+        'https://communications.uams.edu/web/wp-content/uploads/sites/2/2020/05/fpo_200.jpg',
+    ]);
 
     // ---
     // Categories and labels both import as entries in site-scoped collections,

@@ -5,10 +5,10 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Log;
 use Statamic\Entries\Entry;
 use Statamic\Facades\Stache as StacheFacade;
-use Tests\TestCase;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
+use UAMSWeb\Aether\WordPressImporter\Tests\Feature\HostTestCase;
 
-uses(TestCase::class);
+uses(HostTestCase::class);
 
 afterEach(function (): void {
     Mockery::close();
