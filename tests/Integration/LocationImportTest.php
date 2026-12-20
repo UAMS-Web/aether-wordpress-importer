@@ -1384,8 +1384,8 @@ it('reports each value it left out, naming the location', function (): void {
         ->and(locationEntry('old-annex')->has('hidden_query'))->toBeFalse();
 });
 
-it('reports the description, service line, language and schema values it left out, and a facility to check', function (): void {
-    // A building complex, which the facility field's choices do not offer
+it('reports the description, service line, language and schema values it left out, and links a building complex without a note', function (): void {
+    // A building complex, which is linked with no note
     $complex = BlueprintFacade::make('building_complex');
     $complex->setNamespace('collections.facilities');
     $complex->setContents(['fields' => [['handle' => 'title', 'field' => ['type' => 'text']]]]);
@@ -1408,7 +1408,10 @@ it('reports the description, service line, language and schema values it left ou
     $campus->data(['title' => 'Campus']);
     $campus->save();
 
+    // The pharmacy is a child, so it holds a facility only where it overrides its parent's
     $path = locationExport(pharmacyMeta: [
+        'location_address_override_parent' => '1',
+        'location_address_override_parent_facility' => '1',
         'location_about' => '<p>About.</p><h3>Empty</h3>',
         'location_service_line' => '99999',
         'location_interpreter_languages' => '99998',
@@ -1430,9 +1433,28 @@ it('reports the description, service line, language and schema values it left ou
         'location_service_line: term 99999 is not in the export',
         "location_interpreter_languages: term '99998' is not in the export",
         "schema_google_cid: 'abc' is not digits",
-    )->and($details('location_values_to_check'))->toBe([
-        "building 'campus' (Campus) is a building_complex entry, which the facility field's choices do not offer",
-    ])->and($output)->toContain("Location 202 'Pharmacy': building 'campus' (Campus) is a building_complex entry, which the facility field's choices do not offer.".PHP_EOL);
+    )->and($details('location_values_to_check'))->toBe([])
+        ->and($output)->not->toContain("building 'campus'")
+        ->and(locationEntry('pharmacy')->get('facility'))->toBe('facility-campus');
+});
+
+it('reports a modified-hours range that runs more than ten years as a value to check', function (): void {
+    $modified = 'location_hours_group_location_modified_hours';
+    $path = locationExport(pharmacyMeta: [
+        "{$modified}_start_date" => '20300703',
+        "{$modified}_end_date" => '21300703',
+    ]);
+
+    $output = locationImportRun(path: $path)['output'];
+
+    $details = array_column(array_filter(
+        ImportWarningManager::getWarnings('content', 'location_values_to_check'),
+        static fn (mixed $warning): bool => \is_array($warning) && ($warning['post_id'] ?? null) === '202'
+    ), 'detail');
+
+    expect($details)->toHaveCount(1)
+        ->and($details[0])->toContain('the range 2030-07-03 to 2130-07-03 ends more than ten years after it starts')
+        ->and($output)->toContain("Location 202 'Pharmacy': modified hours: the range 2030-07-03 to 2130-07-03 ends more than ten years after it starts; imported as written, and the end year may be mistyped.".PHP_EOL);
 });
 
 it('leaves an existing location alone under "Skip matching files", keeping it in the tree', function (): void {

@@ -39,9 +39,9 @@ it('matches a building by slug, then by title', function (): void {
 
 it('distinguishes the no-building term from unrelated terms', function (): void {
     expect(facilityMatcher()->map([buildingCategory('_none', 'None'), ['taxonomy' => 'region', 'slug' => 'central', 'name' => 'Central']]))
-        ->toBe(['data' => ['facility' => null], 'unreadable' => [], 'notes' => []])
+        ->toBe(['data' => ['facility' => null], 'unreadable' => []])
         ->and(facilityMatcher()->map([['taxonomy' => 'region', 'slug' => 'central', 'name' => 'Central']]))
-        ->toBe(['data' => [], 'unreadable' => [], 'notes' => []]);
+        ->toBe(['data' => [], 'unreadable' => []]);
 });
 
 it('reports a building with no entry, or a title matching more than one', function (): void {
@@ -51,22 +51,17 @@ it('reports a building with no entry, or a title matching more than one', functi
             "building 'doctors-building' (Doctors Building) has no facilities entry",
             "building 'twin' (Twin) matches more than one facilities entry by title",
         ],
-        'notes' => [],
     ]);
 });
 
-it('writes a building complex and notes that the field does not offer it', function (): void {
-    expect(facilityMatcher()->map([buildingCategory('butterfield-trail-village', 'Butterfield Trail Village')]))->toBe([
-        'data' => ['facility' => 'e-village'],
-        'unreadable' => [],
-        'notes' => ["building 'butterfield-trail-village' (Butterfield Trail Village) is a building_complex entry, which the facility field's choices do not offer"],
-    ]);
+it('writes a building complex with no note', function (): void {
+    expect(facilityMatcher()->map([buildingCategory('butterfield-trail-village', 'Butterfield Trail Village')]))
+        ->toBe(['data' => ['facility' => 'e-village'], 'unreadable' => []]);
 });
 
 it('keeps the first of two buildings and reports the second', function (): void {
     expect(facilityMatcher()->map([buildingCategory('education-building-ii', 'Education Building II'), buildingCategory('cancer-institute', 'Cancer')]))->toBe([
         'data' => ['facility' => 'e-ed2'],
         'unreadable' => ["building 'cancer-institute' (Cancer): left out, because facility holds one entry"],
-        'notes' => [],
     ]);
 });
