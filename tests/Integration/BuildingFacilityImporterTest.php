@@ -55,7 +55,7 @@ beforeEach(function (): void {
     $collection->structureContents(['max_depth' => 4]);
     $collection->save();
 
-    $common = ['title', 'name', 'alternate_name', 'streetaddress', 'city', 'state', 'zip', 'regions', 'map', 'google_business_profile_cid_query', 'google_business_profile_cid', 'brand_organization_query', 'globallocationnumber', 'same_as', 'additional_type'];
+    $common = ['title', 'name', 'alternate_name', 'address', 'regions', 'map', 'google_business_profile_cid_query', 'google_business_profile_cid', 'brand_organization_query', 'globallocationnumber', 'same_as', 'additional_type'];
     $radio = static fn (array $options, array $if): array => ['type' => 'radio', 'options' => array_map(static fn (mixed $key): array => ['key' => $key, 'value' => $key], $options), 'if' => $if];
 
     $blueprints = [
@@ -281,6 +281,18 @@ function buildingImport(array $terms, array $parking = [], bool $overwrite = tru
     return new BuildingFacilityImporter()->import($terms, [buildingAdjacentParking()], $parking, [7 => 'Central Arkansas'], 'default', $overwrite, $keptParking, $sourceUrl);
 }
 
+/**
+ * An address as the `address` field stores it, holding a city.
+ *
+ * @param  string  $city  The city
+ * @param  array<string, string>  $more  Other subfields
+ * @return array<string, string> The stored address
+ */
+function buildingAddress(string $city, array $more = []): array
+{
+    return ['preset' => 'american', 'city' => $city, ...$more];
+}
+
 it('creates a building and a complex on the blueprint the subtype names', function (): void {
     $result = buildingImport([
         buildingTerm(1, 'outpatient-center', 'Outpatient Center', [
@@ -313,10 +325,13 @@ it('creates a building and a complex on the blueprint the subtype names', functi
         ->and($building->get('title'))->toBe('Outpatient Center')
         ->and($building->get('subtype_building'))->toBe('Wikidata_MedicalFacility_Q4260475')
         ->and($building->get('subtype_building_medicalfacility'))->toBe('SchemaOrg_Hospital')
-        ->and($building->get('streetaddress'))->toBe('4301 W Markham St')
-        ->and($building->get('city'))->toBe('Little Rock')
-        ->and($building->get('state'))->toBe('AR')
-        ->and($building->get('zip'))->toBe('72205')
+        ->and($building->get('address'))->toBe([
+            'preset' => 'american',
+            'street_address' => '4301 W Markham St',
+            'city' => 'Little Rock',
+            'state_province_region' => 'AR',
+            'postal_code' => '72205',
+        ])
         ->and($building->get('regions'))->toBe('central-arkansas')
         ->and($building->get('map'))->toBe(['lat' => 34.75, 'lng' => -92.32])
         ->and($building->get('google_business_profile_cid_query'))->toBeTrue()
@@ -359,7 +374,7 @@ it('writes to the entry with the slug, keeping its blueprint', function (): void
 });
 
 it('writes to the building entry with the title when no slug matches', function (): void {
-    buildingCurated('uams-eye-institute', 'building', ['title' => 'Eye Institute', 'city' => 'Little Rock']);
+    buildingCurated('uams-eye-institute', 'building', ['title' => 'Eye Institute', 'address' => buildingAddress('Little Rock')]);
 
     $result = buildingImport([buildingTerm(1, 'eye-institute', 'Eye Institute', ['facility_name' => 'Eye Institute', 'facility_city' => 'Conway'])]);
 
@@ -367,7 +382,7 @@ it('writes to the building entry with the title when no slug matches', function 
 
     expect($result->updated)->toBe(1)
         ->and(buildingCount())->toBe(1)
-        ->and($entry->get('city'))->toBe('Conway');
+        ->and($entry->get('address'))->toBe(buildingAddress('Conway'));
 });
 
 it('makes a bare entry from a term that carries only a name', function (): void {
@@ -590,19 +605,19 @@ it('leaves the parking link alone when the parking import did not run', function
     );
 
     expect(buildingEntry('annex')->get('parking_facility'))->toBe('old-deck')
-        ->and(buildingEntry('annex')->get('city'))->toBe('Little Rock')
+        ->and(buildingEntry('annex')->get('address'))->toBe(buildingAddress('Little Rock'))
         ->and(buildingEntry('clinic')->get('parking_query'))->toBeNull()
         ->and($result->unlinkedParking)->toBe([]);
 });
 
 it('leaves the parking link alone when the parking term it names was not written, and reports it', function (): void {
-    buildingCurated('tower', 'building', ['title' => 'Tower', 'city' => 'Conway', 'parking_query' => true, 'parking_facility' => 'deck-id']);
+    buildingCurated('tower', 'building', ['title' => 'Tower', 'address' => buildingAddress('Conway'), 'parking_query' => true, 'parking_facility' => 'deck-id']);
 
     $result = buildingImport([buildingTerm(1, 'tower', 'Tower', ['facility_city' => 'Little Rock', 'facility_parking' => 50])]);
 
     expect(buildingEntry('tower')->get('parking_query'))->toBeTrue()
         ->and(buildingEntry('tower')->get('parking_facility'))->toBe('deck-id')
-        ->and(buildingEntry('tower')->get('city'))->toBe('Little Rock')
+        ->and(buildingEntry('tower')->get('address'))->toBe(buildingAddress('Little Rock'))
         ->and($result->unlinkedParking)->toBe([['slug' => 'tower', 'parking_id' => 50]]);
 });
 
@@ -624,6 +639,30 @@ it('writes nothing on a re-run that reads the same values', function (): void {
         ->and($result->treeSaved)->toBeFalse()
         ->and(buildingCount())->toBe(4)
         ->and(buildingTree())->toBe($tree);
+});
+
+it('leaves none of the old address fields on an entry a re-run overwrites (#1041)', function (): void {
+    buildingCurated('tower', 'building', ['title' => 'Tower', 'streetaddress' => '1 Old St', 'city' => 'Conway', 'state' => 'AR', 'zip' => '72032']);
+
+    $result = buildingImport([buildingTerm(1, 'tower', 'Tower', ['facility_streetaddress' => '4301 W Markham St', 'facility_city' => 'Little Rock'])]);
+    $data = buildingEntry('tower')->data();
+
+    expect($result->updated)->toBe(1)
+        ->and($data instanceof Collection ? $data->all() : null)->toBe([
+            'title' => 'Tower',
+            'name' => 'Tower',
+            'address' => ['preset' => 'american', 'street_address' => '4301 W Markham St', 'city' => 'Little Rock'],
+        ]);
+});
+
+it('writes nothing over an address that says the same in another order or with blank subfields', function (): void {
+    $saved = ['postal_code' => '72205', 'address_line_2' => null, 'country' => '', 'city' => 'Little Rock', 'preset' => 'american'];
+    buildingCurated('tower', 'building', ['title' => 'Tower', 'name' => 'Tower', 'address' => $saved]);
+
+    $result = buildingImport([buildingTerm(1, 'tower', 'Tower', ['facility_city' => 'Little Rock', 'facility_zip' => '72205'])]);
+
+    expect([$result->created, $result->updated, $result->unchanged])->toBe([0, 0, 1])
+        ->and(buildingEntry('tower')->get('address'))->toBe($saved);
 });
 
 it('writes nothing on a re-run to an entry whose only addition is the record of an edit', function (): void {
@@ -849,8 +888,8 @@ it('counts a cleared or a one-item parking link as already written', function ()
 });
 
 it('writes the mapped values as they are when a writer adds none, past a value that clears an empty field', function (): void {
-    // An empty city says what an absent one does; a switch stored as false is a value, so null clears it
-    buildingCurated('annex', 'building', ['title' => 'Annex', 'name' => 'Annex', 'city' => '', 'parking_query' => false]);
+    // An empty address says what an absent one does; a switch stored as false is a value, so null clears it
+    buildingCurated('annex', 'building', ['title' => 'Annex', 'name' => 'Annex', 'address' => [], 'parking_query' => false]);
 
     $writer = new class extends FacilityEntryWriter
     {
@@ -888,7 +927,7 @@ it('writes the mapped values as they are when a writer adds none, past a value t
     };
 
     $facility = BuildingFacilityMapper::map(buildingTerm(1, 'annex', 'Annex'));
-    $facility['values'] = ['title' => 'Annex', 'name' => 'Annex', 'city' => null, 'zip' => '72205', 'parking_query' => null];
+    $facility['values'] = ['title' => 'Annex', 'name' => 'Annex', 'address' => null, 'globallocationnumber' => '0614141000012', 'parking_query' => null];
     $collection = CollectionFacade::findByHandle('facilities');
 
     if (! $collection instanceof StatamicCollection) {
@@ -896,8 +935,8 @@ it('writes the mapped values as they are when a writer adds none, past a value t
     }
 
     expect($writer->run($collection, [$facility]))->toBe(['created' => 0, 'updated' => 1, 'unchanged' => 0])
-        ->and(buildingEntry('annex')->get('zip'))->toBe('72205')
-        ->and(buildingEntry('annex')->get('city'))->toBeNull()
+        ->and(buildingEntry('annex')->get('globallocationnumber'))->toBe('0614141000012')
+        ->and(buildingEntry('annex')->get('address'))->toBeNull()
         ->and(buildingEntry('annex')->get('parking_query'))->toBeNull();
 });
 
@@ -910,8 +949,7 @@ it('replaces what was added by hand on a re-run, keeping the id and blueprint, a
     $id = $entry->id();
     $blueprint = buildingBlueprint($entry);
     $parking = $entry->get('parking_facility');
-    $entry->set('city', 'Conway');
-    $entry->set('zip', '72205');
+    $entry->set('address', buildingAddress('Conway', ['postal_code' => '72205']));
     $entry->set('parking_facility', 'another-deck');
     $entry->published(false);
     $entry->save();
@@ -923,8 +961,7 @@ it('replaces what was added by hand on a re-run, keeping the id and blueprint, a
         ->and($entry->id())->toBe($id)
         ->and(buildingBlueprint($entry))->toBe($blueprint)
         ->and($entry->published())->toBeTrue()
-        ->and($entry->get('city'))->toBe('Little Rock')
-        ->and($entry->get('zip'))->toBeNull()
+        ->and($entry->get('address'))->toBe(buildingAddress('Little Rock'))
         ->and($parking)->not->toBeNull()
         ->and($entry->get('parking_facility'))->toBe($parking);
 });
@@ -940,7 +977,7 @@ it('clears a parking link added by hand to a building that names no parking', fu
 
 it('leaves existing buildings and parking, and their places, as they are when terms are not overwritten', function (): void {
     $grounds = buildingCurated('grounds', 'building', ['title' => 'Grounds']);
-    $tower = buildingCurated('tower', 'building', ['title' => 'Tower', 'city' => 'Conway']);
+    $tower = buildingCurated('tower', 'building', ['title' => 'Tower', 'address' => buildingAddress('Conway')]);
     $deck = buildingCurated('deck', 'parking_facility', ['title' => 'Deck']);
     $lot = buildingCurated('lot', 'parking_facility', ['title' => 'Lot']);
     buildingSetTree([
@@ -957,7 +994,7 @@ it('leaves existing buildings and parking, and their places, as they are when te
     // Only the new buildings, and the parking this run wrote, take a place
     expect([$result->created, $result->updated, $result->unchanged])->toBe([2, 0, 1])
         ->and(buildingEntry('tower')->get('title'))->toBe('Tower')
-        ->and(buildingEntry('tower')->get('city'))->toBe('Conway')
+        ->and(buildingEntry('tower')->get('address'))->toBe(buildingAddress('Conway'))
         ->and(buildingTree())->toBe([
             ['entry' => 'grounds', 'children' => [
                 ['entry' => 'tower', 'children' => [

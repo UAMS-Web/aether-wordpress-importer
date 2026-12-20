@@ -60,10 +60,13 @@ it('maps every populated value the live terms carry onto its field', function ()
             'title' => 'Parking 1',
             'name' => 'Parking 1',
             'subtype' => 'Wikidata_MultistoreyCarPark_Q13218805',
-            'streetaddress' => '4301 W Markham St',
-            'city' => 'Little Rock',
-            'state' => 'AR',
-            'zip' => '72205',
+            'address' => [
+                'preset' => 'american',
+                'street_address' => '4301 W Markham St',
+                'city' => 'Little Rock',
+                'state_province_region' => 'AR',
+                'postal_code' => '72205',
+            ],
             'alternate_name' => ['Lot 1', 'P1 & deck'],
             'map' => ['lat' => 34.7502355, 'lng' => -92.3202121],
             'google_business_profile_cid_query' => true,
@@ -156,7 +159,7 @@ it('reads numbers and padded strings as trimmed text', function (): void {
         'parking_streetaddress' => 4301.5,
     ]))['values'];
 
-    expect([$values['city'], $values['zip'], $values['streetaddress']])->toBe(['Little Rock', '72205', '4301.5']);
+    expect($values['address'])->toBe(['preset' => 'american', 'street_address' => '4301.5', 'city' => 'Little Rock', 'postal_code' => '72205']);
 });
 
 it('reads only the rows that are rows and carry text', function (): void {

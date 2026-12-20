@@ -18,6 +18,45 @@ final class AcfValues
     private const int COORDINATE_PRECISION = 7;
 
     /**
+     * The address parts, the end of each WordPress field name to the `address` subfield, in
+     * the order they are stored.
+     *
+     * @var array<string, string>
+     */
+    private const array ADDRESS = [
+        'streetaddress' => 'street_address',
+        'city' => 'city',
+        'state' => 'state_province_region',
+        'zip' => 'postal_code',
+    ];
+
+    /**
+     * Read a facility's address as the `address` field stores it (#1041).
+     *
+     * The shape is the one `UAMS-Web/aether-fieldtypes`' `Address` fieldtype saves from the
+     * control panel: the preset beside the filled subfields, with the state under the name
+     * every preset shares.
+     *
+     * @param  array<array-key, mixed>  $names  The term's `acf.names` view
+     * @param  string  $prefix  What each WordPress field name starts with (`facility_` or `parking_`)
+     * @return array<string, string> The address, or nothing when WordPress leaves every part blank
+     */
+    public static function address(array $names, string $prefix): array
+    {
+        $address = [];
+
+        foreach (self::ADDRESS as $source => $subfield) {
+            $value = self::string($names[$prefix.$source] ?? null);
+
+            if ($value !== '') {
+                $address[$subfield] = $value;
+            }
+        }
+
+        return $address === [] ? [] : ['preset' => 'american', ...$address];
+    }
+
+    /**
      * Read an ACF Google Map as the GPS field stores it (#765).
      *
      * The shape is the one `UAMS-Web/aether-fieldtypes`' `Gps` fieldtype saves from the

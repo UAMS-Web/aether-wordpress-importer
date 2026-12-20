@@ -7,6 +7,7 @@ namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Facilities;
 use Statamic\Entries\Collection as StatamicCollection;
 use Statamic\Entries\Entry;
 use Statamic\Facades\Collection as CollectionFacade;
+use Statamic\Fields\Blueprint;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\BardParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WpAutoP;
 
@@ -24,6 +25,12 @@ final class ParkingFacilityImporter extends FacilityEntryWriter
      * The blueprint a new parking entry is created on.
      */
     public const string BLUEPRINT = 'parking_facility';
+
+    /**
+     * The blueprint of a parking area inside a facility. Its `address` field shows only the
+     * street line, and the area inherits the rest of the address.
+     */
+    public const string DIVISION_BLUEPRINT = 'parking_division';
 
     /**
      * The terms being written, in the order they are written.
@@ -128,7 +135,8 @@ final class ParkingFacilityImporter extends FacilityEntryWriter
     }
 
     /**
-     * The mapped values, with the parking instructions as Bard.
+     * The mapped values, with the parking instructions as Bard, and only the street line of a
+     * division's address.
      *
      * {@inheritDoc}
      */
@@ -139,6 +147,20 @@ final class ParkingFacilityImporter extends FacilityEntryWriter
 
         if ($bard !== []) {
             $values['parking_instructions'] = $bard;
+        }
+
+        // A city, state or postal code stored on a division would hide the ones it inherits (#1041)
+        $blueprint = $entry->blueprint();
+
+        // An entry in a collection with blueprints always resolves one, so the check only narrows the type
+        // @pest-mutate-ignore: InstanceOfToTrue
+        if ($blueprint instanceof Blueprint && $blueprint->handle() === self::DIVISION_BLUEPRINT) {
+            $street = \is_array($values['address'] ?? null) ? ($values['address']['street_address'] ?? null) : null;
+            unset($values['address']);
+
+            if (\is_string($street)) {
+                $values['address'] = ['preset' => 'american', 'street_address' => $street];
+            }
         }
 
         return $values;

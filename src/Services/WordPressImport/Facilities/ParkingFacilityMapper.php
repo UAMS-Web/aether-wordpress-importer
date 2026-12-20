@@ -52,19 +52,18 @@ final class ParkingFacilityMapper
 
         $values = ['title' => $title, 'name' => $title];
 
-        // Plain text fields, each written only when WordPress holds a value
-        foreach ([
-            'parking_place_subtype' => 'subtype',
-            'parking_streetaddress' => 'streetaddress',
-            'parking_city' => 'city',
-            'parking_state' => 'state',
-            'parking_zip' => 'zip',
-        ] as $source => $handle) {
-            $value = AcfValues::string($names[$source] ?? null);
+        // The subtype, written only when WordPress holds one
+        $subtype = AcfValues::string($names['parking_place_subtype'] ?? null);
 
-            if ($value !== '') {
-                $values[$handle] = $value;
-            }
+        if ($subtype !== '') {
+            $values['subtype'] = $subtype;
+        }
+
+        // The address, written only when some part of it is filled
+        $address = AcfValues::address($names, 'parking_');
+
+        if ($address !== []) {
+            $values['address'] = $address;
         }
 
         $alternateNames = AcfValues::rows($names['parking_alternatename'] ?? null, 'schema_alternatename', 'schema_alternatename_text');
