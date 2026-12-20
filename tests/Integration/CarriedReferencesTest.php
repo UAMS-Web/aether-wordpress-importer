@@ -622,7 +622,9 @@ it('forgets the held records at the end of the final pass', function (): void {
 });
 
 it('fills in an entry\'s relationship in the invocation after the one that imports the entry (#955)', function (): void {
-    CollectionFacade::make('clinical_conditions')->sites(['default'])->save();
+    $conditions = CollectionFacade::make('clinical_conditions');
+    $conditions->sites(['default']);
+    $conditions->save();
 
     // Invocation 1 imports a condition that names an area of expertise not imported yet
     (new ConditionEntryCreator)->createEntries(
@@ -680,24 +682,26 @@ it('keeps each open field on its entry, replacing the one it had and leaving the
     ]);
 });
 
-it('keeps nothing it could not fill in later', function (array $change, ?string $sourceSite): void {
+it('keeps nothing it could not fill in later', function (string $site, string $collection, string $postId, string $slot, ?string $sourceSite): void {
     carriedEntry('pages', 'holder', ['wordpress_source' => carriedSource(700)]);
 
     if ($sourceSite !== null) {
         ProcessingContext::setSourceSite($sourceSite);
     }
 
-    $link = ['source' => 'pages', 'site' => 'default', 'post_id' => '700', 'collection' => 'clinical_expertise', 'field' => 'clinical_expertise', 'slots' => [['post' => '518']]];
+    $slots = $slot === 'entry' ? [['entry' => 'found']] : [['post' => '518']];
 
-    CarriedReferences::keep([[...$link, ...$change]], 'default');
+    CarriedReferences::keep([
+        ['source' => 'pages', 'site' => $site, 'post_id' => $postId, 'collection' => $collection, 'field' => 'clinical_expertise', 'slots' => $slots],
+    ], 'default');
 
     expect(carriedData('holder'))->not->toHaveKey('wordpress_unresolved_references');
 })->with([
-    'no source site' => [[], null],
-    'another site\'s link' => [['site' => 'other'], 'https://uamshealth.com'],
-    'a collection no WordPress type maps to' => [['collection' => 'organizations'], 'https://uamshealth.com'],
-    'no post to wait for' => [['slots' => [['entry' => 'found']]], 'https://uamshealth.com'],
-    'no entry for the post' => [['post_id' => '999'], 'https://uamshealth.com'],
+    'no source site' => ['default', 'clinical_expertise', '700', 'post', null],
+    'another site\'s link' => ['other', 'clinical_expertise', '700', 'post', 'https://uamshealth.com'],
+    'a collection no WordPress type maps to' => ['default', 'organizations', '700', 'post', 'https://uamshealth.com'],
+    'no post to wait for' => ['default', 'clinical_expertise', '700', 'entry', 'https://uamshealth.com'],
+    'no entry for the post' => ['default', 'clinical_expertise', '999', 'post', 'https://uamshealth.com'],
 ]);
 
 it('fills in a provider\'s link from the site of the run that imported it (#955)', function (): void {
@@ -708,7 +712,7 @@ it('fills in a provider\'s link from the site of the run that imported it (#955)
         ['source' => 'people', 'site' => 'other', 'post_id' => '55', 'collection' => 'clinical_locations', 'field' => 'clinical_locations', 'slots' => [['post' => '8']]],
     ], 'other');
 
-    expect(carriedData('dr-smith-55')['wordpress_unresolved_references'][0]['statamic_site'] ?? null)->toBe('other');
+    expect(array_column(UnresolvedReferenceMarkers::records(carriedData('dr-smith-55')['wordpress_unresolved_references'] ?? null), 'statamic_site'))->toBe(['other']);
 
     carriedEntry('clinical_locations', 'default-8', ['wordpress_source' => carriedSource(8)]);
     carriedEntry('clinical_locations', 'other-8', ['wordpress_source' => carriedSource(8)], 'other');
