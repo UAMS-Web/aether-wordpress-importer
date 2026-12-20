@@ -299,6 +299,11 @@ it('keeps the part a faculty row has when the other is missing, and only for fac
     ]);
 });
 
+it('writes and reports nothing for a faculty row the export gives neither field (#868)', function (): void {
+    expect(providerTitleMapper()->map(['physician_academic_appointment' => '1'], providerTitleTerms()))
+        ->toBe(['data' => [], 'unreadable' => [], 'notes' => []]);
+});
+
 it('gives each row a random eight-character id by default', function (): void {
     $mapped = new ProviderTitleMapper(new LocationServiceLineMatcher(static fn (): array => []), static fn (): array => [])
         ->map(['physician_academic_appointment' => '1', 'physician_academic_appointment_0_academic_title_tax' => '10'], providerTitleTerms());
