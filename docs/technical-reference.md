@@ -562,7 +562,7 @@ The following classes in `src/Services/WordPressImport/Parsers/Blocks` handle sp
 - **File Path**: `src/Services/WordPressImport/Parsers/Blocks/FindADocLocationsParser.php`
 - **Key Functionality**:
   - Converts ACF Find-a-Doc Locations block attributes into Statamic replicator sets.
-  - Maps block attributes (heading, description, filters, background color) to `uamsweb_block_fad_locations` set.
+  - Maps block attributes (heading, description, filters, background color) to `uamsweb_block_fad_locations` set. The chosen locations go to `clinical_locations`, the handle the fieldset declares (#1001). `tests/Feature/FindADocBlockFieldsTest.php` compares every key the Find-a-Doc block parsers write with the host's fieldsets.
   - Keeps a block that lacks a required field, with the field empty, and reports it as `block_kept_incomplete` (`IncompleteBlockReporter`, #919): one warning per block, with the page, the block's heading and every empty field.
   - Tracks taxonomy terms for validation.
   - Resolves expertise and locations post IDs to the entries those posts were imported as, by `wordpress_source` (#929), through `FindADocEntryResolver` (#914). A post no entry carries is reported once per page as `find_a_doc_unresolved_post`, and the block keeps the posts that did resolve. Region and location type term IDs resolve to the term stamped with that `wordpress_source`, from the site the run imports, through `FindADocTermResolver` (#914). The stamped term is asked before the export, because a seeded term's slug can differ from the WordPress one (#931); the export's slug is used only when no term is stamped. An ID neither carries is reported once per page as `find_a_doc_unresolved_term`, and the block keeps the terms that did resolve. Neither has to be imported before the page: an ID nothing carries yet is kept for a later run (`UnresolvedReferenceMarkers`, #998).
@@ -604,7 +604,7 @@ The following classes in `src/Services/WordPressImport/Parsers/Blocks` handle sp
 - **File Path**: `src/Services/WordPressImport/Parsers/Blocks/FindADocProvidersParser.php`
 - **Key Functionality**:
   - Converts ACF Find-a-Doc Providers block attributes into Statamic replicator sets.
-  - Maps block attributes (heading, description, filters, background color) to `uamsweb_block_fad_providers` set.
+  - Maps block attributes (heading, description, filters, background color) to `uamsweb_block_fad_providers` set, the chosen locations to `clinical_locations` (#1001).
   - Resolves post IDs for expertise, locations and providers to the entries those posts were imported as, by `wordpress_source` (#929), through `FindADocEntryResolver` (#914), whether or not the post is in the page export. A post no entry carries is reported once per page as `find_a_doc_unresolved_post`, and the block is kept. Region term IDs resolve to the term stamped with that `wordpress_source` before the export's own slug is used (`FindADocTermResolver`, #914, #931); one neither carries is reported once per page as `find_a_doc_unresolved_term`, keeps its `term-<id>` placeholder, and the block is kept. An ID nothing carries yet is kept for a later run, as for the locations block (#998).
   - Handles region taxonomy terms with full hierarchical slugs.
   - Keeps a block that lacks a required field and reports it, as for the locations block (#919). Tracks region terms for validation.
