@@ -84,7 +84,7 @@ final readonly class SavedTreeRows
             $rows = self::keepRoot($rows, $root);
         }
 
-        $rows = $this->keepParentsOutOfCycles($rows, $keys, $saved);
+        $rows = $this->keepParentsOutOfCycles($rows, $keys, $saved, \array_intersect_key($keys, $saved));
 
         // Entries no tree places go last, as Statamic lists them
         foreach (\array_keys(\array_diff_key($present, $saved, $keys)) as $entry) {
@@ -247,29 +247,29 @@ final readonly class SavedTreeRows
      * @param  array<int|string, mixed>  $rows  The run's rows
      * @param  array<int|string, int|string>  $keys  The row key of each entry the run carries
      * @param  array<int|string, ?string>  $saved  The parent of each placed entry
+     * @param  array<int|string, int|string>  $movable  The row key of each carried entry that still can be given its saved parent back
      * @return array<int|string, mixed> The rows
      */
     private function keepParentsOutOfCycles(
         array $rows,
         array $keys,
-        array $saved
+        array $saved,
+        array $movable
     ): array {
-        do {
-            $changed = false;
+        foreach ($movable as $entry => $key) {
+            $row = $rows[$key];
 
-            foreach (\array_intersect_key($keys, $saved) as $entry => $key) {
-                $row = $rows[$key];
-
-                if (! \is_array($row) || self::text($row, 'parent') === '' || ! self::isBelowItself((string) $entry, $rows, $keys, $saved)) {
-                    continue;
-                }
-
-                unset($row['requested_parent_entry']);
-                $rows[$key] = [...$row, 'parent' => ''];
-                $this->reportKeptParent($key, $row, 'its WordPress parent is below it in the saved tree');
-                $changed = true;
+            if (! \is_array($row) || self::text($row, 'parent') === '' || ! self::isBelowItself((string) $entry, $rows, $keys, $saved)) {
+                continue;
             }
-        } while ($changed);
+
+            unset($row['requested_parent_entry'], $movable[$entry]);
+            $rows[$key] = [...$row, 'parent' => ''];
+            $this->reportKeptParent($key, $row, 'its WordPress parent is below it in the saved tree');
+
+            // The saved parent can close a cycle through an entry already passed, so check the others again
+            return $this->keepParentsOutOfCycles($rows, $keys, $saved, $movable);
+        }
 
         return $rows;
     }
@@ -288,11 +288,14 @@ final readonly class SavedTreeRows
         array $keys,
         array $saved
     ): bool {
-        $passed = [];
         $at = $entry;
 
-        do {
-            $passed[$at] = $at;
+        // Each entry is passed once, so the walk ends even in a cycle the entry is not part of
+        $left = $keys + $saved;
+        unset($left['']);
+
+        while (\array_key_exists($at, $left)) {
+            unset($left[$at]);
             $row = isset($keys[$at]) ? $rows[$keys[$at]] : null;
 
             // An entry the run does not carry, or gives no parent, keeps its saved one
@@ -303,7 +306,7 @@ final readonly class SavedTreeRows
             if ($at === $entry) {
                 return true;
             }
-        } while (! isset($passed[$at]));
+        }
 
         return false;
     }

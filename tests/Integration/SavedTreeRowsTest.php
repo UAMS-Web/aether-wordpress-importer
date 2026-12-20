@@ -470,6 +470,13 @@ it('checks the pages again after one is given its saved parent back', function (
     ])->and(array_keys(savedParentReasons()))->toBe([3, 1]);
 });
 
+it('reads no cycle through a row without an entry', function (): void {
+    $rows = ['1' => savedTreeRow('a', parent: '2'), '2' => savedTreeRow('new'), '3' => savedTreeRow('', parent: '1')];
+
+    expect(preparedRows($rows, [['entry' => 'home'], ['entry' => 'a']]))->toBe($rows)
+        ->and(savedParentReasons())->toBe([]);
+});
+
 it('leaves a cycle among new pages to the tree builder', function (): void {
     $rows = ['1' => savedTreeRow('x', parent: '2'), '2' => savedTreeRow('y', parent: '1'), '3' => savedTreeRow('a', parent: '1')];
 
