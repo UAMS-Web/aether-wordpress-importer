@@ -12,7 +12,7 @@ The base class also decides the **directory**, and the directory decides **where
 
 - **`tests/Unit/`** — pure-PHP standalone tests (bare `TestCase`) plus the `LaravelHttpTestCase` HTTP-only tests. No framework, or a minimal Laravel.
 - **`tests/Integration/`** — the **light Statamic band**: `StatamicTestCase` (a Testbench-backed `Statamic\Testing\AddonTestCase`) boots a *minimal* Statamic — the importer service provider, the container, facades — but **not** the host app's real content model. Standalone-safe, runs in package CI (wordpress-importer-archive#319, decision B).
-- **`tests/Feature/`** — the host-app-bound tests (`use Tests\TestCase;`), plus `WordPressImportTestCase`, the base class for files that need the shared `WordPressImportTestTrait` helpers (`uses(WordPressImportTestCase::class)`, never `uses(TestCase::class, WordPressImportTestTrait::class)`: PHPStan cannot see a trait composed by `uses()`, #1031). These run only inside the booted `uams-statamic` app (see below), never in package CI.
+- **`tests/Feature/`** — the host-app-bound tests, on `HostTestCase` (the host's `Tests\TestCase` plus the stray-request guard below), or on `WordPressImportTestCase`, which extends it, for files that need the shared `WordPressImportTestTrait` helpers (`uses(WordPressImportTestCase::class)`, never `uses(TestCase::class, WordPressImportTestTrait::class)`: PHPStan cannot see a trait composed by `uses()`, #1031). These run only inside the booted `uams-statamic` app (see below), never in package CI.
 
 A new test's base class and its directory must agree: a host-bound test dropped in `tests/Unit/` or `tests/Integration/` breaks CI with `Class "Tests\TestCase" not found`, and a standalone test in `tests/Feature/` simply never runs in package CI. (One subtlety: a bare-`TestCase` test that *reflects over* host-bound classes — e.g. `ProviderCaseCountGuardTest` — is effectively host-bound too and lives in `tests/Feature/`.)
 
@@ -20,7 +20,7 @@ A new test's base class and its directory must agree: a host-bound test dropped 
 
 | Base class | Directory | Boots | Use when the test… |
 |---|---|---|---|
-| `Tests\TestCase` (via `use Tests\TestCase;`) | `tests/Feature` | the **full host Statamic app** (`CreatesApplication`): real collections, blueprints, Stache, DB | needs the **real content model** (real entries/terms/collections/blueprints), a real import, behavior of the host's **console-kernel dispatcher** itself, or an external fixture corpus (see the signal below) |
+| `HostTestCase` (extends the host's `Tests\TestCase`) | `tests/Feature` | the **full host Statamic app** (`CreatesApplication`): real collections, blueprints, Stache, DB | needs the **real content model** (real entries/terms/collections/blueprints), a real import, behavior of the host's **console-kernel dispatcher** itself, or an external fixture corpus (see the signal below) |
 | `StatamicTestCase` (via `uses(StatamicTestCase::class)`) | `tests/Integration` | a **minimal Statamic** via Orchestra Testbench (`AddonTestCase`) — the importer provider, container, facades; **no** real content | needs a booted container / Statamic facades / container-resolved services, but **not** real collections/entries/terms/Stache |
 | `LaravelHttpTestCase` (same namespace, no import) | `tests/Unit` | a **minimal Laravel app**: container + events + HTTP/console kernels + `Illuminate\Http\Client\Factory`. **No config repository, no Statamic.** | its *only* framework need is `Http::fake()` / the HTTP client |
 | `TestCase` with **no** `use Tests\TestCase;` → this package's `UAMSWeb\Aether\WordPressImporter\Tests\TestCase` | `tests/Unit` | **nothing** — a bare `PHPUnit\Framework\TestCase` | is pure logic: string/XML parsing, reflection on plain objects, fully-mocked collaborators that never hit the container |
@@ -29,7 +29,7 @@ A new test's base class and its directory must agree: a host-bound test dropped 
 
 Work down this ladder and stop at the first match:
 
-1. **Needs the *full host app* → `Tests\TestCase` (`tests/Feature`).** Any of:
+1. **Needs the *full host app* → `HostTestCase` (`tests/Feature`).** Any of:
    - `use RefreshDatabase;` / `DatabaseMigrations` / `DatabaseTransactions` (the trait alone forces `config('database.default')` in `setUp()`).
    - `$this->artisan(...)` running a real import, or asserting on **real content**: `Entry`/`Collection`/`Term`/`Taxonomy`/`Blueprint`/`Asset`/`AssetContainer` reads/writes against actual collections, or `Stache` state.
    - behavior that only exists under the **console/artisan kernel**. Listener removal is no longer such a case: `AssetReferenceUpdates` (through Statamic's `forgetListener` macro) and `SearchIndexUpdates` (by filtering the listener table itself) are both asserted in `tests/Integration` against a dispatcher the test binds, in `AssetReferenceUpdatesScopeTest` and `SearchIndexUpdatesScopeTest`. A test that relies on the *host's* dispatcher instead would only skip the load-bearing case under Testbench, a false green, so it stays host-bound.
@@ -39,6 +39,10 @@ Work down this ladder and stop at the first match:
 4. **Nothing framework at all → bare `TestCase` (`tests/Unit`).**
 
 `LaravelHttpTestCase`'s minimal app has no `config` binding, so it satisfies none of the Statamic signals; a bare `TestCase` boots nothing.
+
+### No `tests/Feature` test reaches the network
+
+`HostTestCase` refuses a request no `Http::fake()` answers, and fails the test even when the code under test caught the refusal (#882). A file whose import downloads files lists their exact addresses in its `beforeEach` with [`DownloadFakes::register()`](Support/DownloadFakes.php). **List exact addresses, never a host or `*`:** Laravel uses the first registered fake that matches, so a wide one there shadows every fake a single test registers later. `tests/Unit/FeatureBaseClassTest.php` fails for a Feature file bound to `Tests\TestCase` directly.
 
 ### The PHPStan trap (this is what caused the regressions)
 

@@ -5,12 +5,12 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\File as LaravelFileFacade;
 use PHPUnit\Framework\Assert;
 use Symfony\Component\Console\Output\BufferedOutput;
-use Tests\TestCase;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Taxonomies\BaseTaxonomyValidator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Taxonomies\Validators\PeopleGroupValidator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentRoot;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\TaxonomySlugProcessor;
+use UAMSWeb\Aether\WordPressImporter\Tests\Feature\HostTestCase;
 
 /**
  * Asserts that the term-validation pass does not report the host's OWN
@@ -38,7 +38,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Taxonomy
  *
  * @command  php artisan test vendor/uams-web/aether-wordpress-importer/tests/Feature/StructuredTermValidationAgainstHostContentTest.php
  */
-uses(TestCase::class);
+uses(HostTestCase::class);
 
 beforeEach(function (): void {
     BaseTaxonomyValidator::clearCaches();

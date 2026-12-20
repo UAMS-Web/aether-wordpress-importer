@@ -4,15 +4,13 @@ declare(strict_types=1);
 
 namespace UAMSWeb\Aether\WordPressImporter\Tests\Feature;
 
-use Tests\TestCase;
-
 /**
  * Base class for the `tests/Feature` files that use the import helpers.
  *
  * A file opts in with `uses(WordPressImportTestCase::class)`, adding
- * `RefreshDatabase::class` or any other trait after it. `Tests\TestCase` is
- * the host app's own base class, so like everything in `tests/Feature` this
- * runs only inside the booted `uams-statamic` app (see `tests/CLAUDE.md`).
+ * `RefreshDatabase::class` or any other trait after it. It extends
+ * `HostTestCase`, so like everything in `tests/Feature` it runs only inside the
+ * booted `uams-statamic` app (see `tests/CLAUDE.md`) and reaches no live host.
  *
  * **Why a class rather than `uses(TestCase::class, WordPressImportTestTrait::class)`.**
  * Pest composes a trait passed to `uses()` onto the generated test class at run
@@ -27,7 +25,7 @@ use Tests\TestCase;
  * a private member of a trait used here is private to this class, and the
  * generated test class Pest binds each closure to cannot call it.
  */
-abstract class WordPressImportTestCase extends TestCase
+abstract class WordPressImportTestCase extends HostTestCase
 {
     use WordPressImportTestTrait;
 }

@@ -5,7 +5,6 @@ declare(strict_types=1);
 use Mockery\MockInterface;
 use Statamic\Facades\Fieldset;
 use Symfony\Component\Console\Output\NullOutput;
-use Tests\TestCase;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\FindADocFacetsParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\FindADocLocationsParser;
@@ -14,6 +13,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\Fin
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderRecognitionMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\FindADocEntryResolver;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
+use UAMSWeb\Aether\WordPressImporter\Tests\Feature\HostTestCase;
 
 /**
  * Every key the Find-a-Doc block parsers write is a field the host's block fieldset
@@ -25,7 +25,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWa
  *
  * @command  php artisan test vendor/uams-web/aether-wordpress-importer/tests/Feature/FindADocBlockFieldsTest.php
  */
-uses(TestCase::class);
+uses(HostTestCase::class);
 
 beforeEach(function (): void {
     ImportWarningManager::clearWarnings();
