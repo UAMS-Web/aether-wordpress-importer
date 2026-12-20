@@ -86,8 +86,9 @@ final class BuildingFacilitiesClient extends Client
  * @param  ?Client  $client  The client, or null for a file-sourced run
  * @param  string  $choice  How existing terms are handled
  * @param  string  $sourceUrl  The export's `wp:base_blog_url`
+ * @param  string  $site  The Statamic site the run imports into
  */
-function buildingCommandRun(?Client $client, string $choice = 'Overwrite matching terms', string $sourceUrl = ''): string
+function buildingCommandRun(?Client $client, string $choice = 'Overwrite matching terms', string $sourceUrl = '', string $site = 'default'): string
 {
     $command = new ReflectionClass(ImportWordPress::class)->newInstanceWithoutConstructor();
     new ReflectionMethod(ImportWordPress::class, 'setParkingFacilitiesSource')->invoke($command, $client, 50);
@@ -98,8 +99,8 @@ function buildingCommandRun(?Client $client, string $choice = 'Overwrite matchin
     $command->setInput($input);
     $command->setOutput(new OutputStyle($input, $buffer));
 
-    $parking = new ReflectionMethod(ImportWordPress::class, 'importParkingFacilities')->invoke($command, 'default', $sourceUrl);
-    new ReflectionMethod(ImportWordPress::class, 'importBuildingFacilities')->invoke($command, 'default', $parking, $sourceUrl);
+    $parking = new ReflectionMethod(ImportWordPress::class, 'importParkingFacilities')->invoke($command, $site, $sourceUrl);
+    new ReflectionMethod(ImportWordPress::class, 'importBuildingFacilities')->invoke($command, $site, $parking, $sourceUrl);
 
     return (string) preg_replace('/\s+/', ' ', $buffer->fetch());
 }
@@ -272,6 +273,30 @@ it('links a building to the parking entry written in the same run, and places bo
         ->and(buildingCommandEntry('annex')->get('parking_query'))->toBeTrue()
         ->and(buildingCommandEntry('annex')->get('parking_facility'))->toBeNull()
         ->and($deck->parent() instanceof Page ? $deck->parent()->id() : null)->toBe($tower->id());
+});
+
+it('writes a building and its parking under the default site on a run that targets another site (#1020)', function (): void {
+    // A site folder appears in the path only with multisite on, as the host runs it
+    config(['statamic.system.multisite' => true]);
+    Site::setSites([
+        'default' => ['name' => 'Default', 'locale' => 'en_US', 'url' => '/'],
+        'health' => ['name' => 'Health', 'locale' => 'en_US', 'url' => '/health/'],
+    ]);
+
+    buildingCommandRun(new BuildingFacilitiesClient([
+        'terms/parking' => [buildingCommandParking(7800, 'deck')],
+        'terms/building' => [buildingCommandTerm(1, 'tower', ['facility_parking' => 7800])],
+    ]), site: 'health');
+
+    $paths = [];
+
+    foreach (['tower', 'deck'] as $slug) {
+        $path = buildingCommandEntry($slug)->path();
+        $paths[$slug] = \is_string($path) ? str_replace('\\', '/', $path) : '';
+    }
+
+    expect($paths['tower'])->toEndWith('/facilities/default/tower.md')
+        ->and($paths['deck'])->toEndWith('/facilities/default/deck.md');
 });
 
 it('says nothing about the sentinel or the tree when neither applies', function (): void {
