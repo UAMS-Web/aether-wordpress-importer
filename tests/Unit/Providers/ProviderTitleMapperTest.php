@@ -198,7 +198,7 @@ it('maps each WordPress title to its structured parts, whatever its case and spa
 
 it('stores the title options, and finds academic units, under their field values', function (): void {
     expect(ProviderTitleMapper::TITLE_OPTIONS)->toBe(['interim', 'co_prefix', 'regional', 'senior', 'executive', 'visiting', 'distinguished', 'adjunct', 'emeritus', 'emerita'])
-        ->and(ProviderTitleMapper::ACADEMIC_UNIT_ROLES)->toBe(['department_academic', 'division_academic', 'program_academic', 'program_academic_degree']);
+        ->and(ProviderTitleMapper::ACADEMIC_UNIT_ROLES)->toBe(['department_academic', 'division_academic', 'program_academic', 'program_academic_degree', 'program_academic_fellowship', 'program_academic_residency']);
 });
 
 it('reads only the rows its count names, and reports each unreadable row without stopping', function (): void {
