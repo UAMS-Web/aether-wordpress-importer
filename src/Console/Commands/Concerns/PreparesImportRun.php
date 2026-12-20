@@ -15,6 +15,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Embedded
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportFailures;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\SiteResolver;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\UnresolvedReferenceMarkers;
 
 /**
  * The steps of `ImportWordPress::importParts()` that ready a run before its content types are chosen.
@@ -101,6 +102,11 @@ trait PreparesImportRun
         // covered by UnresolvedFindADocLinksTest's "forgets the posts read when cleared"
         // @pest-mutate-ignore: RemoveMethodCall
         UnresolvedFindADocLinks::clear();
+
+        // Forget the block references a previous run held (#998). Only the host app's command
+        // test runs importParts()
+        // @pest-mutate-ignore: RemoveMethodCall
+        UnresolvedReferenceMarkers::clear();
 
         // Forget the assets a previous run wrote, so this run replaces their details (#820).
         // Only the host app's command test runs importParts()

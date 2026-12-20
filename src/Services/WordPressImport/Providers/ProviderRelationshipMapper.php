@@ -183,9 +183,10 @@ final class ProviderRelationshipMapper
      * @param  string  $collection  The collection handle
      * @param  string  $site  The Statamic site
      * @param  string  $postId  The WordPress post id
+     * @param  ?string  $sourceSite  The source site the post is on, or null for the site the run imports
      * @return list<string> The entry ids, sorted
      */
-    public static function hostEntries(string $collection, string $site, string $postId): array
+    public static function hostEntries(string $collection, string $site, string $postId, ?string $sourceSite = null): array
     {
         $query = EntryQueryHelper::query();
         $query->where('collection', $collection);
@@ -193,7 +194,7 @@ final class ProviderRelationshipMapper
         // The post id is stored as an integer. The Stache compares loosely, so the string
         // finds the same entries there; the cast keeps a stricter driver matching
         // @pest-mutate-ignore: RemoveIntegerCast
-        WordPressSource::constrain($query, (int) $postId, WordPressSource::POST, ProcessingContext::getSourceSite());
+        WordPressSource::constrain($query, (int) $postId, WordPressSource::POST, $sourceSite ?? ProcessingContext::getSourceSite());
 
         $found = $query->get();
         $ids = [];

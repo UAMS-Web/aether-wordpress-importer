@@ -127,20 +127,21 @@ final class FindADocTermResolver
                 'taxonomy' => $wordPressTaxonomy,
                 'term_id' => $termId,
                 'reason' => "No `{$taxonomy}` term carries WordPress term id {$termId}, and the page's export does "
-                    .'not hold it. The term is not imported or seeded with its id yet, so run the term import, or the '
-                    .'content change that stamps the seeded terms, before pages. The block keeps the terms that did resolve.',
+                    .'not hold it. The term is not imported or seeded with its id yet, or it no longer exists. The block keeps '
+                    .'the terms that did resolve.',
             ]
         );
     }
 
     /**
-     * Find the host's terms carrying a WordPress term id, from the site the run imports from.
+     * Find the host's terms carrying a WordPress term id.
      *
      * @param  string  $taxonomy  The Statamic taxonomy handle
      * @param  int  $termId  The WordPress term id
+     * @param  ?string  $sourceSite  The source site the term is on, or null for the site the run imports
      * @return list<string> The term slugs
      */
-    public static function hostTerms(string $taxonomy, int $termId): array
+    public static function hostTerms(string $taxonomy, int $termId, ?string $sourceSite = null): array
     {
         // A host without the taxonomy has no term to find, which is not an error here
         if (Taxonomy::findByHandle($taxonomy) === null) {
@@ -148,7 +149,7 @@ final class FindADocTermResolver
         }
 
         $slugs = [];
-        $sourceSite = ProcessingContext::getSourceSite();
+        $sourceSite ??= ProcessingContext::getSourceSite();
 
         foreach (Term::whereTaxonomy($taxonomy) as $term) {
             // A taxonomy query answers only localized terms, so the check only narrows the type

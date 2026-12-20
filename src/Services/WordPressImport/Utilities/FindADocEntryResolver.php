@@ -147,8 +147,7 @@ final class FindADocEntryResolver
                 'post_type' => $postType,
                 'post_id' => $postId,
                 'reason' => "No `{$collection}` entry carries WordPress post id {$postId}. The post is not "
-                    ."imported yet, so import `{$postType}` before pages, or it no longer exists. The block "
-                    .'keeps the posts that did resolve.',
+                    .'imported yet, or it no longer exists. The block keeps the posts that did resolve.',
             ]
         );
     }

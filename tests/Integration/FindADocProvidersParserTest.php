@@ -321,7 +321,7 @@ it('reports each filtered post no entry carries, once per page, and keeps the re
                 'page_url' => 'https://example.org/doctors/',
                 'post_type' => $postType,
                 'post_id' => '9',
-                'reason' => "No `{$collection}` entry carries WordPress post id 9. The post is not imported yet, so import `{$postType}` before pages, or it no longer exists. The block keeps the posts that did resolve.",
+                'reason' => "No `{$collection}` entry carries WordPress post id 9. The post is not imported yet, or it no longer exists. The block keeps the posts that did resolve.",
             ],
         ]);
 })->with([

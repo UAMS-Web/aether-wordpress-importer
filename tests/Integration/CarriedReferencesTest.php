@@ -1,0 +1,620 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Services\BardContentSanitizer;
+use Illuminate\Http\Client\Factory;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Http;
+use Statamic\Entries\Entry;
+use Statamic\Events\EntrySaving;
+use Statamic\Facades\Blueprint as BlueprintFacade;
+use Statamic\Facades\Collection as CollectionFacade;
+use Statamic\Facades\Entry as EntryFacade;
+use Statamic\Facades\Site;
+use Statamic\Facades\Taxonomy as TaxonomyFacade;
+use Statamic\Facades\Term as TermFacade;
+use Statamic\Fields\Blueprint;
+use Statamic\Taxonomies\Taxonomy;
+use Statamic\Taxonomies\Term;
+use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
+use Symfony\Component\Console\Output\BufferedOutput;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\CarriedReferences;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\DeferredProcessingCoordinator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\UnresolvedFindADocLinks;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\ExpertiseEntryCreator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\PageEntryCreator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\EntryCreator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\UnresolvedReferenceCollector;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\UnresolvedReferenceMarkers;
+use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
+use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
+
+/**
+ * Tests that a Find-a-Doc block's references to content imported after its page are kept on the page's entry and
+ * filled in by the final pass of a later invocation, in WordPress order, or reported when nothing answers them (#998).
+ *
+ * Base class: `StatamicTestCase` (`tests/Integration`). Collections, taxonomies and the Stache are reachable under
+ * Testbench.
+ *
+ * @command  php vendor/bin/pest tests/Integration/CarriedReferencesTest.php
+ */
+uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
+
+// The page converter builds the host app's sanitizer, which a standalone run does not have
+if (! class_exists(BardContentSanitizer::class)) {
+    require_once __DIR__.'/../Support/IdeStubs/App/Services/BardContentSanitizer.php';
+}
+
+/**
+ * Forget everything one invocation's process holds, as the end of the process does.
+ */
+function carriedEndProcess(): void
+{
+    LinkProcessor::clearDeferredData();
+    UnresolvedFindADocLinks::clear();
+    UnresolvedReferenceMarkers::clear();
+    BaseEntryCreator::clearTaxonomyCaches();
+    ImportWarningManager::clearWarnings();
+    ProcessingContext::clearXmlPath();
+    ProcessingContext::clearWordPressPageLink();
+    ProcessingContext::clearStatamicEntryId();
+    ProcessingContext::clearCollectionHandle();
+    ProcessingContext::clearSourceSite();
+}
+
+beforeEach(function (): void {
+    config([
+        'statamic.search.indexes' => [],
+        'wordpress-import.upload_images' => false,
+        'wordpress-import.upload_files' => false,
+    ]);
+    Site::setSites([
+        'default' => ['name' => 'Default', 'locale' => 'en_US', 'url' => '/'],
+        'other' => ['name' => 'Other', 'locale' => 'en_US', 'url' => '/other'],
+    ]);
+
+    foreach (['pages', 'people', 'clinical_locations', 'clinical_expertise'] as $handle) {
+        $collection = CollectionFacade::make($handle);
+        $collection->sites(['default', 'other']);
+        $collection->save();
+    }
+
+    foreach (['pages.basic_page', 'pages.landing_page', 'clinical_expertise.clinical_expertise'] as $handle) {
+        [$collection, $name] = explode('.', $handle);
+        $blueprint = BlueprintFacade::make($name);
+        $blueprint->setNamespace("collections.{$collection}");
+        $blueprint->setContents(['fields' => [['handle' => 'title', 'field' => ['type' => 'text']]]]);
+        $blueprint->save();
+    }
+
+    carriedEndProcess();
+});
+
+afterEach(function (): void {
+    carriedEndProcess();
+
+    foreach (['pages.basic_page', 'pages.landing_page', 'clinical_expertise.clinical_expertise'] as $handle) {
+        $blueprint = BlueprintFacade::find("collections.{$handle}");
+
+        if ($blueprint instanceof Blueprint) {
+            $blueprint->delete();
+        }
+    }
+});
+
+/**
+ * The `wordpress_source` of an object on the site the pages come from.
+ *
+ * @param  int  $id  The WordPress id
+ * @param  string  $type  `post` or `term`
+ * @param  string  $site  The source site
+ * @return array{site: string, id: int, type: string} The value
+ */
+function carriedSource(int $id, string $type = 'post', string $site = 'uamshealth.com'): array
+{
+    return ['site' => $site, 'id' => $id, 'type' => $type];
+}
+
+/**
+ * Save an entry.
+ *
+ * @param  string  $collection  The collection
+ * @param  string  $id  The entry id, also its slug
+ * @param  array<string, mixed>  $data  Its data
+ * @param  string  $site  The Statamic site
+ */
+function carriedEntry(string $collection, string $id, array $data, string $site = 'default'): void
+{
+    $entry = EntryFacade::make();
+
+    if (! $entry instanceof Entry) {
+        throw new RuntimeException('Could not make the entry.');
+    }
+
+    $entry->collection($collection);
+    $entry->locale($site);
+    $entry->id($id);
+    $entry->slug($id);
+    $entry->data(['title' => $id, ...$data]);
+    $entry->save();
+}
+
+/**
+ * Save a term stamped with a WordPress term.
+ *
+ * @param  string  $taxonomy  The taxonomy, made when absent
+ * @param  string  $slug  The slug
+ * @param  array{site: string, id: int, type: string}  $source  The stamp
+ */
+function carriedTerm(string $taxonomy, string $slug, array $source): void
+{
+    if (TaxonomyFacade::findByHandle($taxonomy) === null) {
+        $made = TaxonomyFacade::make($taxonomy);
+
+        if (! $made instanceof Taxonomy) {
+            throw new RuntimeException('Could not make the taxonomy.');
+        }
+
+        $made->sites(['default']);
+        $made->save();
+    }
+
+    $term = TermFacade::make($slug);
+
+    if (! $term instanceof Term) {
+        throw new RuntimeException('Could not make the term.');
+    }
+
+    $term->taxonomy($taxonomy);
+    $term->dataForLocale('default', ['title' => $slug, 'wordpress_source' => $source]);
+    $term->save();
+}
+
+/**
+ * A saved entry's data.
+ *
+ * @param  string  $id  The entry id
+ * @return array<int|string, mixed> The data
+ */
+function carriedData(string $id): array
+{
+    $entry = EntryFacade::find($id);
+    $data = $entry instanceof Entry ? $entry->data() : null;
+
+    if (! $data instanceof Collection) {
+        throw new RuntimeException("No entry '{$id}'.");
+    }
+
+    return $data->all();
+}
+
+/**
+ * The one entry of a collection.
+ *
+ * @param  string  $collection  The collection
+ * @return string The entry's id
+ */
+function carriedOnlyId(string $collection): string
+{
+    $found = EntryFacade::whereCollection($collection);
+    $entries = $found->all();
+    $entry = reset($entries);
+    $id = $entry instanceof Entry ? $entry->id() : null;
+
+    if (\count($entries) !== 1 || ! \is_string($id)) {
+        throw new RuntimeException("Expected one '{$collection}' entry.");
+    }
+
+    return $id;
+}
+
+/**
+ * An asset importer reading from the site the pages come from.
+ */
+function carriedImporter(): AssetImporter
+{
+    $importer = new AssetImporter;
+    $importer->setBaseBlogUrl('https://uamshealth.com');
+
+    return $importer;
+}
+
+/**
+ * A parser over an export of one post.
+ *
+ * @param  string  $type  The post type
+ * @param  array<string, mixed>  $post  The post's members to replace
+ */
+function carriedExport(string $type, array $post): XmlParser
+{
+    // The first fake set up keeps answering, so each export needs a client of its own
+    Http::swap(new Factory);
+
+    $parser = new XmlParser;
+    $parser->parse(MigrationApiFixtures::wxr([$type => [
+        MigrationApiFixtures::post($type, ['status' => 'publish', 'content' => '', 'excerpt' => '', 'meta' => [], 'parent' => 0, ...$post]),
+    ]], [], 'https://uamshealth.com/'));
+    ProcessingContext::setSourceSite('https://uamshealth.com');
+
+    return $parser;
+}
+
+/**
+ * Some fields of each block of a page.
+ *
+ * @param  string  $id  The entry id
+ * @param  list<string>  $fields  The fields to read from each block
+ * @return list<array<int|string, mixed>> Each block's fields
+ */
+function carriedBlocks(string $id, array $fields): array
+{
+    $blocks = carriedData($id)['page_builder'] ?? [];
+    $read = [];
+
+    foreach (\is_array($blocks) ? $blocks : [] as $block) {
+        if (\is_array($block)) {
+            $read[] = array_intersect_key($block, array_flip($fields));
+        }
+    }
+
+    return $read;
+}
+
+/**
+ * Save a page whose one block waits for locations.
+ *
+ * @param  array<int|string, mixed>  $order  The order of the `locations` field
+ * @param  array<int|string, mixed>|null  $locations  What the field holds, or null for nothing
+ * @param  array<string, mixed>  $record  Members of the record to replace
+ * @param  string  $site  The Statamic site
+ */
+function carriedPage(array $order, ?array $locations = null, array $record = [], string $site = 'default'): void
+{
+    carriedEntry('pages', "page-{$site}", [
+        'original_wordpress_url' => 'https://uamshealth.com/northwest/',
+        'page_builder' => [
+            ['id' => 'other001', 'type' => 'text'],
+            ['id' => 'block001', 'type' => 'uamsweb_block_fad_locations', ...($locations === null ? [] : ['locations' => $locations])],
+        ],
+        'wordpress_unresolved_references' => [['set' => 'block001', 'field' => 'locations', 'wordpress_type' => 'location', 'order' => $order, ...$record]],
+    ], $site);
+}
+
+/**
+ * What the `locations` field of the block {@see carriedPage()} makes holds now.
+ *
+ * @param  string  $id  The page's entry id
+ */
+function carriedLocations(string $id = 'page-default'): mixed
+{
+    return carriedBlocks($id, ['locations'])[1]['locations'] ?? null;
+}
+
+it('fills in a page\'s block references in the invocation that imports their targets (#998)', function (): void {
+    // One location and one region are there already; everything else the two blocks name comes later
+    carriedEntry('clinical_locations', 'main-clinic-7', ['wordpress_source' => carriedSource(7)]);
+    carriedTerm('regions', 'south', carriedSource(43, 'term'));
+
+    $content = '<!-- wp:acf/fad-locations '.json_encode(['name' => 'acf/fad-locations', 'data' => [
+        'block_fad_locations_heading' => 'Clinics',
+        'block_fad_locations_description' => 'Near you',
+        'block_fad_locations_filter_type' => ['31'],
+        'block_fad_locations_filter_aoe' => ['518'],
+        'block_fad_locations_filter_region' => ['43', '41'],
+        'block_fad_locations_filter_ids' => ['9', '7', '8', '9'],
+    ]]).' /-->'."\n\n"
+        .'<!-- wp:acf/fad-providers '.json_encode(['name' => 'acf/fad-providers', 'data' => [
+            'block_fad_providers_heading' => 'Doctors',
+            'block_fad_providers_description' => 'Near you',
+            'block_fad_providers_filter_aoe' => ['518'],
+            'block_fad_providers_filter_location' => ['7', '8'],
+            'block_fad_providers_filter_region' => ['43', '42', '41'],
+            'block_fad_providers_filter_ids' => ['55'],
+        ]]).' /-->';
+
+    // Invocation 1 imports only the page
+    (new PageEntryCreator((new ReflectionClass(EntryCreator::class))->newInstanceWithoutConstructor()))->createEntries(
+        'default',
+        'pages',
+        carriedExport('page', ['id' => 100, 'slug' => 'northwest', 'title' => 'Northwest', 'content' => $content]),
+        carriedImporter(),
+        new BufferedOutput,
+        new MetadataMapper,
+        new ContentProcessor
+    );
+    (new DeferredProcessingCoordinator)->processFinal('default', new BufferedOutput);
+
+    $page = carriedOnlyId('pages');
+    $fields = ['type', 'location_types', 'expertise', 'regions', 'locations', 'providers'];
+
+    expect(carriedBlocks($page, $fields))->toBe([
+        ['type' => 'uamsweb_block_fad_locations', 'regions' => ['south'], 'locations' => ['main-clinic-7']],
+        ['type' => 'uamsweb_block_fad_providers', 'locations' => ['main-clinic-7'], 'regions' => ['south', 'term-42', 'term-41']],
+    ])
+        // The order kept holds what was found too, so a late one can go beside it
+        ->and(array_column(array_filter(UnresolvedReferenceMarkers::records(carriedData($page)['wordpress_unresolved_references'] ?? null), static fn (array $record): bool => $record['field'] === 'regions'), 'order'))->toEqual([
+            [['value' => 'south'], ['source' => carriedSource(41, 'term')]],
+            [['value' => 'south'], ['value' => 'term-42', 'source' => carriedSource(42, 'term')], ['value' => 'term-41', 'source' => carriedSource(41, 'term')]],
+        ])
+        // Each reference still open is reported once for the page
+        ->and(array_column(ImportWarningManager::getWarnings('content', 'find_a_doc_unresolved_post'), 'post_id'))->toEqualCanonicalizing(['518', '9', '8', '55'])
+        ->and(array_column(ImportWarningManager::getWarnings('content', 'find_a_doc_unresolved_term'), 'term_id'))->toEqualCanonicalizing(['31', '41', '42']);
+
+    // The process ends: nothing stays in memory
+    carriedEndProcess();
+
+    // Invocation 2 imports the area of expertise, and the other targets are there by then too
+    (new ExpertiseEntryCreator)->createEntries(
+        'default',
+        'clinical_expertise',
+        carriedExport('expertise', ['id' => 518, 'slug' => 'urology', 'title' => 'Urology']),
+        carriedImporter(),
+        new BufferedOutput,
+        new MetadataMapper,
+        new ContentProcessor
+    );
+    $expertise = carriedOnlyId('clinical_expertise');
+
+    carriedEntry('clinical_locations', 'north-8', ['wordpress_source' => carriedSource(8)]);
+    carriedEntry('clinical_locations', 'south-9', ['wordpress_source' => carriedSource(9)]);
+    carriedEntry('people', 'dr-smith-55', ['wordpress_source' => carriedSource(55)]);
+    carriedTerm('location_types', 'hospital', carriedSource(31, 'term'));
+    carriedTerm('regions', 'northwest-arkansas', carriedSource(41, 'term'));
+    carriedTerm('regions', 'central', carriedSource(42, 'term'));
+
+    $output = new BufferedOutput;
+    (new DeferredProcessingCoordinator)->processFinal('default', $output);
+
+    expect(carriedBlocks($page, $fields))->toEqual([
+        [
+            'type' => 'uamsweb_block_fad_locations',
+            'location_types' => ['hospital'],
+            'expertise' => [$expertise],
+            'regions' => ['south', 'northwest-arkansas'],
+            'locations' => ['south-9', 'main-clinic-7', 'north-8'],
+        ],
+        [
+            'type' => 'uamsweb_block_fad_providers',
+            'expertise' => [$expertise],
+            'regions' => ['south', 'central', 'northwest-arkansas'],
+            'locations' => ['main-clinic-7', 'north-8'],
+            'providers' => ['dr-smith-55'],
+        ],
+    ])->and(carriedData($page))->not->toHaveKey('wordpress_unresolved_references')
+        ->and(ImportWarningManager::getWarnings('content', 'find_a_doc_unresolved_post'))->toBe([])
+        ->and(ImportWarningManager::getWarnings('content', 'find_a_doc_unresolved_term'))->toBe([])
+        ->and($output->fetch())->toContain("Filled in 10 reference(s) of 'northwest' to content imported after it.");
+});
+
+it('puts a resolved reference where WordPress had it, around what an editor changed', function (array $order, ?array $held, array $expected): void {
+    carriedEntry('clinical_locations', 'loc-8', ['wordpress_source' => carriedSource(8)]);
+    carriedEntry('clinical_locations', 'loc-9', ['wordpress_source' => carriedSource(9)]);
+    carriedPage($order, $held);
+
+    CarriedReferences::resolve('default', new BufferedOutput);
+
+    expect(carriedLocations())->toBe($expected)
+        ->and(carriedData('page-default'))->not->toHaveKey('wordpress_unresolved_references');
+})->with([
+    'between two others' => [[['value' => 'a'], ['source' => carriedSource(8)], ['value' => 'b']], ['a', 'b'], ['a', 'loc-8', 'b']],
+    'first' => [[['source' => carriedSource(8)], ['value' => 'a']], ['a'], ['loc-8', 'a']],
+    'first of several' => [[['source' => carriedSource(8)], ['value' => 'a'], ['value' => 'b']], ['a', 'b'], ['loc-8', 'a', 'b']],
+    'a field stored with keys' => [[['value' => 'a'], ['source' => carriedSource(8)]], ['first' => 'a'], ['a', 'loc-8']],
+    'last' => [[['value' => 'a'], ['value' => 'b'], ['source' => carriedSource(8)]], ['a', 'b'], ['a', 'b', 'loc-8']],
+    'two in a row' => [[['value' => 'a'], ['source' => carriedSource(9)], ['source' => carriedSource(8)], ['value' => 'b']], ['a', 'b'], ['a', 'loc-9', 'loc-8', 'b']],
+    'the one before it removed' => [[['value' => 'a'], ['value' => 'b'], ['source' => carriedSource(8)]], ['a', 'mine'], ['a', 'loc-8', 'mine']],
+    'every one before it removed' => [[['value' => 'a'], ['source' => carriedSource(8)], ['value' => 'b']], ['mine', 'b'], ['loc-8', 'mine', 'b']],
+    'the field emptied' => [[['value' => 'a'], ['source' => carriedSource(8)]], null, ['loc-8']],
+    'added by the editor already' => [[['source' => carriedSource(8)], ['value' => 'a']], ['a', 'loc-8'], ['a', 'loc-8']],
+    'in its placeholder\'s place' => [[['value' => 'hold-8', 'source' => carriedSource(8)], ['value' => 'a']], ['mine', 'hold-8', 'a'], ['mine', 'loc-8', 'a']],
+    'its placeholder removed' => [[['value' => 'a'], ['value' => 'hold-8', 'source' => carriedSource(8)]], ['a', 'mine'], ['a', 'loc-8', 'mine']],
+    'after the exact value, not one that only reads as the same number' => [[['value' => '7'], ['source' => carriedSource(8)]], ['7', 'mine', '07'], ['7', 'loc-8', 'mine', '07']],
+    'after the exact value when the other comes first' => [[['value' => '7'], ['source' => carriedSource(8)]], ['07', 'mine', '7'], ['07', 'mine', '7', 'loc-8']],
+    'in the exact placeholder\'s place' => [[['value' => '7', 'source' => carriedSource(8)]], ['07', '7'], ['07', 'loc-8']],
+    'a placeholder beside the same reference' => [[['value' => 'hold-8', 'source' => carriedSource(8)]], ['hold-8', 'loc-8', 'a'], ['loc-8', 'a']],
+]);
+
+it('does not take a value that only reads as the same number for the reference', function (): void {
+    carriedEntry('clinical_locations', '08', ['wordpress_source' => carriedSource(8)]);
+    carriedPage([['source' => carriedSource(8)], ['value' => '8']], ['8']);
+
+    CarriedReferences::resolve('default', new BufferedOutput);
+
+    expect(carriedLocations())->toBe(['08', '8']);
+});
+
+it('keeps what is still open, and reports it with the page and the id', function (): void {
+    carriedEntry('clinical_locations', 'loc-8', ['wordpress_source' => carriedSource(8)]);
+    carriedPage([['value' => 'a'], ['source' => carriedSource(9)], ['source' => carriedSource(8)]], ['a']);
+    ProcessingContext::setWordPressPageLink('https://uamshealth.com/the-last-page-imported/');
+
+    $output = new BufferedOutput;
+    CarriedReferences::resolve('default', $output);
+    $warnings = ImportWarningManager::getWarnings('content', 'find_a_doc_unresolved_post');
+
+    expect(carriedLocations())->toBe(['a', 'loc-8'])
+        ->and(carriedData('page-default')['wordpress_unresolved_references'] ?? null)->toBe([
+            ['set' => 'block001', 'field' => 'locations', 'wordpress_type' => 'location', 'order' => [['value' => 'a'], ['source' => carriedSource(9)], ['value' => 'loc-8']]],
+        ])
+        ->and($warnings)->toHaveCount(1)
+        ->and($warnings[0])->toMatchArray(['site' => 'default', 'page_slug' => 'page-default', 'page_url' => 'https://uamshealth.com/northwest/', 'post_type' => 'location', 'post_id' => '9'])
+        ->and(ProcessingContext::getWordPressPageLink())->toBe('https://uamshealth.com/the-last-page-imported/')
+        ->and($output->fetch())->toBe("Filled in 1 reference(s) of 'page-default' to content imported after it.".PHP_EOL);
+});
+
+it('saves nothing when nothing resolved, and reports a page that stores no address', function (): void {
+    carriedEntry('pages', 'bare', ['regions' => ['term-41'], 'wordpress_unresolved_references' => [
+        ['set' => null, 'field' => 'regions', 'wordpress_type' => 'region', 'order' => [['value' => 'term-41', 'source' => carriedSource(41, 'term')]]],
+    ]]);
+    $saves = 0;
+    Event::listen(EntrySaving::class, static function () use (&$saves): void {
+        $saves++;
+    });
+    $output = new BufferedOutput;
+
+    CarriedReferences::resolve('default', $output);
+    $warnings = ImportWarningManager::getWarnings('content', 'find_a_doc_unresolved_term');
+
+    expect($saves)->toBe(0)
+        ->and($output->fetch())->toBe('')
+        ->and($warnings)->toHaveCount(1)
+        ->and($warnings[0])->toMatchArray(['page_slug' => 'bare', 'page_url' => null, 'taxonomy' => 'region', 'term_id' => '41']);
+});
+
+it('fills in a field of the entry itself when the record names no block', function (): void {
+    carriedTerm('regions', 'central', carriedSource(41, 'term'));
+    carriedEntry('pages', 'bare', ['regions' => ['term-41', 'north'], 'wordpress_unresolved_references' => [
+        ['field' => 'regions', 'wordpress_type' => 'region', 'order' => [['value' => 'term-41', 'source' => carriedSource(41, 'term')], ['value' => 'north']]],
+    ]]);
+
+    CarriedReferences::resolve('default', new BufferedOutput);
+
+    expect(carriedData('bare'))->toBe(['title' => 'bare', 'regions' => ['central', 'north']]);
+});
+
+it('drops the references of a block an editor deleted, without reporting them', function (): void {
+    carriedEntry('clinical_locations', 'loc-8', ['wordpress_source' => carriedSource(8)]);
+    carriedPage([['source' => carriedSource(8)], ['source' => carriedSource(9)]], null, ['set' => 'deleted1']);
+    $output = new BufferedOutput;
+
+    CarriedReferences::resolve('default', $output);
+
+    expect(carriedLocations())->toBeNull()
+        ->and(carriedData('page-default'))->not->toHaveKey('wordpress_unresolved_references')
+        ->and(ImportWarningManager::getWarnings('content', 'find_a_doc_unresolved_post'))->toBe([])
+        ->and($output->fetch())->toBe('');
+});
+
+it('counts only what it filled in when another block is gone', function (): void {
+    carriedEntry('clinical_locations', 'loc-8', ['wordpress_source' => carriedSource(8)]);
+    carriedEntry('pages', 'two', ['wordpress_unresolved_references' => [
+        ['set' => 'deleted1', 'field' => 'locations', 'wordpress_type' => 'location', 'order' => [['source' => carriedSource(8)]]],
+        ['field' => 'locations', 'wordpress_type' => 'location', 'order' => [['source' => carriedSource(8)]]],
+    ]]);
+    $output = new BufferedOutput;
+
+    CarriedReferences::resolve('default', $output);
+
+    expect(carriedData('two'))->toBe(['title' => 'two', 'locations' => ['loc-8']])
+        ->and($output->fetch())->toBe("Filled in 1 reference(s) of 'two' to content imported after it.".PHP_EOL);
+});
+
+it('matches a target on the site the page came from, whatever site the run imports', function (): void {
+    carriedEntry('clinical_locations', 'theirs-8', ['wordpress_source' => carriedSource(8, 'post', 'uamshealth.com/northwest')]);
+    carriedTerm('regions', 'theirs', carriedSource(41, 'term', 'uamshealth.com/northwest'));
+    carriedEntry('pages', 'two', ['wordpress_unresolved_references' => [
+        ['field' => 'locations', 'wordpress_type' => 'location', 'order' => [['source' => carriedSource(8)], ['source' => carriedSource(8, 'post', 'uamshealth.com/northwest')]]],
+        ['field' => 'regions', 'wordpress_type' => 'region', 'order' => [['source' => carriedSource(41, 'term')], ['source' => carriedSource(41, 'term', 'uamshealth.com/northwest')]]],
+    ]]);
+    ProcessingContext::setSourceSite('https://uamshealth.com/health');
+
+    CarriedReferences::resolve('default', new BufferedOutput);
+
+    expect(carriedData('two'))->toMatchArray(['locations' => ['theirs-8'], 'regions' => ['theirs']])
+        ->and(array_column(ImportWarningManager::getWarnings('content', 'find_a_doc_unresolved_post'), 'post_id'))->toBe(['8'])
+        ->and(array_column(ImportWarningManager::getWarnings('content', 'find_a_doc_unresolved_term'), 'term_id'))->toBe(['41']);
+});
+
+it('takes up only the entries of the site it is asked about', function (): void {
+    foreach (['default', 'other'] as $site) {
+        carriedEntry('clinical_locations', "loc-8-{$site}", ['wordpress_source' => carriedSource(8)], $site);
+        carriedPage([['source' => carriedSource(8)]], null, [], $site);
+    }
+
+    CarriedReferences::resolve('other', new BufferedOutput);
+
+    expect(carriedLocations('page-other'))->toBe(['loc-8-other'])
+        ->and(carriedLocations('page-default'))->toBeNull()
+        ->and(carriedData('page-default'))->toHaveKey('wordpress_unresolved_references');
+});
+
+it('leaves an entry as it was when the site refuses the save, and says so', function (): void {
+    carriedEntry('clinical_locations', 'loc-8', ['wordpress_source' => carriedSource(8)]);
+    carriedPage([['source' => carriedSource(8)]]);
+    $before = carriedData('page-default');
+    Event::listen(EntrySaving::class, static fn (): bool => false);
+    $output = new BufferedOutput;
+
+    CarriedReferences::resolve('default', $output);
+
+    expect(carriedData('page-default'))->toBe($before)
+        ->and(ImportWarningManager::getWarnings('content', 'overwrite_refused'))->toBe([
+            ['collection' => 'pages', 'slug' => 'page-default', 'entry_id' => 'page-default'],
+        ])
+        ->and($output->fetch())->toBe("Left entry 'page-default' as it was: the site refused the save that fills in its references.".PHP_EOL);
+});
+
+it('reads only the well-formed records and references of a stored marker', function (): void {
+    $slot = ['value' => 'a'];
+
+    expect(UnresolvedReferenceMarkers::records(null))->toBe([])
+        ->and(UnresolvedReferenceMarkers::records([
+            'not a record',
+            ['field' => 1, 'wordpress_type' => 'location', 'order' => [$slot]],
+            ['field' => 'locations', 'wordpress_type' => 1, 'order' => [$slot]],
+            ['field' => 'locations', 'wordpress_type' => 'location', 'order' => 'a'],
+            ['field' => 'locations', 'wordpress_type' => 'location', 'order' => ['a', [], ['value' => 1], ['source' => ['id' => 8]]]],
+            ['set' => 1, 'field' => 'locations', 'wordpress_type' => 'location', 'order' => ['a', $slot, ['source' => ['site' => 'uamshealth.com', 'id' => '8', 'type' => 'post']]]],
+        ]))->toBe([
+            ['set' => null, 'field' => 'locations', 'wordpress_type' => 'location', 'order' => [$slot, ['source' => carriedSource(8)]]],
+        ]);
+});
+
+it('puts a held record on the data that holds its block, and drops a marker from an earlier import', function (): void {
+    ProcessingContext::setSourceSite('https://uamshealth.com');
+
+    foreach (['held0001', 'held0002'] as $set) {
+        $references = new UnresolvedReferenceCollector;
+        $references->found('locations', 'a');
+        $references->found('locations', 'a');
+        $references->found('locations', '7');
+        $references->found('locations', '07');
+        $references->found('expertise', 'b');
+        expect($references->missing('locations', 'post', 'location', '8'))->toBeTrue()
+            ->and($references->missing('locations', 'post', 'location', '8'))->toBeTrue();
+        $references->hold(['id' => $set]);
+    }
+
+    $stale = ['wordpress_unresolved_references' => ['stale']];
+    $record = static fn (string $set): array => ['set' => $set, 'field' => 'locations', 'wordpress_type' => 'location', 'order' => [['value' => 'a'], ['value' => '7'], ['value' => '07'], ['source' => carriedSource(8)]]];
+    $nested = ['id' => 'page', 'page_builder' => [['id' => 'held0002', 'inner' => [['id' => 'held0001']]]]];
+
+    expect(UnresolvedReferenceMarkers::stamp([...$nested, ...$stale]))->toBe([...$nested, 'wordpress_unresolved_references' => [$record('held0002'), $record('held0001')]])
+        ->and(UnresolvedReferenceMarkers::stamp(['id' => 'page', ...$stale]))->toBe(['id' => 'page']);
+
+    UnresolvedReferenceMarkers::clear();
+
+    expect(UnresolvedReferenceMarkers::stamp([...$nested, ...$stale]))->toBe($nested);
+});
+
+it('cannot keep a reference without a WordPress id, or in a run that names no source site', function (?string $site, string $id, bool $kept): void {
+    ProcessingContext::setSourceSite($site);
+
+    expect((new UnresolvedReferenceCollector)->missing('locations', 'post', 'location', $id))->toBe($kept);
+})->with([
+    'a post id' => ['https://uamshealth.com', '8', true],
+    'not an id' => ['https://uamshealth.com', 'main', false],
+    'zero' => ['https://uamshealth.com', '0', false],
+    'no source site' => [null, '8', false],
+]);
+
+it('forgets the held records at the end of the final pass', function (): void {
+    ProcessingContext::setSourceSite('https://uamshealth.com');
+    $references = new UnresolvedReferenceCollector;
+    $references->missing('locations', 'post', 'location', '8');
+    $references->hold(['id' => 'held0001']);
+
+    (new DeferredProcessingCoordinator)->processFinal('default', new BufferedOutput);
+
+    expect(UnresolvedReferenceMarkers::stamp(['id' => 'held0001']))->toBe(['id' => 'held0001']);
+});

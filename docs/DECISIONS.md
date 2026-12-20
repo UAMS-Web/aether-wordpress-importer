@@ -1910,6 +1910,16 @@ The standalone test bases now refuse stray HTTP: `StatamicTestCase` for `tests/I
 
 **Rejected: skipping every draft.** It loses the unpublished work.
 
+## 2026-12-19 A block's unresolved references are kept on its entry and filled in by a later run (#998)
+
+**Decided by Josh, 2026-12-19, on #998.** A Find-a-Doc block that names a provider, location, expertise, region or location type not imported yet records it on the entry that holds the block, and the final pass of a later invocation fills it in. The record holds the field's whole WordPress order, so a reference resolved late goes where WordPress had it, and it can also name a field of the entry itself, for the relationship fields (#955).
+
+**Rejected: requiring the content types to be imported in order.** Nothing enforces an order, and a page imported early loses its references for good.
+
+**Rejected: widening the page export, or having the page step import the referenced types.** Either makes a page run import content it was not asked for.
+
+**Accepted cost.** A block an editor deletes, or a field they reorder, is theirs: the pass drops the references of a deleted block, and places a late one after the nearest reference before it that is still there.
+
 ## 2026-12-19 An imported redirect domain entry is marked by its rule's id, and no import writes `wordpress_post_id` (#990)
 
 **Context.** #914 replaces the bare `wordpress_post_id` with `wordpress_source: {site, id, type}`. Two readers here still needed the bare id: the lookup a location re-import overwrites by, and the check that a redirect domain entry was imported rather than authored in the Control Panel. The second cannot move to `wordpress_source`, because a Redirection or Pretty Links rule is not a WordPress post. The host app's redirect generator moved in `UAMS-Web/uams-statamic#2198`.
