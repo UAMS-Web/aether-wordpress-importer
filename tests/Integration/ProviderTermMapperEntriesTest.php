@@ -117,12 +117,14 @@ it('lists the academic units, by slug, and nothing with another role', function 
     providerEntriesSave('organizations', 'o-div', 'neonatology', ['organization_role' => 'division_academic']);
     providerEntriesSave('organizations', 'o-program', 'genetics', ['organization_role' => 'program_academic']);
     providerEntriesSave('organizations', 'o-degree', 'nursing', ['organization_role' => 'program_academic_degree']);
+    providerEntriesSave('organizations', 'o-fellowship', 'cardiology-fellowship', ['organization_role' => 'program_academic_fellowship']);
+    providerEntriesSave('organizations', 'o-residency', 'surgery-residency', ['organization_role' => 'program_academic_residency']);
     providerEntriesSave('organizations', 'o-line', 'heart', ['organization_role' => 'service_line']);
     providerEntriesSave('organizations', 'o-flag', 'flagged', ['organization_role' => true]);
     providerEntriesSave('organizations', 'o-none', 'none');
 
     expect(ProviderTitleMapper::academicUnitIds())
-        ->toBe(['pediatrics' => 'o-dept', 'neonatology' => 'o-div', 'genetics' => 'o-program', 'nursing' => 'o-degree']);
+        ->toBe(['pediatrics' => 'o-dept', 'neonatology' => 'o-div', 'genetics' => 'o-program', 'nursing' => 'o-degree', 'cardiology-fellowship' => 'o-fellowship', 'surgery-residency' => 'o-residency']);
 });
 
 it('reads credentials, patient types and clinical specializations from Statamic by default', function (): void {

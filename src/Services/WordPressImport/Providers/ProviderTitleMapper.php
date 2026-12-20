@@ -39,7 +39,14 @@ final class ProviderTitleMapper
      *
      * @var list<string>
      */
-    public const array ACADEMIC_UNIT_ROLES = ['department_academic', 'division_academic', 'program_academic', 'program_academic_degree'];
+    public const array ACADEMIC_UNIT_ROLES = [
+        'department_academic',
+        'division_academic',
+        'program_academic',
+        'program_academic_degree',
+        'program_academic_fellowship',
+        'program_academic_residency',
+    ];
 
     /**
      * The `role_title` title options, in their stored order.
