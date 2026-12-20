@@ -392,6 +392,8 @@ it('looks for no parent without a source site or a whole-number post ID', functi
 })->with(['no source site' => ['50', null], 'not a number' => ['fifty', 'example.test']]);
 
 it('finds no parent in another collection or on another site', function (): void {
+    // Statamic gives a collection a second site only with multisite on, as the host has it
+    config(['statamic.system.multisite' => true]);
     Site::setSites([
         'default' => ['name' => 'Default', 'locale' => 'en_US', 'url' => '/'],
         'second' => ['name' => 'Second', 'locale' => 'en_US', 'url' => '/second/'],
