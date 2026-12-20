@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Http;
 use Symfony\Component\Console\Output\NullOutput;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\PageBuilder\PageBuilderParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\FakeAssetImporter;
 
@@ -23,10 +24,12 @@ uses(StatamicTestCase::class);
 beforeEach(function (): void {
     Http::fake(['*' => Http::response('', 404)]);
     ImportWarningManager::clearWarnings();
+    ProcessingContext::setEntryData(['title' => 'Our Page']);
 });
 
 afterEach(function (): void {
     ImportWarningManager::clearWarnings();
+    ProcessingContext::clearEntryData();
 });
 
 /**
@@ -93,9 +96,9 @@ it('keeps the group\'s content before and after the section, in order', function
         .'<!-- wp:acf/uams-section {"name":"acf/uams-section","data":{"section_heading":"Next"}} --><!-- wp:paragraph --><p>Next</p><!-- /wp:paragraph --><!-- /wp:acf/uams-section -->';
 
     expect(groupedSectionOutline($html))->toBe([
-        'uamsweb_block_content Placeholder | Lead Before',
+        'uamsweb_block_content Our Page | Lead Before',
         'uamsweb_block_content Contact us | Call or write.',
-        'uamsweb_block_content Placeholder | After',
+        'uamsweb_block_content Our Page | After',
         'uamsweb_block_content Next | Next',
     ]);
 });
@@ -105,7 +108,7 @@ it('leaves a group with no section as one content set, as a control', function (
         .'<!-- wp:acf/uams-section {"name":"acf/uams-section","data":{"section_heading":"Next"}} --><!-- wp:paragraph --><p>Next</p><!-- /wp:paragraph --><!-- /wp:acf/uams-section -->';
 
     expect(groupedSectionOutline($html))->toBe([
-        'uamsweb_block_content Placeholder | Call or write.',
+        'uamsweb_block_content Our Page | Call or write.',
         'uamsweb_block_content Next | Next',
     ]);
 });
