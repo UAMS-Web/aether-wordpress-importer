@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Services\BardContentSanitizer;
 use Illuminate\Support\Facades\Event;
 use Statamic\Entries\Entry;
 use Statamic\Events\EntrySaving;
@@ -38,6 +39,12 @@ use UAMSWeb\Aether\WordPressImporter\Tests\Support\SlugsByPostId;
  * @command  php vendor/bin/pest tests/Integration/ConditionImportTest.php
  */
 uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
+
+// The content processor makes the host app's sanitizer; outside the host app, load the
+// pass-through stand-in the package keeps for analysis
+if (! class_exists(BardContentSanitizer::class)) {
+    require_once __DIR__.'/../Support/IdeStubs/App/Services/BardContentSanitizer.php';
+}
 
 beforeEach(function (): void {
     UnresolvedFindADocLinks::clear();
@@ -115,12 +122,11 @@ function conditionImportPages(array $posts, string $behavior = 'Overwrite matchi
     $parser = new XmlParser;
     $parser->parse(MigrationApiFixtures::wxr(['condition' => $posts]));
 
-    // The creator converts no rich text, so the processor is never called and needs no dependencies
     $output = new BufferedOutput;
     $creator = new ConditionEntryCreator;
     $creator->setEntryOverwriteBehavior($behavior);
 
-    $pageData = $creator->createEntries('default', 'clinical_conditions', $parser, new AssetImporter, $output, new MetadataMapper, new ReflectionClass(ContentProcessor::class)->newInstanceWithoutConstructor());
+    $pageData = $creator->createEntries('default', 'clinical_conditions', $parser, new AssetImporter, $output, new MetadataMapper, new ContentProcessor);
 
     return ['output' => $output->fetch(), 'pageData' => $pageData];
 }
@@ -215,6 +221,34 @@ it('maps the condition values from their postmeta keys', function (): void {
         ->and(ImportWarningManager::getWarnings('content', 'condition_values_not_imported'))->toBe([]);
 });
 
+it('puts a block or classic body in one page builder row headed by the title, hidden (#1035)', function (string $content): void {
+    conditionImportRun([MigrationApiFixtures::post('condition', ['id' => 330, 'slug' => 'described', 'title' => 'Described', 'content' => $content, 'meta' => []])]);
+
+    $rows = conditionEntry('described')->get('page_builder');
+    $row = \is_array($rows) ? $rows[0] ?? null : null;
+
+    expect($rows)->toHaveCount(1)
+        ->and(\is_array($row) ? [$row['type'] ?? null, $row['block_heading'] ?? null, $row['hide_block_heading'] ?? null] : null)->toBe(['uamsweb_block_content', 'Described', true])
+        ->and(json_encode(\is_array($row) ? $row['body'] ?? null : null))->toContain('About this condition.')
+        ->and(json_encode($rows))->not->toContain('Placeholder');
+})->with([
+    'block markup' => ["<!-- wp:paragraph -->\n<p>About this condition.</p>\n<!-- /wp:paragraph -->"],
+    'classic HTML' => ['<h2>Overview</h2><p>About this condition.</p>'],
+]);
+
+it('adds no row for an empty body (#1035)', function (string $content): void {
+    conditionImportRun([MigrationApiFixtures::post('condition', ['id' => 330, 'slug' => 'blank', 'title' => 'Blank', 'content' => $content, 'meta' => []])]);
+
+    expect(conditionEntry('blank')->has('page_builder'))->toBeFalse();
+})->with(['', '<p> </p>', "<!-- wp:paragraph -->\n<p></p>\n<!-- /wp:paragraph -->"]);
+
+it('reports the ACF blocks of a body, which are not imported (#1035)', function (): void {
+    conditionImportRun([MigrationApiFixtures::post('condition', ['id' => 330, 'slug' => 'blocks', 'title' => 'Blocks', 'content' => "<p>About this condition.</p>\n<!-- wp:acf/cta {\"name\":\"acf/cta\"} /-->", 'meta' => []])]);
+
+    expect(array_column(ImportWarningManager::getWarnings('content', 'condition_values_not_imported'), 'detail'))
+        ->toContain('content: ACF blocks are not imported for this collection (acf/cta)');
+});
+
 it('reports each value left out and each value to check, naming the condition', function (): void {
     $output = conditionImportRun([MigrationApiFixtures::post('condition', [
         'id' => 304,
@@ -227,11 +261,10 @@ it('reports each value left out and each value to check, naming the condition', 
     $missing = ImportWarningManager::getWarnings('content', 'condition_values_not_imported');
     $check = ImportWarningManager::getWarnings('content', 'condition_values_to_check');
 
-    expect(array_column($missing, 'detail'))->toBe(["condition_searchable: 'maybe' is not 0 or 1", 'post body: the clinical_condition blueprint has no body field'])
-        ->and(array_column($missing, 'post_id'))->toBe(['304', '304'])
-        ->and(array_column($missing, 'title'))->toBe(['With Body', 'With Body'])
+    expect(array_column($missing, 'detail'))->toBe(["condition_searchable: 'maybe' is not 0 or 1"])
+        ->and(array_column($missing, 'post_id'))->toBe(['304'])
+        ->and(array_column($missing, 'title'))->toBe(['With Body'])
         ->and(array_column($check, 'detail'))->toBe(['excerpt: longer than 160 characters (161)'])
-        ->and($output)->toContain("Condition 304 'With Body': post body: the clinical_condition blueprint has no body field; not imported.")
         ->and($output)->toContain("Condition 304 'With Body': excerpt: longer than 160 characters (161).");
 });
 
@@ -320,7 +353,7 @@ it('imports a saved condition again under "Overwrite matching files"', function 
 
 it('registers each condition URL and page link, records its page data and redirect values, and titles an untitled one', function (): void {
     $titled = MigrationApiFixtures::post('condition', ['id' => 307, 'slug' => 'asthma', 'title' => 'Asthma', 'link' => 'https://example.test/condition/asthma/', 'date_modified' => '2025-06-07 08:09:10', 'date_modified_gmt' => '2025-06-07 08:09:10']);
-    $untitled = MigrationApiFixtures::post('condition', ['id' => 308, 'slug' => 'untitled-one', 'title' => '', 'link' => 'https://example.test/condition/untitled-one/']);
+    $untitled = MigrationApiFixtures::post('condition', ['id' => 308, 'slug' => 'untitled-one', 'title' => '', 'content' => '', 'link' => 'https://example.test/condition/untitled-one/']);
 
     $run = conditionImportPages([$titled, $untitled]);
     $asthma = conditionEntry('asthma');
@@ -422,9 +455,7 @@ it('notes each condition it reads, so a link to one is reported against the item
 it('reports a link value that is not a list of post ids, naming the condition (#816)', function (): void {
     conditionImportRun([MigrationApiFixtures::post('condition', ['id' => 322, 'slug' => 'gout', 'title' => 'Gout', 'meta' => ['condition_treatments' => 'not-a-list']])]);
 
-    // The fixture's empty body is reported first, by the fields the post maps
     expect(ImportWarningManager::getWarnings('content', 'condition_values_not_imported'))->toBe([
-        ['site' => 'default', 'post_id' => '322', 'title' => 'Gout', 'detail' => 'post body: the clinical_condition blueprint has no body field'],
         ['site' => 'default', 'post_id' => '322', 'title' => 'Gout', 'detail' => "condition_treatments: 'not-a-list' is not a list of post ids"],
     ]);
 });

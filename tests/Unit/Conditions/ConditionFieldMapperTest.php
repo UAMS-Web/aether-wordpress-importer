@@ -224,11 +224,6 @@ it('maps the search switch, and reports a value that is not 0 or 1', function ()
         ->and(conditionMapper()->map(['condition_searchable' => 'yes'])['unreadable'])->toBe(["condition_searchable: 'yes' is not 0 or 1"]);
 });
 
-it('reports a post body with text, which the blueprint has no field for', function (): void {
-    expect(conditionMapper()->map([], '', '<p>About this condition.</p>')['unreadable'])->toBe(['post body: the clinical_condition blueprint has no body field'])
-        ->and(conditionMapper()->map([], '', '<p> </p>')['unreadable'])->toBe([]);
-});
-
 it('reports a repeater or medical code count that is not digits, and reads a blank one as no rows without a report', function (string $count, array $unreadable): void {
     $result = conditionMapper()->map([
         'condition_alternate' => $count,

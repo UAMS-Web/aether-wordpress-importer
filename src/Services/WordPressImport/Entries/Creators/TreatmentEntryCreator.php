@@ -12,6 +12,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\ClinicalR
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\TreatmentFieldMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Concerns\ReadsFindADocItems;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\PageContentImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\ContentStreamFactory;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
@@ -32,8 +33,8 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  * expertise, locations, providers, clinical resources and other treatments from a
  * `ClinicalRelationshipMapper`, which links existing entries and creates none. A link to
  * another treatment resolves only once that treatment is imported, so a first run
- * reports it and a rerun links it. The collection has no body field, so a post body with
- * text is reported rather than imported (#1021). The fields the #4 field mapping drops
+ * reports it and a rerun links it. A post body becomes one content row of the
+ * page builder (#1035). The fields the #4 field mapping drops
  * (the CTA bar, embed codes, MedlinePlus code, podcast and clinical trials switch) are
  * left alone, as is `treatment_procedure_content`, a custom field separate from the post
  * body, which the WordPress template does not print. The searchable switch, also dropped
@@ -96,10 +97,12 @@ class TreatmentEntryCreator extends BaseEntryCreator
      *
      * @param  TreatmentFieldMapper  $fieldMapper  Maps the plain and schema values
      * @param  ?ClinicalRelationshipMapper  $relationshipMapper  Maps the links; reads Statamic for the RELATIONSHIPS when null
+     * @param  PageContentImporter  $pageContent  Converts the post body into the page builder's row
      */
     public function __construct(
         private readonly TreatmentFieldMapper $fieldMapper = new TreatmentFieldMapper,
-        ?ClinicalRelationshipMapper $relationshipMapper = null
+        ?ClinicalRelationshipMapper $relationshipMapper = null,
+        private readonly PageContentImporter $pageContent = new PageContentImporter
     ) {
         $this->relationshipMapper = $relationshipMapper ?? new ClinicalRelationshipMapper(self::RELATIONSHIPS);
     }
@@ -110,10 +113,10 @@ class TreatmentEntryCreator extends BaseEntryCreator
      * @param  string  $site  The Statamic site handle
      * @param  string  $collectionHandle  The collection handle (`clinical_services`)
      * @param  XmlParser  $xmlParser  Parser instance for accessing WordPress XML data
-     * @param  AssetImporter  $assetImporter  Unused; treatments carry no images
+     * @param  AssetImporter  $assetImporter  Imports the body's images and files
      * @param  OutputInterface  $output  Console output interface for progress logging
      * @param  MetadataMapper  $metadataMapper  Unused; the blueprint's SEO fields are not mapped here
-     * @param  ContentProcessor  $contentProcessor  Unused; treatments carry no rich text
+     * @param  ContentProcessor  $contentProcessor  Converts the post body to Bard
      * @param  array<int|string, mixed>|null  $minervaKbSettings  Unused; part of the shared signature
      * @return array<int|string, mixed> The page data recorded for each saved treatment
      */
@@ -138,13 +141,7 @@ class TreatmentEntryCreator extends BaseEntryCreator
 
         // Import each treatment
         foreach (ImportProgress::track($output, self::POST_TYPE, $xmlStreamParser->streamItems(self::POST_TYPE), static fn (): int => $xmlStreamParser->countItems(self::POST_TYPE)) as $treatment) {
-            $this->importTreatment(
-                $treatment,
-                $site,
-                $collectionHandle,
-                $output,
-                $xmlParser->getBaseBlogUrl()
-            );
+            $this->importTreatment($treatment, $site, $collectionHandle, $xmlParser, $assetImporter, $contentProcessor, $output);
 
             // Release the treatment before the next one in this long-running loop
             unset($treatment);
@@ -163,15 +160,19 @@ class TreatmentEntryCreator extends BaseEntryCreator
      * @param  SimpleXMLElement  $treatment  The treatment's `<item>` element
      * @param  string  $site  The Statamic site handle
      * @param  string  $collectionHandle  The collection handle
+     * @param  XmlParser  $xmlParser  Parser instance, for the attachments and the source site
+     * @param  AssetImporter  $assetImporter  Imports the body's images and files
+     * @param  ContentProcessor  $contentProcessor  Converts the post body to Bard
      * @param  OutputInterface  $output  Console output
-     * @param  string  $siteUrl  The export's `wp:base_blog_url`, which names the source site
      */
     private function importTreatment(
         SimpleXMLElement $treatment,
         string $site,
         string $collectionHandle,
-        OutputInterface $output,
-        string $siteUrl
+        XmlParser $xmlParser,
+        AssetImporter $assetImporter,
+        ContentProcessor $contentProcessor,
+        OutputInterface $output
     ): void {
         // Read the treatment's identity
         $title = HtmlTagStripper::strip(XpathHelper::getStringValue($treatment, 'title'));
@@ -208,7 +209,7 @@ class TreatmentEntryCreator extends BaseEntryCreator
         $output->writeln("Processing treatment '$entrySlug'...");
 
         // Map the plain and schema values, and the links
-        $fields = $this->fieldMapper->map($meta, XpathHelper::getStringValue($treatment, 'content:encoded'));
+        $fields = $this->fieldMapper->map($meta);
         $relationships = $this->relationshipMapper->map($meta, $site);
 
         $data = [
@@ -221,11 +222,29 @@ class TreatmentEntryCreator extends BaseEntryCreator
             // The author key the migration redirect generator reads (wordpress-importer-archive#446)
             ...XpathHelper::extractMigrationRedirectMetadata($treatment),
             // The WordPress post this entry came from, named with its site (#928)
-            ...WordPressSource::forItem($siteUrl, $treatment),
+            ...WordPressSource::forItem($xmlParser->getBaseBlogUrl(), $treatment),
         ];
 
+        // Convert the post body into one content row of the page builder
+        $content = $this->pageContent->import(
+            XpathHelper::getStringValue($treatment, 'content:encoded'),
+            $contentProcessor,
+            $site,
+            $assetImporter,
+            $output,
+            $xmlParser,
+            $title,
+            $postId,
+            $link,
+            $data,
+            $collectionHandle,
+            $entrySlug,
+            $entryId
+        );
+        $data = [...$data, ...$content['data']];
+
         // Report every value left out, and every value to check
-        $this->report('treatment_values_not_imported', '; not imported', [...$fields['unreadable'], ...$relationships['unreadable']], $site, $postId, $title, $output);
+        $this->report('treatment_values_not_imported', '; not imported', [...$fields['unreadable'], ...$relationships['unreadable'], ...$content['unreadable']], $site, $postId, $title, $output);
 
         // Leave each link to a post no entry carries to the final pass, which reports it (#816)
         $this->holdUnresolvedLinks('treatment_values_not_imported', $collectionHandle, $site, $postId, $title, $relationships['missing']);

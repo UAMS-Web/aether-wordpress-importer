@@ -11,17 +11,16 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImport
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\ClinicalRelationshipMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Concerns\ReadsFindADocItems;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\PageContentImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Expertise\ExpertiseFieldMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationTermMatcher;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\CtaParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\ContentStreamFactory;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\PageBuilder\ContentRow;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderTermMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\FeaturedImageCreditResolver;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\FileProcessor;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HeadingDemoter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagStripper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportProgress;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
@@ -94,7 +93,7 @@ class ExpertiseEntryCreator extends BaseEntryCreator
      * @param  ExpertiseFieldMapper  $fieldMapper  Maps the values
      * @param  CtaParser  $ctaParser  Builds each CTA bar
      * @param  LocationTermMatcher  $termMatcher  Matches the region; reads only the `region` taxonomy
-     * @param  HeadingDemoter  $headingDemoter  Demotes the page content's headings below the block's
+     * @param  PageContentImporter  $pageContent  Converts the page content into the page builder's row
      * @param  ClinicalRelationshipMapper  $relationshipMapper  Resolves the links to other Find-a-Doc posts
      * @param  ProviderTermMapper  $specializationMapper  Resolves the clinical titles to `clinical_specializations` entries
      */
@@ -102,7 +101,7 @@ class ExpertiseEntryCreator extends BaseEntryCreator
         private readonly ExpertiseFieldMapper $fieldMapper = new ExpertiseFieldMapper,
         private readonly CtaParser $ctaParser = new CtaParser,
         private readonly LocationTermMatcher $termMatcher = new LocationTermMatcher(null, ['region' => LocationTermMatcher::TAXONOMIES['region']]),
-        private readonly HeadingDemoter $headingDemoter = new HeadingDemoter,
+        private readonly PageContentImporter $pageContent = new PageContentImporter,
         private readonly ClinicalRelationshipMapper $relationshipMapper = new ClinicalRelationshipMapper(self::RELATIONSHIPS),
         private readonly ProviderTermMapper $specializationMapper = new ProviderTermMapper
     ) {}
@@ -293,43 +292,25 @@ class ExpertiseEntryCreator extends BaseEntryCreator
             $data['featured_image_credit_query'] = true;
         }
 
-        // The page content and the CTA bars resolve links against this entry
-        ProcessingContext::setStatamicEntryId($entryId);
-        ProcessingContext::setCollectionHandle($collectionHandle);
-
-        // Convert the page content into one content row of the page builder
-        $content = XpathHelper::getStringValue($expertise, 'content:encoded');
-
-        if (trim(strip_tags($content)) !== '') {
-            $row = $this->contentRow($contentProcessor->process(
-                $content,
-                $site,
-                $assetImporter,
-                $output,
-                $xmlParser,
-                $title,
-                $postId,
-                $link,
-                $xmlParser->getAttachments(),
-                [],
-                [],
-                $data,
-                $collectionHandle,
-                $entrySlug,
-                $entryId
-            )['content'], $title, $entrySlug);
-
-            if ($row === null) {
-                $unreadable[] = 'content: the page content converted to nothing';
-            } else {
-                $data['page_builder'] = [$row];
-            }
-
-            // An ACF block has no Bard form, so the conversion leaves it out
-            if (preg_match_all('/<!--\s*wp:(acf\/[a-z0-9-]+)/', $content, $blocks) > 0) {
-                $unreadable[] = 'content: ACF blocks are not imported for this collection ('.implode(', ', array_unique($blocks[1])).')';
-            }
-        }
+        // Convert the page content into one content row of the page builder. The CTA bars
+        // resolve their links against this entry too, which the conversion sets
+        $content = $this->pageContent->import(
+            XpathHelper::getStringValue($expertise, 'content:encoded'),
+            $contentProcessor,
+            $site,
+            $assetImporter,
+            $output,
+            $xmlParser,
+            $title,
+            $postId,
+            $link,
+            $data,
+            $collectionHandle,
+            $entrySlug,
+            $entryId
+        );
+        $data = [...$data, ...$content['data']];
+        $unreadable = [...$unreadable, ...$content['unreadable']];
 
         // Build each CTA bar the way the CTA block does, as a row of the `cta` replicator
         $notes = $fields['notes'];
@@ -415,28 +396,6 @@ class ExpertiseEntryCreator extends BaseEntryCreator
     public function getPostTags(): array
     {
         return [];
-    }
-
-    /**
-     * Wrap converted page content in the row `NonAcfBlockParser` builds for a
-     * page's non-block content, demoting its headings below the block's own.
-     *
-     * @param  mixed  $bard  The Bard content `ContentProcessor::process()` returned
-     * @param  string  $title  The entry's title, which heads the row
-     * @param  string  $slug  The entry's slug, which heads the row of an entry with no title
-     * @return ?array<string, mixed> The row, or null when there is no content
-     */
-    private function contentRow(
-        mixed $bard,
-        string $title,
-        string $slug
-    ): ?array {
-        // Demoting keeps every node, so content that is not empty stays not empty
-        if (! \is_array($bard) || $bard === []) {
-            return null;
-        }
-
-        return ContentRow::build($this->headingDemoter->demote($bard), $title, $slug);
     }
 
     /**
