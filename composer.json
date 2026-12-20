@@ -52,7 +52,7 @@
         "james-heinrich/getid3": "^1.9",
         "laravel/prompts": "^0.3",
         "statamic/cms": "6.43.2",
-        "uams-web/aether-wordpress-importer-cleanup": "^2.0"
+        "uams-web/aether-wordpress-importer-cleanup": "^2.2.3"
     },
     "require-dev": {
         "cweagans/composer-patches": "^2.0",
@@ -67,7 +67,7 @@
         "phpstan/phpstan-strict-rules": "^2.0",
         "phpunit/phpunit": "^13.0",
         "rector/rector": "^2.6",
-        "uams-web/patches-pest-plugin-mutate": "^1.4"
+        "uams-web/patches-pest-plugin-mutate": "^1.6.5"
     },
     "config": {
         "sort-packages": true,
