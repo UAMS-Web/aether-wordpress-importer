@@ -9,6 +9,14 @@ You want a WordPress menu in Statamic navigation. Menu items (`nav_menu_item`) h
 
 **Warning:** the site's existing navigation is cleared before the menu is imported.
 
+## Items whose target is not imported yet
+
+A menu item that links to content not yet in Statamic is dropped, and the warning summary names it. Nothing is stored for it, so a later run does not add it on its own. Its child items are left out with it, at every depth, and the summary lists their WordPress item ids.
+
+To get them back, import the later content types, then run the menu import again.
+
+**Warning:** running the menu import again rebuilds `primary_navigation`, so hand edits to that menu are lost.
+
 ## What is carried across
 
 | WordPress item | In Statamic |

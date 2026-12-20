@@ -385,11 +385,32 @@ it('counts what it imported and skipped at every level, and reports items it can
         ]]);
 });
 
+it('names every item left out because an item above it was dropped (#955)', function (): void {
+    $output = navTestRun([
+        ['id' => '1', 'type' => 'post_type', 'object' => 'page', 'object_id' => '41'],
+        ['id' => '2', 'url' => 'https://2.test/', 'parent' => '1'],
+        ['id' => '3', 'url' => 'https://3.test/', 'parent' => '2'],
+        ['id' => '4', 'url' => 'https://4.test/'],
+        ['id' => '5', 'url' => 'https://5.test/', 'parent' => '99'],
+    ]);
+
+    expect(navTestShape(navTestTree()))->toBe([['url' => 'https://4.test/', 'children' => []]])
+        ->and($output)->toContain("  - Not imported: 2 navigation item(s) sit under an item that was not imported (2, 3)\n")
+        ->and(ImportWarningManager::getWarnings('navigation', 'menu_items_under_dropped_item'))->toBe([[
+            'menu' => 'primary-navigation',
+            'site' => 'default',
+            'wordpress_item_ids' => '2, 3',
+            'reason' => 'A child of an item that was not imported is left out with it, at every depth. '
+                .NavigationMenuImporter::RERUN_ADVICE,
+        ]]);
+});
+
 it('reports no skipped items when none were skipped, and none it cannot place', function (): void {
     $output = navTestRun([['id' => '1', 'url' => 'https://1.test/']]);
 
     expect($output)->not->toContain('Skipped:')
         ->and($output)->not->toContain('Not imported:')
+        ->and(ImportWarningManager::getWarnings('navigation', 'menu_items_under_dropped_item'))->toBe([])
         ->and(ImportWarningManager::getWarnings('navigation', 'unreachable_menu_item'))->toBe([]);
 });
 
@@ -420,7 +441,8 @@ it('drops a page item whose post never imported, and records and logs why', func
             'title' => '(untitled)',
             'site' => 'default',
             'effect' => 'The navigation item was dropped, so this link is absent from the '
-                .'imported menu. The menu renders without it rather than failing.',
+                .'imported menu, along with any items under it. The menu renders without them '
+                .'rather than failing. '.NavigationMenuImporter::RERUN_ADVICE,
         ]])
         ->and($warnings->getArrayCopy())->toBe([[
             'NavigationMenuImporter::createPostTypeNavigationItem: Could not find Statamic entry',

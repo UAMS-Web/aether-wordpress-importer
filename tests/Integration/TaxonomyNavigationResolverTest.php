@@ -445,6 +445,6 @@ it('gives each reason it skips an item in full', function (Closure $resolve, str
     'a term not imported into the site' => [
         fn (): TaxonomyNavigationDestination => navResolverFromFixture()->resolve('category', '19', 'default'),
         'not_imported_into_site',
-        "no 'post_categories' entry is slugged 'publications' on the 'default' site. Import the content type that creates those terms into this site, then re-run the navigation import.",
+        "no 'post_categories' entry is slugged 'publications' on the 'default' site. Import the content type that creates those terms into this site, then re-run the navigation import. Items under this one are left out with it, and the re-run rebuilds primary_navigation, so hand edits to the menu are lost.",
     ],
 ]);

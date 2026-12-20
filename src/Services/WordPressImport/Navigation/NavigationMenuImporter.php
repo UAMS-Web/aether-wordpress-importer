@@ -43,6 +43,16 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
 class NavigationMenuImporter
 {
     /**
+     * What to do about an item dropped because its target was not imported yet. Nothing is
+     * stored for it, so only another menu import brings it back (#955).
+     *
+     * @var string
+     */
+    public const string RERUN_ADVICE = 'If a target belongs to a content type that has not been '
+        .'imported yet, import it, then run the menu import again. That rebuilds '
+        .'primary_navigation, so hand edits to the menu are lost.';
+
+    /**
      * Hierarchy item data used while constructing the menu tree.
      *
      * @phpstan-type HierarchyItem array{
@@ -471,6 +481,42 @@ class NavigationMenuImporter
                     'wordpress_item_ids' => \implode(', ', $unreachableItems),
                     'reason' => 'Each item names a `_menu_item_menu_item_parent` that is not among '
                         ."this menu's own items, so it has no place in the tree.",
+                ]
+            );
+        }
+
+        // ---
+        // A child is only imported once its parent is, so an item under a dropped one is
+        // never attempted. Name those, or a whole branch goes without a word (#955).
+        // ---
+        $underDroppedItems = [];
+
+        foreach ($hierarchyMap as $itemId => $itemData) {
+            if (
+                $itemData['parent_id'] !== ''
+                && ! isset($importedItems[$itemData['parent_id']])
+                && ! \in_array($itemId, $unreachableItems, true)
+            ) {
+                $underDroppedItems[] = $itemId;
+            }
+        }
+
+        if ($underDroppedItems !== []) {
+            $output->writeln(
+                '  - <comment>Not imported: '.\count($underDroppedItems)
+                    .' navigation item(s) sit under an item that was not imported ('
+                    .\implode(', ', $underDroppedItems).')</comment>'
+            );
+
+            ImportWarningManager::addWarning(
+                'navigation',
+                'menu_items_under_dropped_item',
+                [
+                    'menu' => $selectedMenuSlug,
+                    'site' => $site,
+                    'wordpress_item_ids' => \implode(', ', $underDroppedItems),
+                    'reason' => 'A child of an item that was not imported is left out with it, at '
+                        .'every depth. '.self::RERUN_ADVICE,
                 ]
             );
         }
@@ -954,7 +1000,8 @@ class NavigationMenuImporter
                     'title' => $title === '' ? '(untitled)' : $title,
                     'site' => $site,
                     'effect' => 'The navigation item was dropped, so this link is absent from the '
-                        .'imported menu. The menu renders without it rather than failing.',
+                        .'imported menu, along with any items under it. The menu renders without them '
+                        .'rather than failing. '.self::RERUN_ADVICE,
                 ]
             );
 
