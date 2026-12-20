@@ -111,6 +111,7 @@ it('maps faculty, academic leadership and clinical leadership titles in that ord
             ['id' => 'r5', 'type' => 'clinical_leadership_role', 'enabled' => true, 'title' => providerRoleTitle('clinical_leadership', ['object' => 'service_line', 'role' => 'director']), 'service_line' => 'o-wi'],
         ]],
         'unreadable' => [],
+        'notes' => [],
     ]);
 });
 
@@ -134,12 +135,13 @@ it('reports a title with no structured equivalent and a department with no acade
             'physician_academic_appointment: row 2 has the title 99, which is not in the export',
             "physician_academic_admin_title: title 'Section Chief' has no structured academic_leadership title",
         ],
+        'notes' => [],
     ]);
 });
 
 it('writes nothing for no titles', function (): void {
     expect(providerTitleMapper()->map(['physician_academic_appointment' => '0', 'physician_academic_admin_title' => ''], providerTitleTerms()))
-        ->toBe(['data' => [], 'unreadable' => []]);
+        ->toBe(['data' => [], 'unreadable' => [], 'notes' => []]);
 });
 
 it('maps every crosswalk title to an option its configuration offers', function (string $configuration, string $name): void {
@@ -246,6 +248,7 @@ it('reads only the rows its count names, and reports each unreadable row without
             "physician_academic_admin_title: department 'obriens' (O'Brien Department) has no academic-unit organizations entry",
             "physician_clinical_admin_title: row count '1x' is not digits",
         ],
+        'notes' => [],
     ])->and($reads)->toBe(1);
 });
 
@@ -263,6 +266,36 @@ it('reads nothing for a zero count, and reports nothing for a row with no values
             ['id' => 'r2', 'type' => 'clinical_leadership_role', 'enabled' => true, 'title' => providerRoleTitle('clinical_leadership', ['object' => 'service_line', 'role' => 'director'])],
         ]],
         'unreadable' => [],
+        'notes' => [],
+    ]);
+});
+
+it('keeps the part a faculty row has when the other is missing, and only for faculty rows (#868)', function (): void {
+    expect(providerTitleMapper()->map([
+        'physician_academic_appointment' => '5',
+        'physician_academic_appointment_0_academic_title_tax' => '10',
+        'physician_academic_appointment_0_department' => '40',
+        'physician_academic_appointment_1_academic_title_tax' => '10',
+        'physician_academic_appointment_1_department' => '',
+        'physician_academic_appointment_2_academic_title_tax' => ' ',
+        'physician_academic_appointment_2_department' => '41',
+        'physician_academic_appointment_3_academic_title_tax' => '',
+        'physician_academic_appointment_3_department' => '42',
+        'physician_academic_appointment_4_academic_title_tax' => '',
+        'physician_academic_appointment_4_department' => '',
+        'physician_academic_admin_title' => '1',
+        'physician_academic_admin_title_0_academic_admin_title_tax' => '',
+        'physician_academic_admin_title_0_department' => '40',
+    ], providerTitleTerms()))->toBe([
+        'data' => ['job_title' => [
+            ['id' => 'r1', 'type' => 'faculty_role_title', 'enabled' => true, 'title' => providerRoleTitle('faculty', ['hierarchical_modifier' => 'assistant', 'role' => 'professor']), 'department' => 'o-peds'],
+            ['id' => 'r2', 'type' => 'faculty_role_title', 'enabled' => true, 'title' => providerRoleTitle('faculty', ['hierarchical_modifier' => 'assistant', 'role' => 'professor'])],
+            ['id' => 'r3', 'type' => 'faculty_role_title', 'enabled' => true, 'department' => 'o-neo'],
+        ]],
+        'unreadable' => [
+            "physician_academic_appointment: department 'college-of-medicine' (College of Medicine) has no academic-unit organizations entry",
+        ],
+        'notes' => ['physician_academic_appointment: row 2 has a department and no title'],
     ]);
 });
 
@@ -300,5 +333,5 @@ it('reads rows from the first, and none for a count that is not a number, which 
         'physician_clinical_admin_title_-1_clinical_admin_title_tax' => '30',
         'physician_academic_admin_title' => 'two',
         'physician_academic_admin_title_0_academic_admin_title_tax' => '22',
-    ], providerTitleTerms()))->toBe(['data' => [], 'unreadable' => ["physician_academic_admin_title: row count 'two' is not digits"]]);
+    ], providerTitleTerms()))->toBe(['data' => [], 'unreadable' => ["physician_academic_admin_title: row count 'two' is not digits"], 'notes' => []]);
 });
