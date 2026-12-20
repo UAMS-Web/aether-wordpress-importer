@@ -12,6 +12,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\LocationEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Structures\TreeBuilder;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
@@ -39,6 +40,8 @@ const LOCATION_CARD_CHILD = '9060202';
 
 beforeEach(function (): void {
     $this->captureSubmoduleStates();
+    // The tree is built once per collection and site in a process
+    TreeBuilder::resetProcessedCollections();
 });
 
 afterEach(function (): void {
@@ -53,6 +56,7 @@ afterEach(function (): void {
         }
     }
 
+    TreeBuilder::resetProcessedCollections();
     DeferredClinicalResourceLinks::clear();
     LinkProcessor::clearDeferredData();
     BaseEntryCreator::clearTaxonomyCaches();
@@ -78,7 +82,7 @@ it('shows "Part of {parent}" on an imported child location\'s card and nothing o
 });
 
 /**
- * Import a root-site parent location and a child that names it as its parent.
+ * Import a root-site parent location and a child that names it as its parent, then build the tree.
  */
 function locationCardImport(): void
 {
@@ -108,7 +112,10 @@ XML);
     try {
         $parser = new XmlParser;
         $parser->parse($path);
-        new LocationEntryCreator()->createEntries('health', 'clinical_locations', $parser, new AssetImporter, new BufferedOutput, new MetadataMapper, new ContentProcessor);
+        $pageData = new LocationEntryCreator()->createEntries('health', 'clinical_locations', $parser, new AssetImporter, new BufferedOutput, new MetadataMapper, new ContentProcessor);
+
+        // The command places the entries in the tree after creating them
+        app(TreeBuilder::class)->buildAndSaveTree('health', 'location', 'clinical_locations', $pageData, new BufferedOutput, 'https://uamshealth.com');
     } finally {
         unlink($path);
     }
