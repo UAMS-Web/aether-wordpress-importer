@@ -723,3 +723,23 @@ it('compares no WordPress parent for a row whose entry is not one', function ():
 
     expect(preparedRows($rows, [['entry' => 'home'], ['entry' => 'a'], ['entry' => 'b']]))->toBe($rows);
 });
+
+it('keeps the front page at the root, with nothing below it, when a run skips every page', function (): void {
+    $front = [...savedTreeRow('front'), 'skip_existing' => true];
+    $child = [...savedTreeRow('a', '1'), 'skip_existing' => true];
+
+    expect(preparedRows(['1' => $front, '2' => $child], [['entry' => 'front'], ['entry' => 'a']], frontKey: '1'))->toBe([
+        '1' => [...$front, 'saved_sibling_position' => 0],
+        '2' => [...$child, 'parent' => '0'],
+    ]);
+});
+
+it('moves a page that keeps its saved parent to the top level when that parent becomes the root', function (): void {
+    $front = savedTreeRow('front');
+    $child = savedTreeRow('child', '');
+
+    expect(preparedRows(['1' => $front, '2' => $child], [['entry' => 'home'], ['entry' => 'front', 'children' => [['entry' => 'child']]]], frontKey: '1'))->toBe([
+        '1' => [...$front, 'saved_sibling_position' => 0],
+        '2' => [...$child, 'parent' => '0'],
+    ]);
+});
