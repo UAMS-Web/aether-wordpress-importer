@@ -16,6 +16,10 @@ use Statamic\Support\Str;
  * Each in-person group and the single telemedicine schedule become separate
  * `temporary_change` sets with the dates and service mode they apply to.
  *
+ * Where the in-person hours vary, the in-person ranges are left unread, as
+ * Find-a-Doc's location page shows only its note for them. That switch does not
+ * reach the telemedicine schedule (wordpress-importer#952).
+ *
  * A range that ended before the day of the import is not imported, and is reported
  * (decided on #7, 2026-12-09): on uamshealth.com 86 of 87 ranges had ended. A range
  * ending more than ten years after it starts is imported as written and reported,
@@ -93,8 +97,11 @@ final class LocationSpecialHoursMapper
         $offersTelemedicine = ($meta[LocationRegularHoursMapper::TELEMEDICINE_QUERY] ?? '') === '1';
         // @pest-mutate-ignore: EmptyStringToNotEmpty
         $telemedicine = ($meta[self::TELEMEDICINE_SWITCH] ?? '') === '1';
+        // @pest-mutate-ignore: EmptyStringToNotEmpty
+        $inPersonVaries = ($meta[LocationRegularHoursMapper::IN_PERSON_VARIABLE] ?? '') === '1';
 
-        if ($inPerson) {
+        // Find-a-Doc shows no in-person modified hours where those hours vary, and still shows the telemedicine ones (#952)
+        if ($inPerson && ! $inPersonVaries) {
             $this->appendRange($meta, self::PREFIX, 'in_person', $result);
         }
 

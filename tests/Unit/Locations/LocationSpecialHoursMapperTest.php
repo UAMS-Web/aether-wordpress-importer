@@ -271,6 +271,34 @@ it('does not import a telemedicine notice with empty hours and no visible text',
         ->and($result['notes'])->toBe([]);
 })->with(['', '<p>&nbsp;<br></p>']);
 
+it('imports no in-person change where the in-person hours vary', function (): void {
+    $result = specialHoursMapper()->map([
+        ...modifiedHours(rows: [['Monday', '1']]),
+        LocationRegularHoursMapper::IN_PERSON_VARIABLE => '1',
+    ]);
+
+    expect($result)->toBe(['sets' => [], 'descriptions' => [], 'unreadable' => [], 'notes' => []]);
+});
+
+it('imports the in-person change where the hours are marked as not varying', function (): void {
+    $result = specialHoursMapper()->map([
+        ...modifiedHours(rows: [['Monday', '1']]),
+        LocationRegularHoursMapper::IN_PERSON_VARIABLE => '0',
+    ]);
+
+    expect(\array_column($result['sets'], 'valid_from'))->toBe(['2026-12-24']);
+});
+
+it('keeps the telemedicine change where the in-person hours vary', function (): void {
+    $result = specialHoursMapper()->map([
+        ...modifiedHours(rows: [['Thursday', '1']]),
+        ...modifiedTelemedicineHours(),
+        LocationRegularHoursMapper::IN_PERSON_VARIABLE => '1',
+    ]);
+
+    expect(\array_column($result['sets'], 'id'))->toBe([LocationSpecialHoursMapper::TELEMEDICINE_SET_ID]);
+});
+
 it('gives each set a random eight-character id by default', function (): void {
     $sets = new LocationSpecialHoursMapper(today: new DateTimeImmutable('2026-12-09'))->map(modifiedHours(rows: [['Monday', '1']]))['sets'];
     $ids = array_column($sets, 'id');
