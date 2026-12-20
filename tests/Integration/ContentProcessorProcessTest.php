@@ -520,7 +520,6 @@ it('parses each page builder node, moving past as many as each result says', fun
         ['parse', 2, 'p:B'],
         ['parse', 3, 'p:C'],
         ['parse', 4, 'p:D'],
-        ['parse', 4, 'p:D'],
     ]);
 });
 
@@ -536,7 +535,7 @@ it('warns about and records a block nothing processed, and leaves the blocks Tip
         'context' => ['site' => 'default', 'page_slug' => 'the-page', 'block_type' => 'custom/thing', 'node_value' => ' wp:custom/thing {"a":1} ', 'entry_url' => 'https://example.com/the-page'],
     ]])
         ->and($fakes['processor']->getUnaddressedNodes())->toBe(['custom/thing' => [['id' => '42', 'slug' => 'the-page', 'link' => 'https://example.com/the-page']]])
-        ->and(array_column(contentProcessParses($fakes['builder']), 1))->toBe([0, 1, 2, 4, 5, 6, 7, 8, 8]);
+        ->and(array_column(contentProcessParses($fakes['builder']), 1))->toBe([0, 1, 2, 4, 5, 6, 7, 8]);
 });
 
 it('does not warn about a block the page builder parser processed', function (): void {
@@ -564,34 +563,62 @@ it('cuts the block in an unaddressed-block warning to its first 100 characters',
     'over 100' => [101, '...'],
 ]);
 
-it('finishes the page builder content once, without parsing the last node again when it was a block', function (string $last, array $finalParse, int $finalizations): void {
+it('finishes the page builder content once, after reading each node once', function (string $last): void {
     $fakes = contentProcessFakes();
 
     $result = contentProcess($fakes['processor'], "<p>First</p>{$last}", 'pages', ['blueprint' => 'landing_page']);
 
-    $parses = contentProcessParses($fakes['builder']);
-    $finalize = array_values(array_filter($fakes['builder']->calls, static fn (array $call): bool => ($call[0] ?? null) === 'finalize'));
-
-    expect(array_slice($parses, 2))->toBe($finalParse)
-        ->and(count($finalize))->toBe($finalizations)
+    expect(array_column($fakes['builder']->calls, 0))->toBe(['reset', 'parse', 'parse', 'finalize'])
+        ->and(array_column(contentProcessParses($fakes['builder']), 1))->toBe([0, 1])
         ->and($result['page_builder'][count($result['page_builder']) - 1] ?? null)->toBe(['type' => 'finalized']);
 })->with([
-    'an ACF block' => ['<!-- wp:acf/a /-->', [], 1],
-    'a TablePress block' => ['<!-- wp:tablepress/table {"id":"1"} /-->', [], 1],
-    'a Gravity Forms block' => ['<!-- wp:gravityforms/form /-->', [], 1],
-    'a Formidable block' => ['<!-- wp:formidable/simple-form /-->', [], 1],
-    'a shortcode block' => ['<!-- wp:shortcode -->', [], 1],
-    'a reusable block' => ['<!-- wp:block {"ref":1} /-->', [], 1],
-    'a MinervaKB block' => ['<!-- wp:minervakb/search /-->', [], 1],
-    'an RSS block' => ['<!-- wp:rss /-->', [], 1],
-    'an inline embedded form block' => ['<!-- wp:uamswp/embedded-form {"url":"https://a.example.org"} /-->', [], 1],
-    'an embedded form module block' => ['<!-- wp:uamswp/embedded-form-module {"url":"https://a.example.org"} /-->', [], 1],
-    'a Gravity Forms shortcode' => ['[gravityform id="3" title="false"]', [], 1],
-    'a Formidable shortcode' => ["[formidable id='4']", [], 1],
-    'an element' => ['<p>Last</p>', [['parse', 1, 'p:Last']], 1],
-    'another block' => ['<!-- wp:custom/x /-->', [['parse', 1, 'comment:wp:custom/x /']], 1],
-    'other text' => ['plain [gallery]', [['parse', 1, 'text:plain [gallery]']], 1],
-    'an element holding a form shortcode' => ['<p>[gravityform id="3"]</p>', [['parse', 1, 'p:[gravityform id="3"]']], 1],
+    'an ACF block' => ['<!-- wp:acf/a /-->'],
+    'a TablePress block' => ['<!-- wp:tablepress/table {"id":"1"} /-->'],
+    'a Gravity Forms block' => ['<!-- wp:gravityforms/form /-->'],
+    'a Formidable block' => ['<!-- wp:formidable/simple-form /-->'],
+    'a shortcode block' => ['<!-- wp:shortcode -->'],
+    'a reusable block' => ['<!-- wp:block {"ref":1} /-->'],
+    'a MinervaKB block' => ['<!-- wp:minervakb/search /-->'],
+    'an RSS block' => ['<!-- wp:rss /-->'],
+    'an inline embedded form block' => ['<!-- wp:uamswp/embedded-form {"url":"https://a.example.org"} /-->'],
+    'an embedded form module block' => ['<!-- wp:uamswp/embedded-form-module {"url":"https://a.example.org"} /-->'],
+    'a Gravity Forms shortcode' => ['[gravityform id="3" title="false"]'],
+    'a Formidable shortcode' => ["[formidable id='4']"],
+    'an element' => ['<p>Last</p>'],
+    'another block' => ['<!-- wp:custom/x /-->'],
+    'other text' => ['plain [gallery]'],
+    'an element holding a form shortcode' => ['<p>[gravityform id="3"]</p>'],
+]);
+
+it('imports each piece of a page once, whatever the page ends with', function (string $content, array $outline): void {
+    $processor = new ContentProcessor(new PageBuilderParser);
+    (new ReflectionProperty(ContentProcessor::class, 'bardContentSanitizer'))->setValue($processor, new ContentProcessFakeSanitizer);
+
+    $rows = contentProcess($processor, $content, 'pages', ['blueprint' => 'landing_page'])['page_builder'];
+
+    // Describe each row by its heading and the text of its body
+    $lines = array_map(static function (mixed $row): string {
+        $row = is_array($row) ? $row : [];
+        $heading = is_string($row['block_heading'] ?? null) ? $row['block_heading'] : '';
+        preg_match_all('/"text":"([^"]*)"/', (string) json_encode($row['body'] ?? null), $texts);
+
+        return $heading.' | '.implode(' ', $texts[1]);
+    }, $rows);
+
+    expect($lines)->toBe($outline);
+})->with([
+    'one element' => ['<p>Only</p>', ['Title | Only']],
+    'an element' => ['<p>First</p><p>Last</p>', ['Title | First Last']],
+    'plain text' => ['<p>First</p>Last', ['Title | First Last']],
+    'an element after a block' => [
+        '<!-- wp:acf/uams-section {"name":"acf/uams-section","data":{"section_heading":"Section"}} --><!-- wp:paragraph --><p>Inside</p><!-- /wp:paragraph --><!-- /wp:acf/uams-section --><p>After</p>',
+        ['Section | Inside', 'Title | After'],
+    ],
+    'a comment that adds nothing' => ['<p>First</p><!-- note -->', ['Title | First']],
+    'a block' => [
+        '<p>Before</p><!-- wp:acf/uams-section {"name":"acf/uams-section","data":{"section_heading":"Section"}} --><!-- wp:paragraph --><p>Inside</p><!-- /wp:paragraph --><!-- /wp:acf/uams-section -->',
+        ['Title | Before', 'Section | Inside'],
+    ],
 ]);
 
 it('only finishes page builder content with no nodes', function (): void {

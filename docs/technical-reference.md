@@ -1441,7 +1441,7 @@ The `src/Services/WordPressImport/Utilities` directory contains classes that pro
   - Handles ACF blocks and non-ACF content with improved mixed content support.
   - Manages table entry linking and content transformation.
   - **Static variable reset**: Resets static variables at the beginning of processing each page to prevent cross-contamination.
-  - **Enhanced mixed content handling**: Properly processes pages containing both ACF blocks and standard WordPress content by making a final call to `PageBuilderParser::parseNode` to trigger finalization logic.
+  - **Enhanced mixed content handling**: Properly processes pages containing both ACF blocks and standard WordPress content by reading each node once, then calling `PageBuilderParser::forceFinalization()` to add whatever is still waiting.
   - **Robust finalization**: Ensures accumulated content is properly finalized and added to the page_builder array, even when the final node is not processed by ACF or non-ACF parsers.
 - **Methods**:
   - `process()`: Main entry point for content processing, with enhanced mixed content support and static variable reset.
@@ -2288,13 +2288,13 @@ When a WordPress page contains both ACF blocks (e.g., `<!-- wp:acf/cta -->`) and
 
 4. **Robust finalization**: Ensures all accumulated content is properly finalized and added to the page_builder array, even when the final node is not processed by ACF or non-ACF parsers.
 
-5. **Duplication prevention**: Prevents ACF blocks from being duplicated during finalization by checking if the last node is already an ACF block before making the final call to `PageBuilderParser::parseNode()`.
+5. **Duplication prevention**: Reads each node once, so nothing at the end of the page is imported twice.
 
 ### Implementation Details
 
 The mixed content handling is implemented through several key components:
 
-- **ContentProcessor**: Makes a final call to `PageBuilderParser::parseNode()` after processing all nodes to trigger finalization logic. This finalization logic addresses a specific issue with mixed ACF and non-ACF content where accumulated non-ACF content between ACF blocks might not be properly finalized and added to the page_builder array. However, the system prevents duplication of ACF blocks by checking if the last node is already an ACF block before making the final call.
+- **ContentProcessor**: Passes each node to `PageBuilderParser::parseNode()` once, then calls `PageBuilderParser::forceFinalization()` to add any content or sets still waiting.
 
 - **PageBuilderParser**: Uses static variables to accumulate content across multiple calls and forces finalization for unprocessed final nodes.
 
@@ -2304,15 +2304,7 @@ The mixed content handling is implemented through several key components:
 
 ### Duplication Prevention Mechanism
 
-The finalization logic includes a critical duplication prevention mechanism:
-
-- **Problem**: The final call to `PageBuilderParser::parseNode()` could cause the last ACF block to be processed again, resulting in duplication in the page_builder array.
-
-- **Solution**: Before making the final call, the system checks if the last node is an ACF block by examining the DOM comment content for the pattern `^wp:acf/`.
-
-- **Implementation**: If the last node is an ACF block, the final call is skipped, preventing duplication while preserving the mixed content finalization functionality.
-
-- **Benefit**: This ensures that pages with ACF blocks at the end maintain their correct structure without duplication, while still benefiting from the robust finalization logic for mixed content scenarios.
+`ContentProcessor` used to pass the last node to `PageBuilderParser::parseNode()` a second time to finish the page. A list of exceptions kept blocks from being imported twice, but a page ending in plain HTML or text still imported that last piece twice (#1043). `forceFinalization()` adds what is waiting without reading a node, so no exceptions are needed.
 
 ### Example Output
 
