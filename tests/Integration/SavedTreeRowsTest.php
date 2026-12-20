@@ -8,11 +8,15 @@ declare(strict_types=1);
  * The first tests run the tree builder over a real `pages` collection whose tree has a root, as the host's has.
  * The rest call `SavedTreeRows::prepare()` with a tree the test controls, so each decision is asserted on its own.
  *
+ * The last ones cover an entry moved in Statamic and one moved in WordPress (#1023).
+ *
  * @command  php vendor/bin/pest tests/Integration/SavedTreeRowsTest.php
  */
 
+use Illuminate\Support\Facades\Event;
 use Statamic\Entries\Collection as EntryCollection;
 use Statamic\Entries\Entry;
+use Statamic\Events\CollectionTreeSaving;
 use Statamic\Facades\Collection as CollectionFacade;
 use Statamic\Facades\Entry as EntryFacade;
 use Statamic\Facades\Site;
@@ -487,4 +491,235 @@ it('leaves a cycle among new pages to the tree builder', function (): void {
 it('indexes the parent of each entry, numeric IDs included, and skips what is not a branch', function (): void {
     expect(SavedTreeRows::parents(['not a branch', ['children' => [['entry' => 'lost']]], ['entry' => '7', 'children' => [['entry' => '8'], ['entry' => 'a']]], ['entry' => 'b', 'children' => 'none']]))
         ->toBe([7 => null, 8 => '7', 'a' => '7', 'b' => null]);
+});
+
+/**
+ * One row of a run that carries a saved entry, as a creator gives it.
+ *
+ * @param  string  $id  The entry ID
+ * @param  string  $parent  The parent's WordPress post ID, '0' for none
+ * @param  ?int  $stored  The WordPress parent the entry stores, or null for none
+ * @param  bool  $skips  Whether the run skips existing entries
+ * @param  int  $order  The menu order
+ * @param  ?string  $link  The page's link
+ * @return array<string, mixed> The row
+ */
+function carriedTreeRow(string $id, string $parent = '0', ?int $stored = null, bool $skips = false, int $order = 0, ?string $link = null): array
+{
+    $entry = savedTreeFind($id);
+
+    if ($stored !== null) {
+        $entry->set('wordpress_parent', $stored);
+        expect($entry->save())->not->toBeFalse();
+    }
+
+    return [...savedTreeRow($id, $parent, $order, $link), 'entry_object' => $entry, 'skip_existing' => $skips];
+}
+
+/**
+ * A saved entry.
+ *
+ * @param  string  $id  The entry ID
+ */
+function savedTreeFind(string $id): Entry
+{
+    $entry = EntryFacade::find($id);
+
+    if (! $entry instanceof Entry) {
+        throw new RuntimeException("There is no entry '{$id}'.");
+    }
+
+    return $entry;
+}
+
+/**
+ * The tree the next tests start from: `child` was imported below `a`, and moved below `b` in Statamic.
+ *
+ * @return list<array<string, mixed>> The tree
+ */
+function handMovedTree(): array
+{
+    return [
+        ['entry' => 'home'],
+        ['entry' => 'a', 'children' => [['entry' => 'other']]],
+        ['entry' => 'b', 'children' => [['entry' => 'kid'], ['entry' => 'child']]],
+    ];
+}
+
+/**
+ * The rows of a run that carries every page of that tree, each with the WordPress parent it was imported with.
+ *
+ * In WordPress order `child` comes before `kid`.
+ *
+ * @param  bool  $skips  Whether the run skips existing entries
+ * @return array<int, array<string, mixed>> The rows
+ */
+function handMovedRows(bool $skips): array
+{
+    return [
+        1 => carriedTreeRow('home', stored: 0, skips: $skips, link: 'https://example.test/'),
+        2 => carriedTreeRow('a', stored: 0, skips: $skips),
+        3 => carriedTreeRow('b', stored: 0, skips: $skips),
+        4 => carriedTreeRow('child', '2', 2, $skips),
+        5 => carriedTreeRow('other', '2', 2, $skips),
+        6 => carriedTreeRow('kid', '3', 3, $skips, 5),
+    ];
+}
+
+it('keeps a page moved in Statamic where it is while its WordPress parent is the same (#1023)', function (bool $skips, array $carried): void {
+    savedPages(handMovedTree());
+
+    expect(savedTreeRun(array_intersect_key(handMovedRows($skips), array_flip(array_filter($carried, is_int(...))))))->toBe(handMovedTree())
+        ->and(savedParentReasons())->toBe([])
+        ->and(savedTreeFind('child')->get('wordpress_parent'))->toBe(2);
+})->with([
+    'skipping, every page' => [true, [1, 2, 3, 4, 5, 6]],
+    'skipping, that page alone' => [true, [4]],
+    'overwriting, that page alone' => [false, [4]],
+    'overwriting, its siblings too' => [false, [4, 6]],
+]);
+
+it('puts a page moved in Statamic back in WordPress order when the run overwrites every page', function (): void {
+    savedPages(handMovedTree());
+
+    expect(savedTreeRun(handMovedRows(false)))->toBe([
+        ['entry' => 'home'],
+        ['entry' => 'a', 'children' => [['entry' => 'child'], ['entry' => 'other']]],
+        ['entry' => 'b', 'children' => [['entry' => 'kid']]],
+    ]);
+});
+
+it('lists a new page after the ones a full run skips', function (): void {
+    savedPages(handMovedTree());
+    $rows = handMovedRows(true);
+    savedTreeEntry('fresh');
+    $rows[7] = carriedTreeRow('fresh', '3', skips: true, order: -1);
+
+    expect(savedTreeRun($rows))->toBe([
+        ['entry' => 'home'],
+        ['entry' => 'a', 'children' => [['entry' => 'other']]],
+        ['entry' => 'b', 'children' => [['entry' => 'kid'], ['entry' => 'child'], ['entry' => 'fresh']]],
+    ])->and(savedTreeFind('fresh')->get('wordpress_parent'))->toBe(3);
+});
+
+it('moves a page that moved in WordPress, and records its new parent', function (bool $skips, array $carried): void {
+    savedPages([
+        ['entry' => 'home'],
+        ['entry' => 'a', 'children' => [['entry' => 'child'], ['entry' => 'other']]],
+        ['entry' => 'b', 'children' => [['entry' => 'kid']]],
+    ]);
+    $rows = handMovedRows($skips);
+    $rows[4] = carriedTreeRow('child', '3', 2, $skips);
+
+    expect(savedTreeRun(array_intersect_key($rows, array_flip(array_filter($carried, is_int(...))))))->toBe(handMovedTree())
+        ->and(savedTreeFind('child')->get('wordpress_parent'))->toBe(3)
+        ->and(savedTreeFind('child')->get('title'))->toBe('Child')
+        ->and(savedParentReasons())->toBe([]);
+})->with([
+    'skipping, every page' => [true, [1, 2, 3, 4, 5, 6]],
+    'skipping, some pages' => [true, [3, 4]],
+    'overwriting, some pages' => [false, [3, 4]],
+]);
+
+it('records the top level for a page moved there in WordPress', function (): void {
+    savedPages(handMovedTree());
+
+    expect(savedTreeRun([3 => savedTreeRow('b'), 4 => carriedTreeRow('child', '0', 3)]))->toBe([
+        ['entry' => 'home'],
+        ['entry' => 'a', 'children' => [['entry' => 'other']]],
+        ['entry' => 'b', 'children' => [['entry' => 'kid']]],
+        ['entry' => 'child'],
+    ])->and(savedTreeFind('child')->get('wordpress_parent'))->toBe(0);
+});
+
+it('keeps a page with no recorded parent in place, and reports it when WordPress places it elsewhere', function (): void {
+    savedPages([...handMovedTree(), ['entry' => 'top']]);
+
+    // `kid` names no parent, `a` is below the home page in WordPress, and the home page is below `a`
+    expect(savedTreeRun([
+        1 => carriedTreeRow('home', '2'),
+        6 => carriedTreeRow('kid', ''),
+        2 => carriedTreeRow('a', '1'),
+        5 => carriedTreeRow('other', '2'),
+        4 => carriedTreeRow('child', '2'),
+        7 => carriedTreeRow('top'),
+    ]))->toBe([...handMovedTree(), ['entry' => 'top']])
+        ->and(savedParentReasons())->toBe(['4' => 'its WordPress parent is another one, and no earlier run recorded whether it moved in WordPress'])
+        ->and(savedTreeFind('child')->get('wordpress_parent'))->toBe(2)
+        ->and(savedTreeFind('other')->get('wordpress_parent'))->toBe(2)
+        ->and(savedTreeFind('a')->get('wordpress_parent'))->toBe(1)
+        ->and(savedTreeFind('kid')->get('wordpress_parent'))->toBeNull();
+});
+
+it('tries a move again once the WordPress parent is imported', function (): void {
+    savedPages(handMovedTree());
+    savedTreeEntry('new', ['wordpress_parent' => 77]);
+
+    expect(savedTreeRun([
+        4 => carriedTreeRow('child', '77', 2),
+        8 => carriedTreeRow('new', '77'),
+    ]))->toBe([...handMovedTree(), ['entry' => 'new']])
+        ->and(savedParentReasons())->toBe(['4' => 'its WordPress parent has not been imported'])
+        ->and(savedTreeFind('child')->get('wordpress_parent'))->toBe(2)
+        ->and(savedTreeFind('new')->get('wordpress_parent'))->toBe(0);
+
+    savedTreeEntry('late', ['wordpress_source' => ['site' => 'example.test', 'id' => 77, 'type' => 'post']]);
+    TreeBuilder::resetProcessedCollections();
+
+    expect(savedTreeRun([
+        4 => carriedTreeRow('child', '77'),
+        8 => carriedTreeRow('new', '77'),
+    ]))->toBe([
+        ['entry' => 'home'],
+        ['entry' => 'a', 'children' => [['entry' => 'other']]],
+        ['entry' => 'b', 'children' => [['entry' => 'kid']]],
+        ['entry' => 'late', 'children' => [['entry' => 'child'], ['entry' => 'new']]],
+    ])->and(savedTreeFind('child')->get('wordpress_parent'))->toBe(77)
+        ->and(savedTreeFind('new')->get('wordpress_parent'))->toBe(77);
+});
+
+it('records no parent when the site refuses the tree', function (): void {
+    savedPages(handMovedTree());
+    $rows = [4 => carriedTreeRow('child', '0', 2)];
+    Event::listen(CollectionTreeSaving::class, static fn (): bool => false);
+
+    savedTreeRun($rows);
+
+    expect(savedTreeFind('child')->get('wordpress_parent'))->toBe(2);
+});
+
+it('lists the pages below a page at the top level when that page becomes the home page', function (?int $stored, array $carried): void {
+    savedPages([['entry' => 'home'], ['entry' => 'front', 'children' => [['entry' => 'child']]]]);
+    $rows = [
+        1 => carriedTreeRow('home', stored: 0, skips: true),
+        2 => carriedTreeRow('front', stored: 0, skips: true, link: 'https://example.test/'),
+        3 => carriedTreeRow('child', '2', $stored, true),
+    ];
+
+    expect(savedTreeRun(array_intersect_key($rows, array_flip(array_filter($carried, is_int(...))))))
+        ->toBe([['entry' => 'front'], ['entry' => 'home'], ['entry' => 'child']])
+        ->and(savedTreeFind('child')->get('wordpress_parent'))->toBe(2)
+        ->and(savedParentReasons())->toBe([]);
+})->with([
+    'every page' => [2, [1, 2, 3]],
+    'some pages' => [2, [2, 3]],
+    'no recorded parent' => [null, [1, 2, 3]],
+]);
+
+it('places the entries of a type that stores no WordPress parent as before', function (): void {
+    savedPages(handMovedTree());
+    $row = carriedTreeRow('child', '2');
+    unset($row['skip_existing']);
+
+    expect(savedTreeRun([2 => savedTreeRow('a'), 4 => $row]))->toBe([
+        ['entry' => 'home'],
+        ['entry' => 'a', 'children' => [['entry' => 'other'], ['entry' => 'child']]],
+        ['entry' => 'b', 'children' => [['entry' => 'kid']]],
+    ])->and(savedTreeFind('child')->get('wordpress_parent'))->toBeNull();
+});
+
+it('compares no WordPress parent for a row whose entry is not one', function (): void {
+    $rows = ['1' => [...savedTreeRow('a', '2'), 'entry_object' => 'not an entry', 'skip_existing' => true], '2' => savedTreeRow('b')];
+
+    expect(preparedRows($rows, [['entry' => 'home'], ['entry' => 'a'], ['entry' => 'b']]))->toBe($rows);
 });

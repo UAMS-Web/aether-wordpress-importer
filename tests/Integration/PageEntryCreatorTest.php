@@ -575,6 +575,7 @@ describe('importing a page', function (): void {
             'original_wordpress_url' => 'https://example.test/pages/801/',
             'wordpress_author_login' => 'jdoe',
             'wordpress_source' => ['site' => 'example.test', 'id' => 801, 'type' => 'post'],
+            'wordpress_parent' => 0,
             '_thumbnail_id' => '5',
             'content' => pageEntryBody()['content'],
             'mapped' => true,
@@ -605,6 +606,7 @@ describe('importing a page', function (): void {
                 'menu_order' => 4,
                 'title' => 'About & Us',
                 'link' => 'https://example.test/pages/801/',
+                'skip_existing' => false,
             ])
             ->and((new ReflectionProperty(LinkProcessor::class, 'urlToPostIdMap'))->getValue())->toMatchArray(['https://example.test/pages/801/' => '801']);
     });
@@ -686,6 +688,7 @@ describe('importing a page', function (): void {
         expect($converter->calls)->toBe([])
             ->and($run['output'])->toContain("Skipped entry 'kept' as it already exists.".PHP_EOL)
             ->and(\is_array($run['result'][809] ?? null) ? ($run['result'][809]['entry'] ?? null) : null)->toBe($first)
+            ->and(\is_array($run['result'][809] ?? null) ? ($run['result'][809]['skip_existing'] ?? null) : null)->toBeTrue()
             ->and((new ReflectionProperty(LinkProcessor::class, 'urlToPostIdMap'))->getValue())->toMatchArray(['https://example.test/pages/809/' => '809']);
     });
 });
@@ -1159,6 +1162,24 @@ describe('what else a run reads and writes', function (): void {
         'the SEO description' => [['_seopress_titles_desc' => 'Seo', 'seo_meta_description' => 'Meta'], 'Seo'],
         'the meta description' => [['seo_meta_description' => 'Meta'], 'Meta'],
     ]);
+
+    it('leaves the WordPress parent an overwritten page stores for the tree to compare (#1023)', function (bool $stores, ?int $expected): void {
+        pageEntryRun(pageEntryExport([['id' => '883', 'slug' => 'nested', 'parent' => '12']]), PageEntryTestConverter::returning(pageEntryBody()));
+        $entry = pageEntry('nested');
+        expect($entry->get('wordpress_parent'))->toBe(12);
+
+        if (! $stores) {
+            $entry->remove('wordpress_parent');
+            expect($entry->save())->not->toBeFalse();
+        }
+
+        LinkProcessor::clearDeferredData();
+        BaseEntryCreator::clearTaxonomyCaches();
+        pageEntryRun(pageEntryExport([['id' => '883', 'slug' => 'nested', 'title' => 'Renamed', 'parent' => '34']]), PageEntryTestConverter::returning(pageEntryBody()));
+
+        expect(pageEntry('nested')->get('title'))->toBe('Renamed')
+            ->and(pageEntry('nested')->get('wordpress_parent'))->toBe($expected);
+    })->with(['one it stores' => [true, 12], 'none' => [false, null]]);
 
     it('imports the next page after one it skips as existing, and a new one under skip', function (): void {
         pageEntryRun(pageEntryExport([['id' => '881', 'slug' => 'old']]), PageEntryTestConverter::returning(pageEntryBody()));

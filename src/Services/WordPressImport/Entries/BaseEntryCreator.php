@@ -57,6 +57,11 @@ abstract class BaseEntryCreator
     protected $entryOverwriteBehavior = 'Overwrite matching files';
 
     /**
+     * Whether the entries store the WordPress parent the tree places them by (#1023).
+     */
+    protected bool $tracksWordPressParent = false;
+
+    /**
      * The overwrite behavior for existing taxonomy terms, set by the user.
      *
      * @var string
@@ -315,6 +320,11 @@ abstract class BaseEntryCreator
 
         if ($entry instanceof Entry) {
             $this->pageData[$postId]['entry_object'] = $entry;
+        }
+
+        // The tree builder moves an existing entry only when it moved in WordPress (#1023)
+        if ($this->tracksWordPressParent) {
+            $this->pageData[$postId]['skip_existing'] = $this->entryOverwriteBehavior === 'Skip matching files';
         }
     }
 

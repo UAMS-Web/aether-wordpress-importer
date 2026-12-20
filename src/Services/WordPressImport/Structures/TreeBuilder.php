@@ -19,6 +19,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentR
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogContextHelper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Traits\StacheCacheManagementTrait;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressParent;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressSource;
 
 /**
@@ -125,18 +126,26 @@ class TreeBuilder
             );
         }
 
-        if ($contentType === 'location' && $collectionTree instanceof CollectionTree) {
-            $pageData = $this->mergeSavedLocationTree($pageData, $collectionTree);
-        } elseif ($collectionTree instanceof CollectionTree) {
-            // Leave the entries this run does not carry where the saved tree has them (#1017)
+        $parents = [];
+
+        if ($collectionTree instanceof CollectionTree) {
+            // Leave the entries this run does not carry, or that did not move in WordPress, where the
+            // saved tree has them (#1017, #1023)
             $sourceSite = $baseBlogUrl === null ? null : WordPressSource::siteKey($baseBlogUrl);
-            $pageData = new SavedTreeRows($collectionHandle, $site, $sourceSite)->prepare(
-                $pageData,
-                $collectionTree,
-                $structure->expectsRoot() === true,
-                self::frontPageKey($pageData, $baseBlogUrl)
-            );
-            $pageData = $this->mergeSavedTree($pageData, $collectionTree);
+            $savedRows = new SavedTreeRows($collectionHandle, $site, $sourceSite);
+            $isLocation = $contentType === 'location';
+            $prepared = $isLocation
+                ? $savedRows->prepareLocations($pageData, $collectionTree)
+                : $savedRows->prepare(
+                    $pageData,
+                    $collectionTree,
+                    $structure->expectsRoot() === true,
+                    self::frontPageKey($pageData, $baseBlogUrl)
+                );
+            $parents = $savedRows->placedBy($pageData, $prepared, $collectionTree);
+            $pageData = $isLocation
+                ? $this->mergeSavedLocationTree($prepared, $collectionTree)
+                : $this->mergeSavedTree($prepared, $collectionTree);
         }
 
         $tree = $this->buildTree($pageData, $baseBlogUrl);
@@ -158,7 +167,13 @@ class TreeBuilder
             && \method_exists($collectionTree, 'save')
         ) {
             $collectionTree->tree($tree);
-            $collectionTree->save();
+
+            // A tree the site refused to save moved nothing, so no entry was placed by its parent
+            if ($collectionTree->save() !== false) {
+                foreach ($parents as [$entry, $parent]) {
+                    WordPressParent::record($entry, $parent);
+                }
+            }
         }
 
         $output->writeln("<info>Updated tree structure for '$collectionHandle' in site '$site'.</info>");
@@ -263,17 +278,20 @@ class TreeBuilder
             }
         }
 
-        if ($partial) {
-            foreach (array_keys($savedParents) as $position => $id) {
-                $key = $keysByEntry[$id];
-                $savedParent = $savedParents[$id];
-                $savedParentKey = $savedParent === null ? '0' : ($keysByEntry[$savedParent] ?? null);
-                $location = $pageData[$key] ?? null;
+        foreach (array_keys($savedParents) as $position => $id) {
+            $key = $keysByEntry[$id];
+            $savedParent = $savedParents[$id];
+            $savedParentKey = $savedParent === null ? '0' : ($keysByEntry[$savedParent] ?? null);
+            $row = $pageData[$key] ?? null;
 
-                // A move to a different parent sorts with the new arrivals there.
-                if (\is_array($location) && self::extractScalarString($location['parent'] ?? null) === $savedParentKey) {
-                    $pageData[$key] = [...$location, 'saved_sibling_position' => $position];
-                }
+            // A run that overwrites every entry puts siblings in WordPress order, and a move to a
+            // different parent sorts with the new arrivals there
+            if (
+                \is_array($row)
+                && ($partial || SavedTreeRows::skipsExisting($row))
+                && self::extractScalarString($row['parent'] ?? null) === $savedParentKey
+            ) {
+                $pageData[$key] = [...$row, 'saved_sibling_position' => $position];
             }
         }
 

@@ -27,6 +27,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportPr
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressParent;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressSource;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHelper;
 
@@ -56,6 +57,11 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
 class ExpertiseEntryCreator extends BaseEntryCreator
 {
     use ReadsFindADocItems;
+
+    /**
+     * Whether the entries store the WordPress parent the tree places them by (#1023).
+     */
+    protected bool $tracksWordPressParent = true;
 
     /**
      * The WordPress post type this creator imports.
@@ -244,6 +250,8 @@ class ExpertiseEntryCreator extends BaseEntryCreator
             ...XpathHelper::extractMigrationRedirectMetadata($expertise),
             // The WordPress post this entry came from, named with its site (#928)
             ...WordPressSource::forItem($xmlParser->getBaseBlogUrl(), $expertise),
+            // The WordPress parent the tree places it by (#1023)
+            ...WordPressParent::stamp($parentId),
         ];
 
         // Import each image from its attachment, reporting one that does not import
