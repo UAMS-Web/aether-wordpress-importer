@@ -29,7 +29,8 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\UsPhoneN
  * `location_accepting_new_patients_query`, `location_appointments_required_query`,
  * read 2026-12-09), so their Statamic switches are left at the blueprint default.
  *
- * A value WordPress left empty is not written, so the blueprint's default applies.
+ * A value WordPress left empty is not written, so the blueprint's default applies,
+ * except `provider_qualification`, whose default the creator writes (#867).
  * A switch or choice holding a value the field does not accept is not written
  * either, and is reported.
  */
@@ -163,7 +164,15 @@ final class LocationFieldMapper
         'location_alert_color' => ['alert_color', ['inherit', 'alert-success', 'alert-danger', 'alert-warning', 'alert-info']],
         'location_prescription_type' => ['prescription_type', ['pharm', 'clinic', 'custom']],
         'location_hours_group_location_telemed_patients' => ['telemed_patients', ['all', 'existing', 'new']],
+        'provider_qualification' => ['provider_qualification', [self::DEFAULT_PROVIDER_QUALIFICATION, 'every_provider', 'treatment_team']],
     ];
+
+    /**
+     * How providers qualify at a location whose post stores no choice the field offers.
+     *
+     * The creator writes it, so every imported location states its rule (#867).
+     */
+    public const string DEFAULT_PROVIDER_QUALIFICATION = 'usual_rules';
 
     /**
      * Two-way button groups stored as a `true_false`, with the value that means true and the one that means false.

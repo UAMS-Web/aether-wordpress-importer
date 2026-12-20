@@ -510,6 +510,48 @@ it('clears a saved press_ganey_id on an overwrite of a location that holds none 
     expect(locationEntry($with)->has('press_ganey_id'))->toBeFalse();
 })->with(['file' => ['file'], 'migration API' => ['api']]);
 
+it('writes how providers qualify at a location, and the same value on a repeat run (#867)', function (string $choice): void {
+    $path = locationExport(extraMeta: ['provider_qualification' => $choice]);
+
+    foreach (['first', 'repeat'] as $run) {
+        locationImportRun(path: $path);
+
+        expect(locationEntry('main-clinic')->get('provider_qualification'))->toBe($choice, "{$run} run");
+    }
+})->with(['usual_rules', 'every_provider', 'treatment_team']);
+
+it('writes the usual rules for a location with no stored choice, and again on a repeat run (#867)', function (?string $stored): void {
+    $path = locationExport(extraMeta: ['provider_qualification' => $stored]);
+
+    foreach (['first', 'repeat'] as $run) {
+        $output = locationImportRun(path: $path)['output'];
+
+        expect(locationEntry('main-clinic')->get('provider_qualification'))->toBe('usual_rules', "{$run} run")
+            ->and($output)->not->toContain('provider_qualification');
+    }
+})->with(['missing' => [null], 'empty' => [''], 'whitespace' => [' ']]);
+
+it('writes the usual rules for a choice the field does not offer, and reports it (#867)', function (): void {
+    $output = locationImportRun(path: locationExport(extraMeta: ['provider_qualification' => 'anyone']))['output'];
+
+    expect(locationEntry('main-clinic')->get('provider_qualification'))->toBe('usual_rules')
+        ->and($output)->toContain("provider_qualification: 'anyone' is not one of usual_rules, every_provider, treatment_team");
+});
+
+it('replaces how providers qualify with the WordPress choice on an overwrite (#867, #818)', function (?string $stored, string $expected): void {
+    $path = locationExport(extraMeta: ['provider_qualification' => $stored]);
+    locationImportRun(path: $path);
+
+    // Set in the Control Panel after the first import
+    $entry = locationEntry('main-clinic');
+    $entry->set('provider_qualification', 'every_provider');
+    expect($entry->save())->not->toBeFalse();
+
+    locationImportRun(path: $path);
+
+    expect(locationEntry('main-clinic')->get('provider_qualification'))->toBe($expected);
+})->with(['a stored choice' => ['treatment_team', 'treatment_team'], 'no stored choice' => [null, 'usual_rules']]);
+
 it('splits the description into the lead and its sections, with the affiliation last', function (): void {
     locationImportRun();
 
