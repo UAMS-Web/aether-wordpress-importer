@@ -98,21 +98,14 @@ trait LinkProcessorDeferredResolutionTrait
 
             // Check if the entry was found
             if (! $statamicSourceEntry instanceof Entry) {
-                // Enhance log context with entry information
-                $logData = LogContextHelper::enhanceWithEntryContext(
+                // Log warning if entry cannot be found after retries. An entry that
+                // cannot be read has no known page, so none is named (#997)
+                Log::warning(
+                    "LinkProcessor::processDeferredInternalLinks: Entry with ID '{$statamicSourceEntryId}' not found for site {$statamicSiteHandle} after lightweight retry attempts",
                     [
                         'statamic_source_entry_id' => $statamicSourceEntryId,
                         'statamic_site_handle' => $statamicSiteHandle,
                     ]
-                );
-
-                // Log warning if entry cannot be found after retries
-                Log::warning(
-                    LogContextHelper::formatMessageWithEntry(
-                        "LinkProcessor::processDeferredInternalLinks: Entry with ID '{$statamicSourceEntryId}' not found for site {$statamicSiteHandle} after lightweight retry attempts",
-                        $logData['page_url']
-                    ),
-                    $logData['context']
                 );
 
                 // Skip to next entry if current one cannot be found
@@ -384,6 +377,12 @@ trait LinkProcessorDeferredResolutionTrait
         bool $isFinalCall = false,
         ?AssetImporter $assetImporter = null
     ): array {
+        // A warning names the page of the entry that holds the link, not the one the
+        // run processed last (#997)
+        $pageLink = ProcessingContext::getWordPressPageLink();
+        $url = $entry->get('original_wordpress_url');
+        ProcessingContext::setWordPressPageLink(\is_string($url) ? $url : null);
+
         // Get the current content of the entry
         $content = $entry->get('content');
 
@@ -572,6 +571,7 @@ trait LinkProcessorDeferredResolutionTrait
                 // Enhance log context with entry information
                 $logData = LogContextHelper::enhanceWithEntryContext(
                     [
+                        'statamic_source_entry_id' => $entry->id(),
                         'wordpress_url' => $wordPressUrl,
                         'wordpress_post_id' => $wordPressPostId,
                         'wordpress_post_type' => $wordPressPostType,
@@ -595,7 +595,8 @@ trait LinkProcessorDeferredResolutionTrait
             $resolvedLink = self::resolveDeferredLink(
                 $linkData,
                 $statamicSiteHandle,
-                $isFinalCall
+                $isFinalCall,
+                $entry->id()
             );
 
             // Check if the link was successfully resolved
@@ -676,6 +677,7 @@ trait LinkProcessorDeferredResolutionTrait
                     // Enhance log context with entry information
                     $logData = LogContextHelper::enhanceWithEntryContext(
                         [
+                            'statamic_source_entry_id' => $entry->id(),
                             'wordpress_url' => $wordPressUrl,
                             'wordpress_post_name' => $wordPressPostName,
                             'wordpress_post_id' => $wordPressPostId,
@@ -729,6 +731,9 @@ trait LinkProcessorDeferredResolutionTrait
             }
         }
 
+        // Put back the page link the caller had
+        ProcessingContext::setWordPressPageLink($pageLink);
+
         // Return processing results
         return [
             'content' => $content,
@@ -753,6 +758,7 @@ trait LinkProcessorDeferredResolutionTrait
      * @param  string  $statamicSiteHandle  The Statamic site handle
      * @param  bool  $isFinalCall  Whether this is the final call after all content types are imported (for
      *                             logging purposes)
+     * @param  mixed  $sourceEntryId  The ID of the entry that holds the link, for the warning
      * @return ResolvedDeferredLink|null Resolved link data, or null if not found
      */
     public static function resolveDeferredLink(
@@ -760,7 +766,8 @@ trait LinkProcessorDeferredResolutionTrait
         string $statamicSiteHandle,
         // A parameter default is not a covered line, so no test is run against it
         // @pest-mutate-ignore: FalseToTrue
-        bool $isFinalCall = false
+        bool $isFinalCall = false,
+        mixed $sourceEntryId = null
     ): ?array {
         // Extract link data
         $wordPressUrl = $linkData['url'];
@@ -826,6 +833,7 @@ trait LinkProcessorDeferredResolutionTrait
                 // Enhance log context with entry information
                 $logData = LogContextHelper::enhanceWithEntryContext(
                     [
+                        'statamic_source_entry_id' => $sourceEntryId,
                         'wordpress_post_name' => $wordPressPostName,
                         'wordpress_post_id' => $wordPressPostId,
                         'wordpress_post_type' => $wordPressPostType,

@@ -20,6 +20,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Taxonomies\TermDestinationRegistry;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\KbLinkRegistry;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 
 uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
@@ -431,6 +432,18 @@ it('names a dropped page item by its title when it has one', function (): void {
     navTestRun([['id' => '1', 'title' => 'Gone', 'type' => 'post_type', 'object' => 'page', 'object_id' => '41']]);
 
     expect(navTestField(ImportWarningManager::getWarnings('content', 'unresolved_navigation_items'), 0, 'title'))->toBe('Gone');
+});
+
+it('names no entry page in a menu warning (#997)', function (): void {
+    ProcessingContext::setWordPressPageLink('http://93.184.216.34/site/processed-last/');
+    $warnings = navTestWarnings();
+
+    navTestRun([['id' => '1', 'type' => 'post_type', 'object' => 'page', 'object_id' => '41']]);
+
+    expect($warnings->getArrayCopy())->toBe([[
+        'NavigationMenuImporter::createPostTypeNavigationItem: Could not find Statamic entry',
+        ['wordpress_post_id' => '41', 'post_type' => 'page', 'title' => '', 'site' => 'default'],
+    ]]);
 });
 
 it('logs an item whose post type maps to no collection', function (): void {
