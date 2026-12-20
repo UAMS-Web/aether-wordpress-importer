@@ -316,6 +316,8 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
             return null;
         }
 
+        // Only the key is read, through isset(), so the value carries nothing
+        // @pest-mutate-ignore: TrueToFalse
         $this->importedPhotos[$index] = true;
 
         return $path;
