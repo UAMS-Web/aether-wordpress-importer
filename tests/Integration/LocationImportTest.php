@@ -1408,7 +1408,10 @@ it('reports the description, service line, language and schema values it left ou
     $campus->data(['title' => 'Campus']);
     $campus->save();
 
+    // The pharmacy is a child, so it holds a facility only where it overrides its parent's
     $path = locationExport(pharmacyMeta: [
+        'location_address_override_parent' => '1',
+        'location_address_override_parent_facility' => '1',
         'location_about' => '<p>About.</p><h3>Empty</h3>',
         'location_service_line' => '99999',
         'location_interpreter_languages' => '99998',
