@@ -5,10 +5,10 @@ declare(strict_types=1);
 use Illuminate\Events\Dispatcher;
 use Statamic\Events\TermSaved;
 use Statamic\Search\UpdateItemIndexes;
-use Tests\TestCase;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\SearchIndexUpdates;
+use UAMSWeb\Aether\WordPressImporter\Tests\Feature\HostTestCase;
 
-uses(TestCase::class);
+uses(HostTestCase::class);
 
 /**
  * Tests for the `SearchIndexUpdates` import-run guard that disables Statamic's
@@ -41,7 +41,7 @@ it('registers the UpdateItemIndexes listener on TermSaved by default', function 
 
 it('runs the callback with search indexing disabled and restores the listener after', function (): void {
     if (! searchIndexDispatcherSupportsListenerRemoval()) {
-        TestCase::markTestSkipped('This dispatcher cannot unbind listeners; removal is verified under the console kernel.');
+        HostTestCase::markTestSkipped('This dispatcher cannot unbind listeners; removal is verified under the console kernel.');
     }
 
     $before = searchIndexTermSavedListenerCount();
@@ -60,7 +60,7 @@ it('runs the callback with search indexing disabled and restores the listener af
 
 it('restores the listener when the callback throws', function (): void {
     if (! searchIndexDispatcherSupportsListenerRemoval()) {
-        TestCase::markTestSkipped('This dispatcher cannot unbind listeners; removal is verified under the console kernel.');
+        HostTestCase::markTestSkipped('This dispatcher cannot unbind listeners; removal is verified under the console kernel.');
     }
 
     $before = searchIndexTermSavedListenerCount();

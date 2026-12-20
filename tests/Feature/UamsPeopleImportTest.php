@@ -19,6 +19,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentP
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\SiteManager;
 use UAMSWeb\Aether\WordPressImporter\Tests\Feature\WordPressImportTestCase;
+use UAMSWeb\Aether\WordPressImporter\Tests\Support\DownloadFakes;
 
 uses(WordPressImportTestCase::class);
 
@@ -26,6 +27,11 @@ uses(WordPressImportTestCase::class);
 // to leave anything behind afterwards (wordpress-importer-archive#570).
 beforeEach(function (): void {
     $this->captureSubmoduleStates();
+
+    // Answer this file's downloads with small files, so no test fetches them from the live site (#882)
+    DownloadFakes::register([
+        'https://communications.uams.edu/web/wp-content/uploads/sites/2/2025/09/Provider-Portrait-Placeholder_08_3-4.jpg',
+    ]);
 });
 
 afterEach(function (): void {

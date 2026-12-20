@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\PendingCommand;
-use Tests\TestCase;
+use UAMSWeb\Aether\WordPressImporter\Tests\Feature\HostTestCase;
 
 /**
  * Source selection on the import command (issue wordpress-importer-archive#587).
@@ -25,7 +25,7 @@ use Tests\TestCase;
  *
  * @command  php vendor/bin/pest tests/Integration/ImportSourceSelectionTest.php
  */
-uses(TestCase::class);
+uses(HostTestCase::class);
 
 /**
  * The address prompt, verbatim.

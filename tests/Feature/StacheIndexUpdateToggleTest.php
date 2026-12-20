@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 use Statamic\Facades\Stache as StacheFacade;
 use Statamic\Stache\Stores\Store;
-use Tests\TestCase;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\StacheIndexUpdateToggle;
+use UAMSWeb\Aether\WordPressImporter\Tests\Feature\HostTestCase;
 
-uses(TestCase::class);
+uses(HostTestCase::class);
 
 afterEach(function (): void {
     // Never leave the Stache with indexing disabled for subsequent tests, and

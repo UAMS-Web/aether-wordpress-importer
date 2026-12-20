@@ -37,6 +37,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Metadata
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\SearchIndexUpdates;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\SiteManager;
 use UAMSWeb\Aether\WordPressImporter\Tests\Feature\WordPressImportTestCase;
+use UAMSWeb\Aether\WordPressImporter\Tests\Support\DownloadFakes;
 
 uses(WordPressImportTestCase::class);
 
@@ -46,6 +47,12 @@ beforeEach(function (): void {
     // Guard the live `content/` submodule against anything this test leaves
     // behind — wordpress-importer-archive#464's stranded `kb-home` root came out of this very file (wordpress-importer-archive#570)
     $this->captureSubmoduleStates();
+
+    // Answer this file's downloads with small files, so no test fetches them from the live site (#882)
+    DownloadFakes::register([
+        'https://communications.uams.edu/web/wp-content/uploads/sites/2/2020/05/fpo_100.jpg',
+        'https://news.uams.edu/wp-content/uploads/2025/09/REL-Fall-Career-Expo-2025.pdf',
+    ]);
 
     // Guarantee a pristine snapshot baseline. Every import in this file creates
     // the knowledge base root entry, under one of two slugs: 'kb-home' when the

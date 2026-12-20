@@ -274,6 +274,20 @@ function importCommandRun(string $file, array $options = []): array
 }
 
 /**
+ * Make a migration API network answer as one that cannot be reached.
+ *
+ * For a test whose run stops at its first network read, after the state the
+ * test asserts, so the run fails as it would against a dead host and nothing
+ * is sent (#882).
+ *
+ * @param  string  $network  The network's address
+ */
+function importCommandUnreachableNetwork(string $network): void
+{
+    Http::fake([$network.'/*' => Http::failedConnection()]);
+}
+
+/**
  * Start the import command interactively, for the per-option band only.
  *
  * @param  TestCase  $test  The running test
@@ -1275,6 +1289,8 @@ it('imports a published page WP-Members gates as Editors Only, or unpublished wi
 // ---
 
 it('does not ask for the network address when --network supplies it', function (): void {
+    importCommandUnreachableNetwork('https://materialize.invalid');
+
     // No `file` argument: under `--source=api` that positional is the DESTINATION DIRECTORY
     // to materialize into, not an export to read. Passing an existing file makes the command
     // fail in `mkdir()` long before anything here is observable.
@@ -1296,6 +1312,8 @@ it('does not ask for the network address when --network supplies it', function (
 })->group('network-option');
 
 it('still asks for the network address when --network is absent', function (): void {
+    importCommandUnreachableNetwork('https://typed.invalid');
+
     $command = $this->artisan('statamic:import:wordpress', [
         '--source' => 'api',
     ]);
@@ -1322,6 +1340,8 @@ it('still asks for the network address when --network is absent', function (): v
 // ---
 
 it('points every form-plugin seam at the migration API on an api run', function (): void {
+    importCommandUnreachableNetwork('https://materialize.invalid');
+
     // The control: a fresh container has configured no seam.
     expect(app(GravityFormsLoader::class)->hasMigrationApiSource())->toBeFalse()
         ->and(app(NinjaFormsLoader::class)->hasMigrationApiSource())->toBeFalse()
@@ -1354,6 +1374,8 @@ it('points every form-plugin seam at the migration API on an api run', function 
 // ---
 
 it('passes a declared MinervaKB generation to the settings loader, case-insensitively', function (): void {
+    importCommandUnreachableNetwork('https://materialize.invalid');
+
     // The control: a fresh container has declared nothing.
     expect(app(MinervaKbSettingsLoader::class)->declaredGeneration())->toBeNull();
 
