@@ -22,10 +22,6 @@ use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
  *   (100 / 200); the verified fixture carries a three-deep chain
  *   (7254 → 7255 → 7256) whose joined `full_slug` is the single most breakable
  *   value the parser produces.
- * - the four `return []` **skip guards**. A dropped block is indistinguishable
- *   from an absent one downstream, so each guard is pinned to its own warning.
- * - the divergence between an **empty** filter list (skip) and an
- *   **unresolvable** one (emit, with an empty category array and no warning).
  * - the process-static term registry `LogoListParser::$termsUsed`. Production
  *   does reset it — `EntryCreator.php:993` after each tree build, and
  *   `ImportWordPress.php:1733` at the end of each content-type cycle — but no
@@ -438,22 +434,6 @@ it('truncates the block description to 290 bytes', function (): void {
     expect($set['block_description'] ?? null)->toBe(str_repeat('a', 290));
 })->group('blocks', 'logo-list');
 
-it('emits an empty category filter when a filter id resolves to no term', function (): void {
-    // The empty-ids guard runs BEFORE the term lookup, so an id that is present
-    // but unresolvable takes a different path: the block still emits, with an
-    // empty category array and no warning. Characterization of a real divergence.
-    $logSpy = Log::spy();
-
-    $set = parseLogoListBlock(logoListAttributes([
-        'block_logo_list_filter_ids' => ['999999'],
-    ]));
-
-    expect($set)->not->toBe([]);
-    expect($set['logo_list_filter_category'] ?? null)->toBe([]);
-
-    $logSpy->shouldNotHaveReceived('warning');
-})->group('blocks', 'logo-list');
-
 it('records each used category term against the page slug', function (): void {
     parseLogoListBlock(logoListAttributes([
         'block_logo_list_filter_ids' => ['7256'],
@@ -468,19 +448,6 @@ it('records each used category term against the page slug', function (): void {
     expect($used['logos_item_categories'][$slug])->toBe(['logo-list-test']);
 })->group('blocks', 'logo-list');
 
-it('has already mutated the term registry when a later guard drops the block', function (): void {
-    // CHARACTERIZATION, not an endorsement. The term loop runs before the sort
-    // guard, so a block that is ultimately skipped still leaves its terms behind.
-    // Pinned so the coupling becomes visible if the guard order ever changes.
-    $set = parseLogoListBlock(logoListAttributes([
-        'block_logo_list_filter_ids' => ['7256'],
-        'block_logo_list_order' => ['bogus|ASC'],
-    ]));
-
-    expect($set)->toBe([]);
-    expect(LogoListParser::getTermsUsed()['logos_item_categories'] ?? [])->not->toBe([]);
-})->group('blocks', 'logo-list');
-
 it('does not record terms when no page slug is supplied', function (): void {
     // The registry write is gated on a non-empty page slug.
     parseLogoListBlock(logoListAttributes([
@@ -489,47 +456,3 @@ it('does not record terms when no page slug is supplied', function (): void {
 
     expect(LogoListParser::getTermsUsed())->toBe([]);
 })->group('blocks', 'logo-list');
-
-/**
- * Each of the parser's four `return []` guards, paired with its warning fragment.
- *
- * A dropped block is indistinguishable from an absent one downstream, so
- * asserting `[]` alone would pass for the wrong reason — every case pins the
- * specific warning too.
- */
-dataset('logo list skip guards', [
-    'missing heading' => [
-        ['block_logo_list_heading' => ''],
-        'missing required heading',
-    ],
-    'no filter categories' => [
-        ['block_logo_list_filter_ids' => []],
-        'missing required filter categories',
-    ],
-    'sort list maps to nothing' => [
-        ['block_logo_list_order' => ['bogus|ASC']],
-        'invalid sort order',
-    ],
-    'more query without its required fields' => [
-        ['block_logo_list_more' => '1'],
-        'missing required more link fields',
-    ],
-]);
-
-it('skips the block and warns', function (array $overrides, string $expectedFragment): void {
-    /** @var array<string, mixed> $overrides */
-    $logSpy = Log::spy();
-
-    $set = parseLogoListBlock(logoListAttributes($overrides));
-
-    expect($set)->toBe([]);
-
-    // The Log::warning call sites all pass ($message, $context).
-    $logSpy->shouldHaveReceived('warning', [
-        Mockery::on(
-            static fn (mixed $message): bool => \is_string($message)
-                && \str_contains($message, $expectedFragment)
-        ),
-        Mockery::any(),
-    ]);
-})->with('logo list skip guards')->group('blocks', 'logo-list');

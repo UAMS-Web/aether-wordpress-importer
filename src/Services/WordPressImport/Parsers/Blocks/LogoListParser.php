@@ -12,6 +12,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryC
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Taxonomies\TermDestinationRegistry;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagStripper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\IncompleteBlockReporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogContextHelper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
@@ -168,8 +169,9 @@ class LogoListParser
      * set.
      *
      * Maps block attributes to a uamsweb_block_logo_list set, processing taxonomy
-     * terms, sort orders, and conditional fields. Validates required fields, omits
-     * empty optional fields, and tracks taxonomy terms for validation.
+     * terms, sort orders, and conditional fields. Keeps a block that lacks
+     * a required field and reports it (#919), omits empty optional fields, and tracks
+     * taxonomy terms for validation.
      *
      * @param  array<int|string, mixed>  $attributes  The block attributes from the wp:acf/logo-list comment
      * @param  string  $site  The Statamic site handle (e.g., 'default') for asset paths
@@ -328,49 +330,6 @@ class LogoListParser
                 'block_logo_list_more_button_description'
             )
         );
-
-        // Validate required fields
-        if ($heading === '') {
-            // Enhance log context with entry information
-            $logData = LogContextHelper::enhanceWithEntryContext(
-                [
-                    'site' => $site,
-                    'page_slug' => $pageSlug,
-                ]
-            );
-
-            // Log warning about missing heading
-            Log::warning(
-                LogContextHelper::formatMessageWithEntry(
-                    'LogoListParser::parse: Skipping wp:acf/logo-list block due to missing required heading',
-                    $logData['page_url']
-                ),
-                $logData['context']
-            );
-
-            return [];
-        }
-
-        if ($filterIds === []) {
-            // Enhance log context with entry information
-            $logData = LogContextHelper::enhanceWithEntryContext(
-                [
-                    'site' => $site,
-                    'page_slug' => $pageSlug,
-                ]
-            );
-
-            // Log warning about missing filter categories
-            Log::warning(
-                LogContextHelper::formatMessageWithEntry(
-                    'LogoListParser::parse: Skipping wp:acf/logo-list block due to missing required filter categories',
-                    $logData['page_url']
-                ),
-                $logData['context']
-            );
-
-            return [];
-        }
 
         // Map taxonomy terms and track for validation
         // Initialize an empty array to store the filter categories
@@ -541,52 +500,18 @@ class LogoListParser
             $site,
             $pageSlug
         );
-        if ($sortOptions === []) {
-            // Enhance log context with entry information
-            $logData = LogContextHelper::enhanceWithEntryContext(
-                [
-                    'site' => $site,
-                    'page_slug' => $pageSlug,
-                    'orders' => $order,
-                ]
-            );
 
-            // Log warning about invalid sort order
-            Log::warning(
-                LogContextHelper::formatMessageWithEntry(
-                    'LogoListParser::parse: Skipping wp:acf/logo-list block due to invalid sort order',
-                    $logData['page_url']
-                ),
-                $logData['context']
-            );
-
-            return [];
-        }
-
-        // Validate "more" link fields if enabled
-        if ($moreQuery && ($moreHeading === '' || $moreButtonText === '' || $moreButtonUrl === '')) {
-            // Enhance log context with entry information
-            $logData = LogContextHelper::enhanceWithEntryContext(
-                [
-                    'site' => $site,
-                    'page_slug' => $pageSlug,
-                    'more_heading' => $moreHeading,
-                    'more_button_text' => $moreButtonText,
-                    'more_button_url' => $moreButtonUrl,
-                ]
-            );
-
-            // Log warning about missing more link fields
-            Log::warning(
-                LogContextHelper::formatMessageWithEntry(
-                    'LogoListParser::parse: Skipping wp:acf/logo-list block due to missing required more link fields',
-                    $logData['page_url']
-                ),
-                $logData['context']
-            );
-
-            return [];
-        }
+        // Keep a block that lacks a required field, and report the empty ones (#919)
+        IncompleteBlockReporter::report('acf/logo-list', $site, $pageSlug, $heading, [
+            'background_color' => $backgroundColor,
+            'logo_list_filter_category' => $filterCategories,
+            'logo_list_sort' => $sortOptions,
+            ...($moreQuery ? [
+                'more_heading' => $moreHeading,
+                'more_button_text' => $moreButtonText,
+                'more_button_url' => $moreButtonUrl,
+            ] : []),
+        ]);
 
         // Build the replicator set
         $result = [
