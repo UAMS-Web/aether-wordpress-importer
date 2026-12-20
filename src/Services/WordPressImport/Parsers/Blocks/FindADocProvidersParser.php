@@ -402,7 +402,7 @@ class FindADocProvidersParser
         // Resolve the post IDs to the entries those posts were imported as
         $references = new UnresolvedReferenceCollector;
         $expertise = $this->resolvePosts($filterAoe, 'expertise', $site, $pageSlug, 'expertise', $references);
-        $locations = $this->resolvePosts($filterLocation, 'location', $site, $pageSlug, 'locations', $references);
+        $locations = $this->resolvePosts($filterLocation, 'location', $site, $pageSlug, 'clinical_locations', $references);
         $providers = $this->resolvePosts($filterIds, 'provider', $site, $pageSlug, 'providers', $references);
 
         // Map and track region taxonomy terms
@@ -488,7 +488,7 @@ class FindADocProvidersParser
         }
 
         if ($locations !== []) {
-            $result['locations'] = $locations; // Optional entries
+            $result['clinical_locations'] = $locations; // Optional entries
         }
 
         if ($regions !== []) {

@@ -150,7 +150,7 @@ function fadlExpected(array $fields = []): array
         'block_description' => 'Description',
         'background_color' => 'bg-white',
         'more_query' => false,
-        'locations' => ['main-clinic-7-aaaa'],
+        'clinical_locations' => ['main-clinic-7-aaaa'],
     ], $fields);
 }
 
@@ -219,7 +219,7 @@ it('maps every field of a full block', function (): void {
         'location_types' => ['clinic'],
         'expertise' => ['cardiology-2-bbbb'],
         'regions' => ['central'],
-        'locations' => ['main-clinic-7-aaaa'],
+        'clinical_locations' => ['main-clinic-7-aaaa'],
         'more_heading' => 'More clinics',
         'more_button_text' => 'See all',
         'more_button_url' => 'https://example.org/find/',
@@ -317,7 +317,7 @@ it('stops at the first missing required field', function (): void {
 function fadlOneFilter(string $setKey, array $values): array
 {
     $set = fadlExpected();
-    unset($set['locations']);
+    unset($set['clinical_locations']);
     $set[$setKey] = $values;
 
     return $set;
@@ -333,12 +333,12 @@ it('keeps a block with any one filter', function (string $key, array $entries, a
     'a location type' => ['block_fad_locations_filter_type', [], [fadlTerm('5', 'location_type', 'clinic')], fadlOneFilter('location_types', ['clinic'])],
     'expertise' => ['block_fad_locations_filter_aoe', ['clinical_expertise:5' => ['aoe-5-x']], [], fadlOneFilter('expertise', ['aoe-5-x'])],
     'a region' => ['block_fad_locations_filter_region', [], [fadlTerm('5', 'region', 'north')], fadlOneFilter('regions', ['north'])],
-    'a location' => ['block_fad_locations_filter_ids', ['clinical_locations:5' => ['loc-5-x']], [], fadlOneFilter('locations', ['loc-5-x'])],
+    'a location' => ['block_fad_locations_filter_ids', ['clinical_locations:5' => ['loc-5-x']], [], fadlOneFilter('clinical_locations', ['loc-5-x'])],
 ]);
 
 it('keeps a block whose filters resolve to nothing', function (): void {
     $expected = fadlExpected();
-    unset($expected['locations']);
+    unset($expected['clinical_locations']);
 
     expect(fadlParse(fadlData(['block_fad_locations_filter_ids' => [null]])))->toBe($expected);
 });
@@ -349,7 +349,7 @@ it('reads string and integer filter ids and skips the rest', function (): void {
         'clinical_locations:8' => ['b-8-x'],
         'clinical_locations:9' => ['c-9-x'],
         'clinical_locations:1' => ['d-1-x'],
-    ])['locations'] ?? null)->toBe(['a-7-x', 'b-8-x']);
+    ])['clinical_locations'] ?? null)->toBe(['a-7-x', 'b-8-x']);
 });
 
 it('reads string and integer term ids and skips the rest', function (string $key, string $taxonomy, string $setKey): void {
@@ -373,11 +373,11 @@ it('looks a post up by both its collection and its id', function (string $key, s
     ])[$setKey] ?? null)->toBe(['right-5-x']);
 })->with([
     'expertise' => ['block_fad_locations_filter_aoe', 'clinical_expertise', 'expertise'],
-    'a location' => ['block_fad_locations_filter_ids', 'clinical_locations', 'locations'],
+    'a location' => ['block_fad_locations_filter_ids', 'clinical_locations', 'clinical_locations'],
 ]);
 
 it('names an entry once however many times a block names its post', function (): void {
-    expect(fadlParse(fadlData(['block_fad_locations_filter_ids' => ['7', 7]]))['locations'] ?? null)
+    expect(fadlParse(fadlData(['block_fad_locations_filter_ids' => ['7', 7]]))['clinical_locations'] ?? null)
         ->toBe(['main-clinic-7-aaaa']);
 });
 
@@ -415,7 +415,7 @@ it('reports each filtered post no entry carries, once per page, and keeps the on
     ));
 })->with([
     'expertise' => ['block_fad_locations_filter_aoe', 'expertise', 'clinical_expertise', 'expertise'],
-    'a location' => ['block_fad_locations_filter_ids', 'location', 'clinical_locations', 'locations'],
+    'a location' => ['block_fad_locations_filter_ids', 'location', 'clinical_locations', 'clinical_locations'],
 ]);
 
 it('reports each filtered term it cannot find, once per page, and keeps the ones it can', function (string $key, string $taxonomy, string $setKey): void {
@@ -562,7 +562,7 @@ it('keeps two entries whose ids only compare equal loosely', function (): void {
     expect(fadlParse(fadlData(['block_fad_locations_filter_ids' => ['5', '6']]), [], [
         'clinical_locations:5' => ['10'],
         'clinical_locations:6' => ['1e1'],
-    ])['locations'] ?? null)->toBe(['10', '1e1']);
+    ])['clinical_locations'] ?? null)->toBe(['10', '1e1']);
 });
 
 /**
@@ -631,7 +631,7 @@ it('reports a term neither the export nor an imported term carries, and keeps th
     $warnings = ImportWarningManager::getWarnings('content', 'find_a_doc_unresolved_term');
 
     expect($set['regions'] ?? null)->toBe(['northwest'])
-        ->and($set['locations'] ?? null)->toBe(['main-clinic-7-aaaa'])
+        ->and($set['clinical_locations'] ?? null)->toBe(['main-clinic-7-aaaa'])
         ->and($warnings)->toHaveCount(1)
         ->and($warnings[0])->toMatchArray(['term_id' => '5700', 'page_slug' => 'northwest']);
 });
