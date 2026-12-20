@@ -302,7 +302,8 @@ it('keeps a block with any one filter', function (string $key, array $entries, a
         'block_fad_providers_heading' => 'Heading',
         'block_fad_providers_description' => 'Description',
         $key => ['5'],
-    ], $terms, $entries))->toBe($expected);
+    ], $terms, $entries))->toBe($expected)
+        ->and(ImportWarningManager::getWarnings('content', 'block_kept_incomplete'))->toBe([]);
 })->with([
     'expertise' => ['block_fad_providers_filter_aoe', ['clinical_expertise:5' => ['aoe-5-x']], [], fadOneFilter('expertise', ['aoe-5-x'])],
     'a location' => ['block_fad_providers_filter_location', ['clinical_locations:5' => ['loc-5-x']], [], fadOneFilter('clinical_locations', ['loc-5-x'])],
