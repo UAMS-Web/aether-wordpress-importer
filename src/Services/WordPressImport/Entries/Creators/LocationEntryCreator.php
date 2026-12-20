@@ -537,7 +537,7 @@ class LocationEntryCreator extends BaseEntryCreator
             $title,
             $output
         );
-        $this->report('location_values_to_check', '', [...$special['notes'], ...$facility['notes']], $site, $postId, $title, $output);
+        $this->report('location_values_to_check', '', [...$special['notes']], $site, $postId, $title, $output);
 
         // Record when WordPress last modified the location
         $this->addUpdatedAtField(

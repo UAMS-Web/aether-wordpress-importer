@@ -99,8 +99,8 @@ it('matches only an origin building-family facilities entry', function (string $
 
     expect(new LocationFacilityMatcher()->map([['taxonomy' => 'building', 'slug' => $slug, 'name' => $name]]))->toBe($expected);
 })->with([
-    'a building' => ['hall', 'The Hall', ['data' => ['facility' => 'd-hall'], 'unreadable' => [], 'notes' => []]],
-    'a localized building' => ['copied', 'Copied Hall', ['data' => ['facility' => 'c-copied'], 'unreadable' => [], 'notes' => []]],
-    'another collection' => ['page', 'Page Hall', ['data' => [], 'unreadable' => ["building 'page' (Page Hall) has no facilities entry"], 'notes' => []]],
-    'another blueprint' => ['deck', 'The Deck', ['data' => [], 'unreadable' => ["building 'deck' (The Deck) has no facilities entry"], 'notes' => []]],
+    'a building' => ['hall', 'The Hall', ['data' => ['facility' => 'd-hall'], 'unreadable' => []]],
+    'a localized building' => ['copied', 'Copied Hall', ['data' => ['facility' => 'c-copied'], 'unreadable' => []]],
+    'another collection' => ['page', 'Page Hall', ['data' => [], 'unreadable' => ["building 'page' (Page Hall) has no facilities entry"]]],
+    'another blueprint' => ['deck', 'The Deck', ['data' => [], 'unreadable' => ["building 'deck' (The Deck) has no facilities entry"]]],
 ]);

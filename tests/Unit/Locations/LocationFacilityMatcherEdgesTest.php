@@ -37,7 +37,7 @@ function edgeFacilityCategory(string $slug, string $name, string $taxonomy = 'bu
 
 it('reads the no-building term behind a term of another taxonomy', function (): void {
     expect(edgeFacilityMatcher([])->map([edgeFacilityCategory('central', 'Central', 'region'), edgeFacilityCategory('_none', 'None')]))
-        ->toBe(['data' => ['facility' => null], 'unreadable' => [], 'notes' => []]);
+        ->toBe(['data' => ['facility' => null], 'unreadable' => []]);
 });
 
 it('carries on past the no-building term, and reports every building after the first', function (): void {
@@ -53,17 +53,24 @@ it('carries on past the no-building term, and reports every building after the f
             "building 'b' (B): left out, because facility holds one entry",
             "building 'c' (C): left out, because facility holds one entry",
         ],
-        'notes' => [],
     ]);
 });
 
-it('matches each building-family blueprint, noting the one the field does not offer', function (string $blueprint, array $notes): void {
+it('matches each building-family blueprint', function (string $blueprint): void {
     expect(edgeFacilityMatcher([['id' => 'e-a', 'slug' => 'a', 'title' => 'A', 'blueprint' => $blueprint]])->map([edgeFacilityCategory('a', 'A')]))
-        ->toBe(['data' => ['facility' => 'e-a'], 'unreadable' => [], 'notes' => $notes]);
+        ->toBe(['data' => ['facility' => 'e-a'], 'unreadable' => []]);
 })->with([
-    'a building' => ['building', []],
-    'a division' => ['building_division', []],
-    'a complex' => ['building_complex', ["building 'a' (A) is a building_complex entry, which the facility field's choices do not offer"]],
+    'a building' => ['building'],
+    'a division' => ['building_division'],
+    'a complex' => ['building_complex'],
+]);
+
+it('reports a facility type the field does not offer instead of linking it', function (string $blueprint): void {
+    expect(edgeFacilityMatcher([['id' => 'e-a', 'slug' => 'a', 'title' => 'A', 'blueprint' => $blueprint]])->map([edgeFacilityCategory('a', 'A')]))
+        ->toBe(['data' => [], 'unreadable' => ["building 'a' (A) has no facilities entry"]]);
+})->with([
+    'a parking facility' => ['parking_facility'],
+    'a parking division' => ['parking_division'],
 ]);
 
 it('reads the entries once', function (): void {
@@ -86,7 +93,6 @@ it('skips an entry without a string id or slug, or a building-family blueprint, 
     expect($matcher->map([edgeFacilityCategory('x', $name), edgeFacilityCategory('good', 'Good')]))->toBe([
         'data' => ['facility' => 'e-good'],
         'unreadable' => ["building 'x' ({$name}) has no facilities entry"],
-        'notes' => [],
     ]);
 })->with([
     'no string id' => [['id' => null, 'slug' => 'y', 'title' => 'Named', 'blueprint' => 'building'], 'Named'],

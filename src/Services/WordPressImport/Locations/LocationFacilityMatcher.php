@@ -17,8 +17,8 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryQue
  * which keeps each term's slug, or matches an existing entry by slug and then by title.
  * This looks the entry up the same way, among the building family only, and writes its id
  * to `facility`. No entry is created. An explicit `_none` term clears the saved facility
- * on a rerun. A term with no entry is reported; so is a match on a building complex,
- * which is imported but which the field's choices in the control panel do not offer.
+ * on a rerun. A term with no building-family entry is reported, a parking entry that
+ * carries its name included, because the field does not offer one.
  */
 final class LocationFacilityMatcher
 {
@@ -33,13 +33,6 @@ final class LocationFacilityMatcher
      * @var list<string>
      */
     public const array BLUEPRINTS = ['building', 'building_division', 'building_complex'];
-
-    /**
-     * The blueprints the `facility` field offers.
-     *
-     * @var list<string>
-     */
-    public const array OFFERED = ['building', 'building_division'];
 
     /**
      * Lists the building-family entries as id, slug, title and blueprint.
@@ -97,19 +90,18 @@ final class LocationFacilityMatcher
      * Match a location's building terms.
      *
      * @param  list<array{taxonomy: string, slug: string, name: string}>  $categories  The location's `<category>` elements
-     * @return array{data: array<string, ?string>, unreadable: list<string>, notes: list<string>} The facility id (null when explicitly deselected), with unmatched terms and notes
+     * @return array{data: array<string, ?string>, unreadable: list<string>} The facility id (null when explicitly deselected), with unmatched terms
      */
     public function map(
         array $categories
     ): array {
         $buildings = array_values(array_filter($categories, static fn (array $category): bool => $category['taxonomy'] === 'building'));
         if (\count($buildings) === 1 && $buildings[0]['slug'] === self::NONE) {
-            return ['data' => ['facility' => null], 'unreadable' => [], 'notes' => []];
+            return ['data' => ['facility' => null], 'unreadable' => []];
         }
 
         $data = [];
         $unreadable = [];
-        $notes = [];
 
         foreach ($buildings as $category) {
             if ($category['slug'] === self::NONE) {
@@ -135,15 +127,9 @@ final class LocationFacilityMatcher
             }
 
             $data['facility'] = $matches[0]['id'];
-
-            // The index admits only the listed blueprints, all of them strings
-            // @pest-mutate-ignore: TrueToFalse
-            if (! \in_array($matches[0]['blueprint'], self::OFFERED, true)) {
-                $notes[] = "{$label} is a {$matches[0]['blueprint']} entry, which the facility field's choices do not offer";
-            }
         }
 
-        return ['data' => $data, 'unreadable' => $unreadable, 'notes' => $notes];
+        return ['data' => $data, 'unreadable' => $unreadable];
     }
 
     /**

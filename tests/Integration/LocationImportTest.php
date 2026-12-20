@@ -1384,8 +1384,8 @@ it('reports each value it left out, naming the location', function (): void {
         ->and(locationEntry('old-annex')->has('hidden_query'))->toBeFalse();
 });
 
-it('reports the description, service line, language and schema values it left out, and a facility to check', function (): void {
-    // A building complex, which the facility field's choices do not offer
+it('reports the description, service line, language and schema values it left out, and links a building complex without a note', function (): void {
+    // A building complex, which is linked with no note
     $complex = BlueprintFacade::make('building_complex');
     $complex->setNamespace('collections.facilities');
     $complex->setContents(['fields' => [['handle' => 'title', 'field' => ['type' => 'text']]]]);
@@ -1430,9 +1430,9 @@ it('reports the description, service line, language and schema values it left ou
         'location_service_line: term 99999 is not in the export',
         "location_interpreter_languages: term '99998' is not in the export",
         "schema_google_cid: 'abc' is not digits",
-    )->and($details('location_values_to_check'))->toBe([
-        "building 'campus' (Campus) is a building_complex entry, which the facility field's choices do not offer",
-    ])->and($output)->toContain("Location 202 'Pharmacy': building 'campus' (Campus) is a building_complex entry, which the facility field's choices do not offer.".PHP_EOL);
+    )->and($details('location_values_to_check'))->toBe([])
+        ->and($output)->not->toContain("building 'campus'")
+        ->and(locationEntry('pharmacy')->get('facility'))->toBe('facility-campus');
 });
 
 it('leaves an existing location alone under "Skip matching files", keeping it in the tree', function (): void {
