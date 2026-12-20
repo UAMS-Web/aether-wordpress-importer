@@ -418,6 +418,25 @@ it('imports an existing provider again under "Overwrite matching files"', functi
         ->and($second['converted'])->toBe(['<p>Bio.</p>', '<p>Focus.</p>']);
 });
 
+it('imports the request not to have a clinical profile, unchanged by a repeat run (#866)', function (): void {
+    $export = static fn (string $disabled): string => providerTraineeTypeExport('christine-chapel', ['physician_resident' => '1', 'physician_profile_disable' => $disabled]);
+    $stored = static fn (string $slug): mixed => providerEntry($slug)->get('clinical_profile_disable_query');
+
+    providerImportRun(path: $export('1'));
+    $first = $stored('christine-chapel');
+
+    providerImportRun(path: $export('1'));
+    $again = $stored('christine-chapel');
+
+    providerImportRun(path: $export('0'));
+
+    expect($first)->toBeTrue()
+        ->and($again)->toBeTrue()
+        ->and($stored('christine-chapel'))->toBeFalse()
+        // McCoy was never saved with the field
+        ->and($stored('leonard-mccoy'))->toBeFalse();
+});
+
 it('imports a treatment team member with the team member switches, and clears them when a rerun finds the switch off (#872)', function (): void {
     $handles = ['treatment_team_query', 'clinical_role_query', 'direct_patient_care_query', 'appointments_query', 'appointments_individual_query'];
     $switches = static fn (Entry $entry): array => array_combine($handles, array_map(static fn (string $handle): mixed => $entry->get($handle), $handles));
