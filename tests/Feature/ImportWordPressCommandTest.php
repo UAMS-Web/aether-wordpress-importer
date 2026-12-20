@@ -5,8 +5,8 @@ declare(strict_types=1);
 use App\Services\BardContentSanitizer;
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Support\Facades\Artisan;
-use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Context;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\PendingCommand;
@@ -160,12 +160,6 @@ const IMPORT_COMMAND_OVERWRITE_OPTIONS = [
  * genuine failure and is re-thrown rather than swallowed as an expected halt.
  */
 const IMPORT_COMMAND_HALT = 'import-wordpress-command-test-halt';
-
-/**
- * The host's job that scans one entry's links, which its `ScanLinksOnPublish` listener
- * dispatches when a published entry is saved.
- */
-const IMPORT_COMMAND_LINK_SCAN_JOB = 'App\Jobs\ScanEntryLinks';
 
 /**
  * Track a temporary fixture so `afterEach` removes it however the test ends.
@@ -602,22 +596,10 @@ it('creates the imported entry in the pages collection', function (): void {
     expect($entry?->get('title'))->toBe('Foo');
 });
 
-// ---
-// The host's publish-time link scan is off for the import alone (#1030). The save after the
-// import is the control: it is scanned only while the host still reads this setting and still
-// dispatches this job, so renaming either fails here instead of bringing the scans back.
-// ---
-it('scans no links as the import saves an entry, and scans them again on a save after it', function (): void {
-    expect(Config::has('link_health.on_publish.enabled'))->toBeTrue();
-
-    // The host's test environment turns the scan off, so turn it on as an application has it
-    Config::set('link_health.on_publish.enabled', true);
-    Config::set('link_health.on_publish.debounce_seconds', 0);
-    Bus::fake([IMPORT_COMMAND_LINK_SCAN_JOB]);
-
-    $saved = [];
-    Event::listen(EntrySaved::class, static function (EntrySaved $event) use (&$saved): void {
-        $saved[] = $event->entry instanceof Entry ? $event->entry->slug() : null;
+it('saves the entry with its events, marked as a bulk write until the command ends', function (): void {
+    $marks = [];
+    Event::listen(EntrySaved::class, static function () use (&$marks): void {
+        $marks[] = Context::getHidden('bulk_write');
     });
 
     $xmlPath = $this->createTemporaryXmlFile($this->buildXmlContent([$this->getGutenbergPageItem()]));
@@ -625,16 +607,15 @@ it('scans no links as the import saves an entry, and scans them again on a save 
 
     expect(importCommandRun($xmlPath)['exit'])->toBe(0);
 
-    $entry = importCommandPagesEntry('foo');
+    // At least one save fired its event, and every one that did was marked
+    expect($marks)->not->toBeEmpty()
+        ->each->toBeTrue();
+    expect(Context::hasHidden('bulk_write'))->toBeFalse();
 
-    // The import's save still reached the other listeners
-    expect($entry?->published())->toBeTrue()
-        ->and($saved)->toContain('foo');
-    Bus::assertNotDispatched(IMPORT_COMMAND_LINK_SCAN_JOB);
+    importCommandPagesEntry('foo')?->save();
 
-    $entry?->save();
-
-    Bus::assertDispatched(IMPORT_COMMAND_LINK_SCAN_JOB);
+    // A save after the command is an ordinary one
+    expect(end($marks))->toBeNull();
 });
 
 // ---

@@ -8,6 +8,7 @@ use App\Services\BardContentSanitizer;
 use Illuminate\Console\Command;
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Context;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
@@ -60,7 +61,6 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Dataless
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\DefaultSiteCollections;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\OnPublishLinkScan;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\SearchIndexUpdates;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\SiteManager;
@@ -415,8 +415,7 @@ class ImportWordPress extends Command
      * Execute the console command.
      *
      * Thin wrapper that runs {@see self::runImport()} with two of Statamic's
-     * per-save sweeps, and one of the host app's, disabled for the duration of the
-     * import:
+     * per-save sweeps disabled for the duration of the import:
      *
      *   - {@see AssetReferenceUpdates}: the importer deletes the existing asset on
      *     each overwrite to force a fresh upload, which fires AssetDeleted and
@@ -429,11 +428,10 @@ class ImportWordPress extends Command
      *     for the run and rebuilding the indexes once at the end (see runImport())
      *     turns hundreds of full rebuilds into a single pass.
      *
-     *   - {@see OnPublishLinkScan}: the host app scans a published entry's links each
-     *     time it is saved, and on a `sync` queue the save waits for that scan (#1030).
+     * Both restore their listeners afterwards — even if the import throws — so the
+     * changes never leak into other commands sharing the process.
      *
-     * Each is put back afterwards, even if the import throws, so the changes never
-     * leak into other commands sharing the process.
+     * The import also runs marked as a bulk write: see {@see self::runMarkedAsBulkWrite()}.
      *
      * @return int Exit code (0 for success, 1 for failure)
      */
@@ -445,13 +443,32 @@ class ImportWordPress extends Command
 
         $run = fn (): int => AssetReferenceUpdates::withDisabled(
             fn (): int => SearchIndexUpdates::withDisabled(
-                fn (): int => OnPublishLinkScan::withDisabled(
-                    fn (): int => $this->runImport()
-                )
+                fn (): int => $this->runMarkedAsBulkWrite()
             )
         );
 
         return $this->isVerificationRun() ? $this->runInWorkspace($run) : $run();
+    }
+
+    /**
+     * Run the import with the process marked as doing a bulk write (#1030).
+     *
+     * The mark is hidden Laravel context, `bulk_write`, true until the import ends, however
+     * it ends. A host app can read it to skip work meant for one editor's save. Laravel
+     * carries the context into a job queued meanwhile, so the mark outlasts a job run on the
+     * `sync` queue and reaches a worker that runs one later.
+     *
+     * @return int Exit code (0 for success, 1 for failure)
+     */
+    private function runMarkedAsBulkWrite(): int
+    {
+        Context::addHidden('bulk_write', true);
+
+        try {
+            return $this->runImport();
+        } finally {
+            Context::forgetHidden('bulk_write');
+        }
     }
 
     /**

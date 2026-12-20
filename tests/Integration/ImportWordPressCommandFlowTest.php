@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 use App\Services\BardContentSanitizer;
 use Illuminate\Console\OutputStyle;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Log\Events\MessageLogged;
+use Illuminate\Support\Facades\Context;
 use Illuminate\Support\Facades\Event;
 use Statamic\Events\AssetDeleted;
 use Statamic\Events\TermSaved;
@@ -33,10 +35,10 @@ if (! class_exists(BardContentSanitizer::class)) {
 
 /**
  * Tests the `ImportWordPress` command's flow before the import itself: running the import with
- * Statamic's asset-reference and search-index sweeps and the host app's publish-time link scan
- * disabled, choosing the content source, refusing the options and files it cannot use,
- * resolving a split export's parts, reading the unsupported-content policy, and sweeping away
- * the dataless entry files a run materialized.
+ * Statamic's asset-reference and search-index sweeps disabled and the process marked as a bulk
+ * write, choosing the content source, refusing the options and files it cannot use, resolving
+ * a split export's parts, reading the unsupported-content policy, and sweeping away the
+ * dataless entry files a run materialized.
  *
  * The command is built by the container, so its options are its own, and is a subclass that
  * stands in for the import of the resolved parts, recording what it is handed, and for the
@@ -44,6 +46,17 @@ if (! class_exists(BardContentSanitizer::class)) {
  *
  * @command  php vendor/bin/pest tests/Integration/ImportWordPressCommandFlowTest.php
  */
+
+/**
+ * A job that does nothing, as a listener on an import's save may queue.
+ */
+final class IwcfJob implements ShouldQueue
+{
+    /**
+     * Run the job.
+     */
+    public function handle(): void {}
+}
 
 /**
  * The command, standing in for the import of the parts and for the materializer.
@@ -65,11 +78,11 @@ final class IwcfCommand extends ImportWordPress
     public array $listenersDuring = [];
 
     /**
-     * The publish-time link scan setting seen while each import ran.
+     * What the import does while it runs, if anything.
      *
-     * @var list<mixed>
+     * @var (Closure(): void)|null
      */
-    public array $linkScanDuring = [];
+    public ?Closure $during = null;
 
     /**
      * The status the import answers.
@@ -91,7 +104,10 @@ final class IwcfCommand extends ImportWordPress
         $this->imports[] = $parts;
         $this->warningsAtImport[] = [$warningsStarted, ImportWarningManager::getAllWarnings()];
         $this->listenersDuring[] = [count(Event::getListeners(TermSaved::class)), count(Event::getListeners(AssetDeleted::class))];
-        $this->linkScanDuring[] = config('link_health.on_publish.enabled');
+
+        if ($this->during instanceof Closure) {
+            ($this->during)();
+        }
 
         return $this->status;
     }
@@ -294,15 +310,37 @@ it('runs the import with the search-index and asset-reference sweeps disabled, t
         ->and((new ReflectionProperty(ImportWordPress::class, 'runStartedAt'))->getValue($command))->toBeGreaterThanOrEqual($startedBefore);
 });
 
-it('runs the import with the publish-time link scan off, then puts the setting back', function (): void {
-    config(['link_health.on_publish.enabled' => true]);
+it('marks the import as a bulk write while it runs, through a job on the sync queue, and not after', function (): void {
+    config(['queue.default' => 'sync']);
+    Context::add('kept', 'before');
     [$command] = iwcfCommand(['file' => iwcfFile($this->root.'/site.xml')]);
+    $marks = [];
+    $command->during = static function () use (&$marks): void {
+        $marks[] = Context::getHidden('bulk_write');
+        // Laravel replaces the context with the job's own when it runs one
+        dispatch(new IwcfJob);
+        $marks[] = Context::getHidden('bulk_write');
+    };
 
-    $status = $command->handle();
+    expect($command->handle())->toBe(7)
+        ->and($marks)->toBe([true, true])
+        ->and(Context::hasHidden('bulk_write'))->toBeFalse()
+        ->and(Context::all())->toBe(['kept' => 'before']);
+});
 
-    expect($status)->toBe(7)
-        ->and($command->linkScanDuring)->toBe([false])
-        ->and(config('link_health.on_publish.enabled'))->toBeTrue();
+it('removes the bulk write mark when the import throws', function (): void {
+    [$command] = iwcfCommand(['file' => iwcfFile($this->root.'/site.xml')]);
+    $mark = null;
+    $command->during = static function () use (&$mark): never {
+        $mark = Context::getHidden('bulk_write');
+
+        throw new RuntimeException('import blew up');
+    };
+
+    expect(fn (): int => $command->handle())->toThrow(RuntimeException::class, 'import blew up');
+
+    expect($mark)->toBeTrue()
+        ->and(Context::hasHidden('bulk_write'))->toBeFalse();
 });
 
 it('marks a command that has not run as never started', function (): void {

@@ -92,7 +92,7 @@ An unattended run answers with `--unsupported-content` ([Command reference](Comm
 8. Builds collection trees where needed.
 9. Offers to import another content type from the same export.
 10. After the run, when it imported `location` entries, the region backfill is yours to run, not the command's: see [After a location import: derive the regions](#after-a-location-import-derive-the-regions).
-11. After the run, scan the links, which the import does not do as it saves: see [After an import: scan the links](#after-an-import-scan-the-links).
+11. After the run, a full link scan is yours to run too: see [The bulk write mark, and scanning links afterwards](#the-bulk-write-mark-and-scanning-links-afterwards).
 
 When you answer **no** to importing more content types, the command finalizes: it clears the Stache, runs deferred work (including navigation import where it applies), designates the site's news page, optionally measures the change in codebase file size (`WORDPRESS_IMPORT_MEASURE_FILESIZE`), clears the relevant caches, runs Bard and YAML sanitization on the collection entries, shows the warnings it collected, and completes.
 
@@ -104,11 +104,11 @@ When you answer **no** to importing more content types, the command finalizes: i
 
 The per-step scans, the streaming parser and the completion order are described in the [technical reference](https://github.com/UAMS-Web/aether-wordpress-importer/blob/main/docs/technical-reference.md).
 
-## After an import: scan the links
+## The bulk write mark, and scanning links afterwards
 
-An import does not check links as it saves. Where the host application scans a published entry's links each time it is saved (`link_health.on_publish.enabled`), the command turns that off for its own run, whatever the environment sets, because the scan can make every save wait. Saves made in the Control Panel, during the import or after it, are still scanned.
+While `statamic:import:wordpress` runs, it marks its own process as a bulk write: `Context::getHidden('bulk_write')` is `true` in Laravel's context, and the mark is removed when the command ends, whether it succeeds or fails. Entries are still saved with their events. A host application may read the mark to skip work meant for an editor saving one entry, such as scanning that entry's links. Laravel also carries the mark into a job queued during the import. A save in the Control Panel is not marked.
 
-Once the import has finished, run `php artisan link-health:scan` in the host application to report on the links of everything it wrote. Add `--site=` with a site's handle to scan one site.
+A host application that skips its link scan this way has not checked the imported links. Once the import has finished, run its full link scan to report on them; in `uams-statamic` that is `php artisan link-health:scan`.
 
 ## After a location import: derive the regions
 
