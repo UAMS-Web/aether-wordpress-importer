@@ -3,9 +3,7 @@
 declare(strict_types=1);
 
 use App\Services\BardContentSanitizer;
-use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\Event;
-use Illuminate\Support\Facades\Http;
 use Statamic\Contracts\Entries\Collection;
 use Statamic\Entries\Collection as EntryCollection;
 use Statamic\Entries\Entry;
@@ -795,8 +793,6 @@ function expertiseImportTree(array $posts, string $behavior = 'Overwrite matchin
 {
     expertiseTree();
 
-    // The first faked response to match a request answers it, so drop the ones an earlier export faked
-    Http::swap(new Factory);
     $run = expertiseImportRun($posts, $behavior);
     TreeBuilder::resetProcessedCollections();
     app(TreeBuilder::class)->buildAndSaveTree('default', 'expertise', 'clinical_expertise', $run['pages'], new BufferedOutput, 'https://example.test');

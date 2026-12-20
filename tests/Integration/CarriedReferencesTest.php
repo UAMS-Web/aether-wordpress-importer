@@ -3,10 +3,8 @@
 declare(strict_types=1);
 
 use App\Services\BardContentSanitizer;
-use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Event;
-use Illuminate\Support\Facades\Http;
 use Statamic\Entries\Entry;
 use Statamic\Events\EntrySaving;
 use Statamic\Facades\Blueprint as BlueprintFacade;
@@ -239,9 +237,6 @@ function carriedImporter(): AssetImporter
  */
 function carriedExport(string $type, array $post): XmlParser
 {
-    // The first fake set up keeps answering, so each export needs a client of its own
-    Http::swap(new Factory);
-
     $parser = new XmlParser;
     $parser->parse(MigrationApiFixtures::wxr([$type => [
         MigrationApiFixtures::post($type, ['status' => 'publish', 'content' => '', 'excerpt' => '', 'meta' => [], 'parent' => 0, ...$post]),
