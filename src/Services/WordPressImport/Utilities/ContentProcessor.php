@@ -8,7 +8,6 @@ use App\Services\BardContentSanitizer;
 use DOMComment;
 use DOMDocument;
 use DOMNode;
-use DOMText;
 use Illuminate\Support\Facades\File as LaravelFileFacade;
 use Illuminate\Support\Facades\Log;
 use Statamic\Entries\Entry as StatamicEntry;
@@ -1049,114 +1048,17 @@ class ContentProcessor
             }
 
             // ---
-            // Final call to parseNode to trigger finalization logic, but only if the last
-            // node is not an ACF block.
-            //
-            // This finalization logic addresses a specific issue with mixed ACF and non-ACF
-            // content where accumulated non-ACF content between ACF blocks might not be
-            // properly finalized and added to the page_builder array. The final call ensures
-            // that any remaining non-ACF content is processed and included in the final
-            // output.
-            //
-            // However, we must prevent duplication of ACF blocks by checking if the last node
-            // is already an ACF block. If the last node is an ACF block, it has already been
-            // processed during the main loop, and making another call would cause the block
-            // to be duplicated. This check prevents the duplication issue while preserving
-            // the mixed content finalization functionality.
+            // Finish the content still waiting when the walk ends, such as a reusable
+            // block's sets or the text after the last block. The walk has read or skipped
+            // every node, so none is read again: a second read of the last node would
+            // import it twice (#1043).
             // ---
-            // Read the last node; an empty list has none
-            $finalNode = $nodes->item($nodes->length - 1);
-            $isLastNodeAcf = false;
-            $isLastNodeProcessedBlock = false;
-
-            // Check if the last node is an ACF block
-            if ($finalNode instanceof DOMComment) {
-                $comment = \trim($finalNode->data);
-                $isLastNodeAcf = \preg_match(
-                    '/^wp:acf\//',
-                    $comment
-                ) === 1;
-                // ---
-                // Also check if it's a non-ACF block that would be processed and return
-                // skipCount > 0
-                //
-                // Include wp:block, wp:minervakb/*, wp:rss and the embedded form blocks to
-                // prevent reprocessing when it's the last node.
-                // ---
-                $isLastNodeProcessedBlock = \preg_match(
-                    '/^wp:(tablepress\/table|gravityforms\/form|formidable\/simple-form|shortcode|block|minervakb\/|rss|uamswp\/embedded-form)/',
-                    $comment
-                ) === 1;
-            }
-
-            // Check if the last node is a text node that contains shortcodes (would be
-            // processed)
-            $isLastNodeProcessedText = $finalNode instanceof DOMText
-                && \preg_match(
-                    '/\[(gravityform|formidable)\s+id=["\']?\d+["\']?[^]]*\]/',
-                    $finalNode->textContent
-                ) === 1;
-
-            // ---
-            // Only make the final call if the last node is not an ACF block AND not a
-            // processed non-ACF block AND not processed text.
-            //
-            // This prevents duplication while ensuring proper finalization of mixed content.
-            // ---
-            if (
-                $isLastNodeAcf === false
-                && $isLastNodeProcessedBlock === false
-                && $isLastNodeProcessedText === false
-                && $finalNode instanceof DOMNode
-            ) {
-                $this->pageBuilderParser->parseNode(
-                    $finalNode,
-                    $nodes->length - 1,
-                    $nodes,
-                    $pageBuilderContent,
-                    $site,
-                    $assetImporter,
-                    $output,
-                    $attachments,
-                    $terms,
-                    $items,
-                    $unaddressedBlocks,
-                    $pageSlug
-                );
-            } elseif ($isLastNodeAcf) {
-                // ---
-                // Ensure finalization happens even when last node is an ACF block
-                // This ensures that sets accumulated in PageBuilderParser::$orderedSets
-                // are appended to pageBuilderContent without reprocessing the node
-                // ---
-
-                // Force finalization without reprocessing the node to avoid duplication
-                $this->pageBuilderParser->forceFinalization(
-                    $pageBuilderContent,
-                    $site,
-                    $assetImporter,
-                    $output
-                );
-            }
-
-            // ---
-            // Always ensure finalization happens after processing all nodes. This ensures
-            // that sets accumulated in PageBuilderParser::$orderedSets (e.g., from wp:block
-            // blocks) are appended to pageBuilderContent. This is needed because wp:block
-            // blocks add sets to $orderedSets but may not trigger finalization in parseNode
-            // if the last node check fails.
-            //
-            // However, if the last node was an ACF block, forceFinalization was already
-            // called above, so we skip calling it again to avoid duplication.
-            // ---
-            if ($isLastNodeAcf === false) {
-                $this->pageBuilderParser->forceFinalization(
-                    $pageBuilderContent,
-                    $site,
-                    $assetImporter,
-                    $output
-                );
-            }
+            $this->pageBuilderParser->forceFinalization(
+                $pageBuilderContent,
+                $site,
+                $assetImporter,
+                $output
+            );
 
             // ---
             // Sanitize page_builder content to prevent YAML parsing issues with document
