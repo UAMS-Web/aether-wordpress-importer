@@ -16,11 +16,12 @@ use Statamic\Taxonomies\LocalizedTerm;
  * Statamic term with its slug, and failing that the one whose title reads the
  * same once case, non-breaking spaces and curly quotes are set aside. The two
  * sides were seeded separately, so most slugs differ (`central` against
- * `central-arkansas`) while the titles agree. A term with no match, or whose
- * title matches more than one term, is left out and reported, as is every term
- * of a taxonomy that does not exist in Statamic. A term of a taxonomy a location
- * carries in WordPress but no location field holds, `patient_type` among them, is
- * reported too rather than left out unseen (wordpress-importer#36).
+ * `central-arkansas`) while the titles agree. A term neither finds is looked up
+ * in `ALIASES`. A term with no match, or whose title matches more than one term,
+ * is left out and reported, as is every term of a taxonomy that does not exist
+ * in Statamic. A term of a taxonomy a location carries in WordPress but no
+ * location field holds, `patient_type` among them, is reported too rather than
+ * left out unseen (wordpress-importer#36).
  */
 final class LocationTermMatcher
 {
@@ -34,6 +35,18 @@ final class LocationTermMatcher
         'portal' => ['field' => 'portals', 'taxonomy' => 'portals', 'single' => true],
         'region' => ['field' => 'regions', 'taxonomy' => 'regions', 'single' => true],
         'gmb_cat_location' => ['field' => 'google_business_profile_categories', 'taxonomy' => 'google_business_profile_categories', 'single' => false],
+    ];
+
+    /**
+     * The Statamic slug for a WordPress slug that names the same term in other words, by Statamic taxonomy.
+     *
+     * Listed one by one rather than matched by spelling, because the host's
+     * categories hold both `-center` and `-centre` slugs (wordpress-importer#1027).
+     *
+     * @var array<string, array<string, string>>
+     */
+    public const array ALIASES = [
+        'google_business_profile_categories' => ['community-health-centre' => 'community-health-center'],
     ];
 
     /**
@@ -204,7 +217,14 @@ final class LocationTermMatcher
 
         $candidates = $terms['titles'][self::normalize($name)] ?? [];
 
-        return \count($candidates) === 1 ? $candidates[0] : $candidates;
+        if ($candidates !== []) {
+            return \count($candidates) === 1 ? $candidates[0] : $candidates;
+        }
+
+        // An alias counts only where the host holds the term it names
+        $alias = self::ALIASES[$taxonomy][$slug] ?? null;
+
+        return $alias === null ? [] : $terms['slugs'][$alias] ?? [];
     }
 
     /**
