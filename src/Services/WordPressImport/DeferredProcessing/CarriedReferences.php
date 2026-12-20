@@ -92,6 +92,8 @@ final class CarriedReferences
         }
 
         foreach ($links as $link) {
+            // The collections are all distinct strings, so a loose search finds the same type
+            // @pest-mutate-ignore: TrueToFalse
             $wordPressType = \array_search($link['collection'], FindADocEntryResolver::COLLECTIONS, true);
 
             if ($link['site'] !== $site || $wordPressType === false || ! isset($link['field'], $link['slots'])) {
@@ -113,6 +115,8 @@ final class CarriedReferences
         }
 
         foreach ($waiting as $item => $records) {
+            // Neither a collection handle nor a post id holds `::`, so the limit changes nothing
+            // @pest-mutate-ignore: IncrementInteger
             [$collection, $postId] = \explode('::', $item, 2);
             $home = DefaultSiteCollections::for($collection, $site);
             $found = ProviderRelationshipMapper::hostEntries($collection, $home, $postId);

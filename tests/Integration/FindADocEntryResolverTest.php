@@ -183,3 +183,13 @@ it('words the ambiguity warning with the collection and the remedy', function ()
         .'The lowest entry id was used. Remove whichever entry is the stale one.'
     );
 });
+
+it('reads the types a relationship field can name beside the three a block names (#955)', function (string $postType, string $collection): void {
+    $lookups = [];
+
+    expect(resolverOver(["{$collection}:default:42" => ['found']], $lookups)->entryIdFor($postType, '42', 'default'))->toBe('found');
+})->with([
+    ['condition', 'clinical_conditions'],
+    ['treatment', 'clinical_services'],
+    ['clinical-resource', 'clinical_resources'],
+]);

@@ -733,3 +733,65 @@ it('tethers a Provider Spotlight to the featured provider filled in later (#955)
 
     expect(carriedData('spotlight')[ClinicalResourceFieldMapper::PUBLISH_DEPENDENCY] ?? null)->toBe(['dr-smith-55']);
 });
+
+it('keeps a later link after ones it cannot keep (#955)', function (): void {
+    carriedEntry('pages', 'holder', ['wordpress_source' => carriedSource(700)]);
+    ProcessingContext::setSourceSite('https://uamshealth.com');
+    $link = ['source' => 'pages', 'site' => 'default', 'post_id' => '700', 'collection' => 'clinical_expertise', 'field' => 'clinical_expertise', 'slots' => [['post' => '518']]];
+
+    CarriedReferences::keep([
+        [...$link, 'site' => 'other'],
+        [...$link, 'slots' => [['entry' => 'found']]],
+        $link,
+    ], 'default');
+
+    expect(array_column(UnresolvedReferenceMarkers::records(carriedData('holder')['wordpress_unresolved_references'] ?? null), 'field'))->toBe(['clinical_expertise'])
+        ->and(ImportWarningManager::getWarnings('content', 'overwrite_refused'))->toBe([]);
+});
+
+it('reports an entry whose references the site refuses to have kept (#955)', function (): void {
+    carriedEntry('pages', 'holder', ['wordpress_source' => carriedSource(700)]);
+    ProcessingContext::setSourceSite('https://uamshealth.com');
+    Event::listen(EntrySaving::class, static fn (): bool => false);
+
+    CarriedReferences::keep([
+        ['source' => 'pages', 'site' => 'default', 'post_id' => '700', 'collection' => 'clinical_expertise', 'field' => 'clinical_expertise', 'slots' => [['post' => '518']]],
+    ], 'default');
+
+    expect(array_column(ImportWarningManager::getWarnings('content', 'overwrite_refused'), 'entry_id'))->toBe(['holder'])
+        ->and(carriedData('holder'))->not->toHaveKey('wordpress_unresolved_references');
+});
+
+it('takes up a default-site entry once for another site, resolving each record on its own site (#955)', function (): void {
+    $record = static fn (string $field, int $id, array $site = []): array => ['set' => null, 'field' => $field, 'wordpress_type' => 'location', 'order' => [['source' => carriedSource($id)]], ...$site];
+    carriedEntry('people', 'dr-smith-55', ['wordpress_unresolved_references' => [
+        $record('first', 8, ['statamic_site' => 'other']),
+        $record('second', 9, ['statamic_site' => 'other']),
+        $record('own', 8),
+    ]]);
+    carriedEntry('clinical_locations', 'default-8', ['wordpress_source' => carriedSource(8)]);
+    carriedEntry('clinical_locations', 'other-8', ['wordpress_source' => carriedSource(8)], 'other');
+
+    expect(UnresolvedReferenceMarkers::carriedBy('other'))->toHaveCount(1);
+
+    CarriedReferences::resolve('other', new BufferedOutput);
+
+    expect(carriedData('dr-smith-55')['first'])->toBe(['other-8'])
+        ->and(carriedData('dr-smith-55')['own'])->toBe(['default-8']);
+});
+
+it('leaves the publish tether alone until the featured provider is filled in (#955)', function (): void {
+    carriedEntry('pages', 'spotlight', [
+        ClinicalResourceFieldMapper::FEATURED_PROVIDER => ['typed-by-an-editor'],
+        'wordpress_unresolved_references' => [
+            ['set' => null, 'field' => ClinicalResourceFieldMapper::FEATURED_PROVIDER, 'wordpress_type' => 'provider', 'order' => [['source' => carriedSource(55)]]],
+            ['set' => null, 'field' => 'clinical_locations', 'wordpress_type' => 'location', 'order' => [['source' => carriedSource(8)]]],
+        ],
+    ]);
+    carriedEntry('clinical_locations', 'loc-8', ['wordpress_source' => carriedSource(8)]);
+
+    CarriedReferences::resolve('default', new BufferedOutput);
+
+    expect(carriedData('spotlight')['clinical_locations'])->toBe(['loc-8'])
+        ->and(carriedData('spotlight'))->not->toHaveKey(ClinicalResourceFieldMapper::PUBLISH_DEPENDENCY);
+});

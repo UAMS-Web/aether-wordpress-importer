@@ -90,6 +90,8 @@ final class UnresolvedReferenceMarkers
         string $site
     ): array {
         $entries = self::markedOn($site);
+        // Any default-site collection names the same site
+        // @pest-mutate-ignore: IncrementInteger
         $default = DefaultSiteCollections::for(DefaultSiteCollections::HANDLES[0], $site);
 
         // An entry of a default-site collection can wait for targets on the run's site
@@ -127,7 +129,8 @@ final class UnresolvedReferenceMarkers
         // @pest-mutate-ignore: InstanceOfToTrue
         $entries = $found instanceof Collection ? $found->all() : [];
 
-        // @pest-mutate-ignore: UnwrapArrayFilter, InstanceOfToTrue
+        // The query's entries are keyed from zero already, and every one passes the filter
+        // @pest-mutate-ignore: UnwrapArrayFilter, UnwrapArrayValues, InstanceOfToTrue
         return \array_values(\array_filter($entries, static fn (mixed $entry): bool => $entry instanceof Entry));
     }
 
