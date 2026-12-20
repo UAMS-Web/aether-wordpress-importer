@@ -27,7 +27,8 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\Provider
 final class FindADocEntryResolver
 {
     /**
-     * The collection each Find-a-Doc post type is imported into.
+     * The collection each Find-a-Doc post type is imported into. A block names the first three; a
+     * relationship field can name any of them (#955).
      *
      * @var array<string, string>
      */
@@ -35,6 +36,9 @@ final class FindADocEntryResolver
         'provider' => 'people',
         'location' => 'clinical_locations',
         'expertise' => 'clinical_expertise',
+        'condition' => 'clinical_conditions',
+        'treatment' => 'clinical_services',
+        'clinical-resource' => 'clinical_resources',
     ];
 
     /**
@@ -147,7 +151,7 @@ final class FindADocEntryResolver
                 'post_type' => $postType,
                 'post_id' => $postId,
                 'reason' => "No `{$collection}` entry carries WordPress post id {$postId}. The post is not "
-                    .'imported yet, or it no longer exists. The block keeps the posts that did resolve.',
+                    .'imported yet, or it no longer exists. What did resolve is kept.',
             ]
         );
     }

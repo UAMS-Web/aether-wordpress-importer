@@ -74,7 +74,7 @@ it('names no entry for a type no collection holds, or a value that is not a post
     expect(resolverOver(['people:default:42' => ['x-42-y']], $lookups)->entryIdFor($postType, $postId, 'default'))->toBeNull()
         ->and($lookups)->toBe([]);
 })->with([
-    'an unread type' => ['condition', '42'],
+    'an unread type' => ['region', '42'],
     'an empty id' => ['provider', ''],
     'a padded id' => ['provider', ' 42 '],
     'a word' => ['provider', 'abc'],
@@ -183,3 +183,13 @@ it('words the ambiguity warning with the collection and the remedy', function ()
         .'The lowest entry id was used. Remove whichever entry is the stale one.'
     );
 });
+
+it('reads the types a relationship field can name beside the three a block names (#955)', function (string $postType, string $collection): void {
+    $lookups = [];
+
+    expect(resolverOver(["{$collection}:default:42" => ['found']], $lookups)->entryIdFor($postType, '42', 'default'))->toBe('found');
+})->with([
+    ['condition', 'clinical_conditions'],
+    ['treatment', 'clinical_services'],
+    ['clinical-resource', 'clinical_resources'],
+]);

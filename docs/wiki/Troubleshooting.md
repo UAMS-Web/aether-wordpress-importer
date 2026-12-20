@@ -81,6 +81,8 @@ A link to a type imported by a later run stays in the entry as its WordPress add
 
 A Find-a-Doc block is handled the same way. A provider, location, area of expertise, region or location type it names before that content is imported is recorded under `wordpress_unresolved_references`. The end of each later run adds the ones it can now find to the block, in their WordPress order, and the summary lists those still open with the page and the WordPress id.
 
+A relationship field of a provider, location, area of expertise, condition, treatment or clinical resource (the providers, locations, areas of expertise, conditions, treatments and resources it links) is handled the same way, with no block. A link to content imported by a later run is recorded on the entry, and the end of that run adds it to the field in its WordPress order.
+
 ## The summary reports blocks kept incomplete
 
 Warnings of type `block_kept_incomplete` each name a page, a block, its heading and the fields that are empty.

@@ -296,7 +296,7 @@ trait ReadsFindADocItems
      * @param  string  $site  The Statamic site handle
      * @param  string  $postId  The WordPress post id
      * @param  string  $title  The item's title
-     * @param  list<array{key: string, collection: string, posts: non-empty-list<string>}>  $missing  Each field's posts no entry carries
+     * @param  list<array{key: string, collection: string, posts: non-empty-list<string>, field?: string, slots?: list<array{entry: string}|array{post: string}>}>  $missing  Each field's posts no entry carries
      */
     protected function holdUnresolvedLinks(
         string $type,

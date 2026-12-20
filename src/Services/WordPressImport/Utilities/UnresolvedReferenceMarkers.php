@@ -17,7 +17,8 @@ use Statamic\Entries\Entry;
  * field, or the `source` still waited for, as `wordpress_source` names it ({@see WordPressSource}), with the
  * placeholder the field holds meanwhile, if it holds one, as its `value`.
  *
- * A record with no `set` is for a field of the entry itself.
+ * A record with no `set` is for a field of the entry itself. It names the Statamic site its targets are on
+ * under `statamic_site` when that is not the entry's own, as for a provider imported by another site's run (#955).
  *
  * A block is parsed before its entry is saved, so a parser holds its records here by block id, and the save
  * stamps onto the entry the ones whose block it writes.
@@ -25,7 +26,7 @@ use Statamic\Entries\Entry;
  * @phpstan-import-type Source from WordPressSource
  *
  * @phpstan-type Slot array{value?: string, source?: Source}
- * @phpstan-type Record array{set: ?string, field: string, wordpress_type: string, order: non-empty-list<Slot>}
+ * @phpstan-type Record array{set: ?string, field: string, wordpress_type: string, order: non-empty-list<Slot>, statamic_site?: string}
  */
 final class UnresolvedReferenceMarkers
 {
@@ -83,9 +84,39 @@ final class UnresolvedReferenceMarkers
      * The entries of a site that carry a marker.
      *
      * @param  string  $site  The Statamic site handle
-     * @return array<int|string, Entry> The entries
+     * @return list<Entry> The entries
      */
     public static function carriedBy(
+        string $site
+    ): array {
+        $entries = self::markedOn($site);
+        // Any default-site collection names the same site
+        // @pest-mutate-ignore: IncrementInteger
+        $default = DefaultSiteCollections::for(DefaultSiteCollections::HANDLES[0], $site);
+
+        // An entry of a default-site collection can wait for targets on the run's site
+        if ($default !== $site) {
+            foreach (self::markedOn($default) as $entry) {
+                foreach (self::records($entry->get(self::KEY)) as $record) {
+                    if (($record['statamic_site'] ?? null) === $site) {
+                        $entries[] = $entry;
+
+                        break;
+                    }
+                }
+            }
+        }
+
+        return $entries;
+    }
+
+    /**
+     * The entries whose own site is the given one that carry a marker.
+     *
+     * @param  string  $site  The Statamic site handle
+     * @return list<Entry> The entries
+     */
+    private static function markedOn(
         string $site
     ): array {
         $query = EntryQueryHelper::query();
@@ -98,8 +129,9 @@ final class UnresolvedReferenceMarkers
         // @pest-mutate-ignore: InstanceOfToTrue
         $entries = $found instanceof Collection ? $found->all() : [];
 
-        // @pest-mutate-ignore: UnwrapArrayFilter, InstanceOfToTrue
-        return \array_filter($entries, static fn (mixed $entry): bool => $entry instanceof Entry);
+        // The query's entries are keyed from zero already, and every one passes the filter
+        // @pest-mutate-ignore: UnwrapArrayFilter, UnwrapArrayValues, InstanceOfToTrue
+        return \array_values(\array_filter($entries, static fn (mixed $entry): bool => $entry instanceof Entry));
     }
 
     /**
@@ -166,11 +198,18 @@ final class UnresolvedReferenceMarkers
             }
         }
 
-        return $order === [] ? null : [
+        if ($order === []) {
+            return null;
+        }
+
+        $site = $stored['statamic_site'] ?? null;
+
+        return [
             'set' => \is_string($set) ? $set : null,
             'field' => $field,
             'wordpress_type' => $type,
             'order' => $order,
+            ...(\is_string($site) ? ['statamic_site' => $site] : []),
         ];
     }
 

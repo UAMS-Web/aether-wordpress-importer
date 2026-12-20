@@ -78,8 +78,8 @@ it('returns posts no entry carries, and reports an ambiguous post, once, and a v
             "treatment_procedure_schema_subtest_schema_medicaltest: 'forty' is not a list of post ids",
         ],
         'missing' => [
-            ['key' => 'treatment_procedure_locations', 'collection' => 'clinical_locations', 'posts' => ['98', '99']],
-            ['key' => 'treatment_procedure_expertise', 'collection' => 'clinical_expertise', 'posts' => ['97']],
+            ['key' => 'treatment_procedure_locations', 'collection' => 'clinical_locations', 'posts' => ['98', '99'], 'field' => 'clinical_locations', 'slots' => [['entry' => 'loc-10'], ['post' => '98'], ['post' => '99']]],
+            ['key' => 'treatment_procedure_expertise', 'collection' => 'clinical_expertise', 'posts' => ['97'], 'field' => 'clinical_expertise', 'slots' => [['post' => '97']]],
         ],
         'pending' => [],
     ]);
@@ -197,8 +197,8 @@ it('finishes a pending field in WordPress order, once each, and returns a post s
             "treatment_conditions: post 95 is carried by more than one clinical_conditions entry ('con-95a', 'con-95b')",
         ],
         'missing' => [
-            ['key' => 'treatment_procedure_locations', 'collection' => 'clinical_locations', 'posts' => ['97']],
-            ['key' => 'treatment_procedure_expertise', 'collection' => 'clinical_expertise', 'posts' => ['96']],
+            ['key' => 'treatment_procedure_locations', 'collection' => 'clinical_locations', 'posts' => ['97'], 'field' => 'clinical_locations', 'slots' => [['post' => '97'], ['entry' => 'loc-10'], ['entry' => 'loc-99']]],
+            ['key' => 'treatment_procedure_expertise', 'collection' => 'clinical_expertise', 'posts' => ['96'], 'field' => 'clinical_expertise', 'slots' => [['post' => '96']]],
         ],
     ]);
 });
