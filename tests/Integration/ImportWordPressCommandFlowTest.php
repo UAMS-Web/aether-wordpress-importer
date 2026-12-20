@@ -33,9 +33,10 @@ if (! class_exists(BardContentSanitizer::class)) {
 
 /**
  * Tests the `ImportWordPress` command's flow before the import itself: running the import with
- * Statamic's asset-reference and search-index sweeps disabled, choosing the content source,
- * refusing the options and files it cannot use, resolving a split export's parts, reading the
- * unsupported-content policy, and sweeping away the dataless entry files a run materialized.
+ * Statamic's asset-reference and search-index sweeps and the host app's publish-time link scan
+ * disabled, choosing the content source, refusing the options and files it cannot use,
+ * resolving a split export's parts, reading the unsupported-content policy, and sweeping away
+ * the dataless entry files a run materialized.
  *
  * The command is built by the container, so its options are its own, and is a subclass that
  * stands in for the import of the resolved parts, recording what it is handed, and for the
@@ -64,6 +65,13 @@ final class IwcfCommand extends ImportWordPress
     public array $listenersDuring = [];
 
     /**
+     * The publish-time link scan setting seen while each import ran.
+     *
+     * @var list<mixed>
+     */
+    public array $linkScanDuring = [];
+
+    /**
      * The status the import answers.
      */
     public int $status = 7;
@@ -83,6 +91,7 @@ final class IwcfCommand extends ImportWordPress
         $this->imports[] = $parts;
         $this->warningsAtImport[] = [$warningsStarted, ImportWarningManager::getAllWarnings()];
         $this->listenersDuring[] = [count(Event::getListeners(TermSaved::class)), count(Event::getListeners(AssetDeleted::class))];
+        $this->linkScanDuring[] = config('link_health.on_publish.enabled');
 
         return $this->status;
     }
@@ -283,6 +292,17 @@ it('runs the import with the search-index and asset-reference sweeps disabled, t
         ->and($command->listenersDuring[0][1])->toBeLessThan($before[1])
         ->and([count(Event::getListeners(TermSaved::class)), count(Event::getListeners(AssetDeleted::class))])->toBe($before)
         ->and((new ReflectionProperty(ImportWordPress::class, 'runStartedAt'))->getValue($command))->toBeGreaterThanOrEqual($startedBefore);
+});
+
+it('runs the import with the publish-time link scan off, then puts the setting back', function (): void {
+    config(['link_health.on_publish.enabled' => true]);
+    [$command] = iwcfCommand(['file' => iwcfFile($this->root.'/site.xml')]);
+
+    $status = $command->handle();
+
+    expect($status)->toBe(7)
+        ->and($command->linkScanDuring)->toBe([false])
+        ->and(config('link_health.on_publish.enabled'))->toBeTrue();
 });
 
 it('marks a command that has not run as never started', function (): void {

@@ -60,6 +60,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Dataless
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\DefaultSiteCollections;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\OnPublishLinkScan;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\SearchIndexUpdates;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\SiteManager;
@@ -414,7 +415,8 @@ class ImportWordPress extends Command
      * Execute the console command.
      *
      * Thin wrapper that runs {@see self::runImport()} with two of Statamic's
-     * per-save sweeps disabled for the duration of the import:
+     * per-save sweeps, and one of the host app's, disabled for the duration of the
+     * import:
      *
      *   - {@see AssetReferenceUpdates}: the importer deletes the existing asset on
      *     each overwrite to force a fresh upload, which fires AssetDeleted and
@@ -427,8 +429,11 @@ class ImportWordPress extends Command
      *     for the run and rebuilding the indexes once at the end (see runImport())
      *     turns hundreds of full rebuilds into a single pass.
      *
-     * Both restore their listeners afterwards — even if the import throws — so the
-     * changes never leak into other commands sharing the process.
+     *   - {@see OnPublishLinkScan}: the host app scans a published entry's links each
+     *     time it is saved, and on a `sync` queue the save waits for that scan (#1030).
+     *
+     * Each is put back afterwards, even if the import throws, so the changes never
+     * leak into other commands sharing the process.
      *
      * @return int Exit code (0 for success, 1 for failure)
      */
@@ -440,7 +445,9 @@ class ImportWordPress extends Command
 
         $run = fn (): int => AssetReferenceUpdates::withDisabled(
             fn (): int => SearchIndexUpdates::withDisabled(
-                fn (): int => $this->runImport()
+                fn (): int => OnPublishLinkScan::withDisabled(
+                    fn (): int => $this->runImport()
+                )
             )
         );
 
