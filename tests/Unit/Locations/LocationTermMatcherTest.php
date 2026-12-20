@@ -141,3 +141,38 @@ it('names an unplaced taxonomy by its exact handle, not one that only compares e
         termCategory('10', 'children', 'Children'),
     ]))->toBe(['data' => [], 'unreadable' => ["10 'children' (Children): no location field holds 10 terms"]]);
 });
+
+it('matches a category with another spelling to the term that names it', function (): void {
+    $categories = [
+        termCategory('gmb_cat_location', 'community-health-centre', 'Community Health Centre'),
+        termCategory('gmb_cat_location', 'medical-centre', 'Medical Centre'),
+    ];
+    $matcher = static fn (array $terms): LocationTermMatcher => new LocationTermMatcher(static fn (): array => $terms);
+    $missing = static fn (string $slug, string $name): string => "gmb_cat_location '{$slug}' ({$name}) has no matching term in google_business_profile_categories";
+    $unmatched = $missing('medical-centre', 'Medical Centre');
+
+    // The listed spelling is matched, and one that is not listed is still reported
+    expect($matcher(['community-health-center' => 'Community health center', 'medical-center' => 'Medical center'])->map($categories))->toBe([
+        'data' => ['google_business_profile_categories' => ['community-health-center']],
+        'unreadable' => [$unmatched],
+    ])
+        // A term with the WordPress slug, or with its title, is matched before the alias
+        ->and($matcher(['community-health-center' => 'Community health center', 'community-health-centre' => 'Other'])->map($categories)['data'])
+        ->toBe(['google_business_profile_categories' => ['community-health-centre']])
+        ->and($matcher(['community-health-center' => 'Community health center', 'chc' => 'Community health centre'])->map($categories)['data'])
+        ->toBe(['google_business_profile_categories' => ['chc']])
+        // A host without the aliased term gets the report, not a slug that names nothing
+        ->and($matcher(['medical-center' => 'Medical center'])->map($categories))->toBe([
+            'data' => [],
+            'unreadable' => [$missing('community-health-centre', 'Community Health Centre'), $unmatched],
+        ]);
+});
+
+it('applies an alias only in its own taxonomy', function (): void {
+    expect(new LocationTermMatcher(static fn (): array => ['community-health-center' => 'Community health center'])->map([
+        termCategory('location_type', 'community-health-centre', 'Community Health Centre'),
+    ]))->toBe([
+        'data' => [],
+        'unreadable' => ["location_type 'community-health-centre' (Community Health Centre) has no matching term in location_types"],
+    ]);
+});
