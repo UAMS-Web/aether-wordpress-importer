@@ -1454,7 +1454,7 @@ it('reports a modified-hours range that runs more than ten years as a value to c
 
     expect($details)->toHaveCount(1)
         ->and($details[0])->toContain('the range 2030-07-03 to 2130-07-03 ends more than ten years after it starts')
-        ->and($output)->toContain("Location 202 'Pharmacy': modified hours: the range 2030-07-03 to 2130-07-03 ends more than ten years after it starts");
+        ->and($output)->toContain("Location 202 'Pharmacy': ".$details[0].'.'.PHP_EOL);
 });
 
 it('leaves an existing location alone under "Skip matching files", keeping it in the tree', function (): void {
