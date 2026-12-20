@@ -388,6 +388,7 @@ The following classes in `src/Services/WordPressImport/Parsers/PageBuilder` hand
   - Manages content transformation.
   - **Static variable management**: Includes reset functionality to prevent cross-contamination between pages.
   - **Enhanced finalization**: Improved validation to only create blocks when meaningful content exists, preventing empty blocks.
+  - **Row heading**: The content row comes from `ContentRow::build()`, in the same folder, which `ExpertiseEntryCreator` uses too. Its heading is the entry's title, or the slug where there is no title, with `hide_block_heading` on. The template renders the row only when it has a heading, so the heading is never blank.
 - **Methods**:
   - `parseNode()`: Processes non-ACF block nodes.
   - `finalizeNonAcfContent()`: Finalizes non-ACF content with improved empty content validation.

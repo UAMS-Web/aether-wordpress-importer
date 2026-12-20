@@ -6,7 +6,6 @@ namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Crea
 
 use SimpleXMLElement;
 use Statamic\Entries\Entry;
-use Statamic\Fieldtypes\RowId;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\ClinicalRelationshipMapper;
@@ -16,6 +15,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Expertise\Expertis
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationTermMatcher;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\CtaParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\ContentStreamFactory;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\PageBuilder\ContentRow;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderTermMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
@@ -317,7 +317,7 @@ class ExpertiseEntryCreator extends BaseEntryCreator
                 $collectionHandle,
                 $entrySlug,
                 $entryId
-            )['content']);
+            )['content'], $title, $entrySlug);
 
             if ($row === null) {
                 $unreadable[] = 'content: the page content converted to nothing';
@@ -418,30 +418,25 @@ class ExpertiseEntryCreator extends BaseEntryCreator
     }
 
     /**
-     * Wrap converted page content in a `uamsweb_block_content` row, the row
-     * `NonAcfBlockParser` builds for a page's non-block content, demoting its
-     * headings below the block's own.
+     * Wrap converted page content in the row `NonAcfBlockParser` builds for a
+     * page's non-block content, demoting its headings below the block's own.
      *
      * @param  mixed  $bard  The Bard content `ContentProcessor::process()` returned
+     * @param  string  $title  The entry's title, which heads the row
+     * @param  string  $slug  The entry's slug, which heads the row of an entry with no title
      * @return ?array<string, mixed> The row, or null when there is no content
      */
     private function contentRow(
-        mixed $bard
+        mixed $bard,
+        string $title,
+        string $slug
     ): ?array {
         // Demoting keeps every node, so content that is not empty stays not empty
         if (! \is_array($bard) || $bard === []) {
             return null;
         }
 
-        return [
-            'id' => (new RowId)->generate(),
-            'type' => 'uamsweb_block_content',
-            'block_heading' => 'Placeholder',
-            'hide_block_heading' => false,
-            'background_color' => 'bg-auto',
-            'body' => $this->headingDemoter->demote($bard),
-            'enabled' => true,
-        ];
+        return ContentRow::build($this->headingDemoter->demote($bard), $title, $slug);
     }
 
     /**

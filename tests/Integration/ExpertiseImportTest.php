@@ -608,9 +608,19 @@ it('builds the content row with the values the page builder block carries', func
 
     expect(array_keys($row))->toBe(['id', 'type', 'block_heading', 'hide_block_heading', 'background_color', 'body', 'enabled'])
         ->and($row['id'] ?? null)->toBeString()->not->toBe('')
-        ->and($row['block_heading'] ?? null)->toBe('Placeholder')
-        ->and($row['hide_block_heading'] ?? null)->toBeFalse()
+        ->and($row['block_heading'] ?? null)->toBe('Radiology')
+        ->and($row['hide_block_heading'] ?? null)->toBeTrue()
         ->and($row['background_color'] ?? null)->toBe('bg-auto');
+});
+
+it('heads the content row of an area with no title with its slug', function (): void {
+    expertiseImportRun([expertisePost(528, 'nuclear-medicine', [], ['title' => '', 'content' => '<p>We image organs.</p>'])]);
+
+    $entry = expertiseEntry('nuclear-medicine');
+    $rows = $entry->get('page_builder');
+    $row = is_array($rows) && is_array($rows[0] ?? null) ? $rows[0] : [];
+
+    expect($row['block_heading'] ?? null)->toBe($entry->slug());
 });
 
 it('carries no ShowPeople shortcodes, categories or tags', function (): void {

@@ -512,7 +512,8 @@ it('leaves blank text unprocessed', function (): void {
         ->and($accumulator)->toBe([]);
 });
 
-it('folds the accumulated HTML into one content set', function (): void {
+it('folds the accumulated HTML into one content set under the entry\'s hidden title', function (): void {
+    ProcessingContext::setEntryData(['title' => 'About Us', 'post_name' => 'about']);
     $content = [];
 
     $set = (new NonAcfBlockParser)->finalizeNonAcfContent([
@@ -530,8 +531,8 @@ it('folds the accumulated HTML into one content set', function (): void {
 
     expect($set)->toBe([
         'type' => 'uamsweb_block_content',
-        'block_heading' => 'Placeholder',
-        'hide_block_heading' => false,
+        'block_heading' => 'About Us',
+        'hide_block_heading' => true,
         'background_color' => 'bg-auto',
         'body' => [
             ['type' => 'heading', 'attrs' => ['level' => 3], 'content' => [['type' => 'text', 'text' => 'Title']]],
@@ -540,6 +541,20 @@ it('folds the accumulated HTML into one content set', function (): void {
         'enabled' => true,
     ]);
 });
+
+it('heads the content set with the post name, or a fixed word, when the entry has no title', function (?array $entryData, string $heading): void {
+    ProcessingContext::setEntryData($entryData);
+    $content = [];
+
+    $set = (new NonAcfBlockParser)->finalizeNonAcfContent([['html' => '<p>Body</p>']], $content, 'default', new FakeAssetImporter, new NullOutput);
+
+    expect($set['block_heading'] ?? null)->toBe($heading);
+})->with([
+    'no title' => [['post_name' => 'about'], 'about'],
+    'a title that is not text' => [['title' => ['About'], 'post_name' => 'about'], 'about'],
+    'a post name that is not text' => [['post_name' => 7], 'Untitled'],
+    'no entry' => [null, 'Untitled'],
+]);
 
 it('runs the HTML through the link processor, the Bard parser and the heading demoter in turn', function (): void {
     // The parser passes these on, and an earlier test in the same process may have set them

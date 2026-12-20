@@ -758,6 +758,9 @@ class ContentProcessor
 
         $data['post_name'] ??= $pageSlug ?? ($pageTitle !== '' ? $pageTitle : ($pageId !== '' ? $pageId : 'unknown'));
 
+        // The page builder heads an entry's loose text with its title
+        $data['title'] ??= $pageTitle;
+
         // Set the entry data in the processing context
         ProcessingContext::setEntryData($data);
 

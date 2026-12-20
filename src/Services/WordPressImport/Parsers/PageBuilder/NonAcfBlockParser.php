@@ -7,7 +7,6 @@ namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Page
 use DOMComment;
 use DOMNode;
 use DOMNodeList;
-use Statamic\Fieldtypes\RowId;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\BardParser;
@@ -579,16 +578,16 @@ class NonAcfBlockParser
             return null;
         }
 
-        // Return replicator set
-        return [
-            'id' => (new RowId)->generate(),
-            'type' => 'uamsweb_block_content',
-            'block_heading' => 'Placeholder',
-            'hide_block_heading' => false,
-            'background_color' => 'bg-auto',
-            'body' => $finalizedContent,
-            'enabled' => true,
-        ];
+        // Return replicator set, headed by the entry it belongs to
+        $entryData = ProcessingContext::getEntryData() ?? [];
+        $title = $entryData['title'] ?? null;
+        $postName = $entryData['post_name'] ?? null;
+
+        return ContentRow::build(
+            $finalizedContent,
+            \is_string($title) ? $title : '',
+            \is_string($postName) ? $postName : ''
+        );
     }
 
     /**

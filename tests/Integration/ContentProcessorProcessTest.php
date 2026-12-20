@@ -337,7 +337,7 @@ it('records the page\'s context and returns nothing for empty content', function
         ->and($fakes['links']->calls)->toBe([])
         ->and(ProcessingContext::getXmlPath())->toBe('/exports/site.xml')
         ->and(ProcessingContext::getWordPressPageLink())->toBe('https://example.com/the-page')
-        ->and(ProcessingContext::getEntryData())->toBe(['blueprint' => 'post', 'post_name' => 'the-page'])
+        ->and(ProcessingContext::getEntryData())->toBe(['blueprint' => 'post', 'post_name' => 'the-page', 'title' => 'Title'])
         ->and(ProcessingContext::getCollectionHandle())->toBe('posts')
         ->and(ProcessingContext::getStatamicEntryId())->toBe('entry-1')
         ->and(ProcessingContext::getWordPressPostId())->toBe('42');
@@ -357,12 +357,18 @@ it('names the post after its slug, its title, its id, or nothing, unless it alre
     'a name already' => [['post_name' => 'kept'], 'slug', 'Title', '7', 'kept'],
 ]);
 
+it('keeps the title the entry already has', function (): void {
+    contentProcess(contentProcessFakes()['processor'], '', 'posts', ['title' => 'Entry Title']);
+
+    expect(ProcessingContext::getEntryData()['title'] ?? null)->toBe('Entry Title');
+});
+
 it('records empty context when called with only the required arguments', function (): void {
     $fakes = contentProcessFakes();
 
     $fakes['processor']->process('<p>A</p>', 'default', app(AssetImporter::class), new BufferedOutput, contentProcessXml());
 
-    expect(ProcessingContext::getEntryData())->toBe(['post_name' => 'unknown'])
+    expect(ProcessingContext::getEntryData())->toBe(['post_name' => 'unknown', 'title' => ''])
         ->and(ProcessingContext::getWordPressPageLink())->toBe('')
         ->and(ProcessingContext::getWordPressPostId())->toBe('')
         ->and(ProcessingContext::getCollectionHandle())->toBe('')
@@ -480,6 +486,23 @@ it('converts to Bard what carries no page builder block, or sits outside pages a
     'a landing page outside pages' => ['<p>A</p>', 'posts', ['blueprint' => 'landing_page']],
     'reusable content with another blueprint' => ['<p>A</p>', 'reusable_content', ['blueprint' => 'reusable_content']],
     'the reusable landing blueprint outside reusable content' => ['<p>A</p>', 'pages', ['blueprint' => 'reusable_content_landing_page']],
+]);
+
+it('puts text outside a page\'s blocks in a row under the page\'s hidden title', function (array $data, string $heading): void {
+    $processor = new ContentProcessor(new PageBuilderParser);
+    (new ReflectionProperty(ContentProcessor::class, 'bardContentSanitizer'))->setValue($processor, new ContentProcessFakeSanitizer);
+
+    $rows = contentProcess($processor, '<p>Loose text</p>', 'pages', ['blueprint' => 'landing_page', ...$data])['page_builder'];
+    $row = is_array($rows[0] ?? null) ? $rows[0] : [];
+
+    expect($rows)->toHaveCount(1)
+        ->and($row['type'] ?? null)->toBe('uamsweb_block_content')
+        ->and($row['block_heading'] ?? null)->toBe($heading)
+        ->and($row['hide_block_heading'] ?? null)->toBeTrue()
+        ->and(json_encode($row['body'] ?? null))->toContain('Loose text');
+})->with([
+    'the entry\'s own title' => [['title' => 'Entry Title'], 'Entry Title'],
+    'the title the page was read with' => [[], 'Title'],
 ]);
 
 it('parses each page builder node, moving past as many as each result says', function (): void {
