@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators;
 
 use App\Fieldtypes\Phone;
-use Illuminate\Support\Str;
 use Statamic\Entries\Entry;
 use Statamic\Fieldtypes\RowId;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -47,6 +46,13 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  */
 class PeopleEntryCreator extends BaseEntryCreator
 {
+    /**
+     * The WordPress post types this creator imports, all into one collection.
+     *
+     * @var list<string>
+     */
+    public const array POST_TYPES = ['uamspeople', 'tshowcase'];
+
     /**
      * Meta key prefix for this post type (e.g., '_ps' for uamspeople, '_ts' for
      * tshowcase).
@@ -335,6 +341,10 @@ class PeopleEntryCreator extends BaseEntryCreator
             $attachments[] = $attachment;
         }
 
+        // Read the slugs the export sets, for the people that carry none. Providers are
+        // imported into the same collection, so a person keeps off their slugs too (#987)
+        $this->readExportSlugs($xmlStreamParser, ProviderEntryCreator::POST_TYPE, ...self::POST_TYPES);
+
         // Loop through all items of this post type to process each person
         foreach (ImportProgress::track($output, $this->postType, $xmlStreamParser->streamItems($this->postType), fn (): int => $xmlStreamParser->countItems($this->postType)) as $person) {
             // Decode HTML entities and strip HTML tags from the person's title
@@ -401,13 +411,14 @@ class PeopleEntryCreator extends BaseEntryCreator
             // Set the WordPress page link in processing context for accurate logging
             ProcessingContext::setWordPressPageLink($originalWordPressUrl);
 
-            // Check if the slug is empty and generate a fallback
-            if ($slug === '') {
-                // Generate a slug from the title or use a fallback with post ID
-                $slug = Str::slug(
-                    $title !== '' ? $title : "person-{$postId}"
-                );
-            }
+            // Without a slug, take one from the title, or from the post ID, that no other entry holds
+            $slug = $this->slugForItem(
+                $collectionHandle,
+                $site,
+                $slug,
+                $postId,
+                $title !== '' ? $title : "person-{$postId}"
+            );
 
             // Initialize the entry data array with default values
             $data = [
