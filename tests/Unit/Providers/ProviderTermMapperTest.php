@@ -20,7 +20,7 @@ function providerTermMapper(): ProviderTermMapper
         ),
         new LocationServiceLineMatcher(static fn (): array => [
             ['id' => 'org-msk', 'slug' => 'musculoskeletal-service-line', 'title' => 'Musculoskeletal Service Line'],
-        ]),
+        ], static fn (): bool => false),
         static fn (): array => ['adults' => 'pt-adults', 'children-and-adolescents' => 'pt-children'],
         static fn (): array => ['207R00000X' => ['cs-internal-medicine'], '363LF0000X' => ['cs-family-np'], '363A00000X' => ['cs-pa-one', 'cs-pa-two']],
         new LocationTermMatcher(

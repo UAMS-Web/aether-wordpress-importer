@@ -17,7 +17,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryQue
  * service lines became `organizations` entries with the `service_line` role
  * (uams-statamic-archive#957), under the term's slug with `-service-line` appended and its
  * name with "Service Line" appended; an entry is matched by either, or by the bare slug or
- * name. No entry is created. `service_line_query` is turned on when at least one matches,
+ * name. A term `PinnedOrganizations` names takes that entry instead. No entry is created. `service_line_query` is turned on when at least one matches,
  * because `service_line` is required once it is on. A term with no match, an id the export
  * does not define, and a value that is not a list of ids are reported.
  */
@@ -34,6 +34,11 @@ final class LocationServiceLineMatcher
     private readonly Closure $organizations;
 
     /**
+     * Says whether the site holds a pinned organization.
+     */
+    private readonly Closure $holds;
+
+    /**
      * The organizations, once read: the ids by slug, and the ids by normalized title.
      *
      * @var ?array{slugs: array<string, string>, titles: array<string, list<string>>}
@@ -44,10 +49,14 @@ final class LocationServiceLineMatcher
      * Create the matcher.
      *
      * @param  ?Closure  $organizations  Lists the service-line organizations; reads `organizations` when null
+     * @param  ?Closure  $holds  Says whether the site holds the entry an id names; `PinnedOrganizations::holds()` when null
      */
     public function __construct(
-        ?Closure $organizations = null
+        ?Closure $organizations = null,
+        ?Closure $holds = null
     ) {
+        $this->holds = $holds ?? PinnedOrganizations::holds(...);
+
         $this->organizations = $organizations ?? static function (): array {
             $query = EntryQueryHelper::query();
             $query->where('collection', 'organizations');
@@ -119,7 +128,8 @@ final class LocationServiceLineMatcher
                 continue;
             }
 
-            $matches = $this->match($term['slug'], $term['name']);
+            $pinned = PinnedOrganizations::SERVICE_LINES[$term['slug']] ?? null;
+            $matches = $pinned !== null && ($this->holds)($pinned) === true ? [$pinned] : $this->match($term['slug'], $term['name']);
 
             if (\count($matches) !== 1) {
                 $found = $matches === [] ? 'has no service-line organization' : 'matches more than one service-line organization';
