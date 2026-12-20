@@ -324,7 +324,7 @@ class ProviderEntryCreator extends BaseEntryCreator
         // Leave each link to a post no entry carries to the final pass, which reports it (#816).
         // That pass runs for the site the run targets, so the links are held under it (#891)
         $this->holdUnresolvedLinks('provider_values_not_imported', $collectionHandle, $linkSite, $postId, $title, $relationships['missing']);
-        $this->report('provider_values_to_check', '', [...$fields['notes'], ...$terms['notes'], ...$repeaters['notes'], ...$education['notes']], $site, $postId, $title, $output);
+        $this->report('provider_values_to_check', '', [...$fields['notes'], ...$terms['notes'], ...$repeaters['notes'], ...$education['notes'], ...$titles['notes']], $site, $postId, $title, $output);
 
         // Record when WordPress last modified the provider
         $this->addUpdatedAtField(

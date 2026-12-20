@@ -27,6 +27,10 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\Location
  * provider's own service line is. Neither is created, and one that does not match is
  * reported. The free-text `academic_title` subfield is superseded by the term and is not
  * read.
+ *
+ * A faculty row missing its title or its department keeps the part it has (#868), because a
+ * fellow's clinical provider profile needs a Faculty Role row with both. The title is
+ * required on the blueprint, so a row without one is noted for an editor to check.
  */
 final class ProviderTitleMapper
 {
@@ -145,12 +149,13 @@ final class ProviderTitleMapper
      *
      * @param  array<string, string>  $meta  The provider's postmeta, one value per key
      * @param  Closure(string): array<array-key, array{slug: string, name: string}>  $terms  The export's terms in one taxonomy, by term id
-     * @return array{data: array<string, list<array<string, mixed>>>, unreadable: list<string>} The replicator, and each value left out
+     * @return array{data: array<string, list<array<string, mixed>>>, unreadable: list<string>, notes: list<string>} The replicator, each value left out, and each value to check
      */
     public function map(array $meta, Closure $terms): array
     {
         $rows = [];
         $unreadable = [];
+        $notes = [];
 
         foreach (self::REPEATERS as $repeater => [$titleKey, $taxonomy, $configuration, $set]) {
             // A blank or absent count reads as no rows; one that is not digits is reported too
@@ -172,6 +177,14 @@ final class ProviderTitleMapper
                 if ($title === null) {
                     if ($titleId !== '') {
                         $unreadable[] = "{$repeater}: row {$index} has the title {$titleId}, which is not in the export";
+                    } elseif ($configuration === 'faculty') {
+                        // A faculty row with no title keeps its department (#868)
+                        $department = $this->department($meta["{$repeater}_{$index}_department"] ?? '', $terms, $repeater, $unreadable);
+
+                        if ($department !== null) {
+                            $rows[] = ['id' => ($this->rowId)(), 'type' => $set, 'enabled' => true, 'department' => $department];
+                            $notes[] = "{$repeater}: row {$index} has a department and no title";
+                        }
                     }
 
                     continue;
@@ -209,7 +222,7 @@ final class ProviderTitleMapper
             }
         }
 
-        return ['data' => $rows === [] ? [] : ['job_title' => $rows], 'unreadable' => $unreadable];
+        return ['data' => $rows === [] ? [] : ['job_title' => $rows], 'unreadable' => $unreadable, 'notes' => $notes];
     }
 
     /**
