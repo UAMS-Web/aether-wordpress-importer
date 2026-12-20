@@ -1358,6 +1358,7 @@ The `src/Services/WordPressImport/Structures` directory contains classes that ha
   - Sorts pages by menu order and title within each level of the hierarchy.
   - Handles missing parent pages by placing them at the top level.
   - Creates and updates collection tree structures for multi-site organization.
+  - Merges the saved tree into a run that carries only some of a collection's entries, so the others keep their parent and sibling order. `SavedTreeRows` (`src/Services/WordPressImport/Structures/SavedTreeRows.php`) prepares the rows for that merge: it finds parents an earlier run imported by their `wordpress_source`, keeps the root when the run does not carry the front page, and keeps a saved parent where the WordPress one would make a cycle. `LocationEntryCreator` prepares its own rows, and a location cycle is refused instead.
   - Maintains a cache of processed collections to prevent duplicate tree building.
 - **Methods**:
   - `buildAndSaveTree()`: Orchestrates the tree building and saving process for a collection.
