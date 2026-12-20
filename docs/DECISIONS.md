@@ -1943,3 +1943,15 @@ The standalone test bases now refuse stray HTTP: `StatamicTestCase` for `tests/I
 **Rejected: keeping a block without a description and dropping one without a heading.** It saves the blocks that render and still loses the others.
 
 **Accepted cost.** Until an editor fills it in, a block without a heading shows nothing on the front end and its page cannot be saved in the Control Panel. A page with a logo list without a category cannot be saved either, and the list shows nothing until an editor picks a category and switches the block on.
+
+## 2026-12-19 The Feature test bases refuse stray requests, and a caught refusal still fails the test (#882)
+
+**Decision.** Every `tests/Feature` file runs on `HostTestCase`, which extends the host app's `Tests\TestCase` and refuses a request no `Http::fake()` answers. The five files that downloaded real images, audio and a PDF from live sites each list the exact addresses they import, answered with small valid files. This is the change #881 left for later.
+
+**The base also records each refusal and fails the test at its end.** An import catches broad exceptions and carries on, so a refusal that was only thrown could end as a logged warning and a missing asset in a test that asserts neither.
+
+**Rejected: one shared fake for all five files.** Laravel uses the first registered fake that matches, so a shared one would shadow the fakes single tests register.
+
+**Rejected: the guard in the host app's own `Tests\TestCase`.** It would change the host's whole suite to fix this package's tests.
+
+**Accepted cost.** A new Feature test that imports a file must list its address, or it fails naming the address.

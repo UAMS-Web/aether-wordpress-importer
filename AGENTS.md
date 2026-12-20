@@ -94,7 +94,7 @@ Three suites, split by how much they boot. Two standing test rules — which bas
 | --- | --- | --- | --- |
 | `Unit` | `tests/Unit/` | nothing — bare `PHPUnit\Framework\TestCase` | yes |
 | `Integration` | `tests/Integration/` | minimal Statamic via Testbench (`Statamic\Testing\AddonTestCase`) | yes |
-| `Feature` | `tests/Feature/` | the host app's `Tests\TestCase` | **no** |
+| `Feature` | `tests/Feature/` | the host app's `Tests\TestCase`, through `HostTestCase` | **no** |
 
 `Feature` tests need the booted `uams-statamic` app and run from an isolated host worktree — the [`host-app-tests`](.claude/skills/host-app-tests/SKILL.md) skill is the setup and run procedure. **A wrong base class fails only in the host-app run** — never in standalone CI, never in PHPStan — so it is invisible to the local gate.
 
