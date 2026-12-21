@@ -16,6 +16,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Incomple
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogContextHelper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\StampedTermEntryResolver;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\TaxonomySlugProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\TermMapBuilder;
 
@@ -30,6 +31,10 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\TermMapB
  * (with a flat fallback for categories only), maps sort orders to a replicator
  * set, and handles conditional fields for layout and "more" link. Tracks
  * category terms for validation.
+ *
+ * A term the run's term pass did not record is looked up on the entries already
+ * imported, by the WordPress id stamped on them, because a page run's export holds
+ * no logo list term (#1080).
  */
 class LogoListParser
 {
@@ -51,6 +56,21 @@ class LogoListParser
      * @var array<string, array<string, array<string>>>
      */
     private static array $termsUsed = [];
+
+    /**
+     * Finds the entry a category or label term was imported as, by its stamped id.
+     */
+    private readonly StampedTermEntryResolver $stampedEntries;
+
+    /**
+     * Create the parser.
+     *
+     * @param  ?StampedTermEntryResolver  $stampedEntries  Finds an imported term's entry by its stamped id; reads Statamic when null
+     */
+    public function __construct(?StampedTermEntryResolver $stampedEntries = null)
+    {
+        $this->stampedEntries = $stampedEntries ?? new StampedTermEntryResolver;
+    }
 
     /**
      * Maps WordPress block_logo_list_order values to Statamic logo_list_sort
@@ -344,6 +364,14 @@ class LogoListParser
         // ---
         $filterCategoryReferences = [];
 
+        // The label ids the block and the export name, so a label listed among
+        // the filter ids is skipped rather than reported as a missing category
+        $labelTermIds = TermMapBuilder::buildTermMap($terms, ['logo-list-label']);
+        $labelIdStrings = \array_map(
+            static fn (int|string $id): string => (string) $id,
+            \array_values(\array_filter($labelsIds, static fn (mixed $id): bool => \is_string($id) || \is_int($id)))
+        );
+
         // Loop through the filter IDs
         foreach ($filterIds as $id) {
             // Skip invalid term ID values from malformed block data.
@@ -354,20 +382,27 @@ class LogoListParser
             // Normalize term ID to string for map lookups and deferred queues.
             $termId = (string) $id;
 
-            // Skip term IDs outside the category map, label terms included.
-            if (! isset($termMap[$termId])) {
-                continue;
-            }
-
-            // Prefer the collection entry the term pass already imported this
-            // term into; the pass runs first, so the destination is recorded.
+            // Prefer the collection entry this run's term pass imported the term
+            // into, then the entry an earlier run stamped with its id (#1080).
             $destinationReference = TermDestinationRegistry::referenceFor(
                 'logo-list-category',
                 $termId
-            );
+            ) ?? $this->stampedEntries->entryIdFor('logos_item_categories', $termId, $site);
 
-            if ($destinationReference !== null) {
-                $filterCategoryReferences[] = $destinationReference;
+            if ($destinationReference !== null && $destinationReference !== '') {
+                if (! \in_array($destinationReference, $filterCategoryReferences, true)) {
+                    $filterCategoryReferences[] = $destinationReference;
+                }
+
+                continue;
+            }
+
+            // A term outside the category map is a label listed among the filter
+            // ids, which is skipped, or a category nothing holds, which is reported
+            if (! isset($termMap[$termId])) {
+                if (! isset($labelTermIds[$termId]) && ! \in_array($termId, $labelIdStrings, true)) {
+                    $this->reportUnresolvedTerm('logo-list-category', $termId, $site, $pageSlug);
+                }
 
                 continue;
             }
@@ -452,6 +487,12 @@ class LogoListParser
                 $id
             );
 
+            // A label this run's term pass did not record may be an entry an
+            // earlier run stamped with its id (#1080)
+            if ($labelReference === null || $labelReference === '') {
+                $labelReference = $this->stampedEntries->entryIdFor('logos_item_labels', $id, $site);
+            }
+
             // ---
             // An unresolved label is omitted rather than written back as a slug,
             // which would restore the dangling value this replaces. A label is
@@ -460,6 +501,7 @@ class LogoListParser
             // ---
             if ($labelReference === null || $labelReference === '') {
                 $unresolvedLabelCount++;
+                $this->reportUnresolvedTerm('logo-list-label', (string) $id, $site, $pageSlug);
 
                 continue;
             }
@@ -607,6 +649,38 @@ class LogoListParser
 
         // Return the result
         return $result;
+    }
+
+    /**
+     * Report a category or label id that neither this run nor an earlier one imported.
+     *
+     * @param  string  $taxonomy  The WordPress taxonomy: `logo-list-category` or `logo-list-label`
+     * @param  string  $termId  The term id from the block
+     * @param  string  $site  The site the page is imported into
+     * @param  ?string  $pageSlug  The page's slug
+     */
+    private function reportUnresolvedTerm(
+        string $taxonomy,
+        string $termId,
+        string $site,
+        ?string $pageSlug
+    ): void {
+        $collection = $taxonomy === 'logo-list-label' ? 'logos_item_labels' : 'logos_item_categories';
+
+        ImportWarningManager::addWarning(
+            'content',
+            'logo_list_unresolved_term',
+            [
+                'site' => $site,
+                'page_slug' => $pageSlug,
+                'page_url' => ProcessingContext::getWordPressPageLink(),
+                'taxonomy' => $taxonomy,
+                'term_id' => $termId,
+                'reason' => "No `{$collection}` entry carries WordPress term id {$termId}, and the page's export does "
+                    .'not hold it. The term is not imported yet, or it no longer exists. The block keeps the terms '
+                    .'that did resolve.',
+            ]
+        );
     }
 
     /**
