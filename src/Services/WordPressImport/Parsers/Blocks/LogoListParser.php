@@ -364,14 +364,6 @@ class LogoListParser
         // ---
         $filterCategoryReferences = [];
 
-        // The label ids the block and the export name, so a label listed among
-        // the filter ids is skipped rather than reported as a missing category
-        $labelTermIds = TermMapBuilder::buildTermMap($terms, ['logo-list-label']);
-        $labelIdStrings = \array_map(
-            static fn (int|string $id): string => (string) $id,
-            \array_values(\array_filter($labelsIds, static fn (mixed $id): bool => \is_string($id) || \is_int($id)))
-        );
-
         // Loop through the filter IDs
         foreach ($filterIds as $id) {
             // Skip invalid term ID values from malformed block data.
@@ -387,9 +379,13 @@ class LogoListParser
             $destinationReference = TermDestinationRegistry::referenceFor(
                 'logo-list-category',
                 $termId
-            ) ?? $this->stampedEntries->entryIdFor('logos_item_categories', $termId, $site);
+            );
 
-            if ($destinationReference !== null && $destinationReference !== '') {
+            if ($destinationReference === null || $destinationReference === '') {
+                $destinationReference = $this->stampedEntries->entryIdFor('logos_item_categories', $termId, $site);
+            }
+
+            if ($destinationReference !== null) {
                 if (! \in_array($destinationReference, $filterCategoryReferences, true)) {
                     $filterCategoryReferences[] = $destinationReference;
                 }
@@ -397,12 +393,9 @@ class LogoListParser
                 continue;
             }
 
-            // A term outside the category map is a label listed among the filter
-            // ids, which is skipped, or a category nothing holds, which is reported
+            // A category neither recorded, stamped nor in the export is reported
             if (! isset($termMap[$termId])) {
-                if (! isset($labelTermIds[$termId]) && ! \in_array($termId, $labelIdStrings, true)) {
-                    $this->reportUnresolvedTerm('logo-list-category', $termId, $site, $pageSlug);
-                }
+                $this->reportUnresolvedTerm('logo-list-category', $termId, $site, $pageSlug);
 
                 continue;
             }
@@ -499,7 +492,7 @@ class LogoListParser
             // recorded only when the run's term pass covered `logo-list-label`,
             // which the logo list item import does.
             // ---
-            if ($labelReference === null || $labelReference === '') {
+            if ($labelReference === null) {
                 $unresolvedLabelCount++;
                 $this->reportUnresolvedTerm('logo-list-label', (string) $id, $site, $pageSlug);
 

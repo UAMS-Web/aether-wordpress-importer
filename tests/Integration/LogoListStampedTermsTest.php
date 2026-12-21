@@ -183,17 +183,69 @@ it('reports each id no entry carries with the page and the id, and keeps the blo
         ->toBe([incompleteBlockWarning('acf/logo-list', 'logo_list_filter_category', 'Valid Heading', 'partners', 'https://uamshealth.com/partners/')]);
 });
 
-it('does not report a label listed among the filter ids as a missing category', function (): void {
-    logoListStampedEntry('cat-7255', 'logos_item_categories', 7255);
-    logoListStampedEntry('label-7257', 'logos_item_labels', 7257);
+/**
+ * Parse a page-run block with a resolver over fixed stamped entries, so no Statamic entry is read.
+ *
+ * @param  array<string, mixed>  $overrides  Data keys layered over `logoListAttributes()`
+ * @param  array<string, list<string>>  $stamped  The stamped entry ids, by `collection:term id`
+ * @param  array<int|string, mixed>  $terms  The export's term elements
+ * @return array<int|string, mixed> The set
+ */
+function logoListInjectedSet(array $overrides, array $stamped, array $terms = []): array
+{
+    $resolver = new StampedTermEntryResolver(static fn (string $collection, string $site, int $termId): array => $stamped["{$collection}:{$termId}"] ?? []);
 
-    $set = logoListPageRunSet([
-        'block_logo_list_filter_ids' => ['7255', '7257'],
-        'block_logo_list_labels_ids' => ['7257'],
-    ]);
+    return (new LogoListParser($resolver))->parse(
+        logoListAttributes($overrides),
+        'default',
+        logoListAssetImporter(),
+        new BufferedOutput,
+        $terms,
+        'partners',
+    );
+}
 
-    expect($set['logo_list_filter_category'] ?? null)->toBe(['cat-7255'])
+it('reads stamped entries through the resolver it is given', function (): void {
+    $set = logoListInjectedSet(
+        ['block_logo_list_filter_ids' => ['7255'], 'block_logo_list_labels_ids' => ['7257']],
+        ['logos_item_categories:7255' => ['cat-injected'], 'logos_item_labels:7257' => ['label-injected']],
+    );
+
+    expect($set['logo_list_filter_category'] ?? null)->toBe(['cat-injected'])
+        ->and($set['logo_list_filter_label'] ?? null)->toBe(['label-injected'])
         ->and(ImportWarningManager::getAllWarnings())->toBe([]);
+});
+
+it('looks past an empty recorded entry to the stamped one, then to the export', function (): void {
+    TermDestinationRegistry::registerCollectionEntry('logo-list-category', '7255', 'logos_item_categories', '');
+    TermDestinationRegistry::registerCollectionEntry('logo-list-category', '7908', 'logos_item_categories', '');
+    TermDestinationRegistry::registerCollectionEntry('logo-list-label', '7257', 'logos_item_labels', '');
+
+    $set = logoListInjectedSet(
+        ['block_logo_list_filter_ids' => ['7255', '7908'], 'block_logo_list_labels_ids' => ['7257']],
+        ['logos_item_categories:7255' => ['cat-7255'], 'logos_item_labels:7257' => ['label-7257']],
+        logoListFixtureTerms(),
+    );
+
+    expect($set['logo_list_filter_category'] ?? null)->toBe(['cat-7255', 'default_2024-best-of-northwest-arkansas'])
+        ->and($set['logo_list_filter_label'] ?? null)->toBe(['label-7257'])
+        ->and(ImportWarningManager::getAllWarnings())->toBe([]);
+});
+
+it('stores a category entry once, comparing entry ids strictly', function (): void {
+    $set = logoListInjectedSet(
+        ['block_logo_list_filter_ids' => ['7255', '7256', '7908']],
+        ['logos_item_categories:7255' => ['1'], 'logos_item_categories:7256' => ['01'], 'logos_item_categories:7908' => ['1']],
+    );
+
+    expect($set['logo_list_filter_category'] ?? null)->toBe(['1', '01']);
+});
+
+it('reports an unresolved label id given as a number with the id as text', function (): void {
+    logoListInjectedSet(['block_logo_list_labels_ids' => [7511]], ['logos_item_categories:7908' => ['cat-7908']]);
+
+    expect(ImportWarningManager::getWarnings('content', 'logo_list_unresolved_term'))
+        ->toBe([logoListUnresolvedWarning('logo-list-label', '7511')]);
 });
 
 it('uses the lowest of several entries carrying one id, and reports the tie', function (): void {
