@@ -23,6 +23,9 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\Location
  *   deanship, which `role_title` stores as an `institutional_leadership` title and so becomes an
  *   `institutional_leadership_role` set (#1076).
  * - `physician_clinical_admin_title` rows become `clinical_leadership_role` sets.
+ * - An academic admin title the crosswalk does not hold that names an endowed or named chair
+ *   (`CHAIR_PATTERN`) is a recognition rather than a job title, so it is returned in `chairs`
+ *   for `ProviderRepeaterMapper` to write as an award (#1088).
  *
  * The academic department is the `organizations` entry holding an academic-unit role with
  * the WordPress term's slug, and the clinical service line is matched the way the
@@ -149,6 +152,13 @@ final class ProviderTitleMapper
     ];
 
     /**
+     * An endowed or named chair in an academic admin title: `Endowed`, `Distinguished` or
+     * `Named` before `Chair`. A plain `Chair` or `Department Chair` does not match, and a
+     * crosswalk title is mapped before this is read (#1088).
+     */
+    public const string CHAIR_PATTERN = '/\b(?:endowed|distinguished|named)\s+chair\b/iu';
+
+    /**
      * Lists the academic-unit `organizations` entries as slug to id.
      *
      * @var Closure(): array<string, string>
@@ -256,13 +266,14 @@ final class ProviderTitleMapper
      *
      * @param  array<string, string>  $meta  The provider's postmeta, one value per key
      * @param  Closure(string): array<array-key, array{slug: string, name: string}>  $terms  The export's terms in one taxonomy, by term id
-     * @return array{data: array<string, list<array<string, mixed>>>, unreadable: list<string>, notes: list<string>} The replicator, each value left out, and each value to check
+     * @return array{data: array<string, list<array<string, mixed>>>, unreadable: list<string>, notes: list<string>, chairs: list<string>} The replicator, each value left out, each value to check, and each endowed or named chair title
      */
     public function map(array $meta, Closure $terms): array
     {
         $rows = [];
         $unreadable = [];
         $notes = [];
+        $chairs = [];
 
         foreach (self::REPEATERS as $repeater => [$titleKey, $taxonomy, $configuration, $set]) {
             // A blank or absent count reads as no rows; one that is not digits is reported too
@@ -308,6 +319,13 @@ final class ProviderTitleMapper
                     $parts = self::TITLES[$rowConfiguration][$key] ?? null;
                 }
 
+                // An endowed or named chair is a recognition, written as an award (#1088)
+                if ($parts === null && $configuration === 'academic_leadership' && preg_match(self::CHAIR_PATTERN, $name) === 1) {
+                    $chairs[] = trim($name);
+
+                    continue;
+                }
+
                 if ($parts === null) {
                     $unreadable[] = "{$repeater}: title '{$name}' has no structured {$configuration} title";
 
@@ -343,7 +361,7 @@ final class ProviderTitleMapper
             }
         }
 
-        return ['data' => $rows === [] ? [] : ['job_title' => $rows], 'unreadable' => $unreadable, 'notes' => $notes];
+        return ['data' => $rows === [] ? [] : ['job_title' => $rows], 'unreadable' => $unreadable, 'notes' => $notes, 'chairs' => $chairs];
     }
 
     /**

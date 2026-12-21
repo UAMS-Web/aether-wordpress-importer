@@ -19,6 +19,9 @@ use Illuminate\Support\Str;
  *   partial date (`YYYY`, or `YYYY-MM` for a month and year), and the information as notes.
  *   A year range takes its last year; a year that is blank or not a date leaves the award
  *   undated. Either is noted for an editor's check, because the date is required.
+ * - An endowed or named chair `ProviderTitleMapper` found in an academic admin title becomes
+ *   an undated `award` set too, noted the same way, unless an award already carries that
+ *   title (#1088).
  * - `schema_alternatename` rows become `free_text` sets in `alternate_name`.
  * - `schema_sameas` rows become `same_as` rows, with HTML entities decoded.
  * - `physician_schema_gmb_query` and `physician_gmb_exclude` become
@@ -57,9 +60,10 @@ final class ProviderRepeaterMapper
      * Map a provider's repeaters and Google Business Profile values.
      *
      * @param  array<string, string>  $meta  The provider's postmeta, one value per key
+     * @param  list<string>  $chairs  The endowed or named chair titles in the academic admin titles
      * @return array{data: array<string, mixed>, unreadable: list<string>, notes: list<string>} The entry data, each value left out, and each value to check
      */
-    public function map(array $meta): array
+    public function map(array $meta, array $chairs = []): array
     {
         $data = [];
         $unreadable = [];
@@ -101,6 +105,19 @@ final class ProviderRepeaterMapper
             }
 
             $awards[] = $award;
+        }
+
+        // Each chair held as a recognition, once, and undated (#1088)
+        $held = array_flip(array_map(static fn (array $award): string => mb_strtolower($award['title']), $awards));
+
+        foreach ($chairs as $chair) {
+            if (isset($held[mb_strtolower($chair)])) {
+                continue;
+            }
+
+            $held[mb_strtolower($chair)] = $chair;
+            $awards[] = ['id' => ($this->rowId)(), 'type' => 'award', 'enabled' => true, 'title' => $chair];
+            $notes[] = "physician_academic_admin_title: '{$chair}' is an endowed or named chair, and is imported as an undated award";
         }
 
         if ($awards !== []) {

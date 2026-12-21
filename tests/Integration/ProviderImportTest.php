@@ -295,6 +295,29 @@ it('maps the resident profile group and medical school', function (): void {
         ->toBe([['type' => 'post_secondary', 'enabled' => true, 'organization' => 'university-of-arkansas-for-medical-sciences', 'activity' => 'md']]);
 });
 
+it('imports an endowed or named chair in the academic admin titles as an award, not a leadership title (#1088)', function (): void {
+    $export = file_get_contents(providerExport());
+
+    if (! is_string($export)) {
+        throw new RuntimeException('Could not read the fixture export.');
+    }
+
+    // The provider's one academic admin title becomes a distinguished chair
+    $swapped = str_replace('<![CDATA[Department Chair]]>', '<![CDATA[Harry P. Ward Chancellor&#039;s Distinguished Chair of Medicine]]>', $export, $count);
+    $path = TemporaryFileRegistry::create('provider-import-chair');
+    file_put_contents($path, $swapped);
+
+    providerImportRun(path: $path);
+    $mccoy = providerEntry('leonard-mccoy');
+    $awards = (array) $mccoy->get('awards');
+
+    expect($count)->toBe(1)
+        ->and(array_column($awards, 'title'))->toBe(['Teaching Award', "Harry P. Ward Chancellor's Distinguished Chair of Medicine"])
+        ->and(array_column($awards, 'award_date'))->toBe(['2025'])
+        ->and(array_column((array) $mccoy->get('job_title'), 'type'))->not->toContain('academic_leadership_role')
+        ->and(json_encode(ImportWarningManager::getWarnings('content', 'provider_values_not_imported'), JSON_THROW_ON_ERROR))->not->toContain('Distinguished Chair');
+});
+
 it('reads the stored trainee type radio first, and the old resident toggle only without it (#873)', function (string $slug, array $meta, ?string $expected, ?string $detail): void {
     providerImportRun(path: providerTraineeTypeExport($slug, $meta));
     $entry = providerEntry($slug);

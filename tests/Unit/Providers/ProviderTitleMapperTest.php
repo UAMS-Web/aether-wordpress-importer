@@ -116,6 +116,7 @@ it('maps faculty, academic leadership and clinical leadership titles in that ord
         ]],
         'unreadable' => [],
         'notes' => [],
+        'chairs' => [],
     ]);
 });
 
@@ -137,15 +138,15 @@ it('reports a title with no structured equivalent and a department with no acade
             "physician_academic_appointment: title 'Dr. & Mrs. Leeman King Endowed Chair' has no structured faculty title",
             "physician_academic_appointment: department 'college-of-medicine' (College of Medicine) has no academic-unit organizations entry",
             'physician_academic_appointment: row 2 has the title 99, which is not in the export',
-            "physician_academic_admin_title: title 'Harry P. Ward Chancellor's Distinguished Chair of Medicine' has no structured academic_leadership title",
         ],
         'notes' => [],
+        'chairs' => ["Harry P. Ward Chancellor's Distinguished Chair of Medicine"],
     ]);
 });
 
 it('writes nothing for no titles', function (): void {
     expect(providerTitleMapper()->map(['physician_academic_appointment' => '0', 'physician_academic_admin_title' => ''], providerTitleTerms()))
-        ->toBe(['data' => [], 'unreadable' => [], 'notes' => []]);
+        ->toBe(['data' => [], 'unreadable' => [], 'notes' => [], 'chairs' => []]);
 });
 
 it('maps every crosswalk title to an option its configuration offers', function (string $configuration, string $name): void {
@@ -259,6 +260,7 @@ it('reads only the rows its count names, and reports each unreadable row without
             "physician_clinical_admin_title: row count '1x' is not digits",
         ],
         'notes' => [],
+        'chairs' => [],
     ])->and($reads)->toBe(1);
 });
 
@@ -277,6 +279,7 @@ it('reads nothing for a zero count, and reports nothing for a row with no values
         ]],
         'unreadable' => [],
         'notes' => [],
+        'chairs' => [],
     ]);
 });
 
@@ -306,12 +309,13 @@ it('keeps the part a faculty row has when the other is missing, and only for fac
             "physician_academic_appointment: department 'college-of-medicine' (College of Medicine) has no academic-unit organizations entry",
         ],
         'notes' => ['physician_academic_appointment: row 2 has a department and no title'],
+        'chairs' => [],
     ]);
 });
 
 it('writes and reports nothing for a faculty row the export gives neither field (#868)', function (): void {
     expect(providerTitleMapper()->map(['physician_academic_appointment' => '1'], providerTitleTerms()))
-        ->toBe(['data' => [], 'unreadable' => [], 'notes' => []]);
+        ->toBe(['data' => [], 'unreadable' => [], 'notes' => [], 'chairs' => []]);
 });
 
 it('gives each row a random eight-character id by default', function (): void {
@@ -348,7 +352,7 @@ it('reads rows from the first, and none for a count that is not a number, which 
         'physician_clinical_admin_title_-1_clinical_admin_title_tax' => '30',
         'physician_academic_admin_title' => 'two',
         'physician_academic_admin_title_0_academic_admin_title_tax' => '22',
-    ], providerTitleTerms()))->toBe(['data' => [], 'unreadable' => ["physician_academic_admin_title: row count 'two' is not digits"], 'notes' => []]);
+    ], providerTitleTerms()))->toBe(['data' => [], 'unreadable' => ["physician_academic_admin_title: row count 'two' is not digits"], 'notes' => [], 'chairs' => []]);
 });
 
 it('gives a folded department the entry it was folded into, in an appointment and an admin title (#1070)', function (): void {
@@ -406,6 +410,7 @@ it('keeps the department of a row with one of the added titles (#1075)', functio
             ]]],
             'unreadable' => [],
             'notes' => [],
+            'chairs' => [],
         ]);
 });
 
@@ -428,6 +433,7 @@ it('maps each deanship in the academic admin titles to an institutional leadersh
         ]]],
         'unreadable' => [],
         'notes' => [],
+        'chairs' => [],
     ]);
 })->with([
     'Dean' => ['Dean', ['role' => 'dean'], [], ''],
@@ -453,6 +459,7 @@ it('keeps a deanship row without a department its set cannot hold, and reports t
             ]]],
             'unreadable' => $unreadable,
             'notes' => [],
+            'chairs' => [],
         ]);
 })->with([
     'an academic department' => ['40', ["physician_academic_admin_title: department 'pediatrics' (Department of Pediatrics) has no institutional-department organizations entry, which is the only kind a deanship row holds"]],
@@ -489,10 +496,10 @@ it('maps a deanship only from the academic admin titles, and still reports a tit
         ]]],
         'unreadable' => [
             "physician_academic_appointment: title 'Dean' has no structured faculty title",
-            "physician_academic_admin_title: title 'Harry P. Ward Chancellor's Distinguished Chair of Medicine' has no structured academic_leadership title",
             "physician_clinical_admin_title: title 'Dean' has no structured clinical_leadership title",
         ],
         'notes' => [],
+        'chairs' => ["Harry P. Ward Chancellor's Distinguished Chair of Medicine"],
     ]);
 });
 
@@ -518,3 +525,58 @@ it('reads the institutional departments once, and only for a deanship row with a
 
     expect([$first, $reads])->toBe([0, 1]);
 });
+
+/**
+ * Map one title in a repeater, with the export holding only that title.
+ *
+ * @param  string  $repeater  The repeater
+ * @param  string  $taxonomy  The repeater's title taxonomy
+ * @param  string  $titleKey  The row's title field
+ * @param  string  $name  The title's term name
+ * @return array{data: array<string, list<array<string, mixed>>>, unreadable: list<string>, notes: list<string>, chairs: list<string>} The result
+ */
+function providerSingleTitle(string $repeater, string $taxonomy, string $titleKey, string $name): array
+{
+    return providerTitleMapper()->map(
+        [$repeater => '1', "{$repeater}_0_{$titleKey}" => '7'],
+        static fn (string $requested): array => $requested === $taxonomy ? ['7' => ['slug' => 'title', 'name' => $name]] : []
+    );
+}
+
+it('returns an endowed or named chair in the academic admin titles as a chair, not a title or a report (#1088)', function (string $name, string $chair): void {
+    expect(providerSingleTitle('physician_academic_admin_title', 'academic_admin_title', 'academic_admin_title_tax', $name))->toBe([
+        'data' => [],
+        'unreadable' => [],
+        'notes' => [],
+        'chairs' => [$chair],
+    ]);
+})->with([
+    'a distinguished chair' => ['Harry P. Ward Chancellor&#039;s Distinguished Chair of Medicine', "Harry P. Ward Chancellor's Distinguished Chair of Medicine"],
+    'an endowed chair, padded' => ['  Jane Doe Endowed Chair in Surgery ', 'Jane Doe Endowed Chair in Surgery'],
+    'a named chair in lower case' => ['named chair in pediatrics', 'named chair in pediatrics'],
+]);
+
+it('keeps a leadership chair a leadership title, and still reports a chair title the pattern does not name (#1088)', function (string $name, array $unreadable, int $rows): void {
+    $mapped = providerSingleTitle('physician_academic_admin_title', 'academic_admin_title', 'academic_admin_title_tax', $name);
+
+    expect($mapped['chairs'])->toBe([])
+        ->and($mapped['unreadable'])->toBe($unreadable)
+        ->and(\count($mapped['data']['job_title'] ?? []))->toBe($rows);
+})->with([
+    'Department Chair' => ['Department Chair', [], 1],
+    'Department Vice Chair' => ['Department Vice Chair', [], 1],
+    'a plain Chair' => ['Chair', ["physician_academic_admin_title: title 'Chair' has no structured academic_leadership title"], 0],
+    'an endowed fund chairman' => ['Chairman, Endowed Fund', ["physician_academic_admin_title: title 'Chairman, Endowed Fund' has no structured academic_leadership title"], 0],
+]);
+
+it('reports an endowed chair in the faculty or clinical titles rather than returning it as a chair (#1088)', function (string $repeater, string $taxonomy, string $titleKey, string $configuration): void {
+    expect(providerSingleTitle($repeater, $taxonomy, $titleKey, 'Jane Doe Endowed Chair'))->toBe([
+        'data' => [],
+        'unreadable' => ["{$repeater}: title 'Jane Doe Endowed Chair' has no structured {$configuration} title"],
+        'notes' => [],
+        'chairs' => [],
+    ]);
+})->with([
+    'faculty' => ['physician_academic_appointment', 'academic_title', 'academic_title_tax', 'faculty'],
+    'clinical leadership' => ['physician_clinical_admin_title', 'clinical_admin_title', 'clinical_admin_title_tax', 'clinical_leadership'],
+]);
