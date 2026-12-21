@@ -2011,3 +2011,20 @@ The standalone test bases now refuse stray HTTP: `StatamicTestCase` for `tests/I
 **Rejected: matching `division_academic` entries by title.** The titles differ by more than the "Division"/"Section" word (`Pediatric Pulmonology` against `Pediatric Pulmonology and Sleep Medicine`), and widening the role check would let other academic units match service-line terms.
 
 **Not in this decision.** Dietitians, Spine and Family Treatment Program have no entry, and stay reported.
+
+## 2026-12-20 Six department and program service lines name their entry (#1059)
+
+**Decided by Josh, 2026-12-20, on #1059.** Six WordPress `service_line` terms name a department or a program, not a service line. Each has an `organizations` entry, but the entry holds the `department_academic` or `program` role, which the service-line matcher does not consider, so each term now names its entry by id in `PinnedOrganizations::SERVICE_LINES`, beside the pins of #1037 and #1057. The Otolaryngology term names the entry for the Department of Otolaryngology, Head and Neck Surgery.
+
+| Term id | `service_line` slug | Entry slug | Entry role |
+| --- | --- | --- | --- |
+| 8144 | `kids-first` | `kids-first` | `program` |
+| 7969 | `department-of-pediatrics` | `pediatrics` | `department_academic` |
+| 8147 | `department-of-anesthesiology` | `anesthesiology` | `department_academic` |
+| 8165 | `department-of-surgery` | `surgery` | `department_academic` |
+| 8158 | `department-of-orthopaedic-surgery-and-rehabilitation` | `orthopaedic-surgery` | `department_academic` |
+| 8159 | `department-of-otolaryngology` | `otolaryngology-head-and-neck-surgery` | `department_academic` |
+
+**The same hold check applies**, so a term whose entry the site does not hold is still reported. The pins use entry ids, so the orthopaedic entry's slug change in `UAMS-Web/uams-statamic#2242` does not affect them. The slugs were read from the migration API's `service_line` terms (87 of 87 read) and the entry ids from the host's `organizations` content, both on 2026-12-20.
+
+**Rejected: matching `department_academic` and `program` entries by slug or title.** Widening the role check would let every department and program match service line terms, not only these six.

@@ -133,6 +133,7 @@ Matching a location's or provider's organizations reads the entry's role, slug a
 | `service_line` `college-of-medicine` | `f26c8fc0-1674-5eb9-ba0c-818c78c6297b` |
 | `brand_organization` `dhs` | `ae6d806b-00b3-4d00-99e9-94659b6a3221` |
 | `brand_organization` `baptist-health` | `da29bc86-b61a-4d0b-8f29-7d74aca834df` |
+| `service_line` `kids-first` and five `department-of-...` terms (#1059) | one `program` or `department_academic` entry each, listed in `PinnedOrganizations` and in the decision log |
 | `service_line` `section-of-...`, the 23 sections of the Department of Pediatrics | one `division_academic` section entry each, listed in `PinnedOrganizations` and in the decision log |
 
 The `service_line` values apply to a location's service lines, a provider's service line and a clinical leadership title; the two brands apply to a location's third-party brand. Where the site has no entry with that ID, the value is matched as any other, and reported when nothing matches.
