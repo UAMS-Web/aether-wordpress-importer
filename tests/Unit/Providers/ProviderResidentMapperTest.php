@@ -245,3 +245,17 @@ it('matches a year by slug whatever its title, by a padded title, and by a numer
     'by padded title' => ['1', ['year-one' => ' first year '], 'year-one'],
     'by a numeric slug' => ['2', [2024 => '2024'], '2024'],
 ]);
+
+it('gives a resident in a folded department the entry it was folded into (#1070)', function (): void {
+    $mapper = new ProviderResidentMapper(
+        static fn (string $list): array => [],
+        static fn (string $taxonomy): ?array => null,
+        static fn (): array => ['orthopaedic-surgery-and-rehabilitation' => 'org-ortho']
+    );
+    $terms = static fn (string $taxonomy): array => $taxonomy === 'academic_department'
+        ? ['12' => ['slug' => 'orthopaedic-surgery', 'name' => 'Department of Orthopaedic Surgery and Rehabilitation']]
+        : [];
+
+    expect($mapper->map(providerResidentMeta(['academic_department' => '12']), $terms))
+        ->toBe(['data' => ['home_country_query' => 'us', 'resident_academic_department' => 'org-ortho'], 'unreadable' => []]);
+});

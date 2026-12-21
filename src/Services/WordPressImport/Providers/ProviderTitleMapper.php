@@ -25,7 +25,8 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\Location
  * The academic department is the `organizations` entry holding an academic-unit role with
  * the WordPress term's slug, and the clinical service line is matched the way the
  * provider's own service line is. Neither is created, and one that does not match is
- * reported. The free-text `academic_title` subfield is superseded by the term and is not
+ * reported. A department the `organizations` collection folded into another entry is
+ * matched to that entry through `FOLDED_DEPARTMENTS` (#1070). The free-text `academic_title` subfield is superseded by the term and is not
  * read.
  *
  * A faculty row missing its title or its department keeps the part it has (#868), because a
@@ -101,6 +102,17 @@ final class ProviderTitleMapper
     ];
 
     /**
+     * WordPress department slugs whose `organizations` entry was folded into another
+     * entry, mapped to that entry's slug (#1070).
+     *
+     * @var array<string, string>
+     */
+    public const array FOLDED_DEPARTMENTS = [
+        'orthopaedic-surgery' => 'orthopaedic-surgery-and-rehabilitation',
+        'physical-medicine-and-rehabilitation' => 'orthopaedic-surgery-and-rehabilitation',
+    ];
+
+    /**
      * Lists the academic-unit `organizations` entries as slug to id.
      *
      * @var Closure(): array<string, string>
@@ -149,6 +161,26 @@ final class ProviderTitleMapper
             'organizations',
             static fn (Entry $entry): mixed => \in_array($entry->get('organization_role'), self::ACADEMIC_UNIT_ROLES, true) ? $entry->slug() : null
         );
+    }
+
+    /**
+     * Find the academic unit for a WordPress department slug: the entry with that slug,
+     * else the entry `FOLDED_DEPARTMENTS` names for it.
+     *
+     * @param  array<string, string>  $academicUnitIds  The academic-unit entry ids, by slug
+     * @param  string  $slug  The WordPress department's slug
+     * @return ?string The entry id, or null when none matches
+     */
+    public static function academicUnitId(array $academicUnitIds, string $slug): ?string
+    {
+        // A department whose own entry still exists keeps it
+        if (isset($academicUnitIds[$slug])) {
+            return $academicUnitIds[$slug];
+        }
+
+        $folded = self::FOLDED_DEPARTMENTS[$slug] ?? null;
+
+        return $folded === null ? null : $academicUnitIds[$folded] ?? null;
     }
 
     /**
@@ -284,7 +316,7 @@ final class ProviderTitleMapper
         }
 
         $this->academicUnitIds ??= ($this->academicUnits)();
-        $id = $this->academicUnitIds[$term['slug']] ?? null;
+        $id = self::academicUnitId($this->academicUnitIds, $term['slug']);
 
         if ($id === null) {
             $unreadable[] = "{$repeater}: department '{$term['slug']}' (".html_entity_decode($term['name'], ENT_QUOTES | ENT_HTML5, 'UTF-8').') has no academic-unit organizations entry';

@@ -117,7 +117,7 @@ final class ProviderResidentMapper
         if ($departmentId !== '') {
             $department = $terms('academic_department')[$departmentId] ?? null;
             $this->academicUnitIds ??= ($this->academicUnits)();
-            $id = $department === null ? null : $this->academicUnitIds[$department['slug']] ?? null;
+            $id = $department === null ? null : ProviderTitleMapper::academicUnitId($this->academicUnitIds, $department['slug']);
 
             if ($id !== null) {
                 $data['resident_academic_department'] = $id;
