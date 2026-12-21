@@ -105,20 +105,19 @@ final class StampedTermEntryResolver
     }
 
     /**
-     * Find the host's entries carrying a WordPress term id.
+     * Find the host's entries carrying a WordPress term id, on the site the run imports from.
      *
      * @param  string  $collection  The collection handle
      * @param  string  $site  The site handle
      * @param  int  $termId  The WordPress term id
-     * @param  ?string  $sourceSite  The source site the term is on, or null for the site the run imports
      * @return list<string> The entry ids, sorted
      */
-    public static function hostEntries(string $collection, string $site, int $termId, ?string $sourceSite = null): array
+    public static function hostEntries(string $collection, string $site, int $termId): array
     {
         $query = EntryQueryHelper::query();
         $query->where('collection', $collection);
         $query->where('locale', $site);
-        WordPressSource::constrain($query, $termId, WordPressSource::TERM, $sourceSite ?? ProcessingContext::getSourceSite());
+        WordPressSource::constrain($query, $termId, WordPressSource::TERM, ProcessingContext::getSourceSite());
 
         $found = $query->get();
         $ids = [];
