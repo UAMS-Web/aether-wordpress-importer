@@ -15,6 +15,8 @@ use Statamic\Facades\Entry as EntryFacade;
 use Statamic\Facades\Site;
 use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationServiceLineMatcher;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\PinnedOrganizations;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderTermMapper;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 
 uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
@@ -111,3 +113,79 @@ it('reports the college when the chosen id is not an organization (#1037)', func
         'unreadable' => ["service_line 'college-of-medicine' (College of Medicine) has no service-line organization"],
     ]);
 })->with([null, 'pages']);
+
+/**
+ * The pediatric section terms of #1057: id, slug and name as the export reads them, and the entry each names.
+ *
+ * @return array<string, array{string, string, string, string}> The term id, slug, name and entry id, by slug
+ */
+function pediatricSectionPins(): array
+{
+    $rows = [
+        ['7970', 'section-of-adolescent-medicine', 'Division of Adolescent Medicine', '18ba59df-9a8d-52bb-a1f8-fa4fefe2b214'],
+        ['7971', 'section-of-allergy-and-immunology', 'Division of Pediatric Allergy and Immunology', '295ba7a3-6458-5ef7-8f61-9258463af39a'],
+        ['7972', 'section-of-children-at-risk', 'Division of Children at Risk', '1b9a5c25-aa86-5a87-bdff-b2b3e25f9ea5'],
+        ['7973', 'section-of-clinical-informatics', 'Division of Clinical Informatics', '1ba18d5d-0e71-5f82-923d-c4398df6afe6'],
+        ['7974', 'section-of-community-pediatrics', 'Division of Community Pediatrics', '25348fa0-60f0-525b-81e1-aec91ca818fb'],
+        ['7976', 'section-of-developmental-pediatrics', 'Division of Developmental Pediatrics', '1215fde3-5952-530d-9f22-b29f6efe4726'],
+        ['7977', 'section-of-general-pediatrics', 'Division of General Pediatrics', '12963494-d258-5334-94e9-0d9e8494ac9f'],
+        ['7978', 'section-of-genetics-and-metabolism', 'Division of Genetics and Metabolism', 'd3127509-3c28-50b4-a804-1bba455b1509'],
+        ['7979', 'section-of-neonatology', 'Division of Neonatology', 'dad71173-179d-546a-ba18-7a2b8cf147bf'],
+        ['7980', 'section-of-pediatric-cardiology', 'Division of Pediatric Cardiology', '4c4d3696-c4d2-5b24-865b-cff46cef668d'],
+        ['7981', 'section-of-pediatric-critical-care-medicine', 'Division of Pediatric Critical Care Medicine', 'ccf99117-80f4-5055-8ca7-f1a9b64be53e'],
+        ['7982', 'section-of-pediatric-emergency-medicine-pharmacology-and-toxicology', 'Division of Pediatric Emergency Medicine, Pharmacology, and Toxicology', '675fe481-944c-5083-bbf2-1695922abc4e'],
+        ['7983', 'section-of-pediatric-endocrinology', 'Division of Pediatric Endocrinology', 'd23ef007-6e3c-504a-81e4-58b4b368326e'],
+        ['7984', 'section-of-pediatric-gastroenterology-hepatology-and-nutrition', 'Division of Pediatric Gastroenterology, Hepatology, and Nutrition', '96d7aede-b66d-569b-888b-7e8dcabf2951'],
+        ['7985', 'section-of-pediatric-hematology-and-oncology', 'Division of Pediatric Hematology and Oncology', 'bffe841c-7da0-57df-888f-432abe0dfa26'],
+        ['7986', 'section-of-pediatric-hospital-medicine', 'Division of Pediatric Hospital Medicine', 'c7736663-c9ee-5bf6-a81f-acbeba872f3c'],
+        ['7987', 'section-of-pediatric-infectious-diseases', 'Division of Pediatric Infectious Diseases', '7b7f656e-5af6-5865-8079-0b467f383a2b'],
+        ['7988', 'section-of-pediatric-nephrology', 'Division of Pediatric Nephrology', '3f86d81d-89ae-5481-8e5d-b4c733bdd63e'],
+        ['7989', 'section-of-pediatric-neurology', 'Division of Pediatric Neurology', 'b2fcc3d3-ee50-5add-8586-01ab6d05c848'],
+        ['7990', 'section-of-pediatric-physical-medicine-and-rehabilitation', 'Division of Pediatric Physical Medicine and Rehabilitation', 'c971dec3-221c-52a7-8995-6a4a6c0edcea'],
+        ['7991', 'section-of-pediatric-psychology', 'Division of Pediatric Psychology', '39bc77c8-44ee-5aea-a458-879c4ed842cb'],
+        ['7992', 'section-of-pediatric-pulmonology', 'Division of Pediatric Pulmonology', '07277b2b-1e7a-5eff-91bf-3e1654f21794'],
+        ['7993', 'section-of-pediatric-rheumatology', 'Division of Pediatric Rheumatology', 'e8f4e1dc-a483-589a-84ec-0391fe482f4d'],
+    ];
+
+    return array_combine(array_column($rows, 1), $rows);
+}
+
+it('pins exactly the 23 pediatric sections, each to its own entry (#1057)', function (): void {
+    $pins = array_map(static fn (array $row): string => $row[3], pediatricSectionPins());
+
+    expect($pins)->toHaveCount(23)
+        ->and(array_unique($pins))->toHaveCount(23)
+        ->and(array_intersect_key(PinnedOrganizations::SERVICE_LINES, $pins))->toBe($pins)
+        ->and(array_keys(array_diff_key(PinnedOrganizations::SERVICE_LINES, $pins)))->toBe(['college-of-medicine']);
+});
+
+it('takes the section entry a pediatric term is pinned to, whatever its role (#1057)', function (string $termId, string $slug, string $name, string $id): void {
+    serviceLineHostEntry('organizations', $id, 'pediatrics-section', ['title' => 'Section', 'organization_role' => 'division_academic']);
+
+    expect(new LocationServiceLineMatcher()->map($termId, [$termId => ['slug' => $slug, 'name' => $name]]))->toBe([
+        'data' => ['service_line_query' => true, 'service_line' => [$id]],
+        'unreadable' => [],
+    ]);
+})->with(pediatricSectionPins());
+
+it('reports a pediatric term whose section entry the site does not hold (#1057)', function (): void {
+    serviceLineHostEntry('organizations', 'some-other-entry', 'pediatrics-neonatology', ['title' => 'Section of Neonatology', 'organization_role' => 'division_academic']);
+
+    expect(new LocationServiceLineMatcher()->map('7979', ['7979' => ['slug' => 'section-of-neonatology', 'name' => 'Division of Neonatology']]))->toBe([
+        'data' => [],
+        'unreadable' => ["service_line 'section-of-neonatology' (Division of Neonatology) has no service-line organization"],
+    ]);
+});
+
+it('imports a provider with a pediatric term with its section as the service line (#1057)', function (): void {
+    serviceLineHostEntry('organizations', 'dad71173-179d-546a-ba18-7a2b8cf147bf', 'pediatrics-neonatology', ['title' => 'Section of Neonatology', 'organization_role' => 'division_academic']);
+    $terms = ['service_line' => ['7979' => ['slug' => 'section-of-neonatology', 'name' => 'Division of Neonatology']]];
+
+    $mapped = new ProviderTermMapper(serviceLines: new LocationServiceLineMatcher)->map(
+        ['physician_service_line' => '7979'],
+        static fn (string $taxonomy): array => $terms[$taxonomy] ?? []
+    );
+
+    expect($mapped['data'])->toBe(['service_line' => 'dad71173-179d-546a-ba18-7a2b8cf147bf'])
+        ->and($mapped['unreadable'])->toBe([]);
+});

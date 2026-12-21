@@ -1975,3 +1975,39 @@ The standalone test bases now refuse stray HTTP: `StatamicTestCase` for `tests/I
 **Rejected: an editor adds the 12 photos by hand before launch.** The importer already brings in every other image, and a by-hand photo was dropped again by the next run that overwrote the building.
 
 **Accepted cost.** A run given `--content-type` reads only the attachments its content refers to, and a building photo is not one of them, so on such a run the photo is reported instead of imported.
+
+## 2026-12-20 The 23 pediatric section service lines name their entry (#1057)
+
+**Decided by Josh, 2026-12-20, on #1057.** Each WordPress `service_line` term for a section of the Department of Pediatrics names its `organizations` entry by id in `PinnedOrganizations::SERVICE_LINES`, the mechanism #1037 added for `college-of-medicine`. The terms are titled "Division of ..." in WordPress and the entries "Section of ...", and the entries hold the `division_academic` role, so the service-line matcher could reach none of them. A provider or location carrying one of these terms gets the section as its service line.
+
+| Term id | `service_line` slug | Entry slug |
+| --- | --- | --- |
+| 7970 | `section-of-adolescent-medicine` | `pediatrics-adolescent-medicine` |
+| 7971 | `section-of-allergy-and-immunology` | `pediatrics-allergy-and-immunology` |
+| 7972 | `section-of-children-at-risk` | `pediatrics-children-at-risk` |
+| 7973 | `section-of-clinical-informatics` | `pediatrics-clinical-informatics` |
+| 7974 | `section-of-community-pediatrics` | `pediatrics-community-pediatrics` |
+| 7976 | `section-of-developmental-pediatrics` | `pediatrics-developmental-pediatrics` |
+| 7977 | `section-of-general-pediatrics` | `pediatrics-general-pediatrics` |
+| 7978 | `section-of-genetics-and-metabolism` | `pediatrics-genetics` |
+| 7979 | `section-of-neonatology` | `pediatrics-neonatology` |
+| 7980 | `section-of-pediatric-cardiology` | `pediatrics-cardiology` |
+| 7981 | `section-of-pediatric-critical-care-medicine` | `pediatrics-critical-care-medicine` |
+| 7982 | `section-of-pediatric-emergency-medicine-pharmacology-and-toxicology` | `pediatrics-emergency-medicine` |
+| 7983 | `section-of-pediatric-endocrinology` | `pediatrics-endocrinology` |
+| 7984 | `section-of-pediatric-gastroenterology-hepatology-and-nutrition` | `pediatrics-gastroenterology` |
+| 7985 | `section-of-pediatric-hematology-and-oncology` | `pediatrics-hematology-oncology` |
+| 7986 | `section-of-pediatric-hospital-medicine` | `pediatrics-hospital-medicine` |
+| 7987 | `section-of-pediatric-infectious-diseases` | `pediatrics-infectious-disease` |
+| 7988 | `section-of-pediatric-nephrology` | `pediatrics-nephrology` |
+| 7989 | `section-of-pediatric-neurology` | `pediatrics-neurology` |
+| 7990 | `section-of-pediatric-physical-medicine-and-rehabilitation` | `pediatrics-physical-medicine` |
+| 7991 | `section-of-pediatric-psychology` | `pediatrics-psychology` |
+| 7992 | `section-of-pediatric-pulmonology` | `pediatrics-pulmonary` |
+| 7993 | `section-of-pediatric-rheumatology` | `pediatrics-rheumatology` |
+
+**The same hold check applies.** An id is used only while the site holds that `organizations` entry; a term whose entry is absent is reported as having no service-line organization, as before. The slugs and the 23 entry ids were read from the migration API's `service_line` terms (87 of 87 read) and from the host's `organizations` content, both on 2026-12-20.
+
+**Rejected: matching `division_academic` entries by title.** The titles differ by more than the "Division"/"Section" word (`Pediatric Pulmonology` against `Pediatric Pulmonology and Sleep Medicine`), and widening the role check would let other academic units match service-line terms.
+
+**Not in this decision.** Dietitians, Spine and Family Treatment Program have no entry, and stay reported.
