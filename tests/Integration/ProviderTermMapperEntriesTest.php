@@ -127,6 +127,17 @@ it('lists the academic units, by slug, and nothing with another role', function 
         ->toBe(['pediatrics' => 'o-dept', 'neonatology' => 'o-div', 'genetics' => 'o-program', 'nursing' => 'o-degree', 'cardiology-fellowship' => 'o-fellowship', 'surgery-residency' => 'o-residency']);
 });
 
+it('lists the institutional departments, by slug, and nothing with another role (#1076)', function (): void {
+    providerEntriesSave('organizations', 'o-dean', 'office-of-the-dean', ['organization_role' => 'department_institutional']);
+    providerEntriesSave('organizations', 'o-hr', 'human-resources', ['organization_role' => 'department_institutional']);
+    providerEntriesSave('organizations', 'o-com', 'college-of-medicine', ['organization_role' => 'college']);
+    providerEntriesSave('organizations', 'o-dept', 'pediatrics', ['organization_role' => 'department_academic']);
+    providerEntriesSave('organizations', 'o-none', 'none');
+
+    expect(ProviderTitleMapper::institutionalUnitIds())
+        ->toBe(['office-of-the-dean' => 'o-dean', 'human-resources' => 'o-hr']);
+});
+
 it('reads credentials, patient types and clinical specializations from Statamic by default', function (): void {
     $taxonomy = TaxonomyFacade::make('credentials');
 
