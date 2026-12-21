@@ -43,7 +43,7 @@ function providerTitleTerms(): Closure
         'academic_admin_title' => [
             '20' => ['slug' => 'vice-chair-education', 'name' => 'Department Vice Chair for Education'],
             '21' => ['slug' => 'clerkship-co-director', 'name' => 'Medical Student Clerkship Co-director'],
-            '22' => ['slug' => 'section-chief', 'name' => 'Section Chief'],
+            '22' => ['slug' => 'distinguished-chair', 'name' => "Harry P. Ward Chancellor's Distinguished Chair of Medicine"],
         ],
         'clinical_admin_title' => [
             '30' => ['slug' => 'service-line-director', 'name' => 'Service Line Director'],
@@ -68,9 +68,10 @@ function providerTitleTerms(): Closure
  * @param  array<array-key, mixed>  $parts  The parts that are set
  * @param  array<array-key, mixed>  $options  The title options that are on
  * @param  string  $scope  The scope name
+ * @param  string  $joiner  The scope joiner
  * @return array<string, mixed> The value
  */
-function providerRoleTitle(string $configuration, array $parts, array $options = [], string $scope = ''): array
+function providerRoleTitle(string $configuration, array $parts, array $options = [], string $scope = '', string $joiner = 'for'): array
 {
     return [
         'configuration' => $configuration,
@@ -82,7 +83,7 @@ function providerRoleTitle(string $configuration, array $parts, array $options =
         'object' => $parts['object'] ?? null,
         'positional_qualifier' => $parts['positional_qualifier'] ?? null,
         'role' => $parts['role'],
-        'scope' => ['scope_joiner' => 'for', 'scope_article' => null, 'scope_name' => $scope],
+        'scope' => ['scope_joiner' => $joiner, 'scope_article' => null, 'scope_name' => $scope],
     ];
 }
 
@@ -133,7 +134,7 @@ it('reports a title with no structured equivalent and a department with no acade
             "physician_academic_appointment: title 'Dr. & Mrs. Leeman King Endowed Chair' has no structured faculty title",
             "physician_academic_appointment: department 'college-of-medicine' (College of Medicine) has no academic-unit organizations entry",
             'physician_academic_appointment: row 2 has the title 99, which is not in the export',
-            "physician_academic_admin_title: title 'Section Chief' has no structured academic_leadership title",
+            "physician_academic_admin_title: title 'Harry P. Ward Chancellor's Distinguished Chair of Medicine' has no structured academic_leadership title",
         ],
         'notes' => [],
     ]);
@@ -147,7 +148,7 @@ it('writes nothing for no titles', function (): void {
 it('maps every crosswalk title to an option its configuration offers', function (string $configuration, string $name): void {
     $parts = ProviderTitleMapper::TITLES[$configuration][$name];
 
-    expect($parts['role'])->toBeIn(['faculty' => ['professor', 'instructor', 'lecturer'], 'academic_leadership' => ['chair', 'director'], 'clinical_leadership' => ['director', 'administrator']][$configuration])
+    expect($parts['role'])->toBeIn(['faculty' => ['professor', 'instructor', 'lecturer'], 'academic_leadership' => ['chair', 'chief', 'director'], 'clinical_leadership' => ['director', 'administrator']][$configuration])
         ->and($parts['object'] ?? null)->toBeIn(['faculty' => [null], 'academic_leadership' => [null, 'department', 'division', 'fellowship_program', 'medical_student_clerkship', 'residency_program', 'section', 'training'], 'clinical_leadership' => [null, 'service_line']][$configuration])
         ->and($parts['scope_qualifier'] ?? null)->toBeIn($configuration === 'faculty' ? [null, 'clinical', 'research'] : [null])
         ->and($parts['positional_qualifier'] ?? null)->toBeIn($configuration === 'academic_leadership' ? [null, 'vice', 'deputy'] : [null]);
@@ -159,7 +160,7 @@ it('maps every crosswalk title to an option its configuration offers', function 
     }
 });
 
-it('maps each WordPress title to its structured parts, whatever its case and spacing', function (string $configuration, string $name, array $parts, array $options, string $scope): void {
+it('maps each WordPress title to its structured parts, whatever its case and spacing', function (string $configuration, string $name, array $parts, array $options, string $scope, string $joiner = 'for'): void {
     [$repeater, $titleKey, $taxonomy] = [
         'faculty' => ['physician_academic_appointment', 'academic_title_tax', 'academic_title'],
         'academic_leadership' => ['physician_academic_admin_title', 'academic_admin_title_tax', 'academic_admin_title'],
@@ -171,7 +172,7 @@ it('maps each WordPress title to its structured parts, whatever its case and spa
         static fn (string $requested): array => $requested === $taxonomy ? ['7' => ['slug' => 't', 'name' => ' '.mb_strtoupper($name).' ']] : []
     );
 
-    expect($mapped['data']['job_title'][0]['title'] ?? null)->toBe(providerRoleTitle($configuration, $parts, $options, $scope))
+    expect($mapped['data']['job_title'][0]['title'] ?? null)->toBe(providerRoleTitle($configuration, $parts, $options, $scope, $joiner))
         ->and($mapped['unreadable'])->toBe([]);
 })->with([
     ['faculty', 'professor', ['role' => 'professor'], [], ''],
@@ -193,6 +194,12 @@ it('maps each WordPress title to its structured parts, whatever its case and spa
     ['academic_leadership', 'medical student clerkship director', ['object' => 'medical_student_clerkship', 'role' => 'director'], [], ''],
     ['academic_leadership', 'medical student clerkship co-director', ['object' => 'medical_student_clerkship', 'role' => 'director'], ['co_prefix'], ''],
     ['academic_leadership', 'associate training director', ['hierarchical_modifier' => 'associate', 'object' => 'training', 'role' => 'director'], [], ''],
+    ['academic_leadership', 'section chief', ['object' => 'section', 'role' => 'chief'], [], ''],
+    ['academic_leadership', 'division chief', ['object' => 'division', 'role' => 'chief'], [], ''],
+    ['academic_leadership', 'department vice chair for residency affairs', ['object' => 'department', 'positional_qualifier' => 'vice', 'role' => 'chair'], [], 'residency affairs'],
+    ['academic_leadership', 'department vice chair for professional development', ['object' => 'department', 'positional_qualifier' => 'vice', 'role' => 'chair'], [], 'professional development'],
+    ['academic_leadership', 'fellowship program associate director', ['hierarchical_modifier' => 'associate', 'object' => 'fellowship_program', 'role' => 'director'], [], ''],
+    ['academic_leadership', 'director of clinical education', ['role' => 'director'], [], 'clinical education', 'of'],
     ['clinical_leadership', 'service line director', ['object' => 'service_line', 'role' => 'director'], [], ''],
 ]);
 
@@ -378,3 +385,23 @@ it('matches a department by its own entry first, then the entry it was folded in
     'a folded department whose entry is missing too' => [['pediatrics' => 'o-peds'], 'orthopaedic-surgery', null],
     'a department with no entry and no mapping' => [['orthopaedic-surgery-and-rehabilitation' => 'o-ortho'], 'college-of-medicine', null],
 ]);
+
+it('keeps the department of a row with one of the added titles (#1075)', function (): void {
+    expect(providerTitleMapper()->map([
+        'physician_academic_admin_title' => '1',
+        'physician_academic_admin_title_0_academic_admin_title_tax' => '7',
+        'physician_academic_admin_title_0_department' => '40',
+    ], static fn (string $taxonomy): array => $taxonomy === 'academic_admin_title'
+        ? ['7' => ['slug' => 'section-chief', 'name' => 'Section Chief']]
+        : providerTitleTerms()($taxonomy)))->toBe([
+            'data' => ['job_title' => [[
+                'id' => 'r1',
+                'type' => 'academic_leadership_role',
+                'enabled' => true,
+                'title' => providerRoleTitle('academic_leadership', ['object' => 'section', 'role' => 'chief']),
+                'department' => 'o-peds',
+            ]]],
+            'unreadable' => [],
+            'notes' => [],
+        ]);
+});
