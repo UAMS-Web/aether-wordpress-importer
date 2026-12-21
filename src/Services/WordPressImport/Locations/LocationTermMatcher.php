@@ -42,11 +42,14 @@ final class LocationTermMatcher
      *
      * Listed one by one rather than matched by spelling, because the host's
      * categories hold both `-center` and `-centre` slugs (wordpress-importer#1027).
+     * The WordPress recognition `best-doctors-in-arkansas-2020` is the list the
+     * host titles with its publisher's prefix under another slug (#1069).
      *
      * @var array<string, array<string, string>>
      */
     public const array ALIASES = [
         'google_business_profile_categories' => ['community-health-centre' => 'community-health-center'],
+        'recognition_lists' => ['best-doctors-in-arkansas-2020' => 'best-doctors-in-america-2020'],
     ];
 
     /**
