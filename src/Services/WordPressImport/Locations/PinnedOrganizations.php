@@ -10,9 +10,10 @@ use Statamic\Facades\Entry as EntryFacade;
 /**
  * The `organizations` entries chosen for WordPress values that matching cannot reach (wordpress-importer#1037).
  *
- * A college is not a service line, the pediatric sections are academic divisions titled
- * unlike their WordPress terms (#1057), and the two brands are slugged in WordPress unlike any
- * title they could be matched by, so each value names its entry's id. An id is used only
+ * A college, a department and a program are not service lines (#1059), the pediatric
+ * sections are academic divisions titled unlike their WordPress terms (#1057), and the two
+ * brands are slugged in WordPress unlike any title they could be matched by, so each value
+ * names its entry's id. An id is used only
  * while the site holds that entry, so a value whose entry is absent is still reported.
  */
 final class PinnedOrganizations
@@ -24,6 +25,13 @@ final class PinnedOrganizations
      */
     public const array SERVICE_LINES = [
         'college-of-medicine' => 'f26c8fc0-1674-5eb9-ba0c-818c78c6297b',
+        // Departments and a program that a service line term names, whose entries hold another role (#1059)
+        'kids-first' => 'f652037f-9b6b-52ea-839f-4a02b23a83c4',
+        'department-of-pediatrics' => '3a91dd78-ec80-514c-b921-7eacded0d6ce',
+        'department-of-anesthesiology' => 'd222ee46-c16b-5930-b655-cf1fb8a5e483',
+        'department-of-surgery' => 'eef54bfb-8768-52cb-bf85-87992d76986c',
+        'department-of-orthopaedic-surgery-and-rehabilitation' => 'f2ebc6cf-5c4e-5ebf-9157-de8de474f2c2',
+        'department-of-otolaryngology' => '3828d64c-298e-59c1-83ec-4152cb157b98',
         // The pediatric sections, named "Division of" in WordPress and "Section of" on the site (#1057)
         'section-of-adolescent-medicine' => '18ba59df-9a8d-52bb-a1f8-fa4fefe2b214',
         'section-of-allergy-and-immunology' => '295ba7a3-6458-5ef7-8f61-9258463af39a',

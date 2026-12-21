@@ -156,7 +156,7 @@ it('pins exactly the 23 pediatric sections, each to its own entry (#1057)', func
     expect($pins)->toHaveCount(23)
         ->and(array_unique($pins))->toHaveCount(23)
         ->and(array_intersect_key(PinnedOrganizations::SERVICE_LINES, $pins))->toBe($pins)
-        ->and(array_keys(array_diff_key(PinnedOrganizations::SERVICE_LINES, $pins)))->toBe(['college-of-medicine']);
+        ->and(array_keys(array_diff_key(PinnedOrganizations::SERVICE_LINES, $pins, departmentProgramPins())))->toBe(['college-of-medicine']);
 });
 
 it('takes the section entry a pediatric term is pinned to, whatever its role (#1057)', function (string $termId, string $slug, string $name, string $id): void {
@@ -187,5 +187,63 @@ it('imports a provider with a pediatric term with its section as the service lin
     );
 
     expect($mapped['data'])->toBe(['service_line' => 'dad71173-179d-546a-ba18-7a2b8cf147bf'])
+        ->and($mapped['unreadable'])->toBe([]);
+});
+
+/**
+ * The department and program terms of #1059: id, slug and name as the export reads them, the entry each names, and that entry's role.
+ *
+ * @return array<string, array{string, string, string, string, string}> The term id, slug, name, entry id and role, by slug
+ */
+function departmentProgramPins(): array
+{
+    $rows = [
+        ['8144', 'kids-first', 'Kids First', 'f652037f-9b6b-52ea-839f-4a02b23a83c4', 'program'],
+        ['7969', 'department-of-pediatrics', 'Department of Pediatrics', '3a91dd78-ec80-514c-b921-7eacded0d6ce', 'department_academic'],
+        ['8147', 'department-of-anesthesiology', 'Department of Anesthesiology', 'd222ee46-c16b-5930-b655-cf1fb8a5e483', 'department_academic'],
+        ['8165', 'department-of-surgery', 'Department of Surgery', 'eef54bfb-8768-52cb-bf85-87992d76986c', 'department_academic'],
+        ['8158', 'department-of-orthopaedic-surgery-and-rehabilitation', 'Department of Orthopaedic Surgery and Rehabilitation', 'f2ebc6cf-5c4e-5ebf-9157-de8de474f2c2', 'department_academic'],
+        ['8159', 'department-of-otolaryngology', 'Department of Otolaryngology', '3828d64c-298e-59c1-83ec-4152cb157b98', 'department_academic'],
+    ];
+
+    return array_combine(array_column($rows, 1), $rows);
+}
+
+it('pins exactly the six departments and program, each to its own entry (#1059)', function (): void {
+    $pins = array_map(static fn (array $row): string => $row[3], departmentProgramPins());
+
+    expect($pins)->toHaveCount(6)
+        ->and(array_unique($pins))->toHaveCount(6)
+        ->and(array_intersect_key(PinnedOrganizations::SERVICE_LINES, $pins))->toBe($pins);
+});
+
+it('takes the entry a department or program term is pinned to, whatever its role (#1059)', function (string $termId, string $slug, string $name, string $id, string $role): void {
+    serviceLineHostEntry('organizations', $id, 'pinned-unit', ['title' => $name, 'organization_role' => $role]);
+
+    expect(new LocationServiceLineMatcher()->map($termId, [$termId => ['slug' => $slug, 'name' => $name]]))->toBe([
+        'data' => ['service_line_query' => true, 'service_line' => [$id]],
+        'unreadable' => [],
+    ]);
+})->with(departmentProgramPins());
+
+it('reports a department term whose entry the site does not hold (#1059)', function (): void {
+    serviceLineHostEntry('organizations', 'some-other-entry', 'surgery', ['title' => 'Department of Surgery', 'organization_role' => 'department_academic']);
+
+    expect(new LocationServiceLineMatcher()->map('8165', ['8165' => ['slug' => 'department-of-surgery', 'name' => 'Department of Surgery']]))->toBe([
+        'data' => [],
+        'unreadable' => ["service_line 'department-of-surgery' (Department of Surgery) has no service-line organization"],
+    ]);
+});
+
+it('imports a provider with a department term with that department as the service line (#1059)', function (): void {
+    serviceLineHostEntry('organizations', '3828d64c-298e-59c1-83ec-4152cb157b98', 'otolaryngology-head-and-neck-surgery', ['title' => 'Department of Otolaryngology, Head and Neck Surgery', 'organization_role' => 'department_academic']);
+    $terms = ['service_line' => ['8159' => ['slug' => 'department-of-otolaryngology', 'name' => 'Department of Otolaryngology']]];
+
+    $mapped = new ProviderTermMapper(serviceLines: new LocationServiceLineMatcher)->map(
+        ['physician_service_line' => '8159'],
+        static fn (string $taxonomy): array => $terms[$taxonomy] ?? []
+    );
+
+    expect($mapped['data'])->toBe(['service_line' => '3828d64c-298e-59c1-83ec-4152cb157b98'])
         ->and($mapped['unreadable'])->toBe([]);
 });
