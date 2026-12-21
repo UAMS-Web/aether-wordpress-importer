@@ -340,3 +340,41 @@ it('reads rows from the first, and none for a count that is not a number, which 
         'physician_academic_admin_title_0_academic_admin_title_tax' => '22',
     ], providerTitleTerms()))->toBe(['data' => [], 'unreadable' => ["physician_academic_admin_title: row count 'two' is not digits"], 'notes' => []]);
 });
+
+it('gives a folded department the entry it was folded into, in an appointment and an admin title (#1070)', function (): void {
+    $mapper = new ProviderTitleMapper(
+        new LocationServiceLineMatcher(static fn (): array => []),
+        static fn (): array => ['orthopaedic-surgery-and-rehabilitation' => 'o-ortho'],
+        static fn (): string => 'r'
+    );
+    $terms = static fn (string $taxonomy): array => [
+        'academic_title' => ['10' => ['slug' => 'assistant-professor', 'name' => 'Assistant Professor']],
+        'academic_admin_title' => ['20' => ['slug' => 'vice-chair-education', 'name' => 'Department Vice Chair for Education']],
+        'academic_department' => [
+            '43' => ['slug' => 'orthopaedic-surgery', 'name' => 'Department of Orthopaedic Surgery and Rehabilitation'],
+            '44' => ['slug' => 'physical-medicine-and-rehabilitation', 'name' => 'Department of Physical Medicine and Rehabilitation'],
+        ],
+    ][$taxonomy] ?? [];
+
+    $result = $mapper->map([
+        'physician_academic_appointment' => '1',
+        'physician_academic_appointment_0_academic_title_tax' => '10',
+        'physician_academic_appointment_0_department' => '43',
+        'physician_academic_admin_title' => '1',
+        'physician_academic_admin_title_0_academic_admin_title_tax' => '20',
+        'physician_academic_admin_title_0_department' => '44',
+    ], $terms);
+
+    expect(array_column($result['data']['job_title'] ?? [], 'department'))->toBe(['o-ortho', 'o-ortho'])
+        ->and($result['unreadable'])->toBe([]);
+});
+
+it('matches a department by its own entry first, then the entry it was folded into, and reports one with neither', function (array $units, string $slug, ?string $id): void {
+    /** @var array<string, string> $units */
+    expect(ProviderTitleMapper::academicUnitId($units, $slug))->toBe($id);
+})->with([
+    'its own entry' => [['orthopaedic-surgery' => 'o-own', 'orthopaedic-surgery-and-rehabilitation' => 'o-ortho'], 'orthopaedic-surgery', 'o-own'],
+    'the folded entry' => [['orthopaedic-surgery-and-rehabilitation' => 'o-ortho'], 'physical-medicine-and-rehabilitation', 'o-ortho'],
+    'a folded department whose entry is missing too' => [['pediatrics' => 'o-peds'], 'orthopaedic-surgery', null],
+    'a department with no entry and no mapping' => [['orthopaedic-surgery-and-rehabilitation' => 'o-ortho'], 'college-of-medicine', null],
+]);
