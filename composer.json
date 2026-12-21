@@ -85,7 +85,8 @@
                 "PKSA-kv8k-d3mm-75t4": "statamic/cms held at 6.43.x per the repo decision on UAMS-Web/uams-statamic#1523; revisit when the hold lifts",
                 "PKSA-v1vr-p72f-gw6g": "statamic/cms held at 6.43.x per the repo decision on UAMS-Web/uams-statamic#1523; revisit when the hold lifts",
                 "PKSA-qprb-cyvr-r8ds": "statamic/cms held at 6.43.x per the repo decision on UAMS-Web/uams-statamic#1523; revisit when the hold lifts",
-                "PKSA-k7cn-sc4g-fm6c": "statamic/cms held at 6.43.x per the repo decision on UAMS-Web/uams-statamic#1523; revisit when the hold lifts"
+                "PKSA-k7cn-sc4g-fm6c": "statamic/cms held at 6.43.x per the repo decision on UAMS-Web/uams-statamic#1523; revisit when the hold lifts",
+                "PKSA-x5pq-tgg3-vhtm": "Packagist lists every rhukster/dom-sanitizer version up to 1.2.1 as affected, while GitHub advisory GHSA-93vf-569f-22cq lists versions below 1.0.10 as vulnerable and the locked 1.0.22 is above that fix; same decision as UAMS-Web/uams-statamic#2272; revisit when Packagist's record is corrected or a release outside the ^1.0.19 range that statamic/cms admits supersedes it"
             }
         }
     },
