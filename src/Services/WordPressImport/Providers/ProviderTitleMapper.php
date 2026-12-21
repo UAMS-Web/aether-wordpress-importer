@@ -59,7 +59,9 @@ final class ProviderTitleMapper
     /**
      * Each WordPress title, by lowercased name, as the parts of its structured title.
      *
-     * @var array<string, array<string, array{options?: list<string>, scope_qualifier?: string, hierarchical_modifier?: string, object?: string, positional_qualifier?: string, role: string, scope_name?: string}>>
+     * A scope's joiner is `for` unless the title gives another (#1075).
+     *
+     * @var array<string, array<string, array{options?: list<string>, scope_qualifier?: string, hierarchical_modifier?: string, object?: string, positional_qualifier?: string, role: string, scope_joiner?: 'for'|'of'|'in', scope_name?: string}>>
      */
     public const array TITLES = [
         'faculty' => [
@@ -84,6 +86,13 @@ final class ProviderTitleMapper
             'medical student clerkship director' => ['object' => 'medical_student_clerkship', 'role' => 'director'],
             'medical student clerkship co-director' => ['options' => ['co_prefix'], 'object' => 'medical_student_clerkship', 'role' => 'director'],
             'associate training director' => ['hierarchical_modifier' => 'associate', 'object' => 'training', 'role' => 'director'],
+            // Six more titles in use on providers (#1075)
+            'section chief' => ['object' => 'section', 'role' => 'chief'],
+            'division chief' => ['object' => 'division', 'role' => 'chief'],
+            'department vice chair for residency affairs' => ['object' => 'department', 'positional_qualifier' => 'vice', 'role' => 'chair', 'scope_name' => 'residency affairs'],
+            'department vice chair for professional development' => ['object' => 'department', 'positional_qualifier' => 'vice', 'role' => 'chair', 'scope_name' => 'professional development'],
+            'fellowship program associate director' => ['hierarchical_modifier' => 'associate', 'object' => 'fellowship_program', 'role' => 'director'],
+            'director of clinical education' => ['role' => 'director', 'scope_joiner' => 'of', 'scope_name' => 'clinical education'],
         ],
         'clinical_leadership' => [
             'service line director' => ['object' => 'service_line', 'role' => 'director'],
@@ -268,7 +277,7 @@ final class ProviderTitleMapper
      * Build a structured `role_title` value.
      *
      * @param  string  $configuration  The `role_title` configuration
-     * @param  array{options?: list<string>, scope_qualifier?: string, hierarchical_modifier?: string, object?: string, positional_qualifier?: string, role: string, scope_name?: string}  $parts  The title's parts
+     * @param  array{options?: list<string>, scope_qualifier?: string, hierarchical_modifier?: string, object?: string, positional_qualifier?: string, role: string, scope_joiner?: 'for'|'of'|'in', scope_name?: string}  $parts  The title's parts
      * @return array<string, mixed> The value
      */
     private static function title(string $configuration, array $parts): array
@@ -286,7 +295,7 @@ final class ProviderTitleMapper
             'object' => $parts['object'] ?? null,
             'positional_qualifier' => $parts['positional_qualifier'] ?? null,
             'role' => $parts['role'],
-            'scope' => ['scope_joiner' => 'for', 'scope_article' => null, 'scope_name' => $parts['scope_name'] ?? ''],
+            'scope' => ['scope_joiner' => $parts['scope_joiner'] ?? 'for', 'scope_article' => null, 'scope_name' => $parts['scope_name'] ?? ''],
         ];
     }
 
