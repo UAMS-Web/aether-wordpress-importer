@@ -688,7 +688,9 @@ class StructuredTermImporter
                 continue;
             }
 
-            $name = XpathHelper::getStringValue($term, 'wp:term_name');
+            // WordPress stores a term name with its HTML entities, so decode them
+            // for the title the entry and its tree node carry (#1081)
+            $name = \html_entity_decode(XpathHelper::getStringValue($term, 'wp:term_name'), ENT_QUOTES | ENT_HTML5, 'UTF-8');
 
             $parsed[$termId] = [
                 'slug' => $slug,

@@ -197,7 +197,15 @@ function structuredTerm(
 
     $term->addChild('wp:term_id', $termId);
     $term->addChild('wp:term_slug', $slug);
-    $term->addChild('wp:term_name', $name);
+    // A WXR carries the name in CDATA, entities and all, so the fixture does too
+    $nameNode = \dom_import_simplexml($term->addChild('wp:term_name'));
+    $cdata = $nameNode->ownerDocument?->createCDATASection($name);
+
+    if (! $cdata instanceof DOMCdataSection) {
+        throw new RuntimeException('The term name could not be written as CDATA.');
+    }
+
+    $nameNode->appendChild($cdata);
     $term->addChild('wp:term_parent', $parentSlug);
 
     return $term;
@@ -882,6 +890,17 @@ it('records each node\'s title for the tree', function (): void {
     ]);
 
     expect($result['tree']->nodeField('10', 'title'))->toBe('Health');
+});
+
+it('records the decoded name as the node\'s title (#1081)', function (): void {
+    structuredTermCollectionExists();
+
+    $result = runStructuredTermImport([
+        structuredTerm('10', 'ortho', 'Orthopaedics &amp; Sports Medicine'),
+    ]);
+
+    expect($result['tree']->nodeField('10', 'title'))->toBe('Orthopaedics & Sports Medicine')
+        ->and($result['importer']->written[0]['title'])->toBe('Orthopaedics & Sports Medicine');
 });
 
 it('nests a child listed ahead of its parent', function (): void {

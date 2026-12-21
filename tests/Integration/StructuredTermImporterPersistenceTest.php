@@ -216,7 +216,15 @@ function persistedStructuredTerm(
 
     $term->addChild('wp:term_id', $termId);
     $term->addChild('wp:term_slug', $slug);
-    $term->addChild('wp:term_name', $name);
+    // A WXR carries the name in CDATA, entities and all, so the fixture does too
+    $nameNode = \dom_import_simplexml($term->addChild('wp:term_name'));
+    $cdata = $nameNode->ownerDocument?->createCDATASection($name);
+
+    if (! $cdata instanceof DOMCdataSection) {
+        throw new RuntimeException('The term name could not be written as CDATA.');
+    }
+
+    $nameNode->appendChild($cdata);
     $term->addChild('wp:term_parent', $parentSlug);
 
     return $term;
@@ -604,6 +612,27 @@ function persistedStructuredEdit(): array
 
     return [$health, $cardiologyId];
 }
+
+it('titles a new entry with the term name\'s entities decoded (#1081)', function (): void {
+    $importer = new StructuredTermPersistenceImporter;
+
+    persistedStructuredImport(more: [persistedStructuredTerm('30', 'ortho', 'Orthopaedics &amp; Sports &#039;Medicine&#039;')]);
+
+    expect($importer->existingEntry('ortho', 'post_categories', 'default')?->get('title'))->toBe("Orthopaedics & Sports 'Medicine'");
+});
+
+it('decodes the term name\'s entities when it overwrites an existing entry\'s title (#1081)', function (): void {
+    $importer = new StructuredTermPersistenceImporter;
+
+    persistedStructuredImport(more: [persistedStructuredTerm('30', 'ortho', 'Orthopaedics')]);
+    $id = $importer->existingEntry('ortho', 'post_categories', 'default')?->id();
+
+    persistedStructuredImport(more: [persistedStructuredTerm('30', 'ortho', 'Orthopaedics &amp; Sports Medicine')]);
+
+    $entry = persistedStructuredEntry(\is_string($id) ? $id : null);
+
+    expect($entry->get('title'))->toBe('Orthopaedics & Sports Medicine');
+});
 
 it('replaces what was added to an entry by hand, publishes it and rebuilds the tree, when overwriting', function (): void {
     persistedStructuredImport();
