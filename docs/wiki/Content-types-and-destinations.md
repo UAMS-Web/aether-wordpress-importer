@@ -137,7 +137,7 @@ Matching a location's or provider's organizations reads the entry's role, slug a
 
 The `service_line` values apply to a location's service lines, a provider's service line and a clinical leadership title; the two brands apply to a location's third-party brand. Where the site has no entry with that ID, the value is matched as any other, and reported when nothing matches.
 
-**College of Medicine has the `college` role, and the pediatric sections the `division_academic` role**, so the import links them but the Control Panel's service-line picker does not offer them. An editor who removes one cannot select it again there.
+**College of Medicine has the `college` role**, so the import links it but the Control Panel's service-line picker does not offer it. An editor who removes it cannot select it again there.
 
 ## A location's Press Ganey IDs
 
