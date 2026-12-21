@@ -32,6 +32,8 @@ final class PinnedOrganizations
         'department-of-surgery' => 'eef54bfb-8768-52cb-bf85-87992d76986c',
         'department-of-orthopaedic-surgery-and-rehabilitation' => 'f2ebc6cf-5c4e-5ebf-9157-de8de474f2c2',
         'department-of-otolaryngology' => '3828d64c-298e-59c1-83ec-4152cb157b98',
+        // The institutional department that a dietitian's service line names (#1061)
+        'dietitians' => 'd0204b98-059c-42f4-8e24-2d2bcc02dbfe',
         // A program under the Section for Children at Risk (#1058)
         'family-treatment-program' => '17b913bb-8873-4a9c-b6f4-a0d50ad3ddab',
         // The pediatric sections, named "Division of" in WordPress and "Section of" on the site (#1057)
