@@ -115,7 +115,7 @@ final class ProviderRepeaterMapper
                 continue;
             }
 
-            $held[mb_strtolower($chair)] = true;
+            $held[mb_strtolower($chair)] = $chair;
             $awards[] = ['id' => ($this->rowId)(), 'type' => 'award', 'enabled' => true, 'title' => $chair];
             $notes[] = "physician_academic_admin_title: '{$chair}' is an endowed or named chair, and is imported as an undated award";
         }
