@@ -2034,3 +2034,9 @@ The standalone test bases now refuse stray HTTP: `StatamicTestCase` for `tests/I
 **Decided by Josh, 2026-12-20, on #1057; split out as #1058 until the entry existed.** The WordPress `service_line` term 8142 `family-treatment-program` names the `organizations` entry `pediatrics-children-at-risk-family-treatment-program` (`17b913bb-8873-4a9c-b6f4-a0d50ad3ddab`) in `PinnedOrganizations::SERVICE_LINES`. The entry holds the `program` role, which the service-line matcher does not consider. The id was read from the merged content (`UAMS-Web/aether-submodule-content` main at `1410eee77`), not from a ticket body, and the slug from the migration API's `service_line` terms (87 of 87 read), both on 2026-12-21.
 
 **The same hold check applies**, so the term is still reported on a site that does not hold the entry.
+
+## 2026-12-21 The Dietitians service line names Nutrition Services (#1061)
+
+**Decided by Josh, 2026-12-20; split out as #1061 until the entry existed.** The WordPress `service_line` term 8145 `dietitians` names the `organizations` entry `campus-operations-nutrition-services` (`d0204b98-059c-42f4-8e24-2d2bcc02dbfe`), titled "Nutrition Services", in `PinnedOrganizations::SERVICE_LINES`. The entry holds the `department_institutional` role, which the service-line matcher does not consider, and its title shares nothing with the term's name. The id was read from the merged content (`UAMS-Web/aether-submodule-content` main at `2f371977b`), not from a ticket body, and the slug from the migration API's `service_line` terms (87 of 87 read), both on 2026-12-21.
+
+**The same hold check applies**, so the term is still reported on a site that does not hold the entry.

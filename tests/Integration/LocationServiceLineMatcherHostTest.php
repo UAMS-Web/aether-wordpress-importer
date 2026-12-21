@@ -156,7 +156,7 @@ it('pins exactly the 23 pediatric sections, each to its own entry (#1057)', func
     expect($pins)->toHaveCount(23)
         ->and(array_unique($pins))->toHaveCount(23)
         ->and(array_intersect_key(PinnedOrganizations::SERVICE_LINES, $pins))->toBe($pins)
-        ->and(array_keys(array_diff_key(PinnedOrganizations::SERVICE_LINES, $pins, departmentProgramPins(), ['family-treatment-program' => true])))->toBe(['college-of-medicine']);
+        ->and(array_keys(array_diff_key(PinnedOrganizations::SERVICE_LINES, $pins, departmentProgramPins(), ['family-treatment-program' => true, 'dietitians' => true])))->toBe(['college-of-medicine']);
 });
 
 it('takes the section entry a pediatric term is pinned to, whatever its role (#1057)', function (string $termId, string $slug, string $name, string $id): void {
@@ -278,5 +278,38 @@ it('imports a provider with the Family Treatment Program term with that program 
     );
 
     expect($mapped['data'])->toBe(['service_line' => '17b913bb-8873-4a9c-b6f4-a0d50ad3ddab'])
+        ->and($mapped['unreadable'])->toBe([]);
+});
+
+it('takes the Nutrition Services entry for the Dietitians term (#1061)', function (): void {
+    expect(PinnedOrganizations::SERVICE_LINES)->toHaveKey('dietitians', 'd0204b98-059c-42f4-8e24-2d2bcc02dbfe');
+
+    serviceLineHostEntry('organizations', 'd0204b98-059c-42f4-8e24-2d2bcc02dbfe', 'campus-operations-nutrition-services', ['title' => 'Nutrition Services', 'organization_role' => 'department_institutional']);
+
+    expect(new LocationServiceLineMatcher()->map('8145', ['8145' => ['slug' => 'dietitians', 'name' => 'Dietitians']]))->toBe([
+        'data' => ['service_line_query' => true, 'service_line' => ['d0204b98-059c-42f4-8e24-2d2bcc02dbfe']],
+        'unreadable' => [],
+    ]);
+});
+
+it('reports the Dietitians term when the site does not hold its entry (#1061)', function (): void {
+    serviceLineHostEntry('organizations', 'some-other-entry', 'dietitians', ['title' => 'Dietitians', 'organization_role' => 'department_institutional']);
+
+    expect(new LocationServiceLineMatcher()->map('8145', ['8145' => ['slug' => 'dietitians', 'name' => 'Dietitians']]))->toBe([
+        'data' => [],
+        'unreadable' => ["service_line 'dietitians' (Dietitians) has no service-line organization"],
+    ]);
+});
+
+it('imports a provider with the Dietitians term with Nutrition Services as the service line (#1061)', function (): void {
+    serviceLineHostEntry('organizations', 'd0204b98-059c-42f4-8e24-2d2bcc02dbfe', 'campus-operations-nutrition-services', ['title' => 'Nutrition Services', 'organization_role' => 'department_institutional']);
+    $terms = ['service_line' => ['8145' => ['slug' => 'dietitians', 'name' => 'Dietitians']]];
+
+    $mapped = new ProviderTermMapper(serviceLines: new LocationServiceLineMatcher)->map(
+        ['physician_service_line' => '8145'],
+        static fn (string $taxonomy): array => $terms[$taxonomy] ?? []
+    );
+
+    expect($mapped['data'])->toBe(['service_line' => 'd0204b98-059c-42f4-8e24-2d2bcc02dbfe'])
         ->and($mapped['unreadable'])->toBe([]);
 });
