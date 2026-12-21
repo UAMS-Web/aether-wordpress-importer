@@ -54,7 +54,7 @@ function providerTitleTerms(): Closure
             '41' => ['slug' => 'pediatrics-neonatology', 'name' => 'Department of Pediatrics - Division of Neonatology'],
             '42' => ['slug' => 'college-of-medicine', 'name' => 'College of Medicine'],
             '44' => ['slug' => 'office-of-the-dean', 'name' => 'Office of the Dean'],
-            '45' => ['slug' => 'surgery-anesthesia', 'name' => 'Surgery &amp; Anesthesia'],
+            '45' => ['slug' => 'surgeons-office', 'name' => 'Surgeons&#039; Office &amp; Clinic'],
         ],
         'service_line' => [
             '50' => ['slug' => 'women-and-infants', 'name' => 'Women and Infants'],
@@ -437,11 +437,11 @@ it('maps each deanship in the academic admin titles to an institutional leadersh
     'Executive Associate Dean for Research' => ['Executive Associate Dean for Research', ['hierarchical_modifier' => 'associate', 'role' => 'dean'], ['executive'], 'research'],
 ]);
 
-it('keeps a deanship row without a department its set cannot hold, and reports the department (#1076)', function (string $departmentId, array $unreadable): void {
+it('keeps a deanship row without a department its set cannot hold, and reports the department (#1076)', function (?string $departmentId, array $unreadable): void {
     expect(providerTitleMapper()->map([
         'physician_academic_admin_title' => '1',
         'physician_academic_admin_title_0_academic_admin_title_tax' => '7',
-        'physician_academic_admin_title_0_department' => $departmentId,
+        ...($departmentId === null ? [] : ['physician_academic_admin_title_0_department' => $departmentId]),
     ], static fn (string $taxonomy): array => $taxonomy === 'academic_admin_title'
         ? ['7' => ['slug' => 'dean', 'name' => 'Dean']]
         : providerTitleTerms()($taxonomy)))->toBe([
@@ -456,10 +456,11 @@ it('keeps a deanship row without a department its set cannot hold, and reports t
         ]);
 })->with([
     'an academic department' => ['40', ["physician_academic_admin_title: department 'pediatrics' (Department of Pediatrics) has no institutional-department organizations entry, which is the only kind a deanship row holds"]],
-    'a department whose name carries an entity' => ['45', ["physician_academic_admin_title: department 'surgery-anesthesia' (Surgery & Anesthesia) has no institutional-department organizations entry, which is the only kind a deanship row holds"]],
+    'a department whose name carries an entity' => ['45', ["physician_academic_admin_title: department 'surgeons-office' (Surgeons' Office & Clinic) has no institutional-department organizations entry, which is the only kind a deanship row holds"]],
     'a college' => ['42', ["physician_academic_admin_title: department 'college-of-medicine' (College of Medicine) has no institutional-department organizations entry, which is the only kind a deanship row holds"]],
     'a department not in the export' => ['99', ['physician_academic_admin_title: department 99 is not in the export']],
-    'no department' => [' ', []],
+    'a blank department' => [' ', []],
+    'no department field' => [null, []],
 ]);
 
 it('maps a deanship only from the academic admin titles, and still reports a title in neither group (#1076)', function (): void {
