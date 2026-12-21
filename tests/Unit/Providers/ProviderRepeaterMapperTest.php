@@ -192,3 +192,28 @@ it('reads no alternate names or Google Business Profile ids for a count that is 
         'notes' => [],
     ]);
 });
+
+it('writes each endowed or named chair as an undated award after the awards, once, and notes it (#1088)', function (): void {
+    $mapped = providerRepeaterMapper()->map([
+        'physician_awards' => '1',
+        'physician_awards_0_title' => 'Harry P. Ward Chancellor\'s Distinguished Chair of Medicine',
+        'physician_awards_0_year' => '2020',
+    ], [
+        "harry p. ward chancellor's distinguished chair of medicine",
+        'Jane Doe Endowed Chair',
+        'JANE DOE ENDOWED CHAIR',
+    ]);
+
+    expect($mapped['data']['awards'] ?? null)->toBe([
+        ['id' => 'r1', 'type' => 'award', 'enabled' => true, 'title' => "Harry P. Ward Chancellor's Distinguished Chair of Medicine", 'award_date' => '2020'],
+        ['id' => 'r2', 'type' => 'award', 'enabled' => true, 'title' => 'Jane Doe Endowed Chair'],
+    ])
+        ->and($mapped['notes'])->toBe(["physician_academic_admin_title: 'Jane Doe Endowed Chair' is an endowed or named chair, and is imported as an undated award"])
+        ->and($mapped['unreadable'])->toBe([]);
+});
+
+it('writes a chair as the only award when the provider lists none (#1088)', function (): void {
+    expect(providerRepeaterMapper()->map([], ['Jane Doe Endowed Chair'])['data'])->toBe([
+        'awards' => [['id' => 'r1', 'type' => 'award', 'enabled' => true, 'title' => 'Jane Doe Endowed Chair']],
+    ]);
+});

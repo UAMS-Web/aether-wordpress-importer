@@ -258,7 +258,9 @@ class ProviderEntryCreator extends BaseEntryCreator
             fn (string $taxonomy, string $metaKey): array => $this->exportTermMeta($xmlParser, $taxonomy, $metaKey),
             $collectionHandle
         );
-        $repeaters = $this->repeaterMapper->map($meta);
+        // A chair in the academic admin titles is written with the awards (#1088)
+        $titles = $this->titleMapper->map($meta, fn (string $taxonomy): array => $this->exportTerms($xmlParser, $taxonomy));
+        $repeaters = $this->repeaterMapper->map($meta, $titles['chairs']);
         $credentials = $terms['data']['credentials'] ?? [];
         $education = $this->educationMapper->map(
             $meta,
@@ -267,7 +269,6 @@ class ProviderEntryCreator extends BaseEntryCreator
         );
         $resident = $this->residentMapper->map($meta, fn (string $taxonomy): array => $this->exportTerms($xmlParser, $taxonomy));
         $traineeType = $this->traineeTypeMapper->map($meta);
-        $titles = $this->titleMapper->map($meta, fn (string $taxonomy): array => $this->exportTerms($xmlParser, $taxonomy));
         $publications = $this->publicationMapper->map($meta);
         $contact = $this->contactMapper->map($meta);
         $certifications = $this->certificationMapper->map($meta, fn (string $taxonomy): array => $this->exportTerms($xmlParser, $taxonomy));
