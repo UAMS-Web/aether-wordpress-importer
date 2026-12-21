@@ -93,7 +93,7 @@ it("routes a physician's rows to the medical sets, matching the school, degree a
                 ['id' => 'r2', 'type' => 'medical_residency', 'enabled' => true, 'organization' => ['university-of-arkansas-for-medical-sciences'], 'specialty' => ['specialties_acgme::internal-medicine'], 'chief_resident' => false],
                 ['id' => 'r3', 'type' => 'medical_residency', 'enabled' => true, 'organization' => ['harding'], 'specialty' => ['specialties_acgme::internal-medicine'], 'chief_resident' => true],
                 ['id' => 'r4', 'type' => 'medical_fellowship', 'enabled' => true, 'organization' => ['university-of-arkansas-for-medical-sciences'], 'specialty' => ['specialties_aoa::cardiology']],
-                ['id' => 'r5', 'type' => 'medical_internship', 'enabled' => true, 'organization' => ['university-of-arkansas-for-medical-sciences'], 'notes' => 'Transitional Year'],
+                ['id' => 'r5', 'type' => 'medical_internship', 'enabled' => true, 'organization' => ['university-of-arkansas-for-medical-sciences'], 'specialty_free_text' => 'Transitional Year'],
             ],
         ],
         'unreadable' => [],
@@ -111,8 +111,8 @@ it("routes anyone else's rows by type alone, keeping only a dietetic internship 
     ]), providerEducationTerms(), ['ph-d']);
 
     expect(array_column($mapped['data']['training'] ?? [], 'type'))->toBe(['internship', 'medical_internship', 'medical_fellowship', 'medical_residency'])
-        ->and(array_column($mapped['data']['education'] ?? [], 'type'))->toBe(['secondary'])
-        ->and(array_column($mapped['data']['training'] ?? [], 'notes'))->toBe(['Dietetic Internship', 'Psychology Internship', 'Nurse Practitioner Fellowship', 'Psychology'])
+        ->and(array_column($mapped['data']['training'] ?? [], 'specialty_free_text'))->toBe(['Psychology Internship', 'Nurse Practitioner Fellowship', 'Psychology'])
+        ->and(array_column($mapped['data']['training'] ?? [], 'notes'))->toBe(['Dietetic Internship'])
         ->and($mapped['notes'])->toBe([
             'physician_education: 1 education row imported without the degree the set requires',
             'physician_education: 3 training rows imported without the specialty the set requires',
@@ -427,7 +427,7 @@ it('takes a specialty whose title the description names up to case, punctuation 
         ['residency', '', 'Pediatric Surgery'],
     ]), providerEducationTypes(), ['md']);
 
-    expect(array_map(static fn (array $row): mixed => $row['specialty'] ?? $row['notes'] ?? null, $mapped['data']['training'] ?? []))->toBe([
+    expect(array_map(static fn (array $row): mixed => $row['specialty'] ?? $row['specialty_free_text'] ?? null, $mapped['data']['training'] ?? []))->toBe([
         ['specialties_acgme::im-peds'],
         ['specialties_acgme::dbp'],
         'Childrens Residency Studies',
@@ -442,7 +442,7 @@ it("prefers an exact title in any of the set's taxonomies, and searches only the
     /** @var array<string, array<array-key, string>> $terms */
     $mapped = providerEducationMapperOver($terms)->map(providerEducationMeta([[$type, '', 'Sleep Medicine']]), providerEducationTypes(), ['md']);
 
-    expect($mapped['data']['training'][0]['specialty'] ?? $mapped['data']['training'][0]['notes'] ?? null)->toBe($expected);
+    expect($mapped['data']['training'][0]['specialty'] ?? $mapped['data']['training'][0]['specialty_free_text'] ?? null)->toBe($expected);
 })->with([
     'an exact title in a later taxonomy' => ['fellowship', ['specialties_acgme' => ['acgme-sleep' => 'Sleep-Medicine'], 'specialties_aoa' => ['aoa-sleep' => 'Sleep Medicine']], ['specialties_aoa::aoa-sleep']],
     'a close title in an earlier taxonomy' => ['fellowship', ['specialties_acgme' => ['acgme-sleep' => 'Sleep-Medicine'], 'specialties_aoa' => ['aoa-other' => 'Other']], ['specialties_acgme::acgme-sleep']],
@@ -451,3 +451,40 @@ it("prefers an exact title in any of the set's taxonomies, and searches only the
     'a close title with a numeric slug' => ['fellowship', ['specialties_acgme' => [2024 => 'Sleep-Medicine']], ['specialties_acgme::2024']],
     'a close title outside the set' => ['externship', ['specialties_acgme' => ['acgme-sleep' => 'Sleep-Medicine'], 'specialties_non_accredited' => []], 'Sleep Medicine'],
 ]);
+
+it('keeps an unmatched training description as specialty free text, and any other as a note (#1092)', function (): void {
+    $base = providerEducationTerms();
+    $terms = static fn (string $taxonomy): array => $taxonomy === 'educationtype'
+        ? $base($taxonomy) + [
+            '1481' => ['slug' => 'postdoctoral-fellowship', 'name' => 'Postdoctoral Fellowship'],
+            '1482' => ['slug' => 'externship', 'name' => 'Externship'],
+        ]
+        : $base($taxonomy);
+
+    $mapped = providerEducationMapper()->map(providerEducationMeta([
+        ['1475', '20', 'Made Up Residency Track'],
+        ['1476', '20', 'Made Up Fellowship Track'],
+        ['1474', '20', 'Made Up Internship Track'],
+        ['1481', '20', 'Made Up Research Track'],
+        ['1482', '20', 'Made Up Externship Track'],
+        ['1475', '20', 'Internal Medicine'],
+        ['1475', '20', ''],
+        ['1480', '20', 'Made Up Degree'],
+    ]), $terms, ['md']);
+
+    $training = $mapped['data']['training'] ?? [];
+
+    expect(array_column($training, 'specialty_free_text'))->toBe([
+        0 => 'Made Up Residency Track',
+        1 => 'Made Up Fellowship Track',
+        2 => 'Made Up Internship Track',
+        3 => 'Made Up Research Track',
+        4 => 'Made Up Externship Track',
+    ])
+        ->and(array_column($training, 'notes'))->toBe([])
+        ->and($training[5])->toHaveKey('specialty')->not->toHaveKey('specialty_free_text')->not->toHaveKey('notes')
+        ->and($training[6])->not->toHaveKey('specialty_free_text')->not->toHaveKey('notes')
+        ->and(array_column($mapped['data']['education'] ?? [], 'notes'))->toBe(['Made Up Degree'])
+        ->and(array_column($mapped['data']['education'] ?? [], 'specialty_free_text'))->toBe([])
+        ->and($mapped['notes'])->toContain('physician_education: 6 training rows imported without the specialty the set requires');
+});

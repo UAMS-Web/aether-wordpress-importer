@@ -234,7 +234,7 @@ it('routes the education rows to their sets, matching the school and specialty',
     expect(array_column($training, 'type'))->toBe(['medical_residency', 'medical_internship'])
         ->and(array_column($training, 'specialty'))->toBe([['specialties_acgme::internal-medicine']])
         ->and(array_column($training, 'organization'))->toBe([['university-of-arkansas-for-medical-sciences'], ['university-of-arkansas-for-medical-sciences']])
-        ->and(array_column($training, 'notes'))->toBe(['Transitional Year'])
+        ->and(array_column($training, 'specialty_free_text'))->toBe(['Transitional Year'])
         ->and(array_column($training, 'chief_resident'))->toBe([false])
         ->and(array_column($education, 'type'))->toBe(['post_secondary'])
         ->and(array_column($education, 'organization'))->toBe([])
