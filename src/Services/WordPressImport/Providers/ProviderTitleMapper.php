@@ -37,7 +37,9 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\Location
  *
  * A faculty row missing its title or its department keeps the part it has (#868), because a
  * fellow's clinical provider profile needs a Faculty Role row with both. The title is
- * required on the blueprint, so a row without one is noted for an editor to check.
+ * required on the blueprint, so a row without one is noted for an editor to check, on a
+ * published provider only: an unpublished provider's row is imported the same way and not
+ * noted (#1089).
  */
 final class ProviderTitleMapper
 {
@@ -266,9 +268,10 @@ final class ProviderTitleMapper
      *
      * @param  array<string, string>  $meta  The provider's postmeta, one value per key
      * @param  Closure(string): array<array-key, array{slug: string, name: string}>  $terms  The export's terms in one taxonomy, by term id
+     * @param  bool  $published  Whether the provider's entry is imported as published, which a faculty row without a title is noted only for (#1089)
      * @return array{data: array<string, list<array<string, mixed>>>, unreadable: list<string>, notes: list<string>, chairs: list<string>} The replicator, each value left out, each value to check, and each endowed or named chair title
      */
-    public function map(array $meta, Closure $terms): array
+    public function map(array $meta, Closure $terms, bool $published = true): array
     {
         $rows = [];
         $unreadable = [];
@@ -301,7 +304,11 @@ final class ProviderTitleMapper
 
                         if ($department !== null) {
                             $rows[] = ['id' => ($this->rowId)(), 'type' => $set, 'enabled' => true, 'department' => $department];
-                            $notes[] = "{$repeater}: row {$index} has a department and no title";
+
+                            // Only a published provider's row is reported (#1089)
+                            if ($published) {
+                                $notes[] = "{$repeater}: row {$index} has a department and no title";
+                            }
                         }
                     }
 

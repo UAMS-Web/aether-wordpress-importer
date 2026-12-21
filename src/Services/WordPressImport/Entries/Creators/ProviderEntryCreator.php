@@ -259,7 +259,7 @@ class ProviderEntryCreator extends BaseEntryCreator
             $collectionHandle
         );
         // A chair in the academic admin titles is written with the awards (#1088)
-        $titles = $this->titleMapper->map($meta, fn (string $taxonomy): array => $this->exportTerms($xmlParser, $taxonomy));
+        $titles = $this->titleMapper->map($meta, fn (string $taxonomy): array => $this->exportTerms($xmlParser, $taxonomy), $status === 'publish');
         $repeaters = $this->repeaterMapper->map($meta, $titles['chairs']);
         $credentials = $terms['data']['credentials'] ?? [];
         $education = $this->educationMapper->map(

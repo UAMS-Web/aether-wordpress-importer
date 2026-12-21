@@ -77,9 +77,10 @@ afterEach(function (): void {
  * Import one fellow with the given appointment postmeta.
  *
  * @param  array<array-key, mixed>  $appointment  The `physician_academic_appointment` rows, key to value
+ * @param  string  $status  The provider's WordPress status
  * @return Entry The imported `people` entry
  */
-function fellowImport(array $appointment): Entry
+function fellowImport(array $appointment, string $status = 'publish'): Entry
 {
     $meta = '';
 
@@ -97,7 +98,7 @@ function fellowImport(array $appointment): Entry
 <wp:base_blog_url>https://example.test</wp:base_blog_url>
 <wp:term><wp:term_id>700</wp:term_id><wp:term_taxonomy>academic_title</wp:term_taxonomy><wp:term_slug>instructor</wp:term_slug><wp:term_name><![CDATA[Instructor]]></wp:term_name></wp:term>
 <wp:term><wp:term_id>710</wp:term_id><wp:term_taxonomy>academic_department</wp:term_taxonomy><wp:term_slug>internal-medicine</wp:term_slug><wp:term_name><![CDATA[Internal Medicine]]></wp:term_name></wp:term>
-<item><title>Julian Bashir, M.D.</title><link>https://example.test/provider/julian-bashir/</link><content:encoded><![CDATA[]]></content:encoded><wp:post_id>501</wp:post_id><wp:post_name>julian-bashir</wp:post_name><wp:status>publish</wp:status><wp:post_type>provider</wp:post_type>{$meta}</item>
+<item><title>Julian Bashir, M.D.</title><link>https://example.test/provider/julian-bashir/</link><content:encoded><![CDATA[]]></content:encoded><wp:post_id>501</wp:post_id><wp:post_name>julian-bashir</wp:post_name><wp:status>{$status}</wp:status><wp:post_type>provider</wp:post_type>{$meta}</item>
 </channel>
 </rss>
 XML);
@@ -167,3 +168,12 @@ it('lists a faculty appointment with a department and no title as a value to che
         ['site' => 'default', 'post_id' => '501', 'title' => 'Julian Bashir, M.D.', 'detail' => 'physician_academic_appointment: row 0 has a department and no title'],
     );
 });
+
+it('imports an unpublished provider\'s faculty appointment with a department and no title the same way, and does not report it (#1089)', function (string $status): void {
+    $fellow = fellowImport(['physician_academic_appointment' => '1', 'physician_academic_appointment_0_department' => '710'], $status);
+
+    expect($fellow->published())->toBeFalse()
+        ->and(array_map(static fn (mixed $row): mixed => \is_array($row) ? array_diff_key($row, ['id' => true]) : $row, (array) $fellow->get('job_title')))
+        ->toBe([['type' => 'faculty_role_title', 'enabled' => true, 'department' => 'org-im']])
+        ->and(json_encode(ImportWarningManager::getWarnings('content', 'provider_values_to_check'), JSON_THROW_ON_ERROR))->not->toContain('has a department and no title');
+})->with(['draft', 'private', 'pending']);
