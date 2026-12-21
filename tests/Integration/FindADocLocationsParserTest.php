@@ -253,7 +253,7 @@ it('reads a data key that is not an array as empty data, and keeps the block emp
 
     expect($set)->toBe($expected)
         ->and(ImportWarningManager::getWarnings('content', 'block_kept_incomplete'))
-        ->toBe([incompleteBlockWarning('acf/fad-locations', 'block_heading, block_description, filters', '', null)]);
+        ->toBe([incompleteBlockWarning('acf/fad-locations', 'block_heading, filters', '', null)]);
 });
 
 it('reads integer and float text values as strings', function (mixed $value, string $text): void {
@@ -306,14 +306,13 @@ it('keeps a block missing a required field, and reports it once with the page an
     'no heading' => [['block_fad_locations_heading' => null], ['block_heading' => ''], 'block_heading'],
     'a heading of tags only' => [['block_fad_locations_heading' => '<b></b>'], ['block_heading' => ''], 'block_heading'],
     'a heading of true' => [['block_fad_locations_heading' => true], ['block_heading' => ''], 'block_heading'],
-    'no description' => [['block_fad_locations_description' => ''], ['block_description' => ''], 'block_description'],
     'no filter' => [['block_fad_locations_filter_ids' => []], ['clinical_locations' => null], 'filters'],
     'a filter that is not an array' => [['block_fad_locations_filter_ids' => '7'], ['clinical_locations' => null], 'filters'],
     'an empty background color' => [['block_fad_locations_background_color' => ''], ['background_color' => ''], 'background_color'],
     'several fields' => [
         ['block_fad_locations_heading' => '', 'block_fad_locations_description' => '', 'block_fad_locations_background_color' => ''],
         ['block_heading' => '', 'block_description' => '', 'background_color' => ''],
-        'block_heading, block_description, background_color',
+        'block_heading, background_color',
     ],
 ]);
 
@@ -553,14 +552,29 @@ it('keeps a block whose more link is missing a field, and reports it', function 
 ]);
 
 it('reports two incomplete blocks on one page separately', function (): void {
-    $fields = fadlData(['block_fad_locations_description' => '']);
+    $fields = fadlData(['block_fad_locations_background_color' => '']);
     fadlParse($fields);
     fadlParse($fields);
 
     expect(ImportWarningManager::getWarnings('content', 'block_kept_incomplete'))->toBe([
-        incompleteBlockWarning('acf/fad-locations', 'block_description'),
-        incompleteBlockWarning('acf/fad-locations', 'block_description'),
+        incompleteBlockWarning('acf/fad-locations', 'background_color'),
+        incompleteBlockWarning('acf/fad-locations', 'background_color'),
     ]);
+});
+
+it('imports an empty or missing description empty, and reports nothing for it (#1066)', function (array $fields): void {
+    expect(fadlParse(fadlData($fields)))->toBe(fadlExpected(['block_description' => '']))
+        ->and(ImportWarningManager::getAllWarnings())->toBe([]);
+})->with([
+    'an empty description' => [['block_fad_locations_description' => '']],
+    'no description' => [['block_fad_locations_description' => null]],
+]);
+
+it('still reports a required field left empty beside an empty description (#1066)', function (): void {
+    expect(fadlParse(fadlData(['block_fad_locations_description' => '', 'block_fad_locations_background_color' => ''])))
+        ->toBe(fadlExpected(['block_description' => '', 'background_color' => '']))
+        ->and(ImportWarningManager::getWarnings('content', 'block_kept_incomplete'))
+        ->toBe([incompleteBlockWarning('acf/fad-locations', 'background_color')]);
 });
 
 it('reports nothing for a complete block', function (): void {

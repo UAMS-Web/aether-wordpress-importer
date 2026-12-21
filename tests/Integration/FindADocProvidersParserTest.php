@@ -253,14 +253,13 @@ it('keeps a block missing a required field, and reports it once with the page an
     'no heading' => [['block_fad_providers_heading' => null], ['block_heading' => ''], 'block_heading'],
     'a heading of tags only' => [['block_fad_providers_heading' => '<b></b>'], ['block_heading' => ''], 'block_heading'],
     'a heading that is an array' => [['block_fad_providers_heading' => ['x']], ['block_heading' => ''], 'block_heading'],
-    'no description' => [['block_fad_providers_description' => ''], ['block_description' => ''], 'block_description'],
     'no filter' => [['block_fad_providers_filter_ids' => []], ['providers' => null], 'filters'],
     'filters that are all empty' => [['block_fad_providers_filter_ids' => ['', null, ['7']]], ['providers' => null], 'filters'],
     'an empty background color' => [['block_fad_providers_background_color' => ''], ['background_color' => ''], 'background_color'],
     'several fields' => [
-        ['block_fad_providers_heading' => '', 'block_fad_providers_description' => ''],
-        ['block_heading' => '', 'block_description' => ''],
-        'block_heading, block_description',
+        ['block_fad_providers_heading' => '', 'block_fad_providers_background_color' => ''],
+        ['block_heading' => '', 'background_color' => ''],
+        'block_heading, background_color',
     ],
 ]);
 
@@ -278,7 +277,7 @@ it('keeps a block that carries no data at all', function (): void {
 
     expect($set)->toBe($expected)
         ->and(ImportWarningManager::getWarnings('content', 'block_kept_incomplete'))
-        ->toBe([incompleteBlockWarning('acf/fad-providers', 'block_heading, block_description, filters', '', null)]);
+        ->toBe([incompleteBlockWarning('acf/fad-providers', 'block_heading, filters', '', null)]);
 });
 
 /**
@@ -576,4 +575,19 @@ it('reports a region neither the export nor an imported term carries, and keeps 
     expect($set['regions'] ?? null)->toBe(['northwest', 'term-5700'])
         ->and($warnings)->toHaveCount(1)
         ->and($warnings[0])->toMatchArray(['term_id' => '5700', 'page_slug' => 'northwest']);
+});
+
+it('imports an empty or missing description empty, and reports nothing for it (#1066)', function (array $fields): void {
+    expect(fadParse(fadData($fields)))->toBe(fadExpected(['block_description' => '']))
+        ->and(ImportWarningManager::getAllWarnings())->toBe([]);
+})->with([
+    'an empty description' => [['block_fad_providers_description' => '']],
+    'no description' => [['block_fad_providers_description' => null]],
+]);
+
+it('still reports a required field left empty beside an empty description (#1066)', function (): void {
+    expect(fadParse(fadData(['block_fad_providers_description' => '', 'block_fad_providers_background_color' => ''])))
+        ->toBe(fadExpected(['block_description' => '', 'background_color' => '']))
+        ->and(ImportWarningManager::getWarnings('content', 'block_kept_incomplete'))
+        ->toBe([incompleteBlockWarning('acf/fad-providers', 'background_color')]);
 });

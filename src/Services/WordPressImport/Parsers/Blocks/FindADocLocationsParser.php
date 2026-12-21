@@ -156,8 +156,8 @@ class FindADocLocationsParser
         );
 
         // Keep a block that lacks a required field, and report the empty ones (#919)
+        // The description is optional since aether-clinical v0.18.0, so an empty one is not reported (#1066)
         IncompleteBlockReporter::report('acf/fad-locations', $site, $pageSlug, $heading, [
-            'block_description' => $description,
             'filters' => [...$filterType, ...$filterAoe, ...$filterRegion, ...$filterIds],
             'background_color' => $backgroundColor,
             ...($moreQuery ? [
@@ -183,7 +183,7 @@ class FindADocLocationsParser
             'enabled' => true, // Standard for replicator sets
             'block_heading' => $heading, // Required text
             'hide_block_heading' => false, // Default to false, not supported in WordPress
-            'block_description' => \substr($description, 0, 290), // Required textarea, truncate to 290 chars
+            'block_description' => \substr($description, 0, 290), // Optional textarea, truncate to 290 chars
             'background_color' => $backgroundColor, // Required select
             'more_query' => $moreQuery, // Required TrueFalse
         ];
