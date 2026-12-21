@@ -9,8 +9,6 @@ use SimpleXMLElement;
 use Statamic\Fieldtypes\RowId;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderRecognitionMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagStripper;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHelper;
 
 /**
@@ -20,9 +18,9 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  * The block carries one field, `select_recognition_list`, the WordPress id of a
  * `recognition` term. The term is matched to an existing `recognition_lists` entry by
  * slug or title through `ProviderRecognitionMapper`, so a list the host does not have is
- * reported and the block is skipped. The block holds no heading or description, which the
- * set requires, so the list's name becomes the heading and the description is left empty
- * and reported.
+ * reported and the block is skipped. The block holds no heading or description. The set
+ * requires a heading, so the list's name becomes the heading; it does not require a
+ * description, so the description is left empty and nothing is reported for it (#1082).
  */
 class FindADocRecognitionsParser
 {
@@ -69,14 +67,6 @@ class FindADocRecognitionsParser
 
             return [];
         }
-
-        // The set requires a description the block does not carry, so say it is empty
-        ImportWarningManager::addWarning('content', 'fad_block_missing_description', [
-            'site' => $site,
-            'page_slug' => $pageSlug,
-            'page_url' => ProcessingContext::getWordPressPageLink(),
-            'block' => 'acf/fad-recognitions',
-        ]);
 
         return [
             'id' => (new RowId)->generate(),
