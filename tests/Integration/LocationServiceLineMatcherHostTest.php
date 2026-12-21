@@ -156,7 +156,7 @@ it('pins exactly the 23 pediatric sections, each to its own entry (#1057)', func
     expect($pins)->toHaveCount(23)
         ->and(array_unique($pins))->toHaveCount(23)
         ->and(array_intersect_key(PinnedOrganizations::SERVICE_LINES, $pins))->toBe($pins)
-        ->and(array_keys(array_diff_key(PinnedOrganizations::SERVICE_LINES, $pins, departmentProgramPins())))->toBe(['college-of-medicine']);
+        ->and(array_keys(array_diff_key(PinnedOrganizations::SERVICE_LINES, $pins, departmentProgramPins(), ['family-treatment-program' => true])))->toBe(['college-of-medicine']);
 });
 
 it('takes the section entry a pediatric term is pinned to, whatever its role (#1057)', function (string $termId, string $slug, string $name, string $id): void {
@@ -245,5 +245,38 @@ it('imports a provider with a department term with that department as the servic
     );
 
     expect($mapped['data'])->toBe(['service_line' => '3828d64c-298e-59c1-83ec-4152cb157b98'])
+        ->and($mapped['unreadable'])->toBe([]);
+});
+
+it('takes the Family Treatment Program entry for its term (#1058)', function (): void {
+    expect(PinnedOrganizations::SERVICE_LINES)->toHaveKey('family-treatment-program', '17b913bb-8873-4a9c-b6f4-a0d50ad3ddab');
+
+    serviceLineHostEntry('organizations', '17b913bb-8873-4a9c-b6f4-a0d50ad3ddab', 'pediatrics-children-at-risk-family-treatment-program', ['title' => 'Family Treatment Program', 'organization_role' => 'program']);
+
+    expect(new LocationServiceLineMatcher()->map('8142', ['8142' => ['slug' => 'family-treatment-program', 'name' => 'Family Treatment Program']]))->toBe([
+        'data' => ['service_line_query' => true, 'service_line' => ['17b913bb-8873-4a9c-b6f4-a0d50ad3ddab']],
+        'unreadable' => [],
+    ]);
+});
+
+it('reports the Family Treatment Program term when the site does not hold its entry (#1058)', function (): void {
+    serviceLineHostEntry('organizations', 'some-other-entry', 'family-treatment-program', ['title' => 'Family Treatment Program', 'organization_role' => 'program']);
+
+    expect(new LocationServiceLineMatcher()->map('8142', ['8142' => ['slug' => 'family-treatment-program', 'name' => 'Family Treatment Program']]))->toBe([
+        'data' => [],
+        'unreadable' => ["service_line 'family-treatment-program' (Family Treatment Program) has no service-line organization"],
+    ]);
+});
+
+it('imports a provider with the Family Treatment Program term with that program as the service line (#1058)', function (): void {
+    serviceLineHostEntry('organizations', '17b913bb-8873-4a9c-b6f4-a0d50ad3ddab', 'pediatrics-children-at-risk-family-treatment-program', ['title' => 'Family Treatment Program', 'organization_role' => 'program']);
+    $terms = ['service_line' => ['8142' => ['slug' => 'family-treatment-program', 'name' => 'Family Treatment Program']]];
+
+    $mapped = new ProviderTermMapper(serviceLines: new LocationServiceLineMatcher)->map(
+        ['physician_service_line' => '8142'],
+        static fn (string $taxonomy): array => $terms[$taxonomy] ?? []
+    );
+
+    expect($mapped['data'])->toBe(['service_line' => '17b913bb-8873-4a9c-b6f4-a0d50ad3ddab'])
         ->and($mapped['unreadable'])->toBe([]);
 });

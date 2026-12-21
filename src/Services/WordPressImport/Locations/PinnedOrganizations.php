@@ -32,6 +32,8 @@ final class PinnedOrganizations
         'department-of-surgery' => 'eef54bfb-8768-52cb-bf85-87992d76986c',
         'department-of-orthopaedic-surgery-and-rehabilitation' => 'f2ebc6cf-5c4e-5ebf-9157-de8de474f2c2',
         'department-of-otolaryngology' => '3828d64c-298e-59c1-83ec-4152cb157b98',
+        // A program under the Section for Children at Risk (#1058)
+        'family-treatment-program' => '17b913bb-8873-4a9c-b6f4-a0d50ad3ddab',
         // The pediatric sections, named "Division of" in WordPress and "Section of" on the site (#1057)
         'section-of-adolescent-medicine' => '18ba59df-9a8d-52bb-a1f8-fa4fefe2b214',
         'section-of-allergy-and-immunology' => '295ba7a3-6458-5ef7-8f61-9258463af39a',
