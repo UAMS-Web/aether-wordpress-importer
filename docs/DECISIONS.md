@@ -2028,3 +2028,9 @@ The standalone test bases now refuse stray HTTP: `StatamicTestCase` for `tests/I
 **The same hold check applies**, so a term whose entry the site does not hold is still reported. The pins use entry ids, so the orthopaedic entry's slug change in `UAMS-Web/uams-statamic#2242` does not affect them. The slugs were read from the migration API's `service_line` terms (87 of 87 read) and the entry ids from the host's `organizations` content, both on 2026-12-20.
 
 **Rejected: matching `department_academic` and `program` entries by slug or title.** Widening the role check would let every department and program match service line terms, not only these six.
+
+## 2026-12-21 The Family Treatment Program service line names its entry (#1058)
+
+**Decided by Josh, 2026-12-20, on #1057; split out as #1058 until the entry existed.** The WordPress `service_line` term 8142 `family-treatment-program` names the `organizations` entry `pediatrics-children-at-risk-family-treatment-program` (`17b913bb-8873-4a9c-b6f4-a0d50ad3ddab`) in `PinnedOrganizations::SERVICE_LINES`. The entry holds the `program` role, which the service-line matcher does not consider. The id was read from the merged content (`UAMS-Web/aether-submodule-content` main at `1410eee77`), not from a ticket body, and the slug from the migration API's `service_line` terms (87 of 87 read), both on 2026-12-21.
+
+**The same hold check applies**, so the term is still reported on a site that does not hold the entry.
