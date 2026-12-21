@@ -23,7 +23,8 @@ function providerTitleMapper(): ProviderTitleMapper
             $next++;
 
             return "r{$next}";
-        }
+        },
+        static fn (): array => ['office-of-the-dean' => 'o-dean'],
     );
 }
 
@@ -52,6 +53,8 @@ function providerTitleTerms(): Closure
             '40' => ['slug' => 'pediatrics', 'name' => 'Department of Pediatrics'],
             '41' => ['slug' => 'pediatrics-neonatology', 'name' => 'Department of Pediatrics - Division of Neonatology'],
             '42' => ['slug' => 'college-of-medicine', 'name' => 'College of Medicine'],
+            '44' => ['slug' => 'office-of-the-dean', 'name' => 'Office of the Dean'],
+            '45' => ['slug' => 'surgery-anesthesia', 'name' => 'Surgery &amp; Anesthesia'],
         ],
         'service_line' => [
             '50' => ['slug' => 'women-and-infants', 'name' => 'Women and Infants'],
@@ -148,8 +151,8 @@ it('writes nothing for no titles', function (): void {
 it('maps every crosswalk title to an option its configuration offers', function (string $configuration, string $name): void {
     $parts = ProviderTitleMapper::TITLES[$configuration][$name];
 
-    expect($parts['role'])->toBeIn(['faculty' => ['professor', 'instructor', 'lecturer'], 'academic_leadership' => ['chair', 'chief', 'director'], 'clinical_leadership' => ['director', 'administrator']][$configuration])
-        ->and($parts['object'] ?? null)->toBeIn(['faculty' => [null], 'academic_leadership' => [null, 'department', 'division', 'fellowship_program', 'medical_student_clerkship', 'residency_program', 'section', 'training'], 'clinical_leadership' => [null, 'service_line']][$configuration])
+    expect($parts['role'])->toBeIn(['faculty' => ['professor', 'instructor', 'lecturer'], 'academic_leadership' => ['chair', 'chief', 'director'], 'clinical_leadership' => ['director', 'administrator'], 'institutional_leadership' => ['dean']][$configuration])
+        ->and($parts['object'] ?? null)->toBeIn(['faculty' => [null], 'academic_leadership' => [null, 'department', 'division', 'fellowship_program', 'medical_student_clerkship', 'residency_program', 'section', 'training'], 'clinical_leadership' => [null, 'service_line'], 'institutional_leadership' => [null]][$configuration])
         ->and($parts['scope_qualifier'] ?? null)->toBeIn($configuration === 'faculty' ? [null, 'clinical', 'research'] : [null])
         ->and($parts['positional_qualifier'] ?? null)->toBeIn($configuration === 'academic_leadership' ? [null, 'vice', 'deputy'] : [null]);
 })->with(function (): Generator {
@@ -404,4 +407,113 @@ it('keeps the department of a row with one of the added titles (#1075)', functio
             'unreadable' => [],
             'notes' => [],
         ]);
+});
+
+it('maps each deanship in the academic admin titles to an institutional leadership row (#1076)', function (string $name, array $parts, array $options, string $scope): void {
+    $mapped = providerTitleMapper()->map([
+        'physician_academic_admin_title' => '1',
+        'physician_academic_admin_title_0_academic_admin_title_tax' => '7',
+        'physician_academic_admin_title_0_department' => '44',
+    ], static fn (string $taxonomy): array => $taxonomy === 'academic_admin_title'
+        ? ['7' => ['slug' => 't', 'name' => $name]]
+        : providerTitleTerms()($taxonomy));
+
+    expect($mapped)->toBe([
+        'data' => ['job_title' => [[
+            'id' => 'r1',
+            'type' => 'institutional_leadership_role',
+            'enabled' => true,
+            'title' => providerRoleTitle('institutional_leadership', $parts, $options, $scope),
+            'department' => 'o-dean',
+        ]]],
+        'unreadable' => [],
+        'notes' => [],
+    ]);
+})->with([
+    'Dean' => ['Dean', ['role' => 'dean'], [], ''],
+    'Assistant Dean' => ['Assistant Dean', ['hierarchical_modifier' => 'assistant', 'role' => 'dean'], [], ''],
+    'Associate Dean' => ['Associate Dean', ['hierarchical_modifier' => 'associate', 'role' => 'dean'], [], ''],
+    'Executive Associate Dean for Clinical Affairs' => ['Executive Associate Dean for Clinical Affairs', ['hierarchical_modifier' => 'associate', 'role' => 'dean'], ['executive'], 'clinical affairs'],
+    'Executive Associate Dean for Research' => ['Executive Associate Dean for Research', ['hierarchical_modifier' => 'associate', 'role' => 'dean'], ['executive'], 'research'],
+]);
+
+it('keeps a deanship row without a department its set cannot hold, and reports the department (#1076)', function (string $departmentId, array $unreadable): void {
+    expect(providerTitleMapper()->map([
+        'physician_academic_admin_title' => '1',
+        'physician_academic_admin_title_0_academic_admin_title_tax' => '7',
+        'physician_academic_admin_title_0_department' => $departmentId,
+    ], static fn (string $taxonomy): array => $taxonomy === 'academic_admin_title'
+        ? ['7' => ['slug' => 'dean', 'name' => 'Dean']]
+        : providerTitleTerms()($taxonomy)))->toBe([
+            'data' => ['job_title' => [[
+                'id' => 'r1',
+                'type' => 'institutional_leadership_role',
+                'enabled' => true,
+                'title' => providerRoleTitle('institutional_leadership', ['role' => 'dean']),
+            ]]],
+            'unreadable' => $unreadable,
+            'notes' => [],
+        ]);
+})->with([
+    'an academic department' => ['40', ["physician_academic_admin_title: department 'pediatrics' (Department of Pediatrics) has no institutional-department organizations entry, which is the only kind a deanship row holds"]],
+    'a department whose name carries an entity' => ['45', ["physician_academic_admin_title: department 'surgery-anesthesia' (Surgery & Anesthesia) has no institutional-department organizations entry, which is the only kind a deanship row holds"]],
+    'a college' => ['42', ["physician_academic_admin_title: department 'college-of-medicine' (College of Medicine) has no institutional-department organizations entry, which is the only kind a deanship row holds"]],
+    'a department not in the export' => ['99', ['physician_academic_admin_title: department 99 is not in the export']],
+    'no department' => [' ', []],
+]);
+
+it('maps a deanship only from the academic admin titles, and still reports a title in neither group (#1076)', function (): void {
+    $mapped = providerTitleMapper()->map([
+        'physician_academic_appointment' => '1',
+        'physician_academic_appointment_0_academic_title_tax' => '8',
+        'physician_clinical_admin_title' => '1',
+        'physician_clinical_admin_title_0_clinical_admin_title_tax' => '9',
+        'physician_academic_admin_title' => '2',
+        'physician_academic_admin_title_0_academic_admin_title_tax' => '22',
+        'physician_academic_admin_title_1_academic_admin_title_tax' => '20',
+        'physician_academic_admin_title_1_department' => '40',
+    ], static fn (string $taxonomy): array => match ($taxonomy) {
+        'academic_title' => ['8' => ['slug' => 'dean', 'name' => 'Dean']],
+        'clinical_admin_title' => ['9' => ['slug' => 'dean', 'name' => 'Dean']],
+        default => providerTitleTerms()($taxonomy),
+    });
+
+    expect($mapped)->toBe([
+        'data' => ['job_title' => [[
+            'id' => 'r1',
+            'type' => 'academic_leadership_role',
+            'enabled' => true,
+            'title' => providerRoleTitle('academic_leadership', ['object' => 'department', 'positional_qualifier' => 'vice', 'role' => 'chair'], [], 'education'),
+            'department' => 'o-peds',
+        ]]],
+        'unreadable' => [
+            "physician_academic_appointment: title 'Dean' has no structured faculty title",
+            "physician_academic_admin_title: title 'Harry P. Ward Chancellor's Distinguished Chair of Medicine' has no structured academic_leadership title",
+            "physician_clinical_admin_title: title 'Dean' has no structured clinical_leadership title",
+        ],
+        'notes' => [],
+    ]);
+});
+
+it('reads the institutional departments once, and only for a deanship row with a department (#1076)', function (): void {
+    $reads = 0;
+    $mapper = new ProviderTitleMapper(
+        new LocationServiceLineMatcher(static fn (): array => []),
+        static fn (): array => ['pediatrics' => 'o-peds'],
+        static fn (): string => 'r',
+        static function () use (&$reads): array {
+            $reads++;
+
+            return ['office-of-the-dean' => 'o-dean'];
+        },
+    );
+    $terms = static fn (string $taxonomy): array => $taxonomy === 'academic_admin_title'
+        ? ['7' => ['slug' => 'dean', 'name' => 'Dean'], '20' => ['slug' => 'v', 'name' => 'Department Vice Chair for Education']]
+        : providerTitleTerms()($taxonomy);
+
+    $mapper->map(['physician_academic_admin_title' => '1', 'physician_academic_admin_title_0_academic_admin_title_tax' => '20', 'physician_academic_admin_title_0_department' => '44'], $terms);
+    $first = $reads;
+    $mapper->map(['physician_academic_admin_title' => '2', 'physician_academic_admin_title_0_academic_admin_title_tax' => '7', 'physician_academic_admin_title_0_department' => '44', 'physician_academic_admin_title_1_academic_admin_title_tax' => '7', 'physician_academic_admin_title_1_department' => '44'], $terms);
+
+    expect([$first, $reads])->toBe([0, 1]);
 });
