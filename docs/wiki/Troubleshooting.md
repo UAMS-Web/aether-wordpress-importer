@@ -89,7 +89,7 @@ Warnings of type `block_kept_incomplete` each name a page, a block, its heading 
 
 **Cause:** the Find-a-Doc or logo list block has no usable value for those fields in WordPress. The block is imported with them empty.
 
-**Fix:** open the page in the Control Panel and fill in the fields. A block without a heading shows nothing on the front end until then, and a logo list without a category is switched off: choose a category, then turn on **Included in output** for the block. A description can be left empty.
+**Fix:** open the page in the Control Panel and fill in the fields. A block without a heading shows nothing on the front end until then, and a logo list without a category is switched off: choose a category, then turn on **Included in output** for the block. A Find-a-Doc block's description is optional, so an empty one is imported empty and not reported.
 
 ## A run lists locations that could not be written and exits non-zero
 
