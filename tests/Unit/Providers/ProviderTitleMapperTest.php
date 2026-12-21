@@ -580,3 +580,15 @@ it('reports an endowed chair in the faculty or clinical titles rather than retur
     'faculty' => ['physician_academic_appointment', 'academic_title', 'academic_title_tax', 'faculty'],
     'clinical leadership' => ['physician_clinical_admin_title', 'clinical_admin_title', 'clinical_admin_title_tax', 'clinical_leadership'],
 ]);
+
+it('keeps an unpublished provider\'s faculty row with a department and no title, without noting it (#1089)', function (): void {
+    $meta = ['physician_academic_appointment' => '1', 'physician_academic_appointment_0_department' => '40'];
+
+    expect(providerTitleMapper()->map($meta, providerTitleTerms(), false))->toBe([
+        'data' => ['job_title' => [['id' => 'r1', 'type' => 'faculty_role_title', 'enabled' => true, 'department' => 'o-peds']]],
+        'unreadable' => [],
+        'notes' => [],
+        'chairs' => [],
+    ])
+        ->and(providerTitleMapper()->map($meta, providerTitleTerms(), true)['notes'])->toBe(['physician_academic_appointment: row 0 has a department and no title']);
+});
