@@ -106,6 +106,9 @@ greppable
 gtimeout
 Gyns
 hardlink
+# Medical specialty, in the slug of the pediatric section of Gastroenterology, Hepatology,
+# and Nutrition that the decision log lists (#1057). An ordinary word the base dictionary lacks.
+hepatology
 hiddenproduct
 hitl
 HKCU
