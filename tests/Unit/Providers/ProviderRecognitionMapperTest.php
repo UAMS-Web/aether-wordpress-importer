@@ -69,3 +69,34 @@ it('reports an id the export does not define before a recognition with no list, 
         ],
     ])->and($reads)->toBe(1);
 });
+
+it('matches the renamed Best Doctors 2020 recognition to its list by alias (#1069)', function (): void {
+    $mapper = new ProviderRecognitionMapper(static fn (): array => [
+        'titles' => ['best-doctors-in-america-2020' => 'Arkansas Times Best Doctors in America 2020'],
+        'ids' => ['best-doctors-in-america-2020' => 'list-2020'],
+    ]);
+    $terms = static fn (string $taxonomy): array => $taxonomy === 'recognition' ? [
+        '5672' => ['slug' => 'best-doctors-in-arkansas-2020', 'name' => 'Best Doctors in America 2020'],
+        '4' => ['slug' => 'best-doctors-2018', 'name' => 'Best Doctors 2018'],
+    ] : [];
+
+    expect($mapper->map(['physician_recognitions' => serialize(['5672', '4'])], $terms))->toBe([
+        'data' => ['recognition_lists' => ['list-2020']],
+        'unreadable' => ["recognition 'best-doctors-2018' (Best Doctors 2018) has no matching term in recognition_lists"],
+    ]);
+});
+
+it('reports the renamed Best Doctors 2020 recognition where the host lacks its list (#1069)', function (): void {
+    $mapper = new ProviderRecognitionMapper(static fn (): array => [
+        'titles' => ['soiree-top-docs-2022' => 'Soirée Top Docs 2022'],
+        'ids' => ['soiree-top-docs-2022' => 'list-1'],
+    ]);
+    $terms = static fn (string $taxonomy): array => $taxonomy === 'recognition'
+        ? ['5672' => ['slug' => 'best-doctors-in-arkansas-2020', 'name' => 'Best Doctors in America 2020']]
+        : [];
+
+    expect($mapper->map(['physician_recognitions' => '5672'], $terms))->toBe([
+        'data' => [],
+        'unreadable' => ["recognition 'best-doctors-in-arkansas-2020' (Best Doctors in America 2020) has no matching term in recognition_lists"],
+    ]);
+});

@@ -2040,3 +2040,11 @@ The standalone test bases now refuse stray HTTP: `StatamicTestCase` for `tests/I
 **Decided by Josh, 2026-12-20; split out as #1061 until the entry existed.** The WordPress `service_line` term 8145 `dietitians` names the `organizations` entry `campus-operations-nutrition-services` (`d0204b98-059c-42f4-8e24-2d2bcc02dbfe`), titled "Nutrition Services", in `PinnedOrganizations::SERVICE_LINES`. The entry holds the `department_institutional` role, which the service-line matcher does not consider, and its title shares nothing with the term's name. The id was read from the merged content (`UAMS-Web/aether-submodule-content` main at `2f371977b`), not from a ticket body, and the slug from the migration API's `service_line` terms (87 of 87 read), both on 2026-12-21.
 
 **The same hold check applies**, so the term is still reported on a site that does not hold the entry.
+
+## 2026-12-21 The Best Doctors 2020 recognition is matched by alias (#1069)
+
+**The WordPress `recognition` term 5672 `best-doctors-in-arkansas-2020` ("Best Doctors in America 2020", 57 providers) is the host's `recognition_lists` entry `best-doctors-in-america-2020`, titled "Arkansas Times Best Doctors in America 2020"**, so `LocationTermMatcher::ALIASES` maps the one to the other under the `recognition_lists` key. The slugs differ and the titles differ by the publisher's prefix, so neither the slug nor the title match could find it, and run 1b reported it in 101 rows (`UAMS-Web/uams-operations#213`).
+
+**Rejected: matching titles with a publisher prefix removed.** It would need a list of publishers and could join two different lists that share a year and a name; one listed alias names the one case found.
+
+**The alias counts only where the host holds the list it names**, as for every alias, so a site without the list still reports the term.
