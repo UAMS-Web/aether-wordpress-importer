@@ -422,8 +422,13 @@ final class ProviderEducationMapper
     private static function normalize(string $title): string
     {
         $lower = mb_strtolower($title);
+        // Only a failed match returns null, and `mb_strtolower()` leaves no invalid UTF-8 to
+        // fail on, so the cast only narrows the type
+        // @pest-mutate-ignore: RemoveStringCast
         $words = (string) preg_replace(self::PROGRAM_WORDS, ' ', $lower);
 
+        // The same: this match cannot fail on what the one above returned
+        // @pest-mutate-ignore: RemoveStringCast
         return trim((string) preg_replace('/[^\p{L}\p{N}]+/u', ' ', $words));
     }
 }

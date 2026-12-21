@@ -390,7 +390,7 @@ it('makes an 8-character row id by default', function (): void {
 });
 
 it("takes a degree by its credential's spelled-out name when no title matches, ignoring case (#1077)", function (?array $names, array $activities, array $notes): void {
-    /** @var ?array<string, string> $names */
+    /** @var ?array<array-key, string> $names */
     $mapper = providerEducationMapperOver(['credentials' => ['mph' => 'M.P.H.', 'ms-ph' => 'Master of Public Health', 'md' => 'M.D.', 'bs' => 'B.S.']], $names);
     $mapped = $mapper->map(providerEducationMeta([
         ['graduate-school', '', 'master of public health'],
@@ -408,6 +408,7 @@ it("takes a degree by its credential's spelled-out name when no title matches, i
         ['ms-ph', 'md', 'bs', null],
         ['Master of Science'],
     ],
+    'a numeric slug' => [[2024 => 'Doctor of Medicine'], ['ms-ph', '2024', null, null], ['Bachelor of Science', 'Master of Science']],
     'no taxonomy' => [null, ['ms-ph', null, null, null], ['DOCTOR OF MEDICINE', 'Bachelor of Science', 'Master of Science']],
 ]);
 
@@ -438,12 +439,15 @@ it('takes a specialty whose title the description names up to case, punctuation 
 });
 
 it("prefers an exact title in any of the set's taxonomies, and searches only the set's taxonomies (#1077)", function (string $type, array $terms, mixed $expected): void {
-    /** @var array<string, array<string, string>> $terms */
+    /** @var array<string, array<array-key, string>> $terms */
     $mapped = providerEducationMapperOver($terms)->map(providerEducationMeta([[$type, '', 'Sleep Medicine']]), providerEducationTypes(), ['md']);
 
     expect($mapped['data']['training'][0]['specialty'] ?? $mapped['data']['training'][0]['notes'] ?? null)->toBe($expected);
 })->with([
     'an exact title in a later taxonomy' => ['fellowship', ['specialties_acgme' => ['acgme-sleep' => 'Sleep-Medicine'], 'specialties_aoa' => ['aoa-sleep' => 'Sleep Medicine']], ['specialties_aoa::aoa-sleep']],
     'a close title in an earlier taxonomy' => ['fellowship', ['specialties_acgme' => ['acgme-sleep' => 'Sleep-Medicine'], 'specialties_aoa' => ['aoa-other' => 'Other']], ['specialties_acgme::acgme-sleep']],
+    'a close title in two taxonomies' => ['fellowship', ['specialties_acgme' => ['acgme-sleep' => 'Sleep-Medicine'], 'specialties_aoa' => ['aoa-sleep' => 'Sleep/Medicine']], ['specialties_acgme::acgme-sleep']],
+    'two close titles in one taxonomy' => ['fellowship', ['specialties_acgme' => ['first' => 'Sleep-Medicine', 'second' => 'Sleep/Medicine']], ['specialties_acgme::first']],
+    'a close title with a numeric slug' => ['fellowship', ['specialties_acgme' => [2024 => 'Sleep-Medicine']], ['specialties_acgme::2024']],
     'a close title outside the set' => ['externship', ['specialties_acgme' => ['acgme-sleep' => 'Sleep-Medicine'], 'specialties_non_accredited' => []], 'Sleep Medicine'],
 ]);
