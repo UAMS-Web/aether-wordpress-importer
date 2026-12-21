@@ -19,8 +19,8 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processi
  * effect once `aether-clinical#238` and `#239` add those fields. A template naming neither
  * is reported with the page and its name and not mapped. The block's pre- and post-template facets are not read: the
  * search facet was dropped on Josh's observation that it renders no input on the live pages
- * (its definition lives in FacetWP's settings, which the export does not carry). The block holds no description, which
- * the set requires, so it is left empty and reported.
+ * (its definition lives in FacetWP's settings, which the export does not carry). The block holds no description, so
+ * it is left empty; the sets do not require one, so nothing is reported for it (#1082).
  */
 class FindADocFacetsParser
 {
@@ -62,14 +62,6 @@ class FindADocFacetsParser
 
             return [];
         }
-
-        // The set requires a description the block does not carry, so say it is empty
-        ImportWarningManager::addWarning('content', 'fad_block_missing_description', [
-            'site' => $site,
-            'page_slug' => $pageSlug,
-            'page_url' => ProcessingContext::getWordPressPageLink(),
-            'block' => 'acf/uamswp-fad-facetwp-blocks',
-        ]);
 
         $background = $this->text($data, 'facetwp_block_background_color');
         $result = [

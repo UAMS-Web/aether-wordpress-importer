@@ -586,7 +586,7 @@ The following classes in `src/Services/WordPressImport/Parsers/Blocks` handle sp
   - Reads the block's one field, the WordPress id of a `recognition` term, and matches that term to a `recognition_lists` entry by slug or title through `ProviderRecognitionMapper`. The match is by slug until the term ids are stored on the entries.
   - Skips the block, with a warning, when the host holds no such list.
   - Takes the list's name as the block heading, or the heading of a `uams-section` block dropped for an empty body directly before it (`AcfBlockParser` applies that and reports `fad_heading_from_section`).
-  - Leaves the description the set requires empty and reports it as `fad_block_missing_description`.
+  - Leaves the description empty without a report: the set does not require one (#1082).
 
 #### FindADocFacetsParser
 
@@ -597,7 +597,7 @@ The following classes in `src/Services/WordPressImport/Parsers/Blocks` handle sp
   - Carries over the heading (or that of an empty section block directly before it, reported as `fad_heading_from_section`), whether it is hidden, and the background color. Full width is dropped.
   - Does not read or report the block's facets: the search facet was dropped on Josh's observation that no search input renders on the live pages.
   - A template naming neither is reported as `fad_facets_template_unmapped` and not mapped.
-  - Leaves the description empty and reports it as `fad_block_missing_description`.
+  - Leaves the description empty without a report: the sets do not require one (#1082).
 
 #### FindADocProvidersParser
 

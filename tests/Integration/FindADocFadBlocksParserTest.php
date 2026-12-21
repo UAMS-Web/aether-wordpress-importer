@@ -118,10 +118,7 @@ it('maps a recognitions block onto the providers set filtered to the matching li
         'recognition_lists' => ['list-1'],
     ])
         ->and($set['id'])->toBeString()
-        ->and(fadbWarnings('fad_block_missing_description')[0])->toMatchArray([
-            'page_slug' => 'castle',
-            'block' => 'acf/fad-recognitions',
-        ]);
+        ->and(ImportWarningManager::getWarningsByCategory('content'))->toBe([]);
 });
 
 it('skips a recognitions block whose list the host does not hold or the export does not name', function (string $listId, array $terms): void {
@@ -154,8 +151,7 @@ it('maps a locations facet template onto the locations table and does not report
         'table_paginate' => true,
         'table_columns' => ['general_phone', 'appointment_phone'],
     ])
-        ->and(fadbWarnings('fad_facets_features_lost'))->toBe([])
-        ->and(fadbWarnings('fad_block_missing_description')[0]['block'])->toBe('acf/uamswp-fad-facetwp-blocks');
+        ->and(ImportWarningManager::getWarningsByCategory('content'))->toBe([]);
 });
 
 it('keeps a hidden heading and the default background, and reports no loss for a template with no facets', function (): void {
@@ -273,19 +269,18 @@ it('routes a facet template by its name whatever the case', function (string $te
     'providers in capitals' => ['Provider_LIST', 'uamsweb_block_fad_providers'],
 ]);
 
-it('gives a facets set a row id, and names the block in the description warning', function (): void {
+it('gives a facets set a row id and an empty description, and reports nothing for the description (#1082)', function (string $template): void {
     ProcessingContext::setWordPressPageLink('https://old.test/make-an-appointment/');
 
-    $set = (new FindADocFacetsParser)->parse(fadbFacetsBlock(), 'health', 'make-an-appointment');
+    $set = (new FindADocFacetsParser)->parse(['data' => ['facetwp_block_facet_template' => $template]], 'health', 'make-an-appointment');
 
-    expect($set['id'])->toBeString()->not->toBe('')
-        ->and(fadbWarnings('fad_block_missing_description'))->toBe([[
-            'site' => 'health',
-            'page_slug' => 'make-an-appointment',
-            'page_url' => 'https://old.test/make-an-appointment/',
-            'block' => 'acf/uamswp-fad-facetwp-blocks',
-        ]]);
-});
+    expect($set['id'] ?? null)->toBeString()->not->toBe('')
+        ->and($set['block_description'] ?? null)->toBe('')
+        ->and(ImportWarningManager::getWarningsByCategory('content'))->toBe([]);
+})->with([
+    'a locations template' => ['location_list'],
+    'a providers template' => ['provider_list'],
+]);
 
 it('reports an unmapped facet template with the site, page and address', function (): void {
     ProcessingContext::setWordPressPageLink('https://old.test/doctors/');
@@ -342,18 +337,14 @@ it('logs a skipped recognitions block with the site, page and what the mapper co
     'an id that is a list' => [['7893'], '', []],
 ]);
 
-it('reports the missing description of a recognitions block with the site, page and address', function (): void {
+it('imports a recognitions block with an empty description and reports nothing for it (#1082)', function (): void {
     ProcessingContext::setWordPressPageLink('https://old.test/castle/');
 
-    fadbRecognitions(['castle-connolly-top-doctors-2024' => 'list-1'])
+    $set = fadbRecognitions(['castle-connolly-top-doctors-2024' => 'list-1'])
         ->parse(['data' => ['select_recognition_list' => '7893']], 'health', [fadbTerm('7893', 'recognition', 'castle-connolly-top-doctors-2024', 'Castle')], 'castle');
 
-    expect(fadbWarnings('fad_block_missing_description'))->toBe([[
-        'site' => 'health',
-        'page_slug' => 'castle',
-        'page_url' => 'https://old.test/castle/',
-        'block' => 'acf/fad-recognitions',
-    ]]);
+    expect($set['block_description'] ?? null)->toBe('')
+        ->and(ImportWarningManager::getWarningsByCategory('content'))->toBe([]);
 });
 
 it('finds the recognition term past entries that are not recognition terms', function (): void {
