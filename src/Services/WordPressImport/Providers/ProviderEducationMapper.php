@@ -6,6 +6,9 @@ namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers;
 
 use Closure;
 use Illuminate\Support\Str;
+use Statamic\Facades\Taxonomy;
+use Statamic\Facades\Term;
+use Statamic\Taxonomies\LocalizedTerm;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationTermMatcher;
 
 /**
@@ -22,10 +25,12 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\Location
  * - The school becomes `organization`, the existing `education_organizations` term with
  *   the school's slug or title; none is created, and a school with no term is reported.
  * - The description becomes the degree (`activity`) of a post-secondary row when it is
- *   the title of a `credentials` term, or the `specialty` of a training row when it is the
- *   title of a term in one of the set's specialty taxonomies. Otherwise it is kept as
- *   `notes`, and the rows left without the degree or specialty the set requires are
- *   counted in one note.
+ *   the title of a `credentials` term, or failing that its spelled-out `full_name`
+ *   (#1077). It becomes the `specialty` of a training row when it is the title of a term
+ *   in one of the set's specialty taxonomies, or failing that equals one once case,
+ *   punctuation and a `Residency`, `Fellowship` or `Internship` word are ignored (#1077).
+ *   Otherwise it is kept as `notes`, and the rows left without the degree or specialty
+ *   the set requires are counted in one note.
  * - A residency sets `chief_resident`, true for a chief residency.
  * - A resident's medical school (`physician_resident_school`) adds a post-secondary row
  *   for that school, with the degree a D.O. for a provider holding one and otherwise an
@@ -86,6 +91,11 @@ final class ProviderEducationMapper
     ];
 
     /**
+     * The program words a training description may add to a specialty's title.
+     */
+    public const string PROGRAM_WORDS = '/\b(?:residency|fellowship|internship)\b/u';
+
+    /**
      * Reads a Statamic taxonomy's terms as slug to title.
      *
      * @var Closure(string): ?array<array-key, string>
@@ -93,11 +103,25 @@ final class ProviderEducationMapper
     private readonly Closure $termsFor;
 
     /**
+     * Reads the `credentials` terms' spelled-out names as slug to `full_name`.
+     *
+     * @var Closure(): ?array<array-key, string>
+     */
+    private readonly Closure $credentialNames;
+
+    /**
      * Makes each row's id.
      *
      * @var Closure(): string
      */
     private readonly Closure $rowId;
+
+    /**
+     * The `credentials` terms' spelled-out names, once read, as lowercased name to slug.
+     *
+     * @var ?array<string, string>
+     */
+    private ?array $credentialsByName = null;
 
     /**
      * Each taxonomy's terms, once read, as lowercased title and slug to slug.
@@ -111,13 +135,49 @@ final class ProviderEducationMapper
      *
      * @param  (Closure(string): ?array<array-key, string>)|null  $termsFor  Reads a taxonomy's terms as slug to title; reads Statamic when null
      * @param  (Closure(): string)|null  $rowId  Makes each row's id; a random 8-character id when null
+     * @param  (Closure(): ?array<array-key, string>)|null  $credentialNames  Reads the `credentials` terms' spelled-out names as slug to `full_name`; reads Statamic when null
      */
     public function __construct(
         ?Closure $termsFor = null,
-        ?Closure $rowId = null
+        ?Closure $rowId = null,
+        ?Closure $credentialNames = null
     ) {
         $this->termsFor = $termsFor ?? LocationTermMatcher::hostTerms(...);
         $this->rowId = $rowId ?? static fn (): string => Str::random(8);
+        $this->credentialNames = $credentialNames ?? self::hostCredentialNames(...);
+    }
+
+    /**
+     * Read the host's `credentials` terms' spelled-out names.
+     *
+     * @return ?array<string, string> The `full_name` of each term that has one, by slug, or null when the taxonomy does not exist
+     */
+    public static function hostCredentialNames(): ?array
+    {
+        // `whereTaxonomy()` throws for a missing taxonomy; report it instead
+        if (Taxonomy::find('credentials') === null) {
+            return null;
+        }
+
+        $names = [];
+
+        foreach (Term::whereTaxonomy('credentials') as $term) {
+            // The query yields localized terms, which carry the data
+            // @pest-mutate-ignore: InstanceOfToTrue
+            if (! $term instanceof LocalizedTerm) {
+                // @pest-mutate-ignore: ContinueToBreak
+                continue;
+            }
+
+            $slug = $term->slug();
+            $name = $term->get('full_name');
+
+            if (\is_string($slug) && \is_string($name) && trim($name) !== '') {
+                $names[$slug] = $name;
+            }
+        }
+
+        return $names;
     }
 
     /**
@@ -197,7 +257,7 @@ final class ProviderEducationMapper
             $matched = false;
 
             if ($set === 'post_secondary') {
-                $degree = $description === '' ? null : $this->match('credentials', null, $description);
+                $degree = $description === '' ? null : ($this->match('credentials', null, $description) ?? $this->matchCredentialName($description));
                 $matched = $degree !== null;
 
                 if ($degree !== null) {
@@ -210,6 +270,18 @@ final class ProviderEducationMapper
             } elseif (isset(self::SPECIALTIES[$set])) {
                 foreach (self::SPECIALTIES[$set] as $taxonomy) {
                     $specialty = $description === '' ? null : $this->match($taxonomy, null, $description);
+
+                    if ($specialty !== null) {
+                        $row['specialty'] = ["{$taxonomy}::{$specialty}"];
+                        $matched = true;
+
+                        break;
+                    }
+                }
+
+                // Failing an exact title, the title the description names up to case, punctuation and a program word
+                foreach ($matched ? [] : self::SPECIALTIES[$set] as $taxonomy) {
+                    $specialty = $this->matchNormalized($taxonomy, $description);
 
                     if ($specialty !== null) {
                         $row['specialty'] = ["{$taxonomy}::{$specialty}"];
@@ -290,6 +362,7 @@ final class ProviderEducationMapper
             foreach (($this->termsFor)($taxonomy) ?? [] as $termSlug => $termTitle) {
                 $lookup['title:'.mb_strtolower(trim($termTitle))] ??= (string) $termSlug;
                 $lookup['slug:'.$termSlug] = (string) $termSlug;
+                $lookup['normalized:'.self::normalize($termTitle)] ??= (string) $termSlug;
             }
 
             $this->lookups[$taxonomy] = $lookup;
@@ -298,5 +371,64 @@ final class ProviderEducationMapper
         $bySlug = $slug === null ? null : ($this->lookups[$taxonomy]['slug:'.$slug] ?? null);
 
         return $bySlug ?? ($title === null ? null : ($this->lookups[$taxonomy]['title:'.mb_strtolower($title)] ?? null));
+    }
+
+    /**
+     * Find a `credentials` term by its spelled-out `full_name`, ignoring case.
+     *
+     * @param  string  $description  The row's description
+     * @return ?string The term's slug, or null when none matches
+     */
+    private function matchCredentialName(string $description): ?string
+    {
+        if ($this->credentialsByName === null) {
+            $this->credentialsByName = [];
+
+            foreach (($this->credentialNames)() ?? [] as $slug => $name) {
+                $this->credentialsByName[mb_strtolower(trim($name))] ??= (string) $slug;
+            }
+        }
+
+        return $this->credentialsByName[mb_strtolower($description)] ?? null;
+    }
+
+    /**
+     * Find a term whose title equals a description once both are normalized.
+     *
+     * @param  string  $taxonomy  The Statamic taxonomy
+     * @param  string  $description  The row's description
+     * @return ?string The term's slug, or null when none matches
+     */
+    private function matchNormalized(string $taxonomy, string $description): ?string
+    {
+        $key = self::normalize($description);
+
+        // A description of only a program word names no specialty
+        if ($key === '') {
+            return null;
+        }
+
+        // The exact match that ran first has read the taxonomy
+        return $this->lookups[$taxonomy]['normalized:'.$key] ?? null;
+    }
+
+    /**
+     * Normalize a title: lowercased, a program word dropped, and each run of other
+     * characters than letters and digits made one space.
+     *
+     * @param  string  $title  The title
+     * @return string The normalized title
+     */
+    private static function normalize(string $title): string
+    {
+        $lower = mb_strtolower($title);
+        // Only a failed match returns null, and `mb_strtolower()` leaves no invalid UTF-8 to
+        // fail on, so the cast only narrows the type
+        // @pest-mutate-ignore: RemoveStringCast
+        $words = (string) preg_replace(self::PROGRAM_WORDS, ' ', $lower);
+
+        // The same: this match cannot fail on what the one above returned
+        // @pest-mutate-ignore: RemoveStringCast
+        return trim((string) preg_replace('/[^\p{L}\p{N}]+/u', ' ', $words));
     }
 }

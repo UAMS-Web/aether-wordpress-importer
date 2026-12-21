@@ -26,6 +26,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryC
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\ProviderEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\People\WorkdayIds;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderEducationMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderFieldMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentRoot;
@@ -1618,4 +1619,36 @@ it('leaves a provider the site refused to save out of the page data, reporting i
     expect($run['pageData'])->toBe([])
         ->and(ImportWarningManager::getWarnings('content', 'save_refused'))->toHaveCount(2)
         ->and($run['output'])->not->toContain('Created entry');
+});
+
+it("reads the host's credentials by their spelled-out names, and nothing when the taxonomy is missing (#1077)", function (): void {
+    foreach (['mph' => 'Master of Public Health', 'blank' => '  ', 'none' => null] as $slug => $fullName) {
+        $term = TermFacade::make();
+
+        if (! $term instanceof Term) {
+            throw new RuntimeException('Could not make a term.');
+        }
+
+        $term->taxonomy('credentials');
+        $term->slug($slug);
+        $term->set('title', strtoupper($slug));
+
+        if ($fullName !== null) {
+            $term->set('full_name', $fullName);
+        }
+
+        $term->save();
+    }
+
+    expect(ProviderEducationMapper::hostCredentialNames())->toBe(['mph' => 'Master of Public Health']);
+
+    $taxonomy = TaxonomyFacade::find('credentials');
+
+    if (! $taxonomy instanceof Taxonomy) {
+        throw new RuntimeException('The credentials taxonomy is missing.');
+    }
+
+    $taxonomy->delete();
+
+    expect(ProviderEducationMapper::hostCredentialNames())->toBeNull();
 });

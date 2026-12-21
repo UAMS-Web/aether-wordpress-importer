@@ -26,7 +26,8 @@ function providerEducationMapper(): ProviderEducationMapper
             $next++;
 
             return "r{$next}";
-        }
+        },
+        static fn (): array => []
     );
 }
 
@@ -191,9 +192,10 @@ it('adds no resident school row for a school already listed, one with no term, o
  * An education mapper over the Statamic terms given, whose row ids count up from `r1`.
  *
  * @param  array<string, array<array-key, string>>  $terms  Each taxonomy's terms, slug to title
+ * @param  ?array<array-key, string>  $credentialNames  The `credentials` terms' spelled-out names, slug to `full_name`; none read when null
  * @return ProviderEducationMapper The mapper
  */
-function providerEducationMapperOver(array $terms): ProviderEducationMapper
+function providerEducationMapperOver(array $terms, ?array $credentialNames = []): ProviderEducationMapper
 {
     $next = 0;
 
@@ -203,7 +205,8 @@ function providerEducationMapperOver(array $terms): ProviderEducationMapper
             $next++;
 
             return "r{$next}";
-        }
+        },
+        static fn (): ?array => $credentialNames
     );
 }
 
@@ -385,3 +388,66 @@ it('makes an 8-character row id by default', function (): void {
 
     expect($mapped['data']['education'][0]['id'] ?? null)->toBeString()->toHaveLength(8);
 });
+
+it("takes a degree by its credential's spelled-out name when no title matches, ignoring case (#1077)", function (?array $names, array $activities, array $notes): void {
+    /** @var ?array<array-key, string> $names */
+    $mapper = providerEducationMapperOver(['credentials' => ['mph' => 'M.P.H.', 'ms-ph' => 'Master of Public Health', 'md' => 'M.D.', 'bs' => 'B.S.']], $names);
+    $mapped = $mapper->map(providerEducationMeta([
+        ['graduate-school', '', 'master of public health'],
+        ['medical-school', '', 'DOCTOR OF MEDICINE'],
+        ['undergraduate', '', 'Bachelor of Science'],
+        ['undergraduate', '', 'Master of Science'],
+    ]), providerEducationTypes(), ['md']);
+
+    expect(array_map(static fn (array $row): ?string => is_string($row['activity'] ?? null) ? $row['activity'] : null, $mapped['data']['education'] ?? []))->toBe($activities)
+        ->and(array_column($mapped['data']['education'] ?? [], 'notes'))->toBe($notes);
+})->with([
+    'the full names' => [
+        ['mph' => 'Master of Public Health', 'md' => ' Doctor of Medicine ', 'bs' => 'Bachelor of Science', 'bs-again' => 'bachelor of science'],
+        // A title match wins over a full-name match, and the first of two sharing a full name wins
+        ['ms-ph', 'md', 'bs', null],
+        ['Master of Science'],
+    ],
+    'a numeric slug' => [[2024 => 'Doctor of Medicine'], ['ms-ph', '2024', null, null], ['Bachelor of Science', 'Master of Science']],
+    'no taxonomy' => [null, ['ms-ph', null, null, null], ['DOCTOR OF MEDICINE', 'Bachelor of Science', 'Master of Science']],
+]);
+
+it('takes a specialty whose title the description names up to case, punctuation and a program word (#1077)', function (): void {
+    $mapper = providerEducationMapperOver([
+        'specialties_acgme' => ['im-peds' => 'Internal Medicine-Pediatrics', 'dbp' => 'Developmental-Behavioral Pediatrics', 'program' => 'Fellowship'],
+        'specialties_aoa' => [],
+        'specialties_non_accredited' => ['crs' => "Children's Residency Studies"],
+    ]);
+    $mapped = $mapper->map(providerEducationMeta([
+        ['residency', '', 'Internal Medicine/Pediatrics Residency'],
+        ['fellowship', '', 'developmental behavioral pediatrics fellowship'],
+        ['internship', '', 'Childrens Residency Studies'],
+        ['fellowship', '', 'Fellowship Program'],
+        ['residency', '', 'Internship'],
+        ['residency', '', 'Pediatric Surgery'],
+    ]), providerEducationTypes(), ['md']);
+
+    expect(array_map(static fn (array $row): mixed => $row['specialty'] ?? $row['notes'] ?? null, $mapped['data']['training'] ?? []))->toBe([
+        ['specialties_acgme::im-peds'],
+        ['specialties_acgme::dbp'],
+        'Childrens Residency Studies',
+        'Fellowship Program',
+        'Internship',
+        'Pediatric Surgery',
+    ])
+        ->and($mapped['notes'])->toBe(['physician_education: 4 training rows imported without the specialty the set requires']);
+});
+
+it("prefers an exact title in any of the set's taxonomies, and searches only the set's taxonomies (#1077)", function (string $type, array $terms, mixed $expected): void {
+    /** @var array<string, array<array-key, string>> $terms */
+    $mapped = providerEducationMapperOver($terms)->map(providerEducationMeta([[$type, '', 'Sleep Medicine']]), providerEducationTypes(), ['md']);
+
+    expect($mapped['data']['training'][0]['specialty'] ?? $mapped['data']['training'][0]['notes'] ?? null)->toBe($expected);
+})->with([
+    'an exact title in a later taxonomy' => ['fellowship', ['specialties_acgme' => ['acgme-sleep' => 'Sleep-Medicine'], 'specialties_aoa' => ['aoa-sleep' => 'Sleep Medicine']], ['specialties_aoa::aoa-sleep']],
+    'a close title in an earlier taxonomy' => ['fellowship', ['specialties_acgme' => ['acgme-sleep' => 'Sleep-Medicine'], 'specialties_aoa' => ['aoa-other' => 'Other']], ['specialties_acgme::acgme-sleep']],
+    'a close title in two taxonomies' => ['fellowship', ['specialties_acgme' => ['acgme-sleep' => 'Sleep-Medicine'], 'specialties_aoa' => ['aoa-sleep' => 'Sleep/Medicine']], ['specialties_acgme::acgme-sleep']],
+    'two close titles in one taxonomy' => ['fellowship', ['specialties_acgme' => ['first' => 'Sleep-Medicine', 'second' => 'Sleep/Medicine']], ['specialties_acgme::first']],
+    'a close title with a numeric slug' => ['fellowship', ['specialties_acgme' => [2024 => 'Sleep-Medicine']], ['specialties_acgme::2024']],
+    'a close title outside the set' => ['externship', ['specialties_acgme' => ['acgme-sleep' => 'Sleep-Medicine'], 'specialties_non_accredited' => []], 'Sleep Medicine'],
+]);
