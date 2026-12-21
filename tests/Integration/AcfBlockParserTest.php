@@ -279,7 +279,10 @@ function acfBlockParser(AcfBlockCalls $calls): AcfBlockParser
         },
         logoListParser: new class($calls) extends LogoListParser
         {
-            public function __construct(private readonly AcfBlockCalls $calls) {}
+            public function __construct(private readonly AcfBlockCalls $calls)
+            {
+                parent::__construct();
+            }
 
             #[Override]
             public function parse(array $attributes, string $site, AssetImporter $assetImporter, OutputInterface $output, array $terms = [], ?string $pageSlug = null): array
