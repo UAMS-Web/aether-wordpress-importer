@@ -29,8 +29,9 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\Location
  *   (#1077). It becomes the `specialty` of a training row when it is the title of a term
  *   in one of the set's specialty taxonomies, or failing that equals one once case,
  *   punctuation and a `Residency`, `Fellowship` or `Internship` word are ignored (#1077).
- *   Otherwise it is kept as `notes`, and the rows left without the degree or specialty
- *   the set requires are counted in one note.
+ *   Otherwise it is kept as `specialty_free_text` on a training row and as `notes` on an
+ *   education row, and the rows left without the degree or specialty the set requires
+ *   are counted in one note.
  * - A residency sets `chief_resident`, true for a chief residency.
  * - A resident's medical school (`physician_resident_school`) adds a post-secondary row
  *   for that school, with the degree a D.O. for a provider holding one and otherwise an
@@ -300,8 +301,9 @@ final class ProviderEducationMapper
                 $row['chief_resident'] = $type['slug'] === 'chief-residency';
             }
 
+            // A training row's unmatched specialty description has its own field; any other is a note
             if (! $matched && $description !== '') {
-                $row['notes'] = $description;
+                $row[isset(self::SPECIALTIES[$set]) ? 'specialty_free_text' : 'notes'] = $description;
             }
 
             $data[$field][] = $row;
