@@ -148,7 +148,7 @@ it('reports a title with no structured equivalent and a department with no acade
         'physician_academic_appointment' => '3',
         'physician_academic_appointment_0_academic_title_tax' => '12',
         'physician_academic_appointment_1_academic_title_tax' => '10',
-        'physician_academic_appointment_1_department' => '42',
+        'physician_academic_appointment_1_department' => '47',
         'physician_academic_appointment_2_academic_title_tax' => '99',
         'physician_academic_admin_title' => '1',
         'physician_academic_admin_title_0_academic_admin_title_tax' => '22',
@@ -159,7 +159,7 @@ it('reports a title with no structured equivalent and a department with no acade
         ]],
         'unreadable' => [
             "physician_academic_appointment: title 'Dr. & Mrs. Leeman King Endowed Chair' has no structured faculty title",
-            "physician_academic_appointment: department 'college-of-medicine' (College of Medicine) has no academic-unit organizations entry",
+            "physician_academic_appointment: department 'genetic-counseling' (Genetic Counseling Program) has no academic-unit organizations entry",
             'physician_academic_appointment: row 2 has the title 99, which is not in the export',
         ],
         'notes' => [],
@@ -233,7 +233,8 @@ it('maps each WordPress title to its structured parts, whatever its case and spa
 it('stores the title options, and finds academic units, under their field values', function (): void {
     expect(ProviderTitleMapper::TITLE_OPTIONS)->toBe(['interim', 'co_prefix', 'regional', 'senior', 'executive', 'visiting', 'distinguished', 'adjunct', 'emeritus', 'emerita'])
         ->and(ProviderTitleMapper::ACADEMIC_UNIT_ROLES)->toBe(['department_academic', 'division_academic', 'program_academic', 'program_academic_degree', 'program_academic_fellowship', 'program_academic_residency'])
-        ->and(ProviderTitleMapper::ACADEMIC_LEADERSHIP_UNIT_ROLES)->toBe(['college', 'department_academic', 'division_academic', 'program_academic', 'program_academic_degree', 'program_academic_fellowship', 'program_academic_residency', 'campus']);
+        ->and(ProviderTitleMapper::ACADEMIC_LEADERSHIP_UNIT_ROLES)->toBe(['college', 'department_academic', 'division_academic', 'program_academic', 'program_academic_degree', 'program_academic_fellowship', 'program_academic_residency', 'campus'])
+        ->and(ProviderTitleMapper::FACULTY_UNIT_ROLES)->toBe(['college', 'department_academic', 'division_academic', 'campus']);
 });
 
 it('imports an academic admin title at a college, a campus or an academic unit as a Leadership Role row (#1102)', function (string $department, string $entry): void {
@@ -257,12 +258,32 @@ it('imports an academic admin title at a college, a campus or an academic unit a
     'a degree program' => ['47', 'o-gc'],
 ]);
 
-it('keeps a college or a campus out of a faculty row, and an institutional department out of a Leadership Role row (#1102)', function (): void {
+it('imports a faculty title at a college, a campus, an academic department or an academic division as a Faculty Role row (#1103)', function (string $department, string $entry): void {
+    expect(providerTitleMapper()->map([
+        'physician_academic_appointment' => '1',
+        'physician_academic_appointment_0_academic_title_tax' => '10',
+        'physician_academic_appointment_0_department' => $department,
+    ], providerTitleTerms()))->toBe([
+        'data' => ['job_title' => [
+            ['id' => 'r1', 'type' => 'faculty_role_title', 'enabled' => true, 'title' => providerRoleTitle('faculty', ['hierarchical_modifier' => 'assistant', 'role' => 'professor']), 'department' => $entry],
+        ]],
+        'unreadable' => [],
+        'notes' => [],
+        'chairs' => [],
+    ]);
+})->with([
+    'a college' => ['42', 'o-com'],
+    'a campus' => ['46', 'o-rc'],
+    'an academic department' => ['40', 'o-peds'],
+    'an academic division' => ['41', 'o-neo'],
+]);
+
+it('reports a faculty department holding a program role and imports the title alone, and keeps an institutional department out of a Leadership Role row (#1102, #1103)', function (): void {
     expect(providerTitleMapper()->map([
         'physician_academic_appointment' => '2',
         'physician_academic_appointment_0_academic_title_tax' => '10',
-        'physician_academic_appointment_0_department' => '46',
-        'physician_academic_appointment_1_department' => '42',
+        'physician_academic_appointment_0_department' => '47',
+        'physician_academic_appointment_1_department' => '47',
         'physician_academic_admin_title' => '1',
         'physician_academic_admin_title_0_academic_admin_title_tax' => '20',
         'physician_academic_admin_title_0_department' => '44',
@@ -272,8 +293,8 @@ it('keeps a college or a campus out of a faculty row, and an institutional depar
             ['id' => 'r2', 'type' => 'academic_leadership_role', 'enabled' => true, 'title' => providerRoleTitle('academic_leadership', ['object' => 'department', 'positional_qualifier' => 'vice', 'role' => 'chair'], [], 'education')],
         ]],
         'unreadable' => [
-            "physician_academic_appointment: department 'regional-campuses' (UAMS Regional Campuses) has no academic-unit organizations entry",
-            "physician_academic_appointment: department 'college-of-medicine' (College of Medicine) has no academic-unit organizations entry",
+            "physician_academic_appointment: department 'genetic-counseling' (Genetic Counseling Program) has no academic-unit organizations entry",
+            "physician_academic_appointment: department 'genetic-counseling' (Genetic Counseling Program) has no academic-unit organizations entry",
             "physician_academic_admin_title: department 'office-of-the-dean' (Office of the Dean) has no academic-unit organizations entry",
         ],
         'notes' => [],
@@ -308,7 +329,7 @@ it('reads each list of units once, however many rows need it (#1102)', function 
     $mapper->map($meta, providerTitleTerms());
     $mapper->map($meta, providerTitleTerms());
 
-    expect($reads)->toBe([ProviderTitleMapper::ACADEMIC_UNIT_ROLES, ProviderTitleMapper::ACADEMIC_LEADERSHIP_UNIT_ROLES]);
+    expect($reads)->toBe([ProviderTitleMapper::FACULTY_UNIT_ROLES, ProviderTitleMapper::ACADEMIC_LEADERSHIP_UNIT_ROLES]);
 });
 
 it('reads only the rows its count names, and reports each unreadable row without stopping', function (): void {
@@ -360,7 +381,7 @@ it('reads only the rows its count names, and reports each unreadable row without
         ],
         'notes' => [],
         'chairs' => [],
-    ])->and($reads)->toBe([ProviderTitleMapper::ACADEMIC_UNIT_ROLES, ProviderTitleMapper::ACADEMIC_LEADERSHIP_UNIT_ROLES]);
+    ])->and($reads)->toBe([ProviderTitleMapper::FACULTY_UNIT_ROLES, ProviderTitleMapper::ACADEMIC_LEADERSHIP_UNIT_ROLES]);
 });
 
 it('reads nothing for a zero count, and reports nothing for a row with no values', function (): void {
@@ -392,7 +413,7 @@ it('keeps the part a faculty row has when the other is missing, and only for fac
         'physician_academic_appointment_2_academic_title_tax' => ' ',
         'physician_academic_appointment_2_department' => '41',
         'physician_academic_appointment_3_academic_title_tax' => '',
-        'physician_academic_appointment_3_department' => '42',
+        'physician_academic_appointment_3_department' => '47',
         'physician_academic_appointment_4_academic_title_tax' => '',
         'physician_academic_appointment_4_department' => '',
         'physician_academic_admin_title' => '1',
@@ -405,7 +426,7 @@ it('keeps the part a faculty row has when the other is missing, and only for fac
             ['id' => 'r3', 'type' => 'faculty_role_title', 'enabled' => true, 'department' => 'o-neo'],
         ]],
         'unreadable' => [
-            "physician_academic_appointment: department 'college-of-medicine' (College of Medicine) has no academic-unit organizations entry",
+            "physician_academic_appointment: department 'genetic-counseling' (Genetic Counseling Program) has no academic-unit organizations entry",
         ],
         'notes' => ['physician_academic_appointment: row 2 has a department and no title'],
         'chairs' => [],
