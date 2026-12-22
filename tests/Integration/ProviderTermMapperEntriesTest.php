@@ -127,6 +127,18 @@ it('lists the academic units, by slug, and nothing with another role', function 
         ->toBe(['pediatrics' => 'o-dept', 'neonatology' => 'o-div', 'genetics' => 'o-program', 'nursing' => 'o-degree', 'cardiology-fellowship' => 'o-fellowship', 'surgery-residency' => 'o-residency']);
 });
 
+it('lists the units an academic leadership row takes, a college and a campus among them, and nothing with another role (#1102)', function (): void {
+    providerEntriesSave('organizations', 'o-com', 'college-of-medicine', ['organization_role' => 'college']);
+    providerEntriesSave('organizations', 'o-dept', 'pediatrics', ['organization_role' => 'department_academic']);
+    providerEntriesSave('organizations', 'o-rc', 'regional-campuses', ['organization_role' => 'campus']);
+    providerEntriesSave('organizations', 'o-dean', 'office-of-the-dean', ['organization_role' => 'department_institutional']);
+    providerEntriesSave('organizations', 'o-none', 'none');
+
+    expect(ProviderTitleMapper::academicUnitIds(ProviderTitleMapper::ACADEMIC_LEADERSHIP_UNIT_ROLES))
+        ->toBe(['college-of-medicine' => 'o-com', 'pediatrics' => 'o-dept', 'regional-campuses' => 'o-rc'])
+        ->and(ProviderTitleMapper::academicUnitIds())->toBe(['pediatrics' => 'o-dept']);
+});
+
 it('lists the institutional departments, by slug, and nothing with another role (#1076)', function (): void {
     providerEntriesSave('organizations', 'o-dean', 'office-of-the-dean', ['organization_role' => 'department_institutional']);
     providerEntriesSave('organizations', 'o-hr', 'human-resources', ['organization_role' => 'department_institutional']);
