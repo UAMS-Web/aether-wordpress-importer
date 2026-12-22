@@ -235,7 +235,7 @@ it('routes the education rows to their sets, matching the school and specialty',
         ->and(array_column($training, 'specialty'))->toBe([['specialties_acgme::internal-medicine']])
         ->and(array_column($training, 'organization'))->toBe([['university-of-arkansas-for-medical-sciences'], ['university-of-arkansas-for-medical-sciences']])
         ->and(array_column($training, 'specialty_free_text'))->toBe(['Transitional Year'])
-        ->and(array_column($training, 'chief_resident'))->toBe([false])
+        ->and(array_column($training, 'chief_query'))->toBe([false])
         ->and(array_column($education, 'type'))->toBe(['post_secondary'])
         ->and(array_column($education, 'organization'))->toBe([])
         ->and(ImportWarningManager::getWarnings('content', 'provider_values_not_imported'))->toContain(

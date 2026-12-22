@@ -90,8 +90,8 @@ it("routes a physician's rows to the medical sets, matching the school, degree a
                 ['id' => 'r1', 'type' => 'post_secondary', 'enabled' => true, 'organization' => 'university-of-arkansas-for-medical-sciences', 'activity' => 'md'],
             ],
             'training' => [
-                ['id' => 'r2', 'type' => 'medical_residency', 'enabled' => true, 'organization' => ['university-of-arkansas-for-medical-sciences'], 'specialty' => ['specialties_acgme::internal-medicine'], 'chief_resident' => false],
-                ['id' => 'r3', 'type' => 'medical_residency', 'enabled' => true, 'organization' => ['harding'], 'specialty' => ['specialties_acgme::internal-medicine'], 'chief_resident' => true],
+                ['id' => 'r2', 'type' => 'medical_residency', 'enabled' => true, 'organization' => ['university-of-arkansas-for-medical-sciences'], 'specialty' => ['specialties_acgme::internal-medicine'], 'chief_query' => false],
+                ['id' => 'r3', 'type' => 'medical_residency', 'enabled' => true, 'organization' => ['harding'], 'specialty' => ['specialties_acgme::internal-medicine'], 'chief_query' => true],
                 ['id' => 'r4', 'type' => 'medical_fellowship', 'enabled' => true, 'organization' => ['university-of-arkansas-for-medical-sciences'], 'specialty' => ['specialties_aoa::cardiology']],
                 ['id' => 'r5', 'type' => 'medical_internship', 'enabled' => true, 'organization' => ['university-of-arkansas-for-medical-sciences'], 'specialty_free_text' => 'Transitional Year'],
             ],
@@ -351,7 +351,7 @@ it('matches no term by an empty description, even a term with a blank title', fu
     $mapper = providerEducationMapperOver(['credentials' => ['blank' => ' '], 'specialties_acgme' => ['blank' => ''], 'specialties_aoa' => [], 'specialties_non_accredited' => []]);
     $mapped = $mapper->map(providerEducationMeta([[$type, '', '']]), providerEducationTypes(), ['md']);
 
-    expect($mapped['data'])->toBe([$set === 'post_secondary' ? 'education' : 'training' => [['id' => 'r1', 'type' => $set, 'enabled' => true, ...($set === 'medical_residency' ? ['chief_resident' => false] : [])]]]);
+    expect($mapped['data'])->toBe([$set === 'post_secondary' ? 'education' : 'training' => [['id' => 'r1', 'type' => $set, 'enabled' => true, ...($set === 'medical_residency' ? ['chief_query' => false] : [])]]]);
 })->with([
     ['medical-school', 'post_secondary'],
     ['residency', 'medical_residency'],

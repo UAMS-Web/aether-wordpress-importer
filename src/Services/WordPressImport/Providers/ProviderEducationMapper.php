@@ -33,7 +33,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\Location
  *   `degree_free_text` on a post-secondary row (#1098), and as `notes` on any other row,
  *   and the rows left without the degree or specialty the set requires are counted in
  *   one note.
- * - A residency sets `chief_resident`, true for a chief residency.
+ * - A residency sets `chief_query`, true for a chief residency.
  * - A resident's medical school (`physician_resident_school`) adds a post-secondary row
  *   for that school, with the degree a D.O. for a provider holding one and otherwise an
  *   M.D., unless an education row already names the school. A school with no term is
@@ -299,7 +299,7 @@ final class ProviderEducationMapper
             }
 
             if ($set === 'medical_residency') {
-                $row['chief_resident'] = $type['slug'] === 'chief-residency';
+                $row['chief_query'] = $type['slug'] === 'chief-residency';
             }
 
             // An unmatched specialty or degree description has its own field; any other is a note
