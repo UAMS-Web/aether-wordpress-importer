@@ -27,10 +27,11 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\Location
  *   (`CHAIR_PATTERN`) is a recognition rather than a job title, so it is returned in `chairs`
  *   for `ProviderRepeaterMapper` to write as an award (#1088).
  *
- * The academic department is the `organizations` entry holding an academic-unit role with
- * the WordPress term's slug. An academic leadership row's department may also be a college
- * or a campus (`ACADEMIC_LEADERSHIP_UNIT_ROLES`, #1102); a faculty row's may not. The
- * clinical service line is matched the way the
+ * The academic department is the `organizations` entry with the WordPress term's slug that
+ * holds one of the roles the row's set accepts: for an academic leadership row an academic
+ * unit, a college or a campus (`ACADEMIC_LEADERSHIP_UNIT_ROLES`, #1102), and for a faculty
+ * row a college, an academic department or division, or a campus (`FACULTY_UNIT_ROLES`,
+ * #1103). The clinical service line is matched the way the
  * provider's own service line is. Neither is created, and one that does not match is
  * reported. A deanship's department is kept only where it names an institutional
  * department, the one kind of entry that set's `department` field holds. A department the `organizations` collection folded into another entry is
@@ -67,6 +68,15 @@ final class ProviderTitleMapper
      * @var list<string>
      */
     public const array ACADEMIC_LEADERSHIP_UNIT_ROLES = ['college', ...self::ACADEMIC_UNIT_ROLES, 'campus'];
+
+    /**
+     * The `organization_role` values a `faculty_role_title` set's `department` may hold, in
+     * the order the people package lists them (aether-people#416, #1103). A program is not
+     * among them.
+     *
+     * @var list<string>
+     */
+    public const array FACULTY_UNIT_ROLES = ['college', 'department_academic', 'division_academic', 'campus'];
 
     /**
      * The `role_title` title options, in their stored order.
@@ -179,11 +189,11 @@ final class ProviderTitleMapper
     private readonly Closure $academicUnits;
 
     /**
-     * The academic-unit entries a faculty row's department may hold, once read.
+     * The entries a faculty row's department may hold, once read (#1103).
      *
      * @var ?array<string, string>
      */
-    private ?array $academicUnitIds = null;
+    private ?array $facultyUnitIds = null;
 
     /**
      * The entries an academic leadership row's department may hold, once read (#1102).
@@ -249,7 +259,7 @@ final class ProviderTitleMapper
 
     /**
      * The `organizations` entries whose role is one of the given roles: by default
-     * `ACADEMIC_UNIT_ROLES`, the entries a faculty or resident `department` field may hold.
+     * `ACADEMIC_UNIT_ROLES`, the entries a resident `department` field may hold.
      *
      * @param  list<string>  $roles  The `organization_role` values to list
      * @return array<string, string> The entry ids, by slug
@@ -376,7 +386,7 @@ final class ProviderTitleMapper
                         $row['department'] = $department;
                     }
                 } else {
-                    // An academic leadership row also takes a college or a campus (#1102)
+                    // An academic leadership row and a faculty row each take their own units (#1102, #1103)
                     $department = $this->department($meta["{$repeater}_{$index}_department"] ?? '', $terms, $repeater, $unreadable, $rowConfiguration === 'academic_leadership');
 
                     if ($department !== null) {
@@ -424,7 +434,7 @@ final class ProviderTitleMapper
      * @param  Closure(string): array<array-key, array{slug: string, name: string}>  $terms  The export's terms in one taxonomy, by term id
      * @param  string  $repeater  The repeater, for a report
      * @param  list<string>  $unreadable  Each value left out, added to
-     * @param  bool  $leadership  Whether the row is an academic leadership row, whose department may also be a college or a campus (#1102)
+     * @param  bool  $leadership  Whether the row is an academic leadership row (#1102); otherwise it is a faculty row (#1103)
      * @return ?string The entry id, or null when none matches
      */
     private function department(string $termId, Closure $terms, string $repeater, array &$unreadable, bool $leadership = false): ?string
@@ -448,8 +458,8 @@ final class ProviderTitleMapper
             $this->leadershipUnitIds ??= ($this->academicUnits)(self::ACADEMIC_LEADERSHIP_UNIT_ROLES);
             $unitIds = $this->leadershipUnitIds;
         } else {
-            $this->academicUnitIds ??= ($this->academicUnits)(self::ACADEMIC_UNIT_ROLES);
-            $unitIds = $this->academicUnitIds;
+            $this->facultyUnitIds ??= ($this->academicUnits)(self::FACULTY_UNIT_ROLES);
+            $unitIds = $this->facultyUnitIds;
         }
 
         $id = self::academicUnitId($unitIds, $term['slug']);
