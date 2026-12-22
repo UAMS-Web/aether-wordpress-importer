@@ -28,7 +28,9 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\Location
  *   for `ProviderRepeaterMapper` to write as an award (#1088).
  *
  * The academic department is the `organizations` entry holding an academic-unit role with
- * the WordPress term's slug, and the clinical service line is matched the way the
+ * the WordPress term's slug. An academic leadership row's department may also be a college
+ * or a campus (`ACADEMIC_LEADERSHIP_UNIT_ROLES`, #1102); a faculty row's may not. The
+ * clinical service line is matched the way the
  * provider's own service line is. Neither is created, and one that does not match is
  * reported. A deanship's department is kept only where it names an institutional
  * department, the one kind of entry that set's `department` field holds. A department the `organizations` collection folded into another entry is
@@ -56,6 +58,15 @@ final class ProviderTitleMapper
         'program_academic_fellowship',
         'program_academic_residency',
     ];
+
+    /**
+     * The `organization_role` values an `academic_leadership_role` set's `department` may
+     * hold: the academic units, a college and a campus, in the order the people package
+     * lists them (aether-people#415, #1102).
+     *
+     * @var list<string>
+     */
+    public const array ACADEMIC_LEADERSHIP_UNIT_ROLES = ['college', ...self::ACADEMIC_UNIT_ROLES, 'campus'];
 
     /**
      * The `role_title` title options, in their stored order.
@@ -161,18 +172,25 @@ final class ProviderTitleMapper
     public const string CHAIR_PATTERN = '/\b(?:endowed|distinguished|named)\s+chair\b/iu';
 
     /**
-     * Lists the academic-unit `organizations` entries as slug to id.
+     * Lists the `organizations` entries holding one of the given roles as slug to id.
      *
-     * @var Closure(): array<string, string>
+     * @var Closure(list<string>): array<string, string>
      */
     private readonly Closure $academicUnits;
 
     /**
-     * The academic-unit entries, once read.
+     * The academic-unit entries a faculty row's department may hold, once read.
      *
      * @var ?array<string, string>
      */
     private ?array $academicUnitIds = null;
+
+    /**
+     * The entries an academic leadership row's department may hold, once read (#1102).
+     *
+     * @var ?array<string, string>
+     */
+    private ?array $leadershipUnitIds = null;
 
     /**
      * Lists the institutional-department `organizations` entries as slug to id.
@@ -199,7 +217,7 @@ final class ProviderTitleMapper
      * Create the mapper.
      *
      * @param  LocationServiceLineMatcher  $serviceLines  Matches service lines to `organizations` entries
-     * @param  (Closure(): array<string, string>)|null  $academicUnits  Lists the academic-unit `organizations` entries as slug to id; reads Statamic when null
+     * @param  (Closure(list<string>): array<string, string>)|null  $academicUnits  Lists the `organizations` entries holding one of the given roles as slug to id; reads Statamic when null
      * @param  (Closure(): string)|null  $rowId  Makes each row's id; a random 8-character id when null
      * @param  (Closure(): array<string, string>)|null  $institutionalUnits  Lists the institutional-department `organizations` entries as slug to id; reads Statamic when null
      */
@@ -230,16 +248,17 @@ final class ProviderTitleMapper
     }
 
     /**
-     * The academic-unit `organizations` entries: those whose role is one of
-     * `ACADEMIC_UNIT_ROLES`, the entries a `department` field may hold.
+     * The `organizations` entries whose role is one of the given roles: by default
+     * `ACADEMIC_UNIT_ROLES`, the entries a faculty or resident `department` field may hold.
      *
+     * @param  list<string>  $roles  The `organization_role` values to list
      * @return array<string, string> The entry ids, by slug
      */
-    public static function academicUnitIds(): array
+    public static function academicUnitIds(array $roles = self::ACADEMIC_UNIT_ROLES): array
     {
         return ProviderTermMapper::entryIds(
             'organizations',
-            static fn (Entry $entry): mixed => \in_array($entry->get('organization_role'), self::ACADEMIC_UNIT_ROLES, true) ? $entry->slug() : null
+            static fn (Entry $entry): mixed => \in_array($entry->get('organization_role'), $roles, true) ? $entry->slug() : null
         );
     }
 
@@ -357,7 +376,8 @@ final class ProviderTitleMapper
                         $row['department'] = $department;
                     }
                 } else {
-                    $department = $this->department($meta["{$repeater}_{$index}_department"] ?? '', $terms, $repeater, $unreadable);
+                    // An academic leadership row also takes a college or a campus (#1102)
+                    $department = $this->department($meta["{$repeater}_{$index}_department"] ?? '', $terms, $repeater, $unreadable, $rowConfiguration === 'academic_leadership');
 
                     if ($department !== null) {
                         $row['department'] = $department;
@@ -404,9 +424,10 @@ final class ProviderTitleMapper
      * @param  Closure(string): array<array-key, array{slug: string, name: string}>  $terms  The export's terms in one taxonomy, by term id
      * @param  string  $repeater  The repeater, for a report
      * @param  list<string>  $unreadable  Each value left out, added to
+     * @param  bool  $leadership  Whether the row is an academic leadership row, whose department may also be a college or a campus (#1102)
      * @return ?string The entry id, or null when none matches
      */
-    private function department(string $termId, Closure $terms, string $repeater, array &$unreadable): ?string
+    private function department(string $termId, Closure $terms, string $repeater, array &$unreadable, bool $leadership = false): ?string
     {
         $termId = trim($termId);
 
@@ -422,8 +443,16 @@ final class ProviderTitleMapper
             return null;
         }
 
-        $this->academicUnitIds ??= ($this->academicUnits)();
-        $id = self::academicUnitId($this->academicUnitIds, $term['slug']);
+        // Each list of units is read once, the first time a row needs it
+        if ($leadership) {
+            $this->leadershipUnitIds ??= ($this->academicUnits)(self::ACADEMIC_LEADERSHIP_UNIT_ROLES);
+            $unitIds = $this->leadershipUnitIds;
+        } else {
+            $this->academicUnitIds ??= ($this->academicUnits)(self::ACADEMIC_UNIT_ROLES);
+            $unitIds = $this->academicUnitIds;
+        }
+
+        $id = self::academicUnitId($unitIds, $term['slug']);
 
         if ($id === null) {
             $unreadable[] = "{$repeater}: department '{$term['slug']}' (".html_entity_decode($term['name'], ENT_QUOTES | ENT_HTML5, 'UTF-8').') has no academic-unit organizations entry';
