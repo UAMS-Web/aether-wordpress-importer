@@ -304,11 +304,7 @@ final class ProviderEducationMapper
 
             // An unmatched specialty or degree description has its own field; any other is a note
             if (! $matched && $description !== '') {
-                $row[match (true) {
-                    isset(self::SPECIALTIES[$set]) => 'specialty_free_text',
-                    $set === 'post_secondary' => 'degree_free_text',
-                    default => 'notes',
-                }] = $description;
+                $row[isset(self::SPECIALTIES[$set]) ? 'specialty_free_text' : ($set === 'post_secondary' ? 'degree_free_text' : 'notes')] = $description;
             }
 
             $data[$field][] = $row;
