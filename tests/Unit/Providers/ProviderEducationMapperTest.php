@@ -129,7 +129,7 @@ it('reports a school with no term, and a row whose type is unknown or missing', 
     ]), providerEducationTerms(), ['md']);
 
     expect($mapped['data'])->toBe(['education' => [
-        ['id' => 'r1', 'type' => 'post_secondary', 'enabled' => true, 'notes' => 'M.D.'],
+        ['id' => 'r1', 'type' => 'post_secondary', 'enabled' => true, 'degree_free_text' => 'M.D.'],
         ['id' => 'r2', 'type' => 'post_secondary', 'enabled' => true],
     ]])
         ->and($mapped['unreadable'])->toBe([
@@ -389,7 +389,7 @@ it('makes an 8-character row id by default', function (): void {
     expect($mapped['data']['education'][0]['id'] ?? null)->toBeString()->toHaveLength(8);
 });
 
-it("takes a degree by its credential's spelled-out name when no title matches, ignoring case (#1077)", function (?array $names, array $activities, array $notes): void {
+it("takes a degree by its credential's spelled-out name when no title matches, ignoring case (#1077)", function (?array $names, array $activities, array $freeText): void {
     /** @var ?array<array-key, string> $names */
     $mapper = providerEducationMapperOver(['credentials' => ['mph' => 'M.P.H.', 'ms-ph' => 'Master of Public Health', 'md' => 'M.D.', 'bs' => 'B.S.']], $names);
     $mapped = $mapper->map(providerEducationMeta([
@@ -400,7 +400,8 @@ it("takes a degree by its credential's spelled-out name when no title matches, i
     ]), providerEducationTypes(), ['md']);
 
     expect(array_map(static fn (array $row): ?string => is_string($row['activity'] ?? null) ? $row['activity'] : null, $mapped['data']['education'] ?? []))->toBe($activities)
-        ->and(array_column($mapped['data']['education'] ?? [], 'notes'))->toBe($notes);
+        ->and(array_column($mapped['data']['education'] ?? [], 'degree_free_text'))->toBe($freeText)
+        ->and(array_column($mapped['data']['education'] ?? [], 'notes'))->toBe([]);
 })->with([
     'the full names' => [
         ['mph' => 'Master of Public Health', 'md' => ' Doctor of Medicine ', 'bs' => 'Bachelor of Science', 'bs-again' => 'bachelor of science'],
@@ -484,7 +485,28 @@ it('keeps an unmatched training description as specialty free text, and any othe
         ->and(array_column($training, 'notes'))->toBe([])
         ->and($training[5])->toHaveKey('specialty')->not->toHaveKey('specialty_free_text')->not->toHaveKey('notes')
         ->and($training[6])->not->toHaveKey('specialty_free_text')->not->toHaveKey('notes')
-        ->and(array_column($mapped['data']['education'] ?? [], 'notes'))->toBe(['Made Up Degree'])
+        ->and(array_column($mapped['data']['education'] ?? [], 'degree_free_text'))->toBe(['Made Up Degree'])
         ->and(array_column($mapped['data']['education'] ?? [], 'specialty_free_text'))->toBe([])
         ->and($mapped['notes'])->toContain('physician_education: 6 training rows imported without the specialty the set requires');
+});
+
+it('keeps an unmatched post-secondary description as degree free text, and a diploma\'s as a note (#1098)', function (): void {
+    $mapped = providerEducationMapper()->map(providerEducationMeta([
+        ['1480', '20', 'Made Up Degree'],
+        ['1480', '20', 'Doctor of Medicine'],
+        ['1480', '20', 'Bachelor of Science'],
+        ['1480', '20', ''],
+        ['1494', '20', 'High School Diploma'],
+    ]), providerEducationTerms(), ['md']);
+
+    $education = $mapped['data']['education'] ?? [];
+
+    expect(array_column($education, 'degree_free_text'))->toBe(['Made Up Degree'])
+        ->and(array_column($education, 'notes'))->toBe(['High School Diploma'])
+        ->and($education[0])->not->toHaveKey('activity')
+        ->and($education[1])->toHaveKey('activity')->not->toHaveKey('degree_free_text')->not->toHaveKey('notes')
+        ->and($education[2])->toHaveKey('activity')->not->toHaveKey('degree_free_text')->not->toHaveKey('notes')
+        ->and($education[3])->not->toHaveKey('activity')->not->toHaveKey('degree_free_text')->not->toHaveKey('notes')
+        ->and($education[4])->not->toHaveKey('degree_free_text')
+        ->and($mapped['notes'])->toBe(['physician_education: 3 education rows imported without the degree the set requires']);
 });
