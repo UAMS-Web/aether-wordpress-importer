@@ -296,7 +296,7 @@ final class ProviderEducationMapper
 
                 // The field of study: the table's terms, else the term it is the title of, else free text (#1109, #1111)
                 $fieldOfStudy = trim($meta["physician_education_{$index}_specialty"] ?? '');
-                $tableSlugs = ProviderFieldOfStudyTable::TERMS[mb_strtolower($fieldOfStudy)] ?? null;
+                $tableSlugs = ProviderFieldOfStudyTable::terms()[mb_strtolower($fieldOfStudy)] ?? null;
                 $fieldOfStudyTerms = [];
 
                 foreach ($tableSlugs ?? [] as $tableSlug) {

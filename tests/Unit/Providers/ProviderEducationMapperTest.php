@@ -652,19 +652,19 @@ function providerEducationTableRow(string $fieldOfStudy, array $terms): array
  */
 function providerFieldOfStudyMissingSlugs(array $slugs): array
 {
-    $named = array_unique(array_merge(...array_values(ProviderFieldOfStudyTable::TERMS)));
+    $named = array_unique(array_merge(...array_values(ProviderFieldOfStudyTable::terms())));
 
     return array_values(array_diff($named, $slugs));
 }
 
 it('holds all 101 values of the supplied table, keyed by trimmed lowercased text, each with terms (#1111)', function (): void {
-    $keys = array_keys(ProviderFieldOfStudyTable::TERMS);
+    $keys = array_keys(ProviderFieldOfStudyTable::terms());
 
-    expect(ProviderFieldOfStudyTable::TERMS)->toHaveCount(101)
+    expect(ProviderFieldOfStudyTable::terms())->toHaveCount(101)
         ->and(array_filter($keys, static fn (string $key): bool => $key !== mb_strtolower(trim($key))))->toBe([])
-        ->and(array_sum(array_map(count(...), ProviderFieldOfStudyTable::TERMS)))->toBe(137)
-        ->and(array_unique(array_merge(...array_values(ProviderFieldOfStudyTable::TERMS))))->not->toContain('spanish')
-        ->and(ProviderFieldOfStudyTable::TERMS['spanish'])->toBe(['spanish-language']);
+        ->and(array_sum(array_map(count(...), ProviderFieldOfStudyTable::terms())))->toBe(137)
+        ->and(array_unique(array_merge(...array_values(ProviderFieldOfStudyTable::terms()))))->not->toContain('spanish')
+        ->and(ProviderFieldOfStudyTable::terms()['spanish'])->toBe(['spanish-language']);
 });
 
 it("sets a table entry's term ahead of any title match, ignoring case and padding (#1111)", function (string $fieldOfStudy, array $terms): void {
@@ -686,7 +686,7 @@ it('sets every term of a multi-term table entry, a new term among them (#1111)',
 });
 
 it('still sets the term a value is the title of when the table has no entry for it (#1111)', function (): void {
-    expect(ProviderFieldOfStudyTable::TERMS)->not->toHaveKey('astrophysics')
+    expect(ProviderFieldOfStudyTable::terms())->not->toHaveKey('astrophysics')
         ->and(providerEducationTableRow('Astrophysics', ['astrophysics' => 'Astrophysics'])['row']['specialty'] ?? null)->toBe(['astrophysics']);
 });
 
@@ -694,7 +694,7 @@ it('keeps a value in neither the table nor a title as free text, unchanged, and 
     $unmatched = providerEducationTableRow('Underwater Acoustics', ['astrophysics' => 'Astrophysics'])['row'];
     $empty = providerEducationTableRow('', ['astrophysics' => 'Astrophysics'])['row'];
 
-    expect(ProviderFieldOfStudyTable::TERMS)->not->toHaveKey('underwater acoustics')
+    expect(ProviderFieldOfStudyTable::terms())->not->toHaveKey('underwater acoustics')
         ->and($unmatched)->not->toHaveKey('specialty')
         ->and($unmatched['field_of_study_free_text'] ?? null)->toBe('Underwater Acoustics')
         ->and($empty)->not->toHaveKey('specialty')->not->toHaveKey('field_of_study_free_text');
@@ -713,7 +713,7 @@ it('reports a table slug with no term, keeps the others, and keeps a value with 
 });
 
 it('finds a table slug that names no term, so a typo in the table fails the content check (#1111)', function (): void {
-    $named = array_values(array_unique(array_merge(...array_values(ProviderFieldOfStudyTable::TERMS))));
+    $named = array_values(array_unique(array_merge(...array_values(ProviderFieldOfStudyTable::terms()))));
 
     expect(providerFieldOfStudyMissingSlugs($named))->toBe([])
         ->and(providerFieldOfStudyMissingSlugs(array_values(array_diff($named, ['spanish-language']))))->toBe(['spanish-language']);
