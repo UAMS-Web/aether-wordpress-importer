@@ -36,8 +36,10 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\Location
  *   one note.
  * - A post-secondary row's `specialty` subfield, which the current field group no longer
  *   declares but production rows still carry, is its field of study (#1109): the
- *   `fields_of_study` term whose title it equals, ignoring case, as `specialty`, and
- *   otherwise `field_of_study_free_text`, unchanged.
+ *   `fields_of_study` terms `ProviderFieldOfStudyTable` gives it (#1111), or failing an
+ *   entry the term whose title it equals, ignoring case, as `specialty`, and otherwise
+ *   `field_of_study_free_text`, unchanged. A table slug with no term is reported, and a
+ *   value none of whose slugs has a term is kept as free text.
  * - A residency sets `chief_query`, true for a chief residency.
  * - A resident's medical school (`physician_resident_school`) adds a post-secondary row
  *   for that school, with the degree a D.O. for a provider holding one and otherwise an
@@ -292,12 +294,28 @@ final class ProviderEducationMapper
                     $withoutDegree++;
                 }
 
-                // The field of study, as its term or failing that as free text (#1109)
+                // The field of study: the table's terms, else the term it is the title of, else free text (#1109, #1111)
                 $fieldOfStudy = trim($meta["physician_education_{$index}_specialty"] ?? '');
-                $fieldOfStudyTerm = $this->match('fields_of_study', null, $fieldOfStudy);
+                $tableSlugs = ProviderFieldOfStudyTable::terms()[mb_strtolower($fieldOfStudy)] ?? null;
+                $fieldOfStudyTerms = [];
 
-                if ($fieldOfStudyTerm !== null) {
-                    $row['specialty'] = [$fieldOfStudyTerm];
+                foreach ($tableSlugs ?? [] as $tableSlug) {
+                    $fieldOfStudyTerm = $this->match('fields_of_study', $tableSlug, null);
+
+                    if ($fieldOfStudyTerm !== null) {
+                        $fieldOfStudyTerms[] = $fieldOfStudyTerm;
+                    } else {
+                        $unreadable[] = "physician_education: field of study '{$fieldOfStudy}' maps to the fields_of_study term '{$tableSlug}', which does not exist";
+                    }
+                }
+
+                if ($tableSlugs === null) {
+                    $fieldOfStudyTerm = $this->match('fields_of_study', null, $fieldOfStudy);
+                    $fieldOfStudyTerms = $fieldOfStudyTerm === null ? [] : [$fieldOfStudyTerm];
+                }
+
+                if ($fieldOfStudyTerms !== []) {
+                    $row['specialty'] = $fieldOfStudyTerms;
                 } elseif ($fieldOfStudy !== '') {
                     $row['field_of_study_free_text'] = $fieldOfStudy;
                 }
