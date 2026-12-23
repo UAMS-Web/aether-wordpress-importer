@@ -36,6 +36,9 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\Location
  *   `degree_free_text` on a post-secondary row (#1098), and as `notes` on any other row,
  *   and the rows left without the degree or specialty the set requires are counted in
  *   one note.
+ * - A training row's legacy `specialty` subfield, where it holds text, is matched in
+ *   place of the description, and a description that differs from it, ignoring case,
+ *   is kept in `notes` (#1115).
  * - A post-secondary row's `specialty` subfield, which the current field group no longer
  *   declares but production rows still carry, is its field of study (#1109): the
  *   `fields_of_study` terms `ProviderFieldOfStudyTable` gives it (#1111), or failing an
@@ -368,6 +371,17 @@ final class ProviderEducationMapper
             } elseif ($set === 'secondary') {
                 $withoutDegree++;
             } elseif (isset(self::SPECIALTIES[$set])) {
+                // The legacy `specialty` subfield, where it holds text, is the specialty, and a description that differs is a note (#1115)
+                $legacySpecialty = trim($meta["physician_education_{$index}_specialty"] ?? '');
+
+                if ($legacySpecialty !== '') {
+                    if (mb_strtolower($description) !== mb_strtolower($legacySpecialty)) {
+                        $row = self::withText($row, 'notes', $description);
+                    }
+
+                    $description = $legacySpecialty;
+                }
+
                 // A description decided to name another title is matched as that title (#1108)
                 $title = self::SPECIALTY_TITLES[mb_strtolower($description)][$set] ?? $description;
 
