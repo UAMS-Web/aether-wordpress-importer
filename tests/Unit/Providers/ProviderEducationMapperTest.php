@@ -510,3 +510,59 @@ it('keeps an unmatched post-secondary description as degree free text, and a dip
         ->and($education[4])->not->toHaveKey('degree_free_text')
         ->and($mapped['notes'])->toBe(['physician_education: 3 education rows imported without the degree the set requires']);
 });
+
+/**
+ * The `specialties_acgme` terms the specialty strings decided on uams-operations#272 name.
+ *
+ * @return array<string, array<array-key, string>> Each specialty taxonomy's terms, slug to title
+ */
+function providerEducationDecidedSpecialties(): array
+{
+    return [
+        'specialties_acgme' => [
+            'adult-cardiothoracic-anesthesiology' => 'Adult Cardiothoracic Anesthesiology',
+            'thoracic-surgery-independent' => 'Thoracic Surgery (Independent)',
+            'thoracic-surgery-integrated' => 'Thoracic Surgery (Integrated)',
+            'interventional-radiology-independent' => 'Interventional Radiology (Independent)',
+            'interventional-radiology-integrated' => 'Interventional Radiology (Integrated)',
+            'pediatric-hematology-oncology' => 'Pediatric Hematology-Oncology',
+            'diagnostic-radiology' => 'Diagnostic Radiology',
+            'general-surgery' => 'General Surgery',
+            'public-health-and-general-preventive-medicine' => 'Public Health and General Preventive Medicine',
+            'pediatrics' => 'Pediatrics',
+        ],
+        'specialties_aoa' => [],
+        'specialties_non_accredited' => [],
+    ];
+}
+
+it('maps each specialty string decided on uams-operations#272 to its term (#1108)', function (string $type, string $description, string $specialty): void {
+    $row = providerEducationMapperOver(providerEducationDecidedSpecialties())->map(providerEducationMeta([[$type, '', $description]]), providerEducationTypes(), ['md'])['data']['training'][0];
+
+    expect($row['specialty'] ?? null)->toBe([$specialty])
+        ->and($row)->not->toHaveKey('specialty_free_text');
+})->with([
+    'an exact title' => ['residency', 'Pediatrics', 'specialties_acgme::pediatrics'],
+    'Interventional Radiology - Independent' => ['fellowship', 'Interventional Radiology – Independent', 'specialties_acgme::interventional-radiology-independent'],
+    'Interventional Radiology - Integrated' => ['residency', 'Interventional Radiology – Integrated', 'specialties_acgme::interventional-radiology-integrated'],
+    'Pediatric Hematology Oncology' => ['fellowship', 'Pediatric Hematology Oncology', 'specialties_acgme::pediatric-hematology-oncology'],
+    'Adult Cardiothoracic, a fellowship' => ['fellowship', 'Adult Cardiothoracic', 'specialties_acgme::adult-cardiothoracic-anesthesiology'],
+    'Adult Cardiothoracic, a residency' => ['residency', 'Adult Cardiothoracic', 'specialties_acgme::adult-cardiothoracic-anesthesiology'],
+    'Adult Cardiothoracic, an internship' => ['internship', 'Adult Cardiothoracic', 'specialties_acgme::adult-cardiothoracic-anesthesiology'],
+    'Adult Cardiothoracic, in another case' => ['fellowship', 'adult cardiothoracic', 'specialties_acgme::adult-cardiothoracic-anesthesiology'],
+    'Thoracic Surgery, a fellowship' => ['fellowship', 'Thoracic Surgery', 'specialties_acgme::thoracic-surgery-independent'],
+    'Thoracic Surgery, a residency' => ['residency', 'Thoracic Surgery', 'specialties_acgme::thoracic-surgery-integrated'],
+    'Thoracic Surgery, a chief residency' => ['chief-residency', 'Thoracic Surgery', 'specialties_acgme::thoracic-surgery-integrated'],
+]);
+
+it('keeps a decided string as free text in a set it was not decided for, and the dropped strings unmapped (#1108)', function (string $type, string $description): void {
+    $row = providerEducationMapperOver(providerEducationDecidedSpecialties())->map(providerEducationMeta([[$type, '', $description]]), providerEducationTypes(), ['md'])['data']['training'][0];
+
+    expect($row)->not->toHaveKey('specialty')
+        ->and($row['specialty_free_text'] ?? null)->toBe($description);
+})->with([
+    'Thoracic Surgery, an internship' => ['internship', 'Thoracic Surgery'],
+    'Preventive Medicine' => ['residency', 'Preventive Medicine'],
+    'Radiology' => ['residency', 'Radiology'],
+    'Surgery' => ['residency', 'Surgery'],
+]);
