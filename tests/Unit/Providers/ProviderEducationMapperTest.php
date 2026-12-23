@@ -1035,3 +1035,10 @@ it('maps the legacy field of study through the degree table, ahead of the field-
     'a key both tables hold, the same either way' => ['Biology', '', ['specialty' => ['biology']], []],
     'a degree the host lacks keeps the text' => ['Master of Social Work', '', ['field_of_study_free_text' => 'Master of Social Work'], ["physician_education: field of study 'Master of Social Work' maps to the credentials term 'msw', which does not exist"]],
 ]);
+
+it("keeps the description's fields of study beside the legacy degree subfield's (#1120)", function (): void {
+    $mapped = providerDegreeTableLegacyRow(['credentials' => ['b-s' => 'B.S.'], 'fields_of_study' => ['nursing' => 'Nursing', 'biology' => 'Biology']], 'Bachelor of Science in Nursing', '', 'Biology');
+
+    expect($mapped['row'])->toBe(['activity' => 'b-s', 'specialty' => ['biology', 'nursing']])
+        ->and($mapped['unreadable'])->toBe([]);
+});
