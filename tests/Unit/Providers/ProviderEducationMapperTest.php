@@ -617,15 +617,16 @@ it('writes no field of study for an empty value, and keeps the degree from the d
         ->and($row['activity'] ?? null)->toBe('bs');
 })->with(['undergraduate', 'graduate-school']);
 
-it('reads a field of study only on a post-secondary row (#1109)', function (): void {
+it("reads a field of study only on a post-secondary row; a training row's is its specialty (#1109, #1115)", function (): void {
     $meta = providerEducationMeta([['residency', '', 'Internal Medicine'], ['diploma', '', '']]);
     $meta['physician_education_0_specialty'] = 'Biology';
     $meta['physician_education_1_specialty'] = 'Biology';
     $data = providerEducationMapperOver(['fields_of_study' => ['biology' => 'Biology'], 'specialties_acgme' => ['internal-medicine' => 'Internal Medicine']])
         ->map($meta, providerEducationTypes(), ['md'])['data'];
 
-    expect($data['training'][0]['specialty'] ?? null)->toBe(['specialties_acgme::internal-medicine'])
-        ->and($data['training'][0])->not->toHaveKey('field_of_study_free_text')
+    expect($data['training'][0])->not->toHaveKey('specialty')->not->toHaveKey('field_of_study_free_text')
+        ->and($data['training'][0]['specialty_free_text'] ?? null)->toBe('Biology')
+        ->and($data['training'][0]['notes'] ?? null)->toBe('Internal Medicine')
         ->and($data['education'][0])->not->toHaveKey('specialty')->not->toHaveKey('field_of_study_free_text');
 });
 
@@ -1042,3 +1043,48 @@ it("keeps the description's fields of study beside the legacy degree subfield's 
     expect($mapped['row'])->toBe(['activity' => 'b-s', 'specialty' => ['biology', 'nursing']])
         ->and($mapped['unreadable'])->toBe([]);
 });
+
+/**
+ * Map one training row with the given description and legacy `specialty` subfield (#1115).
+ *
+ * @param  string  $type  The education type's slug
+ * @param  string  $description  The description
+ * @param  string  $specialty  The legacy `specialty` subfield
+ * @return array<string, mixed> The row's specialty, free-text specialty and note, sorted by key
+ */
+function providerTrainingLegacySpecialtyRow(string $type, string $description, string $specialty): array
+{
+    $meta = providerEducationMeta([[$type, '', $description]]);
+    $meta['physician_education_0_specialty'] = $specialty;
+    $row = providerEducationMapper()->map($meta, providerEducationTypes(), ['md'])['data']['training'][0];
+    $fields = array_intersect_key($row, array_flip(['specialty', 'specialty_free_text', 'notes']));
+    ksort($fields);
+
+    return $fields;
+}
+
+it('takes a training specialty from the legacy specialty subfield when the description is empty (#1115)', function (string $type, string $specialty, array $expected): void {
+    expect(providerTrainingLegacySpecialtyRow($type, '', $specialty))->toBe($expected);
+})->with([
+    'a term title' => ['residency', 'Internal Medicine', ['specialty' => ['specialties_acgme::internal-medicine']]],
+    'a term up to case and a program word' => ['fellowship', 'cardiology fellowship', ['specialty' => ['specialties_aoa::cardiology']]],
+    'no term, as free text' => ['fellowship', 'Bone Marrow Transplantation', ['specialty_free_text' => 'Bone Marrow Transplantation']],
+    'padded' => ['internship', '  Internal Medicine ', ['specialty' => ['specialties_acgme::internal-medicine']]],
+    'padded free text' => ['fellowship', ' Bone Marrow Transplantation  ', ['specialty_free_text' => 'Bone Marrow Transplantation']],
+]);
+
+it('leaves a training row whose description names the specialty as it was (#1115)', function (string $description, string $specialty, array $expected): void {
+    expect(providerTrainingLegacySpecialtyRow('residency', $description, $specialty))->toBe($expected);
+})->with([
+    'no legacy specialty' => ['Internal Medicine', '', ['specialty' => ['specialties_acgme::internal-medicine']]],
+    'a blank legacy specialty' => ['Internal Medicine', '   ', ['specialty' => ['specialties_acgme::internal-medicine']]],
+    'no legacy specialty, free text' => ['Underwater Medicine', '', ['specialty_free_text' => 'Underwater Medicine']],
+    'the same, in another case' => ['internal medicine', 'Internal Medicine', ['specialty' => ['specialties_acgme::internal-medicine']]],
+]);
+
+it('takes the legacy specialty subfield over a different description, keeping the description as a note (#1115)', function (string $description, string $specialty, array $expected): void {
+    expect(providerTrainingLegacySpecialtyRow('fellowship', $description, $specialty))->toBe($expected);
+})->with([
+    'a term' => ['Urology', 'Cardiology', ['notes' => 'Urology', 'specialty' => ['specialties_aoa::cardiology']]],
+    'no term' => ['Urology', 'Urogynecology and Reconstructive Pelvic Surgery', ['notes' => 'Urology', 'specialty_free_text' => 'Urogynecology and Reconstructive Pelvic Surgery']],
+]);
