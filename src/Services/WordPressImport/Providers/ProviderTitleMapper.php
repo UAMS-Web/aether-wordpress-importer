@@ -28,8 +28,8 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\Location
  *   for `ProviderRepeaterMapper` to write as an award (#1088).
  *
  * The academic department is the `organizations` entry with the WordPress term's slug that
- * holds one of the roles the row's set accepts: for an academic leadership row an academic
- * unit, a college or a campus (`ACADEMIC_LEADERSHIP_UNIT_ROLES`, #1102), and for a faculty
+ * holds one of the roles the row's set accepts: for an academic leadership row the roles the
+ * title's object takes (`leadershipUnitRoles()`, #1107), and for a faculty
  * row a college, an academic department or division, or a campus (`FACULTY_UNIT_ROLES`,
  * #1103). The clinical service line is matched the way the
  * provider's own service line is. Neither is created, and one that does not match is
@@ -76,6 +76,32 @@ final class ProviderTitleMapper
      * @var list<string>
      */
     public const array FACULTY_UNIT_ROLES = ['college', 'department_academic', 'division_academic', 'campus'];
+
+    /**
+     * The one `organization_role` a Leadership Role row's unit must have, by the title's
+     * `object` (#1107): a copy of the people package's
+     * `AcademicLeadershipUnitRoles::ROLE_BY_OBJECT` (aether-people#412, #415), which the
+     * package's save-time rule reads. The importer does not require the people package, so
+     * the host-app test `ProviderTitleUnitRolesParityTest` compares the two.
+     *
+     * @var array<string, string>
+     */
+    public const array LEADERSHIP_UNIT_ROLE_BY_OBJECT = [
+        'division' => 'division_academic',
+        'section' => 'division_academic',
+        'fellowship_program' => 'program_academic_fellowship',
+        'residency_program' => 'program_academic_residency',
+    ];
+
+    /**
+     * The `organization_role` values a Leadership Role row's unit may have when the title has
+     * no object, or one `LEADERSHIP_UNIT_ROLE_BY_OBJECT` does not list (#1107): a copy of the
+     * people package's `AcademicLeadershipUnitRoles::FALLBACK_ROLES`, in its order. A division
+     * is not among them.
+     *
+     * @var list<string>
+     */
+    public const array LEADERSHIP_FALLBACK_UNIT_ROLES = ['department_academic', 'college', 'campus', 'program_academic', 'program_academic_degree'];
 
     /**
      * The `role_title` title options, in their stored order.
@@ -170,18 +196,12 @@ final class ProviderTitleMapper
     private readonly Closure $academicUnits;
 
     /**
-     * The entries a faculty row's department may hold, once read (#1103).
+     * The entries holding each list of roles a row's department may hold, once read, by the
+     * list joined with commas (#1102, #1103, #1107).
      *
-     * @var ?array<string, string>
+     * @var array<string, array<string, string>>
      */
-    private ?array $facultyUnitIds = null;
-
-    /**
-     * The entries an academic leadership row's department may hold, once read (#1102).
-     *
-     * @var ?array<string, string>
-     */
-    private ?array $leadershipUnitIds = null;
+    private array $unitIds = [];
 
     /**
      * Makes each row's id.
@@ -219,6 +239,21 @@ final class ProviderTitleMapper
             'organizations',
             static fn (Entry $entry): mixed => \in_array($entry->get('organization_role'), $roles, true) ? $entry->slug() : null
         );
+    }
+
+    /**
+     * The `organization_role` values a Leadership Role row's unit may have for a title's
+     * object, as the people package's `AcademicLeadershipUnitRoles::rolesForObject()`
+     * gives them (#1107).
+     *
+     * @param  ?string  $object  The title's `object` handle, or null when it has none
+     * @return list<string> The roles
+     */
+    public static function leadershipUnitRoles(?string $object): array
+    {
+        $role = $object === null ? null : self::LEADERSHIP_UNIT_ROLE_BY_OBJECT[$object] ?? null;
+
+        return $role === null ? self::LEADERSHIP_FALLBACK_UNIT_ROLES : [$role];
     }
 
     /**
@@ -278,7 +313,7 @@ final class ProviderTitleMapper
                         $unreadable[] = "{$repeater}: row {$index} has the title {$titleId}, which is not in the export";
                     } elseif ($configuration === 'faculty') {
                         // A faculty row with no title keeps its department (#868)
-                        $department = $this->department($meta["{$repeater}_{$index}_department"] ?? '', $terms, $repeater, $unreadable);
+                        $department = $this->department($meta["{$repeater}_{$index}_department"] ?? '', $terms, $repeater, $unreadable, self::FACULTY_UNIT_ROLES);
 
                         if ($department !== null) {
                             $rows[] = ['id' => ($this->rowId)(), 'type' => $set, 'enabled' => true, 'department' => $department];
@@ -322,8 +357,10 @@ final class ProviderTitleMapper
                         $row['service_line'] = $serviceLine[0];
                     }
                 } else {
-                    // An academic leadership row and a faculty row each take their own units (#1102, #1103)
-                    $department = $this->department($meta["{$repeater}_{$index}_department"] ?? '', $terms, $repeater, $unreadable, $configuration === 'academic_leadership');
+                    // A faculty row takes its own units, and a leadership row those its title's object takes (#1102, #1103, #1107)
+                    $department = $configuration === 'academic_leadership'
+                        ? $this->department($meta["{$repeater}_{$index}_department"] ?? '', $terms, $repeater, $unreadable, self::leadershipUnitRoles($parts['object'] ?? null), $name)
+                        : $this->department($meta["{$repeater}_{$index}_department"] ?? '', $terms, $repeater, $unreadable, self::FACULTY_UNIT_ROLES);
 
                     if ($department !== null) {
                         $row['department'] = $department;
@@ -370,10 +407,11 @@ final class ProviderTitleMapper
      * @param  Closure(string): array<array-key, array{slug: string, name: string}>  $terms  The export's terms in one taxonomy, by term id
      * @param  string  $repeater  The repeater, for a report
      * @param  list<string>  $unreadable  Each value left out, added to
-     * @param  bool  $leadership  Whether the row is an academic leadership row (#1102); otherwise it is a faculty row (#1103)
+     * @param  list<string>  $roles  The roles the row's unit may have (#1102, #1103, #1107)
+     * @param  ?string  $leadershipTitle  For a leadership row, the title's name, so a unit its object refuses is reported as one (#1107); null for a faculty row
      * @return ?string The entry id, or null when none matches
      */
-    private function department(string $termId, Closure $terms, string $repeater, array &$unreadable, bool $leadership = false): ?string
+    private function department(string $termId, Closure $terms, string $repeater, array &$unreadable, array $roles, ?string $leadershipTitle = null): ?string
     {
         $termId = trim($termId);
 
@@ -389,21 +427,34 @@ final class ProviderTitleMapper
             return null;
         }
 
-        // Each list of units is read once, the first time a row needs it
-        if ($leadership) {
-            $this->leadershipUnitIds ??= ($this->academicUnits)(self::ACADEMIC_LEADERSHIP_UNIT_ROLES);
-            $unitIds = $this->leadershipUnitIds;
-        } else {
-            $this->facultyUnitIds ??= ($this->academicUnits)(self::FACULTY_UNIT_ROLES);
-            $unitIds = $this->facultyUnitIds;
+        $id = self::academicUnitId($this->unitIds($roles), $term['slug']);
+
+        if ($id !== null) {
+            return $id;
         }
 
-        $id = self::academicUnitId($unitIds, $term['slug']);
+        $name = html_entity_decode($term['name'], ENT_QUOTES | ENT_HTML5, 'UTF-8');
 
-        if ($id === null) {
-            $unreadable[] = "{$repeater}: department '{$term['slug']}' (".html_entity_decode($term['name'], ENT_QUOTES | ENT_HTML5, 'UTF-8').') has no academic-unit organizations entry';
+        // A leadership unit the row could hold under another title is refused by this title's object (#1107)
+        if ($leadershipTitle !== null && self::academicUnitId($this->unitIds(self::ACADEMIC_LEADERSHIP_UNIT_ROLES), $term['slug']) !== null) {
+            $unreadable[] = "{$repeater}: department '{$term['slug']}' ({$name}) is not a unit the title '{$leadershipTitle}' takes, which is one of: ".implode(', ', $roles);
+
+            return null;
         }
 
-        return $id;
+        $unreadable[] = "{$repeater}: department '{$term['slug']}' ({$name}) has no academic-unit organizations entry";
+
+        return null;
+    }
+
+    /**
+     * The entries holding one of the given roles, read once, the first time a row needs them.
+     *
+     * @param  list<string>  $roles  The `organization_role` values
+     * @return array<string, string> The entry ids, by slug
+     */
+    private function unitIds(array $roles): array
+    {
+        return $this->unitIds[implode(',', $roles)] ??= ($this->academicUnits)($roles);
     }
 }
