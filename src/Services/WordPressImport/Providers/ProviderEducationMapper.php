@@ -161,6 +161,18 @@ final class ProviderEducationMapper
     private array $lookups = [];
 
     /**
+     * A field of study decided to be a focus area of another (#1120): the terms it sets
+     * and the note it leaves, by its lowercased text. `UAMS-Web/uams-operations#285`
+     * decided `Bachelor of Human Health Biology`, which is held as this text in the
+     * legacy `specialty` subfield rather than as a description.
+     *
+     * @var array<string, array{fields: list<string>, notes: string}>
+     */
+    private const array FIELD_OF_STUDY_FOCUS_AREAS = [
+        'human health biology' => ['fields' => ['biology'], 'notes' => 'Human Health Biology Focus Area'],
+    ];
+
+    /**
      * Create the mapper.
      *
      * @param  (Closure(string): ?array<array-key, string>)|null  $termsFor  Reads a taxonomy's terms as slug to title; reads Statamic when null
@@ -288,8 +300,18 @@ final class ProviderEducationMapper
             $descriptionAsNote = false;
 
             if ($set === 'post_secondary') {
-                $degree = $description === '' ? null : ($this->match('credentials', null, $description) ?? $this->matchCredentialName($description));
-                $matched = $degree !== null;
+                // A description in the accepted table maps as decided, else by a term's title or name (#1120)
+                $entry = ProviderDegreeDescriptionTable::entries()[mb_strtolower($description)] ?? null;
+                $descriptionTerms = [];
+
+                if ($entry !== null) {
+                    [$degree, $descriptionTerms, $matched] = $this->mapDegreeDescription($description, $entry, $unreadable);
+                    $row = self::withText($row, 'field_of_study_free_text', $entry['free'] ?? '');
+                    $row = self::withText($row, 'notes', $entry['notes'] ?? '');
+                } else {
+                    $degree = $description === '' ? null : ($this->match('credentials', null, $description) ?? $this->matchCredentialName($description));
+                    $matched = $degree !== null;
+                }
 
                 // Failing that, the legacy `degree` subfield, and the description is then a note (#1116)
                 $legacyDegree = trim($meta["physician_education_{$index}_degree"] ?? '');
@@ -311,7 +333,9 @@ final class ProviderEducationMapper
 
                 // The field of study: the table's terms, else the term it is the title of, else free text (#1109, #1111)
                 $fieldOfStudy = trim($meta["physician_education_{$index}_specialty"] ?? '');
-                $tableSlugs = ProviderFieldOfStudyTable::terms()[mb_strtolower($fieldOfStudy)] ?? null;
+                $focusArea = self::FIELD_OF_STUDY_FOCUS_AREAS[mb_strtolower($fieldOfStudy)] ?? null;
+                $tableSlugs = $focusArea['fields'] ?? ProviderFieldOfStudyTable::terms()[mb_strtolower($fieldOfStudy)] ?? null;
+                $row = self::withText($row, 'notes', $focusArea['notes'] ?? '');
                 $fieldOfStudyTerms = [];
 
                 foreach ($tableSlugs ?? [] as $tableSlug) {
@@ -329,10 +353,15 @@ final class ProviderEducationMapper
                     $fieldOfStudyTerms = $fieldOfStudyTerm === null ? [] : [$fieldOfStudyTerm];
                 }
 
-                if ($fieldOfStudyTerms !== []) {
-                    $row['specialty'] = $fieldOfStudyTerms;
-                } elseif ($fieldOfStudy !== '') {
-                    $row['field_of_study_free_text'] = $fieldOfStudy;
+                // The description's terms come first, and a field of study with none is kept as text
+                $specialties = array_values(array_unique([...$descriptionTerms, ...$fieldOfStudyTerms]));
+
+                if ($specialties !== []) {
+                    $row['specialty'] = $specialties;
+                }
+
+                if ($fieldOfStudyTerms === []) {
+                    $row = self::withText($row, 'field_of_study_free_text', $fieldOfStudy);
                 }
             } elseif ($set === 'secondary') {
                 $withoutDegree++;
@@ -373,8 +402,8 @@ final class ProviderEducationMapper
             }
 
             // An unmatched specialty or degree description has its own field; any other is a note
-            if (! $matched && $description !== '') {
-                $row[isset(self::SPECIALTIES[$set]) ? 'specialty_free_text' : ($set === 'post_secondary' && ! $descriptionAsNote ? 'degree_free_text' : 'notes')] = $description;
+            if (! $matched) {
+                $row = self::withText($row, isset(self::SPECIALTIES[$set]) ? 'specialty_free_text' : ($set === 'post_secondary' && ! $descriptionAsNote ? 'degree_free_text' : 'notes'), $description);
             }
 
             $data[$field][] = $row;
@@ -444,6 +473,67 @@ final class ProviderEducationMapper
         $bySlug = $slug === null ? null : ($this->lookups[$taxonomy]['slug:'.$slug] ?? null);
 
         return $bySlug ?? ($title === null ? null : ($this->lookups[$taxonomy]['title:'.mb_strtolower($title)] ?? null));
+    }
+
+    /**
+     * Map a description through its entry in the accepted table.
+     *
+     * A term the entry names that the host does not have is reported, and the others
+     * are still set. The description counts as mapped only when the entry's degree,
+     * if it names one, exists, and something was set from it; otherwise the caller
+     * keeps it as `degree_free_text`.
+     *
+     * @param  string  $description  The row's description
+     * @param  array{degree: ?string, fields: list<string>, free: ?string, notes: ?string}  $entry  The description's entry in `ProviderDegreeDescriptionTable`
+     * @param  list<string>  $unreadable  The values left out so far, which a missing term is added to
+     * @return array{0: ?string, 1: list<string>, 2: bool} The degree's slug, the fields of study's slugs, and whether the description was mapped
+     */
+    private function mapDegreeDescription(string $description, array $entry, array &$unreadable): array
+    {
+        // The degree, when the entry names one
+        $degree = $entry['degree'] === null ? null : $this->match('credentials', $entry['degree'], null);
+
+        if ($entry['degree'] !== null && $degree === null) {
+            $unreadable[] = "physician_education: degree '{$description}' maps to the credentials term '{$entry['degree']}', which does not exist";
+        }
+
+        // Each field of study it names
+        $fields = [];
+
+        foreach ($entry['fields'] as $slug) {
+            $field = $this->match('fields_of_study', $slug, null);
+
+            if ($field !== null) {
+                $fields[] = $field;
+            } else {
+                $unreadable[] = "physician_education: degree '{$description}' maps to the fields_of_study term '{$slug}', which does not exist";
+            }
+        }
+
+        // Mapped when no named degree is missing and something was set
+        $mapped = ($entry['degree'] === null || $degree !== null) && ($degree !== null || $fields !== [] || isset($entry['free']) || isset($entry['notes']));
+
+        return [$degree, $fields, $mapped];
+    }
+
+    /**
+     * Add text to one of a row's text fields, after any it already holds.
+     *
+     * @param  array<string, mixed>  $row  The row
+     * @param  string  $key  The field
+     * @param  string  $text  The text; empty adds nothing
+     * @return array<string, mixed> The row
+     */
+    private static function withText(array $row, string $key, string $text): array
+    {
+        if ($text === '') {
+            return $row;
+        }
+
+        $current = $row[$key] ?? '';
+        $row[$key] = \is_string($current) && $current !== '' && $current !== $text ? "{$current}; {$text}" : $text;
+
+        return $row;
     }
 
     /**

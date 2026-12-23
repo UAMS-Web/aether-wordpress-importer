@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use PHPUnit\Framework\Assert;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderDegreeDescriptionTable;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderEducationMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderFieldOfStudyTable;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\HostContent;
@@ -777,4 +778,190 @@ it('leaves a row whose description names the degree as it was, whatever the lega
     'the same degree' => ['Bachelor of Science', 'Bachelor of Science', ['activity' => 'bs']],
     'another degree' => ['Master of Arts', 'Bachelor of Science', ['activity' => 'bs']],
     'no legacy degree, unmatched description' => ['', 'Summa Cum Laude', ['degree_free_text' => 'Summa Cum Laude']],
+]);
+
+/**
+ * One post-secondary row's description mapped over the given terms.
+ *
+ * @param  string  $description  The row's description
+ * @param  array<string, array<array-key, string>>  $terms  Each taxonomy's terms, slug to title
+ * @param  string  $fieldOfStudy  The row's legacy `specialty` subfield
+ * @return array{row: array<string, mixed>, unreadable: list<string>} The mapped row and each value left out
+ */
+function providerDegreeTableRow(string $description, array $terms, string $fieldOfStudy = ''): array
+{
+    $meta = providerEducationMeta([['undergraduate', '', $description]]);
+    $meta['physician_education_0_specialty'] = $fieldOfStudy;
+    $mapped = providerEducationMapperOver($terms)->map($meta, providerEducationTypes(), []);
+
+    return ['row' => $mapped['data']['education'][0], 'unreadable' => $mapped['unreadable']];
+}
+
+/**
+ * The fields a degree description can write on a post-secondary row.
+ *
+ * @param  array<string, mixed>  $row  The mapped row
+ * @return array<string, mixed> The row's degree, field of study, free-text and note fields, sorted by key
+ */
+function providerDegreeFields(array $row): array
+{
+    $fields = array_intersect_key($row, array_flip(['activity', 'specialty', 'degree_free_text', 'field_of_study_free_text', 'notes']));
+    ksort($fields);
+
+    return $fields;
+}
+
+/**
+ * The degree and field-of-study slugs the table names that are not among the given terms.
+ *
+ * @param  list<string>  $credentials  The `credentials` term slugs that exist
+ * @param  list<string>  $fields  The `fields_of_study` term slugs that exist
+ * @return list<string> Each missing slug, once, as `taxonomy::slug`
+ */
+function providerDegreeTableMissingSlugs(array $credentials, array $fields): array
+{
+    $missing = [];
+
+    foreach (ProviderDegreeDescriptionTable::entries() as $entry) {
+        if ($entry['degree'] !== null && ! in_array($entry['degree'], $credentials, true)) {
+            $missing[] = "credentials::{$entry['degree']}";
+        }
+
+        foreach (array_diff($entry['fields'], $fields) as $field) {
+            $missing[] = "fields_of_study::{$field}";
+        }
+    }
+
+    $missing = array_values(array_unique($missing));
+    sort($missing);
+
+    return $missing;
+}
+
+it('holds the accepted table unchanged: 339 descriptions keyed by trimmed lowercased text (#1120)', function (): void {
+    $entries = ProviderDegreeDescriptionTable::entries();
+    $keys = array_keys($entries);
+
+    expect($entries)->toHaveCount(339)
+        ->and(array_filter($keys, static fn (string $key): bool => $key !== mb_strtolower(trim($key))))->toBe([])
+        ->and(count(array_filter($entries, static fn (array $entry): bool => $entry['degree'] !== null)))->toBe(281)
+        ->and(array_sum(array_map(static fn (array $entry): int => count($entry['fields']), $entries)))->toBe(354)
+        ->and(count(array_filter($entries, static fn (array $entry): bool => isset($entry['free']))))->toBe(10)
+        ->and(hash('sha256', (string) json_encode($entries)))->toBe('57b3954e7b6322cd80e536c0ce6211b12580be3623f5d2476579aee3cab6ed29');
+});
+
+it('maps a description in the table as the table says, ahead of a title match (#1120)', function (string $description, array $expected): void {
+    $mapped = providerDegreeTableRow($description, [
+        'credentials' => ['b-s' => 'B.S.', 'md' => 'M.D.', 'medical-degree' => 'Medical Degree', 'phd_nonclinical' => 'Ph.D. (Non-Clinical)'],
+        'fields_of_study' => ['nursing' => 'nursing', 'biology' => 'biology', 'nutrition' => 'nutrition', 'dietetics' => 'dietetics'],
+    ]);
+
+    ksort($expected);
+
+    expect(providerDegreeFields($mapped['row']))->toBe($expected)
+        ->and($mapped['unreadable'])->toBe([]);
+})->with([
+    'a degree and a field' => ['Bachelor of Science in Nursing', ['activity' => 'b-s', 'specialty' => ['nursing']]],
+    'in another case, padded' => ['  BACHELOR OF SCIENCE IN NURSING ', ['activity' => 'b-s', 'specialty' => ['nursing']]],
+    'a degree and two fields' => ['Bachelor of Science in Nutrition and Dietetics', ['activity' => 'b-s', 'specialty' => ['nutrition', 'dietetics']]],
+    'the table ahead of a term titled the same' => ['Medical Degree', ['activity' => 'md']],
+    'a field only' => ['Biology', ['specialty' => ['biology']]],
+    'a decided free-text field' => ['Doctorate in Surgery', ['activity' => 'phd_nonclinical', 'field_of_study_free_text' => 'Surgery']],
+    'a decided note' => ['Bachelor of Human Health Biology', ['specialty' => ['biology'], 'notes' => 'Human Health Biology Focus Area']],
+]);
+
+it('maps a description not in the table as before: by a term title, else as free text (#1120)', function (string $description, array $expected): void {
+    $mapped = providerDegreeTableRow($description, ['credentials' => ['b-s' => 'B.S.', 'doctorate' => 'Doctorate']]);
+
+    expect(ProviderDegreeDescriptionTable::entries())->not->toHaveKey(mb_strtolower($description))
+        ->and(providerDegreeFields($mapped['row']))->toBe($expected);
+})->with([
+    'a term title' => ['B.S.', ['activity' => 'b-s']],
+    'left free text by the table' => ['Doctorate', ['activity' => 'doctorate']],
+    'no term' => ['Underwater Acoustics', ['degree_free_text' => 'Underwater Acoustics']],
+]);
+
+it("reports a new degree term the host lacks and keeps the description as free text with the table's other values (#1120)", function (string $description, string $slug, array $expected): void {
+    $mapped = providerDegreeTableRow($description, ['credentials' => ['b-s' => 'B.S.']]);
+
+    ksort($expected);
+
+    expect(ProviderDegreeDescriptionTable::entries()[mb_strtolower($description)]['degree'] ?? null)->toBe($slug)
+        ->and(providerDegreeFields($mapped['row']))->toBe($expected)
+        ->and($mapped['unreadable'])->toBe(["physician_education: degree '{$description}' maps to the credentials term '{$slug}', which does not exist"]);
+})->with([
+    'MSW, with a decided free-text field' => ['Master of Social Work - Clinical Social Work', 'msw', ['degree_free_text' => 'Master of Social Work - Clinical Social Work', 'field_of_study_free_text' => 'Clinical Social Work']],
+    'BSW' => ['Bachelor of Social Work', 'bsw', ['degree_free_text' => 'Bachelor of Social Work']],
+    'M.A.T.' => ['Master of Arts in Teaching', 'm-a-t', ['degree_free_text' => 'Master of Arts in Teaching']],
+    'BSN' => ['BNS', 'bsn', ['degree_free_text' => 'BNS']],
+]);
+
+it('sets a new degree term once the host has it (#1120)', function (): void {
+    expect(providerDegreeFields(providerDegreeTableRow('Master of Arts in Teaching', ['credentials' => ['m-a-t' => 'M.A.T.']])['row']))->toBe(['activity' => 'm-a-t']);
+});
+
+it('reports a field of study the host lacks, keeps the others, and keeps a description with none as free text (#1120)', function (): void {
+    $partial = providerDegreeTableRow('Bachelor of Science in Nutrition and Dietetics', ['credentials' => ['b-s' => 'B.S.'], 'fields_of_study' => ['dietetics' => 'dietetics']]);
+    $none = providerDegreeTableRow('Biology', []);
+
+    expect(providerDegreeFields($partial['row']))->toBe(['activity' => 'b-s', 'specialty' => ['dietetics']])
+        ->and($partial['unreadable'])->toBe(["physician_education: degree 'Bachelor of Science in Nutrition and Dietetics' maps to the fields_of_study term 'nutrition', which does not exist"])
+        ->and(providerDegreeFields($none['row']))->toBe(['degree_free_text' => 'Biology'])
+        ->and($none['unreadable'])->toBe(["physician_education: degree 'Biology' maps to the fields_of_study term 'biology', which does not exist"]);
+});
+
+it("adds the legacy field of study's terms and text to the description's (#1120)", function (string $fieldOfStudy, array $expected): void {
+    $mapped = providerDegreeTableRow('Doctorate in Surgery', ['credentials' => ['phd_nonclinical' => 'Ph.D. (Non-Clinical)'], 'fields_of_study' => ['biology' => 'biology', 'astrophysics' => 'Astrophysics']], $fieldOfStudy);
+    ksort($expected);
+
+    expect(providerDegreeFields($mapped['row']))->toBe($expected);
+})->with([
+    'a term' => ['Astrophysics', ['activity' => 'phd_nonclinical', 'field_of_study_free_text' => 'Surgery', 'specialty' => ['astrophysics']]],
+    'no term' => ['Underwater Acoustics', ['activity' => 'phd_nonclinical', 'field_of_study_free_text' => 'Surgery; Underwater Acoustics']],
+]);
+
+it('reads Human Health Biology in the legacy field of study as a focus area of biology (#1120)', function (string $fieldOfStudy): void {
+    $mapped = providerDegreeTableRow('', ['fields_of_study' => ['biology' => 'biology']], $fieldOfStudy);
+
+    expect(providerDegreeFields($mapped['row']))->toBe(['notes' => 'Human Health Biology Focus Area', 'specialty' => ['biology']])
+        ->and($mapped['unreadable'])->toBe([]);
+})->with([
+    'as stored' => ['Human Health Biology'],
+    'in another case' => ['human health BIOLOGY'],
+]);
+
+it('finds a table slug that names no term, so a typo in the table fails the content check (#1120)', function (): void {
+    $entries = ProviderDegreeDescriptionTable::entries();
+    $credentials = array_values(array_unique(array_filter(array_column($entries, 'degree'), is_string(...))));
+    $fields = array_values(array_unique(array_merge(...array_column($entries, 'fields'))));
+
+    expect(providerDegreeTableMissingSlugs($credentials, $fields))->toBe([])
+        ->and(providerDegreeTableMissingSlugs(array_values(array_diff($credentials, ['msw'])), array_values(array_diff($fields, ['nursing']))))->toBe(['credentials::msw', 'fields_of_study::nursing']);
+});
+
+it("names only terms in the host content's credentials and fields_of_study taxonomies (#1120)", function (): void {
+    $credentials = HostContent::path('taxonomies/credentials');
+    $fields = HostContent::path('taxonomies/fields_of_study');
+
+    if ($credentials === null || $fields === null) {
+        Assert::markTestSkipped(HostContent::SKIP_MESSAGE);
+    }
+
+    $slugs = static function (string $root): array {
+        $paths = glob($root.'/*.yaml');
+
+        return array_map(static fn (string $path): string => basename($path, '.yaml'), $paths === false ? [] : $paths);
+    };
+
+    expect($slugs($credentials))->not->toBe([])
+        ->and(providerDegreeTableMissingSlugs($slugs($credentials), $slugs($fields)))->toBe([]);
+});
+
+it("lists the description's fields of study ahead of the legacy field of study's, each once (#1120)", function (string $fieldOfStudy, array $specialties): void {
+    $mapped = providerDegreeTableRow('Bachelor of Science in Nursing', ['credentials' => ['b-s' => 'B.S.'], 'fields_of_study' => ['nursing' => 'nursing', 'astrophysics' => 'Astrophysics']], $fieldOfStudy);
+
+    expect($mapped['row']['specialty'] ?? null)->toBe($specialties);
+})->with([
+    'another term' => ['Astrophysics', ['nursing', 'astrophysics']],
+    'the same term' => ['Nursing', ['nursing']],
 ]);
