@@ -19,9 +19,9 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\Location
  * reported.
  *
  * - `physician_academic_appointment` rows become `faculty_role_title` sets.
- * - `physician_academic_admin_title` rows become `academic_leadership_role` sets, except a
- *   deanship, which `role_title` stores as an `institutional_leadership` title and so becomes an
- *   `institutional_leadership_role` set (#1076).
+ * - `physician_academic_admin_title` rows become `academic_leadership_role` sets, a deanship
+ *   included: `role_title` offers `dean` to `academic_leadership` (aether-people#420), so a
+ *   deanship keeps its college or campus like any other leadership title (#1106).
  * - `physician_clinical_admin_title` rows become `clinical_leadership_role` sets.
  * - An academic admin title the crosswalk does not hold that names an endowed or named chair
  *   (`CHAIR_PATTERN`) is a recognition rather than a job title, so it is returned in `chairs`
@@ -33,8 +33,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\Location
  * row a college, an academic department or division, or a campus (`FACULTY_UNIT_ROLES`,
  * #1103). The clinical service line is matched the way the
  * provider's own service line is. Neither is created, and one that does not match is
- * reported. A deanship's department is kept only where it names an institutional
- * department, the one kind of entry that set's `department` field holds. A department the `organizations` collection folded into another entry is
+ * reported. A department the `organizations` collection folded into another entry is
  * matched to that entry through `FOLDED_DEPARTMENTS` (#1070). The free-text `academic_title` subfield is superseded by the term and is not
  * read.
  *
@@ -122,9 +121,7 @@ final class ProviderTitleMapper
             'department vice chair for professional development' => ['object' => 'department', 'positional_qualifier' => 'vice', 'role' => 'chair', 'scope_name' => 'professional development'],
             'fellowship program associate director' => ['hierarchical_modifier' => 'associate', 'object' => 'fellowship_program', 'role' => 'director'],
             'director of clinical education' => ['role' => 'director', 'scope_joiner' => 'of', 'scope_name' => 'clinical education'],
-        ],
-        // Deanships, which `role_title` offers only to `institutional_leadership` (aether-people#292)
-        'institutional_leadership' => [
+            // Deanships, which `role_title` offers to `academic_leadership` since aether-people#420 (#1106)
             'dean' => ['role' => 'dean'],
             'assistant dean' => ['hierarchical_modifier' => 'assistant', 'role' => 'dean'],
             'associate dean' => ['hierarchical_modifier' => 'associate', 'role' => 'dean'],
@@ -146,22 +143,6 @@ final class ProviderTitleMapper
         'physician_academic_admin_title' => ['academic_admin_title_tax', 'academic_admin_title', 'academic_leadership', 'academic_leadership_role'],
         'physician_clinical_admin_title' => ['clinical_admin_title_tax', 'clinical_admin_title', 'clinical_leadership', 'clinical_leadership_role'],
     ];
-
-    /**
-     * A configuration a repeater's titles may also map to when its own crosswalk does not
-     * hold the title: the configuration and its set (#1076).
-     *
-     * @var array<string, array{string, string}>
-     */
-    private const array ALTERNATE_CONFIGURATIONS = [
-        'physician_academic_admin_title' => ['institutional_leadership', 'institutional_leadership_role'],
-    ];
-
-    /**
-     * The `organization_role` of an institutional department, the one entry an
-     * `institutional_leadership_role` set's `department` field holds.
-     */
-    public const string INSTITUTIONAL_UNIT_ROLE = 'department_institutional';
 
     /**
      * WordPress department slugs whose `organizations` entry was folded into another
@@ -203,20 +184,6 @@ final class ProviderTitleMapper
     private ?array $leadershipUnitIds = null;
 
     /**
-     * Lists the institutional-department `organizations` entries as slug to id.
-     *
-     * @var Closure(): array<string, string>
-     */
-    private readonly Closure $institutionalUnits;
-
-    /**
-     * The institutional-department entries, once read.
-     *
-     * @var ?array<string, string>
-     */
-    private ?array $institutionalUnitIds = null;
-
-    /**
      * Makes each row's id.
      *
      * @var Closure(): string
@@ -229,32 +196,14 @@ final class ProviderTitleMapper
      * @param  LocationServiceLineMatcher  $serviceLines  Matches service lines to `organizations` entries
      * @param  (Closure(list<string>): array<string, string>)|null  $academicUnits  Lists the `organizations` entries holding one of the given roles as slug to id; reads Statamic when null
      * @param  (Closure(): string)|null  $rowId  Makes each row's id; a random 8-character id when null
-     * @param  (Closure(): array<string, string>)|null  $institutionalUnits  Lists the institutional-department `organizations` entries as slug to id; reads Statamic when null
      */
     public function __construct(
         private readonly LocationServiceLineMatcher $serviceLines = new LocationServiceLineMatcher,
         ?Closure $academicUnits = null,
-        ?Closure $rowId = null,
-        ?Closure $institutionalUnits = null
+        ?Closure $rowId = null
     ) {
         $this->academicUnits = $academicUnits ?? self::academicUnitIds(...);
         $this->rowId = $rowId ?? static fn (): string => Str::random(8);
-        $this->institutionalUnits = $institutionalUnits ?? self::institutionalUnitIds(...);
-    }
-
-    /**
-     * The institutional-department `organizations` entries: those whose role is
-     * `INSTITUTIONAL_UNIT_ROLE`, the entries an `institutional_leadership_role` set's
-     * `department` field may hold.
-     *
-     * @return array<string, string> The entry ids, by slug
-     */
-    public static function institutionalUnitIds(): array
-    {
-        return ProviderTermMapper::entryIds(
-            'organizations',
-            static fn (Entry $entry): mixed => $entry->get('organization_role') === self::INSTITUTIONAL_UNIT_ROLE ? $entry->slug() : null
-        );
     }
 
     /**
@@ -347,13 +296,6 @@ final class ProviderTitleMapper
                 $name = html_entity_decode($title['name'], ENT_QUOTES | ENT_HTML5, 'UTF-8');
                 $key = mb_strtolower(trim($name));
                 $parts = self::TITLES[$configuration][$key] ?? null;
-                [$rowConfiguration, $rowSet] = [$configuration, $set];
-
-                // A title the repeater's own crosswalk does not hold may belong to another configuration (#1076)
-                if ($parts === null && isset(self::ALTERNATE_CONFIGURATIONS[$repeater])) {
-                    [$rowConfiguration, $rowSet] = self::ALTERNATE_CONFIGURATIONS[$repeater];
-                    $parts = self::TITLES[$rowConfiguration][$key] ?? null;
-                }
 
                 // An endowed or named chair is a recognition, written as an award (#1088)
                 if ($parts === null && $configuration === 'academic_leadership' && preg_match(self::CHAIR_PATTERN, $name) === 1) {
@@ -368,7 +310,7 @@ final class ProviderTitleMapper
                     continue;
                 }
 
-                $row = ['id' => ($this->rowId)(), 'type' => $rowSet, 'enabled' => true, 'title' => self::title($rowConfiguration, $parts)];
+                $row = ['id' => ($this->rowId)(), 'type' => $set, 'enabled' => true, 'title' => self::title($configuration, $parts)];
 
                 // The unit the title is held in
                 if ($configuration === 'clinical_leadership') {
@@ -379,15 +321,9 @@ final class ProviderTitleMapper
                     if (\is_array($serviceLine) && $serviceLine !== []) {
                         $row['service_line'] = $serviceLine[0];
                     }
-                } elseif ($rowConfiguration === 'institutional_leadership') {
-                    $department = $this->institutionalDepartment($meta["{$repeater}_{$index}_department"] ?? '', $terms, $repeater, $unreadable);
-
-                    if ($department !== null) {
-                        $row['department'] = $department;
-                    }
                 } else {
                     // An academic leadership row and a faculty row each take their own units (#1102, #1103)
-                    $department = $this->department($meta["{$repeater}_{$index}_department"] ?? '', $terms, $repeater, $unreadable, $rowConfiguration === 'academic_leadership');
+                    $department = $this->department($meta["{$repeater}_{$index}_department"] ?? '', $terms, $repeater, $unreadable, $configuration === 'academic_leadership');
 
                     if ($department !== null) {
                         $row['department'] = $department;
@@ -466,44 +402,6 @@ final class ProviderTitleMapper
 
         if ($id === null) {
             $unreadable[] = "{$repeater}: department '{$term['slug']}' (".html_entity_decode($term['name'], ENT_QUOTES | ENT_HTML5, 'UTF-8').') has no academic-unit organizations entry';
-        }
-
-        return $id;
-    }
-
-    /**
-     * Find the institutional department with a WordPress department's slug (#1076).
-     *
-     * A deanship's set holds only an institutional department, so an academic department,
-     * a college or anything else the export names is left out and reported.
-     *
-     * @param  string  $termId  The stored term id
-     * @param  Closure(string): array<array-key, array{slug: string, name: string}>  $terms  The export's terms in one taxonomy, by term id
-     * @param  string  $repeater  The repeater, for a report
-     * @param  list<string>  $unreadable  Each value left out, added to
-     * @return ?string The entry id, or null when none matches
-     */
-    private function institutionalDepartment(string $termId, Closure $terms, string $repeater, array &$unreadable): ?string
-    {
-        $termId = trim($termId);
-
-        if ($termId === '') {
-            return null;
-        }
-
-        $term = $terms('academic_department')[$termId] ?? null;
-
-        if ($term === null) {
-            $unreadable[] = "{$repeater}: department {$termId} is not in the export";
-
-            return null;
-        }
-
-        $this->institutionalUnitIds ??= ($this->institutionalUnits)();
-        $id = $this->institutionalUnitIds[$term['slug']] ?? null;
-
-        if ($id === null) {
-            $unreadable[] = "{$repeater}: department '{$term['slug']}' (".html_entity_decode($term['name'], ENT_QUOTES | ENT_HTML5, 'UTF-8').') has no institutional-department organizations entry, which is the only kind a deanship row holds';
         }
 
         return $id;
