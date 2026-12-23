@@ -20,6 +20,8 @@ function providerTitleUnits(array $roles): array
         'college-of-medicine' => ['o-com', 'college'],
         'regional-campuses' => ['o-rc', 'campus'],
         'genetic-counseling' => ['o-gc', 'program_academic_degree'],
+        'cardiology-fellowship' => ['o-fel', 'program_academic_fellowship'],
+        'surgery-residency' => ['o-res', 'program_academic_residency'],
         'office-of-the-dean' => ['o-dean', 'department_institutional'],
     ];
 
@@ -75,6 +77,8 @@ function providerTitleTerms(): Closure
             '42' => ['slug' => 'college-of-medicine', 'name' => 'College of Medicine'],
             '46' => ['slug' => 'regional-campuses', 'name' => 'UAMS Regional Campuses'],
             '47' => ['slug' => 'genetic-counseling', 'name' => 'Genetic Counseling Program'],
+            '48' => ['slug' => 'cardiology-fellowship', 'name' => 'Cardiology Fellowship'],
+            '49' => ['slug' => 'surgery-residency', 'name' => 'Surgery Residency'],
             '44' => ['slug' => 'office-of-the-dean', 'name' => 'Office of the Dean'],
             '45' => ['slug' => 'surgeons-office', 'name' => 'Surgeons&#039; Office &amp; Clinic'],
         ],
@@ -258,7 +262,6 @@ it('imports an academic admin title at a college, a campus or an academic unit a
     'a college' => ['42', 'o-com'],
     'a campus' => ['46', 'o-rc'],
     'an academic department' => ['40', 'o-peds'],
-    'an academic division' => ['41', 'o-neo'],
     'a degree program' => ['47', 'o-gc'],
 ]);
 
@@ -333,7 +336,7 @@ it('reads each list of units once, however many rows need it (#1102)', function 
     $mapper->map($meta, providerTitleTerms());
     $mapper->map($meta, providerTitleTerms());
 
-    expect($reads)->toBe([ProviderTitleMapper::FACULTY_UNIT_ROLES, ProviderTitleMapper::ACADEMIC_LEADERSHIP_UNIT_ROLES]);
+    expect($reads)->toBe([ProviderTitleMapper::FACULTY_UNIT_ROLES, ProviderTitleMapper::LEADERSHIP_FALLBACK_UNIT_ROLES]);
 });
 
 it('reads only the rows its count names, and reports each unreadable row without stopping', function (): void {
@@ -385,7 +388,7 @@ it('reads only the rows its count names, and reports each unreadable row without
         ],
         'notes' => [],
         'chairs' => [],
-    ])->and($reads)->toBe([ProviderTitleMapper::FACULTY_UNIT_ROLES, ProviderTitleMapper::ACADEMIC_LEADERSHIP_UNIT_ROLES]);
+    ])->and($reads)->toBe([ProviderTitleMapper::FACULTY_UNIT_ROLES, ProviderTitleMapper::LEADERSHIP_FALLBACK_UNIT_ROLES, ProviderTitleMapper::ACADEMIC_LEADERSHIP_UNIT_ROLES]);
 });
 
 it('reads nothing for a zero count, and reports nothing for a row with no values', function (): void {
@@ -521,7 +524,7 @@ it('keeps the department of a row with one of the added titles (#1075)', functio
     expect(providerTitleMapper()->map([
         'physician_academic_admin_title' => '1',
         'physician_academic_admin_title_0_academic_admin_title_tax' => '7',
-        'physician_academic_admin_title_0_department' => '40',
+        'physician_academic_admin_title_0_department' => '41',
     ], static fn (string $taxonomy): array => $taxonomy === 'academic_admin_title'
         ? ['7' => ['slug' => 'section-chief', 'name' => 'Section Chief']]
         : providerTitleTerms()($taxonomy)))->toBe([
@@ -530,7 +533,7 @@ it('keeps the department of a row with one of the added titles (#1075)', functio
                 'type' => 'academic_leadership_role',
                 'enabled' => true,
                 'title' => providerRoleTitle('academic_leadership', ['object' => 'section', 'role' => 'chief']),
-                'department' => 'o-peds',
+                'department' => 'o-neo',
             ]]],
             'unreadable' => [],
             'notes' => [],
@@ -693,3 +696,91 @@ it('keeps an unpublished provider\'s faculty row with a department and no title,
     ])
         ->and(providerTitleMapper()->map($meta, providerTitleTerms(), true)['notes'])->toBe(['physician_academic_appointment: row 0 has a department and no title']);
 });
+
+it('limits a leadership unit by the title object as the people package does (#1107)', function (?string $object, array $roles): void {
+    expect(ProviderTitleMapper::leadershipUnitRoles($object))->toBe($roles);
+})->with([
+    'no object' => [null, ['department_academic', 'college', 'campus', 'program_academic', 'program_academic_degree']],
+    'department' => ['department', ['department_academic', 'college', 'campus', 'program_academic', 'program_academic_degree']],
+    'medical student clerkship' => ['medical_student_clerkship', ['department_academic', 'college', 'campus', 'program_academic', 'program_academic_degree']],
+    'training' => ['training', ['department_academic', 'college', 'campus', 'program_academic', 'program_academic_degree']],
+    'division' => ['division', ['division_academic']],
+    'section' => ['section', ['division_academic']],
+    'fellowship program' => ['fellowship_program', ['program_academic_fellowship']],
+    'residency program' => ['residency_program', ['program_academic_residency']],
+]);
+
+it('keeps a leadership unit whose role the title object takes (#1107)', function (string $name, array $parts, string $department, string $entry): void {
+    $mapped = providerSingleAdminTitle($name, $department);
+
+    expect($mapped)->toBe([
+        'data' => ['job_title' => [[
+            'id' => 'r1',
+            'type' => 'academic_leadership_role',
+            'enabled' => true,
+            'title' => providerRoleTitle('academic_leadership', $parts),
+            'department' => $entry,
+        ]]],
+        'unreadable' => [],
+        'notes' => [],
+        'chairs' => [],
+    ]);
+})->with([
+    'a division director at a division' => ['Division Director', ['object' => 'division', 'role' => 'director'], '41', 'o-neo'],
+    'a division chief at a division' => ['Division Chief', ['object' => 'division', 'role' => 'chief'], '41', 'o-neo'],
+    'a section chief at a division' => ['Section Chief', ['object' => 'section', 'role' => 'chief'], '41', 'o-neo'],
+    'a fellowship program director at a fellowship' => ['Fellowship Program Director', ['object' => 'fellowship_program', 'role' => 'director'], '48', 'o-fel'],
+    'a residency program director at a residency' => ['Residency Program Director', ['object' => 'residency_program', 'role' => 'director'], '49', 'o-res'],
+    'a department chair at a campus' => ['Department Chair', ['object' => 'department', 'role' => 'chair'], '46', 'o-rc'],
+    'a clerkship director at a college' => ['Medical Student Clerkship Director', ['object' => 'medical_student_clerkship', 'role' => 'director'], '42', 'o-com'],
+    'a training director at a degree program' => ['Associate Training Director', ['hierarchical_modifier' => 'associate', 'object' => 'training', 'role' => 'director'], '47', 'o-gc'],
+    'a director at a department' => ['Director', ['role' => 'director'], '40', 'o-peds'],
+]);
+
+it('reports a leadership unit whose role the title object refuses, and imports the title alone (#1107)', function (string $name, array $parts, string $department, string $unreadable): void {
+    expect(providerSingleAdminTitle($name, $department))->toBe([
+        'data' => ['job_title' => [[
+            'id' => 'r1',
+            'type' => 'academic_leadership_role',
+            'enabled' => true,
+            'title' => providerRoleTitle('academic_leadership', $parts),
+        ]]],
+        'unreadable' => ["physician_academic_admin_title: {$unreadable}"],
+        'notes' => [],
+        'chairs' => [],
+    ]);
+})->with([
+    'a division director at a college' => ['Division Director', ['object' => 'division', 'role' => 'director'], '42', "department 'college-of-medicine' (College of Medicine) is not a unit the title 'Division Director' takes, which is one of: division_academic"],
+    'a division chief at a campus' => ['Division Chief', ['object' => 'division', 'role' => 'chief'], '46', "department 'regional-campuses' (UAMS Regional Campuses) is not a unit the title 'Division Chief' takes, which is one of: division_academic"],
+    'a section chief at a department' => ['Section Chief', ['object' => 'section', 'role' => 'chief'], '40', "department 'pediatrics' (Department of Pediatrics) is not a unit the title 'Section Chief' takes, which is one of: division_academic"],
+    'a fellowship program director at a residency' => ['Fellowship Program Director', ['object' => 'fellowship_program', 'role' => 'director'], '49', "department 'surgery-residency' (Surgery Residency) is not a unit the title 'Fellowship Program Director' takes, which is one of: program_academic_fellowship"],
+    'a residency program director at a fellowship' => ['Residency Program Director', ['object' => 'residency_program', 'role' => 'director'], '48', "department 'cardiology-fellowship' (Cardiology Fellowship) is not a unit the title 'Residency Program Director' takes, which is one of: program_academic_residency"],
+    'a department chair at a division' => ['Department Chair', ['object' => 'department', 'role' => 'chair'], '41', "department 'pediatrics-neonatology' (Department of Pediatrics - Division of Neonatology) is not a unit the title 'Department Chair' takes, which is one of: department_academic, college, campus, program_academic, program_academic_degree"],
+    'a dean at a fellowship' => ['Dean', ['role' => 'dean'], '48', "department 'cardiology-fellowship' (Cardiology Fellowship) is not a unit the title 'Dean' takes, which is one of: department_academic, college, campus, program_academic, program_academic_degree"],
+]);
+
+it('reports a faculty department with no faculty unit as having no entry, not as refused by a title (#1107)', function (): void {
+    expect(providerTitleMapper()->map([
+        'physician_academic_appointment' => '1',
+        'physician_academic_appointment_0_academic_title_tax' => '10',
+        'physician_academic_appointment_0_department' => '48',
+    ], providerTitleTerms())['unreadable'])->toBe(["physician_academic_appointment: department 'cardiology-fellowship' (Cardiology Fellowship) has no academic-unit organizations entry"]);
+});
+
+/**
+ * Map one academic admin title held in one department, over the fixed units and terms.
+ *
+ * @param  string  $name  The title's term name
+ * @param  string  $department  The department's term id
+ * @return array{data: array<string, list<array<string, mixed>>>, unreadable: list<string>, notes: list<string>, chairs: list<string>} The result
+ */
+function providerSingleAdminTitle(string $name, string $department): array
+{
+    return providerTitleMapper()->map([
+        'physician_academic_admin_title' => '1',
+        'physician_academic_admin_title_0_academic_admin_title_tax' => '7',
+        'physician_academic_admin_title_0_department' => $department,
+    ], static fn (string $taxonomy): array => $taxonomy === 'academic_admin_title'
+        ? ['7' => ['slug' => 't', 'name' => $name]]
+        : providerTitleTerms()($taxonomy));
+}
