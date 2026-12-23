@@ -34,6 +34,10 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\Location
  *   `degree_free_text` on a post-secondary row (#1098), and as `notes` on any other row,
  *   and the rows left without the degree or specialty the set requires are counted in
  *   one note.
+ * - A post-secondary row's `specialty` subfield, which the current field group no longer
+ *   declares but production rows still carry, is its field of study (#1109): the
+ *   `fields_of_study` term whose title it equals, ignoring case, as `specialty`, and
+ *   otherwise `field_of_study_free_text`, unchanged.
  * - A residency sets `chief_query`, true for a chief residency.
  * - A resident's medical school (`physician_resident_school`) adds a post-secondary row
  *   for that school, with the degree a D.O. for a provider holding one and otherwise an
@@ -286,6 +290,16 @@ final class ProviderEducationMapper
                     $row['activity'] = $degree;
                 } else {
                     $withoutDegree++;
+                }
+
+                // The field of study, as its term or failing that as free text (#1109)
+                $fieldOfStudy = trim($meta["physician_education_{$index}_specialty"] ?? '');
+                $fieldOfStudyTerm = $this->match('fields_of_study', null, $fieldOfStudy);
+
+                if ($fieldOfStudyTerm !== null) {
+                    $row['specialty'] = [$fieldOfStudyTerm];
+                } elseif ($fieldOfStudy !== '') {
+                    $row['field_of_study_free_text'] = $fieldOfStudy;
                 }
             } elseif ($set === 'secondary') {
                 $withoutDegree++;

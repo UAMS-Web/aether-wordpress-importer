@@ -566,3 +566,61 @@ it('keeps a decided string as free text in a set it was not decided for, and the
     'Radiology' => ['residency', 'Radiology'],
     'Surgery' => ['residency', 'Surgery'],
 ]);
+
+/**
+ * One post-secondary row of the given type, with its legacy `specialty` subfield, mapped
+ * over a `fields_of_study` term and a `credentials` term.
+ *
+ * @param  string  $type  The `educationtype` slug
+ * @param  string  $fieldOfStudy  The row's `specialty` subfield
+ * @param  string  $description  The row's description
+ * @return array<string, mixed> The mapped row
+ */
+function providerEducationFieldOfStudyRow(string $type, string $fieldOfStudy, string $description = ''): array
+{
+    $meta = providerEducationMeta([[$type, '', $description]]);
+    $meta['physician_education_0_specialty'] = $fieldOfStudy;
+    $mapper = providerEducationMapperOver(['fields_of_study' => ['biology' => 'Biology', 'nursing' => 'Nursing'], 'credentials' => ['bs' => 'Bachelor of Science']]);
+
+    return $mapper->map($meta, providerEducationTypes(), [])['data']['education'][0];
+}
+
+it('writes a field of study that equals a term title, ignoring case, as the term only (#1109)', function (string $type, string $fieldOfStudy): void {
+    expect(providerEducationFieldOfStudyRow($type, $fieldOfStudy))
+        ->toMatchArray(['specialty' => ['biology']])
+        ->not->toHaveKey('field_of_study_free_text');
+})->with([
+    'an undergraduate row' => ['undergraduate', 'Biology'],
+    'a postgraduate row' => ['graduate-school', 'Biology'],
+    'in another case, padded' => ['undergraduate', '  biology '],
+]);
+
+it('writes a field of study that matches no term as free text only, unchanged (#1109)', function (string $type, string $fieldOfStudy): void {
+    expect(providerEducationFieldOfStudyRow($type, $fieldOfStudy))
+        ->toMatchArray(['field_of_study_free_text' => $fieldOfStudy])
+        ->not->toHaveKey('specialty');
+})->with([
+    'an undergraduate row' => ['undergraduate', 'Clinical Nutrition'],
+    'a postgraduate row' => ['graduate-school', 'Clinical Nutrition'],
+    'a near match, not widened' => ['graduate-school', 'Biology, Minor in Chemistry'],
+]);
+
+it('writes no field of study for an empty value, and keeps the degree from the description (#1109)', function (string $type): void {
+    $row = providerEducationFieldOfStudyRow($type, ' ', 'Bachelor of Science');
+
+    expect($row)->not->toHaveKey('specialty')
+        ->not->toHaveKey('field_of_study_free_text')
+        ->and($row['activity'] ?? null)->toBe('bs');
+})->with(['undergraduate', 'graduate-school']);
+
+it('reads a field of study only on a post-secondary row (#1109)', function (): void {
+    $meta = providerEducationMeta([['residency', '', 'Internal Medicine'], ['diploma', '', '']]);
+    $meta['physician_education_0_specialty'] = 'Biology';
+    $meta['physician_education_1_specialty'] = 'Biology';
+    $data = providerEducationMapperOver(['fields_of_study' => ['biology' => 'Biology'], 'specialties_acgme' => ['internal-medicine' => 'Internal Medicine']])
+        ->map($meta, providerEducationTypes(), ['md'])['data'];
+
+    expect($data['training'][0]['specialty'] ?? null)->toBe(['specialties_acgme::internal-medicine'])
+        ->and($data['training'][0])->not->toHaveKey('field_of_study_free_text')
+        ->and($data['education'][0])->not->toHaveKey('specialty')->not->toHaveKey('field_of_study_free_text');
+});
