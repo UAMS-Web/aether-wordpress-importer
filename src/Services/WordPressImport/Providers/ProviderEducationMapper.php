@@ -26,7 +26,9 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\Location
  *   the school's slug or title; none is created, and a school with no term is reported.
  * - The description becomes the degree (`activity`) of a post-secondary row when it is
  *   the title of a `credentials` term, or failing that its spelled-out `full_name`
- *   (#1077). It becomes the `specialty` of a training row when it is the title of a term
+ *   (#1077). Failing that, a post-secondary row's legacy `degree` subfield, which the
+ *   current field group no longer declares, is its degree, matched the same way and
+ *   otherwise kept as `degree_free_text`, and the description is kept in `notes` (#1116). It becomes the `specialty` of a training row when it is the title of a term
  *   in one of the set's specialty taxonomies, or failing that equals one once case,
  *   punctuation and a `Residency`, `Fellowship` or `Internship` word are ignored (#1077).
  *   A description `SPECIALTY_TITLES` names is matched as the title it gives for the row's
@@ -283,10 +285,23 @@ final class ProviderEducationMapper
 
             // The description, as the degree or the specialty where it names one
             $matched = false;
+            $descriptionAsNote = false;
 
             if ($set === 'post_secondary') {
                 $degree = $description === '' ? null : ($this->match('credentials', null, $description) ?? $this->matchCredentialName($description));
                 $matched = $degree !== null;
+
+                // Failing that, the legacy `degree` subfield, and the description is then a note (#1116)
+                $legacyDegree = trim($meta["physician_education_{$index}_degree"] ?? '');
+
+                if ($degree === null && $legacyDegree !== '') {
+                    $degree = $this->match('credentials', null, $legacyDegree) ?? $this->matchCredentialName($legacyDegree);
+                    $descriptionAsNote = true;
+
+                    if ($degree === null) {
+                        $row['degree_free_text'] = $legacyDegree;
+                    }
+                }
 
                 if ($degree !== null) {
                     $row['activity'] = $degree;
@@ -359,7 +374,7 @@ final class ProviderEducationMapper
 
             // An unmatched specialty or degree description has its own field; any other is a note
             if (! $matched && $description !== '') {
-                $row[isset(self::SPECIALTIES[$set]) ? 'specialty_free_text' : ($set === 'post_secondary' ? 'degree_free_text' : 'notes')] = $description;
+                $row[isset(self::SPECIALTIES[$set]) ? 'specialty_free_text' : ($set === 'post_secondary' && ! $descriptionAsNote ? 'degree_free_text' : 'notes')] = $description;
             }
 
             $data[$field][] = $row;

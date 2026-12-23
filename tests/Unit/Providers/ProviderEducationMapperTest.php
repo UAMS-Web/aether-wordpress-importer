@@ -732,3 +732,49 @@ it("names only slugs that are terms in the host content's fields_of_study taxono
     expect($slugs)->not->toBe([])
         ->and(providerFieldOfStudyMissingSlugs($slugs))->toBe([]);
 });
+
+/**
+ * One post-secondary row with a legacy `degree` subfield, mapped over a `Bachelor of Science` term.
+ *
+ * @param  string  $degree  The row's legacy `degree` subfield
+ * @param  string  $description  The row's description
+ * @return array<string, mixed> The mapped row
+ */
+function providerEducationLegacyDegreeRow(string $degree, string $description): array
+{
+    $meta = providerEducationMeta([['undergraduate', '', $description]]);
+    $meta['physician_education_0_degree'] = $degree;
+    $mapper = providerEducationMapperOver(['credentials' => ['bs' => 'Bachelor of Science', 'ma' => 'Master of Arts', 'bsn' => 'BSN']], ['bsn' => 'Bachelor of Science in Nursing']);
+
+    return $mapper->map($meta, providerEducationTypes(), [])['data']['education'][0];
+}
+
+it('takes a degree from the legacy degree subfield when the description is empty (#1116)', function (string $degree, array $expected): void {
+    $row = providerEducationLegacyDegreeRow($degree, '');
+
+    expect(array_intersect_key($row, ['activity' => 1, 'degree_free_text' => 1, 'notes' => 1]))->toBe($expected);
+})->with([
+    'a term title' => ['Bachelor of Science', ['activity' => 'bs']],
+    'in another case, padded' => ['  bachelor of science ', ['activity' => 'bs']],
+    "a term's spelled-out name" => ['Bachelor of Science in Nursing', ['activity' => 'bsn']],
+    'no term' => ['Bachelor of Underwater Acoustics', ['degree_free_text' => 'Bachelor of Underwater Acoustics']],
+]);
+
+it('keeps the description as a note when the degree comes from the legacy degree subfield (#1116)', function (string $degree, array $expected): void {
+    $row = providerEducationLegacyDegreeRow($degree, 'Summa Cum Laude');
+
+    expect(array_intersect_key($row, ['activity' => 1, 'degree_free_text' => 1, 'notes' => 1]))->toBe($expected);
+})->with([
+    'a term title' => ['Bachelor of Science', ['activity' => 'bs', 'notes' => 'Summa Cum Laude']],
+    'no term' => ['Bachelor of Underwater Acoustics', ['degree_free_text' => 'Bachelor of Underwater Acoustics', 'notes' => 'Summa Cum Laude']],
+]);
+
+it('leaves a row whose description names the degree as it was, whatever the legacy degree subfield holds (#1116)', function (string $degree, string $description, array $expected): void {
+    $row = providerEducationLegacyDegreeRow($degree, $description);
+
+    expect(array_intersect_key($row, ['activity' => 1, 'degree_free_text' => 1, 'notes' => 1]))->toBe($expected);
+})->with([
+    'the same degree' => ['Bachelor of Science', 'Bachelor of Science', ['activity' => 'bs']],
+    'another degree' => ['Master of Arts', 'Bachelor of Science', ['activity' => 'bs']],
+    'no legacy degree, unmatched description' => ['', 'Summa Cum Laude', ['degree_free_text' => 'Summa Cum Laude']],
+]);
