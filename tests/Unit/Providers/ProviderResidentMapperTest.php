@@ -19,8 +19,29 @@ function providerResidentMapper(bool $places = true): ProviderResidentMapper
             'countries' => ['US' => 'United States', 'JM' => 'Jamaica', 'IN' => 'India'],
         ][$list] : [],
         static fn (string $taxonomy): ?array => $taxonomy === 'residency_years' ? ['pgy-1' => 'PGY-1', 'pgy-2' => 'PGY-2'] : null,
-        static fn (): array => ['family-and-preventive-medicine' => 'org-fpm']
+        providerResidentUnits(...)
     );
+}
+
+/**
+ * The units a resident mapper's fixed `organizations` entries hold: those whose role is
+ * one of the given roles, as slug to id.
+ *
+ * @param  list<string>  $roles  The `organization_role` values to list
+ * @return array<string, string> The entry ids, by slug
+ */
+function providerResidentUnits(array $roles): array
+{
+    $units = [
+        'family-and-preventive-medicine' => ['org-fpm', 'department_academic'],
+        'family-medicine-division' => ['org-div', 'division_academic'],
+        'family-medicine-residency' => ['org-res', 'program_academic_residency'],
+        'uams-north-central-regional-campus' => ['org-nc', 'campus'],
+        'college-of-medicine' => ['org-com', 'college'],
+        'cardiology-fellowship' => ['org-fel', 'program_academic_fellowship'],
+    ];
+
+    return array_map(static fn (array $unit): string => $unit[0], array_filter($units, static fn (array $unit): bool => \in_array($unit[1], $roles, true)));
 }
 
 /**
@@ -49,7 +70,14 @@ function providerResidentMeta(array $group, string $resident = '1'): array
 function providerResidentTerms(): Closure
 {
     return static fn (string $taxonomy): array => [
-        'academic_department' => ['10' => ['slug' => 'family-and-preventive-medicine', 'name' => 'Family and Preventive Medicine'], '11' => ['slug' => 'uams-north-central-regional-campus', 'name' => 'UAMS North Central']],
+        'academic_department' => [
+            '10' => ['slug' => 'family-and-preventive-medicine', 'name' => 'Family and Preventive Medicine'],
+            '11' => ['slug' => 'uams-north-central-regional-campus', 'name' => 'UAMS North Central'],
+            '13' => ['slug' => 'college-of-medicine', 'name' => 'College of Medicine'],
+            '14' => ['slug' => 'family-medicine-division', 'name' => 'Family Medicine Division'],
+            '15' => ['slug' => 'family-medicine-residency', 'name' => 'Family Medicine Residency'],
+            '16' => ['slug' => 'cardiology-fellowship', 'name' => 'Cardiology Fellowship'],
+        ],
         'residency_year' => ['20' => ['slug' => 'pgy-2', 'name' => 'PGY-2'], '21' => ['slug' => 'year-two', 'name' => 'pgy-1'], '22' => ['slug' => 'pgy-9', 'name' => 'PGY-9']],
     ][$taxonomy] ?? [];
 }
@@ -124,9 +152,9 @@ it("reports a state with no code, and says when the host's list could not be rea
 ]);
 
 it('reports a department, chief switch and year it cannot map', function (): void {
-    expect(providerResidentMapper()->map(providerResidentMeta(['academic_department' => '11', 'academic_chief' => 'yes', 'academic_year' => '22']), providerResidentTerms()))
+    expect(providerResidentMapper()->map(providerResidentMeta(['academic_department' => '13', 'academic_chief' => 'yes', 'academic_year' => '22']), providerResidentTerms()))
         ->toBe(['data' => ['home_country_query' => 'us'], 'unreadable' => [
-            "physician_resident_academic_department: 'uams-north-central-regional-campus' (UAMS North Central) has no academic-unit organizations entry",
+            "physician_resident_academic_department: 'college-of-medicine' (College of Medicine) has no academic-unit organizations entry",
             "physician_resident_academic_chief: 'yes' is not 0 or 1",
             "physician_resident_academic_year: 'pgy-9' (PGY-9) has no residency_years term",
         ]])
@@ -214,13 +242,31 @@ it('reports nothing for a U.S. hometown with a city and no state', function (): 
         ->toBe(['data' => ['home_country_query' => 'us', 'hometown_us' => ['preset' => 'american', 'city' => 'Conway']], 'unreadable' => []]);
 });
 
+it('imports a resident department that is a campus, a residency program, a department or a division (#1104)', function (string $department, string $entry): void {
+    expect(providerResidentMapper()->map(providerResidentMeta(['academic_department' => $department]), providerResidentTerms()))
+        ->toBe(['data' => ['home_country_query' => 'us', 'resident_academic_department' => $entry], 'unreadable' => []]);
+})->with([
+    'a campus' => ['11', 'org-nc'],
+    'a residency program' => ['15', 'org-res'],
+    'an academic department' => ['10', 'org-fpm'],
+    'an academic division' => ['14', 'org-div'],
+]);
+
+it('reports a resident department that is a college or another program, and leaves it out (#1104)', function (string $department, string $message): void {
+    expect(providerResidentMapper()->map(providerResidentMeta(['academic_department' => $department]), providerResidentTerms()))
+        ->toBe(['data' => ['home_country_query' => 'us'], 'unreadable' => [$message]]);
+})->with([
+    'a college' => ['13', "physician_resident_academic_department: 'college-of-medicine' (College of Medicine) has no academic-unit organizations entry"],
+    'a fellowship program' => ['16', "physician_resident_academic_department: 'cardiology-fellowship' (Cardiology Fellowship) has no academic-unit organizations entry"],
+]);
+
 it('reads the academic units once per mapper', function (): void {
-    $reads = 0;
+    $reads = [];
     $mapper = new ProviderResidentMapper(
         static fn (): array => [],
         static fn (): ?array => null,
-        static function () use (&$reads): array {
-            $reads++;
+        static function (array $roles) use (&$reads): array {
+            $reads[] = $roles;
 
             return ['family-and-preventive-medicine' => 'org-fpm'];
         }
@@ -231,7 +277,7 @@ it('reads the academic units once per mapper', function (): void {
     $mapped = $mapper->map(providerResidentMeta(['academic_department' => '10']), providerResidentTerms());
 
     expect($mapped['data']['resident_academic_department'] ?? null)->toBe('org-fpm')
-        ->and($reads)->toBe(1);
+        ->and($reads)->toBe([ProviderResidentMapper::RESIDENT_UNIT_ROLES]);
 });
 
 it('matches a year by slug whatever its title, by a padded title, and by a numeric slug', function (string $yearId, array $years, string $slug): void {

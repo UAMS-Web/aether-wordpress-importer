@@ -12,6 +12,7 @@ use Statamic\Taxonomies\Taxonomy;
 use Statamic\Taxonomies\Term;
 use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationServiceLineMatcher;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderResidentMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderTermMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderTitleMapper;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
@@ -136,7 +137,8 @@ it('lists the units an academic leadership row takes, a college and a campus amo
 
     expect(ProviderTitleMapper::academicUnitIds(ProviderTitleMapper::ACADEMIC_LEADERSHIP_UNIT_ROLES))
         ->toBe(['college-of-medicine' => 'o-com', 'pediatrics' => 'o-dept', 'regional-campuses' => 'o-rc'])
-        ->and(ProviderTitleMapper::academicUnitIds())->toBe(['pediatrics' => 'o-dept']);
+        ->and(ProviderTitleMapper::academicUnitIds())->toBe(['pediatrics' => 'o-dept'])
+        ->and(ProviderTitleMapper::academicUnitIds(ProviderResidentMapper::RESIDENT_UNIT_ROLES))->toBe(['pediatrics' => 'o-dept', 'regional-campuses' => 'o-rc']);
 });
 
 it('lists the institutional departments, by slug, and nothing with another role (#1076)', function (): void {

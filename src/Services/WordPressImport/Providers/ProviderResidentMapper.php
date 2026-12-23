@@ -20,8 +20,9 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\Location
  *   defaults to its first choice, Alabama, so it says nothing on its own. A state,
  *   province or country is stored as the code the `address` fieldtype keys it by, read
  *   from the host's place lists; one with no code is reported.
- * - The academic department becomes `resident_academic_department`, the academic-unit
- *   `organizations` entry with the same slug; none is created.
+ * - The academic department becomes `resident_academic_department`, the `organizations`
+ *   entry with the same slug that holds one of `RESIDENT_UNIT_ROLES` (#1104); none is
+ *   created.
  * - The chief-resident switch becomes `resident_chief_query`, and the residency year
  *   `resident_academic_year`, the existing `residency_years` term with the year's slug or
  *   title, set only for a resident who is not chief, as the host shows it.
@@ -32,6 +33,14 @@ final class ProviderResidentMapper
      * The group's postmeta key prefix.
      */
     public const string PREFIX = 'physician_resident_profile_group_physician_resident_';
+
+    /**
+     * The `organization_role` values `resident_academic_department` may hold, in the order
+     * the people package lists them (aether-people#417, #1104).
+     *
+     * @var list<string>
+     */
+    public const array RESIDENT_UNIT_ROLES = ['department_academic', 'division_academic', 'program_academic_residency', 'campus'];
 
     /**
      * The host enum each place list is read from, with the methods giving its code and name.
@@ -59,14 +68,14 @@ final class ProviderResidentMapper
     private readonly Closure $termsFor;
 
     /**
-     * Lists the academic-unit `organizations` entries as slug to id.
+     * Lists the `organizations` entries holding one of the given roles as slug to id.
      *
-     * @var Closure(): array<string, string>
+     * @var Closure(list<string>): array<string, string>
      */
     private readonly Closure $academicUnits;
 
     /**
-     * The academic-unit entries, once read.
+     * The entries `resident_academic_department` may hold, once read.
      *
      * @var ?array<string, string>
      */
@@ -77,7 +86,7 @@ final class ProviderResidentMapper
      *
      * @param  (Closure(string): array<string, string>)|null  $places  Reads a `PLACES` list as code to name; reads the host's enums when null
      * @param  (Closure(string): ?array<array-key, string>)|null  $termsFor  Reads a taxonomy's terms as slug to title; reads Statamic when null
-     * @param  (Closure(): array<string, string>)|null  $academicUnits  Lists the academic-unit `organizations` entries as slug to id; reads Statamic when null
+     * @param  (Closure(list<string>): array<string, string>)|null  $academicUnits  Lists the `organizations` entries holding one of the given roles as slug to id; reads Statamic when null
      */
     public function __construct(
         ?Closure $places = null,
@@ -111,12 +120,12 @@ final class ProviderResidentMapper
         // The hometown
         $this->hometown($value('hometown_international'), $value('hometown_city'), $value('hometown_state'), $value('hometown_country'), $data, $unreadable);
 
-        // The academic department, an academic-unit organization
+        // The academic department, an organization holding one of the resident roles
         $departmentId = $value('academic_department');
 
         if ($departmentId !== '') {
             $department = $terms('academic_department')[$departmentId] ?? null;
-            $this->academicUnitIds ??= ($this->academicUnits)();
+            $this->academicUnitIds ??= ($this->academicUnits)(self::RESIDENT_UNIT_ROLES);
             $id = $department === null ? null : ProviderTitleMapper::academicUnitId($this->academicUnitIds, $department['slug']);
 
             if ($id !== null) {
