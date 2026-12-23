@@ -965,3 +965,9 @@ it("lists the description's fields of study ahead of the legacy field of study's
     'another term' => ['Astrophysics', ['nursing', 'astrophysics']],
     'the same term' => ['Nursing', ['nursing']],
 ]);
+
+it("lists the merged fields of study as a list when the legacy field of study repeats the description's first (#1120)", function (): void {
+    $mapped = providerDegreeTableRow('Biology', ['fields_of_study' => ['biology' => 'biology', 'finance' => 'finance']], 'Biology; Finance');
+
+    expect($mapped['row']['specialty'] ?? null)->toBe(['biology', 'finance']);
+});
