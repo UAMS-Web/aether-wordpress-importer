@@ -745,7 +745,7 @@ function providerEducationLegacyDegreeRow(string $degree, string $description): 
 {
     $meta = providerEducationMeta([['undergraduate', '', $description]]);
     $meta['physician_education_0_degree'] = $degree;
-    $mapper = providerEducationMapperOver(['credentials' => ['bs' => 'Bachelor of Science', 'ma' => 'Master of Arts', 'bsn' => 'BSN']], ['bsn' => 'Bachelor of Science in Nursing']);
+    $mapper = providerEducationMapperOver(['credentials' => ['bs' => 'Bachelor of Science', 'ma' => 'Master of Arts', 'bsn' => 'BSN']], ['bsn' => 'Bachelor of Nursing Science Degree']);
 
     return $mapper->map($meta, providerEducationTypes(), [])['data']['education'][0];
 }
@@ -757,7 +757,7 @@ it('takes a degree from the legacy degree subfield when the description is empty
 })->with([
     'a term title' => ['Bachelor of Science', ['activity' => 'bs']],
     'in another case, padded' => ['  bachelor of science ', ['activity' => 'bs']],
-    "a term's spelled-out name" => ['Bachelor of Science in Nursing', ['activity' => 'bsn']],
+    "a term's spelled-out name" => ['Bachelor of Nursing Science Degree', ['activity' => 'bsn']],
     'no term' => ['Bachelor of Underwater Acoustics', ['degree_free_text' => 'Bachelor of Underwater Acoustics']],
 ]);
 
@@ -838,16 +838,16 @@ function providerDegreeTableMissingSlugs(array $credentials, array $fields): arr
     return $missing;
 }
 
-it('holds the accepted table unchanged: 339 descriptions keyed by trimmed lowercased text (#1120)', function (): void {
+it('holds the accepted table unchanged: 342 descriptions keyed by trimmed lowercased text (#1120)', function (): void {
     $entries = ProviderDegreeDescriptionTable::entries();
     $keys = array_keys($entries);
 
-    expect($entries)->toHaveCount(339)
+    expect($entries)->toHaveCount(342)
         ->and(array_filter($keys, static fn (string $key): bool => $key !== mb_strtolower(trim($key))))->toBe([])
         ->and(count(array_filter($entries, static fn (array $entry): bool => $entry['degree'] !== null)))->toBe(281)
         ->and(array_sum(array_map(static fn (array $entry): int => count($entry['fields']), $entries)))->toBe(354)
-        ->and(count(array_filter($entries, static fn (array $entry): bool => isset($entry['free']))))->toBe(10)
-        ->and(hash('sha256', (string) json_encode($entries)))->toBe('57b3954e7b6322cd80e536c0ce6211b12580be3623f5d2476579aee3cab6ed29');
+        ->and(count(array_filter($entries, static fn (array $entry): bool => isset($entry['free']))))->toBe(35)
+        ->and(hash('sha256', (string) json_encode($entries)))->toBe('bd40231de184b72da538894847df7ca70a6522e075f646fe7bbbaaca05738fa4');
 });
 
 it('maps a description in the table as the table says, ahead of a title match (#1120)', function (string $description, array $expected): void {
@@ -971,3 +971,67 @@ it("lists the merged fields of study as a list when the legacy field of study re
 
     expect($mapped['row']['specialty'] ?? null)->toBe(['biology', 'finance']);
 });
+
+/**
+ * Map one undergraduate row with the given legacy subfields over the given terms (#1120).
+ *
+ * @param  array<string, array<string, string>>  $terms  The host's terms, by taxonomy
+ * @param  string  $degree  The legacy `degree` subfield
+ * @param  string  $fieldOfStudy  The legacy `specialty` subfield
+ * @param  string  $description  The description
+ * @return array{row: array<string, mixed>, unreadable: list<string>} The row's degree-table fields and the values left out
+ */
+function providerDegreeTableLegacyRow(array $terms, string $degree, string $fieldOfStudy, string $description = ''): array
+{
+    $meta = providerEducationMeta([['undergraduate', '', $description]]);
+    $meta['physician_education_0_degree'] = $degree;
+    $meta['physician_education_0_specialty'] = $fieldOfStudy;
+    $mapped = providerEducationMapperOver($terms, ['bsn' => 'Bachelor of Science in Nursing'])->map($meta, providerEducationTypes(), []);
+
+    return ['row' => providerDegreeFields($mapped['data']['education'][0]), 'unreadable' => $mapped['unreadable']];
+}
+
+it('writes a subject with no term to the free-text field of study (#1120)', function (string $description, array $expected): void {
+    $mapped = providerDegreeTableRow($description, ['credentials' => ['b-a' => 'B.A.'], 'fields_of_study' => ['psychology' => 'Psychology', 'biomedical-science' => 'Biomedical Science']]);
+
+    ksort($expected);
+
+    expect(providerDegreeFields($mapped['row']))->toBe($expected)
+        ->and($mapped['unreadable'])->toBe([]);
+})->with([
+    'beside a degree and a field' => ['Bachelor of Arts in Psychology and English', ['activity' => 'b-a', 'specialty' => ['psychology'], 'field_of_study_free_text' => 'English']],
+    'beside a degree only' => ['Bachelor of Arts - Family and Child Studies', ['activity' => 'b-a', 'field_of_study_free_text' => 'Family and Child Studies']],
+    'the only thing named' => ["Master's degree is anesthesia and critical care", ['field_of_study_free_text' => 'Anesthesiology and critical care']],
+    'found only inside a longer word, so not written' => ['Biomedical Sciences', ['specialty' => ['biomedical-science']]],
+]);
+
+it('maps the legacy degree subfield through the table, ahead of a term title or name (#1120)', function (string $degree, array $expected, array $unreadable): void {
+    $mapped = providerDegreeTableLegacyRow(['credentials' => ['b-s' => 'B.S.', 'bsn' => 'BSN'], 'fields_of_study' => ['nursing' => 'Nursing', 'biology' => 'Biology']], $degree, '', 'Summa Cum Laude');
+
+    ksort($expected);
+
+    expect($mapped['row'])->toBe($expected)
+        ->and($mapped['unreadable'])->toBe($unreadable);
+})->with([
+    'a degree and a field, ahead of the name it shares' => ['Bachelor of Science in Nursing', ['activity' => 'b-s', 'specialty' => ['nursing'], 'notes' => 'Summa Cum Laude'], []],
+    'a field only' => ['Biology', ['specialty' => ['biology'], 'notes' => 'Summa Cum Laude'], []],
+    'a degree the host lacks' => ['Master of Social Work', ['degree_free_text' => 'Master of Social Work', 'notes' => 'Summa Cum Laude'], ["physician_education: degree 'Master of Social Work' maps to the credentials term 'msw', which does not exist"]],
+    'not in the table, by name as before' => ['Bachelor of Nursing', ['degree_free_text' => 'Bachelor of Nursing', 'notes' => 'Summa Cum Laude'], []],
+]);
+
+it('maps the legacy field of study through the degree table, ahead of the field-of-study table (#1120)', function (string $fieldOfStudy, string $description, array $expected, array $unreadable): void {
+    $mapped = providerDegreeTableLegacyRow(['credentials' => ['b-s' => 'B.S.', 'b-a' => 'B.A.'], 'fields_of_study' => ['nursing' => 'Nursing', 'biology' => 'Biology', 'psychology' => 'Psychology']], '', $fieldOfStudy, $description);
+
+    ksort($expected);
+
+    expect($mapped['row'])->toBe($expected)
+        ->and($mapped['unreadable'])->toBe($unreadable);
+})->with([
+    'its degree fills a row with none' => ['Bachelor of Science in Nursing', '', ['activity' => 'b-s', 'specialty' => ['nursing']], []],
+    'the row keeps the same degree' => ['Bachelor of Science in Nursing', 'B.S.', ['activity' => 'b-s', 'specialty' => ['nursing']], []],
+    'the row keeps its own degree, and the other is reported' => ['Bachelor of Science in Nursing', 'B.A.', ['activity' => 'b-a', 'specialty' => ['nursing']], ["physician_education: field of study 'Bachelor of Science in Nursing' names the credentials term 'b-s', and the row's degree is 'b-a'"]],
+    'a subject with no term as text' => ['Bachelor of Arts in Psychology and English', '', ['activity' => 'b-a', 'specialty' => ['psychology'], 'field_of_study_free_text' => 'English'], []],
+    'a degree and a subject with no term, without the raw text' => ['Bachelor of Arts - Family and Child Studies', '', ['activity' => 'b-a', 'field_of_study_free_text' => 'Family and Child Studies'], []],
+    'a key both tables hold, the same either way' => ['Biology', '', ['specialty' => ['biology']], []],
+    'a degree the host lacks keeps the text' => ['Master of Social Work', '', ['field_of_study_free_text' => 'Master of Social Work'], ["physician_education: field of study 'Master of Social Work' maps to the credentials term 'msw', which does not exist"]],
+]);
