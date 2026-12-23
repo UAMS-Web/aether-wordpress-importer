@@ -29,7 +29,8 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\Location
  *   (#1077). It becomes the `specialty` of a training row when it is the title of a term
  *   in one of the set's specialty taxonomies, or failing that equals one once case,
  *   punctuation and a `Residency`, `Fellowship` or `Internship` word are ignored (#1077).
- *   Otherwise it is kept as `specialty_free_text` on a training row (#1092), as
+ *   A description `SPECIALTY_TITLES` names is matched as the title it gives for the row's
+ *   set instead (#1108). Otherwise it is kept as `specialty_free_text` on a training row (#1092), as
  *   `degree_free_text` on a post-secondary row (#1098), and as `notes` on any other row,
  *   and the rows left without the degree or specialty the set requires are counted in
  *   one note.
@@ -90,6 +91,25 @@ final class ProviderEducationMapper
         'medical_internship' => ['specialties_acgme', 'specialties_aoa', 'specialties_non_accredited'],
         'medical_externship' => ['specialties_non_accredited'],
         'medical_postdoctoral_fellowship' => ['research_specialties_acgme', 'research_specialties_non_accredited'],
+    ];
+
+    /**
+     * Descriptions decided to name a specialty whose title they do not match: each, by its
+     * lowercased text, as the title to match for each set it is decided for (#1108,
+     * uams-operations#272). A set not listed keeps the description as free text.
+     *
+     * @var array<string, array<string, string>>
+     */
+    public const array SPECIALTY_TITLES = [
+        'adult cardiothoracic' => [
+            'medical_fellowship' => 'Adult Cardiothoracic Anesthesiology',
+            'medical_residency' => 'Adult Cardiothoracic Anesthesiology',
+            'medical_internship' => 'Adult Cardiothoracic Anesthesiology',
+        ],
+        'thoracic surgery' => [
+            'medical_fellowship' => 'Thoracic Surgery (Independent)',
+            'medical_residency' => 'Thoracic Surgery (Integrated)',
+        ],
     ];
 
     /**
@@ -270,8 +290,11 @@ final class ProviderEducationMapper
             } elseif ($set === 'secondary') {
                 $withoutDegree++;
             } elseif (isset(self::SPECIALTIES[$set])) {
+                // A description decided to name another title is matched as that title (#1108)
+                $title = self::SPECIALTY_TITLES[mb_strtolower($description)][$set] ?? $description;
+
                 foreach (self::SPECIALTIES[$set] as $taxonomy) {
-                    $specialty = $description === '' ? null : $this->match($taxonomy, null, $description);
+                    $specialty = $description === '' ? null : $this->match($taxonomy, null, $title);
 
                     if ($specialty !== null) {
                         $row['specialty'] = ["{$taxonomy}::{$specialty}"];
