@@ -2,7 +2,10 @@
 
 declare(strict_types=1);
 
+use PHPUnit\Framework\Assert;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderEducationMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderFieldOfStudyTable;
+use UAMSWeb\Aether\WordPressImporter\Tests\Support\HostContent;
 
 /**
  * An education mapper over fixed Statamic terms, whose row ids count up from `r1`.
@@ -580,19 +583,19 @@ function providerEducationFieldOfStudyRow(string $type, string $fieldOfStudy, st
 {
     $meta = providerEducationMeta([[$type, '', $description]]);
     $meta['physician_education_0_specialty'] = $fieldOfStudy;
-    $mapper = providerEducationMapperOver(['fields_of_study' => ['biology' => 'Biology', 'nursing' => 'Nursing'], 'credentials' => ['bs' => 'Bachelor of Science']]);
+    $mapper = providerEducationMapperOver(['fields_of_study' => ['astrophysics' => 'Astrophysics', 'nursing' => 'Nursing'], 'credentials' => ['bs' => 'Bachelor of Science']]);
 
     return $mapper->map($meta, providerEducationTypes(), [])['data']['education'][0];
 }
 
 it('writes a field of study that equals a term title, ignoring case, as the term only (#1109)', function (string $type, string $fieldOfStudy): void {
     expect(providerEducationFieldOfStudyRow($type, $fieldOfStudy))
-        ->toMatchArray(['specialty' => ['biology']])
+        ->toMatchArray(['specialty' => ['astrophysics']])
         ->not->toHaveKey('field_of_study_free_text');
 })->with([
-    'an undergraduate row' => ['undergraduate', 'Biology'],
-    'a postgraduate row' => ['graduate-school', 'Biology'],
-    'in another case, padded' => ['undergraduate', '  biology '],
+    'an undergraduate row' => ['undergraduate', 'Astrophysics'],
+    'a postgraduate row' => ['graduate-school', 'Astrophysics'],
+    'in another case, padded' => ['undergraduate', '  astrophysics '],
 ]);
 
 it('writes a field of study that matches no term as free text only, unchanged (#1109)', function (string $type, string $fieldOfStudy): void {
@@ -600,9 +603,9 @@ it('writes a field of study that matches no term as free text only, unchanged (#
         ->toMatchArray(['field_of_study_free_text' => $fieldOfStudy])
         ->not->toHaveKey('specialty');
 })->with([
-    'an undergraduate row' => ['undergraduate', 'Clinical Nutrition'],
-    'a postgraduate row' => ['graduate-school', 'Clinical Nutrition'],
-    'a near match, not widened' => ['graduate-school', 'Biology, Minor in Chemistry'],
+    'an undergraduate row' => ['undergraduate', 'Underwater Acoustics'],
+    'a postgraduate row' => ['graduate-school', 'Underwater Acoustics'],
+    'a near match, not widened' => ['graduate-school', 'Astrophysics, Minor in Chemistry'],
 ]);
 
 it('writes no field of study for an empty value, and keeps the degree from the description (#1109)', function (string $type): void {
@@ -623,4 +626,109 @@ it('reads a field of study only on a post-secondary row (#1109)', function (): v
     expect($data['training'][0]['specialty'] ?? null)->toBe(['specialties_acgme::internal-medicine'])
         ->and($data['training'][0])->not->toHaveKey('field_of_study_free_text')
         ->and($data['education'][0])->not->toHaveKey('specialty')->not->toHaveKey('field_of_study_free_text');
+});
+
+/**
+ * One post-secondary row's field of study mapped over the given `fields_of_study` terms.
+ *
+ * @param  string  $fieldOfStudy  The row's `specialty` subfield
+ * @param  array<array-key, string>  $terms  The `fields_of_study` terms, slug to title
+ * @return array{row: array<string, mixed>, unreadable: list<string>} The mapped row and each value left out
+ */
+function providerEducationTableRow(string $fieldOfStudy, array $terms): array
+{
+    $meta = providerEducationMeta([['graduate-school', '', '']]);
+    $meta['physician_education_0_specialty'] = $fieldOfStudy;
+    $mapped = providerEducationMapperOver(['fields_of_study' => $terms])->map($meta, providerEducationTypes(), []);
+
+    return ['row' => $mapped['data']['education'][0], 'unreadable' => $mapped['unreadable']];
+}
+
+/**
+ * The table's slugs that name no term among the given slugs.
+ *
+ * @param  list<string>  $slugs  The `fields_of_study` term slugs that exist
+ * @return list<string> Each missing slug, once
+ */
+function providerFieldOfStudyMissingSlugs(array $slugs): array
+{
+    $named = array_unique(array_merge(...array_values(ProviderFieldOfStudyTable::TERMS)));
+
+    return array_values(array_diff($named, $slugs));
+}
+
+it('holds all 101 values of the supplied table, keyed by trimmed lowercased text, each with terms (#1111)', function (): void {
+    $keys = array_keys(ProviderFieldOfStudyTable::TERMS);
+
+    expect(ProviderFieldOfStudyTable::TERMS)->toHaveCount(101)
+        ->and(array_filter($keys, static fn (string $key): bool => $key !== mb_strtolower(trim($key))))->toBe([])
+        ->and(array_sum(array_map(count(...), ProviderFieldOfStudyTable::TERMS)))->toBe(137)
+        ->and(array_unique(array_merge(...array_values(ProviderFieldOfStudyTable::TERMS))))->not->toContain('spanish')
+        ->and(ProviderFieldOfStudyTable::TERMS['spanish'])->toBe(['spanish-language']);
+});
+
+it("sets a table entry's term ahead of any title match, ignoring case and padding (#1111)", function (string $fieldOfStudy, array $terms): void {
+    $mapped = providerEducationTableRow($fieldOfStudy, ['spanish-language' => 'Spanish language', 'spanish' => 'Spanish']);
+
+    expect($mapped['row']['specialty'] ?? null)->toBe($terms)
+        ->and($mapped['row'])->not->toHaveKey('field_of_study_free_text')
+        ->and($mapped['unreadable'])->toBe([]);
+})->with([
+    'as written' => ['Spanish', ['spanish-language']],
+    'in another case, padded' => ['  SPANISH ', ['spanish-language']],
+]);
+
+it('sets every term of a multi-term table entry, a new term among them (#1111)', function (): void {
+    $mapped = providerEducationTableRow('Dietetics/Nutrition; Honors Interdisciplinary Studies', ['dietetics' => 'dietetics', 'nutrition' => 'nutrition', 'interdisciplinary-studies' => 'interdisciplinary studies']);
+
+    expect($mapped['row']['specialty'] ?? null)->toBe(['dietetics', 'nutrition', 'interdisciplinary-studies'])
+        ->and($mapped['row'])->not->toHaveKey('field_of_study_free_text');
+});
+
+it('still sets the term a value is the title of when the table has no entry for it (#1111)', function (): void {
+    expect(ProviderFieldOfStudyTable::TERMS)->not->toHaveKey('astrophysics')
+        ->and(providerEducationTableRow('Astrophysics', ['astrophysics' => 'Astrophysics'])['row']['specialty'] ?? null)->toBe(['astrophysics']);
+});
+
+it('keeps a value in neither the table nor a title as free text, unchanged, and an empty one as nothing (#1111)', function (): void {
+    $unmatched = providerEducationTableRow('Underwater Acoustics', ['astrophysics' => 'Astrophysics'])['row'];
+    $empty = providerEducationTableRow('', ['astrophysics' => 'Astrophysics'])['row'];
+
+    expect(ProviderFieldOfStudyTable::TERMS)->not->toHaveKey('underwater acoustics')
+        ->and($unmatched)->not->toHaveKey('specialty')
+        ->and($unmatched['field_of_study_free_text'] ?? null)->toBe('Underwater Acoustics')
+        ->and($empty)->not->toHaveKey('specialty')->not->toHaveKey('field_of_study_free_text');
+});
+
+it('reports a table slug with no term, keeps the others, and keeps a value with none as free text (#1111)', function (): void {
+    $partial = providerEducationTableRow('Dietetics/Nutrition; Honors Interdisciplinary Studies', ['dietetics' => 'dietetics', 'interdisciplinary-studies' => 'interdisciplinary studies']);
+    $none = providerEducationTableRow('Spanish', []);
+
+    expect($partial['row']['specialty'] ?? null)->toBe(['dietetics', 'interdisciplinary-studies'])
+        ->and($partial['row'])->not->toHaveKey('field_of_study_free_text')
+        ->and($partial['unreadable'])->toBe(["physician_education: field of study 'Dietetics/Nutrition; Honors Interdisciplinary Studies' maps to the fields_of_study term 'nutrition', which does not exist"])
+        ->and($none['row'])->not->toHaveKey('specialty')
+        ->and($none['row']['field_of_study_free_text'] ?? null)->toBe('Spanish')
+        ->and($none['unreadable'])->toBe(["physician_education: field of study 'Spanish' maps to the fields_of_study term 'spanish-language', which does not exist"]);
+});
+
+it('finds a table slug that names no term, so a typo in the table fails the content check (#1111)', function (): void {
+    $named = array_values(array_unique(array_merge(...array_values(ProviderFieldOfStudyTable::TERMS))));
+
+    expect(providerFieldOfStudyMissingSlugs($named))->toBe([])
+        ->and(providerFieldOfStudyMissingSlugs(array_values(array_diff($named, ['spanish-language']))))->toBe(['spanish-language']);
+});
+
+it("names only slugs that are terms in the host content's fields_of_study taxonomy (#1111)", function (): void {
+    $root = HostContent::path('taxonomies/fields_of_study');
+
+    if ($root === null) {
+        Assert::markTestSkipped(HostContent::SKIP_MESSAGE);
+    }
+
+    $paths = glob($root.'/*.yaml');
+    $slugs = array_map(static fn (string $path): string => basename($path, '.yaml'), $paths === false ? [] : $paths);
+
+    expect($slugs)->not->toBe([])
+        ->and(providerFieldOfStudyMissingSlugs($slugs))->toBe([]);
 });
