@@ -200,9 +200,9 @@ class ImportWarningManager
                     return;
                 }
             }
-        } elseif ($category === 'content' && $type === 'find_a_doc_unresolved_term') {
+        } elseif ($category === 'content' && \in_array($type, ['find_a_doc_unresolved_term', 'find_a_doc_revision_resolved'], true)) {
             // A page's blocks can name the same region or location type, so a term nothing
-            // carries is reported once per page (#931)
+            // carries is reported once per page (#931), and so is a revision resolved through its parent (#1068)
             if (\in_array($data, $existingWarnings, true)) {
                 return;
             }

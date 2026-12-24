@@ -91,6 +91,7 @@ Verified from the API's own index. `page`/`per_page` appear only where the endpo
 | `/forms/{plugin}/<id>` | `site` |
 | `/forms/gravity/feeds` | `page`, `per_page`, `site` *(read from source; see below)* |
 | `/forms/gravity/<id>/feeds` | `site` *(read from source)* |
+| `/ids/<id>` | `site` *(read from source; see [Ids](#ids-which-post-a-revision-id-belongs-to))* |
 
 ## Pagination
 
@@ -278,6 +279,24 @@ Two properties matter for consumers:
 - **A single credential-shaped key withholds the whole row**, not just that key. So "settings arrived empty" should send you to the denylist, not to a suspicion that the API is broken.
 
 **The filter is a denylist, so its failure direction is leaking rather than dropping.** Anything captured from `/options` and committed to a repository needs review first: on the install measured, at least one credential-bearing core option is **served** rather than withheld (it happened to hold a default placeholder, but a configured site would not). Check `/options` output for credential-bearing names before committing it.
+
+### Ids: which post a revision id belongs to
+
+`GET /ids/<id>` says whether an id is a post, a revision or no row, and gives the id and type of the post it is or belongs to. It takes one id, from the path, and `?site=` like any other route. Every answer is a `200`, and `kind` carries it:
+
+```json
+{"id": 9876, "kind": "revision", "post": {"id": 1234, "type": "provider"}}
+{"id": 1234, "kind": "post", "post": {"id": 1234, "type": "provider"}}
+{"id": 5555, "kind": "missing", "post": null}
+```
+
+- **`kind: "revision"` with `post: null`** is a revision whose parent row is gone, or whose parent is itself a revision. The row exists, so it is not `missing`.
+- **Nothing about a revision is served beyond its id**: no title, content, status or dates. Any post type answers, served or not.
+- **A deployment without the route answers `404` `rest_no_route`**, which is why the route itself never answers `404`: a caller reading the status alone would take an old plugin for a deleted id.
+
+Read from `includes/REST/IdsController.php` on `UAMS-Web/aether-wordpress-migration-api` at `2c7c212` (`UAMS-Web/aether-wordpress-migration-api#230`, closing `UAMS-Web/aether-wordpress-migration-api#229`). That commit is on the API's `main` and in no release yet: `v0.12.1` is 4 commits behind it.
+
+The importer reads it through `MigrationApi\RevisionParents` (#1068), only on a run that reads the API and only for an id no entry carries. A Find-a-Doc setting that names a revision id then resolves to the entry the revision's parent became, looked up by the parent's id and type, published or not, and the summary lists it under `find_a_doc_revision_resolved`. A `post` or `missing` answer leaves the reference dropped and reported under `find_a_doc_unresolved_post`, as before. A `rest_no_route` answer is reported once under `revision_lookup_failed` and turns the lookup off for the rest of the run; any other failure is reported for that id, which is then dropped.
 
 ## Error responses
 

@@ -38,6 +38,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\EntryCreat
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\FormPluginCoordinator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Globals\GlobalCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\MaterializationScope;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\RevisionParents;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Navigation\NavigationMenuImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\SplitExportPartLocator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
@@ -678,6 +679,9 @@ class ImportWordPress extends Command
         $this->setParkingFacilitiesSource(null);
         $this->setFindADocSettingsSource(null);
         $this->setEmbeddedFormOriginsSource(null);
+
+        // A file carries no revision rows to ask about, and the lookup is process-global like the scope below (#1068)
+        RevisionParents::clear();
 
         // A file-sourced export is whatever the operator exported, so no scope applies to it.
         // Cleared for the same reason as the seams above: it is process-global (wordpress-importer-archive#1179).

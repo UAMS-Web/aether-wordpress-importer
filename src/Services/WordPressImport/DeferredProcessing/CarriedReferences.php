@@ -422,7 +422,7 @@ final class CarriedReferences
             $this->answers[$key] = $source['type'] === WordPressSource::TERM
                 ? new FindADocTermResolver(static fn (string $taxonomy, int $termId): array => FindADocTermResolver::hostTerms($taxonomy, $termId, $source['site']))
                     ->slugFor($wordPressType, (string) $source['id'])
-                : new FindADocEntryResolver(static fn (string $collection, string $site, string $postId): array => ProviderRelationshipMapper::hostEntries($collection, $site, $postId, $source['site']))
+                : new FindADocEntryResolver(static fn (string $collection, string $site, string $postId): array => ProviderRelationshipMapper::hostEntries($collection, $site, $postId, $source['site']), $source['site'])
                     ->entryIdFor($wordPressType, (string) $source['id'], $site);
         }
 

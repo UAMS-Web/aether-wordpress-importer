@@ -11,6 +11,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\Clien
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\ContentTypeReads;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\MaterializationScope;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\MigrationApiException;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\RevisionParents;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\StdinKeyReader;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\WxrMaterializer;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\MinervaKbSettings\Loader as MinervaKbSettingsLoader;
@@ -197,6 +198,12 @@ trait SourcesImportFromApi
             // And the Embedded Form allowed origins (#732), a network option the report
             // of the origins the pages need compares against.
             $this->setEmbeddedFormOriginsSource(
+                $client,
+                $siteId
+            );
+
+            // And the revision-to-parent lookup a Find-a-Doc setting naming a revision id is resolved through (#1068)
+            RevisionParents::useClient(
                 $client,
                 $siteId
             );

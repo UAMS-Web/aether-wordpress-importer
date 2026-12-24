@@ -16,6 +16,7 @@ use Symfony\Component\Console\Output\BufferedOutput;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\ImportWordPress;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\Client;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\MaterializationScope;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\RevisionParents;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\WxrMaterializer;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\Loaders\FormidableFormsLoader;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\Loaders\GravityFormsLoader;
@@ -423,6 +424,7 @@ it('forgets any migration API source and scope before a file-sourced run', funct
     iwcfCall($command, 'setParkingFacilitiesSource', new Client('https://network.test', 'shhh'), 12);
     iwcfCall($command, 'setFindADocSettingsSource', new Client('https://network.test', 'shhh'), 12);
     iwcfCall($command, 'setEmbeddedFormOriginsSource', new Client('https://network.test', 'shhh'), 12);
+    RevisionParents::useClient(new Client('https://network.test', 'shhh'), 12);
 
     iwcfCall($command, 'runImport');
 
@@ -435,7 +437,9 @@ it('forgets any migration API source and scope before a file-sourced run', funct
         // And the Find-a-Doc removal rules' source (#71)
         ->and(iwcfCall($command, 'hasFindADocSettingsSource'))->toBeFalse()
         // And the Embedded Form allowed origins' source (#732)
-        ->and((new ReflectionProperty(ImportWordPress::class, 'embeddedFormOriginsClient'))->getValue($command))->toBeNull();
+        ->and((new ReflectionProperty(ImportWordPress::class, 'embeddedFormOriginsClient'))->getValue($command))->toBeNull()
+        // And the revision-to-parent lookup (#1068)
+        ->and((new ReflectionProperty(RevisionParents::class, 'read'))->getValue())->toBeNull();
 });
 
 it('refuses a file-sourced run with no file', function (array $parameters): void {
