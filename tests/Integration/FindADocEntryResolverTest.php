@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\RevisionParents;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\DefaultSiteCollections;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\FindADocEntryResolver;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
@@ -25,7 +26,24 @@ beforeEach(function (): void {
 afterEach(function (): void {
     ImportWarningManager::clearWarnings();
     ProcessingContext::clearWordPressPageLink();
+    ProcessingContext::clearSourceSite();
+    RevisionParents::clear();
 });
+
+/**
+ * Point the revision lookup at canned `/ids/<id>` answers, recording each id asked.
+ *
+ * @param  array<int, array<string, mixed>>  $answers  The response, by id; an id not listed is `missing`
+ * @param  list<int>  $asked  Each id asked, appended to
+ */
+function revisionAnswers(array $answers, array &$asked = []): void
+{
+    RevisionParents::set(function (int $id) use ($answers, &$asked): array {
+        $asked[] = $id;
+
+        return $answers[$id] ?? ['id' => $id, 'kind' => 'missing', 'post' => null];
+    });
+}
 
 /**
  * A resolver whose lookups are recorded.
@@ -192,4 +210,89 @@ it('reads the types a relationship field can name beside the three a block names
     ['condition', 'clinical_conditions'],
     ['treatment', 'clinical_services'],
     ['clinical-resource', 'clinical_resources'],
+]);
+
+it('resolves a revision id to the entry its parent post became, and reports it on its own line (#1068)', function (): void {
+    ProcessingContext::setWordPressPageLink('https://example.org/conditions/asthma/');
+    revisionAnswers([9876 => ['id' => 9876, 'kind' => 'revision', 'post' => ['id' => 1234, 'type' => 'provider']]]);
+    $lookups = [];
+    $site = DefaultSiteCollections::for('people', 'default');
+
+    expect(resolverOver(["people:{$site}:1234" => ['dr-1234-x']], $lookups)->entryIdFor('provider', '9876', 'default'))->toBe('dr-1234-x')
+        ->and($lookups)->toBe([['people', $site, '9876'], ['people', $site, '1234']])
+        ->and(ImportWarningManager::getWarnings('content', 'find_a_doc_revision_resolved'))->toBe([[
+            'site' => 'default',
+            'page_url' => 'https://example.org/conditions/asthma/',
+            'post_type' => 'provider',
+            'revision_id' => '9876',
+            'parent_post_id' => '1234',
+            'parent_post_type' => 'provider',
+            'entry_id' => 'dr-1234-x',
+            'reason' => 'WordPress post id 9876 is a revision of provider 1234, so the reference was resolved to the entry that post became.',
+        ]])
+        ->and(ImportWarningManager::getWarnings('content', 'find_a_doc_unresolved_post'))->toBe([]);
+});
+
+it('looks a revision\'s parent up in the collection of the parent\'s own type', function (): void {
+    revisionAnswers([77 => ['id' => 77, 'kind' => 'revision', 'post' => ['id' => 70, 'type' => 'location']]]);
+
+    expect(resolverOver(['clinical_locations:default:70' => ['loc-70']])->entryIdFor('expertise', '77', 'default'))->toBe('loc-70');
+});
+
+it('reports a revision resolved on two pages once per page', function (): void {
+    $asked = [];
+    revisionAnswers([9876 => ['id' => 9876, 'kind' => 'revision', 'post' => ['id' => 1234, 'type' => 'location']]], $asked);
+    $resolver = resolverOver(['clinical_locations:default:1234' => ['loc-1234']]);
+
+    ProcessingContext::setWordPressPageLink('https://example.org/a/');
+    $resolver->entryIdFor('location', '9876', 'default');
+    $resolver->entryIdFor('location', '9876', 'default');
+    ProcessingContext::setWordPressPageLink('https://example.org/b/');
+    $resolver->entryIdFor('location', '9876', 'default');
+
+    expect(ImportWarningManager::getWarnings('content', 'find_a_doc_revision_resolved'))->toHaveCount(2)
+        ->and($asked)->toBe([9876]);
+});
+
+it('drops an id with no row, a post id no entry carries, and a revision whose parent was not imported, as before', function (int $id): void {
+    $asked = [];
+    revisionAnswers([
+        5 => ['id' => 5, 'kind' => 'post', 'post' => ['id' => 5, 'type' => 'location']],
+        6 => ['id' => 6, 'kind' => 'revision', 'post' => ['id' => 60, 'type' => 'location']],
+        7 => ['id' => 7, 'kind' => 'revision', 'post' => ['id' => 70, 'type' => 'page']],
+        8 => ['id' => 8, 'kind' => 'revision', 'post' => null],
+    ], $asked);
+
+    expect(resolverOver([])->entryIdFor('location', (string) $id, 'default'))->toBeNull()
+        ->and($asked)->toBe([$id])
+        ->and(ImportWarningManager::getWarnings('content', 'find_a_doc_revision_resolved'))->toBe([]);
+})->with([
+    'no row' => [4],
+    'a post' => [5],
+    'a parent not imported' => [6],
+    'a parent of a type no collection holds' => [7],
+    'a revision with no parent' => [8],
+]);
+
+it('resolves a post id without asking what it is', function (): void {
+    $asked = [];
+    revisionAnswers([], $asked);
+
+    expect(resolverOver(['clinical_locations:default:7' => ['loc-7']])->entryIdFor('location', '7', 'default'))->toBe('loc-7')
+        ->and($asked)->toBe([]);
+});
+
+it('asks about a revision only for an id from the site the run reads', function (?string $runSite, ?string $sourceSite, bool $resolves): void {
+    if ($runSite !== null) {
+        ProcessingContext::setSourceSite("https://{$runSite}/");
+    }
+
+    revisionAnswers([9 => ['id' => 9, 'kind' => 'revision', 'post' => ['id' => 1, 'type' => 'location']]]);
+    $resolver = new FindADocEntryResolver(static fn (string $collection, string $site, string $postId): array => $postId === '1' ? ['loc-1'] : [], $sourceSite);
+
+    expect($resolver->entryIdFor('location', '9', 'default'))->toBe($resolves ? 'loc-1' : null);
+})->with([
+    'the page being imported' => ['uamshealth.com', null, true],
+    'a carried reference from the run\'s site' => ['uamshealth.com', 'uamshealth.com', true],
+    'a carried reference from another site' => ['uamshealth.com', 'other.example', false],
 ]);

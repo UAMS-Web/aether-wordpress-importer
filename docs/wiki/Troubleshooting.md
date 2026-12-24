@@ -81,6 +81,8 @@ A link to a type imported by a later run stays in the entry as its WordPress add
 
 A Find-a-Doc block is handled the same way. A provider, location, area of expertise, region or location type it names before that content is imported is recorded under `wordpress_unresolved_references`. The end of each later run adds the ones it can now find to the block, in their WordPress order, and the summary lists those still open with the page and the WordPress id.
 
+**Some Find-a-Doc settings name a provider, location or area of expertise by the id of one of its revisions** rather than the post itself. On a run that reads the migration API, the importer asks the site which post such an id belongs to and links the entry that post became, whether it is published or not; the summary lists each one under `find_a_doc_revision_resolved` with the revision and the parent. This needs a migration API plugin that serves `/ids/<id>`. On an older plugin the summary says so once under `revision_lookup_failed`, and those references are reported under `find_a_doc_unresolved_post` as before. A file-sourced run cannot ask, so it reports them the same way.
+
 A relationship field of a provider, location, area of expertise, condition, treatment or clinical resource (the providers, locations, areas of expertise, conditions, treatments and resources it links) is handled the same way, with no block. A link to content imported by a later run is recorded on the entry, and the end of that run adds it to the field in its WordPress order.
 
 ## The summary reports blocks kept incomplete

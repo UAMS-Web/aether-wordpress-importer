@@ -28,6 +28,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\C
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\ExpertiseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\PageEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\EntryCreator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\RevisionParents;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
@@ -70,6 +71,7 @@ function carriedEndProcess(): void
     ProcessingContext::clearStatamicEntryId();
     ProcessingContext::clearCollectionHandle();
     ProcessingContext::clearSourceSite();
+    RevisionParents::clear();
 }
 
 beforeEach(function (): void {
@@ -789,4 +791,20 @@ it('leaves the publish tether alone until the featured provider is filled in (#9
 
     expect(carriedData('spotlight')['clinical_locations'])->toBe(['loc-8'])
         ->and(carriedData('spotlight'))->not->toHaveKey(ClinicalResourceFieldMapper::PUBLISH_DEPENDENCY);
+});
+
+it('resolves a revision id only for a reference from the site the run reads (#1068)', function (): void {
+    carriedEntry('clinical_locations', 'loc-8', ['wordpress_source' => carriedSource(8)]);
+    carriedEntry('clinical_locations', 'theirs-8', ['wordpress_source' => carriedSource(8, 'post', 'uamshealth.com/northwest')]);
+    carriedEntry('pages', 'two', ['wordpress_unresolved_references' => [
+        ['field' => 'clinical_locations', 'wordpress_type' => 'location', 'order' => [['source' => carriedSource(9)], ['source' => carriedSource(9, 'post', 'uamshealth.com/northwest')]]],
+    ]]);
+    ProcessingContext::setSourceSite('https://uamshealth.com/');
+    RevisionParents::set(static fn (int $id): array => ['id' => $id, 'kind' => 'revision', 'post' => ['id' => 8, 'type' => 'location']]);
+
+    CarriedReferences::resolve('default', new BufferedOutput);
+
+    expect(carriedData('two')['clinical_locations'] ?? null)->toBe(['loc-8'])
+        ->and(array_column(ImportWarningManager::getWarnings('content', 'find_a_doc_revision_resolved'), 'entry_id'))->toBe(['loc-8'])
+        ->and(array_column(ImportWarningManager::getWarnings('content', 'find_a_doc_unresolved_post'), 'post_id'))->toBe(['9']);
 });

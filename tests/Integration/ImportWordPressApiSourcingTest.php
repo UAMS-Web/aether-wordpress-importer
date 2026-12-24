@@ -12,6 +12,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\Fo
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\Client;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\MaterializationScope;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\MigrationApiException;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\RevisionParents;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\WxrMaterializer;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\Loaders\FormidableFormsLoader;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\Loaders\GravityFormsLoader;
@@ -258,12 +259,14 @@ final class IwasFormidable extends FormidableFormsLoader
 
 beforeEach(function (): void {
     MaterializationScope::clear();
+    RevisionParents::clear();
     $this->root = sys_get_temp_dir().'/iwas-'.bin2hex(random_bytes(6));
     mkdir($this->root);
 });
 
 afterEach(function (): void {
     MaterializationScope::clear();
+    RevisionParents::clear();
     exec('rm -rf '.escapeshellarg($this->root));
 });
 
@@ -474,6 +477,18 @@ it('materializes the site into the named directory, pointing every loader at the
     expect($originsClient)->toBeInstanceOf(Client::class)
         ->and(iwasBaseUrl($originsClient))->toBe('https://network.test')
         ->and((new ReflectionProperty(ImportWordPress::class, 'embeddedFormOriginsSite'))->getValue($command))->toBe(12);
+
+    // And the revision-to-parent lookup a Find-a-Doc setting naming a revision id is resolved through (#1068)
+    $read = (new ReflectionProperty(RevisionParents::class, 'read'))->getValue();
+
+    expect($read)->toBeInstanceOf(Closure::class);
+    assert($read instanceof Closure);
+
+    $used = (new ReflectionFunction($read))->getClosureUsedVariables();
+
+    expect($used['client'] ?? null)->toBeInstanceOf(Client::class)
+        ->and(iwasBaseUrl($used['client'] ?? null))->toBe('https://network.test')
+        ->and($used['site'] ?? null)->toBe(12);
 });
 
 it('reads the whole site, unbounded, into a new temporary directory when nothing narrows it', function (array $more): void {
