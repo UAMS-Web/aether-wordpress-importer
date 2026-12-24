@@ -12,6 +12,7 @@ use Statamic\Facades\Entry as EntryFacade;
 use Statamic\Facades\Site;
 use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\DeferredKnowledgeBaseMounts;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\LfBufferedOutput;
 
@@ -128,6 +129,35 @@ it('says the knowledge base root was not found, logs it, and drops the mount', f
             && ($context['kb_root_id'] ?? null) === 'kb-root-9'
             && ($context['site'] ?? null) === 'default'),
     ]);
+});
+
+it('names no page in its warnings, not the page processed last, and puts the caller\'s back (#1010)', function (): void {
+    deferredMountEntry('pages', 'about-42-abcdefgh', 'about');
+    deferredMountEntry('knowledge_bases', 'kb-root-1', 'help');
+    $log = Log::spy();
+    ProcessingContext::setWordPressPageLink('https://old.test/processed-last/');
+
+    try {
+        DeferredKnowledgeBaseMounts::defer('kb-root-1', '7', 'default');
+        DeferredKnowledgeBaseMounts::defer('kb-root-9', '42', 'default');
+        DeferredKnowledgeBaseMounts::resolve('default', new LfBufferedOutput);
+
+        $link = ProcessingContext::getWordPressPageLink();
+    } finally {
+        ProcessingContext::clearWordPressPageLink();
+    }
+
+    expect($link)->toBe('https://old.test/processed-last/');
+
+    foreach ([
+        "DeferredKnowledgeBaseMounts::resolve: Parent page (WordPress ID '7') not found for site default; knowledge base left unmounted.",
+        "DeferredKnowledgeBaseMounts::resolve: Knowledge base root entry 'kb-root-9' not found for site default.",
+    ] as $message) {
+        $log->shouldHaveReceived('warning', [
+            $message,
+            Mockery::on(static fn (mixed $context): bool => \is_array($context) && ! \array_key_exists('entry_url', $context)),
+        ])->once();
+    }
 });
 
 it('mounts the knowledge bases after one it cannot, and keeps another site\'s for its pass', function (): void {

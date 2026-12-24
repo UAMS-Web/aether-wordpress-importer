@@ -1061,6 +1061,11 @@ class DeferredProcessingCoordinator
         ?array $page,
         OutputInterface $output
     ): ?Entry {
+        // A warning names the page of the entry being loaded, or none when the page data
+        // holds no link, not the one the run processed last (#1010)
+        $pageLink = ProcessingContext::getWordPressPageLink();
+        ProcessingContext::setWordPressPageLink(self::optionalString($page['link'] ?? null));
+
         // Initialize entry variable
         $entry = null;
 
@@ -1178,6 +1183,9 @@ class DeferredProcessingCoordinator
                 $logData['context']
             );
         }
+
+        // Put back the page link the caller had
+        ProcessingContext::setWordPressPageLink($pageLink);
 
         // Return the entry (or null if not found)
         return $entry;
