@@ -117,3 +117,15 @@ it('stops asking for the rest of the run when the site does not serve the route'
     expect($warnings)->toHaveCount(1)
         ->and(\is_array($warnings[0] ?? null) ? ($warnings[0]['consequence'] ?? null) : null)->toContain('does not serve `/ids/<id>`');
 });
+
+it('asks about the lowest positive id', function (): void {
+    $asked = [];
+    RevisionParents::set(function (int $id) use (&$asked): array {
+        $asked[] = $id;
+
+        return ['id' => $id, 'kind' => 'revision', 'post' => ['id' => 2, 'type' => 'location']];
+    });
+
+    expect(RevisionParents::parentOf('1'))->toBe(['id' => 2, 'type' => 'location'])
+        ->and($asked)->toBe([1]);
+});
