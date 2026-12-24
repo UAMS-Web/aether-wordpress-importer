@@ -9,6 +9,7 @@ use Statamic\Entries\Entry;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryFinder;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogContextHelper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 
 /**
  * Registry of knowledge base mounts to apply after all content is imported.
@@ -101,6 +102,11 @@ class DeferredKnowledgeBaseMounts
         if (self::$mounts === []) {
             return;
         }
+
+        // A mount is no entry's page, so no warning names the one the run processed
+        // last (#1010); the caller's page link is put back after the pass
+        $pageLink = ProcessingContext::getWordPressPageLink();
+        ProcessingContext::clearWordPressPageLink();
 
         // Mounts belonging to other sites are kept for their own final pass
         $remaining = [];
@@ -214,6 +220,9 @@ class DeferredKnowledgeBaseMounts
 
         // Keep only mounts that belong to other sites
         self::$mounts = $remaining;
+
+        // Put back the page link the caller had
+        ProcessingContext::setWordPressPageLink($pageLink);
     }
 
     /**

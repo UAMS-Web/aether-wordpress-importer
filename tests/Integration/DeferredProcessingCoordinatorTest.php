@@ -807,6 +807,29 @@ it('says so, and goes on, when an entry cannot be found', function (): void {
         ->and(TablePressShortcodeProcessor::getTableIds())->toBe([]);
 });
 
+it('names the page of the entry it cannot load, or none, not the page processed last (#1010)', function (): void {
+    $warnings = dpcWarnings();
+    TablePressShortcodeProcessor::addTableId('5', null, null, '12');
+    TablePressShortcodeProcessor::addTableId('6', null, null, '13');
+    ProcessingContext::setWordPressPageLink('https://old.test/processed-last/');
+
+    dpcRun(dpcCoordinator([
+        12 => ['entry' => 'gone-12-abc', 'link' => 'https://old.test/gone/'],
+        13 => ['entry' => 'gone-13-abc'],
+    ], null, dpcContent()));
+
+    $messages = dpcMessages($warnings);
+    $urls = array_map(static fn (int $i): mixed => dpcContext($warnings, $i)['entry_url'] ?? null, array_keys($messages));
+
+    expect($messages)->toHaveCount(16)
+        ->and(array_slice($urls, 0, 8))->toBe(array_fill(0, 8, 'https://old.test/gone/'))
+        ->and(array_slice($urls, 8))->toBe(array_fill(0, 8, null))
+        ->and($messages[7])->toBe("DeferredProcessingCoordinator::loadEntry: Failed to find entry 'gone-12-abc' in 'pages' collection in site 'default' (from entry: https://old.test/gone/)")
+        ->and($messages[15])->toBe("DeferredProcessingCoordinator::loadEntry: Failed to find entry 'gone-13-abc' in 'pages' collection in site 'default'")
+        ->and(implode("\n", $messages))->not->toContain('processed-last')
+        ->and(ProcessingContext::getWordPressPageLink())->toBe('https://old.test/processed-last/');
+});
+
 it('replaces the wp_block placeholders in each entry that deferred them', function (): void {
     WpBlockRegistry::registerMapping('40', 'block-40');
     dpcEntry('about-12-abc', ['title' => 'About', 'content' => [dpcBlockSet()], 'page_builder' => [dpcBlockSet()]]);
