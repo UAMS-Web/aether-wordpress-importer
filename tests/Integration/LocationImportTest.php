@@ -114,7 +114,7 @@ beforeEach(function (): void {
     $facilities->save();
 
     $building = BlueprintFacade::make('building');
-    $building->setNamespace('collections.facilities');
+    $building->setNamespace('collections.points_of_interest');
     $building->setContents(['fields' => [['handle' => 'title', 'field' => ['type' => 'text']]]]);
     $building->save();
 
@@ -1387,7 +1387,7 @@ it('reports each value it left out, naming the location', function (): void {
 it('reports the description, service line, language and schema values it left out, and links a building complex without a note', function (): void {
     // A building complex, which is linked with no note
     $complex = BlueprintFacade::make('building_complex');
-    $complex->setNamespace('collections.facilities');
+    $complex->setNamespace('collections.points_of_interest');
     $complex->setContents(['fields' => [['handle' => 'title', 'field' => ['type' => 'text']]]]);
     $complex->save();
 

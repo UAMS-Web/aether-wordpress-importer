@@ -153,7 +153,7 @@ beforeEach(function (): void {
     $collection->save();
 
     $blueprint = BlueprintFacade::make('parking_facility');
-    $blueprint->setNamespace('collections.facilities');
+    $blueprint->setNamespace('collections.points_of_interest');
     $blueprint->setContents(['fields' => [
         ['handle' => 'title', 'field' => ['type' => 'text']],
         ['handle' => 'regions', 'field' => ['type' => 'terms']],
@@ -304,7 +304,7 @@ it('warns when the facilities collection is missing', function (): void {
 
     $client = new ParkingFacilitiesClient(['terms/parking' => [parkingCommandTerm(7800, 'deck')]]);
 
-    expect(parkingCommandRun($client))->toContain('The facilities collection was not found - skipping the parking facilities')
+    expect(parkingCommandRun($client))->toContain('The points_of_interest collection was not found - skipping the parking facilities')
         ->and(ImportWarningManager::getWarnings('content', 'parking_facilities_not_imported'))->toBe([['site' => 'default', 'reason' => 'collection_missing']]);
 });
 

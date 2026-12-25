@@ -32,7 +32,8 @@ function oldFacilitiesHandleLiterals(string $source): array
 
         $value = substr($token[1], 1, -1);
 
-        if ($value === 'facilities' || str_contains($value, 'collections.facilities.')) {
+        // The handle alone, in a dotted or slashed path, or named as a collection or tree
+        if (preg_match('/(?:^|[.\/])facilities(?:$|[.\/])|\bfacilities (?:collection|tree)\b/', $value) === 1) {
             $found[] = $token[1];
         }
     }
@@ -48,9 +49,19 @@ it('finds the old handle in a literal and nowhere else', function (): void {
         $b = "collections.facilities.building";
         $c = 'parking_facilities_not_imported';
         $d = 'points_of_interest';
+        $e = 'collections.facilities';
+        $f = 'content/collections/facilities/default/deck.md';
+        $g = 'The facilities collection was not found';
+        $h = 'Building facilities: 1 created';
         PHP;
 
-    expect(oldFacilitiesHandleLiterals($source))->toBe(["'facilities'", '"collections.facilities.building"']);
+    expect(oldFacilitiesHandleLiterals($source))->toBe([
+        "'facilities'",
+        '"collections.facilities.building"',
+        "'collections.facilities'",
+        "'content/collections/facilities/default/deck.md'",
+        "'The facilities collection was not found'",
+    ]);
 });
 
 it('names the collection points_of_interest', function (): void {

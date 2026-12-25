@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns;
 
 use Illuminate\Support\Facades\Log;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Facilities\FacilityEntryWriter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Facilities\ParkingFacilityImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Facilities\ParkingFacilityResult;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\Client as MigrationApiClient;
@@ -191,7 +192,7 @@ trait ImportsParkingFacilities
     private function reportParkingFacilities(string $site, ParkingFacilityResult $result): void
     {
         if ($result->collectionMissing) {
-            $this->warn('The facilities collection was not found - skipping the parking facilities');
+            $this->warn('The '.FacilityEntryWriter::COLLECTION.' collection was not found - skipping the parking facilities');
 
             ImportWarningManager::addWarning('content', 'parking_facilities_not_imported', [
                 'site' => $site,

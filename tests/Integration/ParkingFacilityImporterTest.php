@@ -58,7 +58,7 @@ beforeEach(function (): void {
 
     foreach ($fields as $handle => $handles) {
         $blueprint = BlueprintFacade::make($handle);
-        $blueprint->setNamespace('collections.facilities');
+        $blueprint->setNamespace('collections.points_of_interest');
         $blueprint->setContents(['fields' => array_map(
             static fn (string $field): array => ['handle' => $field, 'field' => ['type' => match ($field) {
                 'parking_instructions' => 'bard',

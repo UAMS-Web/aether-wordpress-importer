@@ -93,7 +93,7 @@ abstract class FacilityEntryWriter
     /**
      * Write each facility to its entry.
      *
-     * @param  StatamicCollection  $collection  The facilities collection
+     * @param  StatamicCollection  $collection  The `points_of_interest` collection
      * @param  list<Facility>  $facilities  The mapped terms
      * @param  array<int, string>  $regionNames  The WordPress `region` term names, keyed by term id
      * @param  string  $site  The Statamic site the entries belong to
@@ -318,7 +318,7 @@ abstract class FacilityEntryWriter
     /**
      * Make a new entry, unsaved.
      *
-     * @param  StatamicCollection  $collection  The facilities collection
+     * @param  StatamicCollection  $collection  The `points_of_interest` collection
      * @param  string  $blueprint  The blueprint handle
      * @param  string  $slug  The term slug
      * @param  string  $site  The Statamic site

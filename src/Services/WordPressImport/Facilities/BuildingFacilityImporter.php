@@ -396,7 +396,7 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
     /**
      * Place the written buildings, and the parking entries they name, in the tree.
      *
-     * @param  StatamicCollection  $collection  The facilities collection
+     * @param  StatamicCollection  $collection  The `points_of_interest` collection
      * @param  array<int, Entry>  $written  The written entries, keyed by the building's index
      * @param  array<int, Entry>  $kept  The entries left as they were, keyed by the building's index
      * @param  list<string>  $keptParking  The parking entry ids left as they were

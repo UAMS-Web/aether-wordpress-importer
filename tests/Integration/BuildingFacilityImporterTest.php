@@ -78,7 +78,7 @@ beforeEach(function (): void {
 
     foreach ($blueprints as $handle => $fields) {
         $blueprint = BlueprintFacade::make($handle);
-        $blueprint->setNamespace('collections.facilities');
+        $blueprint->setNamespace('collections.points_of_interest');
         $blueprint->setContents(['fields' => array_map(
             static fn (string $field, array $config): array => ['handle' => $field, 'field' => $config !== [] ? $config : ['type' => match ($field) {
                 'alternate_name', 'same_as', 'additional_type' => 'replicator',
@@ -975,7 +975,7 @@ it('writes the mapped values as they are when a writer adds none, past a value t
         /**
          * Write the facilities to the default site.
          *
-         * @param  StatamicCollection  $collection  The facilities collection
+         * @param  StatamicCollection  $collection  The `points_of_interest` collection
          * @param  list<array{id: int|null, slug: string, title: string, termName: string, regionId: int|null, values: array<string, mixed>, ...}>  $facilities  The facilities
          * @return array{created: int, updated: int, unchanged: int} The counts
          */
