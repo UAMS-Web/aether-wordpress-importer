@@ -27,7 +27,7 @@ use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
 uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
 
 /**
- * Writes Find-a-Doc `parking` terms to Parking Facility entries in `facilities` (#56).
+ * Writes Find-a-Doc `parking` terms to Parking Facility entries in `points_of_interest` (#56).
  *
  * The blueprints carry the fields of `aether-campus`'s `parking_facility` and
  * `parking_division`, reduced to those the import writes; the division lacks most of them,
@@ -45,7 +45,7 @@ beforeEach(function (): void {
         'default' => ['name' => 'Default', 'locale' => 'en_US', 'url' => '/'],
     ]);
 
-    $collection = CollectionFacade::make('facilities');
+    $collection = CollectionFacade::make('points_of_interest');
     $collection->sites(['default']);
     $collection->save();
 
@@ -87,7 +87,7 @@ beforeEach(function (): void {
 afterEach(function (): void {
     // Blueprints are not Stache items, so their YAML outlives the process unless deleted
     foreach (['building', 'parking_division', 'parking_facility'] as $handle) {
-        $blueprint = BlueprintFacade::find("collections.facilities.{$handle}");
+        $blueprint = BlueprintFacade::find("collections.points_of_interest.{$handle}");
 
         if ($blueprint instanceof Blueprint) {
             $blueprint->delete();
@@ -140,7 +140,7 @@ function parkingCurated(string $slug, string $blueprint, array $data): Entry
         throw new RuntimeException('Entry::make() did not return a concrete entry.');
     }
 
-    $entry->collection('facilities');
+    $entry->collection('points_of_interest');
     $entry->blueprint($blueprint);
     $entry->locale('default');
     $entry->slug($slug);
@@ -160,7 +160,7 @@ function parkingEntries(): array
     $entries = [];
 
     foreach (EntryFacade::all() as $entry) {
-        if ($entry instanceof Entry && $entry->collectionHandle() === 'facilities' && is_string($entry->slug())) {
+        if ($entry instanceof Entry && $entry->collectionHandle() === 'points_of_interest' && is_string($entry->slug())) {
             $entries[$entry->slug()] = $entry;
         }
     }
@@ -204,7 +204,7 @@ function parkingRows(Entry $entry, string $handle, string $column): array
 function parkingReadFromFiles(): void
 {
     $entries = Stache::store('entries');
-    $store = $entries instanceof AggregateStore ? $entries->store('facilities') : null;
+    $store = $entries instanceof AggregateStore ? $entries->store('points_of_interest') : null;
 
     if (! $store instanceof Store) {
         throw new RuntimeException('No facilities entry store.');
@@ -579,7 +579,7 @@ it('gives a curated entry to the first term whose title matches it, and a new en
 });
 
 it('refuses to create an entry when the collection has no parking_facility blueprint', function (): void {
-    BlueprintFacade::find('collections.facilities.parking_facility')?->delete();
+    BlueprintFacade::find('collections.points_of_interest.parking_facility')?->delete();
 
     $result = parkingImport([parkingTerm(8250, 'deck', 'Deck'), parkingTerm(8251, 'lot', 'Lot')]);
 
@@ -591,7 +591,7 @@ it('refuses to create an entry when the collection has no parking_facility bluep
 });
 
 it('writes nothing when the facilities collection does not exist', function (): void {
-    CollectionFacade::findByHandle('facilities')?->delete();
+    CollectionFacade::findByHandle('points_of_interest')?->delete();
 
     expect(parkingImport([parkingTerm(8300, 'deck', 'Deck')])->collectionMissing)->toBeTrue();
 });
@@ -653,7 +653,7 @@ it('leaves an entry in another site alone, whatever its slug', function (): void
         'other' => ['name' => 'Other', 'locale' => 'en_US', 'url' => '/other/'],
     ]);
 
-    $collection = CollectionFacade::findByHandle('facilities');
+    $collection = CollectionFacade::findByHandle('points_of_interest');
     $collection?->sites(['default', 'other']);
     $collection?->save();
 
@@ -663,7 +663,7 @@ it('leaves an entry in another site alone, whatever its slug', function (): void
         throw new RuntimeException('Entry::make() did not return a concrete entry.');
     }
 
-    $other->collection('facilities');
+    $other->collection('points_of_interest');
     $other->blueprint('parking_facility');
     $other->locale('other');
     $other->slug('deck');
@@ -685,7 +685,7 @@ it('writes a new entry into the site the run names', function (): void {
         'other' => ['name' => 'Other', 'locale' => 'en_US', 'url' => '/other/'],
     ]);
 
-    $collection = CollectionFacade::findByHandle('facilities');
+    $collection = CollectionFacade::findByHandle('points_of_interest');
     $collection?->sites(['default', 'other']);
     $collection?->save();
 

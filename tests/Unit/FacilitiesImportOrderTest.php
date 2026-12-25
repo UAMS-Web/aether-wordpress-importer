@@ -5,7 +5,7 @@ declare(strict_types=1);
 /**
  * Pins the facilities import ahead of the content types (wordpress-importer#7).
  *
- * A location links to its building's `facilities` entry when it is imported, so the
+ * A location links to its building's `points_of_interest` entry when it is imported, so the
  * building import has to have run first. The command's run sequence is exercised only
  * by the host-bound `ImportWordPressCommandTest`, so this reads the source to keep the
  * order visible to the standalone gate.

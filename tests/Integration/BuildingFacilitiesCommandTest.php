@@ -147,7 +147,7 @@ function buildingCommandParking(int $id, string $slug, array $names = []): array
 function buildingCommandEntry(string $slug): Entry
 {
     foreach (EntryFacade::all() as $entry) {
-        if ($entry instanceof Entry && $entry->collectionHandle() === 'facilities' && $entry->slug() === $slug) {
+        if ($entry instanceof Entry && $entry->collectionHandle() === 'points_of_interest' && $entry->slug() === $slug) {
             return $entry;
         }
     }
@@ -162,7 +162,7 @@ beforeEach(function (): void {
         'default' => ['name' => 'Default', 'locale' => 'en_US', 'url' => '/'],
     ]);
 
-    $collection = CollectionFacade::make('facilities');
+    $collection = CollectionFacade::make('points_of_interest');
     $collection->sites(['default']);
     $collection->structureContents(['max_depth' => 4]);
     $collection->save();
@@ -216,7 +216,7 @@ beforeEach(function (): void {
 
 afterEach(function (): void {
     foreach (['building', 'parking_facility'] as $handle) {
-        $blueprint = BlueprintFacade::find("collections.facilities.{$handle}");
+        $blueprint = BlueprintFacade::find("collections.points_of_interest.{$handle}");
 
         if ($blueprint instanceof Blueprint) {
             $blueprint->delete();
@@ -527,7 +527,7 @@ it('names a building whose parent term has no entry', function (): void {
 });
 
 it('warns when the facilities collection is missing', function (): void {
-    $collection = CollectionFacade::findByHandle('facilities');
+    $collection = CollectionFacade::findByHandle('points_of_interest');
 
     if ($collection instanceof StatamicCollection) {
         $collection->delete();

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Facilities;
 
 /**
- * Places the imported entries in the `facilities` structure tree, and leaves every other
+ * Places the imported entries in the `points_of_interest` structure tree, and leaves every other
  * entry where it is (#55).
  *
  * The import owns only the entries it imports, so the importer's whole-tree writers do not

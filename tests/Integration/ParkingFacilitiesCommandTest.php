@@ -129,7 +129,7 @@ function parkingCommandEntry(): Entry
     $entries = [];
 
     foreach (EntryFacade::all() as $entry) {
-        if ($entry instanceof Entry && $entry->collectionHandle() === 'facilities') {
+        if ($entry instanceof Entry && $entry->collectionHandle() === 'points_of_interest') {
             $entries[] = $entry;
         }
     }
@@ -148,7 +148,7 @@ beforeEach(function (): void {
         'other' => ['name' => 'Other', 'locale' => 'en_US', 'url' => '/other/'],
     ]);
 
-    $collection = CollectionFacade::make('facilities');
+    $collection = CollectionFacade::make('points_of_interest');
     $collection->sites(['default']);
     $collection->save();
 
@@ -175,7 +175,7 @@ beforeEach(function (): void {
 });
 
 afterEach(function (): void {
-    BlueprintFacade::find('collections.facilities.parking_facility')?->delete();
+    BlueprintFacade::find('collections.points_of_interest.parking_facility')?->delete();
     ImportWarningManager::clearWarnings();
 });
 
@@ -294,7 +294,7 @@ it('says nothing about the sentinel when no term is one', function (): void {
 });
 
 it('warns when the facilities collection is missing', function (): void {
-    CollectionFacade::findByHandle('facilities')?->delete();
+    CollectionFacade::findByHandle('points_of_interest')?->delete();
 
     $client = new ParkingFacilitiesClient(['terms/parking' => [parkingCommandTerm(7800, 'deck')]]);
 
@@ -311,7 +311,7 @@ it('writes to the collection\'s own site when the run imports into a site it is 
 });
 
 it('writes to the default site even when the collection lists the run\'s site first', function (): void {
-    $collection = CollectionFacade::findByHandle('facilities');
+    $collection = CollectionFacade::findByHandle('points_of_interest');
     $collection?->sites(['other', 'default']);
     $collection?->save();
 

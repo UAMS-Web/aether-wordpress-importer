@@ -109,7 +109,7 @@ beforeEach(function (): void {
     $term->save();
 
     // A building the facilities import wrote, under the term's slug
-    $facilities = CollectionFacade::make('facilities');
+    $facilities = CollectionFacade::make('points_of_interest');
     $facilities->sites(['default']);
     $facilities->save();
 
@@ -124,7 +124,7 @@ beforeEach(function (): void {
         throw new RuntimeException('Could not make an entry.');
     }
 
-    $facility->collection('facilities');
+    $facility->collection('points_of_interest');
     $facility->blueprint('building');
     $facility->locale('default');
     $facility->id('facility-ed2');
@@ -1400,7 +1400,7 @@ it('reports the description, service line, language and schema values it left ou
         throw new RuntimeException('Could not make an entry.');
     }
 
-    $campus->collection('facilities');
+    $campus->collection('points_of_interest');
     $campus->blueprint('building_complex');
     $campus->locale('default');
     $campus->id('facility-campus');

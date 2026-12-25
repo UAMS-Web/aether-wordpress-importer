@@ -12,7 +12,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\BardPars
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WpAutoP;
 
 /**
- * Writes the Find-a-Doc `parking` terms to Parking Facility entries in `facilities` (#56).
+ * Writes the Find-a-Doc `parking` terms to Parking Facility entries in `points_of_interest` (#56).
  *
  * A term with no matching parking entry gets a `parking_facility` one. The parking side's
  * `areas_served_for_parking` is computed by `aether-campus` from each building's

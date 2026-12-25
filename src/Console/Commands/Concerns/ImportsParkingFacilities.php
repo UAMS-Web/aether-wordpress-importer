@@ -113,7 +113,7 @@ trait ImportsParkingFacilities
     }
 
     /**
-     * Import the parking terms into the `facilities` collection.
+     * Import the parking terms into the `points_of_interest` collection.
      *
      * Runs before the content types, so a post naming a building can link to it. A read or
      * write that fails with an exception is reported and the run goes on to its summary and

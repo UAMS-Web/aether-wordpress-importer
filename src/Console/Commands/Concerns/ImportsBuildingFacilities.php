@@ -63,7 +63,7 @@ trait ImportsBuildingFacilities
     }
 
     /**
-     * Import the building terms into the `facilities` collection.
+     * Import the building terms into the `points_of_interest` collection.
      *
      * Runs after the parking import, whose entries the buildings link to. As there, a read or
      * write that fails with an exception is reported and the run goes on; a PHP error is a

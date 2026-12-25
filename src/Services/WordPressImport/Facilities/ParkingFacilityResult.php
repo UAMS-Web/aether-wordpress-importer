@@ -12,7 +12,7 @@ final class ParkingFacilityResult
     /**
      * Build a result.
      *
-     * @param  bool  $collectionMissing  Whether the `facilities` collection was not found, so nothing was written
+     * @param  bool  $collectionMissing  Whether the `points_of_interest` collection was not found, so nothing was written
      * @param  int  $created  The entries created
      * @param  int  $updated  The existing entries written
      * @param  int  $unchanged  The entries that already held every value

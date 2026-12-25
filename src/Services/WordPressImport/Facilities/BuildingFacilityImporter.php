@@ -14,7 +14,7 @@ use Statamic\Structures\CollectionTree;
 
 /**
  * Writes the Find-a-Doc `building` terms to Building and Building Complex entries in
- * `facilities`, links each to its parking, and places them in the collection's tree (#55).
+ * `points_of_interest`, links each to its parking, and places them in the collection's tree (#55).
  *
  * A term with no matching building entry gets a `building` entry, or a `building_complex`
  * one when WordPress calls it a complex; a matched entry keeps its blueprint, so a Building

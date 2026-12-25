@@ -52,7 +52,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  * Its repeaters (additional phones, NPI, Epic DEP ids, Press Ganey ids, MyChart scheduling options)
  * become replicators through `LocationRepeaterMapper`, and its terms are matched to
  * existing Statamic terms through `LocationTermMatcher`, and its building to its
- * `facilities` entry through `LocationFacilityMatcher`, and its service lines to
+ * `points_of_interest` entry through `LocationFacilityMatcher`, and its service lines to
  * `organizations` entries through `LocationServiceLineMatcher`, and its interpreter
  * languages to BCP 47 codes through `LocationLanguageMapper`, and its schema fields
  * through `LocationSchemaMapper`, and its third-party brand to its `organizations`

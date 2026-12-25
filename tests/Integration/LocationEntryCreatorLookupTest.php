@@ -112,7 +112,7 @@ beforeEach(function (): void {
         'other' => ['name' => 'Other', 'locale' => 'en_US', 'url' => '/other/'],
     ]);
 
-    foreach (['clinical_locations', 'facilities'] as $handle) {
+    foreach (['clinical_locations', 'points_of_interest'] as $handle) {
         $collection = CollectionFacade::make($handle);
         $collection->sites(['default', 'other']);
         $collection->save();
@@ -127,7 +127,7 @@ it('finds nothing for a location with no post id and no URL', function (): void 
 
 it('finds the location by post id in its own collection and site', function (): void {
     locationLookupEntry('main', 'main-clinic', ['wordpress_post_id' => 12, 'wordpress_source_site' => 'example.test']);
-    locationLookupEntry('facility', 'main-clinic', ['wordpress_post_id' => 12, 'wordpress_source_site' => 'example.test'], 'facilities');
+    locationLookupEntry('facility', 'main-clinic', ['wordpress_post_id' => 12, 'wordpress_source_site' => 'example.test'], 'points_of_interest');
     locationLookupEntry('elsewhere', 'main-clinic', ['wordpress_post_id' => 12, 'wordpress_source_site' => 'example.test'], 'clinical_locations', 'other');
 
     expect(locationLookupFind(12)?->id())->toBe('main');
@@ -136,7 +136,7 @@ it('finds the location by post id in its own collection and site', function (): 
 it('finds the location by its stamp alone, in its own collection, site, type and blog (#990)', function (): void {
     $source = ['site' => 'example.test', 'id' => 12, 'type' => 'post'];
     locationLookupEntry('main', 'main-clinic', ['wordpress_source' => $source]);
-    locationLookupEntry('facility', 'main-clinic', ['wordpress_source' => $source], 'facilities');
+    locationLookupEntry('facility', 'main-clinic', ['wordpress_source' => $source], 'points_of_interest');
     locationLookupEntry('elsewhere', 'main-clinic', ['wordpress_source' => $source], 'clinical_locations', 'other');
     locationLookupEntry('a-term', 'a-term', ['wordpress_source' => [...$source, 'type' => 'term']]);
     locationLookupEntry('branch', 'branch', ['wordpress_source' => [...$source, 'site' => 'example.test/branch']]);

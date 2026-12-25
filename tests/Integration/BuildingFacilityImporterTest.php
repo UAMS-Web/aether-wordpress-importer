@@ -32,7 +32,7 @@ uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
 
 /**
  * Writes Find-a-Doc `building` terms to Building and Building Complex entries in
- * `facilities`, links their parking, and places them in the tree (#55).
+ * `points_of_interest`, links their parking, and places them in the tree (#55).
  *
  * The blueprints carry the fields of `aether-campus`'s `building`, `building_complex` and
  * `building_division`, reduced to those the import writes, with a two-level subtype chain;
@@ -50,7 +50,7 @@ beforeEach(function (): void {
         'default' => ['name' => 'Default', 'locale' => 'en_US', 'url' => '/'],
     ]);
 
-    $collection = CollectionFacade::make('facilities');
+    $collection = CollectionFacade::make('points_of_interest');
     $collection->sites(['default']);
     $collection->structureContents(['max_depth' => 4]);
     $collection->save();
@@ -116,7 +116,7 @@ beforeEach(function (): void {
 afterEach(function (): void {
     // Blueprints are not Stache items, so their YAML outlives the process unless deleted
     foreach (['building', 'building_complex', 'building_division', 'parking_facility'] as $handle) {
-        $blueprint = BlueprintFacade::find("collections.facilities.{$handle}");
+        $blueprint = BlueprintFacade::find("collections.points_of_interest.{$handle}");
 
         if ($blueprint instanceof Blueprint) {
             $blueprint->delete();
@@ -164,7 +164,7 @@ function buildingCurated(string $slug, string $blueprint, array $data): Entry
         throw new RuntimeException('Entry::make() did not return a concrete entry.');
     }
 
-    $entry->collection('facilities');
+    $entry->collection('points_of_interest');
     $entry->blueprint($blueprint);
     $entry->locale('default');
     $entry->slug($slug);
@@ -180,7 +180,7 @@ function buildingCurated(string $slug, string $blueprint, array $data): Entry
 function buildingEntry(string $slug): Entry
 {
     foreach (EntryFacade::all() as $entry) {
-        if ($entry instanceof Entry && $entry->collectionHandle() === 'facilities' && $entry->slug() === $slug) {
+        if ($entry instanceof Entry && $entry->collectionHandle() === 'points_of_interest' && $entry->slug() === $slug) {
             return $entry;
         }
     }
@@ -196,7 +196,7 @@ function buildingCount(): int
     $count = 0;
 
     foreach (EntryFacade::all() as $entry) {
-        if ($entry instanceof Entry && $entry->collectionHandle() === 'facilities') {
+        if ($entry instanceof Entry && $entry->collectionHandle() === 'points_of_interest') {
             $count++;
         }
     }
@@ -231,7 +231,7 @@ function buildingId(Entry $entry): string
  */
 function buildingTree(): array
 {
-    $collection = CollectionFacade::findByHandle('facilities');
+    $collection = CollectionFacade::findByHandle('points_of_interest');
     $structure = $collection instanceof StatamicCollection ? $collection->structure() : null;
     $tree = $structure instanceof CollectionStructure ? $structure->in('default') : null;
 
@@ -505,7 +505,7 @@ it('places buildings under their term parents and parking under the buildings th
     // The stray deck sits under the curated garage, and moves under the one building naming it.
     // Saved entries are already in the structured collection's tree, so they come before the
     // entries the import places
-    $collection = CollectionFacade::findByHandle('facilities');
+    $collection = CollectionFacade::findByHandle('points_of_interest');
     $structure = $collection instanceof StatamicCollection ? $collection->structure() : null;
 
     if (! $structure instanceof CollectionStructure) {
@@ -550,7 +550,7 @@ it('leaves a building in place when its parent term was not written, and refuses
     $tower = buildingCurated('tower', 'building', ['title' => 'Tower']);
     buildingCurated('campus', 'parking_facility', ['title' => 'Campus Deck']);
 
-    $collection = CollectionFacade::findByHandle('facilities');
+    $collection = CollectionFacade::findByHandle('points_of_interest');
     $structure = $collection instanceof StatamicCollection ? $collection->structure() : null;
     $tree = $structure instanceof CollectionStructure ? ($structure->in('default') ?? $structure->makeTree('default', [])) : null;
 
@@ -744,7 +744,7 @@ it('writes nothing on a re-run to an entry whose only addition is the record of 
 });
 
 it('writes nothing when the facilities collection is missing', function (): void {
-    $collection = CollectionFacade::findByHandle('facilities');
+    $collection = CollectionFacade::findByHandle('points_of_interest');
 
     if ($collection instanceof StatamicCollection) {
         $collection->delete();
@@ -785,7 +785,7 @@ function buildingCuratedWithId(string $id, string $slug, string $blueprint): Ent
     }
 
     $entry->id($id);
-    $entry->collection('facilities');
+    $entry->collection('points_of_interest');
     $entry->blueprint($blueprint);
     $entry->locale('default');
     $entry->slug($slug);
@@ -802,7 +802,7 @@ function buildingCuratedWithId(string $id, string $slug, string $blueprint): Ent
  */
 function buildingSetTree(array $branch): void
 {
-    $collection = CollectionFacade::findByHandle('facilities');
+    $collection = CollectionFacade::findByHandle('points_of_interest');
     $structure = $collection instanceof StatamicCollection ? $collection->structure() : null;
     $tree = $structure instanceof CollectionStructure ? ($structure->in('default') ?? $structure->makeTree('default', [])) : null;
 
@@ -858,13 +858,13 @@ it('saves the tree it places', function (): void {
 });
 
 it('writes the buildings and places no tree when the collection has no structure', function (): void {
-    $collection = CollectionFacade::findByHandle('facilities');
+    $collection = CollectionFacade::findByHandle('points_of_interest');
 
     if ($collection instanceof StatamicCollection) {
         $collection->delete();
     }
 
-    $flat = CollectionFacade::make('facilities');
+    $flat = CollectionFacade::make('points_of_interest');
     $flat->sites(['default']);
     $flat->save();
 
@@ -989,7 +989,7 @@ it('writes the mapped values as they are when a writer adds none, past a value t
 
     $facility = BuildingFacilityMapper::map(buildingTerm(1, 'annex', 'Annex'));
     $facility['values'] = ['title' => 'Annex', 'name' => 'Annex', 'address' => null, 'globallocationnumber' => '0614141000012', 'parking_query' => null];
-    $collection = CollectionFacade::findByHandle('facilities');
+    $collection = CollectionFacade::findByHandle('points_of_interest');
 
     if (! $collection instanceof StatamicCollection) {
         throw new RuntimeException('The collection is missing.');

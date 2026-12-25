@@ -12,8 +12,8 @@ final readonly class BuildingFacilityResult
     /**
      * Record the outcome.
      *
-     * @param  bool  $collectionMissing  Whether the `facilities` collection is missing, so nothing was written
-     * @param  bool  $treeSaved  Whether the `facilities` tree changed and was saved
+     * @param  bool  $collectionMissing  Whether the `points_of_interest` collection is missing, so nothing was written
+     * @param  bool  $treeSaved  Whether the `points_of_interest` tree changed and was saved
      * @param  int  $created  Entries created
      * @param  int  $updated  Entries changed
      * @param  int  $unchanged  Entries already holding every value
