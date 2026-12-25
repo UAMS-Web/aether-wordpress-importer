@@ -6,12 +6,13 @@ namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities;
 
 use Statamic\Facades\Site;
 use Statamic\Sites\Site as StatamicSite;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Facilities\FacilityEntryWriter;
 
 /**
  * The collections whose entries belong to the default Statamic site only (#887).
  *
  * Providers, people showcase and team showcase posts are written to `people`, the
- * building and parking terms to `facilities`, and the lookups the importer only reads
+ * building and parking terms to `points_of_interest`, and the lookups the importer only reads
  * (`organizations`, `recognition_lists`, `patient_types`, `geographic_locations`,
  * `lookup_options`) are shared campus data. Each of these lives on the default site,
  * whatever site a run targets: the importer writes and looks entries up there, and never
@@ -28,7 +29,7 @@ final class DefaultSiteCollections
      */
     public const array HANDLES = [
         'people',
-        'facilities',
+        FacilityEntryWriter::COLLECTION,
         'organizations',
         'recognition_lists',
         'patient_types',

@@ -8,12 +8,13 @@ use Closure;
 use Illuminate\Support\Collection;
 use Statamic\Entries\Entry;
 use Statamic\Fields\Blueprint;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Facilities\FacilityEntryWriter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryQueryHelper;
 
 /**
- * Matches a WordPress location's `building` term to its `facilities` entry (wordpress-importer#7).
+ * Matches a WordPress location's `building` term to its `points_of_interest` entry (wordpress-importer#7).
  *
- * The building terms are imported as `facilities` entries by the building import (#55),
+ * The building terms are imported as `points_of_interest` entries by the building import (#55),
  * which keeps each term's slug, or matches an existing entry by slug and then by title.
  * This looks the entry up the same way, among the building family only, and writes its id
  * to `facility`. No entry is created. An explicit `_none` term clears the saved facility
@@ -49,14 +50,14 @@ final class LocationFacilityMatcher
     /**
      * Create the matcher.
      *
-     * @param  ?Closure  $entries  Lists the building-family entries; reads `facilities` when null
+     * @param  ?Closure  $entries  Lists the building-family entries; reads `points_of_interest` when null
      */
     public function __construct(
         ?Closure $entries = null
     ) {
         $this->entries = $entries ?? static function (): array {
             $query = EntryQueryHelper::query();
-            $query->where('collection', 'facilities');
+            $query->where('collection', FacilityEntryWriter::COLLECTION);
 
             $found = $query->get();
             $listed = [];

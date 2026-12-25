@@ -109,12 +109,12 @@ beforeEach(function (): void {
     $term->save();
 
     // A building the facilities import wrote, under the term's slug
-    $facilities = CollectionFacade::make('facilities');
+    $facilities = CollectionFacade::make('points_of_interest');
     $facilities->sites(['default']);
     $facilities->save();
 
     $building = BlueprintFacade::make('building');
-    $building->setNamespace('collections.facilities');
+    $building->setNamespace('collections.points_of_interest');
     $building->setContents(['fields' => [['handle' => 'title', 'field' => ['type' => 'text']]]]);
     $building->save();
 
@@ -124,7 +124,7 @@ beforeEach(function (): void {
         throw new RuntimeException('Could not make an entry.');
     }
 
-    $facility->collection('facilities');
+    $facility->collection('points_of_interest');
     $facility->blueprint('building');
     $facility->locale('default');
     $facility->id('facility-ed2');
@@ -1387,7 +1387,7 @@ it('reports each value it left out, naming the location', function (): void {
 it('reports the description, service line, language and schema values it left out, and links a building complex without a note', function (): void {
     // A building complex, which is linked with no note
     $complex = BlueprintFacade::make('building_complex');
-    $complex->setNamespace('collections.facilities');
+    $complex->setNamespace('collections.points_of_interest');
     $complex->setContents(['fields' => [['handle' => 'title', 'field' => ['type' => 'text']]]]);
     $complex->save();
 
@@ -1400,7 +1400,7 @@ it('reports the description, service line, language and schema values it left ou
         throw new RuntimeException('Could not make an entry.');
     }
 
-    $campus->collection('facilities');
+    $campus->collection('points_of_interest');
     $campus->blueprint('building_complex');
     $campus->locale('default');
     $campus->id('facility-campus');

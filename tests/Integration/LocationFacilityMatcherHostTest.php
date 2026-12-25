@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 /**
  * Tests that the location facility matcher reads the host's building-family
- * `facilities` entries when it is given no lookup (#710).
+ * `points_of_interest` entries when it is given no lookup (#710).
  *
  * @command  php vendor/bin/pest tests/Integration/LocationFacilityMatcherHostTest.php
  */
@@ -25,13 +25,13 @@ beforeEach(function (): void {
     config(['statamic.search.indexes' => []]);
     Site::setSites(['default' => ['name' => 'Default', 'locale' => 'en_US', 'url' => '/'], 'other' => ['name' => 'Other', 'locale' => 'en_US', 'url' => '/other/']]);
 
-    foreach (['facilities', 'pages'] as $handle) {
+    foreach (['points_of_interest', 'pages'] as $handle) {
         $collection = CollectionFacade::make($handle);
         $collection->sites(['default', 'other']);
         $collection->save();
     }
 
-    foreach (['facilities' => ['building', 'parking_facility'], 'pages' => ['building']] as $collection => $handles) {
+    foreach (['points_of_interest' => ['building', 'parking_facility'], 'pages' => ['building']] as $collection => $handles) {
         foreach ($handles as $handle) {
             $blueprint = BlueprintFacade::make($handle);
             $blueprint->setNamespace("collections.{$collection}");
@@ -43,7 +43,7 @@ beforeEach(function (): void {
 
 afterEach(function (): void {
     // Blueprints are not Stache items, so their YAML outlives the process unless deleted
-    foreach (['collections.facilities.building', 'collections.facilities.parking_facility', 'collections.pages.building'] as $handle) {
+    foreach (['collections.points_of_interest.building', 'collections.points_of_interest.parking_facility', 'collections.pages.building'] as $handle) {
         $blueprint = BlueprintFacade::find($handle);
 
         if ($blueprint instanceof Blueprint) {
@@ -93,9 +93,9 @@ function facilityHostEntry(string $collection, string $blueprint, string $id, st
 
 it('matches only an origin building-family facilities entry', function (string $slug, string $name, array $expected): void {
     facilityHostEntry('pages', 'building', 'a-page', 'page-hall', 'Page Hall');
-    facilityHostEntry('facilities', 'parking_facility', 'b-deck', 'the-deck', 'The Deck');
-    facilityHostEntry('facilities', 'building', 'c-copied', 'copied-hall', 'Copied Hall', copy: true);
-    facilityHostEntry('facilities', 'building', 'd-hall', 'the-hall', 'The Hall');
+    facilityHostEntry('points_of_interest', 'parking_facility', 'b-deck', 'the-deck', 'The Deck');
+    facilityHostEntry('points_of_interest', 'building', 'c-copied', 'copied-hall', 'Copied Hall', copy: true);
+    facilityHostEntry('points_of_interest', 'building', 'd-hall', 'the-hall', 'The Hall');
 
     expect(new LocationFacilityMatcher()->map([['taxonomy' => 'building', 'slug' => $slug, 'name' => $name]]))->toBe($expected);
 })->with([

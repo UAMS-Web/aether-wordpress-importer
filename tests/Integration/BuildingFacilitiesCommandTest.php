@@ -147,7 +147,7 @@ function buildingCommandParking(int $id, string $slug, array $names = []): array
 function buildingCommandEntry(string $slug): Entry
 {
     foreach (EntryFacade::all() as $entry) {
-        if ($entry instanceof Entry && $entry->collectionHandle() === 'facilities' && $entry->slug() === $slug) {
+        if ($entry instanceof Entry && $entry->collectionHandle() === 'points_of_interest' && $entry->slug() === $slug) {
             return $entry;
         }
     }
@@ -162,7 +162,7 @@ beforeEach(function (): void {
         'default' => ['name' => 'Default', 'locale' => 'en_US', 'url' => '/'],
     ]);
 
-    $collection = CollectionFacade::make('facilities');
+    $collection = CollectionFacade::make('points_of_interest');
     $collection->sites(['default']);
     $collection->structureContents(['max_depth' => 4]);
     $collection->save();
@@ -183,7 +183,7 @@ beforeEach(function (): void {
 
     foreach ($fields as $handle => $config) {
         $blueprint = BlueprintFacade::make($handle);
-        $blueprint->setNamespace('collections.facilities');
+        $blueprint->setNamespace('collections.points_of_interest');
         $blueprint->setContents(['fields' => array_map(
             static fn (string $field, array $field_config): array => ['handle' => $field, 'field' => $field_config],
             array_keys($config),
@@ -216,7 +216,7 @@ beforeEach(function (): void {
 
 afterEach(function (): void {
     foreach (['building', 'parking_facility'] as $handle) {
-        $blueprint = BlueprintFacade::find("collections.facilities.{$handle}");
+        $blueprint = BlueprintFacade::find("collections.points_of_interest.{$handle}");
 
         if ($blueprint instanceof Blueprint) {
             $blueprint->delete();
@@ -286,7 +286,7 @@ it('links a building to the parking entry written in the same run, and places bo
 
     expect($output)->toContain('Building facilities: 2 created, 0 updated, 0 unchanged.')
         ->and($output)->toContain('Skipped the "None" building term, which names no building.')
-        ->and($output)->toContain('Placed the imported buildings and parking in the facilities tree.')
+        ->and($output)->toContain('Placed the imported buildings and parking in the points_of_interest tree.')
         ->and($client->paths)->toBe(['terms/parking@50', 'terms/region@50', 'terms/building@50', 'terms/region@50'])
         ->and($tower->get('regions'))->toBe('central-arkansas')
         ->and($tower->get('parking_query'))->toBeTrue()
@@ -316,8 +316,8 @@ it('writes a building and its parking under the default site on a run that targe
         $paths[$slug] = \is_string($path) ? str_replace('\\', '/', $path) : '';
     }
 
-    expect($paths['tower'])->toEndWith('/facilities/default/tower.md')
-        ->and($paths['deck'])->toEndWith('/facilities/default/deck.md');
+    expect($paths['tower'])->toEndWith('/points_of_interest/default/tower.md')
+        ->and($paths['deck'])->toEndWith('/points_of_interest/default/deck.md');
 });
 
 /**
@@ -466,7 +466,7 @@ it('says nothing about the sentinel or the tree when neither applies', function 
 
     expect($output)->toContain('Building facilities: 0 created, 0 updated, 1 unchanged.')
         ->and($output)->not->toContain('"None"')
-        ->and($output)->not->toContain('facilities tree');
+        ->and($output)->not->toContain('points_of_interest tree');
 });
 
 it('reads no regions when the site serves no building terms', function (): void {
@@ -528,12 +528,12 @@ it('reports no broken parking links when the parking import failed', function ()
 it('names a building whose parent term has no entry', function (): void {
     $client = new BuildingFacilitiesClient(['terms/building' => [buildingCommandTerm(1, 'wing', [], 99)]]);
 
-    expect(buildingCommandRun($client))->toContain("Building 'wing' names parent term 99, which has no entry - left where it was in the facilities tree")
+    expect(buildingCommandRun($client))->toContain("Building 'wing' names parent term 99, which has no entry - left where it was in the points_of_interest tree")
         ->and(ImportWarningManager::getWarnings('content', 'building_parent_unplaced'))->toBe([['site' => 'default', 'slug' => 'wing', 'parent_id' => 99]]);
 });
 
 it('warns when the facilities collection is missing', function (): void {
-    $collection = CollectionFacade::findByHandle('facilities');
+    $collection = CollectionFacade::findByHandle('points_of_interest');
 
     if ($collection instanceof StatamicCollection) {
         $collection->delete();
@@ -541,7 +541,7 @@ it('warns when the facilities collection is missing', function (): void {
 
     $client = new BuildingFacilitiesClient(['terms/building' => [buildingCommandTerm(1, 'tower')]]);
 
-    expect(buildingCommandRun($client))->toContain('The facilities collection was not found - skipping the building facilities')
+    expect(buildingCommandRun($client))->toContain('The points_of_interest collection was not found - skipping the building facilities')
         ->and(ImportWarningManager::getWarnings('content', 'building_facilities_not_imported'))->toBe([['site' => 'default', 'reason' => 'collection_missing']]);
 });
 
@@ -558,7 +558,7 @@ it('names a facilities tree that could not be placed', function (): void {
 
     $client = new BuildingFacilitiesClient(['terms/building' => [buildingCommandTerm(1, 'campus'), buildingCommandTerm(2, 'tower', [], 1)]]);
 
-    expect(buildingCommandRun($client))->toContain('The facilities tree could not be placed - The tree is locked.')
+    expect(buildingCommandRun($client))->toContain('The points_of_interest tree could not be placed - The tree is locked.')
         ->and(ImportWarningManager::getWarnings('content', 'building_tree_not_placed'))->toBe([['site' => 'default', 'error' => 'The tree is locked.']]);
 });
 

@@ -7,6 +7,7 @@ namespace UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns;
 use Illuminate\Support\Facades\Log;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Facilities\BuildingFacilityImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Facilities\BuildingFacilityResult;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Facilities\FacilityEntryWriter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\Client as MigrationApiClient;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\MigrationApiException;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\FileProcessor;
@@ -64,7 +65,7 @@ trait ImportsBuildingFacilities
     }
 
     /**
-     * Import the building terms into the `facilities` collection.
+     * Import the building terms into the `points_of_interest` collection.
      *
      * Runs after the parking import, whose entries the buildings link to. As there, a read or
      * write that fails with an exception is reported and the run goes on; a PHP error is a
@@ -156,8 +157,11 @@ trait ImportsBuildingFacilities
      */
     private function reportBuildingFacilities(string $site, BuildingFacilityResult $result): void
     {
+        // The collection whose tree the facilities are placed in
+        $tree = FacilityEntryWriter::COLLECTION;
+
         if ($result->collectionMissing) {
-            $this->warn('The facilities collection was not found - skipping the building facilities');
+            $this->warn('The '.FacilityEntryWriter::COLLECTION.' collection was not found - skipping the building facilities');
 
             ImportWarningManager::addWarning('content', 'building_facilities_not_imported', [
                 'site' => $site,
@@ -174,7 +178,7 @@ trait ImportsBuildingFacilities
         }
 
         if ($result->treeSaved) {
-            $this->line('Placed the imported buildings and parking in the facilities tree.');
+            $this->line('Placed the imported buildings and parking in the '.FacilityEntryWriter::COLLECTION.' tree.');
         }
 
         if ($result->importedPhotos !== []) {
@@ -206,11 +210,11 @@ trait ImportsBuildingFacilities
         }
 
         foreach ($result->unplacedParents as $item) {
-            $this->buildingAttention("Building '{$item['slug']}' names parent term {$item['parent_id']}, which has no entry - left where it was in the facilities tree", 'building_parent_unplaced', ['site' => $site, ...$item]);
+            $this->buildingAttention("Building '{$item['slug']}' names parent term {$item['parent_id']}, which has no entry - left where it was in the {$tree} tree", 'building_parent_unplaced', ['site' => $site, ...$item]);
         }
 
         if ($result->treeError !== null) {
-            $this->buildingAttention("The facilities tree could not be placed - {$result->treeError}", 'building_tree_not_placed', ['site' => $site, 'error' => $result->treeError]);
+            $this->buildingAttention("The {$tree} tree could not be placed - {$result->treeError}", 'building_tree_not_placed', ['site' => $site, 'error' => $result->treeError]);
         }
 
         foreach ($result->failed as $item) {

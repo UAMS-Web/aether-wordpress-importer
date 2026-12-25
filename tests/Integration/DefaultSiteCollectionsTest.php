@@ -11,7 +11,7 @@ use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 uses(StatamicTestCase::class);
 
 /**
- * Tests that the default-site collections (`people`, `facilities` and the read-only lookups)
+ * Tests that the default-site collections (`people`, `points_of_interest` and the read-only lookups)
  * belong to the default Statamic site whatever site a run targets (#887): which site
  * `DefaultSiteCollections` answers, and that a clinical item imported into another site
  * looks its providers up on the default site, as a provider's link to another person is (#891).
@@ -32,7 +32,7 @@ it('answers the default site for a default-site collection from another site', f
     expect(DefaultSiteCollections::for($collection, 'health'))->toBe('main')
         ->and(DefaultSiteCollections::for($collection, 'main'))->toBe('main')
         ->and(DefaultSiteCollections::contains($collection))->toBeTrue();
-})->with(['people', 'facilities', 'organizations', 'recognition_lists', 'patient_types', 'geographic_locations', 'lookup_options']);
+})->with(['people', 'points_of_interest', 'organizations', 'recognition_lists', 'patient_types', 'geographic_locations', 'lookup_options']);
 
 it('answers the run site for any other collection', function (string $collection): void {
     expect(DefaultSiteCollections::for($collection, 'health'))->toBe('health')

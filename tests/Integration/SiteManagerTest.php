@@ -253,7 +253,7 @@ it('never adds another site to a default-site collection, enabling it for the de
             "Checking if the '$handle' Statamic collection is enabled for the 'default' site...\n"
             ."  - The '$handle' Statamic collection is already enabled for the 'default' site.\n"
         );
-})->with(['people', 'facilities', 'organizations', 'recognition_lists', 'patient_types', 'geographic_locations', 'lookup_options']);
+})->with(['people', 'points_of_interest', 'organizations', 'recognition_lists', 'patient_types', 'geographic_locations', 'lookup_options']);
 
 it('enables a default-site collection for the default site when it lacks it (#887)', function (): void {
     siteManagerCollection('people', ['other']);

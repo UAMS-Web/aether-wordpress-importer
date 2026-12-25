@@ -18,7 +18,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryQue
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressSource;
 
 /**
- * Writes mapped Find-a-Doc terms to entries in the `facilities` collection (#55, #56).
+ * Writes mapped Find-a-Doc terms to entries in the `points_of_interest` collection (#55, #56).
  *
  * Each term is matched to the entry of its family whose slug equals its slug, then to the
  * one whose title equals its name, and an entry is created only when neither exists. A
@@ -37,9 +37,10 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPres
 abstract class FacilityEntryWriter
 {
     /**
-     * The collection the facilities live in.
+     * The collection the facilities live in, `points_of_interest` in `uams-web/aether-campus`
+     * from v0.7.0 (#1139). The one place the importer names the handle.
      */
-    public const string COLLECTION = 'facilities';
+    public const string COLLECTION = 'points_of_interest';
 
     /**
      * The taxonomy holding the Arkansas regions a facility names.
@@ -92,7 +93,7 @@ abstract class FacilityEntryWriter
     /**
      * Write each facility to its entry.
      *
-     * @param  StatamicCollection  $collection  The facilities collection
+     * @param  StatamicCollection  $collection  The `points_of_interest` collection
      * @param  list<Facility>  $facilities  The mapped terms
      * @param  array<int, string>  $regionNames  The WordPress `region` term names, keyed by term id
      * @param  string  $site  The Statamic site the entries belong to
@@ -317,7 +318,7 @@ abstract class FacilityEntryWriter
     /**
      * Make a new entry, unsaved.
      *
-     * @param  StatamicCollection  $collection  The facilities collection
+     * @param  StatamicCollection  $collection  The `points_of_interest` collection
      * @param  string  $blueprint  The blueprint handle
      * @param  string  $slug  The term slug
      * @param  string  $site  The Statamic site

@@ -14,7 +14,7 @@ use Statamic\Structures\CollectionTree;
 
 /**
  * Writes the Find-a-Doc `building` terms to Building and Building Complex entries in
- * `facilities`, links each to its parking, and places them in the collection's tree (#55).
+ * `points_of_interest`, links each to its parking, and places them in the collection's tree (#55).
  *
  * A term with no matching building entry gets a `building` entry, or a `building_complex`
  * one when WordPress calls it a complex; a matched entry keeps its blueprint, so a Building
@@ -396,7 +396,7 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
     /**
      * Place the written buildings, and the parking entries they name, in the tree.
      *
-     * @param  StatamicCollection  $collection  The facilities collection
+     * @param  StatamicCollection  $collection  The `points_of_interest` collection
      * @param  array<int, Entry>  $written  The written entries, keyed by the building's index
      * @param  array<int, Entry>  $kept  The entries left as they were, keyed by the building's index
      * @param  list<string>  $keptParking  The parking entry ids left as they were
