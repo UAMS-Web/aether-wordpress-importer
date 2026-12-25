@@ -74,8 +74,9 @@ trait ImportsParkingFacilities
                 }
             }
         } catch (MigrationApiException $migrationApiException) {
-            // Only the Find-a-Doc site serves the taxonomy; every other site 404s it
-            if ($migrationApiException->apiCode() === 'uamswp_migration_api_unknown_taxonomy') {
+            // Only the Find-a-Doc site serves the taxonomy; every other site 404s it, whether or
+            // not its network serves the taxonomy elsewhere (#1140)
+            if ($migrationApiException->taxonomyNotServed()) {
                 return null;
             }
 
