@@ -615,15 +615,15 @@ final class ProviderEducationMapper
             $this->credentialsByName = [];
             $slugsByName = [];
 
-            // Collect every term that holds each name
+            // Collect every term that holds each name, as values so a numeric slug stays a string
             foreach (($this->credentialNames)() ?? [] as $slug => $name) {
-                $slugsByName[mb_strtolower(trim($name))][(string) $slug] = true;
+                $slugsByName[mb_strtolower(trim($name))][] = (string) $slug;
             }
 
             // Keep only the names exactly one term holds
             foreach ($slugsByName as $name => $slugs) {
                 if (count($slugs) === 1) {
-                    $this->credentialsByName[$name] = (string) array_key_first($slugs);
+                    $this->credentialsByName[$name] = $slugs[0];
                 }
             }
         }
