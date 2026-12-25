@@ -26,7 +26,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\Location
  *   the school's slug or title; none is created, and a school with no term is reported.
  * - The description becomes the degree (`activity`) of a post-secondary row when it is
  *   the title of a `credentials` term, or failing that its spelled-out `full_name`
- *   (#1077). Failing that, a post-secondary row's legacy `degree` subfield, which the
+ *   (#1077) when no other term shares that name (#1143). Failing that, a post-secondary row's legacy `degree` subfield, which the
  *   current field group no longer declares, is its degree, matched the same way and
  *   otherwise kept as `degree_free_text`, and the description is kept in `notes` (#1116). It becomes the `specialty` of a training row when it is the title of a term
  *   in one of the set's specialty taxonomies, or failing that equals one once case,
@@ -602,6 +602,10 @@ final class ProviderEducationMapper
     /**
      * Find a `credentials` term by its spelled-out `full_name`, ignoring case.
      *
+     * A name two or more terms share, such as `Doctor of Philosophy` for `phd_clinical` and
+     * `phd_nonclinical`, matches none of them: the text does not say which is meant, so the
+     * row keeps it as free text rather than taking whichever term is listed first (#1143).
+     *
      * @param  string  $description  The row's description
      * @return ?string The term's slug, or null when none matches
      */
@@ -609,9 +613,18 @@ final class ProviderEducationMapper
     {
         if ($this->credentialsByName === null) {
             $this->credentialsByName = [];
+            $slugsByName = [];
 
+            // Collect every term that holds each name, as values so a numeric slug stays a string
             foreach (($this->credentialNames)() ?? [] as $slug => $name) {
-                $this->credentialsByName[mb_strtolower(trim($name))] ??= (string) $slug;
+                $slugsByName[mb_strtolower(trim($name))][] = (string) $slug;
+            }
+
+            // Keep only the names exactly one term holds
+            foreach ($slugsByName as $name => $slugs) {
+                if (count($slugs) === 1) {
+                    $this->credentialsByName[$name] = $slugs[0];
+                }
             }
         }
 

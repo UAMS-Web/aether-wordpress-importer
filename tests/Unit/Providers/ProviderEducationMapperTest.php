@@ -409,9 +409,9 @@ it("takes a degree by its credential's spelled-out name when no title matches, i
 })->with([
     'the full names' => [
         ['mph' => 'Master of Public Health', 'md' => ' Doctor of Medicine ', 'bs' => 'Bachelor of Science', 'bs-again' => 'bachelor of science'],
-        // A title match wins over a full-name match, and the first of two sharing a full name wins
-        ['ms-ph', 'md', 'bs', null],
-        ['Master of Science'],
+        // A title match wins over a full-name match, and a full name two terms share matches neither (#1143)
+        ['ms-ph', 'md', null, null],
+        ['Bachelor of Science', 'Master of Science'],
     ],
     'a numeric slug' => [[2024 => 'Doctor of Medicine'], ['ms-ph', '2024', null, null], ['Bachelor of Science', 'Master of Science']],
     'no taxonomy' => [null, ['ms-ph', null, null, null], ['DOCTOR OF MEDICINE', 'Bachelor of Science', 'Master of Science']],
@@ -746,7 +746,10 @@ function providerEducationLegacyDegreeRow(string $degree, string $description): 
 {
     $meta = providerEducationMeta([['undergraduate', '', $description]]);
     $meta['physician_education_0_degree'] = $degree;
-    $mapper = providerEducationMapperOver(['credentials' => ['bs' => 'Bachelor of Science', 'ma' => 'Master of Arts', 'bsn' => 'BSN']], ['bsn' => 'Bachelor of Nursing Science Degree']);
+    $mapper = providerEducationMapperOver(
+        ['credentials' => ['bs' => 'Bachelor of Science', 'ma' => 'Master of Arts', 'bsn' => 'BSN', 'phd_clinical' => 'Ph.D. (Clinical)', 'phd_nonclinical' => 'Ph.D. (Non-Clinical)']],
+        ['bsn' => 'Bachelor of Nursing Science Degree', 'phd_clinical' => 'Doctor of Philosophy', 'phd_nonclinical' => 'Doctor of Philosophy'],
+    );
 
     return $mapper->map($meta, providerEducationTypes(), [])['data']['education'][0];
 }
@@ -759,6 +762,7 @@ it('takes a degree from the legacy degree subfield when the description is empty
     'a term title' => ['Bachelor of Science', ['activity' => 'bs']],
     'in another case, padded' => ['  bachelor of science ', ['activity' => 'bs']],
     "a term's spelled-out name" => ['Bachelor of Nursing Science Degree', ['activity' => 'bsn']],
+    'a spelled-out name two terms share (#1143)' => ['Doctor of Philosophy', ['degree_free_text' => 'Doctor of Philosophy']],
     'no term' => ['Bachelor of Underwater Acoustics', ['degree_free_text' => 'Bachelor of Underwater Acoustics']],
 ]);
 
