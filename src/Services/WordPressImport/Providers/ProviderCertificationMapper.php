@@ -113,6 +113,11 @@ final class ProviderCertificationMapper
     /**
      * List the host's `certifications` terms with their board flags.
      *
+     * The query yields one localization per site of the taxonomy, and a site the term holds
+     * no data for reads every value as absent. A term is a board certification when any of
+     * its localizations flags it, so an empty localization read after the one that holds the
+     * flag cannot reset it (#1145).
+     *
      * @return array<string, bool> Whether each term is a board certification, by slug
      */
     public static function hostBoards(): array
@@ -134,8 +139,9 @@ final class ProviderCertificationMapper
             $slug = $term->slug();
 
             if (\is_string($slug)) {
-                $boards[$slug] = $term->get('board_certification_query') === true
+                $flagged = $term->get('board_certification_query') === true
                     && ! \in_array($term->get('credential_kind'), self::NON_BOARD_KINDS, true);
+                $boards[$slug] = ($boards[$slug] ?? false) || $flagged;
             }
         }
 

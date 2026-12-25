@@ -12,6 +12,7 @@ declare(strict_types=1);
 use Statamic\Facades\Site;
 use Statamic\Facades\Taxonomy as TaxonomyFacade;
 use Statamic\Facades\Term as TermFacade;
+use Statamic\Taxonomies\LocalizedTerm;
 use Statamic\Taxonomies\Taxonomy;
 use Statamic\Taxonomies\Term;
 use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
@@ -75,6 +76,48 @@ it('flags a board certification unless its kind is not a board one', function ()
     ksort($boards);
 
     expect($boards)->toBe(['assessment' => false, 'board' => true, 'flagged' => true, 'focused' => false, 'other' => false, 'unset' => false]);
+});
+
+it('keeps the flag the default site holds when a second site of the taxonomy has no data (#1145)', function (): void {
+    // A taxonomy lists more than one site only with multisite on, as the host runs it
+    config(['statamic.system.multisite' => true]);
+    Site::setSites([
+        'default' => ['name' => 'Default', 'locale' => 'en_US', 'url' => '/'],
+        'health' => ['name' => 'Health', 'locale' => 'en_US', 'url' => '/health/'],
+    ]);
+    $taxonomy = TaxonomyFacade::make('certifications');
+
+    if (! $taxonomy instanceof Taxonomy) {
+        throw new RuntimeException('Could not make a taxonomy.');
+    }
+
+    // The terms hold data for the default site only, as the host's term files do
+    $taxonomy->sites(['default', 'health']);
+    $taxonomy->save();
+    providerCertificationTerm('board', 'Board', ['board_certification_query' => true]);
+    providerCertificationTerm('focused', 'Focused', ['board_certification_query' => true, 'credential_kind' => 'focused_practice_designation']);
+    providerCertificationTerm('assessment', 'Assessment', ['board_certification_query' => true, 'credential_kind' => 'assessment_based_certificate']);
+    providerCertificationTerm('unset', 'Unset');
+
+    // Each term now yields a localization with data and one without
+    $sites = [];
+
+    foreach (TermFacade::whereTaxonomy('certifications') as $term) {
+        $locale = $term instanceof LocalizedTerm ? $term->locale() : null;
+
+        if (\is_string($locale)) {
+            $sites[] = $locale;
+        }
+    }
+
+    sort($sites);
+
+    expect(array_values(array_unique($sites)))->toBe(['default', 'health']);
+
+    $boards = ProviderCertificationMapper::hostBoards();
+    ksort($boards);
+
+    expect($boards)->toBe(['assessment' => false, 'board' => true, 'focused' => false, 'unset' => false]);
 });
 
 it('reads nothing when the host has no certifications taxonomy', function (): void {
