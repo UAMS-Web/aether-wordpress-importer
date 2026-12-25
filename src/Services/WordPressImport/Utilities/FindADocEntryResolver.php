@@ -64,7 +64,7 @@ final class FindADocEntryResolver
     /**
      * The deleted-post references counted in the summary, by post type, id, site, page slug and page URL.
      *
-     * @var array<string, true>
+     * @var array<string, string>
      */
     private static array $skipped = [];
 
@@ -276,13 +276,11 @@ final class FindADocEntryResolver
             self::$skipped = [];
         }
 
-        $key = \implode('::', [$postType, $postId, $site, $pageSlug ?? '', ProcessingContext::getWordPressPageLink() ?? '']);
+        // Serialized rather than joined, so a missing slug or page address stays apart from an empty one
+        $key = \serialize([$postType, $postId, $site, $pageSlug, ProcessingContext::getWordPressPageLink()]);
 
-        if (isset(self::$skipped[$key])) {
-            return;
-        }
-
-        self::$skipped[$key] = true;
+        // The keys are the count, so naming one already counted leaves it unchanged
+        self::$skipped[$key] = $key;
         $count = \count(self::$skipped);
 
         // One line for the whole run, rewritten with each reference counted

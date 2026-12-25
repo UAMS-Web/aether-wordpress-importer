@@ -187,3 +187,36 @@ it('knows no id is deleted on a run that does not read the API', function (): vo
     expect(deletedPostReported())->toBe(['404'])
         ->and(deletedPostSummary())->toBe([]);
 });
+
+it('counts references apart by post type, id, site, page and address, and states the count in full', function (): void {
+    ProcessingContext::setWordPressPageLink('https://uamshealth.com/one/');
+    $skip = static fn (string $type, string $id, string $site, ?string $slug) => FindADocEntryResolver::skipDeleted($type, $id, $site, $slug);
+
+    $skip('provider', '404', 'default', 'page');
+    $skip('provider', '404', 'default', 'page');
+
+    expect(deletedPostLine())->toBe([
+        'references' => 1,
+        'reason' => '1 Find-a-Doc reference names a WordPress post id the source site has no row for, so the post was deleted. '
+            .'They were skipped and not reported one by one; remove them in WordPress.',
+    ]);
+
+    $skip('location', '404', 'default', 'page');
+    $skip('provider', '405', 'default', 'page');
+    $skip('provider', '404', 'health', 'page');
+    $skip('provider', '404', 'default', 'other');
+    $skip('provider', '404', 'default', null);
+    $skip('provider', '404', 'default', '');
+    ProcessingContext::setWordPressPageLink('https://uamshealth.com/two/');
+    $skip('provider', '404', 'default', 'page');
+    ProcessingContext::clearWordPressPageLink();
+    $skip('provider', '404', 'default', 'page');
+    ProcessingContext::setWordPressPageLink('');
+    $skip('provider', '404', 'default', 'page');
+
+    expect(deletedPostLine())->toBe([
+        'references' => 10,
+        'reason' => '10 Find-a-Doc references name WordPress post ids the source site has no row for, so the post was deleted. '
+            .'They were skipped and not reported one by one; remove them in WordPress.',
+    ]);
+});
