@@ -49,4 +49,18 @@ class MigrationApiException extends RuntimeException
     {
         return $this->apiCode;
     }
+
+    /**
+     * Whether the API refused a taxonomy read because the site serves no such taxonomy (#1140).
+     *
+     * A deployment that does not know the taxonomy answers `uamswp_migration_api_unknown_taxonomy`.
+     * One that serves it on another site of the network, such as the Find-a-Doc taxonomies seen
+     * from the redirect network, answers `uamswp_migration_api_taxonomy_not_registered_here`.
+     * Either way the site read has none of its terms.
+     */
+    public function taxonomyNotServed(): bool
+    {
+        return $this->apiCode === 'uamswp_migration_api_unknown_taxonomy'
+            || $this->apiCode === 'uamswp_migration_api_taxonomy_not_registered_here';
+    }
 }
