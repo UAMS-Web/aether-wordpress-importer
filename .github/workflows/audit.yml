@@ -1,0 +1,41 @@
+name: Composer audit
+
+# Fails when a locked package has a security advisory that `composer.json` does not ignore (#1128).
+# It runs each day against the default branch, and by hand, so an advisory published after a merge
+# is seen without waiting for the next pull request. The failed run's notification is the alert.
+# Modeled on the audit workflow in UAMS-Web/aether-form-settings.
+#
+# It is separate from ci.yml and does not run on pull requests, so it is not one of `main`'s
+# required checks. Whether it becomes one is decided once the advisories it reports are resolved.
+#
+# Gated on RUN_REMOTE_CI like the rest of CI: the job carries `if: vars.RUN_REMOTE_CI != 'false'`,
+# so a private repository, where the variable is `false`, skips it before a runner is dispatched
+# and bills no minutes, and this public repository, where the variable is unset, runs it.
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 6 * * *'
+
+# Nothing at the workflow level; the one job states the scope it needs.
+permissions: {}
+
+jobs:
+  audit:
+    name: Locked packages
+    if: vars.RUN_REMOTE_CI != 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          coverage: none
+          tools: composer:v2
+
+      # Reads composer.lock, so it needs no install. Abandoned packages are not advisories.
+      - run: composer audit --locked --abandoned=ignore
