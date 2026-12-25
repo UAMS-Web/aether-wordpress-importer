@@ -39,7 +39,7 @@ final class RevisionParents
     /**
      * The ids the route answered `missing` for: no post or revision row has the id (#1091).
      *
-     * @var array<int, true>
+     * @var array<int, bool>
      */
     private static array $noRow = [];
 
@@ -146,7 +146,8 @@ final class RevisionParents
     public static function hasNoRow(
         string $postId
     ): bool {
-        return isset(self::$noRow[(int) $postId]);
+        // A numeric string key reads the same entry as the int one, so no cast is needed
+        return self::$noRow[$postId] ?? false;
     }
 
     /**
