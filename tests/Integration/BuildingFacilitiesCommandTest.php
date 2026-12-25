@@ -231,14 +231,20 @@ it('reads nothing and says nothing on a file-sourced run', function (): void {
         ->and(ImportWarningManager::getAllWarnings())->toBe([]);
 });
 
-it('says nothing for a site that serves neither taxonomy', function (): void {
-    $unknown = MigrationApiException::fromErrorResponse('That taxonomy is not served here.', 'uamswp_migration_api_unknown_taxonomy');
+it('says nothing for a site that serves neither taxonomy', function (string $code): void {
+    $log = Log::spy();
+    $unknown = MigrationApiException::fromErrorResponse('That taxonomy is not served here.', $code);
     $client = new BuildingFacilitiesClient(['terms/parking' => $unknown, 'terms/building' => $unknown]);
 
     expect(buildingCommandRun($client))->toBe('')
         ->and($client->paths)->toBe(['terms/parking@50', 'terms/building@50'])
         ->and(ImportWarningManager::getAllWarnings())->toBe([]);
-});
+
+    $log->shouldNotHaveReceived('warning');
+})->with([
+    'unknown to the deployment' => 'uamswp_migration_api_unknown_taxonomy',
+    'served on another site of the network (#1140)' => 'uamswp_migration_api_taxonomy_not_registered_here',
+]);
 
 it('reports any other failed read on screen and in the warning summary', function (): void {
     $client = new BuildingFacilitiesClient(['terms/building' => MigrationApiException::fromErrorResponse('The terms endpoint answered 503.', 'http_503')]);
