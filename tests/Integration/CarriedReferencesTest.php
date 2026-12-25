@@ -451,6 +451,21 @@ it('keeps what is still open, and reports it with the page and the id', function
         ->and($output->fetch())->toBe("Filled in 1 reference(s) of 'page-default' to content imported after it.".PHP_EOL);
 });
 
+it('counts a carried reference to a deleted post instead of reporting it, on the run\'s site only (#1091)', function (): void {
+    ProcessingContext::setSourceSite('https://uamshealth.com');
+    RevisionParents::set(static fn (int $id): array => $id === 9
+        ? ['id' => 9, 'kind' => 'missing', 'post' => null]
+        : ['id' => $id, 'kind' => 'post', 'post' => ['id' => $id, 'type' => 'location']]);
+    carriedPage([['source' => carriedSource(9)], ['source' => carriedSource(7)], ['source' => carriedSource(9, 'post', 'other.uams.edu')]], []);
+
+    CarriedReferences::resolve('default', new BufferedOutput);
+    $skipped = ImportWarningManager::getWarnings('content', 'find_a_doc_deleted_post_skipped');
+
+    expect(array_column(ImportWarningManager::getWarnings('content', 'find_a_doc_unresolved_post'), 'post_id'))->toBe(['7', '9'])
+        ->and($skipped)->toHaveCount(1)
+        ->and(\is_array($skipped[0] ?? null) ? $skipped[0]['references'] ?? null : null)->toBe(1);
+});
+
 it('saves nothing when nothing resolved, and reports a page that stores no address', function (): void {
     carriedEntry('pages', 'bare', ['regions' => ['term-41'], 'wordpress_unresolved_references' => [
         ['set' => null, 'field' => 'regions', 'wordpress_type' => 'region', 'order' => [['value' => 'term-41', 'source' => carriedSource(41, 'term')]]],

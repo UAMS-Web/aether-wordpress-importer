@@ -449,6 +449,9 @@ final class CarriedReferences
 
                 if ($slot['source']['type'] === WordPressSource::TERM) {
                     FindADocTermResolver::reportUnresolved($record['wordpress_type'], $id, $this->site, $slug);
+                } elseif (FindADocEntryResolver::noPostOn($id, $slot['source']['site'])) {
+                    // A post deleted from the source site is counted, not reported (#1091)
+                    FindADocEntryResolver::skipDeleted($record['wordpress_type'], $id, $this->site, $slug);
                 } else {
                     FindADocEntryResolver::reportUnresolved($record['wordpress_type'], $id, $this->site, $slug);
                 }
