@@ -203,6 +203,13 @@ class FindADocProvidersParser
             $entryId = $this->resolver->entryIdFor($postType, $id, $site);
 
             if ($entryId === null) {
+                // A post deleted from the source site is neither carried nor reported, only counted (#1091)
+                if ($this->resolver->hasNoPost($id)) {
+                    FindADocEntryResolver::skipDeleted($postType, $id, $site, $pageSlug);
+
+                    continue;
+                }
+
                 // The final pass reports one a later run can still answer, so only the rest are reported here
                 if (! $references->missing($field, WordPressSource::POST, $postType, $id)) {
                     FindADocEntryResolver::reportUnresolved($postType, $id, $site, $pageSlug);

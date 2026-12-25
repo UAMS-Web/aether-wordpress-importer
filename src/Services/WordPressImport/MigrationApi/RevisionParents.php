@@ -37,6 +37,13 @@ final class RevisionParents
     private static array $answers = [];
 
     /**
+     * The ids the route answered `missing` for: no post or revision row has the id (#1091).
+     *
+     * @var array<int, bool>
+     */
+    private static array $noRow = [];
+
+    /**
      * Point the lookup at a run's migration API client.
      *
      * @param  Client  $client  The run's client
@@ -59,6 +66,7 @@ final class RevisionParents
     ): void {
         self::$read = $read;
         self::$answers = [];
+        self::$noRow = [];
     }
 
     /**
@@ -119,7 +127,27 @@ final class RevisionParents
             return self::$answers[$id] = null;
         }
 
+        // An id with no row at all is a post deleted since the setting was saved (#1091)
+        if (($payload['kind'] ?? null) === 'missing') {
+            self::$noRow[$id] = true;
+        }
+
         return self::$answers[$id] = self::fromPayload($payload);
+    }
+
+    /**
+     * Whether the route said an id has no row, from an answer already read by {@see self::parentOf()}.
+     *
+     * Asks nothing: an id not looked up, or one whose read failed, is not known to be deleted.
+     *
+     * @param  string  $postId  The id a Find-a-Doc setting names
+     * @return bool True when the site has no post or revision with the id
+     */
+    public static function hasNoRow(
+        string $postId
+    ): bool {
+        // A numeric string key reads the same entry as the int one, so no cast is needed
+        return self::$noRow[$postId] ?? false;
     }
 
     /**

@@ -25,8 +25,9 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\Provider
  * Some Find-a-Doc settings name a post by the id of one of its revisions. When no entry carries
  * an id, the migration API is asked which post the id belongs to ({@see RevisionParents}), and
  * the entry is looked up by that parent's id and type, published or not (#1068). Each reference
- * resolved that way is reported, naming the revision and the parent. An id that is a post, or
- * has no row, resolves or is dropped as before.
+ * resolved that way is reported, naming the revision and the parent. An id that is a post
+ * resolves or is dropped as before. An id the API says has no row names a post deleted since,
+ * so the reference is skipped without a report and only counted in the summary (#1091).
  *
  * `people` lives on the default site whatever site a run targets, and the clinical
  * collections follow the run's site ({@see DefaultSiteCollections}).
@@ -54,6 +55,18 @@ final class FindADocEntryResolver
      * @var Closure(string, string, string): list<string>
      */
     private readonly Closure $find;
+
+    /**
+     * The summary's warning type for the references skipped because their post no longer exists (#1091).
+     */
+    public const string DELETED_POST_SKIPPED = 'find_a_doc_deleted_post_skipped';
+
+    /**
+     * The deleted-post references counted in the summary, by post type, id, site, page slug and page URL.
+     *
+     * @var array<string, string>
+     */
+    private static array $skipped = [];
 
     /**
      * The entries found, by collection, site and post id.
@@ -206,6 +219,82 @@ final class FindADocEntryResolver
         }
 
         return $found[0];
+    }
+
+    /**
+     * Whether the source site has no row for an id this resolver could not resolve (#1091).
+     *
+     * @param  string  $postId  The id the setting names
+     * @return bool True when the migration API said the id has no post or revision row
+     */
+    public function hasNoPost(
+        string $postId
+    ): bool {
+        return self::noPostOn($postId, $this->sourceSite);
+    }
+
+    /**
+     * Whether the run's source site has no row for an id, when the id belongs to that site.
+     *
+     * Only the site the run reads is asked about an id ({@see self::throughRevision()}), so an id
+     * carried from another site is never taken for deleted.
+     *
+     * @param  string  $postId  The id the setting names
+     * @param  string|null  $sourceSite  The source site key the id belongs to, or null for the site the run reads
+     * @return bool True when the migration API said the id has no post or revision row
+     */
+    public static function noPostOn(
+        string $postId,
+        ?string $sourceSite
+    ): bool {
+        if ($sourceSite !== null && $sourceSite !== ProcessingContext::getSourceSite()) {
+            return false;
+        }
+
+        return RevisionParents::hasNoRow($postId);
+    }
+
+    /**
+     * Skip a reference to a deleted post, counting it in the summary's one line rather than reporting it (#1091).
+     *
+     * Each page, post and site is counted once, however many blocks or passes name it. The count
+     * starts again when the run's warnings are cleared.
+     *
+     * @param  string  $postType  The WordPress post type
+     * @param  string  $postId  The post id from the setting
+     * @param  string  $site  The site the page is imported into
+     * @param  ?string  $pageSlug  The page's slug
+     */
+    public static function skipDeleted(
+        string $postType,
+        string $postId,
+        string $site,
+        ?string $pageSlug
+    ): void {
+        // A run whose warnings were cleared starts its own count
+        if (ImportWarningManager::getWarnings('content', self::DELETED_POST_SKIPPED) === []) {
+            self::$skipped = [];
+        }
+
+        // Serialized rather than joined, so a missing slug or page address stays apart from an empty one
+        $key = \serialize([$postType, $postId, $site, $pageSlug, ProcessingContext::getWordPressPageLink()]);
+
+        // The keys are the count, so naming one already counted leaves it unchanged
+        self::$skipped[$key] = $key;
+        $count = \count(self::$skipped);
+
+        // One line for the whole run, rewritten with each reference counted
+        ImportWarningManager::clearWarningsByCategoryAndType('content', self::DELETED_POST_SKIPPED);
+        ImportWarningManager::addWarning(
+            'content',
+            self::DELETED_POST_SKIPPED,
+            [
+                'references' => $count,
+                'reason' => "{$count} Find-a-Doc ".($count === 1 ? 'reference names a WordPress post id' : 'references name WordPress post ids')
+                    .' the source site has no row for, so the post was deleted. They were skipped and not '
+                    .'reported one by one; remove them in WordPress.',
+            ]
+        );
     }
 
     /**
