@@ -12,6 +12,7 @@ declare(strict_types=1);
 use Statamic\Facades\Site;
 use Statamic\Facades\Taxonomy as TaxonomyFacade;
 use Statamic\Facades\Term as TermFacade;
+use Statamic\Taxonomies\LocalizedTerm;
 use Statamic\Taxonomies\Taxonomy;
 use Statamic\Taxonomies\Term;
 use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
@@ -102,7 +103,11 @@ it('keeps the flag the default site holds when a second site of the taxonomy has
     $sites = [];
 
     foreach (TermFacade::whereTaxonomy('certifications') as $term) {
-        $sites[] = $term->locale();
+        $locale = $term instanceof LocalizedTerm ? $term->locale() : null;
+
+        if (\is_string($locale)) {
+            $sites[] = $locale;
+        }
     }
 
     sort($sites);
