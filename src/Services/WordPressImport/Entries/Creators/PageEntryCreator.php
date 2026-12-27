@@ -286,12 +286,14 @@ class PageEntryCreator extends BaseEntryCreator
 
             // ---
             // Resolve the required `excerpt` summary with the precedence the post
-            // importer uses: author excerpt > SEO titles desc > SEO meta desc (wordpress-importer-archive#429)
+            // importer uses: author excerpt > SEO titles desc > SEO meta desc (wordpress-importer-archive#429),
+            // then the UAMS theme's own `_uams_metadesc`, which only pages carry (#1168)
             // ---
             $excerpt = ExcerptResolver::resolve(
                 XpathHelper::getStringValue($page, 'excerpt:encoded'),
                 $postmeta['_seopress_titles_desc'] ?? '',
-                $postmeta['seo_meta_description'] ?? ''
+                $postmeta['seo_meta_description'] ?? '',
+                $postmeta['_uams_metadesc'] ?? ''
             );
 
             // Skip posts with classifieds_type meta key
