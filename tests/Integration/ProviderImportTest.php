@@ -561,6 +561,30 @@ it('keeps a stored level that hides an inactive provider further, and writes lis
     'not a string' => [true, 'listed'],
 ]);
 
+it('keeps the level an editor stored on an active provider when the import runs again (#1173)', function (mixed $stored, ?string $expected): void {
+    providerImportRun();
+
+    // An editor sets the level on the imported entry
+    $entry = providerEntry('leonard-mccoy');
+    $stored === null ? $entry->remove('visibility_level') : $entry->set('visibility_level', $stored);
+    $entry->save();
+
+    providerImportRun();
+    $rerun = providerEntry('leonard-mccoy');
+
+    expect($rerun->get('visibility_level'))->toBe($expected)
+        ->and($rerun->get('uams_worker_query'))->toBeTrue()
+        ->and($rerun->has('profile_page_query'))->toBeFalse();
+})->with([
+    'withheld' => ['withheld', 'withheld'],
+    'references' => ['references', 'references'],
+    'listed' => ['listed', 'listed'],
+    'full' => ['full', 'full'],
+    'none' => [null, null],
+    'not a level' => ['hidden', null],
+    'not a string' => [true, null],
+]);
+
 it('registers each provider\'s URL and page link, and prints each provider it processes', function (): void {
     $run = providerImportRun();
 

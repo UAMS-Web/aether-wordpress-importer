@@ -67,7 +67,9 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  * resident switch say (#815), and is written at the `listed` visibility level, which has no
  * profile page (#1158). A level already stored that hides the person further, `references`
  * or `withheld`, is kept. Its worker subtypes and Workday ids are still written, so the
- * record of who the worker was survives.
+ * record of who the worker was survives. An active provider keeps whichever level its entry
+ * already stores, since WordPress has none to give and an overwrite replaces the entry's
+ * data (#1173).
  *
  * A provider with at least one mapped credential answers the `person` blueprint's
  * `credentials_query` question yes, which the Control Panel needs to show the credentials
@@ -114,6 +116,13 @@ class ProviderEntryCreator extends BaseEntryCreator
      * @var list<string>
      */
     public const array MORE_HIDDEN_VISIBILITY = ['references', 'withheld'];
+
+    /**
+     * Every visibility level the `aether-people` field offers, which an active rerun keeps (#1173).
+     *
+     * @var list<string>
+     */
+    public const array VISIBILITY_LEVELS = ['full', self::LISTED_VISIBILITY, ...self::MORE_HIDDEN_VISIBILITY];
 
     /**
      * The `aether-people` question whether the person holds any credentials (#1165).
@@ -349,6 +358,9 @@ class ProviderEntryCreator extends BaseEntryCreator
             // Read by `aether-people` v0.26.0 and earlier, which have no visibility level; without it a
             // site on those releases gives the provider a profile page. Drop it once no site runs them (#1158)
             $data['profile_page_query'] = false;
+        } elseif (\in_array($existing?->get(self::VISIBILITY_FIELD), self::VISIBILITY_LEVELS, true)) {
+            // An active provider keeps the level an editor chose, since WordPress has none (#1173)
+            $data[self::VISIBILITY_FIELD] = $existing->get(self::VISIBILITY_FIELD);
         }
 
         // Convert each rich-text value to Bard
