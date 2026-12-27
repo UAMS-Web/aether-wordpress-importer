@@ -805,6 +805,7 @@ describe('importing a person', function (): void {
         'full' => ['full', 'full'],
         'none' => [null, null],
         'not a level' => ['hidden', null],
+        'not a string' => [true, null],
     ]);
 
     it('keeps the editors-only switch, page password and unpublish date an editor stored when the import runs again (#1173)', function (): void {
