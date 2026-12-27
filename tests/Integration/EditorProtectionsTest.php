@@ -111,6 +111,7 @@ it('reads the WordPress post ID out of an import\'s entry ID, or nothing', funct
     'slug, post and random part' => ['a-page-508-AAAAAAAAAAAAAAAA', '508'],
     'the shortest' => ['x-7-A', '7'],
     'too few parts' => ['page-508', ''],
+    'a number and one part' => ['508-A', ''],
     'no number' => ['a-page-AAAAAAAAAAAAAAAA', ''],
     'a signed number' => ['a-+5-A', ''],
 ]);
