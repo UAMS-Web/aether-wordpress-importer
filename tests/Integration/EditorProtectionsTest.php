@@ -10,7 +10,7 @@ declare(strict_types=1);
  * @command  php vendor/bin/pest tests/Integration/EditorProtectionsTest.php
  */
 
-use Statamic\Contracts\Entries\Entry;
+use Statamic\Entries\Entry;
 use Statamic\Facades\Entry as EntryFacade;
 use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EditorProtections;
@@ -28,6 +28,11 @@ uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
 function editorProtectionsEntry(array $data): Entry
 {
     $entry = EntryFacade::make();
+
+    if (! $entry instanceof Entry) {
+        throw new RuntimeException('Could not make an entry.');
+    }
+
     $entry->data($data);
 
     return $entry;
@@ -37,6 +42,10 @@ it('returns the data unchanged when there is no stored entry', function (): void
     expect(EditorProtections::keep(null, ['title' => 'A']))->toBe(['title' => 'A']);
 });
 
+/**
+ * @param  array<string, mixed>  $data  The data the import writes
+ * @param  array<string, mixed>  $expected  The data after the stored protections are added
+ */
 it('keeps a stored editors-only switch over the import\'s false, and leaves a stored false alone', function (mixed $stored, array $data, array $expected): void {
     expect(EditorProtections::keep(editorProtectionsEntry(['editors_only' => $stored]), $data))->toBe($expected);
 })->with([

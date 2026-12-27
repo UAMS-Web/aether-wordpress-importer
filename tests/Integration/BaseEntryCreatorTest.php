@@ -1238,7 +1238,12 @@ describe('the entry half, more closely', function (): void {
     it('keeps the editors-only switch, page password and schedule an editor set when it overwrites (#1175)', function (): void {
         baseEntryCollection(['editors_only', 'password_protected', 'visibility_password', 'is_password_hashed', 'unpublish_at', 'note']);
         $existing = baseEntryMake('thing-7-AAAAAAAAAAAAAAAA', 'thing');
-        $existing->set('editors_only', true)->set('password_protected', true)->set('visibility_password', 'hash')->set('is_password_hashed', true)->set('unpublish_at', '2027-01-01 09:00')->set('note', 'By hand');
+        $existing->set('editors_only', true);
+        $existing->set('password_protected', true);
+        $existing->set('visibility_password', 'hash');
+        $existing->set('is_password_hashed', true);
+        $existing->set('unpublish_at', '2027-01-01 09:00');
+        $existing->set('note', 'By hand');
         $existing->save();
 
         baseEntryProbe()->call('saveEntry', 'things', 'default', 'thing', ['title' => 'New', 'editors_only' => false, 'id' => 'thing-7-BBBBBBBBBBBBBBBB'], new BufferedOutput);
@@ -1253,7 +1258,9 @@ describe('the entry half, more closely', function (): void {
         baseEntryCollection(['editors_only', 'unpublish_at', 'publish_at']);
         baseEntryMake('thing-7-AAAAAAAAAAAAAAAA', 'thing');
         $other = baseEntryMake('thing-7-CCCCCCCCCCCCCCCC', 'thing', 'other');
-        $other->set('editors_only', true)->set('unpublish_at', '2027-01-01 09:00')->set('publish_at', '2030-01-02 03:04');
+        $other->set('editors_only', true);
+        $other->set('unpublish_at', '2027-01-01 09:00');
+        $other->set('publish_at', '2030-01-02 03:04');
         $other->save();
         ImportWarningManager::clearWarnings();
 
@@ -1265,8 +1272,11 @@ describe('the entry half, more closely', function (): void {
             ->toBe([true, '2027-01-01 09:00', null])
             ->and(EntryFacade::find('thing-7-AAAAAAAAAAAAAAAA')?->get('editors_only'))->toBeNull()
             ->and($warnings)->toHaveCount(1)
-            ->and($warnings[0]['site'] ?? null)->toBe('other')
-            ->and($warnings[0]['notes'] ?? [])->toHaveCount(2);
+            ->and(\array_column($warnings, 'site'))->toBe(['other'])
+            ->and(\array_column($warnings, 'notes'))->toBe([[
+                'editors_only: kept true although WordPress no longer sets it; an earlier import may have set it, so check whether the entry should stay hidden',
+                "publish_at: dropped the stored date 2030-01-02 03:04, because WordPress no longer schedules it; set it again if it was an editor's",
+            ]]);
     });
 
     it('leaves the existing entry as it was and reports it when the overwrite is refused', function (): void {

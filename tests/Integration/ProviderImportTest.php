@@ -592,7 +592,11 @@ it('keeps the editors-only switch, page password and unpublish date an editor st
 
     // An editor hides the provider on the imported entry
     $entry = providerEntry('leonard-mccoy');
-    $entry->set('editors_only', true)->set('password_protected', true)->set('visibility_password', 'hash')->set('is_password_hashed', true)->set('unpublish_at', '2027-01-01 09:00');
+    $entry->set('editors_only', true);
+    $entry->set('password_protected', true);
+    $entry->set('visibility_password', 'hash');
+    $entry->set('is_password_hashed', true);
+    $entry->set('unpublish_at', '2027-01-01 09:00');
     $entry->save();
 
     providerImportRun();
