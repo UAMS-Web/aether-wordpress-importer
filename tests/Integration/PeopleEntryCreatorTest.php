@@ -264,6 +264,26 @@ function peopleEntryFields(array $person, string $key): array
 }
 
 /**
+ * Give the person blueprint the fields the import's editor protections read, which the
+ * default title-only blueprint lacks; without them the import silently writes neither.
+ */
+function peopleEntryProtectedBlueprint(): void
+{
+    $blueprint = BlueprintFacade::find('collections.people.person');
+
+    if (! $blueprint instanceof Blueprint) {
+        throw new RuntimeException('No person blueprint.');
+    }
+
+    $blueprint->setContents(['fields' => [
+        ['handle' => 'title', 'field' => ['type' => 'text']],
+        ['handle' => 'publish_at', 'field' => ['type' => 'date', 'time_enabled' => true]],
+        ['handle' => 'editors_only', 'field' => ['type' => 'toggle']],
+    ]]);
+    $blueprint->save();
+}
+
+/**
  * Write an export of people groups, attachments and the given people.
  *
  * @param  list<array<mixed>>  $people  Each person's fields
@@ -765,6 +785,86 @@ describe('importing a person', function (): void {
             ->and(ProcessingContext::getCollectionHandle())->toBe('people')
             ->and(ProcessingContext::getStatamicEntryId())->toBe($entry->id());
     });
+
+    it('keeps the visibility level an editor stored when the import runs again (#1173)', function (mixed $stored, ?string $expected): void {
+        $export = peopleEntryExport([['id' => '506', 'slug' => 'hidden-person']]);
+        peopleEntryRun($export, PeopleEntryTestConverter::returning(peopleEntryBody()));
+
+        // An editor sets the level on the imported entry
+        $entry = peopleEntry('hidden-person');
+        $stored === null ? $entry->remove('visibility_level') : $entry->set('visibility_level', $stored);
+        $entry->save();
+
+        peopleEntryRun($export, PeopleEntryTestConverter::returning(peopleEntryBody()));
+
+        expect(peopleEntry('hidden-person')->get('visibility_level'))->toBe($expected);
+    })->with([
+        'withheld' => ['withheld', 'withheld'],
+        'references' => ['references', 'references'],
+        'listed' => ['listed', 'listed'],
+        'full' => ['full', 'full'],
+        'none' => [null, null],
+        'not a level' => ['hidden', null],
+        'not a string' => [true, null],
+    ]);
+
+    it('keeps the editors-only switch, page password and unpublish date an editor stored when the import runs again (#1173)', function (): void {
+        $export = peopleEntryExport([['id' => '507', 'slug' => 'protected-person']]);
+        peopleEntryRun($export, PeopleEntryTestConverter::returning(peopleEntryBody()));
+
+        // An editor hides the person on the imported entry
+        $entry = peopleEntry('protected-person');
+        $entry->set('editors_only', true);
+        $entry->set('password_protected', true);
+        $entry->set('visibility_password', 'hash');
+        $entry->set('is_password_hashed', true);
+        $entry->set('unpublish_at', '2027-01-01 09:00');
+        $entry->save();
+
+        peopleEntryRun($export, PeopleEntryTestConverter::returning(peopleEntryBody()));
+        $rerun = peopleEntry('protected-person');
+
+        expect($rerun->get('editors_only'))->toBeTrue()
+            ->and($rerun->get('password_protected'))->toBeTrue()
+            ->and($rerun->get('visibility_password'))->toBe('hash')
+            ->and($rerun->get('is_password_hashed'))->toBeTrue()
+            ->and($rerun->get('unpublish_at'))->toBe('2027-01-01 09:00');
+    });
+
+    it('drops a scheduled person\'s publish date when WordPress moves the post to draft, and reports it (#1173)', function (): void {
+        peopleEntryProtectedBlueprint();
+
+        peopleEntryRun(peopleEntryExport([['id' => '508', 'slug' => 'withdrawn-person', 'status' => 'future', 'date' => '2030-01-02 03:04:05']]), PeopleEntryTestConverter::returning(peopleEntryBody()));
+        $scheduled = peopleEntry('withdrawn-person')->get('publish_at');
+        ImportWarningManager::clearWarnings();
+
+        peopleEntryRun(peopleEntryExport([['id' => '508', 'slug' => 'withdrawn-person', 'status' => 'draft', 'date' => '2030-01-02 03:04:05']]), PeopleEntryTestConverter::returning(peopleEntryBody()));
+        $warnings = ImportWarningManager::getWarnings('content', 'editor_protections_to_check');
+
+        expect($scheduled)->toBe('2030-01-02 03:04')
+            ->and(peopleEntry('withdrawn-person')->get('publish_at'))->toBeNull()
+            ->and($warnings)->toHaveCount(1)
+            ->and(\array_column($warnings, 'slug'))->toBe(['withdrawn-person'])
+            ->and(\array_column($warnings, 'post_id'))->toBe(['508']);
+    });
+
+    it('reports nothing to check when the rerun skips or adds a file rather than overwriting (#1173)', function (string $behavior): void {
+        peopleEntryProtectedBlueprint();
+        peopleEntryRun(peopleEntryExport([['id' => '509', 'slug' => 'kept-person', 'status' => 'future', 'date' => '2030-01-02 03:04:05']]), PeopleEntryTestConverter::returning(peopleEntryBody()));
+        $entry = peopleEntry('kept-person');
+        $scheduled = $entry->get('publish_at');
+        $entry->set('editors_only', true);
+        $entry->save();
+        ImportWarningManager::clearWarnings();
+
+        $creator = new PeopleEntryCreator;
+        $creator->setEntryOverwriteBehavior($behavior);
+        peopleEntryRun(peopleEntryExport([['id' => '509', 'slug' => 'kept-person', 'status' => 'draft', 'date' => '2030-01-02 03:04:05']]), PeopleEntryTestConverter::returning(peopleEntryBody()), $creator);
+
+        // The first run scheduled the person, so an overwrite would have had a date to drop
+        expect($scheduled)->toBe('2030-01-02 03:04')
+            ->and(ImportWarningManager::getWarnings('content', 'editor_protections_to_check'))->toBe([]);
+    })->with(['Skip matching files', 'Create an additional file']);
 
     it('stores no short bio for a blank free HTML field, or one that converts to nothing', function (string $html): void {
         peopleEntryRun(peopleEntryExport([['slug' => 'no-short-bio', 'meta' => ['_psfreehtml' => $html]]]), PeopleEntryTestConverter::returning(peopleEntryBody()));

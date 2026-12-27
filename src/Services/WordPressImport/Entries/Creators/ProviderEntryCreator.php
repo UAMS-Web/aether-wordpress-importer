@@ -27,6 +27,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\Provider
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderTitleMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderTraineeTypeMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EditorProtections;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\FileProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagStripper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportProgress;
@@ -67,7 +68,10 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  * resident switch say (#815), and is written at the `listed` visibility level, which has no
  * profile page (#1158). A level already stored that hides the person further, `references`
  * or `withheld`, is kept. Its worker subtypes and Workday ids are still written, so the
- * record of who the worker was survives.
+ * record of who the worker was survives. An active provider keeps whichever level its entry
+ * already stores, since WordPress has none to give and an overwrite replaces the entry's
+ * data (#1173); one an earlier run wrote `listed` as inactive is reported as a value to
+ * check, since it has no profile page until an editor changes the level.
  *
  * A provider with at least one mapped credential answers the `person` blueprint's
  * `credentials_query` question yes, which the Control Panel needs to show the credentials
@@ -114,6 +118,13 @@ class ProviderEntryCreator extends BaseEntryCreator
      * @var list<string>
      */
     public const array MORE_HIDDEN_VISIBILITY = ['references', 'withheld'];
+
+    /**
+     * Every visibility level the `aether-people` field offers, which an active rerun keeps (#1173).
+     *
+     * @var list<string>
+     */
+    public const array VISIBILITY_LEVELS = ['full', self::LISTED_VISIBILITY, ...self::MORE_HIDDEN_VISIBILITY];
 
     /**
      * The `aether-people` question whether the person holds any credentials (#1165).
@@ -342,6 +353,9 @@ class ProviderEntryCreator extends BaseEntryCreator
             $data[self::CREDENTIALS_QUERY_FIELD] = false;
         }
 
+        // The visibility level notes for an editor, if any
+        $visibilityNotes = [];
+
         // An inactive provider is not a UAMS worker and has no profile page, whatever the mappers set
         if ($status === self::INACTIVE_STATUS) {
             $data['uams_worker_query'] = false;
@@ -349,7 +363,25 @@ class ProviderEntryCreator extends BaseEntryCreator
             // Read by `aether-people` v0.26.0 and earlier, which have no visibility level; without it a
             // site on those releases gives the provider a profile page. Drop it once no site runs them (#1158)
             $data['profile_page_query'] = false;
+        } elseif (\in_array($storedVisibility = $existing?->get(self::VISIBILITY_FIELD), self::VISIBILITY_LEVELS, true)) {
+            // An active provider keeps the level an editor chose, since WordPress has none (#1173)
+            $data[self::VISIBILITY_FIELD] = $storedVisibility;
+
+            // A provider an earlier run imported as inactive keeps `listed`, which that run wrote, so an
+            // editor is told the provider is active again and has no profile page until the level changes
+            if ($storedVisibility === self::LISTED_VISIBILITY && $existing->get('uams_worker_query') === false) {
+                $visibilityNotes[] = self::VISIBILITY_FIELD.": active again after an import as inactive; kept at 'listed', so the provider has no profile page until an editor sets the level";
+            }
         }
+
+        // Keep the editors-only switch, page password and unpublish date an editor set, and
+        // report what an editor should check (#1173)
+        // Only an overwrite replaces the stored entry, so only an overwrite has anything to check
+        if ($this->entryOverwriteBehavior === 'Overwrite matching files') {
+            EditorProtections::report(EditorProtections::notes($existing, $data), $collectionHandle, $site, $entrySlug, $postId);
+        }
+
+        $data = EditorProtections::keep($existing, $data);
 
         // Convert each rich-text value to Bard
         foreach ($fields['richText'] as $handle => $html) {
@@ -366,7 +398,7 @@ class ProviderEntryCreator extends BaseEntryCreator
         // Leave each link to a post no entry carries to the final pass, which reports it (#816).
         // That pass runs for the site the run targets, so the links are held under it (#891)
         $this->holdUnresolvedLinks('provider_values_not_imported', $collectionHandle, $linkSite, $postId, $title, $relationships['missing']);
-        $this->report('provider_values_to_check', '', [...$fields['notes'], ...$terms['notes'], ...$repeaters['notes'], ...$education['notes'], ...$titles['notes']], $site, $postId, $title, $output);
+        $this->report('provider_values_to_check', '', [...$fields['notes'], ...$terms['notes'], ...$repeaters['notes'], ...$education['notes'], ...$titles['notes'], ...$visibilityNotes], $site, $postId, $title, $output);
 
         // Record when WordPress last modified the provider
         $this->addUpdatedAtField(
