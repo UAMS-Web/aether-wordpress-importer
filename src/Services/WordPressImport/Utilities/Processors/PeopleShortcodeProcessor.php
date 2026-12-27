@@ -9,7 +9,9 @@ use Statamic\Fieldtypes\RowId;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogContextHelper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\Traits\DefaultTiptapHtmlTrait;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\TaxonomySlugProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\TermMapBuilder;
@@ -289,6 +291,82 @@ class PeopleShortcodeProcessor implements ShortcodeProcessorInterface
 
         // Fall back when the attribute is missing or invalid.
         return $default;
+    }
+
+    /**
+     * Read a shortcode attribute that names WordPress people IDs.
+     *
+     * `ids` and `exclude` take one ID or a comma-separated list (`7,11`). The
+     * people set's `id_include` and `id_exclude` fields take the same list, so a
+     * list is stored as its integers joined by commas, and one ID as that integer.
+     * A value that is not a whole number is left out and reported, so a page that
+     * named several people does not silently fall back to `0`, which lists everyone.
+     *
+     * @param  array<int|string, mixed>  $attributes  Parsed shortcode attributes
+     * @param  string  $key  Attribute key to read (`ids` or `exclude`)
+     * @param  string  $site  The site handle, for the report
+     * @param  ?string  $pageSlug  The slug of the page being processed, for the report
+     * @return int|string One ID as an integer, several as a comma-separated list, or 0 for none
+     */
+    private function getIdListAttribute(
+        array $attributes,
+        string $key,
+        string $site,
+        ?string $pageSlug
+    ): int|string {
+        $value = $attributes[$key] ?? null;
+
+        // An integer reads as it always has; anything else that is not text names no one
+        if (\is_int($value)) {
+            return $value;
+        }
+
+        if (! \is_string($value)) {
+            return 0;
+        }
+
+        // Split the text, keeping each whole number and setting the rest aside
+        $ids = [];
+        $ignored = [];
+
+        foreach (\explode(',', $value) as $part) {
+            $part = \trim($part);
+
+            if ($part === '') {
+                continue;
+            }
+
+            if (\ctype_digit($part)) {
+                $ids[] = (int) $part;
+            } else {
+                $ignored[] = $part;
+            }
+        }
+
+        // Report what was set aside, naming the page so it can be found again
+        if ($ignored !== []) {
+            ImportWarningManager::addWarning(
+                'content',
+                'unreadable_people_shortcode_ids',
+                [
+                    'site' => $site,
+                    'page_slug' => $pageSlug ?? 'none',
+                    'page_url' => ProcessingContext::getWordPressPageLink(),
+                    'attribute' => $key,
+                    'value' => $value,
+                    'ignored' => $ignored,
+                    'reason' => 'A people shortcode ID list holds values that are not whole numbers. '
+                        .'They were left out; the IDs that are whole numbers were kept.',
+                ]
+            );
+        }
+
+        // One ID stays an integer; several are stored as the field writes them
+        return match (\count($ids)) {
+            0 => 0,
+            1 => $ids[0],
+            default => \implode(',', $ids),
+        };
     }
 
     /**
@@ -606,13 +684,17 @@ class PeopleShortcodeProcessor implements ShortcodeProcessorInterface
             'type' => 'people',
             'multiple_groups_selection' => $multipleGroups,
             $multipleGroups ? 'group_multiple' : 'group_single' => $groupValue,
-            'id_include' => $this->getIntegerAttribute(
+            'id_include' => $this->getIdListAttribute(
                 $attributes,
-                'ids'
+                'ids',
+                $site,
+                $pageSlug
             ),
-            'id_exclude' => $this->getIntegerAttribute(
+            'id_exclude' => $this->getIdListAttribute(
                 $attributes,
-                'exclude'
+                'exclude',
+                $site,
+                $pageSlug
             ),
             'order_by' => $this->resolveOrderBy(
                 $this->getStringAttribute($attributes, 'orderby'),
