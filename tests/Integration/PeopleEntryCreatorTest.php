@@ -793,7 +793,11 @@ describe('importing a person', function (): void {
 
         // An editor hides the person on the imported entry
         $entry = peopleEntry('protected-person');
-        $entry->set('editors_only', true)->set('password_protected', true)->set('visibility_password', 'hash')->set('is_password_hashed', true)->set('unpublish_at', '2027-01-01 09:00');
+        $entry->set('editors_only', true);
+        $entry->set('password_protected', true);
+        $entry->set('visibility_password', 'hash');
+        $entry->set('is_password_hashed', true);
+        $entry->set('unpublish_at', '2027-01-01 09:00');
         $entry->save();
 
         peopleEntryRun($export, PeopleEntryTestConverter::returning(peopleEntryBody()));
@@ -817,8 +821,8 @@ describe('importing a person', function (): void {
         expect($scheduled)->toBe('2030-01-02 03:04')
             ->and(peopleEntry('withdrawn-person')->get('publish_at'))->toBeNull()
             ->and($warnings)->toHaveCount(1)
-            ->and($warnings[0]['slug'] ?? null)->toBe('withdrawn-person')
-            ->and($warnings[0]['post_id'] ?? null)->toBe('508');
+            ->and(\array_column($warnings, 'slug'))->toBe(['withdrawn-person'])
+            ->and(\array_column($warnings, 'post_id'))->toBe(['508']);
     });
 
     it('reports nothing to check when the rerun skips or adds a file rather than overwriting (#1173)', function (string $behavior): void {

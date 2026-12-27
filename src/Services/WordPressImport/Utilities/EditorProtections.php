@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities;
 
-use Statamic\Contracts\Entries\Entry;
+use Statamic\Entries\Entry;
 
 /**
  * Carries the protections an editor set on a person over an overwriting import (#1173).
@@ -55,9 +55,11 @@ final class EditorProtections
     /**
      * Add the stored protections the import's data does not already carry.
      *
+     * @template TKey of array-key
+     *
      * @param  Entry|null  $existing  The entry an earlier run or an editor saved, if any
-     * @param  array<string, mixed>  $data  The data the import is about to write
-     * @return array<string, mixed> The data, with the stored protections added
+     * @param  array<TKey, mixed>  $data  The data the import is about to write
+     * @return array<TKey|string, mixed> The data, with the stored protections added
      */
     public static function keep(
         ?Entry $existing,
@@ -95,7 +97,7 @@ final class EditorProtections
      * The notes an editor should check, read before `keep()` changes the data.
      *
      * @param  Entry|null  $existing  The entry an earlier run or an editor saved, if any
-     * @param  array<string, mixed>  $data  The data the import is about to write
+     * @param  array<array-key, mixed>  $data  The data the import is about to write
      * @return list<string> One note per kept switch the import turned off, or dropped publish date
      */
     public static function notes(

@@ -369,7 +369,7 @@ class ProviderEntryCreator extends BaseEntryCreator
 
             // A provider an earlier run imported as inactive keeps `listed`, which that run wrote, so an
             // editor is told the provider is active again and has no profile page until the level changes
-            if ($storedVisibility === self::LISTED_VISIBILITY && $existing?->get('uams_worker_query') === false) {
+            if ($storedVisibility === self::LISTED_VISIBILITY && $existing->get('uams_worker_query') === false) {
                 $visibilityNotes[] = self::VISIBILITY_FIELD.": active again after an import as inactive; kept at 'listed', so the provider has no profile page until an editor sets the level";
             }
         }
