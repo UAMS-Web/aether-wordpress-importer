@@ -19,6 +19,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\ImportWordPress;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\EntryOverwriter;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EditorProtections;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogContextHelper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\SlugGenerator;
@@ -269,6 +270,10 @@ trait SavesEntries
         // Until the tree is built, an overwritten entry keeps the WordPress parent it was placed by (#1023)
         if ($overwrittenEntry instanceof Entry) {
             $data = WordPressParent::carry($data, $overwrittenEntry);
+
+            // Keep the editors-only switch, page password and schedule an editor set, which the
+            // replaced data would otherwise drop, making a hidden entry public again (#1175)
+            $data = EditorProtections::keep($overwrittenEntry, $data);
         }
 
         // Record the references its blocks still wait for, so a later run can fill them in (#998)

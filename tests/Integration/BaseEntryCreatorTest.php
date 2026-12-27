@@ -1235,6 +1235,20 @@ describe('the entry half, more closely', function (): void {
             ->and($output->fetch())->toContain("Created entry 'thing'");
     });
 
+    it('keeps the editors-only switch, page password and schedule an editor set when it overwrites (#1175)', function (): void {
+        baseEntryCollection(['editors_only', 'password_protected', 'visibility_password', 'is_password_hashed', 'unpublish_at', 'note']);
+        $existing = baseEntryMake('thing-7-AAAAAAAAAAAAAAAA', 'thing');
+        $existing->set('editors_only', true)->set('password_protected', true)->set('visibility_password', 'hash')->set('is_password_hashed', true)->set('unpublish_at', '2027-01-01 09:00')->set('note', 'By hand');
+        $existing->save();
+
+        baseEntryProbe()->call('saveEntry', 'things', 'default', 'thing', ['title' => 'New', 'editors_only' => false, 'id' => 'thing-7-BBBBBBBBBBBBBBBB'], new BufferedOutput);
+        $saved = EntryFacade::find('thing-7-AAAAAAAAAAAAAAAA');
+
+        // The protections stay, and an ordinary hand-edited field is still replaced
+        expect($saved instanceof Entry ? [$saved->get('editors_only'), $saved->get('password_protected'), $saved->get('visibility_password'), $saved->get('is_password_hashed'), $saved->get('unpublish_at'), $saved->get('note')] : null)
+            ->toBe([true, true, 'hash', true, '2027-01-01 09:00', null]);
+    });
+
     it('leaves the existing entry as it was and reports it when the overwrite is refused', function (): void {
         baseEntryCollection();
         baseEntryMake('thing-7-AAAAAAAAAAAAAAAA', 'thing');

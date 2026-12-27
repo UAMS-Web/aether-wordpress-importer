@@ -7,15 +7,16 @@ namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities;
 use Statamic\Contracts\Entries\Entry;
 
 /**
- * Carries the protections an editor set on a person over an overwriting import (#1173).
+ * Carries the protections an editor set on an entry over an overwriting import (#1173, #1175).
  *
  * An overwrite replaces the entry's data, so a field the import does not write is dropped.
- * For these fields that makes a hidden person visible: `editors_only` takes the person out
- * of listings and search, `password_protected` with `visibility_password` and
+ * For these fields that makes a hidden entry visible: `editors_only` takes it out of
+ * listings and search, `password_protected` with `visibility_password` and
  * `is_password_hashed` puts the page behind a password, and `publish_at` and `unpublish_at`
  * schedule publishing. Each is kept from the stored entry unless the import itself hides
- * the person the same way, so a rerun never makes anybody more public than the entry was.
- * An editor's own unpublish is not covered here.
+ * the entry the same way, so a rerun never makes an entry more public than it was.
+ * `SavesEntries::saveEntry()` calls it on every overwrite. An editor's own unpublish is not
+ * covered here.
  */
 final class EditorProtections
 {
@@ -53,7 +54,7 @@ final class EditorProtections
             return $data;
         }
 
-        // A person an editor took out of listings stays out, whatever WordPress says
+        // An entry an editor took out of listings stays out, whatever WordPress says
         if ($existing->get(self::EDITORS_ONLY) === true) {
             $data[self::EDITORS_ONLY] = true;
         }
