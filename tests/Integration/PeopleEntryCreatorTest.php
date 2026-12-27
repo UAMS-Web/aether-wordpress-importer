@@ -811,6 +811,19 @@ describe('importing a person', function (): void {
     });
 
     it('drops a scheduled person\'s publish date when WordPress moves the post to draft, and reports it (#1173)', function (): void {
+        // The default test blueprint has no publish_at field, so a future person would not be scheduled
+        $blueprint = BlueprintFacade::find('collections.people.person');
+
+        if (! $blueprint instanceof Blueprint) {
+            throw new RuntimeException('No person blueprint.');
+        }
+
+        $blueprint->setContents(['fields' => [
+            ['handle' => 'title', 'field' => ['type' => 'text']],
+            ['handle' => 'publish_at', 'field' => ['type' => 'date', 'time_enabled' => true]],
+        ]]);
+        $blueprint->save();
+
         peopleEntryRun(peopleEntryExport([['id' => '508', 'slug' => 'withdrawn-person', 'status' => 'future', 'date' => '2030-01-02 03:04:05']]), PeopleEntryTestConverter::returning(peopleEntryBody()));
         $scheduled = peopleEntry('withdrawn-person')->get('publish_at');
         ImportWarningManager::clearWarnings();
