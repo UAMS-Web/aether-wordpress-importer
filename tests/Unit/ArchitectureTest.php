@@ -13,8 +13,9 @@ declare(strict_types=1);
  *
  * A rule against the host app's `App\` namespace is not here: outside the
  * host app those classes do not exist, and the matcher does not report a
- * reference to them (a control on `ServiceProvider`, which imports
- * `App\Http\Middleware\ProtectEntry`, fails). The reasoning is on #664.
+ * reference to them (a control on `ServiceProvider`, which then imported
+ * `App\Http\Middleware\ProtectEntry`, failed; #1178 removed that import and
+ * its stub). The reasoning is on #664.
  *
  * @command  php vendor/bin/pest tests/Unit/ArchitectureTest.php
  */

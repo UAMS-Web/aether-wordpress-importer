@@ -4,9 +4,7 @@ declare(strict_types=1);
 
 namespace UAMSWeb\Aether\WordPressImporter;
 
-use App\Http\Middleware\ProtectEntry;
 use Illuminate\Console\Command;
-use Illuminate\Routing\Router;
 use Statamic\Providers\AddonServiceProvider;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\BackfillWordPressSource;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\ImportWordPress;
@@ -22,14 +20,10 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\SiteMana
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressSourceIndex;
 
 /**
- * Registers the WordPress importer commands, the `protect.entry` middleware
- * alias, the entry indexes the importer's lookups read, and container bindings.
+ * Registers the WordPress importer commands, the entry indexes the importer's
+ * lookups read, and container bindings.
  *
- * The addon does not attach any middleware to a route group. It exposes the
- * `protect.entry` alias for the app-owned `App\Http\Middleware\ProtectEntry`;
- * a consuming app that wants frontend entry password protection must attach
- * that middleware to its own frontend group — e.g. in `bootstrap/app.php`:
- * `$middleware->appendToGroup('statamic.web', ProtectEntry::class)`.
+ * The addon registers no middleware and attaches none to a route group.
  */
 class ServiceProvider extends AddonServiceProvider
 {
@@ -39,7 +33,7 @@ class ServiceProvider extends AddonServiceProvider
      * @var list<class-string<Command>>
      */
     // PCOV records no line for a property default, so the mutation plugin never runs either
-    // item's mutant; removing one by hand fails ServiceProviderMiddlewareTest (#102)
+    // item's mutant; removing one by hand fails ServiceProviderTest (#102)
     // @pest-mutate-ignore: RemoveArrayItem
     protected $commands = [
         BackfillWordPressSource::class,
@@ -47,16 +41,10 @@ class ServiceProvider extends AddonServiceProvider
     ];
 
     /**
-     * Register addon services and named middleware.
+     * Register addon services.
      */
     public function register(): void
     {
-        // Register the ProtectEntry middleware as a named middleware alias
-        $this->app->make(Router::class)->aliasMiddleware(
-            'protect.entry',
-            ProtectEntry::class
-        );
-
         // Register SiteManager as a singleton
         $this->app->singleton(SiteManager::class);
 
