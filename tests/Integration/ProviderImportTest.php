@@ -504,8 +504,10 @@ it('imports an inactive provider as not a UAMS worker and with no profile page, 
         ->and($chapel->get('resident_query'))->toBeTrue()
         ->and($mccoy->get('uams_worker_query'))->toBeFalse()
         ->and($mccoy->get('profile_page_query'))->toBeFalse()
+        ->and($mccoy->get('visibility_level'))->toBe('listed')
         ->and($chapel->get('uams_worker_query'))->toBeFalse()
         ->and($chapel->get('profile_page_query'))->toBeFalse()
+        ->and($chapel->get('visibility_level'))->toBe('listed')
         ->and($mccoy->published())->toBeFalse();
 });
 
@@ -522,6 +524,7 @@ it('keeps an active provider a UAMS worker, and sets both switches off when a re
     // A published provider with a Workday id is a worker, and its profile page switch is left to the blueprint
     expect($active->get('uams_worker_query'))->toBeTrue()
         ->and($active->has('profile_page_query'))->toBeFalse()
+        ->and($active->has('visibility_level'))->toBeFalse()
         ->and($activeWorker['uams_workday_id'])->toBe(['workday_universal_id' => '111', 'workday_employee_id' => '222'])
         ->and($activeWorker['uams_worker_subtype'])->toBe('employee');
 
@@ -530,8 +533,33 @@ it('keeps an active provider a UAMS worker, and sets both switches off when a re
 
     expect($inactive->get('uams_worker_query'))->toBeFalse()
         ->and($inactive->get('profile_page_query'))->toBeFalse()
+        ->and($inactive->get('visibility_level'))->toBe('listed')
         ->and($worker($inactive))->toBe($activeWorker);
 });
+
+it('keeps a stored level that hides an inactive provider further, and writes listed over a less hidden one (#1158)', function (mixed $stored, string $expected): void {
+    providerImportRun(path: providerInactiveExport());
+
+    // An editor sets the level on the imported entry
+    $entry = providerEntry('leonard-mccoy');
+    $stored === null ? $entry->remove('visibility_level') : $entry->set('visibility_level', $stored);
+    $entry->save();
+
+    providerImportRun(path: providerInactiveExport());
+    $rerun = providerEntry('leonard-mccoy');
+
+    expect($rerun->get('visibility_level'))->toBe($expected)
+        ->and($rerun->get('profile_page_query'))->toBeFalse();
+})->with([
+    'references' => ['references', 'references'],
+    'withheld' => ['withheld', 'withheld'],
+    'full' => ['full', 'listed'],
+    'listed' => ['listed', 'listed'],
+    'none' => [null, 'listed'],
+    'not a level' => ['hidden', 'listed'],
+    // A loose comparison would read `true` as equal to every level
+    'not a string' => [true, 'listed'],
+]);
 
 it('registers each provider\'s URL and page link, and prints each provider it processes', function (): void {
     $run = providerImportRun();

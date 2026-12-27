@@ -63,9 +63,11 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  * as written but worth an editor's check is recorded as `provider_values_to_check`.
  *
  * A provider WordPress marks `inactive` is no longer a UAMS worker and has no profile
- * page, so its entry gets `uams_worker_query` and `profile_page_query` set to `false`,
- * whatever its Workday ids or resident switch say (#815). Its worker subtypes and
- * Workday ids are still written, so the record of who the worker was survives.
+ * page, so its entry gets `uams_worker_query` set to `false`, whatever its Workday ids or
+ * resident switch say (#815), and is written at the `listed` visibility level, which has no
+ * profile page (#1158). A level already stored that hides the person further, `references`
+ * or `withheld`, is kept. Its worker subtypes and Workday ids are still written, so the
+ * record of who the worker was survives.
  */
 class ProviderEntryCreator extends BaseEntryCreator
 {
@@ -90,6 +92,23 @@ class ProviderEntryCreator extends BaseEntryCreator
      * The WordPress status of a provider who is no longer a UAMS worker (#815).
      */
     public const string INACTIVE_STATUS = 'inactive';
+
+    /**
+     * The `aether-people` field holding how publicly a person appears (#1158).
+     */
+    public const string VISIBILITY_FIELD = 'visibility_level';
+
+    /**
+     * The visibility level of a person with no profile page, still shown in listings (#1158).
+     */
+    public const string LISTED_VISIBILITY = 'listed';
+
+    /**
+     * The visibility levels that hide a person more than `listed`, which an inactive rerun keeps (#1158).
+     *
+     * @var list<string>
+     */
+    public const array MORE_HIDDEN_VISIBILITY = ['references', 'withheld'];
 
     /**
      * The portrait fields, by WordPress key: the handle, the container and the description.
@@ -308,6 +327,9 @@ class ProviderEntryCreator extends BaseEntryCreator
         // An inactive provider is not a UAMS worker and has no profile page, whatever the mappers set
         if ($status === self::INACTIVE_STATUS) {
             $data['uams_worker_query'] = false;
+            $data[self::VISIBILITY_FIELD] = self::inactiveVisibility($existing);
+            // Read by `aether-people` v0.26.0 and earlier, which have no visibility level; without it a
+            // site on those releases gives the provider a profile page. Drop it once no site runs them (#1158)
             $data['profile_page_query'] = false;
         }
 
@@ -364,6 +386,23 @@ class ProviderEntryCreator extends BaseEntryCreator
                 $entry
             );
         }
+    }
+
+    /**
+     * The visibility level an inactive provider is written at: `listed`, or the level its entry
+     * already stores when that hides the person further (#1158).
+     *
+     * An overwrite replaces the entry's data, so a level kept here is one the rerun writes back.
+     *
+     * @param  Entry|null  $existing  The provider's entry from an earlier run, if any
+     * @return string The visibility level
+     */
+    private static function inactiveVisibility(
+        ?Entry $existing
+    ): string {
+        $stored = $existing?->get(self::VISIBILITY_FIELD);
+
+        return \in_array($stored, self::MORE_HIDDEN_VISIBILITY, true) ? $stored : self::LISTED_VISIBILITY;
     }
 
     /**
