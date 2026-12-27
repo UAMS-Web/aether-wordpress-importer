@@ -68,6 +68,11 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  * profile page (#1158). A level already stored that hides the person further, `references`
  * or `withheld`, is kept. Its worker subtypes and Workday ids are still written, so the
  * record of who the worker was survives.
+ *
+ * A provider with at least one mapped credential answers the `person` blueprint's
+ * `credentials_query` question yes, which the Control Panel needs to show the credentials
+ * (#1165). A provider with none is left unanswered, since WordPress cannot say the person
+ * holds none, and an answer of no an editor gave is kept when a rerun finds none.
  */
 class ProviderEntryCreator extends BaseEntryCreator
 {
@@ -109,6 +114,11 @@ class ProviderEntryCreator extends BaseEntryCreator
      * @var list<string>
      */
     public const array MORE_HIDDEN_VISIBILITY = ['references', 'withheld'];
+
+    /**
+     * The `aether-people` question whether the person holds any credentials (#1165).
+     */
+    public const string CREDENTIALS_QUERY_FIELD = 'credentials_query';
 
     /**
      * The portrait fields, by WordPress key: the handle, the container and the description.
@@ -323,6 +333,14 @@ class ProviderEntryCreator extends BaseEntryCreator
             // The WordPress post this entry came from, named with its site (#928)
             ...WordPressSource::forItem($xmlParser->getBaseBlogUrl(), $provider),
         ];
+
+        // Answer the credentials question: yes beside mapped credentials, and an editor's no kept when
+        // WordPress has none, since an overwrite replaces the entry's data (#1165)
+        if (($data['credentials'] ?? []) !== []) {
+            $data[self::CREDENTIALS_QUERY_FIELD] = true;
+        } elseif ($existing?->get(self::CREDENTIALS_QUERY_FIELD) === false) {
+            $data[self::CREDENTIALS_QUERY_FIELD] = false;
+        }
 
         // An inactive provider is not a UAMS worker and has no profile page, whatever the mappers set
         if ($status === self::INACTIVE_STATUS) {
