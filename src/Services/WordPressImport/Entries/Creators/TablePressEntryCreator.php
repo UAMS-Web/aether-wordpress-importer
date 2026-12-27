@@ -747,6 +747,7 @@ class TablePressEntryCreator extends BaseEntryCreator
         $savedSlug = $entrySlug;
         $entry = null;
         $overwrittenEntry = null;
+        $protectedEntry = null;
 
         if ($existingById !== null || $existingBySlug !== null) {
             switch ($this->overwriteBehavior) {
@@ -795,6 +796,7 @@ class TablePressEntryCreator extends BaseEntryCreator
                         // A saved entry always has a string ID; the fallback only narrows the type
                         $entryId = \is_string($existingEntryId) ? $existingEntryId : $entryId;
                         $data['id'] = $entryId;
+                        $protectedEntry = $overwrittenEntry;
                     }
 
                     break;
@@ -884,10 +886,8 @@ class TablePressEntryCreator extends BaseEntryCreator
         }
 
         // Keep the editors-only switch, page password and unpublish date an editor set on the table (#1175)
-        if ($overwrittenEntry instanceof Entry) {
-            $protectionNotes = EditorProtections::notes($overwrittenEntry, $data);
-            $data = EditorProtections::keep($overwrittenEntry, $data);
-        }
+        $protectionNotes = EditorProtections::notes($protectedEntry, $data);
+        $data = EditorProtections::keep($protectedEntry, $data);
 
         // Save the entry
         $entry->data($data);
