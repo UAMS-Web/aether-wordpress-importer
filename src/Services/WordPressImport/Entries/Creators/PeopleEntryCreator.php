@@ -972,7 +972,9 @@ class PeopleEntryCreator extends BaseEntryCreator
                 $data[ProviderEntryCreator::VISIBILITY_FIELD] = $storedVisibility;
             }
 
-            // Keep the editors-only switch, page password and publishing schedule the same way (#1173)
+            // Keep the editors-only switch, page password and unpublish date the same way, and
+            // report what an editor should check (#1173)
+            EditorProtections::report(EditorProtections::notes($existingPerson, $data), $collectionHandle, $site, $entrySlug, $postId);
             $data = EditorProtections::keep($existingPerson, $data);
 
             // Save the entry to Statamic

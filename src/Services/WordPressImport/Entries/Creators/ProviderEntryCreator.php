@@ -374,7 +374,9 @@ class ProviderEntryCreator extends BaseEntryCreator
             }
         }
 
-        // Keep the editors-only switch, page password and publishing schedule an editor set (#1173)
+        // Keep the editors-only switch, page password and unpublish date an editor set, and
+        // report what an editor should check (#1173)
+        EditorProtections::report(EditorProtections::notes($existing, $data), $collectionHandle, $site, $entrySlug, $postId);
         $data = EditorProtections::keep($existing, $data);
 
         // Convert each rich-text value to Bard

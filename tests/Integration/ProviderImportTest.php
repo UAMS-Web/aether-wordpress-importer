@@ -587,7 +587,7 @@ it('keeps the level an editor stored on an active provider when the import runs 
     'not a string' => [true, null],
 ]);
 
-it('keeps the editors-only switch, page password and schedule an editor stored when the import runs again (#1173)', function (): void {
+it('keeps the editors-only switch, page password and unpublish date an editor stored when the import runs again (#1173)', function (): void {
     providerImportRun();
 
     // An editor hides the provider on the imported entry
