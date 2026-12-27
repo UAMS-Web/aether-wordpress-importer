@@ -77,7 +77,7 @@ final class EditorProtections
         // A stored password stays, as a set, unless the import writes one of its own
         if ($existing->get(self::PASSWORD_FIELDS[0]) === true && ($data[self::PASSWORD_FIELDS[0]] ?? null) !== true) {
             foreach (self::PASSWORD_FIELDS as $field) {
-                if ($existing->has($field)) {
+                if ($existing->has($field) === true) {
                     $data[$field] = $existing->get($field);
                 }
             }
@@ -121,7 +121,7 @@ final class EditorProtections
         $storedPublishAt = $existing->get(self::PUBLISH_AT);
 
         if (self::isSet($storedPublishAt) && ! self::isSet($data[self::PUBLISH_AT] ?? null)) {
-            $notes[] = self::PUBLISH_AT.': dropped the stored date '.(\is_scalar($storedPublishAt) ? (string) $storedPublishAt : '').', because WordPress no longer schedules it; set it again if it was an editor\'s';
+            $notes[] = self::PUBLISH_AT.': dropped the stored date '.(\is_scalar($storedPublishAt) ? (string) $storedPublishAt : '').", because WordPress no longer schedules it; set it again if it was an editor's";
         }
 
         return $notes;
