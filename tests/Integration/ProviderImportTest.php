@@ -34,6 +34,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWa
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressTime;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\SlugsByPostId;
@@ -639,7 +640,7 @@ it('titles an untitled provider\'s page, and records when WordPress last modifie
     $titles = array_map(static fn (mixed $page): mixed => \is_array($page) ? $page['title'] ?? null : null, $run['pageData']);
 
     expect($titles)->toMatchArray([311 => 'Benjamin Sisko, D.O.', 312 => 'Untitled Provider'])
-        ->and(providerEntry('benjamin-sisko')->get('updated_at'))->toBe((new DateTime('2025-06-07 08:09:10'))->getTimestamp());
+        ->and(providerEntry('benjamin-sisko')->get('updated_at'))->toBe(WordPressTime::fromLocal('2025-06-07 08:09:10')->getTimestamp());
 });
 
 it('imports each portrait it can read, whatever the image before it', function (): void {

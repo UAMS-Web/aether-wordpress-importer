@@ -42,6 +42,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWa
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressTime;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\CompilesCleanly;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
@@ -620,14 +621,14 @@ describe('importing a person', function (): void {
             'institutional_video_link_text' => 'Video Referencing Pat & Doe',
             'portrait' => 'portrait.jpg',
             'original_wordpress_url' => 'https://example.test/people/501/',
-            'date' => '2025-04-01 09:00:00',
+            'date' => '2025-04-01 14:00:00',
             '_thumbnail_id' => '900',
             'import_wordpress_notes' => 'Video imported to the Institutional context; WordPress recorded no academic, clinical, '
                 .'institutional or research context for it. A second video was not imported, because the blueprint carries '
                 .'one URL per context: https://vimeo.test/v',
             'mapped' => true,
             'wordpress_source' => ['site' => 'example.test', 'id' => 501, 'type' => 'post'],
-            'updated_at' => new DateTime('2025-04-02 10:00:00')->getTimestamp(),
+            'updated_at' => WordPressTime::fromLocal('2025-04-02 10:00:00')->getTimestamp(),
         ])
             ->and($entry->id())->toStartWith('pat-doe-501-')
             ->and(\is_array($jobTitle) ? \array_map(static fn (mixed $set): mixed => \is_array($set) ? \array_diff_key($set, ['id' => true]) : $set, $jobTitle) : $jobTitle)

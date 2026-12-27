@@ -37,6 +37,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Metadata
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\TablePressTableDataRepairer;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressSource;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressTime;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHelper;
 
 /**
@@ -828,7 +829,7 @@ class TablePressEntryCreator extends BaseEntryCreator
             // absent or blank
             // ---
             try {
-                $finalEntryDate = new DateTime($postDateStr ?? 'now');
+                $finalEntryDate = WordPressTime::fromLocal($postDateStr ?? 'now');
             } catch (\Exception $e) {
                 // Enhance log context with entry information
                 $logData = LogContextHelper::enhanceWithEntryContext(

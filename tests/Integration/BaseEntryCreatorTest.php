@@ -574,11 +574,11 @@ describe('status and visibility', function (): void {
         expect($data)->toBe($expected)
             ->and($isScheduled)->toBe($scheduled);
     })->with([
-        'by entry date' => [[], true, 'private', ['published' => true, 'date' => '2030-01-02 03:04:05'], true],
+        'by entry date' => [[], true, 'private', ['published' => true, 'date' => '2030-01-02 09:04:05'], true],
         'unpublished, undated' => [[], false, 'private', ['published' => false], false],
-        'unpublished, undated, with a date field' => [['date'], false, 'private', ['published' => false, 'date' => '2030-01-02 03:04:05'], false],
-        'unpublished, dated but future entries public' => [[], true, 'public', ['published' => false, 'date' => '2030-01-02 03:04:05'], false],
-        'unpublished, dated but future entries unlisted' => [[], true, 'unlisted', ['published' => false, 'date' => '2030-01-02 03:04:05'], false],
+        'unpublished, undated, with a date field' => [['date'], false, 'private', ['published' => false, 'date' => '2030-01-02 09:04:05'], false],
+        'unpublished, dated but future entries public' => [[], true, 'public', ['published' => false, 'date' => '2030-01-02 09:04:05'], false],
+        'unpublished, dated but future entries unlisted' => [[], true, 'unlisted', ['published' => false, 'date' => '2030-01-02 09:04:05'], false],
         'through publish_at' => [['publish_at', 'date'], true, 'private', ['publish_at' => '2030-01-02 09:04', 'published' => false], false],
     ]);
 
@@ -773,11 +773,11 @@ describe('the scheduled publish time', function (): void {
         'year 1000' => ['1000-01-01 00:00:00', '1000-01-01 00:00'],
     ]);
 
-    it('falls back to the local date as UTC, warning it may be off', function (string $gmt): void {
+    it('falls back to the local date read as Central time, and warns (#1177)', function (string $gmt): void {
         $warnings = baseEntryWarnings();
 
-        expect(baseEntryProbe()->call('resolveScheduledPublishAt', $gmt, '2030-05-05 05:05:05'))->toBe('2030-05-05 05:05')
-            ->and(baseEntryLogged($warnings))->toBe([['BaseEntryCreator::resolveScheduledPublishAt: No usable wp:post_date_gmt, so publish_at reads wp:post_date as UTC and may be off by the site offset', ['post_date_gmt' => $gmt, 'post_date' => '2030-05-05 05:05:05', 'publish_at' => '2030-05-05 05:05']]]);
+        expect(baseEntryProbe()->call('resolveScheduledPublishAt', $gmt, '2030-05-05 05:05:05'))->toBe('2030-05-05 10:05')
+            ->and(baseEntryLogged($warnings))->toBe([['BaseEntryCreator::resolveScheduledPublishAt: No usable wp:post_date_gmt, so publish_at reads wp:post_date as Central time', ['post_date_gmt' => $gmt, 'post_date' => '2030-05-05 05:05:05', 'publish_at' => '2030-05-05 10:05']]]);
     })->with([
         'all zero' => ['0000-00-00 00:00:00'],
         'year 999' => ['0999-12-31 23:59:59'],
@@ -814,7 +814,7 @@ describe('dates', function (): void {
         expect($data)->toBe($expected)
             ->and(\array_map(static fn (array $warning): mixed => $warning[0], baseEntryLogged($warnings)))->toBe($warned ? ['Probe::create: Failed to parse post modified date string for updated_at field'] : []);
     })->with([
-        'a date' => ['2025-02-01 00:00:00', ['kept' => 1, 'updated_at' => new DateTime('2025-02-01 00:00:00')->getTimestamp()], false],
+        'a date' => ['2025-02-01 00:00:00', ['kept' => 1, 'updated_at' => 1738389600], false],
         'none' => ['', ['kept' => 1], false],
         'unreadable' => ['not a date', ['kept' => 1], true],
     ]);
@@ -1211,8 +1211,8 @@ describe('the entry half, more closely', function (): void {
 
         [, $data] = baseEntryProbe()->mapStatus([], 'future', '', '2030-01-02 03:04:05', 'things', new BufferedOutput, null);
 
-        expect($data)->toBe(['publish_at' => '2030-01-02 03:04', 'published' => false])
-            ->and(baseEntryLogged($warnings)[0][1] ?? null)->toBe(['post_date_gmt' => '', 'post_date' => '2030-01-02 03:04:05', 'publish_at' => '2030-01-02 03:04']);
+        expect($data)->toBe(['publish_at' => '2030-01-02 09:04', 'published' => false])
+            ->and(baseEntryLogged($warnings)[0][1] ?? null)->toBe(['post_date_gmt' => '', 'post_date' => '2030-01-02 03:04:05', 'publish_at' => '2030-01-02 09:04']);
     });
 
     it('updates the entry it overwrites in place, dropping a field edited by hand', function (): void {

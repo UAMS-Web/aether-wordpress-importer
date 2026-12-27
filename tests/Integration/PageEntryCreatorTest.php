@@ -38,6 +38,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProc
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\PeopleShortcodeProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressTime;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\TemporaryFileRegistry;
 
@@ -579,7 +580,7 @@ describe('importing a page', function (): void {
             '_thumbnail_id' => '5',
             'content' => pageEntryBody()['content'],
             'mapped' => true,
-            'updated_at' => (new DateTime('2025-04-02 10:00:00'))->getTimestamp(),
+            'updated_at' => WordPressTime::fromLocal('2025-04-02 10:00:00')->getTimestamp(),
         ])
             ->and(\is_string($id) ? $id : '')->toStartWith('about-801-')
             ->and($converter->calls)->toBe([[

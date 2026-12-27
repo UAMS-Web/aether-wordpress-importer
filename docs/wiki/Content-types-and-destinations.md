@@ -106,6 +106,8 @@ When you answer **no** to importing more content types, the command finalizes: i
 
 **A facility's address** goes into the entry's `address` field, which needs the `uams-web/aether-campus` release that replaced the separate street address, city, state and ZIP fields. On a site with an earlier release the address is not written. Only the parts WordPress holds are written, with the state under `state_province_region`, as the Control Panel saves it. A parking entry on the Parking Division blueprint takes only the street line, because it inherits the city, state and ZIP from its facility. Overwriting an entry that still holds the four old fields removes them.
 
+**Dates are read as Central time.** WordPress records a post's publish and modified times in the site's local time, which on the UAMS sites is Central. The import reads them that way and stores the same moment in UTC, so an entry's date, its `updated_at` and a scheduled item's date match what WordPress showed. A scheduled post's `publish_at` comes from WordPress's own UTC time where it has one. Entries imported by a release before this change are 5 or 6 hours early; overwriting them corrects the dates, and skipping them does not.
+
 The per-step scans, the streaming parser and the completion order are described in the [technical reference](https://github.com/UAMS-Web/aether-wordpress-importer/blob/main/docs/technical-reference.md).
 
 ## The bulk write mark, and scanning links afterwards
