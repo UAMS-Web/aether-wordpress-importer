@@ -220,6 +220,14 @@ it('keeps the whole numbers in a people ID list and reports the rest, naming the
     ]);
 });
 
+it('reports a negative integer people ID and stores 0, as it does the text', function (int|string $value): void {
+    expect(peopleValues(['ids' => $value])['id_include'])->toBe(0);
+    expect(\array_column(ImportWarningManager::getWarnings('content', 'unreadable_people_shortcode_ids'), 'ignored'))->toBe([['-3']]);
+})->with([
+    'an integer' => [-3],
+    'text' => ['-3'],
+]);
+
 it('keeps one remaining whole number in a people ID list as an integer', function (): void {
     expect(peopleValues(['ids' => 'abc,7'])['id_include'])->toBe(7);
     expect(ImportWarningManager::getWarnings('content', 'unreadable_people_shortcode_ids'))->toHaveCount(1);
@@ -230,9 +238,9 @@ it('names no page in the report when there is none', function (): void {
 
     $warnings = ImportWarningManager::getWarnings('content', 'unreadable_people_shortcode_ids');
 
-    expect($warnings)->toHaveCount(1);
-    expect($warnings[0]['page_slug'] ?? null)->toBe('none');
-    expect($warnings[0]['page_url'] ?? 'unset')->toBeNull();
+    expect($warnings)->toHaveCount(1)
+        ->and(\array_column($warnings, 'page_slug'))->toBe(['none'])
+        ->and(\array_column($warnings, 'page_url'))->toBe([null]);
 });
 
 it('stores 0 without a report when the shortcode names no people IDs', function (): void {

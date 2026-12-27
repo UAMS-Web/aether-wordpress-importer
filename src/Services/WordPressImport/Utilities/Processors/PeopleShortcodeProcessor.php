@@ -316,11 +316,17 @@ class PeopleShortcodeProcessor implements ShortcodeProcessorInterface
     ): int|string {
         $value = $attributes[$key] ?? null;
 
-        // An integer reads as it always has; anything else that is not text names no one
+        // A whole-number integer reads as it always has; a negative one is read as text,
+        // so it is reported like `-3` written in the shortcode
         if (\is_int($value)) {
-            return $value;
+            if ($value >= 0) {
+                return $value;
+            }
+
+            $value = (string) $value;
         }
 
+        // Anything else that is not text names no one
         if (! \is_string($value)) {
             return 0;
         }
