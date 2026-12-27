@@ -9,13 +9,15 @@ namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities;
  *
  * The summary is required on every front-end-view blueprint (`UAMS-Web/uams-statamic-archive#1378`),
  * so an imported entry must never land with an empty one. WordPress spreads the text across
- * three unrelated places, none of which is guaranteed to be present:
+ * several unrelated places, none of which is guaranteed to be present:
  *
  * - `excerpt:encoded` — the author-written excerpt, absent on most pages
  * - `_seopress_titles_desc` postmeta — the SEO plugin's meta description
  * - `seo_meta_description` postmeta — an older SEO field still present in some exports
+ * - `_uams_metadesc` postmeta: the UAMS theme's description, read last and for pages only,
+ *   since no published post in the exports carries it (#1168)
  *
- * Candidates are tried in that order. Each is stripped of HTML *before* it is judged
+ * Candidates are tried in the order the caller passes them. Each is stripped of HTML *before* it is judged
  * non-empty, so markup that carries no text — `<p></p>`, a stray `&nbsp;` — falls through
  * to the next source instead of being written as an empty required field.
  *

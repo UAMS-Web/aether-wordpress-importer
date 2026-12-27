@@ -1154,13 +1154,19 @@ describe('what else a run reads and writes', function (): void {
             ->and(\is_array($run['result'][880] ?? null) ? ($run['result'][880]['menu_order'] ?? null) : null)->toBe(0);
     });
 
-    it('falls back to the SEO description, then the meta description, for the excerpt', function (array $meta, ?string $expected): void {
-        pageEntryRun(pageEntryExport([['slug' => 'described', 'meta' => $meta]]), PageEntryTestConverter::returning(pageEntryBody()));
+    it('falls back to the SEO description, then the meta description, then the theme description, for the excerpt', function (string $excerpt, array $meta, ?string $expected): void {
+        pageEntryRun(pageEntryExport([['slug' => 'described', 'excerpt' => $excerpt, 'meta' => $meta]]), PageEntryTestConverter::returning(pageEntryBody()));
 
         expect(pageEntry('described')->get('excerpt'))->toBe($expected);
     })->with([
-        'the SEO description' => [['_seopress_titles_desc' => 'Seo', 'seo_meta_description' => 'Meta'], 'Seo'],
-        'the meta description' => [['seo_meta_description' => 'Meta'], 'Meta'],
+        'the SEO description' => ['', ['_seopress_titles_desc' => 'Seo', 'seo_meta_description' => 'Meta'], 'Seo'],
+        'the meta description' => ['', ['seo_meta_description' => 'Meta'], 'Meta'],
+        'the theme description alone (#1168)' => ['', ['_uams_metadesc' => 'Theme'], 'Theme'],
+        'the theme description holding only markup' => ['', ['_uams_metadesc' => '<p>&nbsp;</p>'], null],
+        'the author excerpt over the theme description' => ['Author', ['_uams_metadesc' => 'Theme'], 'Author'],
+        'the SEO description over the theme description' => ['', ['_seopress_titles_desc' => 'Seo', '_uams_metadesc' => 'Theme'], 'Seo'],
+        'the meta description over the theme description' => ['', ['seo_meta_description' => 'Meta', '_uams_metadesc' => 'Theme'], 'Meta'],
+        'none of the four' => ['', ['_thumbnail_id' => ''], null],
     ]);
 
     it('leaves the WordPress parent an overwritten page stores for the tree to compare (#1023)', function (bool $stores, ?int $expected): void {
