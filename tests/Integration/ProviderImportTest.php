@@ -562,6 +562,84 @@ it('keeps a stored level that hides an inactive provider further, and writes lis
     'not a string' => [true, 'listed'],
 ]);
 
+it('keeps the level an editor stored on an active provider when the import runs again (#1173)', function (mixed $stored, ?string $expected): void {
+    providerImportRun();
+
+    // An editor sets the level on the imported entry
+    $entry = providerEntry('leonard-mccoy');
+    $stored === null ? $entry->remove('visibility_level') : $entry->set('visibility_level', $stored);
+    $entry->save();
+
+    providerImportRun();
+    $rerun = providerEntry('leonard-mccoy');
+
+    expect($rerun->get('visibility_level'))->toBe($expected)
+        ->and($rerun->get('uams_worker_query'))->toBeTrue()
+        ->and($rerun->has('profile_page_query'))->toBeFalse()
+        // A provider active in both runs gets no note, whatever its level
+        ->and(json_encode(ImportWarningManager::getWarnings('content', 'provider_values_to_check'), JSON_THROW_ON_ERROR))->not->toContain('visibility_level');
+})->with([
+    'withheld' => ['withheld', 'withheld'],
+    'references' => ['references', 'references'],
+    'listed' => ['listed', 'listed'],
+    'full' => ['full', 'full'],
+    'none' => [null, null],
+    'not a level' => ['hidden', null],
+    'not a string' => [true, null],
+]);
+
+it('keeps the editors-only switch, page password and unpublish date an editor stored when the import runs again (#1173)', function (): void {
+    providerImportRun();
+
+    // An editor hides the provider on the imported entry
+    $entry = providerEntry('leonard-mccoy');
+    $entry->set('editors_only', true);
+    $entry->set('password_protected', true);
+    $entry->set('visibility_password', 'hash');
+    $entry->set('is_password_hashed', true);
+    $entry->set('unpublish_at', '2027-01-01 09:00');
+    $entry->save();
+
+    providerImportRun();
+    $rerun = providerEntry('leonard-mccoy');
+
+    expect($rerun->get('editors_only'))->toBeTrue()
+        ->and($rerun->get('password_protected'))->toBeTrue()
+        ->and($rerun->get('visibility_password'))->toBe('hash')
+        ->and($rerun->get('is_password_hashed'))->toBeTrue()
+        ->and($rerun->get('unpublish_at'))->toBe('2027-01-01 09:00');
+});
+
+it('reports a stored publish date the rerun drops after an overwrite, and nothing under "Create an additional file" (#1173)', function (string $behavior, array $expected): void {
+    providerImportRun();
+
+    // An editor schedules the imported provider
+    $entry = providerEntry('leonard-mccoy');
+    $entry->set('publish_at', '2030-01-02 03:04');
+    $entry->save();
+    ImportWarningManager::clearWarnings();
+
+    providerImportRun($behavior);
+    $warnings = ImportWarningManager::getWarnings('content', 'editor_protections_to_check');
+
+    expect(\array_map(static fn (mixed $warning): array => \is_array($warning) ? [$warning['slug'] ?? null, $warning['post_id'] ?? null, $warning['notes'] ?? null] : [], \array_values($warnings)))->toBe($expected);
+})->with([
+    'overwrite' => ['Overwrite matching files', [['leonard-mccoy', '301', ["publish_at: dropped the stored date 2030-01-02 03:04, because WordPress no longer schedules it; set it again if it was an editor's"]]]],
+    'additional file' => ['Create an additional file', []],
+]);
+
+it('keeps listed on a provider active again after an import as inactive, and reports it to check (#1173)', function (): void {
+    providerImportRun(path: providerInactiveExport());
+    providerImportRun();
+    $rerun = providerEntry('leonard-mccoy');
+
+    expect($rerun->get('visibility_level'))->toBe('listed')
+        ->and($rerun->get('uams_worker_query'))->toBeTrue()
+        ->and(ImportWarningManager::getWarnings('content', 'provider_values_to_check'))->toContain(
+            ['site' => 'default', 'post_id' => '301', 'title' => 'Leonard H. McCoy, M.D.', 'detail' => "visibility_level: active again after an import as inactive; kept at 'listed', so the provider has no profile page until an editor sets the level"]
+        );
+});
+
 it('registers each provider\'s URL and page link, and prints each provider it processes', function (): void {
     $run = providerImportRun();
 
