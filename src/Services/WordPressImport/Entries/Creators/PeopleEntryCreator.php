@@ -974,7 +974,11 @@ class PeopleEntryCreator extends BaseEntryCreator
 
             // Keep the editors-only switch, page password and unpublish date the same way, and
             // report what an editor should check (#1173)
-            EditorProtections::report(EditorProtections::notes($existingPerson, $data), $collectionHandle, $site, $entrySlug, $postId);
+            // Only an overwrite replaces the stored entry, so only an overwrite has anything to check
+            if ($this->entryOverwriteBehavior === 'Overwrite matching files') {
+                EditorProtections::report(EditorProtections::notes($existingPerson, $data), $collectionHandle, $site, $entrySlug, $postId);
+            }
+
             $data = EditorProtections::keep($existingPerson, $data);
 
             // Save the entry to Statamic

@@ -821,6 +821,20 @@ describe('importing a person', function (): void {
             ->and($warnings[0]['post_id'] ?? null)->toBe('508');
     });
 
+    it('reports nothing to check when the rerun skips or adds a file rather than overwriting (#1173)', function (string $behavior): void {
+        peopleEntryRun(peopleEntryExport([['id' => '509', 'slug' => 'kept-person', 'status' => 'future', 'date' => '2030-01-02 03:04:05']]), PeopleEntryTestConverter::returning(peopleEntryBody()));
+        $entry = peopleEntry('kept-person');
+        $entry->set('editors_only', true);
+        $entry->save();
+        ImportWarningManager::clearWarnings();
+
+        $creator = new PeopleEntryCreator;
+        $creator->setEntryOverwriteBehavior($behavior);
+        peopleEntryRun(peopleEntryExport([['id' => '509', 'slug' => 'kept-person', 'status' => 'draft', 'date' => '2030-01-02 03:04:05']]), PeopleEntryTestConverter::returning(peopleEntryBody()), $creator);
+
+        expect(ImportWarningManager::getWarnings('content', 'editor_protections_to_check'))->toBe([]);
+    })->with(['Skip matching files', 'Create an additional file']);
+
     it('stores no short bio for a blank free HTML field, or one that converts to nothing', function (string $html): void {
         peopleEntryRun(peopleEntryExport([['slug' => 'no-short-bio', 'meta' => ['_psfreehtml' => $html]]]), PeopleEntryTestConverter::returning(peopleEntryBody()));
 

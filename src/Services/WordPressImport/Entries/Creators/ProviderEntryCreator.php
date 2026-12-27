@@ -376,7 +376,11 @@ class ProviderEntryCreator extends BaseEntryCreator
 
         // Keep the editors-only switch, page password and unpublish date an editor set, and
         // report what an editor should check (#1173)
-        EditorProtections::report(EditorProtections::notes($existing, $data), $collectionHandle, $site, $entrySlug, $postId);
+        // Only an overwrite replaces the stored entry, so only an overwrite has anything to check
+        if ($this->entryOverwriteBehavior === 'Overwrite matching files') {
+            EditorProtections::report(EditorProtections::notes($existing, $data), $collectionHandle, $site, $entrySlug, $postId);
+        }
+
         $data = EditorProtections::keep($existing, $data);
 
         // Convert each rich-text value to Bard
