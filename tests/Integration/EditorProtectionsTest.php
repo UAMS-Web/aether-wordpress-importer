@@ -96,6 +96,15 @@ it('notes a switch kept over the import\'s false and a publish date the import d
         ->and(EditorProtections::notes(null, ['editors_only' => false]))->toBe([]);
 });
 
+it('notes a dropped publish date stored as something other than a string, naming no value it cannot print', function (mixed $stored, string $shown): void {
+    expect(EditorProtections::notes(editorProtectionsEntry(['publish_at' => $stored]), []))->toBe([
+        "publish_at: dropped the stored date {$shown}, because WordPress no longer schedules it; set it again if it was an editor's",
+    ]);
+})->with([
+    'a timestamp' => [1893553440, '1893553440'],
+    'a list' => [['2030-01-02 03:04'], ''],
+]);
+
 it('reports the notes in the run\'s summary, naming the entry, and reports nothing without notes', function (): void {
     ImportWarningManager::clearWarnings();
 

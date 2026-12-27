@@ -122,6 +122,8 @@ final class EditorProtections
         $storedPublishAt = $existing->get(self::PUBLISH_AT);
 
         if (self::isSet($storedPublishAt) && ! self::isSet($data[self::PUBLISH_AT] ?? null)) {
+            // A scalar concatenates the same with or without the cast, which only satisfies the type check
+            // @pest-mutate-ignore: RemoveStringCast
             $notes[] = self::PUBLISH_AT.': dropped the stored date '.(\is_scalar($storedPublishAt) ? (string) $storedPublishAt : '').", because WordPress no longer schedules it; set it again if it was an editor's";
         }
 

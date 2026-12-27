@@ -609,6 +609,24 @@ it('keeps the editors-only switch, page password and unpublish date an editor st
         ->and($rerun->get('unpublish_at'))->toBe('2027-01-01 09:00');
 });
 
+it('reports a stored publish date the rerun drops after an overwrite, and nothing under "Create an additional file" (#1173)', function (string $behavior, array $expected): void {
+    providerImportRun();
+
+    // An editor schedules the imported provider
+    $entry = providerEntry('leonard-mccoy');
+    $entry->set('publish_at', '2030-01-02 03:04');
+    $entry->save();
+    ImportWarningManager::clearWarnings();
+
+    providerImportRun($behavior);
+    $warnings = ImportWarningManager::getWarnings('content', 'editor_protections_to_check');
+
+    expect(\array_map(static fn (mixed $warning): array => \is_array($warning) ? [$warning['slug'] ?? null, $warning['post_id'] ?? null, $warning['notes'] ?? null] : [], \array_values($warnings)))->toBe($expected);
+})->with([
+    'overwrite' => ['Overwrite matching files', [['leonard-mccoy', '301', ["publish_at: dropped the stored date 2030-01-02 03:04, because WordPress no longer schedules it; set it again if it was an editor's"]]]],
+    'additional file' => ['Create an additional file', []],
+]);
+
 it('keeps listed on a provider active again after an import as inactive, and reports it to check (#1173)', function (): void {
     providerImportRun(path: providerInactiveExport());
     providerImportRun();
