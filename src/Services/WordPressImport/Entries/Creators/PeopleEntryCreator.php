@@ -16,6 +16,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\People\WorkdayIds;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Taxonomies\TermDestinationRegistry;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Taxonomies\Validators\PeopleGroupValidator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EditorProtections;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\FileProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagStripper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportProgress;
@@ -964,11 +965,15 @@ class PeopleEntryCreator extends BaseEntryCreator
 
             // Keep the visibility level an editor set, which WordPress has no value for and an
             // overwrite would otherwise drop, making a hidden person public again (#1173)
-            $storedVisibility = $this->findExistingEntry($collectionHandle, $site, $entryId, $entrySlug)?->get(ProviderEntryCreator::VISIBILITY_FIELD);
+            $existingPerson = $this->findExistingEntry($collectionHandle, $site, $entryId, $entrySlug);
+            $storedVisibility = $existingPerson?->get(ProviderEntryCreator::VISIBILITY_FIELD);
 
             if (\in_array($storedVisibility, ProviderEntryCreator::VISIBILITY_LEVELS, true)) {
                 $data[ProviderEntryCreator::VISIBILITY_FIELD] = $storedVisibility;
             }
+
+            // Keep the editors-only switch, page password and publishing schedule the same way (#1173)
+            $data = EditorProtections::keep($existingPerson, $data);
 
             // Save the entry to Statamic
             $entry = $this->saveEntry(

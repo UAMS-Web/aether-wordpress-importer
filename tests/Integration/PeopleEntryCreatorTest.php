@@ -787,6 +787,25 @@ describe('importing a person', function (): void {
         'not a level' => ['hidden', null],
     ]);
 
+    it('keeps the editors-only switch, page password and schedule an editor stored when the import runs again (#1173)', function (): void {
+        $export = peopleEntryExport([['id' => '507', 'slug' => 'protected-person']]);
+        peopleEntryRun($export, PeopleEntryTestConverter::returning(peopleEntryBody()));
+
+        // An editor hides the person on the imported entry
+        $entry = peopleEntry('protected-person');
+        $entry->set('editors_only', true)->set('password_protected', true)->set('visibility_password', 'hash')->set('is_password_hashed', true)->set('unpublish_at', '2027-01-01 09:00');
+        $entry->save();
+
+        peopleEntryRun($export, PeopleEntryTestConverter::returning(peopleEntryBody()));
+        $rerun = peopleEntry('protected-person');
+
+        expect($rerun->get('editors_only'))->toBeTrue()
+            ->and($rerun->get('password_protected'))->toBeTrue()
+            ->and($rerun->get('visibility_password'))->toBe('hash')
+            ->and($rerun->get('is_password_hashed'))->toBeTrue()
+            ->and($rerun->get('unpublish_at'))->toBe('2027-01-01 09:00');
+    });
+
     it('stores no short bio for a blank free HTML field, or one that converts to nothing', function (string $html): void {
         peopleEntryRun(peopleEntryExport([['slug' => 'no-short-bio', 'meta' => ['_psfreehtml' => $html]]]), PeopleEntryTestConverter::returning(peopleEntryBody()));
 

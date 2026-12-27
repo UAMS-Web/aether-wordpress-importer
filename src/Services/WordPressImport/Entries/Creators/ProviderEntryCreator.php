@@ -27,6 +27,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\Provider
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderTitleMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderTraineeTypeMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EditorProtections;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\FileProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagStripper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportProgress;
@@ -372,6 +373,9 @@ class ProviderEntryCreator extends BaseEntryCreator
                 $visibilityNotes[] = self::VISIBILITY_FIELD.": active again after an import as inactive; kept at 'listed', so the provider has no profile page until an editor sets the level";
             }
         }
+
+        // Keep the editors-only switch, page password and publishing schedule an editor set (#1173)
+        $data = EditorProtections::keep($existing, $data);
 
         // Convert each rich-text value to Bard
         foreach ($fields['richText'] as $handle => $html) {

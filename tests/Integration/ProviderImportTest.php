@@ -587,6 +587,24 @@ it('keeps the level an editor stored on an active provider when the import runs 
     'not a string' => [true, null],
 ]);
 
+it('keeps the editors-only switch, page password and schedule an editor stored when the import runs again (#1173)', function (): void {
+    providerImportRun();
+
+    // An editor hides the provider on the imported entry
+    $entry = providerEntry('leonard-mccoy');
+    $entry->set('editors_only', true)->set('password_protected', true)->set('visibility_password', 'hash')->set('is_password_hashed', true)->set('unpublish_at', '2027-01-01 09:00');
+    $entry->save();
+
+    providerImportRun();
+    $rerun = providerEntry('leonard-mccoy');
+
+    expect($rerun->get('editors_only'))->toBeTrue()
+        ->and($rerun->get('password_protected'))->toBeTrue()
+        ->and($rerun->get('visibility_password'))->toBe('hash')
+        ->and($rerun->get('is_password_hashed'))->toBeTrue()
+        ->and($rerun->get('unpublish_at'))->toBe('2027-01-01 09:00');
+});
+
 it('keeps listed on a provider active again after an import as inactive, and reports it to check (#1173)', function (): void {
     providerImportRun(path: providerInactiveExport());
     providerImportRun();
