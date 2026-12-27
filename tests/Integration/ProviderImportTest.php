@@ -584,6 +584,38 @@ it('reports a portrait whose import returns an empty path', function (): void {
         );
 });
 
+it('answers the credentials question yes for a provider with credentials, and leaves one with none unanswered (#1165)', function (): void {
+    providerImportRun();
+    $mccoy = providerEntry('leonard-mccoy');
+    $chapel = providerEntry('christine-chapel');
+
+    // Chapel's only degree matches no credentials term
+    expect($mccoy->get('credentials'))->toBe(['md', 'phd_nonclinical'])
+        ->and($mccoy->get('credentials_query'))->toBeTrue()
+        ->and($chapel->has('credentials'))->toBeFalse()
+        ->and($chapel->has('credentials_query'))->toBeFalse();
+});
+
+it('keeps an editor\'s answer of no on a rerun that finds no credentials, and drops a yes (#1165)', function (bool $stored, ?bool $expected): void {
+    providerImportRun();
+
+    // An editor answers the question on the provider WordPress gives no credentials
+    $entry = providerEntry('christine-chapel');
+    $entry->set('credentials_query', $stored);
+    $entry->save();
+
+    providerImportRun();
+    $rerun = providerEntry('christine-chapel');
+
+    expect($rerun->get('credentials_query'))->toBe($expected)
+        ->and($rerun->has('credentials'))->toBeFalse()
+        ->and(providerEntry('leonard-mccoy')->get('credentials_query'))->toBeTrue();
+})->with([
+    'no' => [false, false],
+    // A yes needs a credential, and the rerun brings none
+    'yes' => [true, null],
+]);
+
 it('sets an internship to the non-medical set only for a provider with an LCSW and no M.D. or D.O.', function (bool $lcsw, string $set): void {
     providerSeedTerm('credentials', 'do', 'D.O.');
 
