@@ -962,6 +962,14 @@ class PeopleEntryCreator extends BaseEntryCreator
                 'PeopleEntryCreator::createEntries'
             );
 
+            // Keep the visibility level an editor set, which WordPress has no value for and an
+            // overwrite would otherwise drop, making a hidden person public again (#1173)
+            $storedVisibility = $this->findExistingEntry($collectionHandle, $site, $entryId, $entrySlug)?->get(ProviderEntryCreator::VISIBILITY_FIELD);
+
+            if (\in_array($storedVisibility, ProviderEntryCreator::VISIBILITY_LEVELS, true)) {
+                $data[ProviderEntryCreator::VISIBILITY_FIELD] = $storedVisibility;
+            }
+
             // Save the entry to Statamic
             $entry = $this->saveEntry(
                 $collectionHandle,

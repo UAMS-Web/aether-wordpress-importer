@@ -69,7 +69,8 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  * or `withheld`, is kept. Its worker subtypes and Workday ids are still written, so the
  * record of who the worker was survives. An active provider keeps whichever level its entry
  * already stores, since WordPress has none to give and an overwrite replaces the entry's
- * data (#1173).
+ * data (#1173); one an earlier run wrote `listed` as inactive is reported as a value to
+ * check, since it has no profile page until an editor changes the level.
  *
  * A provider with at least one mapped credential answers the `person` blueprint's
  * `credentials_query` question yes, which the Control Panel needs to show the credentials
@@ -351,6 +352,9 @@ class ProviderEntryCreator extends BaseEntryCreator
             $data[self::CREDENTIALS_QUERY_FIELD] = false;
         }
 
+        // The visibility level notes for an editor, if any
+        $visibilityNotes = [];
+
         // An inactive provider is not a UAMS worker and has no profile page, whatever the mappers set
         if ($status === self::INACTIVE_STATUS) {
             $data['uams_worker_query'] = false;
@@ -358,9 +362,15 @@ class ProviderEntryCreator extends BaseEntryCreator
             // Read by `aether-people` v0.26.0 and earlier, which have no visibility level; without it a
             // site on those releases gives the provider a profile page. Drop it once no site runs them (#1158)
             $data['profile_page_query'] = false;
-        } elseif (\in_array($existing?->get(self::VISIBILITY_FIELD), self::VISIBILITY_LEVELS, true)) {
+        } elseif (\in_array($storedVisibility = $existing?->get(self::VISIBILITY_FIELD), self::VISIBILITY_LEVELS, true)) {
             // An active provider keeps the level an editor chose, since WordPress has none (#1173)
-            $data[self::VISIBILITY_FIELD] = $existing->get(self::VISIBILITY_FIELD);
+            $data[self::VISIBILITY_FIELD] = $storedVisibility;
+
+            // A provider an earlier run imported as inactive keeps `listed`, which that run wrote, so an
+            // editor is told the provider is active again and has no profile page until the level changes
+            if ($storedVisibility === self::LISTED_VISIBILITY && $existing?->get('uams_worker_query') === false) {
+                $visibilityNotes[] = self::VISIBILITY_FIELD.": active again after an import as inactive; kept at 'listed', so the provider has no profile page until an editor sets the level";
+            }
         }
 
         // Convert each rich-text value to Bard
@@ -378,7 +388,7 @@ class ProviderEntryCreator extends BaseEntryCreator
         // Leave each link to a post no entry carries to the final pass, which reports it (#816).
         // That pass runs for the site the run targets, so the links are held under it (#891)
         $this->holdUnresolvedLinks('provider_values_not_imported', $collectionHandle, $linkSite, $postId, $title, $relationships['missing']);
-        $this->report('provider_values_to_check', '', [...$fields['notes'], ...$terms['notes'], ...$repeaters['notes'], ...$education['notes'], ...$titles['notes']], $site, $postId, $title, $output);
+        $this->report('provider_values_to_check', '', [...$fields['notes'], ...$terms['notes'], ...$repeaters['notes'], ...$education['notes'], ...$titles['notes'], ...$visibilityNotes], $site, $postId, $title, $output);
 
         // Record when WordPress last modified the provider
         $this->addUpdatedAtField(

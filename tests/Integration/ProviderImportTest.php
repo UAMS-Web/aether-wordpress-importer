@@ -574,7 +574,9 @@ it('keeps the level an editor stored on an active provider when the import runs 
 
     expect($rerun->get('visibility_level'))->toBe($expected)
         ->and($rerun->get('uams_worker_query'))->toBeTrue()
-        ->and($rerun->has('profile_page_query'))->toBeFalse();
+        ->and($rerun->has('profile_page_query'))->toBeFalse()
+        // A provider active in both runs gets no note, whatever its level
+        ->and(json_encode(ImportWarningManager::getWarnings('content', 'provider_values_to_check'), JSON_THROW_ON_ERROR))->not->toContain('visibility_level');
 })->with([
     'withheld' => ['withheld', 'withheld'],
     'references' => ['references', 'references'],
@@ -584,6 +586,18 @@ it('keeps the level an editor stored on an active provider when the import runs 
     'not a level' => ['hidden', null],
     'not a string' => [true, null],
 ]);
+
+it('keeps listed on a provider active again after an import as inactive, and reports it to check (#1173)', function (): void {
+    providerImportRun(path: providerInactiveExport());
+    providerImportRun();
+    $rerun = providerEntry('leonard-mccoy');
+
+    expect($rerun->get('visibility_level'))->toBe('listed')
+        ->and($rerun->get('uams_worker_query'))->toBeTrue()
+        ->and(ImportWarningManager::getWarnings('content', 'provider_values_to_check'))->toContain(
+            ['site' => 'default', 'post_id' => '301', 'title' => 'Leonard H. McCoy, M.D.', 'detail' => "visibility_level: active again after an import as inactive; kept at 'listed', so the provider has no profile page until an editor sets the level"]
+        );
+});
 
 it('registers each provider\'s URL and page link, and prints each provider it processes', function (): void {
     $run = providerImportRun();

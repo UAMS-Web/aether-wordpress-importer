@@ -766,6 +766,27 @@ describe('importing a person', function (): void {
             ->and(ProcessingContext::getStatamicEntryId())->toBe($entry->id());
     });
 
+    it('keeps the visibility level an editor stored when the import runs again (#1173)', function (mixed $stored, ?string $expected): void {
+        $export = peopleEntryExport([['id' => '506', 'slug' => 'hidden-person']]);
+        peopleEntryRun($export, PeopleEntryTestConverter::returning(peopleEntryBody()));
+
+        // An editor sets the level on the imported entry
+        $entry = peopleEntry('hidden-person');
+        $stored === null ? $entry->remove('visibility_level') : $entry->set('visibility_level', $stored);
+        $entry->save();
+
+        peopleEntryRun($export, PeopleEntryTestConverter::returning(peopleEntryBody()));
+
+        expect(peopleEntry('hidden-person')->get('visibility_level'))->toBe($expected);
+    })->with([
+        'withheld' => ['withheld', 'withheld'],
+        'references' => ['references', 'references'],
+        'listed' => ['listed', 'listed'],
+        'full' => ['full', 'full'],
+        'none' => [null, null],
+        'not a level' => ['hidden', null],
+    ]);
+
     it('stores no short bio for a blank free HTML field, or one that converts to nothing', function (string $html): void {
         peopleEntryRun(peopleEntryExport([['slug' => 'no-short-bio', 'meta' => ['_psfreehtml' => $html]]]), PeopleEntryTestConverter::returning(peopleEntryBody()));
 
