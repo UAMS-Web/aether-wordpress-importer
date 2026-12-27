@@ -941,18 +941,24 @@ export function isTestPath(path) {
 // (`unmeasured`). Any other status is a check that did not run to a verdict (`crashed`), and one that
 // could not be spawned is `not-started`. A missing script is `missing`, so the run is never started
 // unchecked; there is no option that skips the check. `named` says whether a test path reached the
-// probe as --arg. `command` is the exact invocation, for the log and a re-run by hand.
-export function checkMutationInstrument({ repoRoot, run, phpPath, env, spawn = spawnSync }) {
+// probe as --arg. `command` is the exact invocation, for the log and a re-run by hand. On Windows a
+// PHP that resolves to a `.bat` or `.cmd` shim (Laravel Herd's `php.bat`) runs `command` through the
+// shell, because Node refuses to spawn a batch file directly (CVE-2024-27980) and the check would
+// otherwise never start.
+export function checkMutationInstrument({ repoRoot, run, phpPath, env, spawn = spawnSync, platform = process.platform }) {
     const script = join(repoRoot, ...MUTATION_INSTRUMENT.split('/'))
     const args = [MUTATION_INSTRUMENT, `--root=${repoRoot}`, ...mutationInstrumentArguments(run, repoRoot)]
-    const command = [phpPath, ...args].map((arg) => shellQuote(arg)).join(' ')
+    const command = [phpPath, ...args].map((arg) => shellQuote(arg, platform)).join(' ')
     // A named selection: the job's own test files reached the probe as --arg, so the probe ran the
     // children's real selection rather than a bare directory scan.
     const named = args.some((arg) => arg.startsWith('--arg=') && isTestPath(arg.slice('--arg='.length)))
     if (!existsSync(script)) {
         return { ok: false, cause: 'missing', named, command, output: '', problem: `${MUTATION_INSTRUMENT} is missing, so whether a mutant child can run cannot be checked` }
     }
-    const result = spawn(phpPath, args, { cwd: repoRoot, env, encoding: 'utf8', maxBuffer: Infinity })
+    const options = { cwd: repoRoot, env, encoding: 'utf8', maxBuffer: Infinity }
+    const result = isBatchShim(phpPath, platform)
+        ? spawn(command, { ...options, shell: true })
+        : spawn(phpPath, args, options)
     const output = `${result.stdout ?? ''}${result.stderr ?? ''}`
     if (result.error) {
         return { ok: false, cause: 'not-started', named, command, output, problem: `the check could not be started (${result.error.message})` }
@@ -970,6 +976,11 @@ export function checkMutationInstrument({ repoRoot, run, phpPath, env, spawn = s
         return { ok: false, cause: 'unmeasured', named, command, output, problem: 'the check exited 0 but reports NOT MEASURED, so whether a mutant child reaches a test is unknown' }
     }
     return { ok: true, cause: null, named, command, output, problem: null }
+}
+
+// A Windows batch file, which Node spawns only through the shell.
+export function isBatchShim(path, platform = process.platform) {
+    return platform === 'win32' && /\.(bat|cmd)$/i.test(path)
 }
 
 const BIN_PREFIX = 'bin:'
