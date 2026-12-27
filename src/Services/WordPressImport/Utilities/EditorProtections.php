@@ -15,7 +15,7 @@ use Statamic\Entries\Entry;
  * `is_password_hashed` puts the page behind a password, and `unpublish_at` takes the entry
  * down on a date. Each is kept from the stored entry unless the import itself hides the
  * entry the same way, so a rerun never makes an entry more public than it was.
- * `SavesEntries::saveEntry()` calls it on every overwrite, for every content type.
+ * `SavesEntries::saveEntry()` calls it on every overwrite, and so does `TablePressEntryCreator::saveEntry()`, which saves tables itself.
  *
  * `publish_at` is not kept: it makes an entry public rather than hiding it, and the import
  * writes it itself for a scheduled post, so keeping it would publish an entry WordPress has
@@ -129,6 +129,29 @@ final class EditorProtections
         }
 
         return $notes;
+    }
+
+    /**
+     * Read the WordPress post ID out of an import's entry ID, `slug-postId-random`.
+     *
+     * The report takes it from the entry being saved rather than from the processing
+     * context, which only a body conversion sets and nothing clears between items.
+     *
+     * @param  string  $entryId  The entry ID the import built
+     * @return string The post ID, or '' when the ID carries none
+     */
+    public static function postIdFromEntryId(string $entryId): string
+    {
+        $parts = \explode('-', $entryId);
+
+        // An ID with no post ID and random part names no post
+        if (\count($parts) < 3) {
+            return '';
+        }
+
+        $postId = $parts[\count($parts) - 2];
+
+        return \ctype_digit($postId) ? $postId : '';
     }
 
     /**

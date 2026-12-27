@@ -844,7 +844,8 @@ describe('importing a person', function (): void {
         expect($scheduled)->toBe('2030-01-02 03:04')
             ->and(peopleEntry('withdrawn-person')->get('publish_at'))->toBeNull()
             ->and($warnings)->toHaveCount(1)
-            ->and(\array_column($warnings, 'slug'))->toBe(['withdrawn-person']);
+            ->and(\array_column($warnings, 'slug'))->toBe(['withdrawn-person'])
+            ->and(\array_column($warnings, 'post_id'))->toBe(['508']);
     });
 
     it('reports nothing to check when the rerun skips or adds a file rather than overwriting (#1173)', function (string $behavior): void {

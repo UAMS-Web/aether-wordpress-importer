@@ -240,6 +240,7 @@ afterEach(function (): void {
     BaseEntryCreator::clearTaxonomyCaches();
     ImportWarningManager::clearWarnings();
     ProcessingContext::clearWordPressPageLink();
+    ProcessingContext::clearWordPressPostId();
 
     foreach (['collections.things.thing'] as $handle) {
         $blueprint = BlueprintFacade::find($handle);
@@ -1264,6 +1265,9 @@ describe('the entry half, more closely', function (): void {
         $other->save();
         ImportWarningManager::clearWarnings();
 
+        // An earlier item's body conversion left another post in the processing context
+        ProcessingContext::setWordPressPostId('999');
+
         baseEntryProbe()->call('saveEntry', 'things', 'other', 'thing', ['title' => 'New', 'editors_only' => false, 'id' => 'thing-7-DDDDDDDDDDDDDDDD'], new BufferedOutput);
         $saved = EntryFacade::find('thing-7-CCCCCCCCCCCCCCCC');
         $warnings = ImportWarningManager::getWarnings('content', 'editor_protections_to_check');
@@ -1273,6 +1277,7 @@ describe('the entry half, more closely', function (): void {
             ->and(EntryFacade::find('thing-7-AAAAAAAAAAAAAAAA')?->get('editors_only'))->toBeNull()
             ->and($warnings)->toHaveCount(1)
             ->and(\array_column($warnings, 'site'))->toBe(['other'])
+            ->and(\array_column($warnings, 'post_id'))->toBe(['7'])
             ->and(\array_column($warnings, 'notes'))->toBe([[
                 'editors_only: kept true although WordPress no longer sets it; an earlier import may have set it, so check whether the entry should stay hidden',
                 "publish_at: dropped the stored date 2030-01-02 03:04, because WordPress no longer schedules it; set it again if it was an editor's",
@@ -1280,8 +1285,12 @@ describe('the entry half, more closely', function (): void {
     });
 
     it('leaves the existing entry as it was and reports it when the overwrite is refused', function (): void {
-        baseEntryCollection();
-        baseEntryMake('thing-7-AAAAAAAAAAAAAAAA', 'thing');
+        baseEntryCollection(['publish_at']);
+        $existing = baseEntryMake('thing-7-AAAAAAAAAAAAAAAA', 'thing');
+
+        // A stored date the refused overwrite would have dropped, so a note would be wrong
+        $existing->set('publish_at', '2030-01-02 03:04');
+        $existing->save();
         ImportWarningManager::clearWarnings();
         $warnings = baseEntryWarnings();
         Event::listen(EntrySaving::class, static fn (): bool => false);
@@ -1294,6 +1303,7 @@ describe('the entry half, more closely', function (): void {
         expect($result instanceof Entry ? [$result->id(), $result->get('title')] : null)->toBe(['thing-7-AAAAAAAAAAAAAAAA', 'thing'])
             ->and($saved instanceof Entry ? $saved->get('title') : null)->toBe('thing')
             ->and(ImportWarningManager::getWarnings('content', 'overwrite_refused'))->toBe([$details])
+            ->and(ImportWarningManager::getWarnings('content', 'editor_protections_to_check'))->toBe([])
             ->and(baseEntryLogged($warnings)[0][0] ?? null)->toContain('BaseEntryCreator::saveEntry: The site refused the overwrite, so the existing entry was left as it was')
             ->and(baseEntryLogged($warnings)[0][1] ?? null)->toMatchArray($details)
             ->and($output->fetch())->toBe("Left entry 'thing' in 'things' as it was: the site refused the overwrite.".PHP_EOL);
