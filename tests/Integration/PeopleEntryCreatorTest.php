@@ -842,7 +842,7 @@ describe('importing a person', function (): void {
         peopleEntryRun(peopleEntryExport([['id' => '508', 'slug' => 'withdrawn-person', 'status' => 'draft', 'date' => '2030-01-02 03:04:05']]), PeopleEntryTestConverter::returning(peopleEntryBody()));
         $warnings = ImportWarningManager::getWarnings('content', 'editor_protections_to_check');
 
-        expect($scheduled)->toBe('2030-01-02 03:04')
+        expect($scheduled)->toBe('2030-01-02 09:04')
             ->and(peopleEntry('withdrawn-person')->get('publish_at'))->toBeNull()
             ->and($warnings)->toHaveCount(1)
             ->and(\array_column($warnings, 'slug'))->toBe(['withdrawn-person'])
@@ -863,7 +863,7 @@ describe('importing a person', function (): void {
         peopleEntryRun(peopleEntryExport([['id' => '509', 'slug' => 'kept-person', 'status' => 'draft', 'date' => '2030-01-02 03:04:05']]), PeopleEntryTestConverter::returning(peopleEntryBody()), $creator);
 
         // The first run scheduled the person, so an overwrite would have had a date to drop
-        expect($scheduled)->toBe('2030-01-02 03:04')
+        expect($scheduled)->toBe('2030-01-02 09:04')
             ->and(ImportWarningManager::getWarnings('content', 'editor_protections_to_check'))->toBe([]);
     })->with(['Skip matching files', 'Create an additional file']);
 
