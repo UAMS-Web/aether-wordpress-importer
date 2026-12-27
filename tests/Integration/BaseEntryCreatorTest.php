@@ -1270,11 +1270,12 @@ describe('the entry half, more closely', function (): void {
 
         baseEntryProbe()->call('saveEntry', 'things', 'other', 'thing', ['title' => 'New', 'editors_only' => false, 'id' => 'thing-7-DDDDDDDDDDDDDDDD'], new BufferedOutput);
         $saved = EntryFacade::find('thing-7-CCCCCCCCCCCCCCCC');
+        $untouched = EntryFacade::find('thing-7-AAAAAAAAAAAAAAAA');
         $warnings = ImportWarningManager::getWarnings('content', 'editor_protections_to_check');
 
         expect($saved instanceof Entry ? [$saved->get('editors_only'), $saved->get('unpublish_at'), $saved->get('publish_at')] : null)
             ->toBe([true, '2027-01-01 09:00', null])
-            ->and(EntryFacade::find('thing-7-AAAAAAAAAAAAAAAA')?->get('editors_only'))->toBeNull()
+            ->and($untouched instanceof Entry ? $untouched->get('editors_only') : 'missing')->toBeNull()
             ->and($warnings)->toHaveCount(1)
             ->and(\array_column($warnings, 'site'))->toBe(['other'])
             ->and(\array_column($warnings, 'post_id'))->toBe(['7'])
