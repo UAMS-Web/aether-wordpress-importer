@@ -695,7 +695,6 @@ class TablePressEntryCreator extends BaseEntryCreator
 
         // The post the report names, read before an overwrite adopts the stored ID (#1175)
         $wordPressPostId = EditorProtections::postIdFromEntryId($entryId);
-        $protectionNotes = [];
 
         $collection = CollectionFacade::findByHandle($collectionHandle);
 
