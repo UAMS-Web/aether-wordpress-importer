@@ -22,6 +22,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\EntryOverw
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EditorProtections;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogContextHelper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\SlugGenerator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\UnresolvedReferenceMarkers;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressParent;
@@ -271,8 +272,10 @@ trait SavesEntries
         if ($overwrittenEntry instanceof Entry) {
             $data = WordPressParent::carry($data, $overwrittenEntry);
 
-            // Keep the editors-only switch, page password and schedule an editor set, which the
-            // replaced data would otherwise drop, making a hidden entry public again (#1175)
+            // Keep the editors-only switch, page password and unpublish date an editor set, which
+            // the replaced data would otherwise drop, making a hidden entry public again, and
+            // report what an editor should check (#1173, #1175)
+            EditorProtections::report(EditorProtections::notes($overwrittenEntry, $data), $collectionHandle, $site, $entrySlug, ProcessingContext::getWordPressPostId() ?? '');
             $data = EditorProtections::keep($overwrittenEntry, $data);
         }
 

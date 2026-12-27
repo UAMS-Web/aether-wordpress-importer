@@ -787,7 +787,7 @@ describe('importing a person', function (): void {
         'not a level' => ['hidden', null],
     ]);
 
-    it('keeps the editors-only switch, page password and schedule an editor stored when the import runs again (#1173)', function (): void {
+    it('keeps the editors-only switch, page password and unpublish date an editor stored when the import runs again (#1173)', function (): void {
         $export = peopleEntryExport([['id' => '507', 'slug' => 'protected-person']]);
         peopleEntryRun($export, PeopleEntryTestConverter::returning(peopleEntryBody()));
 
@@ -804,6 +804,20 @@ describe('importing a person', function (): void {
             ->and($rerun->get('visibility_password'))->toBe('hash')
             ->and($rerun->get('is_password_hashed'))->toBeTrue()
             ->and($rerun->get('unpublish_at'))->toBe('2027-01-01 09:00');
+    });
+
+    it('drops a scheduled person\'s publish date when WordPress moves the post to draft, and reports it (#1173)', function (): void {
+        peopleEntryRun(peopleEntryExport([['id' => '508', 'slug' => 'withdrawn-person', 'status' => 'future', 'date' => '2030-01-02 03:04:05']]), PeopleEntryTestConverter::returning(peopleEntryBody()));
+        $scheduled = peopleEntry('withdrawn-person')->get('publish_at');
+        ImportWarningManager::clearWarnings();
+
+        peopleEntryRun(peopleEntryExport([['id' => '508', 'slug' => 'withdrawn-person', 'status' => 'draft', 'date' => '2030-01-02 03:04:05']]), PeopleEntryTestConverter::returning(peopleEntryBody()));
+        $warnings = ImportWarningManager::getWarnings('content', 'editor_protections_to_check');
+
+        expect($scheduled)->toBe('2030-01-02 03:04')
+            ->and(peopleEntry('withdrawn-person')->get('publish_at'))->toBeNull()
+            ->and($warnings)->toHaveCount(1)
+            ->and($warnings[0]['slug'] ?? null)->toBe('withdrawn-person');
     });
 
     it('stores no short bio for a blank free HTML field, or one that converts to nothing', function (string $html): void {

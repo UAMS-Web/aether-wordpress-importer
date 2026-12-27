@@ -1249,6 +1249,26 @@ describe('the entry half, more closely', function (): void {
             ->toBe([true, true, 'hash', true, '2027-01-01 09:00', null]);
     });
 
+    it('keeps the protections on a localized entry on a second site, and reports a dropped publish date (#1175)', function (): void {
+        baseEntryCollection(['editors_only', 'unpublish_at', 'publish_at']);
+        baseEntryMake('thing-7-AAAAAAAAAAAAAAAA', 'thing');
+        $other = baseEntryMake('thing-7-CCCCCCCCCCCCCCCC', 'thing', 'other');
+        $other->set('editors_only', true)->set('unpublish_at', '2027-01-01 09:00')->set('publish_at', '2030-01-02 03:04');
+        $other->save();
+        ImportWarningManager::clearWarnings();
+
+        baseEntryProbe()->call('saveEntry', 'things', 'other', 'thing', ['title' => 'New', 'editors_only' => false, 'id' => 'thing-7-DDDDDDDDDDDDDDDD'], new BufferedOutput);
+        $saved = EntryFacade::find('thing-7-CCCCCCCCCCCCCCCC');
+        $warnings = ImportWarningManager::getWarnings('content', 'editor_protections_to_check');
+
+        expect($saved instanceof Entry ? [$saved->get('editors_only'), $saved->get('unpublish_at'), $saved->get('publish_at')] : null)
+            ->toBe([true, '2027-01-01 09:00', null])
+            ->and(EntryFacade::find('thing-7-AAAAAAAAAAAAAAAA')?->get('editors_only'))->toBeNull()
+            ->and($warnings)->toHaveCount(1)
+            ->and($warnings[0]['site'] ?? null)->toBe('other')
+            ->and($warnings[0]['notes'] ?? [])->toHaveCount(2);
+    });
+
     it('leaves the existing entry as it was and reports it when the overwrite is refused', function (): void {
         baseEntryCollection();
         baseEntryMake('thing-7-AAAAAAAAAAAAAAAA', 'thing');
