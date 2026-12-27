@@ -264,6 +264,26 @@ function peopleEntryFields(array $person, string $key): array
 }
 
 /**
+ * Give the person blueprint the fields the import's editor protections read, which the
+ * default title-only blueprint lacks; without them the import silently writes neither.
+ */
+function peopleEntryProtectedBlueprint(): void
+{
+    $blueprint = BlueprintFacade::find('collections.people.person');
+
+    if (! $blueprint instanceof Blueprint) {
+        throw new RuntimeException('No person blueprint.');
+    }
+
+    $blueprint->setContents(['fields' => [
+        ['handle' => 'title', 'field' => ['type' => 'text']],
+        ['handle' => 'publish_at', 'field' => ['type' => 'date', 'time_enabled' => true]],
+        ['handle' => 'editors_only', 'field' => ['type' => 'toggle']],
+    ]]);
+    $blueprint->save();
+}
+
+/**
  * Write an export of people groups, attachments and the given people.
  *
  * @param  list<array<mixed>>  $people  Each person's fields
@@ -811,18 +831,7 @@ describe('importing a person', function (): void {
     });
 
     it('drops a scheduled person\'s publish date when WordPress moves the post to draft, and reports it (#1173)', function (): void {
-        // The default test blueprint has no publish_at field, so a future person would not be scheduled
-        $blueprint = BlueprintFacade::find('collections.people.person');
-
-        if (! $blueprint instanceof Blueprint) {
-            throw new RuntimeException('No person blueprint.');
-        }
-
-        $blueprint->setContents(['fields' => [
-            ['handle' => 'title', 'field' => ['type' => 'text']],
-            ['handle' => 'publish_at', 'field' => ['type' => 'date', 'time_enabled' => true]],
-        ]]);
-        $blueprint->save();
+        peopleEntryProtectedBlueprint();
 
         peopleEntryRun(peopleEntryExport([['id' => '508', 'slug' => 'withdrawn-person', 'status' => 'future', 'date' => '2030-01-02 03:04:05']]), PeopleEntryTestConverter::returning(peopleEntryBody()));
         $scheduled = peopleEntry('withdrawn-person')->get('publish_at');
@@ -839,8 +848,10 @@ describe('importing a person', function (): void {
     });
 
     it('reports nothing to check when the rerun skips or adds a file rather than overwriting (#1173)', function (string $behavior): void {
+        peopleEntryProtectedBlueprint();
         peopleEntryRun(peopleEntryExport([['id' => '509', 'slug' => 'kept-person', 'status' => 'future', 'date' => '2030-01-02 03:04:05']]), PeopleEntryTestConverter::returning(peopleEntryBody()));
         $entry = peopleEntry('kept-person');
+        $scheduled = $entry->get('publish_at');
         $entry->set('editors_only', true);
         $entry->save();
         ImportWarningManager::clearWarnings();
@@ -849,7 +860,9 @@ describe('importing a person', function (): void {
         $creator->setEntryOverwriteBehavior($behavior);
         peopleEntryRun(peopleEntryExport([['id' => '509', 'slug' => 'kept-person', 'status' => 'draft', 'date' => '2030-01-02 03:04:05']]), PeopleEntryTestConverter::returning(peopleEntryBody()), $creator);
 
-        expect(ImportWarningManager::getWarnings('content', 'editor_protections_to_check'))->toBe([]);
+        // The first run scheduled the person, so an overwrite would have had a date to drop
+        expect($scheduled)->toBe('2030-01-02 03:04')
+            ->and(ImportWarningManager::getWarnings('content', 'editor_protections_to_check'))->toBe([]);
     })->with(['Skip matching files', 'Create an additional file']);
 
     it('stores no short bio for a blank free HTML field, or one that converts to nothing', function (string $html): void {
