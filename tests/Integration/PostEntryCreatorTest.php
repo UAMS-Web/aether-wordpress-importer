@@ -714,7 +714,7 @@ describe('the entry data', function (): void {
     });
 
     it('writes every owned field, empty where the post has no value (#1194)', function (): void {
-        postEntryRun(postEntryExport([['slug' => 'bare', 'content' => '']]), PostEntryTestConverter::returning([]));
+        postEntryRun(postEntryExport([['slug' => 'bare', 'content' => '']]), PostEntryTestConverter::returning(['content' => null, 'page_builder' => []]));
         postEntryRun(postEntryExport([[
             'id' => '301',
             'slug' => 'full',
