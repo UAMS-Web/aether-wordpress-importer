@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Collection;
 use Statamic\Entries\Entry;
 use Statamic\Facades\Blueprint as BlueprintFacade;
 use Statamic\Facades\Collection as CollectionFacade;
@@ -223,7 +224,7 @@ it('writes optional fields a listing never filled as null', function (): void {
     advertImportRun();
 
     // Shaped like the 8 listings without a price and the 101 without a phone
-    $data = advertEntry('old-truck')->data()->all();
+    $data = advertData('old-truck');
 
     // Written empty, not left out, so an overwrite clears a stored value (#1184)
     expect($data)->toHaveKeys(['price', 'contact_phone', 'location', 'wordpress_author_login'])
@@ -241,8 +242,8 @@ it('writes the same fields for a listing with every optional value empty as for 
     // both convert to nothing here; the keys must match or a merge would keep a stale value (#1184)
     // `updated_at` is Statamic's own timestamp, written only from a WordPress modified date,
     // which `old-truck` lacks; it is not a field the listing owns, so it is left out of both
-    $full = \array_values(\array_diff(\array_keys(advertEntry('bike-for-sale')->data()->all()), ['updated_at']));
-    $empty = \array_values(\array_diff(\array_keys(advertEntry('old-truck')->data()->all()), ['updated_at']));
+    $full = \array_values(\array_diff(\array_keys(advertData('bike-for-sale')), ['updated_at']));
+    $empty = \array_values(\array_diff(\array_keys(advertData('old-truck')), ['updated_at']));
 
     \sort($full);
     \sort($empty);
@@ -275,7 +276,7 @@ it('imports a listing with no images cleanly', function (): void {
     advertImportRun();
 
     // Shaped like the 19 listings that carry no images at all
-    $data = advertEntry('old-truck')->data()->all();
+    $data = advertData('old-truck');
 
     // Both written as null, so an overwrite clears stored images (#1184)
     expect($data)->toHaveKeys(['featured_image', 'gallery'])
@@ -291,7 +292,7 @@ it('leaves out an image the asset importer returned nothing for', function (): v
     // ---
     advertImportRun(assetImporter: new AdvertEmptyPathImporter([advertImageUrl(9013), advertImageUrl(9002)]));
 
-    expect(advertEntry('unfinished-post')->data()->all())->toHaveKey('featured_image', null)
+    expect(advertData('unfinished-post'))->toHaveKey('featured_image', null)
         ->and(advertEntry('bike-for-sale')->get('gallery'))->toBe(\array_map(advertImageUrl(...), \range(9003, 9012)));
 });
 
@@ -561,7 +562,7 @@ it('falls back to a placeholder title where a listing has none', function (): vo
 it('writes the description as null when the body converts to nothing', function (): void {
     advertImportRun(body: []);
 
-    expect(advertEntry('bike-for-sale')->data()->all())->toHaveKey('description', null);
+    expect(advertData('bike-for-sale'))->toHaveKey('description', null);
 });
 
 it('reports a price it cannot convert rather than dropping it silently', function (): void {
@@ -717,6 +718,20 @@ function advertEntry(string $slug): Entry
     }
 
     return $entry;
+}
+
+/**
+ * The data of the one `classifieds` entry whose slug starts with the given listing slug.
+ *
+ * @param  string  $slug  The WordPress post name
+ * @return array<array-key, mixed> The entry data, null values included
+ */
+function advertData(string $slug): array
+{
+    $data = advertEntry($slug)->data();
+    \assert($data instanceof Collection);
+
+    return $data->all();
 }
 
 /**
