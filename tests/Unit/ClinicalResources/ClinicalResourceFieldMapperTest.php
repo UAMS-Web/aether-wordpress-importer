@@ -527,3 +527,43 @@ it('leaves links without a featured provider unchanged, so the tether stays empt
     'no links' => [[]],
     "an article's providers" => [['clinical_providers' => ['dr-smith'], 'clinical_locations' => ['a-clinic']]],
 ]);
+
+it('names every field it can write for each blueprint, so the creator can write the empty ones (#1185)', function (string $blueprint, array $fields): void {
+    expect(ClinicalResourceFieldMapper::ownedFields($blueprint))->toBe($fields);
+})->with([
+    'article' => ['article', ['title_short', 'syndication_query', 'syndication_url', 'excerpt', 'syndication_source', 'nci_embed', 'article', 'featured_image_16_9', 'featured_image_1_1']],
+    'infographic' => ['infographic', ['title_short', 'syndication_query', 'syndication_url', 'excerpt', 'infographic_description', 'infographic_transcript', 'featured_image_16_9', 'featured_image_1_1', 'infographic']],
+    'video' => ['video', ['title_short', 'syndication_query', 'syndication_url', 'excerpt', 'segments', 'intro', 'featured_image_16_9', 'featured_image_1_1']],
+    'document' => ['document', ['title_short', 'syndication_query', 'syndication_url', 'documents', 'documents_description', 'featured_image_16_9', 'featured_image_1_1']],
+    'provider spotlight' => ['provider_spotlight', ['spotlight_qa', 'spotlight_phone', 'spotlight_image_wide', 'publish_depends_on']],
+]);
+
+it('owns every field map() writes for a resource that fills them all (#1185)', function (string $type): void {
+    $meta = [
+        'clinical_resource_type' => $type,
+        'clinical_resource_title_short' => 'Short',
+        'clinical_resource_excerpt' => 'Excerpt',
+        'clinical_resource_syndicated' => '1',
+        'clinical_resource_syndication_url' => 'https://example.test/',
+        'clinical_resource_nci_embed' => '<div></div>',
+        'clinical_resource_video' => 'https://www.youtube.com/watch?v=abcdefghijk',
+        'clinical_resource_document' => '1',
+        'clinical_resource_document_0_document_title' => 'Guide',
+        'clinical_resource_document_0_document_file' => '9001',
+        'clinical_resource_spotlight_qa' => '1',
+        'clinical_resource_spotlight_qa_0_spotlight_qa_question' => 'Why?',
+        'clinical_resource_spotlight_phone' => '501-555-0100',
+    ];
+    $mapped = (new ClinicalResourceFieldMapper)->map($meta);
+    $blueprint = $mapped['blueprint'];
+
+    expect($blueprint)->toBeString();
+
+    $owned = \is_string($blueprint) ? ClinicalResourceFieldMapper::ownedFields($blueprint) : [];
+
+    // Every data key, and every body's top-level field, is one the creator writes empty when absent
+    $written = [...\array_keys($mapped['data']), ...\array_map(static fn (string $field): string => \explode('.', $field)[0], \array_keys($mapped['bodies']))];
+
+    expect(\array_values(\array_diff($written, $owned)))->toBe([])
+        ->and($written)->not->toBe([]);
+})->with(['text', 'infographic', 'video', 'doc', 'provider_spotlight']);
