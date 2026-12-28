@@ -88,3 +88,15 @@ it('reports a specialty value that is not a list, without unserializing an objec
     expect(schemaMapper()->map(['schema_medicalspecialty_multiple' => 'O:8:"stdClass":0:{}'])['unreadable'])
         ->toBe(["schema_medicalspecialty_multiple: 'O:8:\"stdClass\":0:{}' is not a list"]);
 });
+
+it('names every schema field it can write, so the creator writes each one empty when the location has none (#1190)', function (): void {
+    expect(LocationSchemaMapper::fields())->toBe([
+        'brand_organization_query',
+        'google_business_profile_cid',
+        'schema_medicalorganization_subtype',
+        'schema_medicalspecialty',
+        'schema_additional_type',
+        'alternate_name',
+        'same_as',
+    ]);
+});

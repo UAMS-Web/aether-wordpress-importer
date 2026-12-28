@@ -235,6 +235,33 @@ final class LocationFieldMapper
     ];
 
     /**
+     * Every entry field `map()` can write, its rich-text handles included (#1190).
+     *
+     * An overwriting import keeps every stored field it does not write (#1176), so the
+     * creator writes each of these on every import, `null` where there is no value.
+     *
+     * @return list<string> The fields, in a fixed order
+     */
+    public static function fields(): array
+    {
+        return [
+            ...array_values(self::SWITCHES),
+            ...array_column(self::PAIRS, 0),
+            ...array_values(self::TEXTS),
+            ...array_values(self::PHONES),
+            ...array_values(self::GBP_ATTRIBUTES),
+            'facility_level',
+            'map',
+            ...array_column(self::CHOICES, 0),
+            ...array_values(self::DATES),
+            'address',
+            ...array_keys(self::PARKING_INHERIT),
+            'external_website_url',
+            ...array_values(self::RICH_TEXT),
+        ];
+    }
+
+    /**
      * Map a location's plain values.
      *
      * @param  array<string, string>  $meta  The location's postmeta, one value per key
