@@ -1069,7 +1069,8 @@ describe('what reaches the entry from the export', function (): void {
         $data = postEntryData(postEntry('empty-path'));
 
         expect($data['_thumbnail_id'] ?? null)->toBe('901')
-            ->and($data)->toMatchArray(['featured_image_16_9' => null, 'featured_image_credit_query' => null]);
+            ->and($data['featured_image_16_9'])->toBeNull()
+            ->and($data['featured_image_credit_query'])->toBeNull();
     });
 
     it('registers the post\'s URL for link resolution', function (): void {
