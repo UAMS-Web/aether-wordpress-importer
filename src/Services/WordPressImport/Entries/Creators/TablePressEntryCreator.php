@@ -30,6 +30,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlStreamP
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\BardParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentRoot;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EditorProtections;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagStripper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportProgress;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogContextHelper;
@@ -692,6 +693,9 @@ class TablePressEntryCreator extends BaseEntryCreator
 
         $entryId = $data['id'];
 
+        // The post the report names, read before an overwrite adopts the stored ID (#1175)
+        $wordPressPostId = EditorProtections::postIdFromEntryId($entryId);
+
         $collection = CollectionFacade::findByHandle($collectionHandle);
 
         // Without an explicit status, read the one the status mapping wrote; the caller
@@ -742,6 +746,7 @@ class TablePressEntryCreator extends BaseEntryCreator
         $savedSlug = $entrySlug;
         $entry = null;
         $overwrittenEntry = null;
+        $protectedEntry = null;
 
         if ($existingById !== null || $existingBySlug !== null) {
             switch ($this->overwriteBehavior) {
@@ -790,6 +795,7 @@ class TablePressEntryCreator extends BaseEntryCreator
                         // A saved entry always has a string ID; the fallback only narrows the type
                         $entryId = \is_string($existingEntryId) ? $existingEntryId : $entryId;
                         $data['id'] = $entryId;
+                        $protectedEntry = $overwrittenEntry;
                     }
 
                     break;
@@ -878,6 +884,10 @@ class TablePressEntryCreator extends BaseEntryCreator
             }
         }
 
+        // Keep the editors-only switch, page password and unpublish date an editor set on the table (#1175)
+        $protectionNotes = EditorProtections::notes($protectedEntry, $data);
+        $data = EditorProtections::keep($protectedEntry, $data);
+
         // Save the entry
         $entry->data($data);
         $saved = $this->persistImportedEntry($entry);
@@ -895,6 +905,9 @@ class TablePressEntryCreator extends BaseEntryCreator
 
             return null;
         }
+
+        // Report what the overwrite kept or dropped, now that it has happened
+        EditorProtections::report($protectionNotes, $collectionHandle, $site, $savedSlug, $wordPressPostId);
 
         $output->writeln("  - <info>Saving entry with slug '$savedSlug' for collection '$collectionHandle'</info>");
 

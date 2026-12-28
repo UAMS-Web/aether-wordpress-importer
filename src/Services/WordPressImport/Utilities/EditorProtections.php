@@ -7,17 +7,18 @@ namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities;
 use Statamic\Entries\Entry;
 
 /**
- * Carries the protections an editor set on a person over an overwriting import (#1173).
+ * Carries the protections an editor set on an entry over an overwriting import (#1173, #1175).
  *
  * An overwrite replaces the entry's data, so a field the import does not write is dropped.
- * For these fields that makes a hidden person visible: `editors_only` takes the person out
+ * For these fields that makes a hidden entry visible: `editors_only` takes the entry out
  * of listings and search, `password_protected` with `visibility_password` and
- * `is_password_hashed` puts the page behind a password, and `unpublish_at` takes the person
+ * `is_password_hashed` puts the page behind a password, and `unpublish_at` takes the entry
  * down on a date. Each is kept from the stored entry unless the import itself hides the
- * person the same way, so a rerun never makes anybody more public than the entry was.
+ * entry the same way, so a rerun never makes an entry more public than it was.
+ * `SavesEntries::saveEntry()` calls it on every overwrite, and so does `TablePressEntryCreator::saveEntry()`, which saves tables itself.
  *
- * `publish_at` is not kept: it makes a person public rather than hiding them, and the import
- * writes it itself for a scheduled post, so keeping it would publish a person WordPress has
+ * `publish_at` is not kept: it makes an entry public rather than hiding it, and the import
+ * writes it itself for a scheduled post, so keeping it would publish an entry WordPress has
  * since withdrawn. A stored date the import drops is reported instead, and so is a stored
  * `editors_only` or `password_protected` kept over the import's false, since the import may
  * have written that true itself for a post WordPress has since made public. An editor's own
@@ -26,7 +27,7 @@ use Statamic\Entries\Entry;
 final class EditorProtections
 {
     /**
-     * The switch that keeps a person out of listings and search.
+     * The switch that keeps an entry out of listings and search.
      */
     public const string EDITORS_ONLY = 'editors_only';
 
@@ -69,7 +70,7 @@ final class EditorProtections
             return $data;
         }
 
-        // A person an editor took out of listings stays out, whatever WordPress says
+        // An entry an editor took out of listings stays out, whatever WordPress says
         if ($existing->get(self::EDITORS_ONLY) === true) {
             $data[self::EDITORS_ONLY] = true;
         }
@@ -128,6 +129,29 @@ final class EditorProtections
         }
 
         return $notes;
+    }
+
+    /**
+     * Read the WordPress post ID out of an import's entry ID, `slug-postId-random`.
+     *
+     * The report takes it from the entry being saved rather than from the processing
+     * context, which only a body conversion sets and nothing clears between items.
+     *
+     * @param  string  $entryId  The entry ID the import built
+     * @return string The post ID, or '' when the ID carries none
+     */
+    public static function postIdFromEntryId(string $entryId): string
+    {
+        $parts = \explode('-', $entryId);
+
+        // An ID with no post ID and random part names no post
+        if (\count($parts) < 3) {
+            return '';
+        }
+
+        $postId = $parts[\count($parts) - 2];
+
+        return \ctype_digit($postId) ? $postId : '';
     }
 
     /**
