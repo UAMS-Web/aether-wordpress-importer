@@ -697,6 +697,22 @@ describe('the entry data', function (): void {
             ->and($data)->toMatchArray(['_thumbnail_id' => null, 'featured_image_16_9' => null, 'featured_image_credit_query' => null]);
     });
 
+    it('owns exactly these post fields (#1194)', function (): void {
+        // Spelled out, so a field dropped from the list fails here
+        expect(PostEntryCreator::OWNED_FIELDS)->toBe([
+            '_thumbnail_id',
+            'featured_image_16_9',
+            'featured_image_credit_query',
+            'excerpt_display_query',
+            'title_options',
+            'cover_image_query',
+            'series_boilerplate_display_query',
+            'template',
+            'content',
+            'wordpress_author_login',
+        ]);
+    });
+
     it('writes every owned field, empty where the post has no value (#1194)', function (): void {
         postEntryRun(postEntryExport([['slug' => 'bare', 'content' => '']]), PostEntryTestConverter::returning([]));
         postEntryRun(postEntryExport([[

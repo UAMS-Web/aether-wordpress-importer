@@ -73,6 +73,11 @@ class PostEntryCreator extends BaseEntryCreator
      *
      * @var list<string>
      */
+    // PCOV records no line for a constant's value, so the mutation plugin never runs these
+    // items' mutants; PostEntryCreatorTest pins the whole array, and removing an item by
+    // hand fails it
+    // owner: @joshdaugherty, review: 2027-03-27
+    // @pest-mutate-ignore: RemoveArrayItem
     public const array OWNED_FIELDS = [
         '_thumbnail_id',
         'featured_image_16_9',
