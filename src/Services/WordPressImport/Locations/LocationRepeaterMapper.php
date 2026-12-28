@@ -47,6 +47,11 @@ final class LocationRepeaterMapper
      *
      * @var list<string>
      */
+    // PCOV records no line for a constant's value, so the mutation plugin never runs these
+    // items' mutants; LocationOwnedFieldsTest pins every item through ownedFields(), and
+    // removing one by hand fails it
+    // owner: @joshdaugherty, review: 2027-03-27
+    // @pest-mutate-ignore: RemoveArrayItem
     public const array FIELDS = ['phone_additional', 'npi', 'epic_dep_ids_query', 'epic_dep_ids', 'press_ganey_id', 'mychart_scheduling_options'];
 
     /**
