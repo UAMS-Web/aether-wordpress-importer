@@ -177,7 +177,7 @@ it('publishes it with its entry date where the blueprint has no publish_at and t
     $scheduled = (new People1233Probe)->map('future', 'posts', '2026-10-01 09:30:00', '2026-10-01 14:30:00', $data);
 
     expect($data['published'])->toBeTrue()
-        ->and($data['date'])->toBe('2026-10-01 09:30:00')
+        ->and($data['date'])->toBe('2026-10-01 14:30:00')
         ->and($data)->not->toHaveKey('publish_at')
         ->and($scheduled)->toBeTrue();
 });

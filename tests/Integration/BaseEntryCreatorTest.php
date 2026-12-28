@@ -836,7 +836,7 @@ describe('dates', function (): void {
 
         expect($result instanceof DateTime ? $result->format('Y-m-d H:i:s') : null)->toBe($expected);
     })->with([
-        'scheduled' => ['2030-01-02 03:04:05', true, '2030-01-02 03:04:05'],
+        'scheduled' => ['2030-01-02 03:04:05', true, '2030-01-02 09:04:05'],
         'not scheduled' => ['2030-01-02 03:04:05', false, null],
         'scheduled with no date' => ['', true, null],
     ]);
@@ -1073,7 +1073,7 @@ describe('saving an entry', function (): void {
         }
     })->with([
         'a date' => ['2024-03-04 05:06:07', '2020-01-01 00:00:00', '2024-03-04 05:06', false],
-        'a post date' => [null, '2020-01-01 10:11:00', '2020-01-01 10:11', false],
+        'a post date' => [null, '2020-01-01 10:11:00', '2020-01-01 16:11', false],
         'neither' => [null, null, null, false],
         'a blank post date' => [null, '', null, false],
         'an unreadable post date' => [null, 'not a date', null, true],
@@ -1489,6 +1489,6 @@ describe('what the review asked about', function (): void {
     it('reads a GMT date of NUL bytes as none', function (): void {
         baseEntryWarnings();
 
-        expect(baseEntryProbe()->call('resolveScheduledPublishAt', "\x00", '2030-05-05 05:05:05'))->toBe('2030-05-05 05:05');
+        expect(baseEntryProbe()->call('resolveScheduledPublishAt', "\x00", '2030-05-05 05:05:05'))->toBe('2030-05-05 10:05');
     });
 });

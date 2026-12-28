@@ -338,7 +338,7 @@ it('moves a dated entry to its new file when a rerun corrects its date, keeping 
     $entry->locale('default');
     $entry->id('dated-id');
     $entry->slug('dated');
-    $entry->date('2019-03-07 20:00');
+    $entry->date('2019-03-07-2000');
     $entry->data(['title' => 'Before']);
     $entry->save();
     EntryOverwriter::forget($entry);

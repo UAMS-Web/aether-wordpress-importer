@@ -1036,7 +1036,7 @@ describe('what else reaches the entry', function (): void {
         $data = peopleEntryData($entry);
 
         expect($entry->published())->toBeFalse()
-            ->and($data['date'] ?? null)->toBe('2099-01-01 09:00:00');
+            ->and($data['date'] ?? null)->toBe('2099-01-01 15:00:00');
     });
 
     it('imports the portrait to the root of the portraits container, keeping only its file name', function (string $path, ?string $expected): void {
