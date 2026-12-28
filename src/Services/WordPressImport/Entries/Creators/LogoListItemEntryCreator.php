@@ -785,8 +785,6 @@ class LogoListItemEntryCreator extends BaseEntryCreator
         unset(
             $metaData,
             $logoTitle,
-            $logoImageId,
-            $logoImagePath,
             $logoLink,
             $logoLinkText,
             $logoLinkTarget,
