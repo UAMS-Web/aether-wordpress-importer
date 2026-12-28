@@ -2068,3 +2068,13 @@ The standalone test bases now refuse stray HTTP: `StatamicTestCase` for `tests/I
 **This removes a declared surface item, so it is breaking** under the test recorded on 2026-09-21 above. The release that carries it leads with a breaking-change callout: the alias is gone, and the host uses `aether-publishing`'s gate before adopting that release.
 
 **Rejected: keeping the alias for a later release.** It was declared on the strength of being exposed rather than used, and what it exposed no longer exists, so keeping it only keeps a route to a server error.
+
+## 2026-12-27 An overwriting import writes `publish_at` empty when it does not schedule the item (#1217)
+
+**Decided by the project owner on 2026-12-27: option A.** The import writes `publish_at` as empty whenever it does not schedule the item, so an overwrite clears a schedule WordPress has withdrawn, as it does today, and the merge that keeps unwritten fields (#1199) leaves the rule #1175 set in place. The build is #1218, which #1199 needs before it can rely on this.
+
+**Accepted residual.** An editor's own schedule on an imported entry is dropped and reported on overwrite, as it is today.
+
+**Rejected: (B) the merge keeps a stored `publish_at`.** It reverses #1175's rule and lets a withdrawn schedule publish the entry, WP-Members gated ones included.
+
+**Rejected: (C) clear only a date the import wrote.** It needs a stored marker on every blueprint for a case option A already covers.
