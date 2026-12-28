@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Services\BardContentSanitizer;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Event;
 use Statamic\Entries\Entry;
 use Statamic\Events\EntrySaving;
@@ -170,6 +171,39 @@ function conditionEntry(string $slug): Entry
     return $entry;
 }
 
+/**
+ * The data of the one `clinical_conditions` entry whose slug starts with the given slug.
+ *
+ * @param  string  $slug  The slug
+ * @return array<array-key, mixed> The entry data, null values included
+ */
+function conditionData(string $slug): array
+{
+    $data = conditionEntry($slug)->data();
+    \assert($data instanceof Collection);
+
+    return $data->all();
+}
+
+it('writes every field it owns as null for a condition with no values, so an overwrite clears them (#1186)', function (): void {
+    conditionImportRun([MigrationApiFixtures::post('condition', ['id' => 340, 'slug' => 'empty-condition', 'title' => 'Empty Condition', 'author' => null, 'content' => '', 'meta' => []])]);
+
+    $data = conditionData('empty-condition');
+
+    // Each key present and null, not left out, or an overwrite would keep a stale value
+    foreach ([
+        'alternate_name', 'same_as', 'schema_additional_type', 'schema_code', 'excerpt', 'schema_infectious_agent', 'schema_infectious_agent_class', 'searchable',
+        'clinical_services', 'clinical_expertise', 'clinical_locations', 'clinical_providers', 'clinical_resources',
+        'schema_primary_prevention', 'schema_secondary_prevention', 'schema_possible_treatment', 'schema_typical_test',
+        'page_builder', 'wordpress_author_login',
+    ] as $field) {
+        expect($data)->toHaveKey($field)->and($data[$field])->toBeNull();
+    }
+
+    // The schema type always has a value, so it is never written empty
+    expect($data['schema_type'] ?? null)->toBe(['selections' => ['MedicalCondition'], 'value' => 'MedicalCondition']);
+});
+
 it('imports each condition on the clinical_condition blueprint, publishing only the published one', function (): void {
     conditionImportRun([
         MigrationApiFixtures::post('condition', ['id' => 301, 'slug' => 'heart-attack', 'title' => 'Heart Attack', 'meta' => []]),
@@ -240,7 +274,7 @@ it('puts a block or classic body in one page builder row headed by the title, hi
 it('adds no row for an empty body (#1035)', function (string $content): void {
     conditionImportRun([MigrationApiFixtures::post('condition', ['id' => 330, 'slug' => 'blank', 'title' => 'Blank', 'content' => $content, 'meta' => []])]);
 
-    expect(conditionEntry('blank')->has('page_builder'))->toBeFalse();
+    expect(conditionData('blank'))->toHaveKey('page_builder')->and(conditionData('blank')['page_builder'])->toBeNull();
 })->with(['', '<p> </p>', "<!-- wp:paragraph -->\n<p></p>\n<!-- /wp:paragraph -->"]);
 
 it('reports the ACF blocks of a body, which are not imported (#1035)', function (): void {
@@ -289,7 +323,7 @@ it('leaves out a medical code row the field cannot hold, reporting it with the c
         ['site' => 'default', 'post_id' => '307', 'title' => 'Unlisted code', 'detail' => "schema_medicalcode_0_schema_medicalcode_codingsystem: 'LOINC' is not one of DiseasesDB, ICD-10-CM, ICD-10-PCS, ICD-11, ICHI, ICPC-3, MeSH, SNOMED-CT, RxNorm, so the row is not imported"],
         ['site' => 'default', 'post_id' => '307', 'title' => 'Unlisted code', 'detail' => 'schema_medicalcode_1: not imported without name, which the field requires'],
     ])
-        ->and(conditionEntry('unlisted-code')->has('schema_code'))->toBeFalse();
+        ->and(conditionData('unlisted-code'))->toHaveKey('schema_code')->and(conditionData('unlisted-code')['schema_code'])->toBeNull();
 });
 
 it('reports a repeater count that is not digits, naming the condition, the key and the count', function (): void {
@@ -311,8 +345,8 @@ it('reports a repeater count that is not digits, naming the condition, the key a
         ['site' => 'default', 'post_id' => '306', 'title' => 'Uncounted', 'detail' => "schema_medicalcode: row count 'x' is not digits"],
     ])
         ->and($output)->toContain("Condition 306 'Uncounted': condition_alternate: row count 'two' is not digits; not imported.")
-        ->and(conditionEntry('uncounted')->has('alternate_name'))->toBeFalse()
-        ->and(conditionEntry('uncounted')->has('schema_code'))->toBeFalse();
+        ->and(conditionData('uncounted'))->toHaveKey('alternate_name')->and(conditionData('uncounted')['alternate_name'])->toBeNull()
+        ->and(conditionData('uncounted'))->toHaveKey('schema_code')->and(conditionData('uncounted')['schema_code'])->toBeNull();
 });
 
 it('leaves a saved condition alone under "Skip matching files", keeping it in the page data', function (): void {

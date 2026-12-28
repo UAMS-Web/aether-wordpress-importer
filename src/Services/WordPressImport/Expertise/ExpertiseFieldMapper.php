@@ -135,6 +135,27 @@ final class ExpertiseFieldMapper
     private readonly Closure $rowId;
 
     /**
+     * Every entry field `map()` can write, and every image field it hands the creator (#1187).
+     *
+     * An overwriting import keeps every stored field it does not write (#1176), so the
+     * creator writes each of these on every import, `null` where `map()` produced no
+     * value, and a field WordPress emptied is cleared rather than kept.
+     *
+     * @return list<string> The fields, in a fixed order
+     */
+    public static function fields(): array
+    {
+        $fields = ['featured_image_16_9', 'excerpt', 'alternate_name', 'same_as', 'video_url', 'podcast_topic_name_uams_health_talk'];
+
+        // Each section's four feature-page overrides
+        foreach (self::SECTIONS as $to) {
+            $fields = [...$fields, "{$to}_fpage_intro", "{$to}_fpage_excerpt", "{$to}_fpage_excerpt_query", "{$to}_fpage_featured_image"];
+        }
+
+        return [...$fields, ...array_values(self::INTROS), ...array_values(self::MEMBERS)];
+    }
+
+    /**
      * Create the mapper.
      *
      * @param  ?Closure  $rowId  Makes each row's id; a random 8-character id when null
