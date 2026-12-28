@@ -645,6 +645,31 @@ describe('hiding rows and columns', function (): void {
 });
 
 describe('saving a table', function (): void {
+    it('keeps the protections an editor set on a table it overwrites, and reports them once it has saved (#1175)', function (): void {
+        BlueprintFacade::find('collections.tables.table')?->delete();
+        tablePressCollection(withEditorsOnly: true);
+
+        tablePressRun(tablePressExport([['status' => 'private', 'meta' => tablePressMeta()]]));
+
+        // An editor puts the table behind a password and takes it down on a date
+        $entry = tablePressEntry('default_tablepress-12');
+        $entry->set('password_protected', true);
+        $entry->set('visibility_password', 'hash');
+        $entry->set('is_password_hashed', true);
+        $entry->set('unpublish_at', '2027-01-01 09:00');
+        $entry->save();
+        ImportWarningManager::clearWarnings();
+
+        tablePressRun(tablePressExport([['status' => 'publish', 'meta' => tablePressMeta()]]));
+        $rerun = tablePressEntry('default_tablepress-12');
+        $warnings = ImportWarningManager::getWarnings('content', 'editor_protections_to_check');
+
+        expect([$rerun->get('editors_only'), $rerun->get('password_protected'), $rerun->get('visibility_password'), $rerun->get('is_password_hashed'), $rerun->get('unpublish_at')])
+            ->toBe([true, true, 'hash', true, '2027-01-01 09:00'])
+            ->and(\array_column($warnings, 'post_id'))->toBe(['600'])
+            ->and(\array_column($warnings, 'notes'))->toBe([['editors_only: kept true although WordPress no longer sets it; an earlier import may have set it, so check whether the entry should stay hidden']]);
+    });
+
     it('publishes a table by its status, as Editors Only where it is private and the blueprint has the switch', function (string $status, bool $published, bool $editorsOnly): void {
         BlueprintFacade::find('collections.tables.table')?->delete();
         tablePressCollection(withEditorsOnly: true);

@@ -1106,6 +1106,33 @@ function pageEntryCollection(string $handle, string $blueprint, bool $structured
     $collection->save();
 }
 
+it('keeps editors-only on a page WordPress made public again, and reports it with the page\'s own post (#1175)', function (): void {
+    $blueprint = BlueprintFacade::find('collections.pages.basic_page');
+
+    if (! $blueprint instanceof Blueprint) {
+        throw new RuntimeException('No basic page blueprint.');
+    }
+
+    $blueprint->setContents(['fields' => [
+        ['handle' => 'title', 'field' => ['type' => 'text']],
+        ['handle' => 'editors_only', 'field' => ['type' => 'toggle']],
+    ]]);
+    $blueprint->save();
+
+    // The first run writes editors_only itself, for a private page
+    pageEntryRun(pageEntryExport([['id' => '830', 'slug' => 'gated', 'status' => 'private']]), PageEntryTestConverter::returning(pageEntryBody()));
+    $first = pageEntry('gated')->get('editors_only');
+    ImportWarningManager::clearWarnings();
+
+    pageEntryRun(pageEntryExport([['id' => '830', 'slug' => 'gated', 'status' => 'publish']]), PageEntryTestConverter::returning(pageEntryBody()));
+    $warnings = ImportWarningManager::getWarnings('content', 'editor_protections_to_check');
+
+    expect($first)->toBeTrue()
+        ->and(pageEntry('gated')->get('editors_only'))->toBeTrue()
+        ->and(\array_column($warnings, 'post_id'))->toBe(['830'])
+        ->and(\array_column($warnings, 'notes'))->toBe([['editors_only: kept true although WordPress no longer sets it; an earlier import may have set it, so check whether the entry should stay hidden']]);
+});
+
 describe('what else a run reads and writes', function (): void {
     it('runs the post and logo list term passes before any page', function (): void {
         pageEntryCollection('post_categories', 'post_category', true);

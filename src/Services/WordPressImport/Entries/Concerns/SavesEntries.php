@@ -19,6 +19,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\ImportWordPress;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\EntryOverwriter;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EditorProtections;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogContextHelper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\SlugGenerator;
@@ -85,6 +86,10 @@ trait SavesEntries
         $entryId = $entryIdValue;
         $entry = null;
         $overwrittenEntry = null;
+
+        // The post the report names, read before an overwrite adopts the stored ID (#1175)
+        $wordPressPostId = EditorProtections::postIdFromEntryId($entryIdValue);
+        $protectionNotes = [];
 
         // Without an explicit status, read the one the status mapping wrote, or leave it unpublished
         $published ??= ($data['published'] ?? false) === true;
@@ -271,6 +276,12 @@ trait SavesEntries
         // Until the tree is built, an overwritten entry keeps the WordPress parent it was placed by (#1023)
         if ($overwrittenEntry instanceof Entry) {
             $data = WordPressParent::carry($data, $overwrittenEntry);
+
+            // Keep the editors-only switch, page password and unpublish date an editor set, which
+            // the replaced data would otherwise drop, making a hidden entry public again; what an
+            // editor should check is reported once the save succeeds (#1173, #1175)
+            $protectionNotes = EditorProtections::notes($overwrittenEntry, $data);
+            $data = EditorProtections::keep($overwrittenEntry, $data);
         }
 
         // Record the references its blocks still wait for, so a later run can fill them in (#998)
@@ -293,6 +304,9 @@ trait SavesEntries
 
             return null;
         }
+
+        // Report what the overwrite kept or dropped, now that it has happened
+        EditorProtections::report($protectionNotes, $collectionHandle, $site, $entrySlug, $wordPressPostId);
 
         // ---
         // Refresh Stache cache to ensure the entry is available for immediate queries.

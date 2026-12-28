@@ -240,6 +240,7 @@ afterEach(function (): void {
     BaseEntryCreator::clearTaxonomyCaches();
     ImportWarningManager::clearWarnings();
     ProcessingContext::clearWordPressPageLink();
+    ProcessingContext::clearWordPressPostId();
 
     foreach (['collections.things.thing'] as $handle) {
         $blueprint = BlueprintFacade::find($handle);
@@ -1235,9 +1236,62 @@ describe('the entry half, more closely', function (): void {
             ->and($output->fetch())->toContain("Created entry 'thing'");
     });
 
-    it('leaves the existing entry as it was and reports it when the overwrite is refused', function (): void {
-        baseEntryCollection();
+    it('keeps the editors-only switch, page password and schedule an editor set when it overwrites (#1175)', function (): void {
+        baseEntryCollection(['editors_only', 'password_protected', 'visibility_password', 'is_password_hashed', 'unpublish_at', 'note']);
+        $existing = baseEntryMake('thing-7-AAAAAAAAAAAAAAAA', 'thing');
+        $existing->set('editors_only', true);
+        $existing->set('password_protected', true);
+        $existing->set('visibility_password', 'hash');
+        $existing->set('is_password_hashed', true);
+        $existing->set('unpublish_at', '2027-01-01 09:00');
+        $existing->set('note', 'By hand');
+        $existing->save();
+
+        baseEntryProbe()->call('saveEntry', 'things', 'default', 'thing', ['title' => 'New', 'editors_only' => false, 'id' => 'thing-7-BBBBBBBBBBBBBBBB'], new BufferedOutput);
+        $saved = EntryFacade::find('thing-7-AAAAAAAAAAAAAAAA');
+
+        // The protections stay, and an ordinary hand-edited field is still replaced
+        expect($saved instanceof Entry ? [$saved->get('editors_only'), $saved->get('password_protected'), $saved->get('visibility_password'), $saved->get('is_password_hashed'), $saved->get('unpublish_at'), $saved->get('note')] : null)
+            ->toBe([true, true, 'hash', true, '2027-01-01 09:00', null]);
+    });
+
+    it('keeps the protections on a localized entry on a second site, and reports a dropped publish date (#1175)', function (): void {
+        baseEntryCollection(['editors_only', 'unpublish_at', 'publish_at']);
         baseEntryMake('thing-7-AAAAAAAAAAAAAAAA', 'thing');
+        $other = baseEntryMake('thing-7-CCCCCCCCCCCCCCCC', 'thing', 'other');
+        $other->set('editors_only', true);
+        $other->set('unpublish_at', '2027-01-01 09:00');
+        $other->set('publish_at', '2030-01-02 03:04');
+        $other->save();
+        ImportWarningManager::clearWarnings();
+
+        // An earlier item's body conversion left another post in the processing context
+        ProcessingContext::setWordPressPostId('999');
+
+        baseEntryProbe()->call('saveEntry', 'things', 'other', 'thing', ['title' => 'New', 'editors_only' => false, 'id' => 'thing-7-DDDDDDDDDDDDDDDD'], new BufferedOutput);
+        $saved = EntryFacade::find('thing-7-CCCCCCCCCCCCCCCC');
+        $untouched = EntryFacade::find('thing-7-AAAAAAAAAAAAAAAA');
+        $warnings = ImportWarningManager::getWarnings('content', 'editor_protections_to_check');
+
+        expect($saved instanceof Entry ? [$saved->get('editors_only'), $saved->get('unpublish_at'), $saved->get('publish_at')] : null)
+            ->toBe([true, '2027-01-01 09:00', null])
+            ->and($untouched instanceof Entry ? $untouched->get('editors_only') : 'missing')->toBeNull()
+            ->and($warnings)->toHaveCount(1)
+            ->and(\array_column($warnings, 'site'))->toBe(['other'])
+            ->and(\array_column($warnings, 'post_id'))->toBe(['7'])
+            ->and(\array_column($warnings, 'notes'))->toBe([[
+                'editors_only: kept true although WordPress no longer sets it; an earlier import may have set it, so check whether the entry should stay hidden',
+                "publish_at: dropped the stored date 2030-01-02 03:04, because WordPress no longer schedules it; set it again if it was an editor's",
+            ]]);
+    });
+
+    it('leaves the existing entry as it was and reports it when the overwrite is refused', function (): void {
+        baseEntryCollection(['publish_at']);
+        $existing = baseEntryMake('thing-7-AAAAAAAAAAAAAAAA', 'thing');
+
+        // A stored date the refused overwrite would have dropped, so a note would be wrong
+        $existing->set('publish_at', '2030-01-02 03:04');
+        $existing->save();
         ImportWarningManager::clearWarnings();
         $warnings = baseEntryWarnings();
         Event::listen(EntrySaving::class, static fn (): bool => false);
@@ -1250,6 +1304,7 @@ describe('the entry half, more closely', function (): void {
         expect($result instanceof Entry ? [$result->id(), $result->get('title')] : null)->toBe(['thing-7-AAAAAAAAAAAAAAAA', 'thing'])
             ->and($saved instanceof Entry ? $saved->get('title') : null)->toBe('thing')
             ->and(ImportWarningManager::getWarnings('content', 'overwrite_refused'))->toBe([$details])
+            ->and(ImportWarningManager::getWarnings('content', 'editor_protections_to_check'))->toBe([])
             ->and(baseEntryLogged($warnings)[0][0] ?? null)->toContain('BaseEntryCreator::saveEntry: The site refused the overwrite, so the existing entry was left as it was')
             ->and(baseEntryLogged($warnings)[0][1] ?? null)->toMatchArray($details)
             ->and($output->fetch())->toBe("Left entry 'thing' in 'things' as it was: the site refused the overwrite.".PHP_EOL);
