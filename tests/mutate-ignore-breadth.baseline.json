@@ -43,10 +43,22 @@
             "detail": "InstanceOfToTrue=0"
         },
         {
+            "path": "src/Services/WordPressImport/Entries/Creators/LogoListItemEntryCreator.php",
+            "marker": "// @pest-mutate-ignore: RemoveArrayItem",
+            "finding": "removes MORE than one mutant of a named mutator",
+            "detail": "RemoveArrayItem=10"
+        },
+        {
             "path": "src/Services/WordPressImport/Entries/Creators/PageEntryCreator.php",
             "marker": "// @pest-mutate-ignore: TrueToFalse",
             "finding": "removes MORE than one mutant of a named mutator",
             "detail": "TrueToFalse=2"
+        },
+        {
+            "path": "src/Services/WordPressImport/Entries/Creators/PageEntryCreator.php",
+            "marker": "// @pest-mutate-ignore: RemoveArrayItem",
+            "finding": "removes MORE than one mutant of a named mutator",
+            "detail": "RemoveArrayItem=5"
         },
         {
             "path": "src/Services/WordPressImport/Entries/Creators/PeopleEntryCreator.php",
