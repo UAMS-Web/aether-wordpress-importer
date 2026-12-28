@@ -2068,3 +2068,47 @@ The standalone test bases now refuse stray HTTP: `StatamicTestCase` for `tests/I
 **This removes a declared surface item, so it is breaking** under the test recorded on 2026-09-21 above. The release that carries it leads with a breaking-change callout: the alias is gone, and the host uses `aether-publishing`'s gate before adopting that release.
 
 **Rejected: keeping the alias for a later release.** It was declared on the strength of being exposed rather than used, and what it exposed no longer exists, so keeping it only keeps a route to a server error.
+
+## 2026-12-27 An overwriting import writes `publish_at` empty when it does not schedule the item (#1217)
+
+**Decided by the project owner on 2026-12-27: option A.** The import writes `publish_at` as empty whenever it does not schedule the item, so an overwrite clears a schedule WordPress has withdrawn, as it does today, and the merge that keeps unwritten fields (#1199) leaves the rule #1175 set in place. The build is #1218, which #1199 needs before it can rely on this.
+
+**Accepted residual.** An editor's own schedule on an imported entry is dropped and reported on overwrite, as it is today.
+
+**Rejected: (B) the merge keeps a stored `publish_at`.** It reverses #1175's rule and lets a withdrawn schedule publish the entry, WP-Members gated ones included.
+
+**Rejected: (C) clear only a date the import wrote.** It needs a stored marker on every blueprint for a case option A already covers.
+
+## 2026-12-27 `FieldMapper` writes the explicit empty for the fields it owns (#1215)
+
+**Decided by the project owner on 2026-12-27: option A.** `FieldMapper` keeps one list of the fields `mapFields()` can write, and writes `null` for each one an item has no postmeta for. Every creator that runs the mapper (page, post, people, reusable block and TablePress) then clears a mapper field removed in WordPress once an overwrite merges stored data (#1176, #1199). The page creator's own list of those fields from #1192 moves into the mapper. The build is #1219, and #1199 waits on it.
+
+**Accepted residual.** Fields only pages use, such as `featured_image_16_9` and `header_marketing_landing_page`, are written as `null` for people and tables too. Statamic leaves `null` out of the file, so nothing reaches disk, but those creators' tests see the extra keys.
+
+**Rejected: each creator lists the mapper fields its blueprint carries.** The list would be repeated in five creators, and a field later added to the mapper would be cleared by none of them until each list was updated.
+
+**Rejected: leave the mapper fields out.** It gives up, for these fields, the guarantee #1176 decided for every field the import writes.
+
+## 2026-12-27 A person keeps an editor's worker switch when WordPress has no Workday id (#1216)
+
+**Decided by the project owner on 2026-12-27: option C.** When WordPress has no Workday id for a person, an overwrite keeps the `uams_worker_query` and `uams_worker_subtype` stored on the entry, as #1173 does for the visibility level. The import still writes the `uams_workday_id` group, and clears it when WordPress has none. When WordPress has a Workday id, the import writes all three. `PeopleEntryCreator` reads the stored entry before the save to do this (#1193).
+
+**Accepted residual.** A `true` switch the import set for an id later removed in WordPress stays, since nothing records who set it.
+
+**Rejected: the import owns all three.** It clears an editor's switch on every overwrite of a person whose WordPress record has no Workday id.
+
+**Rejected: the import owns only the id group.** It keeps an editor's value once #1199 makes the save merge, but leaves the rule to the merge instead of stating it in code.
+
+## 2026-12-28 A People Showcase short biography is imported into `bio_short` whole, whatever its length (#1224)
+
+**Decided by the project owner on 2026-12-28.** The import writes the short biography into `bio_short` as written, however long it is. This replaces the constraint that `bio_short` never holds more than the 160 characters its field allows. Every word of the source text is kept, with no editor work before the import and no change to the `aether-people` blueprint. The importer saves an entry without running the field's validation (read in the source, not run). The build is #1172, which covers the Team Showcase value on the same code path.
+
+**Accepted cost.** An entry whose `bio_short` is over 160 characters fails the field's validation when saved in the Control Panel until the text is cut. By the exports measured on the issue, that is up to 1,418 People Showcase and 6 Team Showcase entries.
+
+**Rejected: (1) move a long value to `bio` when there is no full biography, and report it otherwise.** It keeps every entry valid and was the recommendation, but costs editors 705 People Showcase posts.
+
+**Rejected: (2) cut the value into `bio_short`.** The text is lost and a cut entry looks complete.
+
+**Rejected: (3) leave a long value out and report it.** It leaves 718 People Showcase entries without a biography.
+
+**Rejected: (4) change the `bio_short` field.** It moves the work to `aether-people` and changes a definition shared through `aether-shared`.

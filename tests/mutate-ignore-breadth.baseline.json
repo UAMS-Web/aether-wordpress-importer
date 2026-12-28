@@ -43,10 +43,22 @@
             "detail": "InstanceOfToTrue=0"
         },
         {
+            "path": "src/Services/WordPressImport/Entries/Creators/LogoListItemEntryCreator.php",
+            "marker": "// @pest-mutate-ignore: RemoveArrayItem",
+            "finding": "removes MORE than one mutant of a named mutator",
+            "detail": "RemoveArrayItem=10"
+        },
+        {
             "path": "src/Services/WordPressImport/Entries/Creators/PageEntryCreator.php",
             "marker": "// @pest-mutate-ignore: TrueToFalse",
             "finding": "removes MORE than one mutant of a named mutator",
             "detail": "TrueToFalse=2"
+        },
+        {
+            "path": "src/Services/WordPressImport/Entries/Creators/PageEntryCreator.php",
+            "marker": "// @pest-mutate-ignore: RemoveArrayItem",
+            "finding": "removes MORE than one mutant of a named mutator",
+            "detail": "RemoveArrayItem=5"
         },
         {
             "path": "src/Services/WordPressImport/Entries/Creators/PostEntryCreator.php",
@@ -155,6 +167,12 @@
             "marker": "// @pest-mutate-ignore: RemoveArrayItem, IncrementInteger, DecrementInteger",
             "finding": "removes MORE than one mutant of a named mutator",
             "detail": "RemoveArrayItem=2, IncrementInteger=2, DecrementInteger=2"
+        },
+        {
+            "path": "src/Services/WordPressImport/Locations/LocationRepeaterMapper.php",
+            "marker": "// @pest-mutate-ignore: RemoveArrayItem",
+            "finding": "removes MORE than one mutant of a named mutator",
+            "detail": "RemoveArrayItem=6"
         },
         {
             "path": "src/Services/WordPressImport/MigrationApi/AttachmentReferenceCollector.php",
