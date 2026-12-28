@@ -88,6 +88,27 @@ final class ConditionFieldMapper
     ];
 
     /**
+     * Every entry field `map()` can write (#1186).
+     *
+     * An overwriting import keeps every stored field it does not write (#1176), so the
+     * creator writes each of these on every import, `null` where `map()` produced no
+     * value, and a field WordPress emptied is cleared rather than kept.
+     *
+     * @var list<string>
+     */
+    public const array FIELDS = [
+        'alternate_name',
+        'same_as',
+        'schema_additional_type',
+        'schema_code',
+        'excerpt',
+        'schema_type',
+        'schema_infectious_agent',
+        'schema_infectious_agent_class',
+        'searchable',
+    ];
+
+    /**
      * Makes each row's id.
      */
     private readonly Closure $rowId;

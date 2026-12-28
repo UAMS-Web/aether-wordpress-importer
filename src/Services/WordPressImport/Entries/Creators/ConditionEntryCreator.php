@@ -205,7 +205,9 @@ class ConditionEntryCreator extends BaseEntryCreator
             ...$fields['data'],
             ...$links['data'],
             'original_wordpress_url' => $link,
-            // The author key the migration redirect generator reads (wordpress-importer-archive#446)
+            // The author key the migration redirect generator reads (wordpress-importer-archive#446),
+            // written empty when the condition has no author so an overwrite clears a stale one (#1186)
+            'wordpress_author_login' => null,
             ...XpathHelper::extractMigrationRedirectMetadata($condition),
             // The WordPress post this entry came from, named with its site (#928)
             ...WordPressSource::forItem($xmlParser->getBaseBlogUrl(), $condition),
@@ -228,6 +230,14 @@ class ConditionEntryCreator extends BaseEntryCreator
             $entryId
         );
         $data = [...$data, ...$content['data']];
+
+        // Write every field the import owns that has no value as null, so an overwrite clears
+        // one WordPress emptied rather than keeping it (#1176, #1186)
+        foreach ([...ConditionFieldMapper::FIELDS, ...array_column(self::RELATIONSHIPS, 'field'), 'page_builder'] as $field) {
+            if (! \array_key_exists($field, $data)) {
+                $data[$field] = null;
+            }
+        }
 
         // Report every value left out, and every value to check
         $this->report('condition_values_not_imported', '; not imported', [...$fields['unreadable'], ...$links['unreadable'], ...$content['unreadable']], $site, $postId, $title, $output);

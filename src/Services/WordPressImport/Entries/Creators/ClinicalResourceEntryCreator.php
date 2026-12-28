@@ -301,7 +301,9 @@ class ClinicalResourceEntryCreator extends BaseEntryCreator
             ...$fields['data'],
             ...ClinicalResourceFieldMapper::withPublishDependency($links['data']),
             'original_wordpress_url' => $link,
-            // The author key the migration redirect generator reads (wordpress-importer-archive#446)
+            // The author key the migration redirect generator reads (wordpress-importer-archive#446),
+            // written empty when the resource has no author so an overwrite clears a stale one (#1185)
+            'wordpress_author_login' => null,
             ...XpathHelper::extractMigrationRedirectMetadata($resource),
             // The WordPress post this entry came from, named with its site (#928)
             ...WordPressSource::forItem($xmlParser->getBaseBlogUrl(), $resource),
@@ -364,6 +366,10 @@ class ClinicalResourceEntryCreator extends BaseEntryCreator
         if ($documents !== []) {
             $data['documents'] = $documents;
         }
+
+        // Write every field the import owns that has no value as null, so an overwrite clears
+        // one WordPress emptied rather than keeping it (#1176, #1185)
+        $this->writeEmptyOwnedFields($data, $blueprint, $collectionHandle);
 
         // Report every value left out, and every value to check
         $this->report('clinical_resource_values_not_imported', '; not imported', [...$fields['unreadable'], ...$links['unreadable'], ...$files], $site, $postId, $title, $output);
@@ -457,6 +463,40 @@ class ClinicalResourceEntryCreator extends BaseEntryCreator
         // check guards an asset importer that answers an empty path
         // @pest-mutate-ignore: EmptyStringToNotEmpty
         return $path === '' ? null : $path;
+    }
+
+    /**
+     * Write each field the import owns, and has no value for, as null (#1185).
+     *
+     * An overwriting import keeps every stored field it does not write (#1176), so a
+     * field WordPress emptied must be written empty or the stale value survives. The
+     * owned fields are the mapped values (`ClinicalResourceFieldMapper::ownedFields()`),
+     * the links the blueprint imports, and the featured image's credit toggle where the
+     * blueprint carries it. A value already in the data is left as it is.
+     *
+     * @param  array<int|string, mixed>  &$data  The entry data, completed in place
+     * @param  string  $blueprint  The blueprint the resource is saved under
+     * @param  string  $collectionHandle  The collection the resource is saved in
+     */
+    private function writeEmptyOwnedFields(
+        array &$data,
+        string $blueprint,
+        string $collectionHandle
+    ): void {
+        // The links a spotlight imports differ from every other blueprint's
+        $relationships = $blueprint === ClinicalResourceFieldMapper::SPOTLIGHT ? self::SPOTLIGHT_RELATIONSHIPS : self::RELATIONSHIPS;
+        $fields = [...ClinicalResourceFieldMapper::ownedFields($blueprint), ...array_column($relationships, 'field')];
+
+        // The credit toggle, only where the blueprint has the field
+        if (FeaturedImageCreditResolver::blueprintCarriesToggle($collectionHandle, $blueprint)) {
+            $fields[] = 'featured_image_credit_query';
+        }
+
+        foreach ($fields as $field) {
+            if (! \array_key_exists($field, $data)) {
+                $data[$field] = null;
+            }
+        }
     }
 
     /**

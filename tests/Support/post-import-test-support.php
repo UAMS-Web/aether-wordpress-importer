@@ -2247,10 +2247,8 @@ Aenean massa cum sociis natoque penatibus.';
         foreach ($entryVariantType['yaml_assertions'] as $fieldName => $assertion) {
             $field = $assertion['field'] ?? null;
             $type = $assertion['type'] ?? null;
-            if (
-                ! \is_string($field)
-                || ! \is_string($type)
-            ) {
+            // The case shape types `type` as a string, so only the field is checked
+            if (! \is_string($field)) {
                 throw new InvalidArgumentException(
                     "Invalid YAML assertion for '{$fieldName}' in '{$baseTestName}'."
                 );

@@ -213,6 +213,54 @@ final class ClinicalResourceFieldMapper
     }
 
     /**
+     * The entry fields this mapper can write for a blueprint (#1185).
+     *
+     * An overwriting import keeps every stored field it does not write (#1176), so the
+     * creator writes each of these on every import, `null` where `map()` produced no
+     * value, and a field WordPress emptied is cleared rather than kept. A rich-text value
+     * inside a replicator row counts as its row's field. The links the creator resolves
+     * are not listed here; the creator names those itself.
+     *
+     * @param  string  $blueprint  A blueprint from `BLUEPRINTS`
+     * @return list<string> The top-level entry fields, in a fixed order
+     */
+    public static function ownedFields(
+        string $blueprint
+    ): array {
+        // A Provider Spotlight carries its own fields, and the tether seeded from its provider
+        if ($blueprint === self::SPOTLIGHT) {
+            return ['spotlight_qa', 'spotlight_phone', 'spotlight_image_wide', self::PUBLISH_DEPENDENCY];
+        }
+
+        // The values every other blueprint reads, the excerpt apart from a document's
+        $fields = ['title_short', 'syndication_query', 'syndication_url'];
+
+        if ($blueprint !== 'document') {
+            $fields[] = 'excerpt';
+        }
+
+        // The values only one blueprint carries
+        $fields = [...$fields, ...match ($blueprint) {
+            'article' => ['syndication_source', 'nci_embed'],
+            'video' => ['segments'],
+            'document' => ['documents'],
+            default => [],
+        }];
+
+        // The rich-text fields, a dotted path counting as its row's field
+        foreach (self::BODIES[$blueprint] ?? [] as $field) {
+            $fields[] = explode('.', $field)[0];
+        }
+
+        // The image fields, appended one at a time so their WordPress keys are dropped
+        foreach ([...self::IMAGES, ...self::BLUEPRINT_IMAGES[$blueprint] ?? []] as $field) {
+            $fields[] = $field;
+        }
+
+        return $fields;
+    }
+
+    /**
      * Create the mapper.
      *
      * @param  ?Closure  $rowId  Makes each row's id; a random 8-character id when null

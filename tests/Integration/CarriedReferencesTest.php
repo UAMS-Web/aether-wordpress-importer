@@ -651,7 +651,7 @@ it('fills in an entry\'s relationship in the invocation after the one that impor
     (new DeferredProcessingCoordinator)->processFinal('default', new BufferedOutput);
     $condition = carriedOnlyId('clinical_conditions');
 
-    expect(carriedData($condition))->not->toHaveKey('clinical_expertise')
+    expect(carriedData($condition)['clinical_expertise'] ?? null)->toBeNull()
         ->and(carriedData($condition)['wordpress_unresolved_references'] ?? null)->toEqual([
             ['set' => null, 'field' => 'clinical_expertise', 'wordpress_type' => 'expertise', 'order' => [['source' => carriedSource(518)]]],
         ])
