@@ -155,7 +155,7 @@ it('imports a fellow with no faculty appointment without a Faculty Role row', fu
     $fellow = fellowImport($appointment);
 
     expect($fellow->get('trainee_type'))->toBe('fellow')
-        ->and($fellow->has('job_title'))->toBeFalse();
+        ->and($fellow->get('job_title'))->toBeNull();
 })->with([
     'no rows stored' => [[]],
     'a zero row count' => [['physician_academic_appointment' => '0']],
