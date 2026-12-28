@@ -1256,6 +1256,7 @@ it('writes every field it owns as null for a resource with no values, so an over
 
     // Each key present and null, not left out, or an overwrite would keep a stale value
     foreach ([...$fields, ...$links, 'wordpress_author_login'] as $field) {
+        \assert(\is_string($field));
         expect($data)->toHaveKey($field)->and($data[$field])->toBeNull();
     }
 })->with([
