@@ -63,6 +63,35 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
 class PostEntryCreator extends BaseEntryCreator
 {
     /**
+     * The fields a post may have no value for (#1194).
+     *
+     * An overwriting import keeps every stored field it does not write (#1176), so each
+     * of these is written on every import, `null` where the post has no value. A field
+     * this creator starts writing only sometimes belongs here. The fields
+     * `FieldMapper` writes from shared postmeta are #1215's to decide, and a stored
+     * `publish_at` is #1217's.
+     *
+     * @var list<string>
+     */
+    // PCOV records no line for a constant's value, so the mutation plugin never runs these
+    // items' mutants; PostEntryCreatorTest pins the whole array, and removing an item by
+    // hand fails it
+    // owner: @joshdaugherty, review: 2027-03-27
+    // @pest-mutate-ignore: RemoveArrayItem
+    public const array OWNED_FIELDS = [
+        '_thumbnail_id',
+        'featured_image_16_9',
+        'featured_image_credit_query',
+        'excerpt_display_query',
+        'title_options',
+        'cover_image_query',
+        'series_boilerplate_display_query',
+        'template',
+        'content',
+        'wordpress_author_login',
+    ];
+
+    /**
      * Reorders a post's category nicenames so its Yoast primary category leads.
      *
      * The Statamic newsroom treats the first category as the primary one, shown on
@@ -906,6 +935,11 @@ class PostEntryCreator extends BaseEntryCreator
                 $attachments,
                 $output
             );
+
+            // Write each owned field with no value as null, so an overwrite clears it (#1194)
+            foreach (self::OWNED_FIELDS as $field) {
+                $data[$field] ??= null;
+            }
 
             // Add updated_at field from post modified date
             $this->addUpdatedAtField(
