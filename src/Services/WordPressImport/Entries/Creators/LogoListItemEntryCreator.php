@@ -58,6 +58,32 @@ class LogoListItemEntryCreator extends BaseEntryCreator
     private array $logoCategories = [];
 
     /**
+     * Every entry field the import writes from the item's postmeta (#1191).
+     *
+     * An overwriting import keeps every stored field it does not write (#1176), so
+     * each of these is written on every import, `null` where WordPress has no value.
+     *
+     * @var list<string>
+     */
+    // PCOV records no line for a constant's value, so the mutation plugin never runs these
+    // items' mutants; LogoListItemEntryCreatorTest pins the whole array, and removing an item by
+    // hand fails it
+    // owner: @joshdaugherty, review: 2027-03-27
+    // @pest-mutate-ignore: RemoveArrayItem
+    public const array OWNED_FIELDS = [
+        'logo_title',
+        'logo_image',
+        'logo_link',
+        'logo_link_text',
+        'logo_link_target',
+        'logos_item_categories',
+        'logos_item_labels',
+        'logo_shortdescr',
+        '_thumbnail_id',
+        'logo_longdescr',
+    ];
+
+    /**
      * Returns the WordPress taxonomies a logo list import needs imported first.
      *
      * Shared with {@see PageEntryCreator}, whose logo-list blocks reference the
@@ -500,6 +526,13 @@ class LogoListItemEntryCreator extends BaseEntryCreator
             $isScheduledPost
         );
 
+        // Write each owned field WordPress has no value for as null, so an overwrite clears it (#1176)
+        foreach (self::OWNED_FIELDS as $field) {
+            if (! \array_key_exists($field, $data)) {
+                $data[$field] = null;
+            }
+        }
+
         // The WordPress post this entry came from, named with its site (#928)
         $data = \array_replace($data, WordPressSource::forItem($xmlParser->getBaseBlogUrl(), $logoListItem));
 
@@ -618,27 +651,21 @@ class LogoListItemEntryCreator extends BaseEntryCreator
             $data['logo_title'] = $logoTitle;
         }
 
-        // Map logo image
-        $logoImageId = $metaData['logo_image'] ?? '';
-
-        // Check if the logo image ID is not empty
-        if ($logoImageId !== '') {
-            // Import the logo image file with graceful handling for disabled uploads
-            $logoImagePath = FileProcessor::importFileFromAttachmentWithDisabledUploadHandling(
-                $logoImageId,
-                $attachments,
-                $site,
-                $assetImporter,
-                $output,
-                'logos_unrestricted',
-                'logo image',
-                'LogoListItemEntryCreator::mapLogoMetadata',
-                $originalWordPressUrl
-            );
-
-            // Set the logo image path in the data array
-            $data['logo_image'] = $logoImagePath;
-        }
+        // ---
+        // Map logo image. An empty ID imports nothing and returns null, so an item with
+        // no logo image writes the field as null, which an overwrite then clears (#1191).
+        // ---
+        $data['logo_image'] = FileProcessor::importFileFromAttachmentWithDisabledUploadHandling(
+            $metaData['logo_image'] ?? '',
+            $attachments,
+            $site,
+            $assetImporter,
+            $output,
+            'logos_unrestricted',
+            'logo image',
+            'LogoListItemEntryCreator::mapLogoMetadata',
+            $originalWordPressUrl
+        );
 
         // Map logo link
         $logoLink = $metaData['logo_link'] ?? '';
@@ -763,8 +790,6 @@ class LogoListItemEntryCreator extends BaseEntryCreator
         unset(
             $metaData,
             $logoTitle,
-            $logoImageId,
-            $logoImagePath,
             $logoLink,
             $logoLinkText,
             $logoLinkTarget,
