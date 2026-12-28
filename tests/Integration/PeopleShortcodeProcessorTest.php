@@ -7,6 +7,7 @@ use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\PeopleShortcodeProcessor;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
@@ -18,8 +19,9 @@ use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
  * term is queued for creation and recorded against its page. `display` selects the detail
  * fields and the filter, and `url` selects the link behavior. `orderby` is
  * `PeopleShortcodeOrderByTest`, and attribute normalization is `ShortcodeBlockProcessorTest`.
+ * `ids` and `exclude` read as comma-separated lists of WordPress people IDs (#1179).
  *
- * The Linux/PHP 8.4.27/PCOV default population contains 180 mutants: 174 tested
+ * Before #1179's people ID lists, the Linux/PHP 8.4.27/PCOV default population held 180 mutants: 174 tested
  * by the runner and six uncovered constant-array removals. Direct plugin
  * controls detect all six through order output or unexpected warnings; the
  * unchanged order suite passes. The three strict word-list membership
@@ -37,11 +39,14 @@ beforeEach(function (): void {
     BaseEntryCreator::clearDeferredTermQueue();
     ProcessingContext::clearWordPressPageLink();
     ProcessingContext::clearFormConfigContext();
+    ImportWarningManager::clearWarnings();
 });
 
 afterEach(function (): void {
     PeopleShortcodeProcessor::resetTermsUsed();
     BaseEntryCreator::clearDeferredTermQueue();
+    ImportWarningManager::clearWarnings();
+    ProcessingContext::clearWordPressPageLink();
 });
 
 /**
@@ -169,6 +174,81 @@ it('reads an integer attribute from a number or numeric text', function (mixed $
     'other text' => ['all', 0],
     'a list' => [[12], 0],
 ]);
+
+it('stores a list of people IDs as the field writes it, and one ID as an integer', function (string $value, int|string $expected): void {
+    expect(peopleValues(['ids' => $value, 'exclude' => $value]))->toMatchArray([
+        'id_include' => $expected,
+        'id_exclude' => $expected,
+    ]);
+    expect(ImportWarningManager::getWarnings('content', 'unreadable_people_shortcode_ids'))->toBe([]);
+})->with([
+    'two IDs' => ['7,11', '7,11'],
+    'three IDs with spaces' => [' 7, 11 ,42', '7,11,42'],
+    'a trailing comma' => ['7,11,', '7,11'],
+    'an empty part between IDs' => ['7,,11', '7,11'],
+    'one ID' => ['7', 7],
+    'one ID in a list' => ['7,', 7],
+]);
+
+it('keeps the whole numbers in a people ID list and reports the rest, naming the page', function (): void {
+    ProcessingContext::setWordPressPageLink('https://example.test/our-team/');
+
+    $values = peopleValues(['ids' => '7,abc,11', 'exclude' => '-3'], pageSlug: 'our-team');
+
+    expect($values['id_include'])->toBe('7,11');
+    expect($values['id_exclude'])->toBe(0);
+    expect(ImportWarningManager::getWarnings('content', 'unreadable_people_shortcode_ids'))->toBe([
+        [
+            'site' => 'default',
+            'page_slug' => 'our-team',
+            'page_url' => 'https://example.test/our-team/',
+            'attribute' => 'ids',
+            'value' => '7,abc,11',
+            'ignored' => ['abc'],
+            'reason' => 'A people shortcode ID list holds values that are not whole numbers. '
+                .'They were left out; the IDs that are whole numbers were kept.',
+        ],
+        [
+            'site' => 'default',
+            'page_slug' => 'our-team',
+            'page_url' => 'https://example.test/our-team/',
+            'attribute' => 'exclude',
+            'value' => '-3',
+            'ignored' => ['-3'],
+            'reason' => 'A people shortcode ID list holds values that are not whole numbers. '
+                .'They were left out; the IDs that are whole numbers were kept.',
+        ],
+    ]);
+});
+
+it('reports a negative integer people ID and stores 0, as it does the text', function (int|string $value): void {
+    expect(peopleValues(['ids' => $value])['id_include'])->toBe(0);
+    expect(\array_column(ImportWarningManager::getWarnings('content', 'unreadable_people_shortcode_ids'), 'ignored'))->toBe([['-3']]);
+})->with([
+    'an integer' => [-3],
+    'text' => ['-3'],
+]);
+
+it('keeps one remaining whole number in a people ID list as an integer', function (): void {
+    expect(peopleValues(['ids' => 'abc,7'])['id_include'])->toBe(7);
+    expect(ImportWarningManager::getWarnings('content', 'unreadable_people_shortcode_ids'))->toHaveCount(1);
+});
+
+it('names no page in the report when there is none', function (): void {
+    peopleValues(['ids' => 'all']);
+
+    $warnings = ImportWarningManager::getWarnings('content', 'unreadable_people_shortcode_ids');
+
+    expect($warnings)->toHaveCount(1)
+        ->and(\array_column($warnings, 'page_slug'))->toBe(['none'])
+        ->and(\array_column($warnings, 'page_url'))->toBe([null]);
+});
+
+it('stores 0 without a report when the shortcode names no people IDs', function (): void {
+    expect(peopleValues([]))->toMatchArray(['id_include' => 0, 'id_exclude' => 0]);
+    expect(peopleValues(['ids' => '', 'exclude' => ' , ']))->toMatchArray(['id_include' => 0, 'id_exclude' => 0]);
+    expect(ImportWarningManager::getWarnings('content', 'unreadable_people_shortcode_ids'))->toBe([]);
+});
 
 it('reads the layout, and ignores one that is not text', function (mixed $layout, string $expected): void {
     expect(peopleValues(['layout' => $layout])['layout'])->toBe($expected);
