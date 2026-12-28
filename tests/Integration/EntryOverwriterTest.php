@@ -9,6 +9,8 @@ declare(strict_types=1);
  * @command  php vendor/bin/pest tests/Integration/EntryOverwriterTest.php
  */
 
+use Carbon\Carbon;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File as LocalFile;
 use Statamic\Entries\Collection;
@@ -347,18 +349,21 @@ it('moves a dated entry to its new file when a rerun corrects its date, keeping 
 
     // The rerun stores the same moment in UTC, which falls on the next day
     $copy = overwriterCopy($found, 'dated');
-    $copy->date(WordPressTime::fromLocal('2019-03-07 20:00:00'));
+    $copy->date(Carbon::instance(WordPressTime::fromLocal('2019-03-07 20:00:00')));
     EntryOverwriter::save($copy);
 
     $saved = overwriterFind('dated-id');
     $newPath = $saved->path();
+    $savedDate = $saved->date();
+    $sameSlug = EntryFacade::whereCollection('things')
+        ->filter(fn (mixed $item): bool => $item instanceof Entry && $item->slug() === 'dated');
 
     expect(\str_contains($oldPath, '2019-03-07'))->toBeTrue()
         ->and(LocalFile::exists($oldPath))->toBeFalse()
         ->and(\is_string($newPath) && \str_contains($newPath, '2019-03-08'))->toBeTrue()
         ->and(\is_string($newPath) && LocalFile::exists($newPath))->toBeTrue()
-        ->and($saved->date()?->format('Y-m-d H:i'))->toBe('2019-03-08 02:00')
-        ->and(EntryFacade::query()->where('collection', 'things')->where('slug', 'dated')->count())->toBe(1);
+        ->and($savedDate instanceof CarbonInterface ? $savedDate->format('Y-m-d H:i') : null)->toBe('2019-03-08 02:00')
+        ->and($sameSlug->count())->toBe(1);
 });
 
 it('keeps the WordPress day in a dated address for early-morning and evening posts (#1177)', function (string $local, string $uri): void {
@@ -370,7 +375,7 @@ it('keeps the WordPress day in a dated address for early-morning and evening pos
     $entry->collection('things');
     $entry->locale('default');
     $entry->slug('post');
-    $entry->date(WordPressTime::fromLocal($local));
+    $entry->date(Carbon::instance(WordPressTime::fromLocal($local)));
     $entry->data(['title' => 'Post']);
 
     expect($entry->uri())->toBe($uri);
