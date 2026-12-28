@@ -2469,7 +2469,7 @@ it('hands the save every field it owns as null for an article with no values, so
 
     // Each key handed over and null, not left out, or an overwrite would keep a stale value
     foreach (['secondary_topic', 'tags', 'excerpt', 'import_wordpress_notes', 'featured_image_16_9', '_thumbnail_id', 'attachment', 'restriction_category', 'restriction_user_roles'] as $field) {
-        expect($data)->toHaveKey($field, null);
+        expect($data)->toHaveKey($field)->and($data[$field])->toBeNull();
     }
 });
 
