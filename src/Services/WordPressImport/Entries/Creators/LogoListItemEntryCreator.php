@@ -68,6 +68,7 @@ class LogoListItemEntryCreator extends BaseEntryCreator
     // PCOV records no line for a constant's value, so the mutation plugin never runs these
     // items' mutants; LogoListItemEntryCreatorTest pins the whole array, and removing an item by
     // hand fails it
+    // owner: @joshdaugherty, review: 2027-03-27
     // @pest-mutate-ignore: RemoveArrayItem
     public const array OWNED_FIELDS = [
         'logo_title',
