@@ -1247,7 +1247,7 @@ it('adds no account line when every resource it counts imports (#926)', function
 });
 
 it('writes every field it owns as null for a resource with no values, so an overwrite clears them (#1185)', function (string $type, array $fields): void {
-    resourceImportRun([resourcePost(640, "empty-{$type}-resource", ['clinical_resource_type' => $type])]);
+    resourceImportRun([resourcePost(640, "empty-{$type}-resource", ['clinical_resource_type' => $type], ['author' => null])]);
 
     $data = resourceData("empty-{$type}-resource");
     $links = $type === 'provider_spotlight'
