@@ -2069,6 +2069,16 @@ The standalone test bases now refuse stray HTTP: `StatamicTestCase` for `tests/I
 
 **Rejected: keeping the alias for a later release.** It was declared on the strength of being exposed rather than used, and what it exposed no longer exists, so keeping it only keeps a route to a server error.
 
+## 2026-12-27 An overwriting import writes `publish_at` empty when it does not schedule the item (#1217)
+
+**Decided by the project owner on 2026-12-27: option A.** The import writes `publish_at` as empty whenever it does not schedule the item, so an overwrite clears a schedule WordPress has withdrawn, as it does today, and the merge that keeps unwritten fields (#1199) leaves the rule #1175 set in place. The build is #1218, which #1199 needs before it can rely on this.
+
+**Accepted residual.** An editor's own schedule on an imported entry is dropped and reported on overwrite, as it is today.
+
+**Rejected: (B) the merge keeps a stored `publish_at`.** It reverses #1175's rule and lets a withdrawn schedule publish the entry, WP-Members gated ones included.
+
+**Rejected: (C) clear only a date the import wrote.** It needs a stored marker on every blueprint for a case option A already covers.
+
 ## 2026-12-27 `FieldMapper` writes the explicit empty for the fields it owns (#1215)
 
 **Decided by the project owner on 2026-12-27: option A.** `FieldMapper` keeps one list of the fields `mapFields()` can write, and writes `null` for each one an item has no postmeta for. Every creator that runs the mapper (page, post, people, reusable block and TablePress) then clears a mapper field removed in WordPress once an overwrite merges stored data (#1176, #1199). The page creator's own list of those fields from #1192 moves into the mapper. The build is #1219, and #1199 waits on it.
