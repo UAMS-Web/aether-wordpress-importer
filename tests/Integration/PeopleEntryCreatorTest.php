@@ -648,6 +648,9 @@ describe('importing a person', function (): void {
                 .'one URL per context: https://vimeo.test/v',
             'mapped' => true,
             'wordpress_source' => ['site' => 'example.test', 'id' => 501, 'type' => 'post'],
+            'uams_worker_query' => null,
+            'uams_workday_id' => null,
+            'uams_worker_subtype' => null,
             'updated_at' => WordPressTime::fromLocal('2025-04-02 10:00:00')->getTimestamp(),
         ])
             ->and($entry->id())->toStartWith('pat-doe-501-')
@@ -696,7 +699,13 @@ describe('importing a person', function (): void {
 
         expect($data)->toHaveKey('email')
             ->and($data['email'])->toBeNull()
-            ->and($data)->not->toHaveKeys(['unknown', '_psunknown', '_thumbnail_id', 'import_wordpress_notes']);
+            ->and($data)->not->toHaveKeys(['unknown', '_psunknown']);
+
+        // An overwrite keeps a field the import leaves out, so every owned field is written (#1193)
+        foreach (PeopleEntryCreator::OWNED_FIELDS as $field) {
+            expect($data)->toHaveKey($field)
+                ->and($data[$field])->toBeNull();
+        }
     });
 
     it('leaves the bio empty when it converts to no content', function (mixed $content): void {
@@ -807,6 +816,57 @@ describe('importing a person', function (): void {
         'none' => [null, null],
         'not a level' => ['hidden', null],
         'not a string' => [true, null],
+    ]);
+
+    it('keeps the worker switch and subtype an editor stored when WordPress has no Workday id (#1216)', function (): void {
+        $export = peopleEntryExport([['id' => '508', 'slug' => 'worker-person']]);
+        peopleEntryRun($export, PeopleEntryTestConverter::returning(peopleEntryBody()));
+
+        // An editor marks the imported person as a contingent worker
+        $entry = peopleEntry('worker-person');
+        $entry->set('uams_worker_query', true);
+        $entry->set('uams_worker_subtype', 'contingent_worker');
+        $entry->set('uams_workday_id', ['workday_student_id' => '1']);
+        $entry->save();
+
+        peopleEntryRun($export, PeopleEntryTestConverter::returning(peopleEntryBody()));
+        $data = peopleEntryData(peopleEntry('worker-person'));
+
+        expect($data['uams_worker_query'] ?? null)->toBeTrue()
+            ->and($data['uams_worker_subtype'] ?? null)->toBe('contingent_worker')
+            ->and($data)->toHaveKey('uams_workday_id')
+            ->and($data['uams_workday_id'])->toBeNull();
+    });
+
+    it('writes the worker fields from WordPress over stored ones when the person has a Workday id (#1216)', function (array $meta, array $expected): void {
+        $export = peopleEntryExport([['id' => '509', 'slug' => 'imported-worker']]);
+        peopleEntryRun($export, PeopleEntryTestConverter::returning(peopleEntryBody()));
+
+        // An editor stores values the next import's Workday ids disagree with
+        $entry = peopleEntry('imported-worker');
+        $entry->set('uams_worker_query', false);
+        $entry->set('uams_worker_subtype', 'contingent_worker');
+        $entry->save();
+
+        peopleEntryRun(peopleEntryExport([['id' => '509', 'slug' => 'imported-worker', 'meta' => $meta]]), PeopleEntryTestConverter::returning(peopleEntryBody()));
+        $data = peopleEntryData(peopleEntry('imported-worker'));
+
+        // The entry keeps the order its stored fields had, so compare the fields sorted by key
+        $workerFields = \array_intersect_key($data, \array_flip(['uams_worker_query', 'uams_worker_subtype', 'uams_workday_id']));
+        \ksort($workerFields);
+
+        expect($workerFields)->toBe($expected);
+    })->with([
+        'an employee id' => [['_psworkdayemployeeid' => '000777'], [
+            'uams_workday_id' => ['workday_employee_id' => '000777'],
+            'uams_worker_query' => true,
+            'uams_worker_subtype' => 'employee',
+        ]],
+        'a student id only' => [['_psworkdaystudentid' => '0777'], [
+            'uams_workday_id' => ['workday_student_id' => '0777'],
+            'uams_worker_query' => true,
+            'uams_worker_subtype' => null,
+        ]],
     ]);
 
     it('keeps the editors-only switch, page password and unpublish date an editor stored when the import runs again (#1173)', function (): void {
@@ -1147,7 +1207,7 @@ describe('the Workday ids (#78)', function (): void {
         ]);
     });
 
-    it('writes none of the worker fields for a person whose Workday ids are all blank', function (): void {
+    it('writes every worker field as null for a person whose Workday ids are all blank', function (): void {
         peopleEntryRun(peopleEntryExport([[
             'slug' => 'blank',
             'meta' => [
@@ -1158,8 +1218,14 @@ describe('the Workday ids (#78)', function (): void {
             ],
         ]]), PeopleEntryTestConverter::returning(peopleEntryBody()));
 
-        expect(peopleEntryData(peopleEntry('blank')))->not->toHaveKeys(['uams_worker_query', 'uams_worker_subtype', 'uams_workday_id'])
-            ->and(ImportWarningManager::getWarnings('content', 'person_values_not_imported'))->toBe([]);
+        $data = peopleEntryData(peopleEntry('blank'));
+
+        foreach (['uams_worker_query', 'uams_worker_subtype', 'uams_workday_id'] as $field) {
+            expect($data)->toHaveKey($field)
+                ->and($data[$field])->toBeNull();
+        }
+
+        expect(ImportWarningManager::getWarnings('content', 'person_values_not_imported'))->toBe([]);
     });
 
     it('leaves a Workday id another person already holds off the later person, and reports it naming both', function (): void {
@@ -1187,7 +1253,7 @@ describe('the Workday ids (#78)', function (): void {
             ['slug' => 'lower', 'meta' => ['_psworkdayuniversalid' => 'abcdef']],
         ]), PeopleEntryTestConverter::returning(peopleEntryBody()));
 
-        expect(peopleEntryData(peopleEntry('lower')))->not->toHaveKey('uams_workday_id')
+        expect(peopleEntryData(peopleEntry('lower'))['uams_workday_id'] ?? null)->toBeNull()
             ->and(ImportWarningManager::getWarnings('content', 'person_values_not_imported'))->toHaveCount(1);
     });
 
@@ -1215,7 +1281,7 @@ describe('the Workday ids (#78)', function (): void {
 
         peopleEntryRun(peopleEntryExport([['slug' => 'later', 'meta' => ['_psworkdayuniversalid' => 'G-1 ']]]), PeopleEntryTestConverter::returning(peopleEntryBody()));
 
-        expect(peopleEntryData(peopleEntry('later')))->not->toHaveKey('uams_workday_id')
+        expect(peopleEntryData(peopleEntry('later'))['uams_workday_id'] ?? null)->toBeNull()
             ->and(array_column(ImportWarningManager::getWarnings('content', 'person_values_not_imported'), 'detail'))
             ->toBe(["workday_universal_id: 'G-1' is already the Workday id of entry held-by-earlier-run"]);
     });
@@ -1243,7 +1309,7 @@ describe('the Workday ids under "Skip matching files" (#78)', function (): void 
             ['id' => '702', 'slug' => 'next', 'meta' => ['_psworkdayemployeeid' => '555']],
         ]), PeopleEntryTestConverter::returning(peopleEntryBody()), $skipping);
 
-        expect(peopleEntryData(peopleEntry('skipped')))->not->toHaveKey('uams_workday_id')
+        expect(peopleEntryData(peopleEntry('skipped'))['uams_workday_id'] ?? null)->toBeNull()
             ->and(peopleEntryData(peopleEntry('next'))['uams_workday_id'] ?? null)->toBe(['workday_employee_id' => '555'])
             ->and(ImportWarningManager::getWarnings('content', 'person_values_not_imported'))->toBe([]);
     });
@@ -1277,7 +1343,7 @@ describe('the Workday id holders (#78)', function (): void {
         ]), $converter);
 
         expect(peopleEntryData(peopleEntry('taker'))['uams_workday_id'] ?? null)->toBe(['workday_employee_id' => '801'])
-            ->and(peopleEntryData(peopleEntry('late')))->not->toHaveKey('uams_workday_id')
+            ->and(peopleEntryData(peopleEntry('late'))['uams_workday_id'] ?? null)->toBeNull()
             ->and(array_column(ImportWarningManager::getWarnings('content', 'person_values_not_imported'), 'detail'))
             ->toBe(["workday_employee_id: '802' is already the Workday id of entry {$keeper}"]);
     });
@@ -1291,7 +1357,7 @@ describe('the Workday id holders (#78)', function (): void {
 
         peopleEntryRun(peopleEntryExport([['id' => '812', 'slug' => 'overwritten', 'meta' => ['_psworkdayemployeeid' => '811']]]), $converter);
 
-        expect(peopleEntryData(peopleEntry('overwritten')))->not->toHaveKey('uams_workday_id')
+        expect(peopleEntryData(peopleEntry('overwritten'))['uams_workday_id'] ?? null)->toBeNull()
             ->and(ImportWarningManager::getWarnings('content', 'person_values_not_imported'))->toHaveCount(1);
     });
 
@@ -1400,4 +1466,9 @@ describe('a person exported without a slug', function (): void {
 
         expect(SlugsByPostId::in('people'))->toBe([501 => 'jamie-fox-501', 502 => 'robin-lane', 601 => 'jamie-fox', 602 => 'robin-lane-602']);
     })->with(['people first' => [false], 'providers first' => [true]]);
+});
+
+it('names every field it owns, and the two worker fields an editor keeps, as literal lists (#1193, #1216)', function (): void {
+    expect(PeopleEntryCreator::OWNED_FIELDS)->toBe(['_thumbnail_id', 'import_wordpress_notes', 'uams_worker_query', 'uams_workday_id', 'uams_worker_subtype'])
+        ->and(PeopleEntryCreator::EDITOR_KEPT_WORKER_FIELDS)->toBe(['uams_worker_query', 'uams_worker_subtype']);
 });

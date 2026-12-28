@@ -47,6 +47,43 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
 class PeopleEntryCreator extends BaseEntryCreator
 {
     /**
+     * Every entry field the import writes only when the person has a value for it (#1193).
+     *
+     * An overwriting import keeps every stored field it does not write (#1176), so
+     * each of these is written on every import, `null` where the person has no value.
+     * The fields the initial data always sets are not listed.
+     *
+     * @var list<string>
+     */
+    // PCOV records no line for a constant's value, so the mutation plugin never runs these
+    // items' mutants; PeopleEntryCreatorTest pins the whole array, and removing an item by
+    // hand fails it
+    // owner: @joshdaugherty, review: 2027-03-27
+    // @pest-mutate-ignore: RemoveArrayItem
+    public const array OWNED_FIELDS = [
+        '_thumbnail_id',
+        'import_wordpress_notes',
+        'uams_worker_query',
+        WorkdayIds::GROUP,
+        'uams_worker_subtype',
+    ];
+
+    /**
+     * The worker fields kept from the stored entry when WordPress has no Workday id (#1216).
+     *
+     * @var list<string>
+     */
+    // PCOV records no line for a constant's value, so the mutation plugin never runs these
+    // items' mutants; PeopleEntryCreatorTest pins the whole array, and removing an item by
+    // hand fails it
+    // owner: @joshdaugherty, review: 2027-03-27
+    // @pest-mutate-ignore: RemoveArrayItem
+    public const array EDITOR_KEPT_WORKER_FIELDS = [
+        'uams_worker_query',
+        'uams_worker_subtype',
+    ];
+
+    /**
      * The WordPress post types this creator imports, all into one collection.
      *
      * @var list<string>
@@ -954,6 +991,30 @@ class PeopleEntryCreator extends BaseEntryCreator
 
             // The WordPress post this entry came from, named with its site (#928)
             $data = \array_replace($data, WordPressSource::forItem($xmlParser->getBaseBlogUrl(), $person));
+
+            // ---
+            // With no Workday id in WordPress, keep the worker switch and subtype stored on the
+            // entry, which an editor may have set, as #1173 does for visibility (#1216). The id
+            // group is still written, and cleared when WordPress has none.
+            // ---
+            if (! \array_key_exists('uams_worker_query', $data)) {
+                $storedPerson = $this->findExistingEntry($collectionHandle, $site, $entryId, $entrySlug);
+
+                foreach (self::EDITOR_KEPT_WORKER_FIELDS as $field) {
+                    $storedValue = $storedPerson?->get($field);
+
+                    if ($storedValue !== null) {
+                        $data[$field] = $storedValue;
+                    }
+                }
+            }
+
+            // Write each owned field the person has no value for as null, so an overwrite clears it (#1176)
+            foreach (self::OWNED_FIELDS as $field) {
+                if (! \array_key_exists($field, $data)) {
+                    $data[$field] = null;
+                }
+            }
 
             // Add updated_at field from post modified date
             $this->addUpdatedAtField(

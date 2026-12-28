@@ -61,6 +61,18 @@
             "detail": "RemoveArrayItem=5"
         },
         {
+            "path": "src/Services/WordPressImport/Entries/Creators/PeopleEntryCreator.php",
+            "marker": "// @pest-mutate-ignore: RemoveArrayItem",
+            "finding": "removes MORE than one mutant of a named mutator",
+            "detail": "RemoveArrayItem=5"
+        },
+        {
+            "path": "src/Services/WordPressImport/Entries/Creators/PeopleEntryCreator.php",
+            "marker": "// @pest-mutate-ignore: RemoveArrayItem",
+            "finding": "removes MORE than one mutant of a named mutator",
+            "detail": "RemoveArrayItem=2"
+        },
+        {
             "path": "src/Services/WordPressImport/Entries/Creators/PostEntryCreator.php",
             "marker": "// @pest-mutate-ignore: RemoveArrayItem",
             "finding": "removes MORE than one mutant of a named mutator",
