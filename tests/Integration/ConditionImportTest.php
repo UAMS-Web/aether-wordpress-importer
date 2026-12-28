@@ -186,7 +186,7 @@ function conditionData(string $slug): array
 }
 
 it('writes every field it owns as null for a condition with no values, so an overwrite clears them (#1186)', function (): void {
-    conditionImportRun([MigrationApiFixtures::post('condition', ['id' => 340, 'slug' => 'empty-condition', 'title' => 'Empty Condition', 'content' => '', 'meta' => []])]);
+    conditionImportRun([MigrationApiFixtures::post('condition', ['id' => 340, 'slug' => 'empty-condition', 'title' => 'Empty Condition', 'author' => null, 'content' => '', 'meta' => []])]);
 
     $data = conditionData('empty-condition');
 
