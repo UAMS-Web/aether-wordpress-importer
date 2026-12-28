@@ -246,3 +246,31 @@ it('composes a "None" subtype as a complete chain ending at MedicalCondition (#7
     expect(conditionMapper()->map(['schema_medicalcondition_subtype' => '0'])['data']['schema_type'])
         ->toBe(['selections' => ['MedicalCondition'], 'chain_complete' => true, 'value' => 'MedicalCondition']);
 });
+
+it('lists every field it writes for a condition that fills them all, so the creator can write the empty ones (#1186)', function (): void {
+    $data = (new ConditionFieldMapper)->map([
+        'condition_alternate' => '1',
+        'condition_alternate_0_text' => 'Another name',
+        'schema_sameas' => '1',
+        'schema_sameas_0_schema_sameas_url' => 'https://example.test/same',
+        'schema_additionalType' => '1',
+        'schema_additionalType_0_schema_additionalType_uri' => 'https://example.test/type',
+        'schema_medicalcode' => '1',
+        'schema_medicalcode_0_schema_medicalcode_codingsystem' => 'ICD-10-CM',
+        'schema_medicalcode_0_schema_medicalcode_codevalue' => 'U07.1',
+        'schema_medicalcode_0_schema_medicalcode_name' => 'COVID-19',
+        'condition_short_desc' => 'A description.',
+        'schema_medicalcondition_subtype' => 'InfectiousDisease',
+        'schema_infectiousagent' => 'SARS-CoV-2',
+        ConditionFieldMapper::AGENT_CLASS_KEY => 'Virus',
+        'condition_searchable' => '1',
+    ])['data'];
+
+    $written = \array_keys($data);
+    $fields = ConditionFieldMapper::FIELDS;
+
+    \sort($written);
+    \sort($fields);
+
+    expect($written)->toBe($fields);
+});

@@ -416,3 +416,55 @@ it('writes no same_as row for a row whose URL key is missing', function (): void
         ['id' => 'row-1', 'type' => 'new_set', 'enabled' => true, 'url' => 'https://example.org/neurology'],
     ]]);
 });
+
+it('lists every field it writes for an area that fills them all, so the creator can write the empty ones (#1187)', function (): void {
+    $meta = [
+        '_thumbnail_id' => '9001',
+        'expertise_selected_post_excerpt' => 'A description.',
+        'expertise_alternate_names' => '1',
+        'expertise_alternate_names_0_text' => 'Another name',
+        'schema_sameas' => '1',
+        'schema_sameas_0_schema_sameas_url' => 'https://example.test/same',
+        'expertise_youtube_link' => 'https://www.youtube.com/watch?v=abcdefghijk',
+        'expertise_podcast_name' => 'A topic',
+        'schema_medicalspecialty_multiple' => serialize(['Cardiovascular']),
+        'schema_medicinesystem' => 'WesternConventional',
+    ];
+
+    foreach (ExpertiseFieldMapper::SECTIONS as $from => $to) {
+        $meta["{$from}_fpage_intro"] = 'Intro';
+        $meta["{$from}_fpage_short_desc"] = 'Short';
+        $meta["{$from}_fpage_short_desc_query"] = '1';
+        $meta["{$from}_fpage_featured_image"] = '9002';
+    }
+
+    foreach (\array_keys(ExpertiseFieldMapper::INTROS) as $key) {
+        $meta[$key] = 'Intro';
+    }
+
+    $mapped = (new ExpertiseFieldMapper)->map($meta);
+
+    // Every data key and image field, and nothing else, is in the list
+    $written = [...\array_keys($mapped['data']), ...\array_keys($mapped['images'])];
+    $fields = ExpertiseFieldMapper::fields();
+
+    \sort($written);
+    \sort($fields);
+
+    expect($written)->toBe($fields)
+        ->and($mapped['unreadable'])->toBe([]);
+});
+
+it('names every field it can write as a list, so the creator writes each one empty when the area has none (#1187)', function (): void {
+    // toBe compares keys too, so a string key spread from a constant fails it
+    expect(ExpertiseFieldMapper::fields())->toBe([
+        'featured_image_16_9', 'excerpt', 'alternate_name', 'same_as', 'video_url', 'podcast_topic_name_uams_health_talk',
+        'clinical_providers_fpage_intro', 'clinical_providers_fpage_excerpt', 'clinical_providers_fpage_excerpt_query', 'clinical_providers_fpage_featured_image',
+        'clinical_locations_fpage_intro', 'clinical_locations_fpage_excerpt', 'clinical_locations_fpage_excerpt_query', 'clinical_locations_fpage_featured_image',
+        'clinical_expertise_descendant_fpage_intro', 'clinical_expertise_descendant_fpage_excerpt', 'clinical_expertise_descendant_fpage_excerpt_query', 'clinical_expertise_descendant_fpage_featured_image',
+        'clinical_expertise_related_fpage_intro', 'clinical_expertise_related_fpage_excerpt', 'clinical_expertise_related_fpage_excerpt_query', 'clinical_expertise_related_fpage_featured_image',
+        'clinical_resources_fpage_intro', 'clinical_resources_fpage_excerpt', 'clinical_resources_fpage_excerpt_query', 'clinical_resources_fpage_featured_image',
+        'clinical_conditions_services_fpage_intro', 'clinical_conditions_fpage_intro', 'clinical_services_fpage_intro',
+        'schema_medical_specialty', 'schema_medicine_system',
+    ]);
+});

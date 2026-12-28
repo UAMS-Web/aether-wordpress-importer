@@ -1449,6 +1449,33 @@ class KbEntryCreator extends BaseEntryCreator
             );
         }
 
+        // ---
+        // Write every field the import owns that has no value as null, so an overwrite
+        // clears one WordPress emptied rather than keeping it (#1176, #1188)
+        // ---
+        $owned = [
+            'secondary_topic',
+            'tags',
+            'excerpt',
+            'import_wordpress_notes',
+            'featured_image_16_9',
+            '_thumbnail_id',
+            'attachment',
+            'restriction_category',
+            'restriction_user_roles',
+        ];
+
+        // The credit toggle, only where the blueprint has the field
+        if (FeaturedImageCreditResolver::blueprintCarriesToggle($collectionHandle, 'article')) {
+            $owned[] = 'featured_image_credit_query';
+        }
+
+        foreach ($owned as $field) {
+            if (! \array_key_exists($field, $entryData)) {
+                $entryData[$field] = null;
+            }
+        }
+
         // Set the entry ID for the article entry
         $entryData['id'] = $entryId;
 
