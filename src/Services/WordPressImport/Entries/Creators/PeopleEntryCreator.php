@@ -51,7 +51,8 @@ class PeopleEntryCreator extends BaseEntryCreator
      *
      * An overwriting import keeps every stored field it does not write (#1176), so
      * each of these is written on every import, `null` where the person has no value.
-     * The fields the initial data always sets are not listed.
+     * The fields the initial data always sets are not listed, nor are the fields
+     * `FieldMapper` writes, which it lists and empties itself (#1215).
      *
      * @var list<string>
      */

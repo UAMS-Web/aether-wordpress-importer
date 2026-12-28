@@ -51,10 +51,8 @@ function pageFeaturedImageMappedData(string $attachmentUrl, string $attachmentPo
     config()->set('wordpress-import.upload_files', false);
 
     // ---
-    // `mapFields()` writes through a reference. Seed only `site`, which is what
-    // `PageEntryCreator` now passes for this handle: wordpress-importer-archive#754 removed its
-    // `'featured_image_16_9' => null` initialiser, without which the gate below could
-    // never omit the key — it would only leave the seeded null in place.
+    // `mapFields()` writes through a reference. Seed only `site`: `PageEntryCreator`
+    // passes no value for this handle (wordpress-importer-archive#754).
     // ---
     $data = ['site' => 'default'];
 
@@ -73,13 +71,13 @@ function pageFeaturedImageMappedData(string $attachmentUrl, string $attachmentPo
     return $data;
 }
 
-it('omits featured_image_16_9 when the attachment yields an empty url', function (): void {
+it('leaves featured_image_16_9 null when the attachment yields an empty url', function (): void {
     // ---
     // wordpress-importer-archive#754. With uploads disabled, `importImageWithDisabledUploadHandling()` returns
     // the attachment's `wp:attachment_url` as a string — so a row whose file has left
     // the media library yields `''`, not null. The pages path used to store that empty
-    // string under an asset handle; it now omits the key, matching the gate
-    // `KbEntryCreator` has carried since wordpress-importer-archive#751.
+    // string under an asset handle; it now leaves the field `null`, as the mapper does
+    // for every field it owns that has no value (#1215).
     //
     // This assertion lives here rather than only in the host-app subset because the
     // behaviour is INVISIBLE there: Statamic's `fileData()` strips empty strings, so a
@@ -88,19 +86,18 @@ it('omits featured_image_16_9 when the attachment yields an empty url', function
     // mutation-verified. `mapFields()` writes through a reference, so the gate's effect
     // is observable here — and a mutation of it is caught.
     // ---
-    expect(pageFeaturedImageMappedData(''))->not->toHaveKey('featured_image_16_9');
+    expect(pageFeaturedImageMappedData('')['featured_image_16_9'])->toBeNull();
 });
 
-it('omits featured_image_16_9 when no attachment matches the thumbnail id', function (): void {
+it('leaves featured_image_16_9 null when no attachment matches the thumbnail id', function (): void {
     // ---
     // The other half of the gate. `importImageWithDisabledUploadHandling()` returns
     // `null` — not `''` — when `findAttachmentById()` finds no row for the id, so
-    // `$featuredImagePath !== null` is the condition that fires here. Without this case
-    // that half is a surviving mutant: deleting it leaves the suite green, because the
-    // empty-url case above only exercises `!== ''`.
+    // `$featuredImagePath !== null` is the condition that fires here. The empty-url case
+    // above only exercises `!== ''`.
     // ---
-    expect(pageFeaturedImageMappedData('https://example.uams.edu/an-image.jpg', '12345'))
-        ->not->toHaveKey('featured_image_16_9');
+    expect(pageFeaturedImageMappedData('https://example.uams.edu/an-image.jpg', '12345')['featured_image_16_9'])
+        ->toBeNull();
 });
 
 it('writes featured_image_16_9 when the attachment yields a url', function (): void {

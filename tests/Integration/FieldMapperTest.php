@@ -84,6 +84,135 @@ function fieldMapperSlide(array $data, int $index): array
     return $slide;
 }
 
+/**
+ * Every field the mapper owns, each `null`, in the order the mapper fills them.
+ *
+ * Spelled out rather than read from the mapper, so a field dropped from its list
+ * fails here.
+ *
+ * @return array<string, null>
+ */
+function fieldMapperEmpties(): array
+{
+    return array_fill_keys([
+        'scripts_head',
+        'scripts_body',
+        'scripts_body_position',
+        'robots_canonical_meta',
+        'hide_creator_query',
+        'robots_index_meta',
+        'robots_follow_meta',
+        'robots_odp_meta',
+        'robots_imageindex_meta',
+        'robots_archive_meta',
+        'robots_snippet_meta',
+        'title_options',
+        'subsection',
+        'nav_alt_name',
+        'hide_from_menu',
+        'hide_child_menu',
+        'hide_breadcrumbs',
+        'boilerplate_query',
+        'media_contact',
+        'header_graphic',
+        'featured_image_16_9',
+        'featured_image_credit_query',
+        'header_marketing_landing_page',
+        'header_hero',
+    ], null);
+}
+
+it('lists every field it owns', function (): void {
+    expect((new FieldMapper)->ownedFields())->toBe(array_keys(fieldMapperEmpties()));
+});
+
+it('writes null for every owned field an item has no postmeta for', function (): void {
+    [$data, $keys] = fieldMapperRun($this, []);
+
+    expect($data)->toBe(['site' => 'default'] + fieldMapperEmpties())
+        ->and($keys)->toBe([]);
+});
+
+it('keeps an owned field the creator already gave a value', function (): void {
+    $seeded = [
+        'site' => 'default',
+        'robots_index_meta' => false,
+        'scripts_head' => ['code' => null, 'mode' => 'htmlmixed'],
+        'header_graphic' => ['image' => null, 'body' => null],
+        'title_options' => 'graphic',
+    ];
+
+    [$data] = fieldMapperRun($this, [], $seeded);
+
+    expect($data)->toBe($seeded + fieldMapperEmpties());
+});
+
+it('writes exactly the fields it owns for an item with every postmeta set', function (): void {
+    $credited = simplexml_load_string(
+        '<item xmlns:wp="http://wordpress.org/export/1.2/"><title>Img</title><wp:post_id>31</wp:post_id>'
+        .'<wp:attachment_url>https://example.com/a.jpg</wp:attachment_url>'
+        .'<wp:postmeta><wp:meta_key>_media_credit</wp:meta_key><wp:meta_value>Jane Doe</wp:meta_value></wp:postmeta></item>'
+    );
+
+    [$data] = fieldMapperRun($this, [
+        'genesis_scripts' => 'head',
+        'genesis_scripts_body' => 'body',
+        'genesis_scripts_body_position' => 'top',
+        'seopress_robots_canonical_meta' => 'https://example.com/canonical',
+        'post_hide_author' => '1',
+        'seopress_robots_index_meta' => '1',
+        'seopress_robots_follow_meta' => '1',
+        'seopress_robots_odp_meta' => '1',
+        'seopress_robots_imageindex_meta' => '1',
+        'seopress_robots_archive_meta' => '1',
+        'seopress_robots_snippet_meta' => '1',
+        'page_title_options' => 'hidden',
+        'page_subsection' => '1',
+        'page_nav_alt_name' => 'Short',
+        'page_hide_from_menu' => '1',
+        'page_hide_child_menu' => '1',
+        'page_hide_breadcrumbs' => '1',
+        'include_boilerplate' => '1',
+        'media_contact' => 'Media Relations',
+        'page_description' => 'About',
+        '_thumbnail_id' => '31',
+        'page_landing_page_heading' => 'Welcome',
+        'page_hero_hero_0_hero_heading' => 'Big',
+    ], attachments: [$credited]);
+
+    expect(fieldMapperSlide($data, 0))->toBe(['type' => 'new_set', 'enabled' => true, 'heading' => 'Big']);
+
+    // The slide is compared above, since its row id is generated
+    unset($data['header_hero']);
+
+    expect($data)->toBe([
+        'site' => 'default',
+        'scripts_head' => ['code' => 'head', 'mode' => 'htmlmixed'],
+        'scripts_body' => ['code' => 'body', 'mode' => 'htmlmixed'],
+        'scripts_body_position' => 'top',
+        'robots_canonical_meta' => 'https://example.com/canonical',
+        'hide_creator_query' => true,
+        'robots_index_meta' => true,
+        'robots_follow_meta' => true,
+        'robots_odp_meta' => true,
+        'robots_imageindex_meta' => true,
+        'robots_archive_meta' => true,
+        'robots_snippet_meta' => true,
+        'title_options' => 'hidden',
+        'subsection' => true,
+        'nav_alt_name' => 'Short',
+        'hide_from_menu' => true,
+        'hide_child_menu' => true,
+        'hide_breadcrumbs' => true,
+        'boilerplate_query' => true,
+        'media_contact' => 'relations',
+        'header_graphic' => ['body' => 'About'],
+        'featured_image_16_9' => 'images/31.jpg',
+        'featured_image_credit_query' => true,
+        'header_marketing_landing_page' => ['heading' => 'Welcome'],
+    ]);
+});
+
 it('gathers each hero slide from its flat meta keys', function (): void {
     $meta = [
         'page_hero_hero_0_hero_heading' => '<b>Big</b> news',
@@ -150,21 +279,21 @@ it('maps a hero button link to its url and target', function (): void {
 it('skips hero slides when the entry has no site', function (): void {
     [$data, $keys] = fieldMapperRun($this, ['page_hero_hero_0_hero_heading' => 'Hi'], []);
 
-    expect($data)->not->toHaveKey('header_hero')
+    expect($data)->toBe(fieldMapperEmpties())
         ->and($keys)->toBe(['page_hero_hero_0_hero_heading']);
 });
 
 it('passes over meta keys that are not strings', function (): void {
     [$data, $keys] = fieldMapperRun($this, [5 => '1']);
 
-    expect($data)->toBe(['site' => 'default'])
+    expect($data)->toBe(['site' => 'default'] + fieldMapperEmpties())
         ->and($keys)->toBe([]);
 });
 
 it('skips an ACF field reference whose name matches the key it follows', function (): void {
     [$data, $keys] = fieldMapperRun($this, ['_page_subsection' => 'field_page_subsection']);
 
-    expect($data)->not->toHaveKey('subsection')
+    expect($data)->toBe(['site' => 'default'] + fieldMapperEmpties())
         ->and($keys)->toBe(['_page_subsection']);
 });
 
@@ -207,7 +336,7 @@ it('maps the direct keys, with or without a leading underscore', function (): vo
         'scripts_body' => ['code' => '<script>body</script>', 'mode' => 'htmlmixed'],
         'scripts_body_position' => 'top',
         'robots_canonical_meta' => 'https://example.com/canonical',
-    ])
+    ] + fieldMapperEmpties())
         ->and($keys)->toBe(['genesis_scripts', '_genesis_scripts_body', 'genesis_scripts_body_position', '_seopress_robots_canonical_meta']);
 });
 
@@ -382,13 +511,13 @@ it('imports the featured image of a page, and flags a credit only when the attac
     expect($withCredit['featured_image_16_9'] ?? null)->toBe('images/31.jpg')
         ->and($withCredit['featured_image_credit_query'] ?? null)->toBeTrue()
         ->and($withoutCredit['featured_image_16_9'] ?? null)->toBe('images/32.jpg')
-        ->and($withoutCredit)->not->toHaveKey('featured_image_credit_query');
+        ->and($withoutCredit['featured_image_credit_query'])->toBeNull();
 });
 
 it('imports no featured image for a post or an empty thumbnail', function (string $postType, string $thumbnail): void {
     [$data] = fieldMapperRun($this, ['_thumbnail_id' => $thumbnail], postType: $postType);
 
-    expect($data)->not->toHaveKey('featured_image_16_9');
+    expect($data['featured_image_16_9'])->toBeNull();
 })->with([
     'a post' => ['post', '31'],
     'an empty thumbnail' => ['page', ''],
@@ -484,8 +613,8 @@ it('sets no featured image or credit when a credited image imports nothing', fun
 
     [$data, $keys] = fieldMapperRun($this, ['_thumbnail_id' => $thumbnail], attachments: [$credited]);
 
-    expect($data)->not->toHaveKey('featured_image_16_9')
-        ->and($data)->not->toHaveKey('featured_image_credit_query')
+    expect($data['featured_image_16_9'])->toBeNull()
+        ->and($data['featured_image_credit_query'])->toBeNull()
         ->and($keys)->toBe(['_thumbnail_id']);
 })->with([
     'a null path' => ['missing'],
@@ -534,7 +663,11 @@ it('skips a direct-map target that is not a field handle, and keeps reading', fu
     $data = ['site' => 'default'];
     $keys = $mapper->mapFields(['bad_int' => 'x', 'bad_empty' => 'y', 'genesis_scripts_body_position' => 'top'], $data, 'page', app(XmlParser::class), app(AssetImporter::class), [], new BufferedOutput);
 
-    expect($data)->toBe(['site' => 'default', 'scripts_body_position' => 'top'])
+    // Only the overridden map's one field handle is owned, not the targets it replaced
+    $owned = array_diff_key(fieldMapperEmpties(), ['scripts_head' => null, 'scripts_body' => null, 'robots_canonical_meta' => null]);
+
+    expect($data)->toBe(['site' => 'default', 'scripts_body_position' => 'top'] + $owned)
+        ->and($mapper->ownedFields())->toBe(array_keys($owned))
         ->and($keys)->toBe(['genesis_scripts_body_position']);
 });
 

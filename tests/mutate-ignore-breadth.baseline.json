@@ -352,6 +352,12 @@
             "path": "src/Services/WordPressImport/Utilities/FieldMapper.php",
             "marker": "// @pest-mutate-ignore: RemoveArrayItem",
             "finding": "removes MORE than one mutant of a named mutator",
+            "detail": "RemoveArrayItem=20"
+        },
+        {
+            "path": "src/Services/WordPressImport/Utilities/FieldMapper.php",
+            "marker": "// @pest-mutate-ignore: RemoveArrayItem",
+            "finding": "removes MORE than one mutant of a named mutator",
             "detail": "RemoveArrayItem=4"
         },
         {
