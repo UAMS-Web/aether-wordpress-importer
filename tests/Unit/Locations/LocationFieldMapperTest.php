@@ -443,3 +443,42 @@ it('checks a date against its own year, so a leap day stands only in a leap year
     expect($mapper->map(['location_closing_date' => '20240229'])['data'])->toBe(['closing_date' => '2024-02-29'])
         ->and($mapper->map(['location_closing_date' => '20250229'])['unreadable'])->toBe(["location_closing_date: '20250229' is not a date"]);
 });
+
+it('lists every field it writes for a location that fills them all, so the creator can write the empty ones (#1190)', function (): void {
+    $meta = [
+        ...array_fill_keys(array_keys(LocationFieldMapper::SWITCHES), '1'),
+        ...array_fill_keys(array_keys(LocationFieldMapper::TEXTS), 'Text'),
+        ...array_fill_keys(array_keys(LocationFieldMapper::PHONES), '501-555-0100'),
+        ...array_fill_keys(array_keys(LocationFieldMapper::GBP_ATTRIBUTES), '1'),
+        ...array_fill_keys(array_keys(LocationFieldMapper::DATES), '20260105'),
+        ...array_fill_keys(array_keys(LocationFieldMapper::ADDRESS), 'Part'),
+        ...array_fill_keys(array_keys(LocationFieldMapper::RICH_TEXT), '<p>Body</p>'),
+        'location_building_floor' => '3',
+        'location_map' => serialize(['lat' => '34.7', 'lng' => '-92.3']),
+        'location_url' => serialize(['title' => 'Site', 'url' => 'https://example.test/']),
+    ];
+
+    foreach (LocationFieldMapper::PAIRS as $key => [, $yes]) {
+        $meta[$key] = $yes;
+    }
+
+    foreach (LocationFieldMapper::CHOICES as $key => [, $options]) {
+        $meta[$key] = $options[0];
+    }
+
+    foreach (LocationFieldMapper::PARKING_INHERIT as [$overrideKey]) {
+        $meta[$overrideKey] = '1';
+    }
+
+    $mapped = new LocationFieldMapper()->map($meta);
+
+    // Every data key and rich-text handle, and nothing else, is in the list
+    $written = [...array_keys($mapped['data']), ...array_keys($mapped['richText'])];
+    $fields = LocationFieldMapper::fields();
+
+    sort($written);
+    sort($fields);
+
+    expect($written)->toBe($fields)
+        ->and($mapped['unreadable'])->toBe([]);
+});

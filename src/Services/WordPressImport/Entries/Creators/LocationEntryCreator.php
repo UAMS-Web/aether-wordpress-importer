@@ -121,6 +121,43 @@ class LocationEntryCreator extends BaseEntryCreator
     ];
 
     /**
+     * Every entry field the import owns, so it writes each on every import (#1190).
+     *
+     * An overwriting import keeps every stored field it does not write (#1176), so a
+     * field WordPress emptied, or one a child location inherits, is written as `null`
+     * rather than left out.
+     *
+     * @return list<string> The fields, without repeats
+     */
+    public static function ownedFields(): array
+    {
+        return array_values(array_unique([
+            ...LocationFieldMapper::fields(),
+            // The parking facility inherit switch a child location writes
+            'parking_facility_inherit_query',
+            ...LocationRepeaterMapper::FIELDS,
+            ...array_column(LocationTermMatcher::TAXONOMIES, 'field'),
+            'facility',
+            'service_line_query',
+            'service_line',
+            'interpreter_query',
+            'interpreter_language',
+            ...LocationSchemaMapper::fields(),
+            'brand_organization',
+            'featured_image',
+            'wayfinding_image',
+            'gallery_image',
+            ...array_column(self::RELATIONSHIPS, 'field'),
+            'regular_hours',
+            'about',
+            'description_sections',
+            'special_hours',
+            'wordpress_source_site',
+            'wordpress_author_login',
+        ]));
+    }
+
+    /**
      * The export's portal details for the term report, by parser, so they are read once.
      *
      * @var array<int, array<string, string>>
@@ -556,11 +593,16 @@ class LocationEntryCreator extends BaseEntryCreator
             }
         }
 
-        // An overwrite writes the same data a first import would, replacing the saved data
-        // rather than merging with it (#818). Statamic also leaves null values out of the
-        // file; the filter keeps the entry's data clean
-        // @pest-mutate-ignore: UnwrapArrayFilter
-        $data = array_filter($data, static fn (mixed $value): bool => $value !== null);
+        // ---
+        // Write every field the import owns that has no value as null, so an overwrite
+        // clears one WordPress emptied, or one a child now inherits, rather than keeping
+        // it (#1176, #1190). Statamic leaves null values out of the file.
+        // ---
+        foreach (self::ownedFields() as $field) {
+            if (! \array_key_exists($field, $data)) {
+                $data[$field] = null;
+            }
+        }
 
         $published = $status === 'publish' || ($status === '' && $previous?->published() === true);
         $entry = $this->saveEntry(

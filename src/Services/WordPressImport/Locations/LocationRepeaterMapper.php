@@ -43,6 +43,13 @@ final class LocationRepeaterMapper
     }
 
     /**
+     * Every entry field `map()` can write (#1190).
+     *
+     * @var list<string>
+     */
+    public const array FIELDS = ['phone_additional', 'npi', 'epic_dep_ids_query', 'epic_dep_ids', 'press_ganey_id', 'mychart_scheduling_options'];
+
+    /**
      * Map a location's repeaters.
      *
      * @param  array<string, string>  $meta  The location's postmeta, one value per key
