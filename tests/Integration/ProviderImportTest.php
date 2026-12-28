@@ -426,7 +426,28 @@ it('writes every owned field for a provider with no values (#1195)', function ()
     $data = providerEntry('bare')->data();
     \assert($data instanceof Collection);
 
-    expect(array_values(array_diff([...ProviderEntryCreator::OWNED_FIELDS, 'credentials_query'], $data->keys()->all())))->toBe([])
+    // Spelled out rather than read from OWNED_FIELDS, so a field dropped from that list fails here
+    $owned = [
+        'person_name', 'gender', 'appointments_query', 'clinical_role_query', 'direct_patient_care_query',
+        'appointments_individual_query', 'primary_care_query', 'accepting_patients_query', 'referral_required',
+        'second_opinions_query', 'hidden_from_provider_list_query', 'clinical_profile_disable_query',
+        'resident_query', 'uams_worker_query', 'treatment_team_query', 'npi_query', 'npi', 'epic_ser_id_query',
+        'epic_ser_id', 'uams_workday_id', 'uams_worker_subtype', 'podcast_guest_name_uams_health_talk',
+        'bio_clinical_short', 'bio_academic_short', 'research_interests_free_text', 'clinical_video_url',
+        'research_profile_url', 'bio_clinical', 'clinical_focus', 'bio_academic', 'bio_research', 'language',
+        'credentials', 'patient_types', 'service_line', 'clinical_specializations', 'member_of',
+        'clinical_hospital_affiliation', 'google_business_profile_clinical_category', 'awards', 'alternate_name',
+        'same_as', 'google_business_profile_clinical_query', 'google_business_profile_clinical_exclude_query',
+        'google_business_profile_clinical_cid', 'education', 'training', 'job_title', 'pubmed_author_id',
+        'research_publication_display_count', 'research_publication_select', 'telephone', 'telephone_mobile', 'fax',
+        'email', 'resident_academic_department', 'resident_chief_query', 'resident_academic_year',
+        'home_country_query', 'hometown_us', 'hometown_canada', 'hometown_international', 'trainee_type',
+        'certifications', 'recognition_lists', 'clinical_locations', 'expertise', 'conditions', 'treatments',
+        'clinical_resources', 'portrait', 'portrait_wide', 'wordpress_author_login', 'profile_page_query',
+        'credentials_query',
+    ];
+
+    expect(array_values(array_diff($owned, $data->keys()->all())))->toBe([])
         ->and($data->get('person_name'))->toBeNull()
         ->and($data->get('credentials_query'))->toBeNull();
 });
