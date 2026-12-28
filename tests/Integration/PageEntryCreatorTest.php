@@ -1552,3 +1552,7 @@ describe('the last details', function (): void {
         'another slug' => ['knowledge_bases', 'knowledge_base', 'default', 'not-kb'],
     ]);
 });
+
+it('names every field it owns, so each one is written empty when the page has none (#1192)', function (): void {
+    expect(PageEntryCreator::OWNED_FIELDS)->toBe(['_thumbnail_id', 'post_name', 'content', 'page_builder', 'wordpress_author_login']);
+});

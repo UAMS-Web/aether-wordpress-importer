@@ -387,8 +387,6 @@ class PageEntryCreator extends BaseEntryCreator
                 'robots_snippet_meta' => false,
                 'excerpt' => $excerpt,
                 'original_wordpress_url' => $link,
-                // Written empty when the export names no author, so an overwrite clears it (#1192)
-                'wordpress_author_login' => null,
                 // ---
                 // The author the migration redirect generator builds
                 // `/author/<nicename>/` archive redirects from (wordpress-importer-archive#446).
