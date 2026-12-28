@@ -1216,6 +1216,7 @@ The following classes in `src/Services/WordPressImport/Entries/Creators` extend 
   - Manages people group taxonomy relationships.
   - Processes people content and shortcodes.
   - Writes the four People Showcase Workday ids (`_ps`-prefixed postmeta) verbatim into the `uams_workday_id` group through `WorkdayIds`, which the provider import shares (#78). An id another `people` entry already holds is left out and reported as `person_values_not_imported`, naming that entry; a provider reports it as `provider_values_not_imported`.
+  - Writes the People Showcase or Team Showcase short biography into `bio_short` as plain text through `HtmlTagStripper::toLines()`, whole whatever its length (#1224). One over the field's 160 characters is reported as `person_values_to_check`.
   - Uses streaming parser for memory-efficient processing of attachments and terms.
 - **Methods**:
   - `buildTermMap()`: Builds a map of term slugs to their full slugs and parent slugs.

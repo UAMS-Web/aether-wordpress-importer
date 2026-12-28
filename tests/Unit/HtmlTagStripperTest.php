@@ -74,3 +74,35 @@ it('keeps the text when every regex pass fails', function (): void {
 
     expect($result)->toBe('abc  d');
 });
+
+it('keeps line breaks when it converts to lines', function (string $html, string $expected): void {
+    expect(HtmlTagStripper::toLines($html))->toBe($expected);
+})->with([
+    'plain text' => ['Plain text.', 'Plain text.'],
+    'every form of a line break' => ['a<br>b<br/>c<BR />d', "a\nb\nc\nd"],
+    'paragraphs with attributes' => ['<p class="x">a</p><p>b</p>', "a\nb"],
+    'text before a block' => ['a<h5>b</h5>c', "a\nb\nc"],
+    'a list' => ['<ul><li>a</li><li>b</li></ul>', "a\nb"],
+    'table rows and cells' => ['<table><tr><th>a</th><td>b</td></tr><tr><td>c</td></tr></table>', "a b\nc"],
+    'line endings in the source' => ["a\r\nb\rc\n\n d ", "a\nb\nc\nd"],
+    'inline tags' => ['a<strong>b</strong><param>c', 'abc'],
+    'comments' => ["a<!-- wp:paragraph\n{\"x\":\">\"} -->b", 'ab'],
+    'non-breaking spaces around a line' => ['<p>&nbsp;a&nbsp;</p><p>&nbsp;</p>', 'a'],
+    'an escaped less-than sign' => ['ages &lt;5 &amp; up', 'ages <5 & up'],
+    'a less-than sign that opens no tag' => ['ages <5 and up', 'ages <5 and up'],
+    'no text' => ['<p></p>', ''],
+]);
+
+it('keeps the source when the regex engine fails to convert it to lines', function (): void {
+    // A zero backtrack limit makes preg_replace() return null
+    $limit = ini_get('pcre.backtrack_limit');
+    ini_set('pcre.backtrack_limit', '0');
+
+    try {
+        $result = HtmlTagStripper::toLines(' a<br>b ');
+    } finally {
+        ini_set('pcre.backtrack_limit', $limit === false ? '1000000' : $limit);
+    }
+
+    expect($result)->toBe('a<br>b');
+});
