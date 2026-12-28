@@ -371,7 +371,7 @@ it("imports the featured image and a section's feature-page image, and reports o
     // Image uploads are disabled, so each image resolves to its attachment URL
     expect($entry->get('featured_image_16_9'))->toBe('https://example.test/wp-content/uploads/expertise-9001.jpg')
         ->and($entry->get('clinical_locations_fpage_featured_image'))->toBe('https://example.test/wp-content/uploads/expertise-9002.jpg')
-        ->and(expertiseData('pictured'))->toHaveKey('clinical_providers_fpage_featured_image', null)
+        ->and(expertiseData('pictured'))->toHaveKey('clinical_providers_fpage_featured_image')->and(expertiseData('pictured')['clinical_providers_fpage_featured_image'])->toBeNull()
         ->and(array_column($missing, 'detail'))->toBe(['clinical_providers_fpage_featured_image: attachment 9003 was not imported']);
 });
 
@@ -407,7 +407,7 @@ it('matches the region to the host term with its title, and reports one the host
     $missing = ImportWarningManager::getWarnings('content', 'expertise_values_not_imported');
 
     expect(expertiseEntry('cardiology')->get('regions'))->toBe('central-arkansas')
-        ->and(expertiseData('dermatology'))->toHaveKey('regions', null)
+        ->and(expertiseData('dermatology'))->toHaveKey('regions')->and(expertiseData('dermatology')['regions'])->toBeNull()
         ->and(array_column($missing, 'detail'))->toBe(["region 'delta' (Delta) has no matching term in regions"])
         ->and(array_column($missing, 'post_id'))->toBe(['515'])
         ->and(TermFacade::whereTaxonomy('regions')->count())->toBe(1);
@@ -429,7 +429,7 @@ it('imports the page content as one content row of the page builder, with its he
         ->and($body)->not->toContain('"level":2')
         ->and($body)->toContain('About us')
         ->and($body)->toContain('We treat cancer.')
-        ->and(expertiseData('blank'))->toHaveKey('page_builder', null)
+        ->and(expertiseData('blank'))->toHaveKey('page_builder')->and(expertiseData('blank')['page_builder'])->toBeNull()
         ->and(ImportWarningManager::getWarnings('content', 'expertise_values_not_imported'))->toBe([]);
 });
 
@@ -597,7 +597,7 @@ it('reports page content that converts to nothing, and writes no page builder fo
 
     expect(array_column(ImportWarningManager::getWarnings('content', 'expertise_values_not_imported'), 'detail'))
         ->toBe(['content: the page content converted to nothing'])
-        ->and(expertiseData('scripted'))->toHaveKey('page_builder', null);
+        ->and(expertiseData('scripted'))->toHaveKey('page_builder')->and(expertiseData('scripted')['page_builder'])->toBeNull();
 });
 
 it('builds the content row with the values the page builder block carries', function (): void {
@@ -703,7 +703,7 @@ it(
 
         expertiseImportRun([expertisePost(532, 'uncredited', $meta)], 'Overwrite matching files', $attachments);
 
-        expect(expertiseData('uncredited'))->toHaveKey('featured_image_credit_query', null);
+        expect(expertiseData('uncredited'))->toHaveKey('featured_image_credit_query')->and(expertiseData('uncredited')['featured_image_credit_query'])->toBeNull();
     }
 )->with([
     'no credit' => [['_thumbnail_id' => '9402'], [expertiseImage(9402, 'https://example.test/wp-content/uploads/plain.jpg')]],
@@ -877,6 +877,6 @@ it('writes every field it owns as null for an area with no values, so an overwri
 
     // Each key present and null, not left out, or an overwrite would keep a stale value
     foreach ($fields as $field) {
-        expect($data)->toHaveKey($field, null);
+        expect($data)->toHaveKey($field)->and($data[$field])->toBeNull();
     }
 });
