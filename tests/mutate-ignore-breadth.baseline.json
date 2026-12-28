@@ -157,6 +157,12 @@
             "detail": "RemoveArrayItem=2, IncrementInteger=2, DecrementInteger=2"
         },
         {
+            "path": "src/Services/WordPressImport/Locations/LocationRepeaterMapper.php",
+            "marker": "// @pest-mutate-ignore: RemoveArrayItem",
+            "finding": "removes MORE than one mutant of a named mutator",
+            "detail": "RemoveArrayItem=6"
+        },
+        {
             "path": "src/Services/WordPressImport/MigrationApi/AttachmentReferenceCollector.php",
             "marker": "// @pest-mutate-ignore: RemoveArrayItem",
             "finding": "removes MORE than one mutant of a named mutator",

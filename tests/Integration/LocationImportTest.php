@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File as LocalFile;
 use Statamic\Entries\Collection as EntryCollection;
@@ -275,7 +276,7 @@ it('writes the weekly hours as regular_hours rules, keeping open hours beside a 
     ]);
 
     // A location with no hours carries no rules
-    expect(locationEntry('pharmacy')->has('regular_hours'))->toBeFalse();
+    expect(locationEntry('pharmacy')->get('regular_hours'))->toBeNull();
 });
 
 it('writes a current modified-hours range as a temporary change, and leaves an expired one out', function (): void {
@@ -293,7 +294,7 @@ it('writes a current modified-hours range as a temporary change, and leaves an e
         ->and($set['valid_through'] ?? null)->toBe(date('Y-m-d', strtotime('+1 year')))
         ->and($set['description'] ?? null)->toBe(locationBody())
         ->and(is_array($set['rules'] ?? null) && is_array($set['rules'][0] ?? null) ? [$set['rules'][0]['days'] ?? null, $set['rules'][0]['status'] ?? null] : null)->toBe([['monday'], 'closed'])
-        ->and(locationEntry('pharmacy')->has('special_hours'))->toBeFalse()
+        ->and(locationEntry('pharmacy')->get('special_hours'))->toBeNull()
         ->and(ImportWarningManager::getWarnings('content', 'location_values_to_check'))->toBe([]);
 });
 
@@ -356,7 +357,7 @@ it('drops an imported telemedicine notice on an overwrite unless WordPress still
 
     $saved = locationEntry('main-clinic');
     expect($saved->id())->toBe($original->id())
-        ->and($saved->has('special_hours'))->toBeFalse();
+        ->and($saved->get('special_hours'))->toBeNull();
 })->with([
     'service turned off' => ['0', null],
     'notice turned off' => ['1', '0'],
@@ -413,7 +414,7 @@ it('drops an older telemedicine notice on an overwrite, whatever its origin (#81
         expect($sets)->toHaveCount(1)
             ->and(locationFieldArray($sets[0])['title'])->toBe('New hours for video visits');
     } else {
-        expect($saved->has('special_hours'))->toBeFalse();
+        expect($saved->get('special_hours'))->toBeNull();
     }
 })->with(['canceled' => [false], 'replaced' => [true]]);
 
@@ -433,7 +434,7 @@ it('writes the repeaters as replicator rows', function (): void {
     ])->and(locationEntry('main-clinic')->get('epic_dep_ids_query'))->toBeTrue()
         ->and($strip(locationEntry('main-clinic')->get('epic_dep_ids')))->toBe([
             ['type' => 'new_set', 'enabled' => true, 'dep' => '101000123'],
-        ])->and(locationEntry('pharmacy')->has('phone_additional'))->toBeFalse();
+        ])->and(locationEntry('pharmacy')->get('phone_additional'))->toBeNull();
 });
 
 it('writes the Press Ganey ids in order as press_ganey_id, and nothing for a location without one', function (string $source): void {
@@ -442,7 +443,7 @@ it('writes the Press Ganey ids in order as press_ganey_id, and nothing for a loc
     locationImportRun(path: $path);
 
     expect(locationPressGaneyItems(locationEntry($with)))->toBe(['7730702', '1150044'])
-        ->and(locationEntry($without)->has('press_ganey_id'))->toBeFalse()
+        ->and(locationEntry($without)->get('press_ganey_id'))->toBeNull()
         ->and(ImportWarningManager::getWarnings('content', 'location_values_to_check'))->toBe([]);
 })->with(['file' => ['file'], 'migration API' => ['api']]);
 
@@ -510,7 +511,7 @@ it('clears a saved press_ganey_id on an overwrite of a location that holds none 
 
     locationImportRun(path: $path);
 
-    expect(locationEntry($with)->has('press_ganey_id'))->toBeFalse();
+    expect(locationEntry($with)->get('press_ganey_id'))->toBeNull();
 })->with(['file' => ['file'], 'migration API' => ['api']]);
 
 it('writes how providers qualify at a location, and the same value on a repeat run (#867)', function (string $choice): void {
@@ -567,14 +568,14 @@ it('splits the description into the lead and its sections, with the affiliation 
         ['type' => 'section', 'enabled' => true, 'heading' => 'Services', 'body' => locationBody()],
         ['type' => 'affiliation', 'enabled' => true, 'body' => locationBody()],
     ])
-        ->and(locationEntry('pharmacy')->has('description_sections'))->toBeFalse();
+        ->and(locationEntry('pharmacy')->get('description_sections'))->toBeNull();
 });
 
 it('matches terms to existing Statamic terms by title, creating none', function (): void {
     locationImportRun();
 
     expect(locationEntry('main-clinic')->get('regions'))->toBe('central-arkansas')
-        ->and(locationEntry('main-clinic')->has('google_business_profile_categories'))->toBeFalse()
+        ->and(locationEntry('main-clinic')->get('google_business_profile_categories'))->toBeNull()
         ->and(TermFacade::whereTaxonomy('google_business_profile_categories')->count())->toBe(0)
         ->and(TermFacade::whereTaxonomy('regions')->count())->toBe(1);
 });
@@ -583,7 +584,7 @@ it('links the location to the facilities entry of its building', function (): vo
     locationImportRun();
 
     expect(locationEntry('main-clinic')->get('facility'))->toBe('facility-ed2')
-        ->and(locationEntry('pharmacy')->has('facility'))->toBeFalse();
+        ->and(locationEntry('pharmacy')->get('facility'))->toBeNull();
 });
 
 it('links the location to its service-line organizations', function (): void {
@@ -591,7 +592,7 @@ it('links the location to its service-line organizations', function (): void {
 
     expect(locationEntry('main-clinic')->get('service_line'))->toBe(['org-msk'])
         ->and(locationEntry('main-clinic')->get('service_line_query'))->toBeTrue()
-        ->and(locationEntry('pharmacy')->has('service_line_query'))->toBeFalse();
+        ->and(locationEntry('pharmacy')->get('service_line_query'))->toBeNull();
 });
 
 it('maps the interpreter languages to BCP 47 codes, from terms and from term ids', function (): void {
@@ -599,8 +600,8 @@ it('maps the interpreter languages to BCP 47 codes, from terms and from term ids
 
     expect(locationEntry('main-clinic')->get('interpreter_language'))->toBe(['es', 'ase'])
         ->and(locationEntry('main-clinic')->get('interpreter_query'))->toBeTrue()
-        ->and(locationEntry('old-annex')->has('interpreter_query'))->toBeFalse()
-        ->and(locationEntry('pharmacy')->has('interpreter_language'))->toBeFalse();
+        ->and(locationEntry('old-annex')->get('interpreter_query'))->toBeNull()
+        ->and(locationEntry('pharmacy')->get('interpreter_language'))->toBeNull();
 });
 
 it('maps the schema fields from their schema group keys', function (): void {
@@ -619,8 +620,8 @@ it('links a third-party brand to its organizations entry', function (): void {
     locationImportRun();
 
     expect(locationEntry('pharmacy')->get('brand_organization'))->toBe('org-cavhs')
-        ->and(locationEntry('main-clinic')->has('brand_organization'))->toBeFalse()
-        ->and(locationEntry('old-annex')->has('brand_organization'))->toBeFalse();
+        ->and(locationEntry('main-clinic')->get('brand_organization'))->toBeNull()
+        ->and(locationEntry('old-annex')->get('brand_organization'))->toBeNull();
 });
 
 it('matches the migration API fixture terms and brands, and reports those the host lacks without creating them', function (): void {
@@ -718,8 +719,8 @@ it('matches the migration API fixture terms and brands, and reports those the ho
         ->and($clinic->get('regions'))->toBe('example-region-1')
         ->and($clinic->get('location_types'))->toBe(['example-location-type-1'])
         ->and($clinic->get('google_business_profile_categories'))->toBe(['example-gmb-cat-location-1'])
-        ->and($annex->has('portals'))->toBeFalse()
-        ->and($annex->has('regions'))->toBeFalse()
+        ->and($annex->get('portals'))->toBeNull()
+        ->and($annex->get('regions'))->toBeNull()
         ->and($details)->toContain("location_type 'example-location-type-2' (Example Location Type 2) has no matching term in location_types")
         ->and($details)->toContain("gmb_cat_location 'example-gmb-cat-location-2' (Example Gmb Cat Location 2) has no matching term in google_business_profile_categories; seed it with clinical_locations in its collections")
         ->and($details)->toContain("portal 'example-portal-2' (Example Portal 2) has no matching term in portals; portal_url 'https://example.test/example-portal-2/', portal_content '{$shortened}'")
@@ -727,7 +728,7 @@ it('matches the migration API fixture terms and brands, and reports those the ho
         ->and($details)->toContain("patient_type 'example-patient-type-1' (Example Patient Type 1): no location field holds patient_type terms")
         ->and($clinic->has('patient_types'))->toBeFalse()
         ->and($clinic->get('brand_organization'))->toBe('org-fixture-brand')
-        ->and($annex->has('brand_organization'))->toBeFalse()
+        ->and($annex->get('brand_organization'))->toBeNull()
         ->and($details)->toContain("brand_organization 'example-brand-organization-2' (Example Brand Organization 2) has no third_party brand organization")
         ->and(EntryFacade::whereCollection('organizations')->count())->toBe(3);
 
@@ -750,7 +751,7 @@ it('imports the featured image, the wayfinding photo and the gallery in stored o
             'https://example.test/wp-content/uploads/location-7003.jpg',
             'https://example.test/wp-content/uploads/location-7002.jpg',
         ])
-        ->and(locationEntry('pharmacy')->has('featured_image'))->toBeFalse();
+        ->and(locationEntry('pharmacy')->get('featured_image'))->toBeNull();
 });
 
 it('reads the image ids padded, skips a blank featured image, and reads the gallery in order, reporting each id it cannot read', function (): void {
@@ -953,17 +954,18 @@ function locationOverrideExport(array $switches): string
 }
 
 /**
- * The address and parking fields a saved location holds, by handle.
+ * The address and parking fields a saved location holds a value for, by handle.
  *
  * @param  Entry  $entry  The saved location
- * @return array<string, mixed> The fields present
+ * @return array<string, mixed> The fields with a value
  */
 function locationOverrideFields(Entry $entry): array
 {
     $fields = [];
 
     foreach (['parent_address_override_query', 'parent_address_override_street_query', 'parent_address_override_facility_query', 'parent_address_override_unit_query', 'parent_address_override_map_query', 'address', 'regions', 'facility_query', 'facility_level', 'suite', 'map', 'parent_parking_override_query', 'parking_facility_inherit_query', 'parking_instructions_inherit_query', 'parking_instructions', 'directions_from_parking_inherit_query', 'directions_from_parking'] as $handle) {
-        if ($entry->has($handle) === true) {
+        // The import writes an owned field it has no value for as null (#1190), which is not a value
+        if ($entry->get($handle) !== null) {
             $fields[$handle] = $entry->get($handle);
         }
     }
@@ -1084,7 +1086,7 @@ it("imports a top-level location's address and parking as before and writes no o
 
 it('cancels a telemedicine notice on a rerun when none was saved', function (): void {
     locationImportRun(path: locationExport(extraMeta: ['location_hours_group_location_modified_hours' => '0']));
-    expect(locationEntry('main-clinic')->has('special_hours'))->toBeFalse();
+    expect(locationEntry('main-clinic')->get('special_hours'))->toBeNull();
 
     $run = locationImportRun(path: locationExport(extraMeta: [
         'location_hours_group_location_modified_hours' => '0',
@@ -1362,7 +1364,7 @@ it('reports a schema repeater count that is not digits, naming the location, the
         'title' => 'Pharmacy',
         'detail' => "schema_sameas: row count 'two' is not digits",
     ])
-        ->and(locationEntry('pharmacy')->has('same_as'))->toBeFalse();
+        ->and(locationEntry('pharmacy')->get('same_as'))->toBeNull();
 });
 
 it('reports each value it left out, naming the location', function (): void {
@@ -1381,7 +1383,7 @@ it('reports each value it left out, naming the location', function (): void {
         ['site' => 'default', 'post_id' => '203', 'title' => 'Old Annex', 'detail' => "language 'lulamogi' (Lulamogi) has no BCP 47 code"],
         ['site' => 'default', 'post_id' => '203', 'title' => 'Old Annex', 'detail' => "brand_organization 'baptist-health' (Baptist Health) has no third_party brand organization"],
     ])->and($output)->toContain("Location 203 'Old Annex': location_hidden: 'maybe' is not 0 or 1; not imported.")
-        ->and(locationEntry('old-annex')->has('hidden_query'))->toBeFalse();
+        ->and(locationEntry('old-annex')->get('hidden_query'))->toBeNull();
 });
 
 it('reports the description, service line, language and schema values it left out, and links a building complex without a note', function (): void {
@@ -1567,8 +1569,8 @@ it('replaces saved hours and locally authored notices with the hours WordPress h
 
     $disabled = locationEntry('main-clinic');
     expect($disabled->get('telemed_query'))->toBeFalse()
-        ->and($disabled->has('regular_hours'))->toBeFalse()
-        ->and($disabled->has('special_hours'))->toBeFalse();
+        ->and($disabled->get('regular_hours'))->toBeNull()
+        ->and($disabled->get('special_hours'))->toBeNull();
 });
 
 it('writes no field for a deselected value on a first import', function (): void {
@@ -1624,7 +1626,7 @@ it('drops a parking inheritance set by hand when an overwrite finds a body of fo
     $run = locationImportRun(path: locationExport(extraMeta: ['location_parking' => $blank]));
 
     expect($run['converted'])->not->toContain($blank)
-        ->and(locationEntry('main-clinic')->has('parking_instructions_inherit_query'))->toBeFalse();
+        ->and(locationEntry('main-clinic')->get('parking_instructions_inherit_query'))->toBeNull();
 })->with(['<p>&nbsp;<br></p>', '<p><span>&nbsp;</span></p>', '<p>&#160; &#x200B;</p>']);
 
 it('replaces a populated list on a rerun without carrying over old rows', function (): void {
@@ -2096,7 +2098,7 @@ it('clears its links on an overwrite when WordPress holds none (#818)', function
 
     locationImportRun(path: locationExport(extraMeta: ['physician_locations' => '']));
 
-    expect(locationEntry('main-clinic')->has('physician_locations'))->toBeFalse();
+    expect(locationEntry('main-clinic')->get('physician_locations'))->toBeNull();
 });
 
 it('finishes a link to a post imported later in an overwrite run, after dropping the one WordPress removed (#818)', function (): void {
@@ -2806,4 +2808,32 @@ it('notes each location it reads, so a link to one is reported against the item 
 
     expect(array_column(ImportWarningManager::getWarnings('content', 'treatment_values_not_imported'), 'detail'))
         ->toBe(['treatment_link: post 201 has no clinical_locations entry']);
+});
+
+it('hands the save every field it owns for each location, the empty ones as null (#1190)', function (): void {
+    /** @var array<string, array<array-key, mixed>> $saved */
+    $saved = [];
+
+    // The data as it reaches the save, before Statamic leaves null values out of the file
+    Event::listen(EntrySaving::class, static function (EntrySaving $event) use (&$saved): void {
+        $entry = $event->entry;
+
+        if ($entry instanceof Entry && $entry->collectionHandle() === 'clinical_locations' && \is_string($entry->slug())) {
+            $data = $entry->data();
+            \assert($data instanceof SupportCollection);
+            $saved[$entry->slug()] = $data->all();
+        }
+    });
+
+    locationImportRun();
+
+    expect($saved)->toHaveKey('pharmacy');
+
+    // An overwrite keeps a field the import leaves out, so every owned field is handed over
+    foreach ($saved as $data) {
+        expect(array_values(array_diff(LocationEntryCreator::ownedFields(), array_keys($data))))->toBe([]);
+    }
+
+    expect($saved['pharmacy'])->toHaveKey('regular_hours')
+        ->and($saved['pharmacy']['regular_hours'])->toBeNull();
 });
