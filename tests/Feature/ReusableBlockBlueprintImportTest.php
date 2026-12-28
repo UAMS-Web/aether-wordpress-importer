@@ -144,10 +144,10 @@ it('gives each block the blueprint its content needs, and the host renders it fr
 
         expect(blueprintImportHandle($plain))->toBe('reusable_content_basic_page')
             ->and($plain->get('content'))->toBeArray()->not->toBeEmpty()
-            ->and($plain->has('page_builder'))->toBeFalse()
+            ->and($plain->get('page_builder'))->toBeNull()
             ->and(blueprintImportHandle($built))->toBe('reusable_content_landing_page')
             ->and($built->get('page_builder'))->toBeArray()->not->toBeEmpty()
-            ->and($built->has('content'))->toBeFalse();
+            ->and($built->get('content'))->toBeNull();
 
         $bardPage = blueprintImportEntry('pages', 'zz-blueprint-bard');
         $landingPage = blueprintImportEntry('pages', 'zz-blueprint-landing');
