@@ -3,18 +3,16 @@
 declare(strict_types=1);
 
 /**
- * Regression test for wordpress-importer-archive#327.
+ * Tests for what the addon's service provider registers.
  *
- * The addon exposes the `protect.entry` middleware alias for consumers, but it
- * must not attach any middleware to a route group itself. The former
- * `$middlewareGroups = ['statamic.web' => [ProtectEntry::class]]` property read
- * as though the addon wired up frontend password protection when it never did;
- * attaching the app-owned `ProtectEntry` is the consuming app's responsibility.
+ * It registers the console commands and the shared container bindings, and
+ * attaches no middleware to a route group (wordpress-importer-archive#327). It
+ * registers no middleware alias either: the `protect.entry` alias pointed at a
+ * host class that no longer exists and was retired (#1178).
  *
- * @command  php vendor/bin/pest tests/Unit/ServiceProviderMiddlewareTest.php
+ * @command  php vendor/bin/pest tests/Unit/ServiceProviderTest.php
  */
 
-use App\Http\Middleware\ProtectEntry;
 use Illuminate\Events\Dispatcher;
 use Illuminate\Foundation\Application;
 use Illuminate\Routing\Router;
@@ -31,17 +29,16 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Prompts\MinervaKbS
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\CollectionStructureManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\SiteManager;
 
-it('aliases the protect.entry middleware to ProtectEntry on register', function (): void {
-    // Build an application whose router the addon can alias onto
+it('registers no middleware alias', function (): void {
+    // Build an application with a router, so an alias would have somewhere to land
     $app = new Application;
     $router = new Router(new Dispatcher($app), $app);
     $app->instance('router', $router);
 
-    // Register the addon's services and named middleware
     (new ServiceProvider($app))->register();
 
-    // protect.entry is registered, aliased to ProtectEntry's class-string
-    expect($router->getMiddleware()['protect.entry'] ?? null)->toBe(ProtectEntry::class);
+    // The retired protect.entry alias, or any other, would appear here (#1178)
+    expect($router->getMiddleware())->toBe([]);
 });
 
 it('attaches no middleware group', function (): void {
@@ -53,9 +50,8 @@ it('attaches no middleware group', function (): void {
 });
 
 it('shares one instance of each service the command and its collaborators must agree on', function (string $service): void {
-    // Build an application whose router the addon can alias onto
+    // Build an application with nothing bound but what the addon registers
     $app = new Application;
-    $app->instance('router', new Router(new Dispatcher($app), $app));
 
     (new ServiceProvider($app))->register();
 

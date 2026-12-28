@@ -1055,7 +1055,7 @@ Relabeling the 48 was rejected. Each would need its own reading to establish whe
 
 **The seed was re-measured rather than inherited.** The ticket quoted 12 imported classes, relayed from #992 and flagged unconfirmed because checking it needs the host checkout. Measured 2026-09-21 against `uams-statamic` at `2ba68850a`, pinning `^0.20`: **22** classes reach the package through a real `use` — 2 from the app's own code, 21 from its own test suite, `PasswordVerifier` in both — plus one docblock-only mention that imports nothing. Both consumption sites count, because removing either breaks the consumer.
 
-**What is not settled.** The declaration is a local claim about a cross-repo fact and can drift from what the app consumes; that is the accepted cost of not reading another repository on every release. The mitigation is re-measuring when the app's pin moves. The `protect.entry` middleware alias is declared and currently unconsumed — the app wires its own `App\Http\Middleware\ProtectEntry` instead — so it is declared on the strength of being exposed, not of being used.
+**What is not settled.** The declaration is a local claim about a cross-repo fact and can drift from what the app consumes; that is the accepted cost of not reading another repository on every release. The mitigation is re-measuring when the app's pin moves. The `protect.entry` middleware alias is declared and currently unconsumed — the app wires its own `App\Http\Middleware\ProtectEntry` instead — so it is declared on the strength of being exposed, not of being used. (Retired by #1178: see the 2026-12-27 entry.)
 
 ## 2026-09-22 A dataless entry a run materializes is removed, not refused, because the writer is Statamic's (wordpress-importer-archive#1160)
 
@@ -2048,3 +2048,11 @@ The standalone test bases now refuse stray HTTP: `StatamicTestCase` for `tests/I
 **Rejected: matching titles with a publisher prefix removed.** It would need a list of publishers and could join two different lists that share a year and a name; one listed alias names the one case found.
 
 **The alias counts only where the host holds the list it names**, as for every alias, so a site without the list still reports the term.
+
+## 2026-12-27 The `protect.entry` middleware alias is retired (#1178)
+
+**The service provider no longer registers `protect.entry`, and imports nothing from the host's `App\` namespace.** The alias pointed at `App\Http\Middleware\ProtectEntry`, which `uams-statamic` has removed: its entry-password gate moved into `aether-publishing`, which appends itself to `statamic.web` (`UAMS-Web/uams-statamic#2564`). An alias for a class that does not exist resolves to nothing, and the one host route that used it answered with a server error.
+
+**This removes a declared surface item, so it is breaking** under the test recorded on 2026-09-21 above. The release that carries it leads with a breaking-change callout: the alias is gone, and the host uses `aether-publishing`'s gate before adopting that release.
+
+**Rejected: keeping the alias for a later release.** It was declared on the strength of being exposed rather than used, and what it exposed no longer exists, so keeping it only keeps a route to a server error.
