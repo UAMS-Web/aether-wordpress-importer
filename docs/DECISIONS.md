@@ -2078,3 +2078,13 @@ The standalone test bases now refuse stray HTTP: `StatamicTestCase` for `tests/I
 **Rejected: each creator lists the mapper fields its blueprint carries.** The list would be repeated in five creators, and a field later added to the mapper would be cleared by none of them until each list was updated.
 
 **Rejected: leave the mapper fields out.** It gives up, for these fields, the guarantee #1176 decided for every field the import writes.
+
+## 2026-12-27 A person keeps an editor's worker switch when WordPress has no Workday id (#1216)
+
+**Decided by the project owner on 2026-12-27: option C.** When WordPress has no Workday id for a person, an overwrite keeps the `uams_worker_query` and `uams_worker_subtype` stored on the entry, as #1173 does for the visibility level. The import still writes the `uams_workday_id` group, and clears it when WordPress has none. When WordPress has a Workday id, the import writes all three. `PeopleEntryCreator` reads the stored entry before the save to do this (#1193).
+
+**Accepted residual.** A `true` switch the import set for an id later removed in WordPress stays, since nothing records who set it.
+
+**Rejected: the import owns all three.** It clears an editor's switch on every overwrite of a person whose WordPress record has no Workday id.
+
+**Rejected: the import owns only the id group.** It keeps an editor's value once #1199 makes the save merge, but leaves the rule to the merge instead of stating it in code.
