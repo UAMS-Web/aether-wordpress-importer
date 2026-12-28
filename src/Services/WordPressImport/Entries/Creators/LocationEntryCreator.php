@@ -131,7 +131,7 @@ class LocationEntryCreator extends BaseEntryCreator
      */
     public static function ownedFields(): array
     {
-        return array_values(array_unique([
+        return [
             ...LocationFieldMapper::fields(),
             // The parking facility inherit switch a child location writes
             'parking_facility_inherit_query',
@@ -154,7 +154,7 @@ class LocationEntryCreator extends BaseEntryCreator
             'special_hours',
             'wordpress_source_site',
             'wordpress_author_login',
-        ]));
+        ];
     }
 
     /**
