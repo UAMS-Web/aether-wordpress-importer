@@ -47,6 +47,23 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
 class PeopleEntryCreator extends BaseEntryCreator
 {
     /**
+     * Every entry field the import writes only when the person has a value for it (#1193).
+     *
+     * An overwriting import keeps every stored field it does not write (#1176), so
+     * each of these is written on every import, `null` where the person has no value.
+     * The fields the initial data always sets are not listed.
+     *
+     * @var list<string>
+     */
+    public const array OWNED_FIELDS = [
+        '_thumbnail_id',
+        'import_wordpress_notes',
+        'uams_worker_query',
+        WorkdayIds::GROUP,
+        'uams_worker_subtype',
+    ];
+
+    /**
      * The WordPress post types this creator imports, all into one collection.
      *
      * @var list<string>
@@ -954,6 +971,13 @@ class PeopleEntryCreator extends BaseEntryCreator
 
             // The WordPress post this entry came from, named with its site (#928)
             $data = \array_replace($data, WordPressSource::forItem($xmlParser->getBaseBlogUrl(), $person));
+
+            // Write each owned field the person has no value for as null, so an overwrite clears it (#1176)
+            foreach (self::OWNED_FIELDS as $field) {
+                if (! \array_key_exists($field, $data)) {
+                    $data[$field] = null;
+                }
+            }
 
             // Add updated_at field from post modified date
             $this->addUpdatedAtField(
