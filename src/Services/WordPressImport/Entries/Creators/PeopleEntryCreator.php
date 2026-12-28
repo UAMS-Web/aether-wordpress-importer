@@ -58,6 +58,7 @@ class PeopleEntryCreator extends BaseEntryCreator
     // PCOV records no line for a constant's value, so the mutation plugin never runs these
     // items' mutants; PeopleEntryCreatorTest pins the whole array, and removing an item by
     // hand fails it
+    // owner: @joshdaugherty, review: 2027-03-27
     // @pest-mutate-ignore: RemoveArrayItem
     public const array OWNED_FIELDS = [
         '_thumbnail_id',
@@ -75,6 +76,7 @@ class PeopleEntryCreator extends BaseEntryCreator
     // PCOV records no line for a constant's value, so the mutation plugin never runs these
     // items' mutants; PeopleEntryCreatorTest pins the whole array, and removing an item by
     // hand fails it
+    // owner: @joshdaugherty, review: 2027-03-27
     // @pest-mutate-ignore: RemoveArrayItem
     public const array EDITOR_KEPT_WORKER_FIELDS = [
         'uams_worker_query',
