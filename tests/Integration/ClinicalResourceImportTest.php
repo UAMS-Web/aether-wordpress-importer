@@ -26,6 +26,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWa
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressTime;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\SlugsByPostId;
@@ -383,7 +384,7 @@ it('registers each resource URL and page link, records its page data and redirec
         ->and($guide->get('wordpress_post_id'))->toBeNull()
         ->and($guide->get('wordpress_author_login'))->toBe('example-author-1')
         ->and($guide->get('wordpress_source'))->toBe(['site' => 'example.test', 'id' => 414, 'type' => 'post'])
-        ->and($guide->get('updated_at'))->toBe(new DateTime('2025-06-07 08:09:10')->getTimestamp());
+        ->and($guide->get('updated_at'))->toBe(WordPressTime::fromLocal('2025-06-07 08:09:10')->getTimestamp());
 });
 
 it('carries no ShowPeople shortcodes, categories or tags', function (): void {
