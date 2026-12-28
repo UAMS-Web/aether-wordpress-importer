@@ -105,6 +105,17 @@ it('notes a dropped publish date stored as something other than a string, naming
     'a list' => [['2030-01-02 03:04'], ''],
 ]);
 
+it('reads the WordPress post ID out of an import\'s entry ID, or nothing', function (string $entryId, string $postId): void {
+    expect(EditorProtections::postIdFromEntryId($entryId))->toBe($postId);
+})->with([
+    'slug, post and random part' => ['a-page-508-AAAAAAAAAAAAAAAA', '508'],
+    'the shortest' => ['x-7-A', '7'],
+    'too few parts' => ['page-508', ''],
+    'a number and one part' => ['508-A', ''],
+    'no number' => ['a-page-AAAAAAAAAAAAAAAA', ''],
+    'a signed number' => ['a-+5-A', ''],
+]);
+
 it('reports the notes in the run\'s summary, naming the entry, and reports nothing without notes', function (): void {
     ImportWarningManager::clearWarnings();
 
