@@ -824,7 +824,9 @@ describe('importing a person', function (): void {
 
         // An editor marks the imported person as a contingent worker
         $entry = peopleEntry('worker-person');
-        $entry->set('uams_worker_query', true)->set('uams_worker_subtype', 'contingent_worker')->set('uams_workday_id', ['workday_student_id' => '1']);
+        $entry->set('uams_worker_query', true);
+        $entry->set('uams_worker_subtype', 'contingent_worker');
+        $entry->set('uams_workday_id', ['workday_student_id' => '1']);
         $entry->save();
 
         peopleEntryRun($export, PeopleEntryTestConverter::returning(peopleEntryBody()));
@@ -842,7 +844,8 @@ describe('importing a person', function (): void {
 
         // An editor stores values the next import's Workday ids disagree with
         $entry = peopleEntry('imported-worker');
-        $entry->set('uams_worker_query', false)->set('uams_worker_subtype', 'contingent_worker');
+        $entry->set('uams_worker_query', false);
+        $entry->set('uams_worker_subtype', 'contingent_worker');
         $entry->save();
 
         peopleEntryRun(peopleEntryExport([['id' => '509', 'slug' => 'imported-worker', 'meta' => $meta]]), PeopleEntryTestConverter::returning(peopleEntryBody()));
