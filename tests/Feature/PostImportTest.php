@@ -514,7 +514,7 @@ it('leaves featured_image_credit_query unset when the featured image carries no 
     expect($entryData['featured_image_16_9'])->toEqual('default/2020-05-fpo_200.jpg');
 
     // An uncredited featured image leaves the toggle on the blueprint default
-    expect($entryData)->not->toHaveKey('featured_image_credit_query');
+    expect($entryData)->toMatchArray(['featured_image_credit_query' => null]);
 
     // Clean up variables to free up memory
     unset(

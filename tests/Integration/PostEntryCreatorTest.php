@@ -694,7 +694,23 @@ describe('the entry data', function (): void {
                 'robots_canonical_meta',
                 'series',
             ])
-            ->and($data)->not->toHaveKeys(['_thumbnail_id', 'featured_image_16_9', 'featured_image_credit_query']);
+            ->and($data)->toMatchArray(['_thumbnail_id' => null, 'featured_image_16_9' => null, 'featured_image_credit_query' => null]);
+    });
+
+    it('writes every owned field, empty where the post has no value (#1194)', function (): void {
+        postEntryRun(postEntryExport([['slug' => 'bare', 'content' => '']]), PostEntryTestConverter::returning([]));
+        postEntryRun(postEntryExport([[
+            'id' => '301',
+            'slug' => 'full',
+            'author' => 'jdoe',
+            'meta' => ['_thumbnail_id' => '901'],
+        ]]), PostEntryTestConverter::returning(postEntryBody()));
+        $bare = postEntryData(postEntry('bare'));
+
+        expect(\array_intersect_key($bare, \array_flip(PostEntryCreator::OWNED_FIELDS)))
+            ->toHaveCount(\count(PostEntryCreator::OWNED_FIELDS))
+            ->each->toBeNull()
+            ->and(\array_values(\array_diff(\array_keys(postEntryData(postEntry('full'))), \array_keys($bare))))->toBe([]);
     });
 
     it('stores the fields in a fixed order, so a re-import does not reorder an entry\'s file', function (): void {
@@ -706,7 +722,9 @@ describe('the entry data', function (): void {
             'featured_image_1_1', 'scripts_head', 'scripts_body', 'scripts_body_position', 'robots_index_meta',
             'robots_follow_meta', 'robots_odp_meta', 'robots_imageindex_meta', 'robots_archive_meta',
             'robots_snippet_meta', 'robots_canonical_meta', 'hide_creator_query', 'series', 'segments', 'intro',
-            'original_wordpress_url', 'wordpress_source', 'content', 'mapped', 'updated_at',
+            'original_wordpress_url', 'wordpress_source', 'content', 'mapped', '_thumbnail_id', 'featured_image_16_9',
+            'featured_image_credit_query', 'excerpt_display_query', 'title_options', 'cover_image_query',
+            'series_boilerplate_display_query', 'template', 'wordpress_author_login', 'updated_at',
         ]);
     });
 
@@ -776,7 +794,7 @@ describe('the featured image credit', function (): void {
         $data = postEntryData(postEntry('unlinked'));
 
         expect($data['_thumbnail_id'] ?? null)->toBe('902')
-            ->and($data)->not->toHaveKeys(['featured_image_16_9', 'featured_image_credit_query']);
+            ->and($data)->toMatchArray(['featured_image_16_9' => null, 'featured_image_credit_query' => null]);
     });
 });
 
@@ -821,7 +839,7 @@ describe('an audio post', function (): void {
     it('gives no template to a post that is not audio, so it keeps the collection\'s own', function (array $post): void {
         postEntryRun(postEntryExport([['slug' => 'not-audio', ...$post]]), PostEntryTestConverter::returning(postEntryBody()));
 
-        expect(postEntryData(postEntry('not-audio')))->not->toHaveKey('template');
+        expect(postEntryData(postEntry('not-audio')))->toMatchArray(['template' => null]);
     })->with([
         'a standard post' => [[]],
         'a news release' => [['meta' => ['media_contact' => 'Pat']]],
@@ -976,7 +994,7 @@ describe('what reaches the entry from the export', function (): void {
     it('stores no thumbnail id when the recorded one is blank', function (): void {
         postEntryRun(postEntryExport([['slug' => 'blank-thumb', 'meta' => ['_thumbnail_id' => '']]]), PostEntryTestConverter::returning(postEntryBody()));
 
-        expect(postEntryData(postEntry('blank-thumb')))->not->toHaveKeys(['_thumbnail_id', 'featured_image_16_9']);
+        expect(postEntryData(postEntry('blank-thumb')))->toMatchArray(['_thumbnail_id' => null, 'featured_image_16_9' => null]);
     });
 
     it('stores no featured image when the upload returns an empty path', function (): void {
@@ -1035,7 +1053,7 @@ describe('what reaches the entry from the export', function (): void {
         $data = postEntryData(postEntry('empty-path'));
 
         expect($data['_thumbnail_id'] ?? null)->toBe('901')
-            ->and($data)->not->toHaveKeys(['featured_image_16_9', 'featured_image_credit_query']);
+            ->and($data)->toMatchArray(['featured_image_16_9' => null, 'featured_image_credit_query' => null]);
     });
 
     it('registers the post\'s URL for link resolution', function (): void {
