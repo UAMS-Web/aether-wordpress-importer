@@ -2473,6 +2473,21 @@ it('hands the save every field it owns as null for an article with no values, so
     }
 });
 
+it('hands the save the credit toggle as null only where the article blueprint carries it (#1188)', function (bool $carried): void {
+    if ($carried) {
+        kbEntryBlueprint('article', ['featured_image_credit_query' => null]);
+    }
+
+    $run = kbEntryRun(kbEntryExport([kbEntryTopic('5', 'billing')], [kbEntryArticle('901', ['billing'], ['slug' => 'uncredited-article'])]));
+    $data = $run['creator']->saved['uncredited-article'] ?? [];
+
+    expect(\array_key_exists('featured_image_credit_query', $data))->toBe($carried)
+        ->and($data['featured_image_credit_query'] ?? null)->toBeNull();
+})->with([
+    'carried' => [true],
+    'not carried' => [false],
+]);
+
 it('hands the save the values an article has, in place of the empty ones (#1188)', function (): void {
     $run = kbEntryRun(kbEntryExport([kbEntryTopic('5', 'billing'), kbEntryTopic('6', 'claims')], [kbEntryArticle('901', ['billing', 'claims'], ['slug' => 'full-article', 'excerpt' => 'Short.', 'meta' => ['_mkb_restrict_role' => '["subscriber"]']])]));
     $data = $run['creator']->saved['full-article'] ?? [];
