@@ -2071,7 +2071,7 @@ The standalone test bases now refuse stray HTTP: `StatamicTestCase` for `tests/I
 
 ## 2026-12-28 A People Showcase short biography is imported into `bio_short` whole, whatever its length (#1224)
 
-**Decided by the project owner on 2026-12-28.** The import writes the short biography (`_psfreehtml`) into `bio_short` as written, however long it is. This replaces the constraint that `bio_short` never holds more than the 160 characters its field allows. Every word of the source text is kept, with no editor work before the import and no change to the `aether-people` blueprint. The importer saves an entry without running the field's validation (read in the source, not run). The build is #1172, which covers the Team Showcase value on the same code path.
+**Decided by the project owner on 2026-12-28.** The import writes the short biography into `bio_short` as written, however long it is. This replaces the constraint that `bio_short` never holds more than the 160 characters its field allows. Every word of the source text is kept, with no editor work before the import and no change to the `aether-people` blueprint. The importer saves an entry without running the field's validation (read in the source, not run). The build is #1172, which covers the Team Showcase value on the same code path.
 
 **Accepted cost.** An entry whose `bio_short` is over 160 characters fails the field's validation when saved in the Control Panel until the text is cut. By the exports measured on the issue, that is up to 1,418 People Showcase and 6 Team Showcase entries.
 
