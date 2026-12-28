@@ -609,7 +609,7 @@ it('reports a link to a post the run read but never imported once, at the end, n
         'detail' => 'clinical_resource_locations: post 4777 has no clinical_locations entry',
     ]])
         ->and($output->fetch())->toContain("Clinical resource 432 'Lonely Guide': clinical_resource_locations: post 4777 has no clinical_locations entry; not imported.")
-        ->and(resourceData('lonely-guide'))->toHaveKey('clinical_locations', null);
+        ->and(resourceData('lonely-guide'))->toHaveKey('clinical_locations')->and(resourceData('lonely-guide')['clinical_locations'])->toBeNull();
 });
 
 it('finishes a mixed field in WordPress order, each entry once, reporting only the post that never imports (#795)', function (): void {
@@ -749,7 +749,7 @@ it('imports the featured images and the infographic image, and reports one whose
     $entry = resourceEntry('pictured');
 
     expect($entry->get('featured_image_16_9'))->toBe('https://example.test/wp-content/uploads/wide.jpg')
-        ->and(resourceData('pictured'))->toHaveKey('featured_image_1_1', null)
+        ->and(resourceData('pictured'))->toHaveKey('featured_image_1_1')->and(resourceData('pictured')['featured_image_1_1'])->toBeNull()
         ->and($entry->get('infographic'))->toBe('https://example.test/wp-content/uploads/infographic.png')
         ->and(array_column(ImportWarningManager::getWarnings('content', 'clinical_resource_values_not_imported'), 'detail'))
         ->toBe(['featured_image_1_1: attachment 9102 was not imported']);
@@ -791,7 +791,7 @@ it('writes no documents field when every row is left out', function (): void {
         'clinical_resource_document_0_document_file' => '9301',
     ])]);
 
-    expect(resourceData('no-guides'))->toHaveKey('documents', null);
+    expect(resourceData('no-guides'))->toHaveKey('documents')->and(resourceData('no-guides')['documents'])->toBeNull();
 });
 
 it('saves the short title on the entry', function (): void {
@@ -816,7 +816,7 @@ it('writes no clinical_expertise to a resource with no area of expertise, missin
     resourceImportRun([resourcePost(615, 'no-expertise-guide', $meta)]);
     DeferredClinicalResourceLinks::resolve('default', new BufferedOutput);
 
-    expect(resourceData('no-expertise-guide'))->toHaveKey('clinical_expertise', null)
+    expect(resourceData('no-expertise-guide'))->toHaveKey('clinical_expertise')->and(resourceData('no-expertise-guide')['clinical_expertise'])->toBeNull()
         ->and(ImportWarningManager::getWarnings('content', 'clinical_resource_values_not_imported'))->toBe([]);
 })->with([
     'missing' => [null],
@@ -837,7 +837,7 @@ it('reports an area of expertise that never imports, naming the resource and the
     expect(array_column($warnings, 'post_id'))->toBe(['616'])
         ->and(array_column($warnings, 'site'))->toBe(['default'])
         ->and(array_column($warnings, 'detail'))->toBe(['clinical_resource_aoe: post 4778 has no clinical_expertise entry'])
-        ->and(resourceData('unlinked-expertise-guide'))->toHaveKey('clinical_expertise', null);
+        ->and(resourceData('unlinked-expertise-guide'))->toHaveKey('clinical_expertise')->and(resourceData('unlinked-expertise-guide')['clinical_expertise'])->toBeNull();
 });
 
 /**
@@ -955,7 +955,7 @@ it(
 
         resourceImportRun([resourcePost(622, 'uncredited', ['clinical_resource_type' => 'text', ...$meta])], 'Overwrite matching files', $attachments);
 
-        expect(resourceData('uncredited'))->toHaveKey('featured_image_credit_query', null);
+        expect(resourceData('uncredited'))->toHaveKey('featured_image_credit_query')->and(resourceData('uncredited')['featured_image_credit_query'])->toBeNull();
     }
 )->with([
     'no credit' => [['_thumbnail_id' => '9302'], [resourceAttachment(9302, 'https://example.test/wp-content/uploads/plain.jpg')]],
@@ -1097,8 +1097,8 @@ it('reports a spotlight whose featured provider never imports, naming the post (
     UnresolvedFindADocLinks::resolve('default', new BufferedOutput);
     $missing = ImportWarningManager::getWarnings('content', 'clinical_resource_values_not_imported');
 
-    expect(resourceData('meet-nobody'))->toHaveKey('featured_provider', null)
-        ->and(resourceData('meet-nobody'))->toHaveKey('publish_depends_on', null)
+    expect(resourceData('meet-nobody'))->toHaveKey('featured_provider')->and(resourceData('meet-nobody')['featured_provider'])->toBeNull()
+        ->and(resourceData('meet-nobody'))->toHaveKey('publish_depends_on')->and(resourceData('meet-nobody')['publish_depends_on'])->toBeNull()
         ->and(array_column($missing, 'detail'))->toBe(['clinical_resource_spotlight_provider: 1 link to posts that are not people posts in this run'])
         ->and(array_column($missing, 'post_ids'))->toBe([['4299']]);
 });
@@ -1255,7 +1255,7 @@ it('writes every field it owns as null for a resource with no values, so an over
 
     // Each key present and null, not left out, or an overwrite would keep a stale value
     foreach ([...$fields, ...$links, 'wordpress_author_login'] as $field) {
-        expect($data)->toHaveKey($field, null);
+        expect($data)->toHaveKey($field)->and($data[$field])->toBeNull();
     }
 })->with([
     'article' => ['text', ['title_short', 'excerpt', 'syndication_query', 'syndication_url', 'syndication_source', 'nci_embed', 'article', 'featured_image_16_9', 'featured_image_1_1']],
