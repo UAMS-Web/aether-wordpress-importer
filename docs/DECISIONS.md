@@ -2068,3 +2068,13 @@ The standalone test bases now refuse stray HTTP: `StatamicTestCase` for `tests/I
 **This removes a declared surface item, so it is breaking** under the test recorded on 2026-09-21 above. The release that carries it leads with a breaking-change callout: the alias is gone, and the host uses `aether-publishing`'s gate before adopting that release.
 
 **Rejected: keeping the alias for a later release.** It was declared on the strength of being exposed rather than used, and what it exposed no longer exists, so keeping it only keeps a route to a server error.
+
+## 2026-12-27 `FieldMapper` writes the explicit empty for the fields it owns (#1215)
+
+**Decided by the project owner on 2026-12-27: option A.** `FieldMapper` keeps one list of the fields `mapFields()` can write, and writes `null` for each one an item has no postmeta for. Every creator that runs the mapper (page, post, people, reusable block and TablePress) then clears a mapper field removed in WordPress once an overwrite merges stored data (#1176, #1199). The page creator's own list of those fields from #1192 moves into the mapper. The build is #1219, and #1199 waits on it.
+
+**Accepted residual.** Fields only pages use, such as `featured_image_16_9` and `header_marketing_landing_page`, are written as `null` for people and tables too. Statamic leaves `null` out of the file, so nothing reaches disk, but those creators' tests see the extra keys.
+
+**Rejected: each creator lists the mapper fields its blueprint carries.** The list would be repeated in five creators, and a field later added to the mapper would be cleared by none of them until each list was updated.
+
+**Rejected: leave the mapper fields out.** It gives up, for these fields, the guarantee #1176 decided for every field the import writes.
