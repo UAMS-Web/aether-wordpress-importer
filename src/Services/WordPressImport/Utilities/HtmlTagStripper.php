@@ -170,17 +170,18 @@ class HtmlTagStripper
      */
     public static function toLines(string $html): string
     {
-        // End a line at each break and block edge, put a space after each table cell, and
-        // remove comments and every other tag, which have no replacement listed
+        // End a line at each break and block edge, and put a space after each table cell
         $text = \preg_replace(
             [
                 '/<(?:br|\/?(?:p|div|h[1-6]|ul|ol|li|table|tr|blockquote|pre|dl|dt|dd))\b[^>]*>/i',
                 '/<\/t[dh]\s*>/i',
-                '/<!--.*?-->|<\/?[a-z][^>]*>/is',
             ],
             ["\n", ' '],
             $html
         );
+
+        // Remove comments and every other tag
+        $text = \is_string($text) ? \preg_replace('/<!--.*?-->|<\/?[a-z][^>]*>/is', '', $text) : null;
 
         // Keep the text as it came when the regex engine gives up
         if (! \is_string($text)) {
