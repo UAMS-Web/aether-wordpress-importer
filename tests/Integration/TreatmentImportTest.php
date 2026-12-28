@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Services\BardContentSanitizer;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Event;
 use Statamic\Entries\Entry;
 use Statamic\Events\EntrySaving;
@@ -15,6 +16,7 @@ use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
 use Symfony\Component\Console\Output\BufferedOutput;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\ClinicalRelationshipMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\TreatmentFieldMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\UnresolvedFindADocLinks;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\TreatmentEntryCreator;
@@ -169,7 +171,7 @@ it('maps the links through the relationship mapper it is given', function (): vo
     treatmentImportRun(creator: new TreatmentEntryCreator(relationshipMapper: $mapper));
 
     expect(treatmentEntry('mri')->get('given_mapper_providers'))->toBe(['person-301'])
-        ->and(treatmentEntry('mri')->has('clinical_providers'))->toBeFalse();
+        ->and(treatmentEntry('mri')->get('clinical_providers'))->toBeNull();
 });
 
 it('reads every Find-a-Doc link from its own key, into its own field, from its own collection', function (): void {
@@ -260,7 +262,7 @@ it('links the conditions, provider and location carrying each post id, and creat
 it('links a treatment imported after the one naming it on the next run', function (): void {
     treatmentImportRun();
 
-    expect(treatmentEntry('mri')->has('schema_subtest'))->toBeFalse();
+    expect(treatmentEntry('mri')->get('schema_subtest'))->toBeNull();
 
     treatmentImportRun();
 
@@ -283,7 +285,7 @@ it('reports each value it left out, and each value to check, naming the treatmen
             ['site' => 'default', 'post_id' => '402', 'title' => 'Craniotomy', 'detail' => 'schema_drug_0: imported without proprietaryname, which the field requires'],
             ['site' => 'default', 'post_id' => '402', 'title' => 'Craniotomy', 'detail' => 'schema_drug_0: imported without nonproprietaryname, which the field requires'],
         ])
-        ->and(treatmentEntry('craniotomy')->has('schema_procedure_type'))->toBeFalse();
+        ->and(treatmentEntry('craniotomy')->get('schema_procedure_type'))->toBeNull();
 });
 
 it('puts a block or classic body in one page builder row headed by the title, hidden (#1035)', function (string $content): void {
@@ -304,7 +306,7 @@ it('puts a block or classic body in one page builder row headed by the title, hi
 it('adds no row for an empty body (#1035)', function (string $content): void {
     treatmentImportRun(extra: [treatmentRecord(406, 'blank', 'Blank', [], ['content' => $content])]);
 
-    expect(treatmentEntry('blank')->has('page_builder'))->toBeFalse();
+    expect(treatmentEntry('blank')->get('page_builder'))->toBeNull();
 })->with(['', '<p> </p>', "<!-- wp:paragraph -->\n<p></p>\n<!-- /wp:paragraph -->"]);
 
 it('reports the ACF blocks of a body, which are not imported (#1035)', function (): void {
@@ -317,7 +319,7 @@ it('reports the ACF blocks of a body, which are not imported (#1035)', function 
 it('does not import the content custom field, which WordPress does not print (#1021)', function (): void {
     treatmentImportRun(extra: [treatmentRecord(407, 'without-body', 'Without Body', ['treatment_procedure_content' => '<p>Not printed.</p>'])]);
 
-    expect(treatmentEntry('without-body')->has('page_builder'))->toBeFalse();
+    expect(treatmentEntry('without-body')->get('page_builder'))->toBeNull();
 });
 
 it('reports a repeater count that is not digits, naming the treatment, the key and the count', function (): void {
@@ -336,8 +338,8 @@ it('reports a repeater count that is not digits, naming the treatment, the key a
         ['site' => 'default', 'post_id' => '405', 'title' => 'Uncounted', 'detail' => "treatment_procedure_alternate: row count 'two' is not digits"],
         ['site' => 'default', 'post_id' => '405', 'title' => 'Uncounted', 'detail' => "schema_medicaldevice: row count 'x' is not digits"],
     ])
-        ->and(treatmentEntry('uncounted')->has('alternate_name'))->toBeFalse()
-        ->and(treatmentEntry('uncounted')->has('schema_uses_device'))->toBeFalse();
+        ->and(treatmentEntry('uncounted')->get('alternate_name'))->toBeNull()
+        ->and(treatmentEntry('uncounted')->get('schema_uses_device'))->toBeNull();
 });
 
 it('saves a drug row with the query that shows it on', function (): void {
@@ -371,6 +373,49 @@ it('leaves an existing treatment alone under "Skip matching files", keeping its 
             'https://example.test/treatment/mri/' => '401',
             'https://example.test/treatment/craniotomy/' => '402',
         ]);
+});
+
+it('writes every owned field empty for a treatment with no values (#1198)', function (): void {
+    treatmentImportRun(extra: [treatmentRecord(408, 'bare', 'Bare', [], ['author' => null])]);
+    $data = treatmentData('bare');
+    $empty = array_keys(array_filter($data, static fn (mixed $value): bool => $value === null));
+
+    expect($empty)->toEqualCanonicalizing([
+        'alternate_name', 'excerpt', 'searchable', 'schema_type', 'schema_relevant_specialty', 'schema_medicine_system',
+        'additional_type', 'same_as', 'schema_tissue_sample', 'schema_imaging_technique', 'schema_procedure_type',
+        'schema_code', 'schema_uses_device', 'schema_drug', 'schema_drug_query',
+        'clinical_conditions', 'schema_primary_prevention', 'schema_secondary_prevention', 'schema_treated_medical_condition',
+        'schema_sign_detected_physical_exam', 'schema_sign_detected_medical_test', 'schema_used_to_diagnose',
+        'schema_duplicate_therapy', 'schema_subtest', 'clinical_expertise', 'clinical_locations', 'clinical_providers',
+        'clinical_resources', 'page_builder', 'wordpress_author_login',
+    ]);
+});
+
+it('keeps each value WordPress has, writing no field map() does not own (#1198)', function (): void {
+    treatmentImportRun();
+    $data = treatmentData('mri');
+    $mapped = (new TreatmentFieldMapper)->map([
+        'treatment_procedure_alternate' => '1', 'treatment_procedure_alternate_0_text' => 'a',
+        'treatment_procedure_short_desc' => 'b', 'treatment_procedure_searchable' => '0',
+        'schema_medicalentity_subtype_availableservice' => 'MedicalProcedure',
+        'schema_medicalprocedure_subtype' => 'TherapeuticProcedure', 'schema_therapeuticprocedure_subtype' => '0',
+        'treatment_procedure_schema_relevantspecialty_schema_medicalspecialty_multiple' => serialize(['Radiography']),
+        'schema_medicinesystem' => serialize(['WesternConventional']),
+        'schema_additionalType' => '1', 'schema_additionalType_0_schema_additionalType_uri' => 'c',
+        'schema_sameas' => '1', 'schema_sameas_0_schema_sameas_url' => 'd',
+        'schema_tissuesample' => '1', 'schema_tissuesample_0_schema_tissuesample_text' => 'e',
+        'schema_medicalimagingtechnique' => 'MRI', 'schema_medicalproceduretype' => 'NoninvasiveProcedure',
+        'schema_medicalcode' => '1', 'schema_medicalcode_0_schema_medicalcode_codingsystem' => 'ICD-10-CM',
+        'schema_medicalcode_0_schema_medicalcode_codevalue' => 'f', 'schema_medicalcode_0_schema_medicalcode_name' => 'n',
+        'schema_medicaldevice' => '1', 'schema_medicaldevice_0_schema_medicaldevice_name' => 'g',
+        'schema_drug' => '1', 'schema_drug_0_schema_drug_rxcui' => '1',
+    ])['data'];
+
+    expect(array_keys($mapped))->toEqualCanonicalizing(TreatmentFieldMapper::OWNED_FIELDS)
+        ->and($data['excerpt'] ?? null)->toBe('Pictures of the inside of the body.')
+        ->and($data['searchable'] ?? null)->toBeTrue()
+        ->and($data['clinical_conditions'] ?? null)->toBe(['cond-500'])
+        ->and($data['wordpress_author_login'] ?? null)->toBe('example-author-1');
 });
 
 it('imports the treatment records of the captured migration API fixture as served', function (): void {
@@ -542,6 +587,20 @@ function treatmentApiImportRun(array $treatments, array $otherTypes = [], ?Treat
 }
 
 /**
+ * The data of the one `clinical_services` entry whose slug starts with the given slug.
+ *
+ * @param  string  $slug  The WordPress post name
+ * @return array<array-key, mixed> The entry data, null values included
+ */
+function treatmentData(string $slug): array
+{
+    $data = treatmentEntry($slug)->data();
+    \assert($data instanceof Collection);
+
+    return $data->all();
+}
+
+/**
  * The one `clinical_services` entry whose slug starts with the given slug.
  *
  * @param  string  $slug  The WordPress post name
@@ -674,7 +733,7 @@ it('leaves a treatment the site refused to save out of the page data, reporting 
 it('reports a body holding only media the converter cannot keep, rather than reading it as empty (#1035)', function (string $content): void {
     treatmentImportRun(extra: [treatmentRecord(408, 'media', 'Media', [], ['content' => $content])]);
 
-    expect(treatmentEntry('media')->has('page_builder'))->toBeFalse()
+    expect(treatmentEntry('media')->get('page_builder'))->toBeNull()
         ->and(array_column(ImportWarningManager::getWarnings('content', 'treatment_values_not_imported'), 'detail'))
         ->toContain('content: the page content converted to nothing');
 })->with([

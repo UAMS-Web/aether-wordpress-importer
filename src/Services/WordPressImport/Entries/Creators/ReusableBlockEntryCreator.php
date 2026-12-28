@@ -347,6 +347,14 @@ class ReusableBlockEntryCreator extends BaseEntryCreator
                 'ReusableBlockEntryCreator::createEntries'
             );
 
+            // ---
+            // Write each field a block may leave without a value as null, so an overwrite
+            // clears a removed one, including the field of the blueprint it moved off (#1196)
+            // ---
+            foreach (['_thumbnail_id', 'page_builder', 'content'] as $field) {
+                $data[$field] ??= null;
+            }
+
             // Save entry to Statamic collection
             $entry = $this->saveEntry(
                 $collectionHandle,
