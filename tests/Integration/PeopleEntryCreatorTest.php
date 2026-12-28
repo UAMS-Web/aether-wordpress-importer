@@ -818,6 +818,50 @@ describe('importing a person', function (): void {
         'not a string' => [true, null],
     ]);
 
+    it('keeps the worker switch and subtype an editor stored when WordPress has no Workday id (#1216)', function (): void {
+        $export = peopleEntryExport([['id' => '508', 'slug' => 'worker-person']]);
+        peopleEntryRun($export, PeopleEntryTestConverter::returning(peopleEntryBody()));
+
+        // An editor marks the imported person as a contingent worker
+        $entry = peopleEntry('worker-person');
+        $entry->set('uams_worker_query', true)->set('uams_worker_subtype', 'contingent_worker')->set('uams_workday_id', ['workday_student_id' => '1']);
+        $entry->save();
+
+        peopleEntryRun($export, PeopleEntryTestConverter::returning(peopleEntryBody()));
+        $data = peopleEntryData(peopleEntry('worker-person'));
+
+        expect($data['uams_worker_query'] ?? null)->toBeTrue()
+            ->and($data['uams_worker_subtype'] ?? null)->toBe('contingent_worker')
+            ->and($data)->toHaveKey('uams_workday_id')
+            ->and($data['uams_workday_id'])->toBeNull();
+    });
+
+    it('writes the worker fields from WordPress over stored ones when the person has a Workday id (#1216)', function (array $meta, array $expected): void {
+        $export = peopleEntryExport([['id' => '509', 'slug' => 'imported-worker']]);
+        peopleEntryRun($export, PeopleEntryTestConverter::returning(peopleEntryBody()));
+
+        // An editor stores values the next import's Workday ids disagree with
+        $entry = peopleEntry('imported-worker');
+        $entry->set('uams_worker_query', false)->set('uams_worker_subtype', 'contingent_worker');
+        $entry->save();
+
+        peopleEntryRun(peopleEntryExport([['id' => '509', 'slug' => 'imported-worker', 'meta' => $meta]]), PeopleEntryTestConverter::returning(peopleEntryBody()));
+        $data = peopleEntryData(peopleEntry('imported-worker'));
+
+        expect(\array_intersect_key($data, \array_flip(['uams_worker_query', 'uams_worker_subtype', 'uams_workday_id'])))->toBe($expected);
+    })->with([
+        'an employee id' => [['_psworkdayemployeeid' => '000777'], [
+            'uams_worker_query' => true,
+            'uams_workday_id' => ['workday_employee_id' => '000777'],
+            'uams_worker_subtype' => 'employee',
+        ]],
+        'a student id only' => [['_psworkdaystudentid' => '0777'], [
+            'uams_worker_query' => true,
+            'uams_workday_id' => ['workday_student_id' => '0777'],
+            'uams_worker_subtype' => null,
+        ]],
+    ]);
+
     it('keeps the editors-only switch, page password and unpublish date an editor stored when the import runs again (#1173)', function (): void {
         $export = peopleEntryExport([['id' => '507', 'slug' => 'protected-person']]);
         peopleEntryRun($export, PeopleEntryTestConverter::returning(peopleEntryBody()));

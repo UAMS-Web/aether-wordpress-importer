@@ -64,6 +64,16 @@ class PeopleEntryCreator extends BaseEntryCreator
     ];
 
     /**
+     * The worker fields kept from the stored entry when WordPress has no Workday id (#1216).
+     *
+     * @var list<string>
+     */
+    public const array EDITOR_KEPT_WORKER_FIELDS = [
+        'uams_worker_query',
+        'uams_worker_subtype',
+    ];
+
+    /**
      * The WordPress post types this creator imports, all into one collection.
      *
      * @var list<string>
@@ -971,6 +981,23 @@ class PeopleEntryCreator extends BaseEntryCreator
 
             // The WordPress post this entry came from, named with its site (#928)
             $data = \array_replace($data, WordPressSource::forItem($xmlParser->getBaseBlogUrl(), $person));
+
+            // ---
+            // With no Workday id in WordPress, keep the worker switch and subtype stored on the
+            // entry, which an editor may have set, as #1173 does for visibility (#1216). The id
+            // group is still written, and cleared when WordPress has none.
+            // ---
+            if (! \array_key_exists('uams_worker_query', $data)) {
+                $storedPerson = $this->findExistingEntry($collectionHandle, $site, $entryId, $entrySlug);
+
+                foreach (self::EDITOR_KEPT_WORKER_FIELDS as $field) {
+                    $storedValue = $storedPerson?->get($field);
+
+                    if ($storedValue !== null) {
+                        $data[$field] = $storedValue;
+                    }
+                }
+            }
 
             // Write each owned field the person has no value for as null, so an overwrite clears it (#1176)
             foreach (self::OWNED_FIELDS as $field) {
