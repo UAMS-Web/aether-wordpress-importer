@@ -25,6 +25,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWa
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressTime;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\SlugsByPostId;
@@ -138,7 +139,7 @@ it('imports every treatment on the clinical service blueprint, publishing only t
         ->and(array_keys($run['pageData']))->toEqualCanonicalizing([401, 402])
         ->and($run['output'])->toContain("Processing treatment 'mri")
         ->and($run['output'])->toContain("Processing treatment 'craniotomy")
-        ->and(treatmentEntry('mri')->get('updated_at'))->toBe(new DateTime('2024-05-06 07:08:09')->getTimestamp())
+        ->and(treatmentEntry('mri')->get('updated_at'))->toBe(WordPressTime::fromLocal('2024-05-06 07:08:09')->getTimestamp())
         ->and((new ReflectionProperty(LinkProcessor::class, 'urlToPostIdMap'))->getValue())->toMatchArray([
             'https://example.test/treatment/mri/' => '401',
             'https://example.test/treatment/craniotomy/' => '402',

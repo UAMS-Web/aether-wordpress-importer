@@ -25,6 +25,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogConte
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\SlugGenerator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\UnresolvedReferenceMarkers;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressParent;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressTime;
 
 /**
  * Saves an entry under the configured overwrite behavior and finds the entry an item already produced.
@@ -213,7 +214,8 @@ trait SavesEntries
             // @pest-mutate-ignore: EmptyStringToNotEmpty
             if ($postDateStr !== null && $postDateStr !== '') {
                 try {
-                    $finalEntryDate = new DateTime($postDateStr);
+                    // WordPress's local time, read in the site's zone (#1177)
+                    $finalEntryDate = WordPressTime::fromLocal($postDateStr);
                 } catch (Exception $e) {
                     // Enhance log context with entry information
                     $logData = LogContextHelper::enhanceWithEntryContext(

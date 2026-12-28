@@ -34,6 +34,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProc
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\WpBlockBlockProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressTime;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WpBlockRegistry;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\TemporaryFileRegistry;
@@ -395,7 +396,7 @@ describe('importing a block', function (): void {
             ->and($entry->get('page_builder'))->toBe([['type' => 'text', 'text' => 'Set.']])
             ->and($entry->get('mapped'))->toBeTrue()
             ->and($entry->get('_thumbnail_id'))->toBe('9001')
-            ->and($entry->get('updated_at'))->toBe((new DateTime('2025-03-02 10:00:00'))->getTimestamp())
+            ->and($entry->get('updated_at'))->toBe(WordPressTime::fromLocal('2025-03-02 10:00:00')->getTimestamp())
             ->and($entry->published())->toBeTrue()
             ->and($run['output'])->toContain("Processing reusable content 'banner' with content length: 21".PHP_EOL);
     });
