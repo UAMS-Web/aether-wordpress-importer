@@ -1460,3 +1460,8 @@ describe('a person exported without a slug', function (): void {
         expect(SlugsByPostId::in('people'))->toBe([501 => 'jamie-fox-501', 502 => 'robin-lane', 601 => 'jamie-fox', 602 => 'robin-lane-602']);
     })->with(['people first' => [false], 'providers first' => [true]]);
 });
+
+it('names every field it owns, and the two worker fields an editor keeps, as literal lists (#1193, #1216)', function (): void {
+    expect(PeopleEntryCreator::OWNED_FIELDS)->toBe(['_thumbnail_id', 'import_wordpress_notes', 'uams_worker_query', 'uams_workday_id', 'uams_worker_subtype'])
+        ->and(PeopleEntryCreator::EDITOR_KEPT_WORKER_FIELDS)->toBe(['uams_worker_query', 'uams_worker_subtype']);
+});
