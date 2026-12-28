@@ -196,7 +196,7 @@ it('writes every field it owns as null for a condition with no values, so an ove
         'schema_primary_prevention', 'schema_secondary_prevention', 'schema_possible_treatment', 'schema_typical_test',
         'page_builder', 'wordpress_author_login',
     ] as $field) {
-        expect($data)->toHaveKey($field, null);
+        expect($data)->toHaveKey($field)->and($data[$field])->toBeNull();
     }
 
     // The schema type always has a value, so it is never written empty
@@ -273,7 +273,7 @@ it('puts a block or classic body in one page builder row headed by the title, hi
 it('adds no row for an empty body (#1035)', function (string $content): void {
     conditionImportRun([MigrationApiFixtures::post('condition', ['id' => 330, 'slug' => 'blank', 'title' => 'Blank', 'content' => $content, 'meta' => []])]);
 
-    expect(conditionData('blank'))->toHaveKey('page_builder', null);
+    expect(conditionData('blank'))->toHaveKey('page_builder')->and(conditionData('blank')['page_builder'])->toBeNull();
 })->with(['', '<p> </p>', "<!-- wp:paragraph -->\n<p></p>\n<!-- /wp:paragraph -->"]);
 
 it('reports the ACF blocks of a body, which are not imported (#1035)', function (): void {
@@ -322,7 +322,7 @@ it('leaves out a medical code row the field cannot hold, reporting it with the c
         ['site' => 'default', 'post_id' => '307', 'title' => 'Unlisted code', 'detail' => "schema_medicalcode_0_schema_medicalcode_codingsystem: 'LOINC' is not one of DiseasesDB, ICD-10-CM, ICD-10-PCS, ICD-11, ICHI, ICPC-3, MeSH, SNOMED-CT, RxNorm, so the row is not imported"],
         ['site' => 'default', 'post_id' => '307', 'title' => 'Unlisted code', 'detail' => 'schema_medicalcode_1: not imported without name, which the field requires'],
     ])
-        ->and(conditionData('unlisted-code'))->toHaveKey('schema_code', null);
+        ->and(conditionData('unlisted-code'))->toHaveKey('schema_code')->and(conditionData('unlisted-code')['schema_code'])->toBeNull();
 });
 
 it('reports a repeater count that is not digits, naming the condition, the key and the count', function (): void {
@@ -344,8 +344,8 @@ it('reports a repeater count that is not digits, naming the condition, the key a
         ['site' => 'default', 'post_id' => '306', 'title' => 'Uncounted', 'detail' => "schema_medicalcode: row count 'x' is not digits"],
     ])
         ->and($output)->toContain("Condition 306 'Uncounted': condition_alternate: row count 'two' is not digits; not imported.")
-        ->and(conditionData('uncounted'))->toHaveKey('alternate_name', null)
-        ->and(conditionData('uncounted'))->toHaveKey('schema_code', null);
+        ->and(conditionData('uncounted'))->toHaveKey('alternate_name')->and(conditionData('uncounted')['alternate_name'])->toBeNull()
+        ->and(conditionData('uncounted'))->toHaveKey('schema_code')->and(conditionData('uncounted')['schema_code'])->toBeNull();
 });
 
 it('leaves a saved condition alone under "Skip matching files", keeping it in the page data', function (): void {
