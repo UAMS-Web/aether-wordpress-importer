@@ -454,3 +454,17 @@ it('lists every field it writes for an area that fills them all, so the creator 
     expect($written)->toBe($fields)
         ->and($mapped['unreadable'])->toBe([]);
 });
+
+it('names every field it can write as a list, so the creator writes each one empty when the area has none (#1187)', function (): void {
+    // toBe compares keys too, so a string key spread from a constant fails it
+    expect(ExpertiseFieldMapper::fields())->toBe([
+        'featured_image_16_9', 'excerpt', 'alternate_name', 'same_as', 'video_url', 'podcast_topic_name_uams_health_talk',
+        'clinical_providers_fpage_intro', 'clinical_providers_fpage_excerpt', 'clinical_providers_fpage_excerpt_query', 'clinical_providers_fpage_featured_image',
+        'clinical_locations_fpage_intro', 'clinical_locations_fpage_excerpt', 'clinical_locations_fpage_excerpt_query', 'clinical_locations_fpage_featured_image',
+        'clinical_expertise_descendant_fpage_intro', 'clinical_expertise_descendant_fpage_excerpt', 'clinical_expertise_descendant_fpage_excerpt_query', 'clinical_expertise_descendant_fpage_featured_image',
+        'clinical_expertise_related_fpage_intro', 'clinical_expertise_related_fpage_excerpt', 'clinical_expertise_related_fpage_excerpt_query', 'clinical_expertise_related_fpage_featured_image',
+        'clinical_resources_fpage_intro', 'clinical_resources_fpage_excerpt', 'clinical_resources_fpage_excerpt_query', 'clinical_resources_fpage_featured_image',
+        'clinical_conditions_services_fpage_intro', 'clinical_conditions_fpage_intro', 'clinical_services_fpage_intro',
+        'schema_medical_specialty', 'schema_medicine_system',
+    ]);
+});
