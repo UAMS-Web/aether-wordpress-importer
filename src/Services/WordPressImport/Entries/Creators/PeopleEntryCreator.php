@@ -24,7 +24,6 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Metadata
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\TaxonomySlugProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\TermLookupHelper;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\TextProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressSource;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHelper;
 
@@ -46,6 +45,11 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  */
 class PeopleEntryCreator extends BaseEntryCreator
 {
+    /**
+     * The most characters the `person` blueprint's `bio_short` field accepts on a save.
+     */
+    private const int BIO_SHORT_LIMIT = 160;
+
     /**
      * Every entry field the import writes only when the person has a value for it (#1193).
      *
@@ -327,7 +331,7 @@ class PeopleEntryCreator extends BaseEntryCreator
      *   - People group taxonomy assignments with hierarchical slug support
      *   - Asset import for portrait images
      *   - Metadata mapping for custom fields
-     *   - Content processing for bio and bio_short fields
+     *   - Content processing for the bio field, and plain text for bio_short
      *   - Deferred people_group field updates after taxonomy creation
      *
      * The method uses a two-phase approach:
@@ -849,46 +853,12 @@ class PeopleEntryCreator extends BaseEntryCreator
 
                             // Handle free HTML/bio short field
                         case 'freehtml':
-                            // ---
-                            // Check if the bio short content is not empty. Blank content
-                            // converts to nothing, which the emptiness check drops, so the
-                            // guard only saves the work.
-                            // ---
-                            // @pest-mutate-ignore: EmptyStringToNotEmpty
-                            if ($value !== '') {
-                                // Set collection handle in processing context for link processing
-                                ProcessingContext::setCollectionHandle($collectionHandle);
+                            // `bio_short` is a plain textarea, so the markup becomes text
+                            $bioShort = HtmlTagStripper::toLines($value);
 
-                                // Set Statamic entry ID in processing context for link processing
-                                ProcessingContext::setStatamicEntryId($entryId);
-
-                                // ---
-                                // Process the bio short content for Bard format. As InnerBlocks
-                                // content its block comments would be stripped first, but the
-                                // converter drops them anyway, so the flag changes no output
-                                // (measured on bare, attributed, ACF, separator, html and
-                                // shortcode blocks).
-                                // ---
-                                // @pest-mutate-ignore: FalseToTrue
-                                $parsedBioShort = TextProcessor::processForBard(
-                                    $value,
-                                    $site,
-                                    $assetImporter,
-                                    $output,
-                                    true, // Apply WpAutoP for paragraph formatting
-                                    false,
-                                    $attachments,
-                                    $xmlParser->getTerms(),
-                                    $entrySlug,
-                                    $entryId,
-                                    $collectionHandle
-                                );
-
-                                // Check if the parsed content is valid and not empty
-                                if (! $this->isEmptyContent($parsedBioShort)) {
-                                    // Set the bio short content
-                                    $data['bio_short'] = $parsedBioShort;
-                                }
+                            // Markup with no text leaves the field at its null default
+                            if ($bioShort !== '') {
+                                $data['bio_short'] = $bioShort;
                             }
 
                             // Exit this case
@@ -948,6 +918,9 @@ class PeopleEntryCreator extends BaseEntryCreator
             );
             $data = [...$data, ...$workday['data']];
             $this->reportWorkdayIdsLeftOut($workday['held'], $site, $postId, $title, $output);
+
+            // Report a short bio the Control Panel will not save as it stands (#1172)
+            $this->reportLongShortBio($data['bio_short'], $site, $postId, $title, $output);
 
             // Parse <content:encoded> for bio
             $parsedBio = $contentProcessor->process(
@@ -1074,7 +1047,6 @@ class PeopleEntryCreator extends BaseEntryCreator
                 $parentId,
                 $parsedBio,
                 $parsedBioContent,
-                $parsedBioShort,
                 $peopleGroups,
                 $portraitPath,
                 $postDate,
@@ -1126,6 +1098,35 @@ class PeopleEntryCreator extends BaseEntryCreator
             ]);
             $output->writeln("<comment>Person {$postId} '{$title}': {$detail}; not imported.</comment>");
         }
+    }
+
+    /**
+     * Report a short bio longer than `bio_short` allows (#1172).
+     *
+     * It is stored whole (#1224), since the import saves without running the field's
+     * validation, but a Control Panel save fails until an editor shortens it.
+     *
+     * @param  mixed  $bioShort  The stored short bio, or null for a person without one
+     * @param  string  $site  The Statamic site handle
+     * @param  string  $postId  The WordPress post id
+     * @param  string  $title  The post title
+     * @param  OutputInterface  $output  Console output
+     */
+    private function reportLongShortBio(mixed $bioShort, string $site, string $postId, string $title, OutputInterface $output): void
+    {
+        // Measure characters, as the field's validation does
+        if (! \is_string($bioShort) || \mb_strlen($bioShort) <= self::BIO_SHORT_LIMIT) {
+            return;
+        }
+
+        $detail = 'bio_short: '.\mb_strlen($bioShort)." characters, over the field's limit of ".self::BIO_SHORT_LIMIT;
+        ImportWarningManager::addWarning('content', 'person_values_to_check', [
+            'site' => $site,
+            'post_id' => $postId,
+            'title' => $title,
+            'detail' => $detail,
+        ]);
+        $output->writeln("<comment>Person {$postId} '{$title}': {$detail}; imported whole, shorten it before saving the entry.</comment>");
     }
 
     /**

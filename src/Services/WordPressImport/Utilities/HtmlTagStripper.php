@@ -14,6 +14,9 @@ namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities;
  * - Block-level elements are replaced with spaces
  * - Other elements are removed but their content is preserved
  * - Whitespace is collapsed after processing
+ *
+ * `strip()` follows those rules and returns one line. `toLines()` keeps the line
+ * structure, for a field that holds more than one line of plain text.
  */
 class HtmlTagStripper
 {
@@ -153,5 +156,46 @@ class HtmlTagStripper
 
         // Trim leading and trailing whitespace
         return \trim($processed);
+    }
+
+    /**
+     * Converts HTML to plain text, keeping its line breaks.
+     *
+     * A line break, or the start or end of a block element, ends a line; blank lines are
+     * dropped and each line is trimmed. Entities are decoded after the tags are removed,
+     * so an escaped `<` stays in the text, and a `<` that opens no tag is kept too.
+     *
+     * @param  string  $html  The HTML content to convert
+     * @return string The plain text, its lines separated by `\n`
+     */
+    public static function toLines(string $html): string
+    {
+        // End a line at each break and block edge, put a space after each table cell, and
+        // remove comments and every other tag
+        $text = \preg_replace(
+            [
+                '/<(?:br|\/?(?:p|div|h[1-6]|ul|ol|li|table|tr|blockquote|pre|dl|dt|dd))\b[^>]*>/i',
+                '/<\/t[dh]\s*>/i',
+                '/<!--.*?-->|<\/?[a-z][^>]*>/is',
+            ],
+            ["\n", ' ', ''],
+            $html
+        );
+
+        // Keep the text as it came when the regex engine gives up
+        if (! \is_string($text)) {
+            $text = $html;
+        }
+
+        // Trim each line, and drop the ones with no text
+        $lines = [];
+        foreach (\explode("\n", \str_replace("\r", "\n", TextProcessor::decodeEntities($text))) as $line) {
+            $line = \mb_trim($line);
+            if ($line !== '') {
+                $lines[] = $line;
+            }
+        }
+
+        return \implode("\n", $lines);
     }
 }

@@ -787,13 +787,32 @@ describe('importing a person', function (): void {
         'both blank' => [['_psyoutube' => '', '_psvimeo' => ''], null],
     ]);
 
-    it('converts a non-blank free HTML field into the short bio', function (): void {
-        peopleEntryRun(peopleEntryExport([['id' => '505', 'slug' => 'short-bio', 'meta' => ['_psfreehtml' => 'Hello there.']]]), PeopleEntryTestConverter::returning(peopleEntryBody()));
-        $entry = peopleEntry('short-bio');
+    it('stores the free HTML field as a plain text short bio', function (string $html, string $expected): void {
+        peopleEntryRun(peopleEntryExport([['id' => '505', 'slug' => 'short-bio', 'meta' => ['_psfreehtml' => $html]]]), PeopleEntryTestConverter::returning(peopleEntryBody()));
 
-        expect($entry->get('bio_short'))->toBe([['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'Hello there.']], 'attrs' => []]])
-            ->and(ProcessingContext::getCollectionHandle())->toBe('people')
-            ->and(ProcessingContext::getStatamicEntryId())->toBe($entry->id());
+        expect(peopleEntry('short-bio')->get('bio_short'))->toBe($expected)
+            ->and(ImportWarningManager::getWarnings('content', 'person_values_to_check'))->toBe([]);
+    })->with([
+        'plain text' => ['Hello there.', 'Hello there.'],
+        'markup' => ['<p><strong>First</strong> line.<br />Second &amp; last.</p>', "First line.\nSecond & last."],
+        // 320 bytes, so a limit counted in bytes would report it
+        'exactly 160 characters' => [str_repeat("\u{e9}", 160), str_repeat("\u{e9}", 160)],
+    ]);
+
+    it('stores a short bio over 160 characters whole, and reports it with its post id and site (#1172)', function (): void {
+        $text = str_repeat('a', 161);
+        $run = peopleEntryRun(peopleEntryExport([
+            ['id' => '511', 'slug' => 'long-bio', 'title' => 'Long Bio', 'meta' => ['_psfreehtml' => "<p>{$text}</p>"]],
+        ]), PeopleEntryTestConverter::returning(peopleEntryBody()));
+
+        expect(peopleEntry('long-bio')->get('bio_short'))->toBe($text)
+            ->and(ImportWarningManager::getWarnings('content', 'person_values_to_check'))->toBe([[
+                'site' => 'default',
+                'post_id' => '511',
+                'title' => 'Long Bio',
+                'detail' => "bio_short: 161 characters, over the field's limit of 160",
+            ]])
+            ->and($run['output'])->toContain("Person 511 'Long Bio': bio_short: 161 characters, over the field's limit of 160; imported whole, shorten it before saving the entry.");
     });
 
     it('keeps the visibility level an editor stored when the import runs again (#1173)', function (mixed $stored, ?string $expected): void {
@@ -1424,14 +1443,6 @@ describe('the Workday id holders (#78)', function (): void {
 
         expect(WorkdayIds::claim('people', 'newcomer', ['workday_employee_id' => 'S-1'])['held'])
             ->toBe(["workday_employee_id: 'S-1' is already the Workday id of entry {$firstId}"]);
-    });
-});
-
-describe('a person\'s short bio paragraphs', function (): void {
-    it('splits a free HTML field into paragraphs at its blank lines', function (): void {
-        peopleEntryRun(peopleEntryExport([['slug' => 'two-paragraphs', 'meta' => ['_psfreehtml' => "First line.\n\nSecond line."]]]), PeopleEntryTestConverter::returning(peopleEntryBody()));
-
-        expect(peopleEntry('two-paragraphs')->get('bio_short'))->toHaveCount(2);
     });
 });
 
