@@ -2082,3 +2082,12 @@ The standalone test bases now refuse stray HTTP: `StatamicTestCase` for `tests/I
 **Rejected: (3) leave a long value out and report it.** It leaves 718 People Showcase entries without a biography.
 
 **Rejected: (4) change the `bio_short` field.** It moves the work to `aether-people` and changes a definition shared through `aether-shared`.
+## 2026-12-27 An overwriting import writes `publish_at` empty when it does not schedule the item (#1217)
+
+**Decided by the project owner on 2026-12-27: option A.** The import writes `publish_at` as empty whenever it does not schedule the item, so an overwrite clears a schedule WordPress has withdrawn, as it does today, and the merge that keeps unwritten fields (#1199) leaves the rule #1175 set in place. The build is #1218, which #1199 needs before it can rely on this.
+
+**Accepted residual.** An editor's own schedule on an imported entry is dropped and reported on overwrite, as it is today.
+
+**Rejected: (B) the merge keeps a stored `publish_at`.** It reverses #1175's rule and lets a withdrawn schedule publish the entry, WP-Members gated ones included.
+
+**Rejected: (C) clear only a date the import wrote.** It needs a stored marker on every blueprint for a case option A already covers.
