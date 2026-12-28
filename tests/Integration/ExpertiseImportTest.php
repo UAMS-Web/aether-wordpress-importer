@@ -33,6 +33,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWa
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressTime;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\SlugsByPostId;
@@ -573,7 +574,7 @@ it('registers each area URL and page link, records its id, redirect values and u
         ->and($allergy->get('wordpress_post_id'))->toBeNull()
         ->and($allergy->get('wordpress_author_login'))->toBe('example-author-1')
         ->and($allergy->get('wordpress_source'))->toBe(['site' => 'example.test', 'id' => 522, 'type' => 'post'])
-        ->and($allergy->get('updated_at'))->toBe(new DateTime('2025-06-07 08:09:10')->getTimestamp());
+        ->and($allergy->get('updated_at'))->toBe(WordPressTime::fromLocal('2025-06-07 08:09:10')->getTimestamp());
 });
 
 it('resolves the page content and CTA bars against the entry being imported', function (): void {

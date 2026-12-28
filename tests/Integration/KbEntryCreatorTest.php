@@ -1291,7 +1291,7 @@ describe('articles', function (): void {
             'restriction_query' => 'no',
             'original_wordpress_url' => 'https://example.test/kb/901/',
             'wordpress_source' => ['site' => 'example.test', 'id' => 901, 'type' => 'post'],
-            'updated_at' => 1743588000,
+            'updated_at' => 1743606000,
             'content' => [['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'Body.']], 'attrs' => []]],
         ])
             ->and($id)->toStartWith('pay-901-')

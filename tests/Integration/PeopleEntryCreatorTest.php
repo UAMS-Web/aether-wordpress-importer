@@ -42,6 +42,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWa
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressTime;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\CompilesCleanly;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
@@ -640,14 +641,14 @@ describe('importing a person', function (): void {
             'institutional_video_link_text' => 'Video Referencing Pat & Doe',
             'portrait' => 'portrait.jpg',
             'original_wordpress_url' => 'https://example.test/people/501/',
-            'date' => '2025-04-01 09:00:00',
+            'date' => '2025-04-01 14:00:00',
             '_thumbnail_id' => '900',
             'import_wordpress_notes' => 'Video imported to the Institutional context; WordPress recorded no academic, clinical, '
                 .'institutional or research context for it. A second video was not imported, because the blueprint carries '
                 .'one URL per context: https://vimeo.test/v',
             'mapped' => true,
             'wordpress_source' => ['site' => 'example.test', 'id' => 501, 'type' => 'post'],
-            'updated_at' => new DateTime('2025-04-02 10:00:00')->getTimestamp(),
+            'updated_at' => WordPressTime::fromLocal('2025-04-02 10:00:00')->getTimestamp(),
         ])
             ->and($entry->id())->toStartWith('pat-doe-501-')
             ->and(\is_array($jobTitle) ? \array_map(static fn (mixed $set): mixed => \is_array($set) ? \array_diff_key($set, ['id' => true]) : $set, $jobTitle) : $jobTitle)
@@ -841,7 +842,7 @@ describe('importing a person', function (): void {
         peopleEntryRun(peopleEntryExport([['id' => '508', 'slug' => 'withdrawn-person', 'status' => 'draft', 'date' => '2030-01-02 03:04:05']]), PeopleEntryTestConverter::returning(peopleEntryBody()));
         $warnings = ImportWarningManager::getWarnings('content', 'editor_protections_to_check');
 
-        expect($scheduled)->toBe('2030-01-02 03:04')
+        expect($scheduled)->toBe('2030-01-02 09:04')
             ->and(peopleEntry('withdrawn-person')->get('publish_at'))->toBeNull()
             ->and($warnings)->toHaveCount(1)
             ->and(\array_column($warnings, 'slug'))->toBe(['withdrawn-person'])
@@ -862,7 +863,7 @@ describe('importing a person', function (): void {
         peopleEntryRun(peopleEntryExport([['id' => '509', 'slug' => 'kept-person', 'status' => 'draft', 'date' => '2030-01-02 03:04:05']]), PeopleEntryTestConverter::returning(peopleEntryBody()), $creator);
 
         // The first run scheduled the person, so an overwrite would have had a date to drop
-        expect($scheduled)->toBe('2030-01-02 03:04')
+        expect($scheduled)->toBe('2030-01-02 09:04')
             ->and(ImportWarningManager::getWarnings('content', 'editor_protections_to_check'))->toBe([]);
     })->with(['Skip matching files', 'Create an additional file']);
 
@@ -1035,7 +1036,7 @@ describe('what else reaches the entry', function (): void {
         $data = peopleEntryData($entry);
 
         expect($entry->published())->toBeFalse()
-            ->and($data['date'] ?? null)->toBe('2099-01-01 09:00:00');
+            ->and($data['date'] ?? null)->toBe('2099-01-01 15:00:00');
     });
 
     it('imports the portrait to the root of the portraits container, keeping only its file name', function (string $path, ?string $expected): void {

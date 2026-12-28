@@ -9,8 +9,11 @@ declare(strict_types=1);
  * @command  php vendor/bin/pest tests/Integration/EntryOverwriterTest.php
  */
 
+use Carbon\Carbon;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File as LocalFile;
+use Statamic\Entries\Collection;
 use Statamic\Entries\Entry;
 use Statamic\Events\EntrySaved;
 use Statamic\Events\EntrySaving;
@@ -22,6 +25,7 @@ use Statamic\Facades\Site;
 use Statamic\Fields\Blueprint;
 use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\EntryOverwriter;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressTime;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 
 uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
@@ -303,3 +307,80 @@ it('forgets the blueprint a failed save gave an entry that names none', function
 
     expect(overwriterBlueprint(overwriterFind()))->toBe('a_thing');
 });
+
+/**
+ * Make the things collection dated, with a timed date field, and route it by date.
+ */
+function overwriterDated(): void
+{
+    $collection = CollectionFacade::find('things');
+    \assert($collection instanceof Collection);
+    $collection->dated(true);
+    $collection->routes('/{year}/{month}/{day}/{slug}');
+    $collection->save();
+
+    $blueprint = BlueprintFacade::find('collections.things.a_thing');
+    \assert($blueprint instanceof Blueprint);
+    $blueprint->setContents(['fields' => [
+        ['handle' => 'title', 'field' => ['type' => 'text']],
+        ['handle' => 'date', 'field' => ['type' => 'date', 'time_enabled' => true]],
+    ]]);
+    $blueprint->save();
+}
+
+it('moves a dated entry to its new file when a rerun corrects its date, keeping one entry with the same id (#1177)', function (): void {
+    overwriterDated();
+
+    // An earlier import stored 8 p.m. Central as 20:00 UTC
+    $entry = EntryFacade::make();
+    \assert($entry instanceof Entry);
+    $entry->collection('things');
+    $entry->locale('default');
+    $entry->id('dated-id');
+    $entry->slug('dated');
+    $entry->date('2019-03-07-2000');
+    $entry->data(['title' => 'Before']);
+    $entry->save();
+    EntryOverwriter::forget($entry);
+
+    $found = overwriterFind('dated-id');
+    $oldPath = $found->path();
+    \assert(\is_string($oldPath));
+
+    // The rerun stores the same moment in UTC, which falls on the next day
+    $copy = overwriterCopy($found, 'dated');
+    $copy->date(Carbon::instance(WordPressTime::fromLocal('2019-03-07 20:00:00')));
+    EntryOverwriter::save($copy);
+
+    $saved = overwriterFind('dated-id');
+    $newPath = $saved->path();
+    $savedDate = $saved->date();
+    $sameSlug = EntryFacade::whereCollection('things')
+        ->filter(fn (mixed $item): bool => $item instanceof Entry && $item->slug() === 'dated');
+
+    expect(\str_contains($oldPath, '2019-03-07'))->toBeTrue()
+        ->and(LocalFile::exists($oldPath))->toBeFalse()
+        ->and(\is_string($newPath) && \str_contains($newPath, '2019-03-08'))->toBeTrue()
+        ->and(\is_string($newPath) && LocalFile::exists($newPath))->toBeTrue()
+        ->and($savedDate instanceof CarbonInterface ? $savedDate->format('Y-m-d H:i') : null)->toBe('2019-03-08 02:00')
+        ->and($sameSlug->count())->toBe(1);
+});
+
+it('keeps the WordPress day in a dated address for early-morning and evening posts (#1177)', function (string $local, string $uri): void {
+    config(['statamic.system.display_timezone' => 'America/Chicago']);
+    overwriterDated();
+
+    $entry = EntryFacade::make();
+    \assert($entry instanceof Entry);
+    $entry->collection('things');
+    $entry->locale('default');
+    $entry->slug('post');
+    $entry->date(Carbon::instance(WordPressTime::fromLocal($local)));
+    $entry->data(['title' => 'Post']);
+
+    expect($entry->uri())->toBe($uri);
+})->with([
+    'three in the morning' => ['2025-01-15 03:00:00', '/2025/01/15/post'],
+    'eight in the evening' => ['2025-01-15 20:00:00', '/2025/01/15/post'],
+    'eight in the evening, summer time' => ['2025-07-15 20:00:00', '/2025/07/15/post'],
+]);

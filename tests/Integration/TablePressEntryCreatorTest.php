@@ -39,6 +39,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWa
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressTime;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\CompilesCleanly;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\TemporaryFileRegistry;
@@ -406,7 +407,7 @@ describe('importing a table', function (): void {
                 'responsive_stack_enable' => false,
                 'mapped' => true,
                 'wordpress_source' => ['site' => 'example.test', 'id' => 601, 'type' => 'post'],
-                'updated_at' => (new DateTime('2025-04-02 10:00:00'))->getTimestamp(),
+                'updated_at' => WordPressTime::fromLocal('2025-04-02 10:00:00')->getTimestamp(),
             ])
             ->and($run['mapper']->mapped)->toBe(['601'])
             ->and($run['output'])->toBe(
@@ -894,7 +895,7 @@ describe('dating a table', function (): void {
     it('dates a table in a dated collection from its post date', function (): void {
         tablePressRun(tablePressExport([['date' => '2024-02-03 04:05:06', 'meta' => tablePressMeta()]]));
 
-        expect(tablePressDate(tablePressEntry('default_tablepress-12'))?->format('Y-m-d H:i:s'))->toBe('2024-02-03 04:05:06');
+        expect(tablePressDate(tablePressEntry('default_tablepress-12'))?->format('Y-m-d H:i:s'))->toBe('2024-02-03 10:05:06');
     });
 
     it('dates a table now when its post date cannot be read, with a warning', function (): void {
