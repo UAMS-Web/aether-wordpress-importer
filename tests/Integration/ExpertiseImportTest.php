@@ -859,7 +859,7 @@ function expertiseData(string $slug): array
 }
 
 it('writes every field it owns as null for an area with no values, so an overwrite clears them (#1187)', function (): void {
-    expertiseImportRun([expertisePost(540, 'empty-area', [], ['content' => ''])]);
+    expertiseImportRun([expertisePost(540, 'empty-area', [], ['content' => '', 'excerpt' => '', 'author' => null])]);
 
     $data = expertiseData('empty-area');
     $sections = ['clinical_providers', 'clinical_locations', 'clinical_expertise_descendant', 'clinical_expertise_related', 'clinical_resources'];
