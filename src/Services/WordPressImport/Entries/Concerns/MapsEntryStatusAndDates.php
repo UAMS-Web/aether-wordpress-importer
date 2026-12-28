@@ -20,6 +20,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWa
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogContextHelper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\SlugGenerator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressTime;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHelper;
 
 /**
@@ -315,7 +316,7 @@ trait MapsEntryStatusAndDates
 
             // Map wp:post_date to date for a post scheduled by status rather than by publish_at
             if ($status === 'future' && $blueprint->hasField('publish_at') !== true && $blueprint->hasField('date') === true && $postDate !== '') {
-                $data['date'] = $postDate;
+                $data['date'] = $this->localDateInUtc($postDate);
             }
         } else {
             // Enhance log context with entry information
@@ -464,8 +465,8 @@ trait MapsEntryStatusAndDates
      * host app runs with `app.timezone` UTC, and the fieldtype reads a saved string
      * in that zone, so `wp:post_date_gmt` is the right source. WordPress writes an
      * all-zero GMT date for a post it never scheduled, and the export records no
-     * site timezone, so the fallback reads `wp:post_date` as UTC and logs that the
-     * time may be off by the site's offset. A date before year 1000, which is what
+     * site timezone, so the fallback reads `wp:post_date` in the zone the UAMS sites keep,
+     * `WordPressTime::SITE_TIMEZONE`, and logs that it did. A date before year 1000, which is what
      * WordPress's all-zero placeholder parses to, counts as unreadable, so it can
      * never produce a publish time that is already due.
      *
@@ -485,8 +486,8 @@ trait MapsEntryStatusAndDates
             return $publishAt;
         }
 
-        // Fall back to the local date, read as UTC
-        $publishAt = $this->formatPublishAt($postDate, $utc);
+        // Fall back to the local date, read in the site's zone (#1177)
+        $publishAt = $this->formatPublishAt($postDate, $utc, new DateTimeZone(WordPressTime::SITE_TIMEZONE));
 
         // Enhance log context with entry information
         $logData = LogContextHelper::enhanceWithEntryContext(
@@ -501,7 +502,7 @@ trait MapsEntryStatusAndDates
         Log::warning(
             LogContextHelper::formatMessageWithEntry(
                 $publishAt !== null
-                    ? 'BaseEntryCreator::resolveScheduledPublishAt: No usable wp:post_date_gmt, so publish_at reads wp:post_date as UTC and may be off by the site offset'
+                    ? 'BaseEntryCreator::resolveScheduledPublishAt: No usable wp:post_date_gmt, so publish_at reads wp:post_date as Central time'
                     : 'BaseEntryCreator::resolveScheduledPublishAt: No readable post date, so publish_at is unset and the entry stays a draft',
                 $logData['page_url']
             ),
@@ -516,9 +517,10 @@ trait MapsEntryStatusAndDates
      *
      * @param  string  $date  The date string
      * @param  DateTimeZone  $utc  The UTC zone
+     * @param  DateTimeZone|null  $readIn  The zone the string is in, UTC when null
      * @return ?string The `Y-m-d H:i` value, or null when the string is empty, unparsable or before year 1000
      */
-    private function formatPublishAt(string $date, DateTimeZone $utc): ?string
+    private function formatPublishAt(string $date, DateTimeZone $utc, ?DateTimeZone $readIn = null): ?string
     {
         // An empty string would parse as now, and so would one of NUL bytes, which trim() strips
         if (\trim($date) === '') {
@@ -526,7 +528,7 @@ trait MapsEntryStatusAndDates
         }
 
         try {
-            $time = new DateTimeImmutable($date, $utc)->setTimezone($utc);
+            $time = new DateTimeImmutable($date, $readIn ?? $utc)->setTimezone($utc);
         } catch (Exception) {
             return null;
         }
@@ -659,8 +661,8 @@ trait MapsEntryStatusAndDates
         }
 
         try {
-            // Convert modified date string to UNIX timestamp
-            $modifiedDateTime = new DateTime($postModifiedDate);
+            // Convert the local modified time, read in the site's zone, to a UNIX timestamp (#1177)
+            $modifiedDateTime = WordPressTime::fromLocal($postModifiedDate);
             $data['updated_at'] = $modifiedDateTime->getTimestamp();
         } catch (Exception $exception) {
             // Enhance log context with entry information
@@ -683,6 +685,21 @@ trait MapsEntryStatusAndDates
     }
 
     /**
+     * Read a WordPress local time in the site's zone and return it in UTC (#1177).
+     *
+     * @param  string  $local  The local time
+     * @return string The time in UTC, as `Y-m-d H:i:s`, or the string unchanged when it cannot be read
+     */
+    protected function localDateInUtc(string $local): string
+    {
+        try {
+            return WordPressTime::fromLocal($local)->format('Y-m-d H:i:s');
+        } catch (Exception) {
+            return $local;
+        }
+    }
+
+    /**
      * Create a DateTime object for scheduled posts.
      *
      * @param  string  $dateStr  The date string from WordPress
@@ -694,7 +711,7 @@ trait MapsEntryStatusAndDates
         bool $isScheduledPost
     ): ?DateTime {
         if ($isScheduledPost && $dateStr !== '') {
-            return new DateTime($dateStr);
+            return WordPressTime::fromLocal($dateStr);
         }
 
         return null;

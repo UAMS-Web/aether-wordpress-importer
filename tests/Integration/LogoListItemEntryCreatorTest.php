@@ -40,6 +40,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProc
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\SiteManager;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressTime;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\SlugsByPostId;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\TemporaryFileRegistry;
@@ -593,7 +594,7 @@ describe('importing a logo list item', function (): void {
             'order_values' => ['default-general' => '3'],
             'original_wordpress_url' => 'https://example.test/logos/701/',
             'wordpress_source' => ['site' => 'example.test', 'id' => 701, 'type' => 'post'],
-            'updated_at' => (new DateTime('2025-04-02 10:00:00'))->getTimestamp(),
+            'updated_at' => WordPressTime::fromLocal('2025-04-02 10:00:00')->getTimestamp(),
         ])
             ->and($entry->id())->toStartWith('acme-701-')
             ->and($siteManager->calls)->toBe([['default', 'logo_list_items', true]])
