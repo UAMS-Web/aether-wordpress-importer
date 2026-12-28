@@ -61,6 +61,12 @@
             "detail": "RemoveArrayItem=5"
         },
         {
+            "path": "src/Services/WordPressImport/Entries/Creators/PostEntryCreator.php",
+            "marker": "// @pest-mutate-ignore: RemoveArrayItem",
+            "finding": "removes MORE than one mutant of a named mutator",
+            "detail": "RemoveArrayItem=10"
+        },
+        {
             "path": "src/Services/WordPressImport/Expertise/ExpertiseFieldMapper.php",
             "marker": "// @pest-mutate-ignore: RemoveArrayItem",
             "finding": "removes MORE than one mutant of a named mutator",
