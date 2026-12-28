@@ -45,6 +45,29 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
 class PageEntryCreator extends BaseEntryCreator
 {
     /**
+     * Every entry field the page creator writes only when the page has a value for it (#1192).
+     *
+     * An overwriting import keeps every stored field it does not write (#1176), so
+     * each of these is written on every import, `null` where the page has no value.
+     * The fields the initial data always sets are not listed, nor are the fields
+     * `FieldMapper` writes, which it lists and empties itself (#1215).
+     *
+     * @var list<string>
+     */
+    // PCOV records no line for a constant's value, so the mutation plugin never runs these
+    // items' mutants; PageEntryCreatorTest pins the whole array, and removing an item by
+    // hand fails it
+    // owner: @joshdaugherty, review: 2027-03-27
+    // @pest-mutate-ignore: RemoveArrayItem
+    public const array OWNED_FIELDS = [
+        '_thumbnail_id',
+        'post_name',
+        'content',
+        'page_builder',
+        'wordpress_author_login',
+    ];
+
+    /**
      * Flag indicating if show-people shortcodes are present.
      */
     private bool $hasShowPeople;
@@ -826,6 +849,13 @@ class PageEntryCreator extends BaseEntryCreator
                 $entrySlug,
                 $data
             );
+
+            // Write each owned field the page has no value for as null, so an overwrite clears it (#1176)
+            foreach (self::OWNED_FIELDS as $field) {
+                if (! \array_key_exists($field, $data)) {
+                    $data[$field] = null;
+                }
+            }
 
             // Add updated_at field from post modified date
             $this->addUpdatedAtField(
