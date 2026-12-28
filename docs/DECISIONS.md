@@ -2098,3 +2098,17 @@ The standalone test bases now refuse stray HTTP: `StatamicTestCase` for `tests/I
 **Rejected: the import owns all three.** It clears an editor's switch on every overwrite of a person whose WordPress record has no Workday id.
 
 **Rejected: the import owns only the id group.** It keeps an editor's value once #1199 makes the save merge, but leaves the rule to the merge instead of stating it in code.
+
+## 2026-12-28 A People Showcase short biography is imported into `bio_short` whole, whatever its length (#1224)
+
+**Decided by the project owner on 2026-12-28.** The import writes the short biography into `bio_short` as written, however long it is. This replaces the constraint that `bio_short` never holds more than the 160 characters its field allows. Every word of the source text is kept, with no editor work before the import and no change to the `aether-people` blueprint. The importer saves an entry without running the field's validation (read in the source, not run). The build is #1172, which covers the Team Showcase value on the same code path.
+
+**Accepted cost.** An entry whose `bio_short` is over 160 characters fails the field's validation when saved in the Control Panel until the text is cut. By the exports measured on the issue, that is up to 1,418 People Showcase and 6 Team Showcase entries.
+
+**Rejected: (1) move a long value to `bio` when there is no full biography, and report it otherwise.** It keeps every entry valid and was the recommendation, but costs editors 705 People Showcase posts.
+
+**Rejected: (2) cut the value into `bio_short`.** The text is lost and a cut entry looks complete.
+
+**Rejected: (3) leave a long value out and report it.** It leaves 718 People Showcase entries without a biography.
+
+**Rejected: (4) change the `bio_short` field.** It moves the work to `aether-people` and changes a definition shared through `aether-shared`.
