@@ -2049,6 +2049,18 @@ The standalone test bases now refuse stray HTTP: `StatamicTestCase` for `tests/I
 
 **The alias counts only where the host holds the list it names**, as for every alias, so a site without the list still reports the term.
 
+## 2026-12-27 An overwriting import keeps every stored field it does not write (#1176)
+
+**Decided by the project owner on 2026-12-27: option (a).** An overwrite keeps every stored field the import does not write. Every field the import does write is always written, including an explicit empty value, so a field WordPress emptied since the last run is cleared. It applies to every content type that saves through `saveEntry()`. Until the follow-ups land, an overwrite still replaces the data whole, as the wiki says.
+
+**What it costs.** `saveEntry()` merges `$data` over the stored data instead of replacing it (#1199). Before that is safe, each of the fifteen `saveEntry()` call sites must write every field it owns on every import, with an explicit empty value where WordPress has none, because a key a mapper leaves out would otherwise keep a stale value (#1184 to #1198, one per creator). #1199 is blocked by all fifteen.
+
+**Accepted residual.** A field the importer stops writing in a later release keeps its last imported value on every later overwrite. A release that stops writing a field says so in its notes.
+
+**Rejected: (b) a named list of editor-only fields per type.** It keeps only what someone remembered to list, and the lists would have to follow blueprints owned by seven add-ons.
+
+**Rejected: (c) keep today's full replacement.** It clears an emptied field correctly, but every field only an editor fills in, and every correction an editor made, is lost on each rerun.
+
 ## 2026-12-27 The `protect.entry` middleware alias is retired (#1178)
 
 **The service provider no longer registers `protect.entry`, and imports nothing from the host's `App\` namespace.** The alias pointed at `App\Http\Middleware\ProtectEntry`, which `uams-statamic` has removed: its entry-password gate moved into `aether-publishing`, which appends itself to `statamic.web` (`UAMS-Web/uams-statamic#2564`). An alias for a class that does not exist resolves to nothing, and the one host route that used it answered with a server error.
