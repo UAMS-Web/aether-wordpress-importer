@@ -85,6 +85,13 @@ final class KbEntryTestCreator extends KbEntryCreator
     public bool $saveFails = false;
 
     /**
+     * The data each save was given, by the slug it was asked for (#1188).
+     *
+     * @var array<string, array<int|string, mixed>>
+     */
+    public array $saved = [];
+
+    /**
      * Build the creator with a mock `EntryCreator` and the real settings extractor.
      */
     public function __construct()
@@ -157,6 +164,8 @@ final class KbEntryTestCreator extends KbEntryCreator
         ?bool $published = null,
         ?string $postDateStr = null
     ): ?Entry {
+        $this->saved[$entrySlug] = $data;
+
         if ($this->saveFails) {
             return null;
         }
@@ -1380,7 +1389,7 @@ describe('articles', function (): void {
     it('sets no secondary topics for an article with one topic', function (): void {
         kbEntryRun(kbEntryExport([kbEntryTopic('5', 'billing')], [kbEntryArticle('901', ['billing'], ['slug' => 'single'])]));
 
-        expect(kbEntryData(kbEntry('single')))->not->toHaveKey('secondary_topic');
+        expect(kbEntryData(kbEntry('single'))['secondary_topic'] ?? null)->toBeNull();
     });
 
     it('files an article only under topics the term map names', function (array $map, ?string $parent, array $secondary): void {
@@ -1428,7 +1437,7 @@ describe('articles', function (): void {
 
         kbEntryRun(kbEntryExport([kbEntryTopic('5', 'billing'), ['id' => '30', 'taxonomy' => 'kbtag', 'slug' => 'fast']], [kbEntryArticle('901', ['billing'], ['slug' => 'plain', 'categories' => [['domain' => 'kbtag', 'nicename' => $tags ? 'unknown' : 'fast']]])]), creator: $creator);
 
-        expect(kbEntryData(kbEntry('plain')))->not->toHaveKey('tags');
+        expect(kbEntryData(kbEntry('plain'))['tags'] ?? null)->toBeNull();
     })->with([
         'off' => [false],
         'on, with nothing resolved' => [true],
@@ -1489,7 +1498,7 @@ describe('what an article carries', function (): void {
         kbEntryRun(kbEntryExport([kbEntryTopic('5', 'billing')], [kbEntryArticle('901', ['billing'], ['slug' => 'plain', 'meta' => $meta])]));
 
         expect(ProcessingContext::getEntryData())->toBe([])
-            ->and(kbEntryData(kbEntry('plain')))->not->toHaveKey('_thumbnail_id');
+            ->and(kbEntryData(kbEntry('plain'))['_thumbnail_id'] ?? null)->toBeNull();
     })->with([
         'none' => [[]],
         'a blank one' => [['_thumbnail_id' => '']],
@@ -1519,7 +1528,7 @@ describe('what an article carries', function (): void {
     it('lists no attachments when there are none to list', function (array $meta): void {
         kbEntryRun(kbEntryExport([kbEntryTopic('5', 'billing')], [['type' => 'attachment', 'id' => '52', 'url' => ''], kbEntryArticle('901', ['billing'], ['slug' => 'bare', 'meta' => $meta])]));
 
-        expect(kbEntryData(kbEntry('bare')))->not->toHaveKey('attachment');
+        expect(kbEntryData(kbEntry('bare'))['attachment'] ?? null)->toBeNull();
     })->with([
         'no meta' => [[]],
         'meta that does not unserialize' => [['_mkb_article_attachments' => 'not serialized']],
@@ -1900,7 +1909,7 @@ describe('a run, more closely', function (): void {
 
         $creator->call('createArticleEntry', $item, new BufferedOutput, 'default', kbEntryParser(kbEntryExport()), new AssetImporter, 'knowledge_bases');
 
-        expect(kbEntryData(kbEntry('untagged')))->not->toHaveKey('tags');
+        expect(kbEntryData(kbEntry('untagged'))['tags'] ?? null)->toBeNull();
     });
 
     it('enables the collection and its structure for the site', function (): void {
@@ -2307,7 +2316,7 @@ describe('articles, more closely', function (): void {
     it('sets no featured image for a blank thumbnail id, even beside an attachment with no id', function (): void {
         kbEntryRun(kbEntryExport([kbEntryTopic('5', 'billing')], [['type' => 'attachment', 'id' => '', 'url' => 'https://example.test/files/noid.jpg'], kbEntryArticle('901', ['billing'], ['slug' => 'blank', 'meta' => ['_thumbnail_id' => '']])]));
 
-        expect(kbEntryData(kbEntry('blank')))->not->toHaveKey('featured_image_16_9');
+        expect(kbEntryData(kbEntry('blank'))['featured_image_16_9'] ?? null)->toBeNull();
     });
 
     it('builds no object from serialized attachments or related articles', function (string $key): void {
@@ -2326,7 +2335,7 @@ describe('articles, more closely', function (): void {
 
         kbEntryRun(kbEntryExport([kbEntryTopic('5', 'billing')], [['type' => 'attachment', 'id' => '50', 'url' => 'https://example.test/files/a.pdf'], kbEntryArticle('901', ['billing'], ['slug' => 'unfiled', 'meta' => ['_mkb_article_attachments' => \serialize(['50'])]])]), assetImporter: new FakeAssetImporter(importedFile: $imported));
 
-        expect(kbEntryData(kbEntry('unfiled')))->not->toHaveKey('attachment');
+        expect(kbEntryData(kbEntry('unfiled'))['attachment'] ?? null)->toBeNull();
     })->with([
         'no file' => [null],
         'a blank file' => [''],
@@ -2452,4 +2461,24 @@ describe('an article exported without a slug', function (): void {
         kbEntryRun($export);
         expect(kbEntrySlugs())->toBe($slugs);
     });
+});
+
+it('hands the save every field it owns as null for an article with no values, so an overwrite clears them (#1188)', function (): void {
+    $run = kbEntryRun(kbEntryExport([kbEntryTopic('5', 'billing')], [kbEntryArticle('901', ['billing'], ['slug' => 'empty-article'])]));
+    $data = $run['creator']->saved['empty-article'] ?? [];
+
+    // Each key handed over and null, not left out, or an overwrite would keep a stale value
+    foreach (['secondary_topic', 'tags', 'excerpt', 'import_wordpress_notes', 'featured_image_16_9', '_thumbnail_id', 'attachment', 'restriction_category', 'restriction_user_roles'] as $field) {
+        expect($data)->toHaveKey($field, null);
+    }
+});
+
+it('hands the save the values an article has, in place of the empty ones (#1188)', function (): void {
+    $run = kbEntryRun(kbEntryExport([kbEntryTopic('5', 'billing'), kbEntryTopic('6', 'claims')], [kbEntryArticle('901', ['billing', 'claims'], ['slug' => 'full-article', 'excerpt' => 'Short.', 'meta' => ['_mkb_restrict_role' => '["subscriber"]']])]));
+    $data = $run['creator']->saved['full-article'] ?? [];
+
+    expect($data['excerpt'] ?? null)->toBe('Short.')
+        ->and($data['secondary_topic'] ?? null)->toBe([kbEntryId('claims')])
+        ->and($data['restriction_category'] ?? null)->toBe(['user_roles'])
+        ->and($data['import_wordpress_notes'] ?? null)->toBe(['restriction_user_roles: "subscriber"']);
 });
