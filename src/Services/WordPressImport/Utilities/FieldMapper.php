@@ -18,6 +18,43 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 class FieldMapper
 {
     /**
+     * The fields `mapFields()` writes from a key it handles as a special case, or from
+     * the hero keys.
+     *
+     * `blueprint` and `template` are left out: a landing-page template sets them, but
+     * every creator writes its own.
+     *
+     * @var list<string>
+     */
+    // PCOV records no line for a constant's value, so the mutation plugin never runs these
+    // items' mutants; FieldMapperTest pins the whole list, and removing an item by hand
+    // fails it
+    // owner: @joshdaugherty, review: 2027-03-28
+    // @pest-mutate-ignore: RemoveArrayItem
+    private const array SPECIAL_CASE_FIELDS = [
+        'hide_creator_query',
+        'robots_index_meta',
+        'robots_follow_meta',
+        'robots_odp_meta',
+        'robots_imageindex_meta',
+        'robots_archive_meta',
+        'robots_snippet_meta',
+        'title_options',
+        'subsection',
+        'nav_alt_name',
+        'hide_from_menu',
+        'hide_child_menu',
+        'hide_breadcrumbs',
+        'boilerplate_query',
+        'media_contact',
+        'header_graphic',
+        'featured_image_16_9',
+        'featured_image_credit_query',
+        'header_marketing_landing_page',
+        'header_hero',
+    ];
+
+    /**
      * Mapping of WordPress meta keys to Statamic field names for direct import.
      *
      * @var array<int|string, mixed>
@@ -35,10 +72,37 @@ class FieldMapper
     ];
 
     /**
+     * List every field this mapper owns: the targets of the direct map, then the
+     * fields its special cases write.
+     *
+     * `mapFields()` writes each of these on every run, `null` where the item has no
+     * postmeta for it, so an overwriting import clears a value removed in WordPress
+     * (#1215). The direct targets are read from the map, so a subclass that overrides
+     * it owns the fields it maps.
+     *
+     * @return list<string> The Statamic field handles
+     */
+    public function ownedFields(): array
+    {
+        $fields = [];
+
+        // Collect each direct-map target that is a field handle, as `mapFields()` does
+        foreach ($this->directMapMetaKeys as $targetField) {
+            if (\is_string($targetField) && $targetField !== '') {
+                $fields[] = $targetField;
+            }
+        }
+
+        // Add the fields written outside the direct map
+        return [...$fields, ...self::SPECIAL_CASE_FIELDS];
+    }
+
+    /**
      * Map WordPress metadata to Statamic fields.
      *
      * Processes a key-value array of metadata, mapping it to the provided Statamic
-     * data array.
+     * data array. Every field in `ownedFields()` is present afterwards: `null` where
+     * neither the metadata nor the caller gave it a value.
      *
      * @param  array<int|string, mixed>  $metaData  Associative array of WordPress meta keys and values
      * @param  array<int|string, mixed>  &$data  The Statamic entry or global set data array to populate
@@ -558,18 +622,15 @@ class FieldMapper
                         );
 
                         // ---
-                        // Omit the handle when nothing landed, matching the gate
-                        // `KbEntryCreator` has carried since wordpress-importer-archive#751. Both `null` and
+                        // Store no path when nothing landed, matching the gate
+                        // `KbEntryCreator` has carried since wordpress-importer-archive#751; the field is
+                        // then written as `null` with the other owned fields. Both `null` and
                         // `''` are reachable: the uploads-disabled branch returns the
                         // attachment's URL as a string, so a row whose file has left
                         // the media library yields an empty one.
                         //
                         // `featured_image_16_9` is an asset field on 14 blueprints, and
-                        // an empty string is not a thing to hand one. This gate only
-                        // omits the key because wordpress-importer-archive#754 also removed the
-                        // `'featured_image_16_9' => null` seed from `PageEntryCreator`'s
-                        // initialisation array — with the seed in place, gating merely
-                        // left the seeded null and the key stayed present.
+                        // an empty string is not a thing to hand one.
                         //
                         // The saved entry is unchanged either way: `Entry::fileData()`
                         // discards `null` and `''` alike. The point is that `$data` never
@@ -727,6 +788,12 @@ class FieldMapper
                 'image' => null,
                 'image_mobile' => null,
             ];
+        }
+
+        // Write each owned field with no value as null, so an overwrite clears it (#1215).
+        // This follows the landing-page default, which fills a field that is not set.
+        foreach ($this->ownedFields() as $field) {
+            $data[$field] ??= null;
         }
 
         // Return the list of meta keys that were mapped

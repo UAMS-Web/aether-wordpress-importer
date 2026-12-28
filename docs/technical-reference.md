@@ -1470,7 +1470,10 @@ The `src/Services/WordPressImport/Utilities` directory contains classes that pro
     (value `on`, WordPress “parent” placeholder page).
   - Sets `hide_breadcrumbs` from `page_hide_breadcrumbs` (value `1`) or from `breadcrumb`
     meta (value `on`).
+  - Writes `null` for each field it owns that the item has no postmeta for, unless the
+    creator already gave it a value.
 - **Methods**:
+  - `ownedFields()`: Lists the fields the mapper owns, including the targets of a subclass's direct map.
   - `mapFields()`: Maps WordPress metadata to Statamic fields, handling direct mappings and complex transformations.
   - `mapTitleOptions()`: Maps WordPress page_title_options values to Statamic title_options values.
 

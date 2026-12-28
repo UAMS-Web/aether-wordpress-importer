@@ -68,8 +68,8 @@ class PostEntryCreator extends BaseEntryCreator
      * An overwriting import keeps every stored field it does not write (#1176), so each
      * of these is written on every import, `null` where the post has no value. A field
      * this creator starts writing only sometimes belongs here. The fields
-     * `FieldMapper` writes from shared postmeta are #1215's to decide, and a stored
-     * `publish_at` is #1217's.
+     * `FieldMapper` writes are not listed, unless this creator also writes them: the
+     * mapper lists and empties its own (#1215). A stored `publish_at` is #1217's.
      *
      * @var list<string>
      */
