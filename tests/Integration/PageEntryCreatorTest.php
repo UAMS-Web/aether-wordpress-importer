@@ -582,16 +582,6 @@ describe('importing a page', function (): void {
             'mapped' => true,
             'post_name' => null,
             'page_builder' => null,
-            'scripts_body_position' => null,
-            'robots_canonical_meta' => null,
-            'hide_creator_query' => null,
-            'nav_alt_name' => null,
-            'boilerplate_query' => null,
-            'media_contact' => null,
-            'featured_image_16_9' => null,
-            'featured_image_credit_query' => null,
-            'header_marketing_landing_page' => null,
-            'header_hero' => null,
             'updated_at' => WordPressTime::fromLocal('2025-04-02 10:00:00')->getTimestamp(),
         ])
             ->and(\is_string($id) ? $id : '')->toStartWith('about-801-')
