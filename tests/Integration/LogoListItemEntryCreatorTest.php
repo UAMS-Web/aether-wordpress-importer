@@ -830,6 +830,55 @@ describe('what an item carries', function (): void {
             ->and($run['output'])->toContain("Processing logo list item 'bare' with content length: 0".PHP_EOL);
     });
 
+    it('names every field it owns, so each one is written empty when the item has none (#1191)', function (): void {
+        expect(LogoListItemEntryCreator::OWNED_FIELDS)->toBe([
+            'logo_title', 'logo_image', 'logo_link', 'logo_link_text', 'logo_link_target',
+            'logos_item_categories', 'logos_item_labels', 'logo_shortdescr', '_thumbnail_id', 'logo_longdescr',
+        ]);
+    });
+
+    it('looks up no attachment for an item with no logo image, and writes the field as null (#1191)', function (): void {
+        // A lookup by id reads the upload setting when it reports a missing attachment
+        $assetImporter = new class extends AssetImporter
+        {
+            /**
+             * How many times an upload setting was read.
+             */
+            public int $asked = 0;
+
+            /**
+             * Count the read, then answer as the real importer does.
+             *
+             * @return bool Whether file uploads are enabled
+             */
+            public function getUploadFiles(): bool
+            {
+                $this->asked++;
+
+                return parent::getUploadFiles();
+            }
+
+            /**
+             * Count the read, then answer as the real importer does.
+             *
+             * @return bool Whether image uploads are enabled
+             */
+            public function getUploadImages(): bool
+            {
+                $this->asked++;
+
+                return parent::getUploadImages();
+            }
+        };
+
+        logoItemRun(logoItemExport([['slug' => 'imageless', 'meta' => ['logo_title' => 'Imageless']]]), LogoItemEntryTestConverter::returning(logoItemBody()), assetImporter: $assetImporter);
+        $data = logoItemData(logoItemEntry('imageless'));
+
+        expect($assetImporter->asked)->toBe(0)
+            ->and($data)->toHaveKey('logo_image')
+            ->and($data['logo_image'])->toBeNull();
+    });
+
     it('goes on to the next category after one it cannot use', function (): void {
         $run = logoItemRun(logoItemExport([['slug' => 'mixed', 'meta' => ['logo_category' => 'a:2:{i:0;b:1;i:1;s:2:"71";}']]]), LogoItemEntryTestConverter::returning(logoItemBody()));
 

@@ -646,27 +646,21 @@ class LogoListItemEntryCreator extends BaseEntryCreator
             $data['logo_title'] = $logoTitle;
         }
 
-        // Map logo image
-        $logoImageId = $metaData['logo_image'] ?? '';
-
-        // Check if the logo image ID is not empty
-        if ($logoImageId !== '') {
-            // Import the logo image file with graceful handling for disabled uploads
-            $logoImagePath = FileProcessor::importFileFromAttachmentWithDisabledUploadHandling(
-                $logoImageId,
-                $attachments,
-                $site,
-                $assetImporter,
-                $output,
-                'logos_unrestricted',
-                'logo image',
-                'LogoListItemEntryCreator::mapLogoMetadata',
-                $originalWordPressUrl
-            );
-
-            // Set the logo image path in the data array
-            $data['logo_image'] = $logoImagePath;
-        }
+        // ---
+        // Map logo image. An empty ID imports nothing and returns null, so an item with
+        // no logo image writes the field as null, which an overwrite then clears (#1191).
+        // ---
+        $data['logo_image'] = FileProcessor::importFileFromAttachmentWithDisabledUploadHandling(
+            $metaData['logo_image'] ?? '',
+            $attachments,
+            $site,
+            $assetImporter,
+            $output,
+            'logos_unrestricted',
+            'logo image',
+            'LogoListItemEntryCreator::mapLogoMetadata',
+            $originalWordPressUrl
+        );
 
         // Map logo link
         $logoLink = $metaData['logo_link'] ?? '';
