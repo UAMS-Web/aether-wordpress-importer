@@ -851,16 +851,20 @@ describe('importing a person', function (): void {
         peopleEntryRun(peopleEntryExport([['id' => '509', 'slug' => 'imported-worker', 'meta' => $meta]]), PeopleEntryTestConverter::returning(peopleEntryBody()));
         $data = peopleEntryData(peopleEntry('imported-worker'));
 
-        expect(\array_intersect_key($data, \array_flip(['uams_worker_query', 'uams_worker_subtype', 'uams_workday_id'])))->toBe($expected);
+        // The entry keeps the order its stored fields had, so compare the fields sorted by key
+        $workerFields = \array_intersect_key($data, \array_flip(['uams_worker_query', 'uams_worker_subtype', 'uams_workday_id']));
+        \ksort($workerFields);
+
+        expect($workerFields)->toBe($expected);
     })->with([
         'an employee id' => [['_psworkdayemployeeid' => '000777'], [
-            'uams_worker_query' => true,
             'uams_workday_id' => ['workday_employee_id' => '000777'],
+            'uams_worker_query' => true,
             'uams_worker_subtype' => 'employee',
         ]],
         'a student id only' => [['_psworkdaystudentid' => '0777'], [
-            'uams_worker_query' => true,
             'uams_workday_id' => ['workday_student_id' => '0777'],
+            'uams_worker_query' => true,
             'uams_worker_subtype' => null,
         ]],
     ]);
