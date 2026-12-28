@@ -292,7 +292,7 @@ it('leaves out an image the asset importer returned nothing for', function (): v
     // ---
     advertImportRun(assetImporter: new AdvertEmptyPathImporter([advertImageUrl(9013), advertImageUrl(9002)]));
 
-    expect(advertData('unfinished-post'))->toHaveKey('featured_image', null)
+    expect(advertData('unfinished-post'))->toHaveKey('featured_image')->and(advertData('unfinished-post')['featured_image'])->toBeNull()
         ->and(advertEntry('bike-for-sale')->get('gallery'))->toBe(\array_map(advertImageUrl(...), \range(9003, 9012)));
 });
 
@@ -562,7 +562,7 @@ it('falls back to a placeholder title where a listing has none', function (): vo
 it('writes the description as null when the body converts to nothing', function (): void {
     advertImportRun(body: []);
 
-    expect(advertData('bike-for-sale'))->toHaveKey('description', null);
+    expect(advertData('bike-for-sale'))->toHaveKey('description')->and(advertData('bike-for-sale')['description'])->toBeNull();
 });
 
 it('reports a price it cannot convert rather than dropping it silently', function (): void {
