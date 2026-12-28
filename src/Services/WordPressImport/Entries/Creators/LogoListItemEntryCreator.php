@@ -58,6 +58,27 @@ class LogoListItemEntryCreator extends BaseEntryCreator
     private array $logoCategories = [];
 
     /**
+     * Every entry field the import writes from the item's postmeta (#1191).
+     *
+     * An overwriting import keeps every stored field it does not write (#1176), so
+     * each of these is written on every import, `null` where WordPress has no value.
+     *
+     * @var list<string>
+     */
+    public const array OWNED_FIELDS = [
+        'logo_title',
+        'logo_image',
+        'logo_link',
+        'logo_link_text',
+        'logo_link_target',
+        'logos_item_categories',
+        'logos_item_labels',
+        'logo_shortdescr',
+        '_thumbnail_id',
+        'logo_longdescr',
+    ];
+
+    /**
      * Returns the WordPress taxonomies a logo list import needs imported first.
      *
      * Shared with {@see PageEntryCreator}, whose logo-list blocks reference the
@@ -499,6 +520,13 @@ class LogoListItemEntryCreator extends BaseEntryCreator
             $postDate,
             $isScheduledPost
         );
+
+        // Write each owned field WordPress has no value for as null, so an overwrite clears it (#1176)
+        foreach (self::OWNED_FIELDS as $field) {
+            if (! \array_key_exists($field, $data)) {
+                $data[$field] = null;
+            }
+        }
 
         // The WordPress post this entry came from, named with its site (#928)
         $data = \array_replace($data, WordPressSource::forItem($xmlParser->getBaseBlogUrl(), $logoListItem));

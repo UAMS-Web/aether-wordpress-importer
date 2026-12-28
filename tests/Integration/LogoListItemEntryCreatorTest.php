@@ -596,6 +596,7 @@ describe('importing a logo list item', function (): void {
             'wordpress_source' => ['site' => 'example.test', 'id' => 701, 'type' => 'post'],
             'updated_at' => WordPressTime::fromLocal('2025-04-02 10:00:00')->getTimestamp(),
         ])
+            ->and(\array_values(\array_diff(LogoListItemEntryCreator::OWNED_FIELDS, \array_keys(\array_filter(logoItemData($entry), static fn (mixed $value): bool => $value !== null)))))->toBe([])
             ->and($entry->id())->toStartWith('acme-701-')
             ->and($siteManager->calls)->toBe([['default', 'logo_list_items', true]])
             ->and($structureManager->calls)->toBe([['logo_list_items', 'default']])
@@ -640,21 +641,22 @@ describe('importing a logo list item', function (): void {
         $data = logoItemData(logoItemEntry('flat'));
 
         expect($data['logos_item_categories'] ?? null)->toBe(['logos_item_categories::default_partners_sponsors'])
-            ->and($data)->not->toHaveKey('logos_item_labels');
+            ->and($data['logos_item_labels'] ?? null)->toBeNull();
     });
 
     it('stores no categories for a value that is not a serialized list, or holds no usable id', function (string $value): void {
         logoItemRun(logoItemExport([['slug' => 'uncategorized', 'meta' => ['logo_category' => $value, 'logo_label' => 'unknown']]]), LogoItemEntryTestConverter::returning(logoItemBody()));
         $data = logoItemData(logoItemEntry('uncategorized'));
 
-        expect($data)->not->toHaveKeys(['logos_item_categories', 'logos_item_labels']);
+        expect($data['logos_item_categories'] ?? null)->toBeNull()
+            ->and($data['logos_item_labels'] ?? null)->toBeNull();
     })->with([
         'not serialized' => ['71'],
         'a serialized string' => ['s:2:"71";'],
         'blank, unusable and unknown ids' => ['a:4:{i:0;s:0:"";i:1;b:1;i:2;a:0:{}i:3;s:2:"99";}'],
     ]);
 
-    it('leaves out every blank field, and reads a target other than _blank as false', function (): void {
+    it('writes every blank field as null, and reads a target other than _blank as false', function (): void {
         logoItemRun(logoItemExport([['slug' => 'sparse', 'meta' => [
             'logo_title' => '',
             'logo_image' => '',
@@ -669,14 +671,19 @@ describe('importing a logo list item', function (): void {
         ]]]), LogoItemEntryTestConverter::returning(logoItemBody()));
         $data = logoItemData(logoItemEntry('sparse'));
 
-        expect($data['logo_link_target'] ?? null)->toBeFalse()
-            ->and($data)->not->toHaveKeys(['logo_title', 'logo_image', 'logo_link', 'logo_link_text', 'logos_item_categories', 'logos_item_labels', 'logo_shortdescr', 'logo_longdescr', '_thumbnail_id']);
+        expect($data['logo_link_target'] ?? null)->toBeFalse();
+
+        // An overwrite keeps a field the import leaves out, so each blank one is written (#1191)
+        foreach (['logo_title', 'logo_image', 'logo_link', 'logo_link_text', 'logos_item_categories', 'logos_item_labels', 'logo_shortdescr', 'logo_longdescr', '_thumbnail_id'] as $field) {
+            expect($data)->toHaveKey($field)
+                ->and($data[$field])->toBeNull();
+        }
     });
 
     it('stores no long description that converts to nothing', function (mixed $content): void {
         logoItemRun(logoItemExport([['slug' => 'no-long', 'meta' => ['logo_longdescr' => '<p></p>']]]), LogoItemEntryTestConverter::returning(['content' => $content, 'page_builder' => []]));
 
-        expect(logoItemData(logoItemEntry('no-long')))->not->toHaveKey('logo_longdescr');
+        expect(logoItemData(logoItemEntry('no-long'))['logo_longdescr'] ?? null)->toBeNull();
     })->with([
         'an empty list' => [[]],
         'no content' => [null],
@@ -807,15 +814,18 @@ describe('the content type\'s other answers', function (): void {
 });
 
 describe('what an item carries', function (): void {
-    it('stores no logo field and converts nothing for an item with no postmeta', function (): void {
+    it('writes every logo field as null and converts nothing for an item with no postmeta', function (): void {
         $converter = LogoItemEntryTestConverter::returning(logoItemBody());
         $run = logoItemRun(logoItemExport([['slug' => 'bare']]), $converter);
+        $data = logoItemData(logoItemEntry('bare'));
 
-        expect(logoItemData(logoItemEntry('bare')))->not->toHaveKeys([
-            'logo_title', 'logo_image', 'logo_link', 'logo_link_text', 'logo_link_target',
-            'logos_item_categories', 'logos_item_labels', 'logo_shortdescr', 'logo_longdescr', '_thumbnail_id',
-        ])
-            ->and($converter->calls)->toBe([])
+        // An overwrite keeps a field the import leaves out, so every owned field is written (#1191)
+        foreach (LogoListItemEntryCreator::OWNED_FIELDS as $field) {
+            expect($data)->toHaveKey($field)
+                ->and($data[$field])->toBeNull();
+        }
+
+        expect($converter->calls)->toBe([])
             ->and($run['creator']->getPostCategories())->toBe([])
             ->and($run['output'])->toContain("Processing logo list item 'bare' with content length: 0".PHP_EOL);
     });
@@ -833,7 +843,7 @@ describe('what an item carries', function (): void {
         logoItemRun(logoItemExport([['slug' => 'objects', 'meta' => ['logo_category' => 'a:1:{i:0;O:19:"LogoItemWakeupProbe":0:{}}']]]), LogoItemEntryTestConverter::returning(logoItemBody()));
 
         expect((new ReflectionProperty(LogoItemWakeupProbe::class, 'woken'))->getValue())->toBeFalse()
-            ->and(logoItemData(logoItemEntry('objects')))->not->toHaveKey('logos_item_categories');
+            ->and(logoItemData(logoItemEntry('objects'))['logos_item_categories'] ?? null)->toBeNull();
     });
 
     it('imports an item that does not exist yet when told to skip existing ones', function (): void {
