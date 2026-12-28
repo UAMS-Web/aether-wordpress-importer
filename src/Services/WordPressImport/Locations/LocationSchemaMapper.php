@@ -56,6 +56,22 @@ final class LocationSchemaMapper
     private readonly Closure $rowId;
 
     /**
+     * Every entry field `map()` can write (#1190).
+     *
+     * @return list<string> The fields, in a fixed order
+     */
+    public static function fields(): array
+    {
+        return [
+            'brand_organization_query',
+            'google_business_profile_cid',
+            'schema_medicalorganization_subtype',
+            'schema_medicalspecialty',
+            ...array_column(self::REPEATERS, 1),
+        ];
+    }
+
+    /**
      * Create the mapper.
      *
      * @param  ?Closure  $rowId  Makes each row's id; a random 8-character id when null

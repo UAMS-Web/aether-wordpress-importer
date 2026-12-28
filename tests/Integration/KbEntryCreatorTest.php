@@ -2497,3 +2497,24 @@ it('hands the save the values an article has, in place of the empty ones (#1188)
         ->and($data['restriction_category'] ?? null)->toBe(['user_roles'])
         ->and($data['import_wordpress_notes'] ?? null)->toBe(['restriction_user_roles: "subscriber"']);
 });
+
+it('hands the save the same topic keys for a bare top-level topic as for a described subtopic, the empty ones written empty (#1189)', function (): void {
+    $run = kbEntryRun(kbEntryExport([
+        kbEntryTopic('5', 'bare'),
+        kbEntryTopic('6', 'described', ['parent' => 'bare', 'description' => '<p>All about bills.</p>']),
+    ]));
+    $bare = $run['creator']->saved['bare'] ?? [];
+    $described = $run['creator']->saved['described'] ?? [];
+
+    // An overwrite keeps a field the import leaves out, so both topics hand over every key
+    $bareKeys = \array_keys($bare);
+    $describedKeys = \array_keys($described);
+    \sort($bareKeys);
+    \sort($describedKeys);
+
+    expect($bareKeys)->toBe($describedKeys)
+        ->and($bare)->toHaveKey('excerpt')
+        ->and($bare['excerpt'])->toBe('')
+        ->and($described['excerpt'] ?? null)->toBe('All about bills.')
+        ->and($described['parent'] ?? null)->toBe($bare['id'] ?? null);
+});
