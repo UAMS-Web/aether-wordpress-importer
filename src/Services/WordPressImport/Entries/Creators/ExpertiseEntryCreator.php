@@ -248,7 +248,9 @@ class ExpertiseEntryCreator extends BaseEntryCreator
             ...$links['data'],
             ...($specializations === [] ? [] : ['clinical_specializations' => $specializations]),
             'original_wordpress_url' => $link,
-            // The author key the migration redirect generator reads (wordpress-importer-archive#446)
+            // The author key the migration redirect generator reads (wordpress-importer-archive#446),
+            // written empty when the area has no author so an overwrite clears a stale one (#1187)
+            'wordpress_author_login' => null,
             ...XpathHelper::extractMigrationRedirectMetadata($expertise),
             // The WordPress post this entry came from, named with its site (#928)
             ...WordPressSource::forItem($xmlParser->getBaseBlogUrl(), $expertise),
@@ -323,6 +325,21 @@ class ExpertiseEntryCreator extends BaseEntryCreator
 
             if (\count($data['cta']) > self::CTA_LIMIT) {
                 $notes[] = 'cta: '.\count($data['cta']).' CTA bars, more than the field allows ('.self::CTA_LIMIT.')';
+            }
+        }
+
+        // Write every field the import owns that has no value as null, so an overwrite clears
+        // one WordPress emptied rather than keeping it (#1176, #1187)
+        $owned = [...ExpertiseFieldMapper::fields(), 'regions', ...array_column(self::RELATIONSHIPS, 'field'), 'clinical_specializations', 'page_builder', 'cta'];
+
+        // The credit toggle, only where the blueprint has the field
+        if (FeaturedImageCreditResolver::blueprintCarriesToggle($collectionHandle, 'clinical_expertise')) {
+            $owned[] = 'featured_image_credit_query';
+        }
+
+        foreach ($owned as $field) {
+            if (! \array_key_exists($field, $data)) {
+                $data[$field] = null;
             }
         }
 
