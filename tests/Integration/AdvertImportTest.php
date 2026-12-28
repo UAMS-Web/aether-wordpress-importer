@@ -219,16 +219,36 @@ it('maps every populated listing field to its blueprint handle', function (): vo
         ->and(ImportWarningManager::getWarnings('content', 'unconverted_advert_expiration_dates'))->toBe([]);
 });
 
-it('leaves out optional fields a listing never filled', function (): void {
+it('writes optional fields a listing never filled as null', function (): void {
     advertImportRun();
 
     // Shaped like the 8 listings without a price and the 101 without a phone
-    $entry = advertEntry('old-truck');
+    $data = advertEntry('old-truck')->data()->all();
 
-    expect($entry->get('price'))->toBeNull()
-        ->and($entry->has('contact_phone'))->toBeFalse()
-        ->and($entry->has('location'))->toBeFalse()
-        ->and($entry->get('contact_email'))->toBe('driver@example.test');
+    // Written empty, not left out, so an overwrite clears a stored value (#1184)
+    expect($data)->toHaveKeys(['price', 'contact_phone', 'location', 'wordpress_author_login'])
+        ->and($data['price'])->toBeNull()
+        ->and($data['contact_phone'])->toBeNull()
+        ->and($data['location'])->toBeNull()
+        ->and($data['wordpress_author_login'])->toBeNull()
+        ->and($data['contact_email'] ?? null)->toBe('driver@example.test');
+});
+
+it('writes the same fields for a listing with every optional value empty as for a full one', function (): void {
+    advertImportRun(body: []);
+
+    // `bike-for-sale` fills every optional field and `old-truck` none, apart from the body
+    // both convert to nothing here; the keys must match or a merge would keep a stale value (#1184)
+    // `updated_at` is Statamic's own timestamp, written only from a WordPress modified date,
+    // which `old-truck` lacks; it is not a field the listing owns, so it is left out of both
+    $full = \array_values(\array_diff(\array_keys(advertEntry('bike-for-sale')->data()->all()), ['updated_at']));
+    $empty = \array_values(\array_diff(\array_keys(advertEntry('old-truck')->data()->all()), ['updated_at']));
+
+    \sort($full);
+    \sort($empty);
+
+    expect($empty)->toBe($full)
+        ->and($full)->toContain('contact_phone', 'location', 'featured_image', 'gallery', 'description', 'wordpress_author_login');
 });
 
 it('imports the featured image and the gallery in stored order, all twelve images kept', function (): void {
@@ -255,10 +275,12 @@ it('imports a listing with no images cleanly', function (): void {
     advertImportRun();
 
     // Shaped like the 19 listings that carry no images at all
-    $entry = advertEntry('old-truck');
+    $data = advertEntry('old-truck')->data()->all();
 
-    expect($entry->has('featured_image'))->toBeFalse()
-        ->and($entry->has('gallery'))->toBeFalse();
+    // Both written as null, so an overwrite clears stored images (#1184)
+    expect($data)->toHaveKeys(['featured_image', 'gallery'])
+        ->and($data['featured_image'])->toBeNull()
+        ->and($data['gallery'])->toBeNull();
 });
 
 it('leaves out an image the asset importer returned nothing for', function (): void {
@@ -269,8 +291,7 @@ it('leaves out an image the asset importer returned nothing for', function (): v
     // ---
     advertImportRun(assetImporter: new AdvertEmptyPathImporter([advertImageUrl(9013), advertImageUrl(9002)]));
 
-    expect(advertEntry('unfinished-post')->get('featured_image'))->toBeNull()
-        ->and(advertEntry('unfinished-post')->has('featured_image'))->toBeFalse()
+    expect(advertEntry('unfinished-post')->data()->all())->toHaveKey('featured_image', null)
         ->and(advertEntry('bike-for-sale')->get('gallery'))->toBe(\array_map(advertImageUrl(...), \range(9003, 9012)));
 });
 
@@ -537,10 +558,10 @@ it('falls back to a placeholder title where a listing has none', function (): vo
         ->and(advertPageRow($run['pageData'], 102)['title'] ?? null)->toBe('Untitled Advert');
 });
 
-it('leaves the description out when the body converts to nothing', function (): void {
+it('writes the description as null when the body converts to nothing', function (): void {
     advertImportRun(body: []);
 
-    expect(advertEntry('bike-for-sale')->has('description'))->toBeFalse();
+    expect(advertEntry('bike-for-sale')->data()->all())->toHaveKey('description', null);
 });
 
 it('reports a price it cannot convert rather than dropping it silently', function (): void {

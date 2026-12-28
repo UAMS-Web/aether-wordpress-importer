@@ -338,16 +338,19 @@ class AdvertEntryCreator extends BaseEntryCreator
             'location' => $this->meta($advert, 'adverts_location'),
             'expiration_date' => $this->mapExpirationDate($advert, $entrySlug, $site),
             'original_wordpress_url' => $link,
-            // The author key the migration redirect generator reads (wordpress-importer-archive#446)
+            // The author key the migration redirect generator reads (wordpress-importer-archive#446),
+            // written empty when the listing has no author so an overwrite clears a stale one (#1184)
+            'wordpress_author_login' => null,
             ...XpathHelper::extractMigrationRedirectMetadata($advert),
             // The WordPress post this entry came from, named with its site (#928)
             ...WordPressSource::forItem($xmlParser->getBaseBlogUrl(), $advert),
         ];
 
-        // Drop contact fields the listing left blank rather than storing empty strings
+        // Write contact fields the listing left blank as null rather than empty strings, so an
+        // overwrite clears a value WordPress no longer has (#1184)
         foreach (['contact_phone', 'location'] as $optional) {
             if ($data[$optional] === '') {
-                unset($data[$optional]);
+                $data[$optional] = null;
             }
         }
 
@@ -382,9 +385,10 @@ class AdvertEntryCreator extends BaseEntryCreator
         );
         $description = $parsedContent['content'] ?? [];
 
-        if (\is_array($description) && ! $this->isEmptyContent($description)) {
-            $data['description'] = $description;
-        }
+        // A body that converts to nothing is written empty, so an overwrite clears the old one
+        $data['description'] = \is_array($description) && ! $this->isEmptyContent($description)
+            ? $description
+            : null;
 
         // Record when WordPress last modified the listing
         $this->addUpdatedAtField(
@@ -558,7 +562,9 @@ class AdvertEntryCreator extends BaseEntryCreator
      * Import a listing's featured image and gallery into the entry data.
      *
      * An image whose attachment is missing from the export, that fails to import,
-     * or that is on another site is left out; the rest keep their order.
+     * or that is on another site is left out; the rest keep their order. With
+     * none left, `featured_image` or `gallery` is written as null rather than
+     * left out, so an overwrite clears a stored one (#1184).
      *
      * @param  SimpleXMLElement  $advert  The listing's `<item>` element
      * @param  array<int|string, mixed>  &$data  The entry data to populate
@@ -592,9 +598,8 @@ class AdvertEntryCreator extends BaseEntryCreator
             $link
         );
 
-        if ($featuredImage !== null && $featuredImage !== '') {
-            $data['featured_image'] = $featuredImage;
-        }
+        // A listing without a usable featured image writes it empty, so an overwrite clears it
+        $data['featured_image'] = $featuredImage !== null && $featuredImage !== '' ? $featuredImage : null;
 
         // Import the gallery in its stored order
         $gallery = [];
@@ -617,9 +622,8 @@ class AdvertEntryCreator extends BaseEntryCreator
             }
         }
 
-        if ($gallery !== []) {
-            $data['gallery'] = $gallery;
-        }
+        // An empty gallery is written as null, so an overwrite clears a stored one
+        $data['gallery'] = $gallery !== [] ? $gallery : null;
     }
 
     /**
