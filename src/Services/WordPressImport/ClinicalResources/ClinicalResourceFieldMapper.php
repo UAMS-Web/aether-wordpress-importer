@@ -252,10 +252,12 @@ final class ClinicalResourceFieldMapper
             $fields[] = explode('.', $field)[0];
         }
 
-        // The image fields
-        $fields = [...$fields, ...array_values(self::IMAGES), ...array_values(self::BLUEPRINT_IMAGES[$blueprint] ?? [])];
+        // The image fields, appended one at a time so their WordPress keys are dropped
+        foreach ([...self::IMAGES, ...self::BLUEPRINT_IMAGES[$blueprint] ?? []] as $field) {
+            $fields[] = $field;
+        }
 
-        return array_values(array_unique($fields));
+        return $fields;
     }
 
     /**
