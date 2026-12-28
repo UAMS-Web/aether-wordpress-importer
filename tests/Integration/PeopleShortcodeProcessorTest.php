@@ -185,6 +185,7 @@ it('stores a list of people IDs as the field writes it, and one ID as an integer
     'two IDs' => ['7,11', '7,11'],
     'three IDs with spaces' => [' 7, 11 ,42', '7,11,42'],
     'a trailing comma' => ['7,11,', '7,11'],
+    'an empty part between IDs' => ['7,,11', '7,11'],
     'one ID' => ['7', 7],
     'one ID in a list' => ['7,', 7],
 ]);
