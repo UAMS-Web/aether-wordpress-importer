@@ -580,6 +580,18 @@ describe('importing a page', function (): void {
             '_thumbnail_id' => '5',
             'content' => pageEntryBody()['content'],
             'mapped' => true,
+            'post_name' => null,
+            'page_builder' => null,
+            'scripts_body_position' => null,
+            'robots_canonical_meta' => null,
+            'hide_creator_query' => null,
+            'nav_alt_name' => null,
+            'boilerplate_query' => null,
+            'media_contact' => null,
+            'featured_image_16_9' => null,
+            'featured_image_credit_query' => null,
+            'header_marketing_landing_page' => null,
+            'header_hero' => null,
             'updated_at' => WordPressTime::fromLocal('2025-04-02 10:00:00')->getTimestamp(),
         ])
             ->and(\is_string($id) ? $id : '')->toStartWith('about-801-')
@@ -612,14 +624,19 @@ describe('importing a page', function (): void {
             ->and((new ReflectionProperty(LinkProcessor::class, 'urlToPostIdMap'))->getValue())->toMatchArray(['https://example.test/pages/801/' => '801']);
     });
 
-    it('names an untitled page, and stores no content or thumbnail it was not given', function (): void {
+    it('names an untitled page, and writes every field it was not given as null', function (): void {
         pageEntryRun(pageEntryExport([['id' => '804', 'slug' => 'untitled', 'title' => '', 'meta' => ['_thumbnail_id' => '']]]), PageEntryTestConverter::returning(pageEntryBody([])));
         $data = pageEntryData(pageEntry('untitled'));
 
         expect($data['title'] ?? null)->toBe('Untitled Page')
             ->and($data)->toHaveKey('excerpt')
-            ->and($data['excerpt'])->toBeNull()
-            ->and($data)->not->toHaveKeys(['content', 'page_builder', '_thumbnail_id']);
+            ->and($data['excerpt'])->toBeNull();
+
+        // An overwrite keeps a field the import leaves out, so every owned field is written (#1192)
+        foreach (PageEntryCreator::OWNED_FIELDS as $field) {
+            expect($data)->toHaveKey($field)
+                ->and($data[$field])->toBeNull();
+        }
     });
 
     it('generates a slug for a page with no post name, and defaults a missing status, with warnings', function (): void {
@@ -705,7 +722,8 @@ describe('choosing the blueprint', function (): void {
             'template' => 'pages/page_landing',
             'title_options' => 'graphic',
             'page_builder' => [['type' => 'set']],
-        ])->and($data)->not->toHaveKey('content');
+        ])->and($data)->toHaveKey('content')
+            ->and($data['content'])->toBeNull();
     })->with([
         'an ACF block' => ['<!-- wp:acf/text {"data":{}} /-->'],
         'a spaced ACF block' => ['<!--   wp:acf/text {"data":{}} /-->'],

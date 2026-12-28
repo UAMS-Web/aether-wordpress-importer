@@ -45,6 +45,33 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
 class PageEntryCreator extends BaseEntryCreator
 {
     /**
+     * Every entry field the import writes only when the page has a value for it (#1192).
+     *
+     * An overwriting import keeps every stored field it does not write (#1176), so
+     * each of these is written on every import, `null` where the page has no value.
+     * The fields the initial data always sets are not listed.
+     *
+     * @var list<string>
+     */
+    public const array OWNED_FIELDS = [
+        '_thumbnail_id',
+        'post_name',
+        'content',
+        'page_builder',
+        'scripts_body_position',
+        'robots_canonical_meta',
+        'hide_creator_query',
+        'nav_alt_name',
+        'boilerplate_query',
+        'media_contact',
+        'featured_image_16_9',
+        'featured_image_credit_query',
+        'header_marketing_landing_page',
+        'header_hero',
+        'wordpress_author_login',
+    ];
+
+    /**
      * Flag indicating if show-people shortcodes are present.
      */
     private bool $hasShowPeople;
@@ -369,6 +396,8 @@ class PageEntryCreator extends BaseEntryCreator
                 'robots_snippet_meta' => false,
                 'excerpt' => $excerpt,
                 'original_wordpress_url' => $link,
+                // Written empty when the export names no author, so an overwrite clears it (#1192)
+                'wordpress_author_login' => null,
                 // ---
                 // The author the migration redirect generator builds
                 // `/author/<nicename>/` archive redirects from (wordpress-importer-archive#446).
@@ -826,6 +855,13 @@ class PageEntryCreator extends BaseEntryCreator
                 $entrySlug,
                 $data
             );
+
+            // Write each owned field the page has no value for as null, so an overwrite clears it (#1176)
+            foreach (self::OWNED_FIELDS as $field) {
+                if (! \array_key_exists($field, $data)) {
+                    $data[$field] = null;
+                }
+            }
 
             // Add updated_at field from post modified date
             $this->addUpdatedAtField(
