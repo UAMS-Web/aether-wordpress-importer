@@ -38,6 +38,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Metadata
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\TablePressTableDataRepairer;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressSource;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressTime;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHelper;
 
 /**
@@ -61,6 +62,29 @@ class TablePressEntryCreator extends BaseEntryCreator
     use FiltersTablePressVisibility;
     use MapsTablePressTableOptions;
     use WarnsOfUnsupportedTablePressFeatures;
+
+    /**
+     * The fields a table's export may leave without a value (#1197).
+     *
+     * An overwriting import keeps every stored field it does not write (#1176), so each
+     * of these is written on every import, `null` where the table has no value, and a
+     * value removed in WordPress is cleared rather than kept.
+     *
+     * @var list<string>
+     */
+    private const array OPTIONAL_FIELDS = [
+        'description',
+        'table_data',
+        'last_row_footers',
+        'striped',
+        'row_hover_highlighting',
+        'pagination_count',
+        'pagination_change_enable',
+        'column_filter_enable',
+        'column_filter_columns',
+        'responsive_stack_enable',
+        'responsive_stack_breakpoint',
+    ];
 
     /**
      * Overwrite behavior for table entries.
@@ -580,6 +604,11 @@ class TablePressEntryCreator extends BaseEntryCreator
                 'TablePressEntryCreator::createEntries'
             );
 
+            // Write every optional field that has no value as null, so an overwrite clears a removed one (#1197)
+            foreach (self::OPTIONAL_FIELDS as $field) {
+                $data[$field] ??= null;
+            }
+
             // Remove any file left at the old slug format
             $this->deleteOldSlugFile(
                 $site,
@@ -834,7 +863,7 @@ class TablePressEntryCreator extends BaseEntryCreator
             // absent or blank
             // ---
             try {
-                $finalEntryDate = new DateTime($postDateStr ?? 'now');
+                $finalEntryDate = WordPressTime::fromLocal($postDateStr ?? 'now');
             } catch (\Exception $e) {
                 // Enhance log context with entry information
                 $logData = LogContextHelper::enhanceWithEntryContext(

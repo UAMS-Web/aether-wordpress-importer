@@ -593,8 +593,8 @@ class PeopleEntryCreator extends BaseEntryCreator
             // from the status mapping, so writing it here too changes nothing
             // @pest-mutate-ignore: InstanceOfToFalse
             if (! $entryDate instanceof \DateTime) {
-                // Set the date string in the data array
-                $data['date'] = $postDate;
+                // Set the date string in the data array, in UTC (#1177)
+                $data['date'] = $this->localDateInUtc($postDate);
             }
 
             // ---

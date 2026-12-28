@@ -105,19 +105,19 @@ it('writes a publish_at the host fieldtype reads back as the same UTC instant', 
     expect($time->toIso8601ZuluString())->toBe('2026-10-01T14:30:00Z');
 });
 
-it('falls back to the local post date as UTC when WordPress wrote no GMT date, and says so', function (): void {
+it('falls back to the local post date read as Central time when WordPress wrote no GMT date, and says so (#1177)', function (): void {
     $logSpy = people1233SpyLog();
     $data = [];
 
     (new People1233Probe)->map('future', 'people', '2026-10-01 09:30:00', '0000-00-00 00:00:00', $data);
 
     expect($data['published'])->toBeFalse()
-        ->and($data['publish_at'])->toBe('2026-10-01 09:30');
+        ->and($data['publish_at'])->toBe('2026-10-01 14:30');
 
     $logSpy->shouldHaveReceived('warning', [
         Mockery::on(
             static fn (mixed $message): bool => \is_string($message)
-                && \str_contains($message, 'may be off by the site offset')
+                && \str_contains($message, 'reads wp:post_date as Central time')
         ),
         Mockery::any(),
     ]);
@@ -177,7 +177,7 @@ it('publishes it with its entry date where the blueprint has no publish_at and t
     $scheduled = (new People1233Probe)->map('future', 'posts', '2026-10-01 09:30:00', '2026-10-01 14:30:00', $data);
 
     expect($data['published'])->toBeTrue()
-        ->and($data['date'])->toBe('2026-10-01 09:30:00')
+        ->and($data['date'])->toBe('2026-10-01 14:30:00')
         ->and($data)->not->toHaveKey('publish_at')
         ->and($scheduled)->toBeTrue();
 });

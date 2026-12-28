@@ -32,7 +32,7 @@ use Illuminate\Support\Str;
  * - `treatment_procedure_searchable` `0` or `1` becomes `searchable` false or true
  *   (#61). The #4 map listed it as dropped before the blueprint gained a `searchable`
  *   field; both ask whether the treatment helps return its related items in search.
- *   With no answer the field is left unset, so the blueprint's default (on) applies.
+ *   With no answer `map()` sets nothing, and the creator writes the field empty.
  *
  * - The `schema_medicalcode`, `schema_medicaldevice` and `schema_drug` repeaters become
  *   `schema_code`, `schema_uses_device` and `schema_drug` rows, through a
@@ -109,6 +109,33 @@ final class TreatmentFieldMapper
      * The type that shows `schema_drug`, with `schema_drug_query` on.
      */
     public const string DRUG_TYPE = 'TherapeuticProcedure';
+
+    /**
+     * The entry fields `map()` can write (#1198).
+     *
+     * An overwriting import keeps every stored field it does not write (#1176), so the
+     * creator writes each of these on every import, `null` where `map()` produced no
+     * value, and a field WordPress emptied is cleared rather than kept.
+     *
+     * @var list<string>
+     */
+    public const array OWNED_FIELDS = [
+        'alternate_name',
+        'excerpt',
+        'searchable',
+        'schema_type',
+        'schema_relevant_specialty',
+        'schema_medicine_system',
+        'additional_type',
+        'same_as',
+        'schema_tissue_sample',
+        'schema_imaging_technique',
+        'schema_procedure_type',
+        'schema_code',
+        'schema_uses_device',
+        'schema_drug',
+        'schema_drug_query',
+    ];
 
     /**
      * Makes each row's id.

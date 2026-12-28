@@ -14,6 +14,7 @@ declare(strict_types=1);
  * @command  php vendor/bin/pest tests/Integration/ReusableBlockEntryCreatorTest.php
  */
 
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 use Statamic\Entries\Entry;
 use Statamic\Facades\Blueprint as BlueprintFacade;
@@ -34,6 +35,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProc
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\WpBlockBlockProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressTime;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WpBlockRegistry;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\TemporaryFileRegistry;
@@ -273,6 +275,20 @@ function reusableBlockEntry(string $slug): Entry
 }
 
 /**
+ * Everything the saved entry with the given slug stores.
+ *
+ * @param  string  $slug  The slug
+ * @return array<array-key, mixed> The entry data, null values included
+ */
+function reusableBlockData(string $slug): array
+{
+    $data = reusableBlockEntry($slug)->data();
+    \assert($data instanceof Collection);
+
+    return $data->all();
+}
+
+/**
  * The handle of an entry's blueprint.
  *
  * @param  Entry  $entry  The entry
@@ -395,7 +411,7 @@ describe('importing a block', function (): void {
             ->and($entry->get('page_builder'))->toBe([['type' => 'text', 'text' => 'Set.']])
             ->and($entry->get('mapped'))->toBeTrue()
             ->and($entry->get('_thumbnail_id'))->toBe('9001')
-            ->and($entry->get('updated_at'))->toBe((new DateTime('2025-03-02 10:00:00'))->getTimestamp())
+            ->and($entry->get('updated_at'))->toBe(WordPressTime::fromLocal('2025-03-02 10:00:00')->getTimestamp())
             ->and($entry->published())->toBeTrue()
             ->and($run['output'])->toContain("Processing reusable content 'banner' with content length: 21".PHP_EOL);
     });
@@ -421,13 +437,13 @@ describe('importing a block', function (): void {
         $entry = reusableBlockEntry('plain');
 
         expect(reusableBlockBlueprint($entry))->toBe('reusable_content_basic_page')
-            ->and($entry->has('content'))->toBeFalse();
+            ->and($entry->get('content'))->toBeNull();
     });
 
     it('does not store a body that is not a list on a basic page', function (): void {
         reusableBlockRun(reusableBlockExport([['slug' => 'plain']]), ReusableBlockTestConverter::returning(['content' => 'Body.', 'page_builder' => []]));
 
-        expect(reusableBlockEntry('plain')->has('content'))->toBeFalse();
+        expect(reusableBlockEntry('plain')->get('content'))->toBeNull();
     });
 
     it('saves as a landing page any block the processor parses for `page_builder`, so its body is not lost', function (string $content): void {
@@ -437,7 +453,7 @@ describe('importing a block', function (): void {
 
         expect(reusableBlockBlueprint($entry))->toBe('reusable_content_landing_page')
             ->and($entry->get('page_builder'))->toBe($sets)
-            ->and($entry->has('content'))->toBeFalse();
+            ->and($entry->get('content'))->toBeNull();
     })->with([
         'an ACF block' => ['<!-- wp:acf/hero /-->'],
         'an ACF block written as entities' => ['&lt;!-- wp:acf/hero /--&gt;'],
@@ -597,6 +613,18 @@ describe('importing a block that already exists', function (): void {
         reusableBlockRun(reusableBlockExport([['id' => '701', 'slug' => 'lost']]), ReusableBlockTestConverter::returning(['content' => [], 'page_builder' => []]), $creator);
 
         expect(WpBlockRegistry::getAllMappings())->toBe([]);
+    });
+
+    it('writes the same keys for a block with every value set as for one with none (#1196)', function (): void {
+        reusableBlockRun(reusableBlockExport([['slug' => 'bare', 'content' => '']]), ReusableBlockTestConverter::returning(['content' => [], 'page_builder' => []]));
+        reusableBlockRun(reusableBlockExport([['id' => '702', 'slug' => 'full', 'content' => '<!-- wp:acf/hero /-->', 'thumbnail' => '9001']]), ReusableBlockTestConverter::returning(['content' => [], 'page_builder' => [['type' => 'text', 'text' => 'Set.']]]));
+        $bare = reusableBlockData('bare');
+        $full = reusableBlockData('full');
+
+        expect(\array_keys($full))->toEqualCanonicalizing(\array_keys($bare))
+            ->and(\array_keys(\array_filter($bare, static fn (mixed $value): bool => $value === null)))->toEqualCanonicalizing(['_thumbnail_id', 'page_builder', 'content'])
+            ->and($full['_thumbnail_id'] ?? null)->toBe('9001')
+            ->and($full['page_builder'] ?? null)->toBe([['type' => 'text', 'text' => 'Set.']]);
     });
 
     it('overwrites it by default, keeping its entry id', function (): void {

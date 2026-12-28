@@ -26,14 +26,18 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryC
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\ProviderEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\People\WorkdayIds;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderContactMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderEducationMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderFieldMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderRelationshipMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderTermMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentRoot;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressTime;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\SlugsByPostId;
@@ -222,7 +226,7 @@ it('maps the awards, reference pages and Google Business Profile switch', functi
         ->and(array_column($awards, 'notes'))->toBe(['College of Medicine'])
         ->and(array_column((array) $mccoy->get('same_as'), 'url'))->toBe(['https://example.test/?a=1&b=2'])
         ->and($mccoy->get('google_business_profile_clinical_query'))->toBeTrue()
-        ->and($mccoy->has('alternate_name'))->toBeFalse();
+        ->and($mccoy->get('alternate_name'))->toBeNull();
 });
 
 it('routes the education rows to their sets, matching the school and specialty', function (): void {
@@ -290,7 +294,7 @@ it('maps the resident profile group and medical school', function (): void {
         ->and($chapel->get('resident_chief_query'))->toBeFalse()
         ->and($chapel->get('resident_academic_year'))->toBe('pgy-2')
         ->and($chapel->get('trainee_type'))->toBe('resident')
-        ->and(providerEntry('leonard-mccoy')->has('trainee_type'))->toBeFalse()
+        ->and(providerEntry('leonard-mccoy')->get('trainee_type'))->toBeNull()
         ->and(array_map(static fn (mixed $row): mixed => \is_array($row) ? array_diff_key($row, ['id' => true]) : $row, (array) $chapel->get('education')))
         ->toBe([['type' => 'post_secondary', 'enabled' => true, 'organization' => 'university-of-arkansas-for-medical-sciences', 'activity' => 'md']]);
 });
@@ -333,7 +337,7 @@ it('reads the stored trainee type radio first, and the old resident toggle only 
         }
     }
 
-    expect($expected === null ? $entry->has('trainee_type') : $entry->get('trainee_type'))->toBe($expected ?? false)
+    expect($entry->get('trainee_type'))->toBe($expected)
         ->and($details)->toBe($detail === null ? [] : [$detail]);
 })->with([
     'a stored resident with no toggle' => ['leonard-mccoy', ['physician_trainee_type' => 'resident'], 'resident', null],
@@ -363,9 +367,9 @@ it('imports a provider the trainee type radio says is not a resident as not one,
     $chapel = providerEntry('christine-chapel');
 
     expect($chapel->get('resident_query'))->toBeFalse()
-        ->and($chapel->has('hometown_us'))->toBeFalse()
-        ->and($chapel->has('resident_academic_year'))->toBeFalse()
-        ->and($chapel->has('education'))->toBeFalse();
+        ->and($chapel->get('hometown_us'))->toBeNull()
+        ->and($chapel->get('resident_academic_year'))->toBeNull()
+        ->and($chapel->get('education'))->toBeNull();
 });
 
 it('imports the headshot and the wide image into their containers', function (): void {
@@ -374,7 +378,7 @@ it('imports the headshot and the wide image into their containers', function ():
 
     expect($mccoy->get('portrait'))->toBe('https://example.test/wp-content/uploads/headshot-8001.jpg')
         ->and($mccoy->get('portrait_wide'))->toBe('https://example.test/wp-content/uploads/wide-8002.jpg')
-        ->and(providerEntry('christine-chapel')->has('portrait'))->toBeFalse();
+        ->and(providerEntry('christine-chapel')->get('portrait'))->toBeNull();
 });
 
 it('reports each value it left out, naming the provider', function (): void {
@@ -394,7 +398,83 @@ it('reports each value it left out, naming the provider', function (): void {
         ['site' => 'default', 'post_id' => '302', 'title' => 'Christine Chapel', 'detail' => 'portrait: attachment 8999 was not imported'],
         ['site' => 'default', 'collection' => 'people', 'field' => 'physician_locations', 'target_collection' => 'clinical_locations', 'links' => 1, 'detail' => 'physician_locations: 1 link to posts that are not clinical_locations posts in this run', 'post_ids' => ['901']],
     ])
-        ->and(providerEntry('christine-chapel')->has('npi'))->toBeFalse();
+        ->and(providerEntry('christine-chapel')->get('npi'))->toBeNull();
+});
+
+it('writes every owned field for a provider with no values (#1195)', function (): void {
+    $path = TemporaryFileRegistry::create('provider-import-bare');
+    file_put_contents($path, <<<'XML'
+        <?xml version="1.0" encoding="UTF-8"?>
+        <rss version="2.0" xmlns:wp="http://wordpress.org/export/1.2/">
+        <channel>
+        <title>Providers</title>
+        <link>https://example.test</link>
+        <wp:base_blog_url>https://example.test</wp:base_blog_url>
+        <item>
+          <title>Bare</title>
+          <link>https://example.test/provider/bare/</link>
+          <wp:post_id>390</wp:post_id>
+          <wp:post_name>bare</wp:post_name>
+          <wp:status>publish</wp:status>
+          <wp:post_type>provider</wp:post_type>
+        </item>
+        </channel>
+        </rss>
+        XML);
+
+    providerImportRun(path: $path);
+    $data = providerEntry('bare')->data();
+    \assert($data instanceof Collection);
+
+    // Spelled out rather than read from OWNED_FIELDS, so a field dropped from that list fails here
+    $owned = [
+        'person_name', 'gender', 'appointments_query', 'clinical_role_query', 'direct_patient_care_query',
+        'appointments_individual_query', 'primary_care_query', 'accepting_patients_query', 'referral_required',
+        'second_opinions_query', 'hidden_from_provider_list_query', 'clinical_profile_disable_query',
+        'resident_query', 'uams_worker_query', 'treatment_team_query', 'npi_query', 'npi', 'epic_ser_id_query',
+        'epic_ser_id', 'uams_workday_id', 'uams_worker_subtype', 'podcast_guest_name_uams_health_talk',
+        'bio_clinical_short', 'bio_academic_short', 'research_interests_free_text', 'clinical_video_url',
+        'research_profile_url', 'bio_clinical', 'clinical_focus', 'bio_academic', 'bio_research', 'language',
+        'credentials', 'patient_types', 'service_line', 'clinical_specializations', 'member_of',
+        'clinical_hospital_affiliation', 'google_business_profile_clinical_category', 'awards', 'alternate_name',
+        'same_as', 'google_business_profile_clinical_query', 'google_business_profile_clinical_exclude_query',
+        'google_business_profile_clinical_cid', 'education', 'training', 'job_title', 'pubmed_author_id',
+        'research_publication_display_count', 'research_publication_select', 'telephone', 'telephone_mobile', 'fax',
+        'email', 'resident_academic_department', 'resident_chief_query', 'resident_academic_year',
+        'home_country_query', 'hometown_us', 'hometown_canada', 'hometown_international', 'trainee_type',
+        'certifications', 'recognition_lists', 'clinical_locations', 'expertise', 'conditions', 'treatments',
+        'clinical_resources', 'portrait', 'portrait_wide', 'wordpress_author_login', 'profile_page_query',
+        'credentials_query',
+    ];
+
+    expect(array_values(array_diff($owned, $data->keys()->all())))->toBe([])
+        ->and($data->get('person_name'))->toBeNull()
+        ->and($data->get('credentials_query'))->toBeNull();
+});
+
+it('owns every field the mapper tables name, and every field the fixture providers get (#1195)', function (): void {
+    providerImportRun();
+    $written = [
+        ...array_values(ProviderFieldMapper::SWITCHES),
+        ...array_values(ProviderFieldMapper::TEXT),
+        ...array_values(ProviderFieldMapper::RICH_TEXT),
+        ...array_values(ProviderContactMapper::FIELDS),
+        ...array_column(ProviderEducationMapper::SETS, 0),
+        ...array_column(ProviderRelationshipMapper::RELATIONSHIPS, 'field'),
+        ...array_column(ProviderTermMapper::MATCHED_TARGETS, 'field'),
+        ...array_column(ProviderEntryCreator::PORTRAITS, 0),
+    ];
+
+    foreach (['leonard-mccoy', 'christine-chapel'] as $slug) {
+        $data = providerEntry($slug)->data();
+        \assert($data instanceof Collection);
+        $written = [...$written, ...$data->keys()->all()];
+    }
+
+    // The fields every import sets, and the two the list says why it leaves out
+    $apart = ['blueprint', 'id', 'title', 'original_wordpress_url', 'wordpress_source', 'updated_at', 'visibility_level', 'credentials_query'];
+
+    expect(array_values(array_diff(array_unique($written), $apart, ProviderEntryCreator::OWNED_FIELDS)))->toBe([]);
 });
 
 it('leaves an existing provider alone under "Skip matching files"', function (): void {
@@ -523,7 +603,7 @@ it('keeps an active provider a UAMS worker, and sets both switches off when a re
 
     // A published provider with a Workday id is a worker, and its profile page switch is left to the blueprint
     expect($active->get('uams_worker_query'))->toBeTrue()
-        ->and($active->has('profile_page_query'))->toBeFalse()
+        ->and($active->get('profile_page_query'))->toBeNull()
         ->and($active->has('visibility_level'))->toBeFalse()
         ->and($activeWorker['uams_workday_id'])->toBe(['workday_universal_id' => '111', 'workday_employee_id' => '222'])
         ->and($activeWorker['uams_worker_subtype'])->toBe('employee');
@@ -574,7 +654,7 @@ it('keeps the level an editor stored on an active provider when the import runs 
 
     expect($rerun->get('visibility_level'))->toBe($expected)
         ->and($rerun->get('uams_worker_query'))->toBeTrue()
-        ->and($rerun->has('profile_page_query'))->toBeFalse()
+        ->and($rerun->get('profile_page_query'))->toBeNull()
         // A provider active in both runs gets no note, whatever its level
         ->and(json_encode(ImportWarningManager::getWarnings('content', 'provider_values_to_check'), JSON_THROW_ON_ERROR))->not->toContain('visibility_level');
 })->with([
@@ -655,7 +735,7 @@ it('reports a portrait whose import returns an empty path', function (): void {
     providerImportRun(assetImporter: new ProviderEmptyPathImporter(['https://example.test/wp-content/uploads/headshot-8001.jpg']));
     $mccoy = providerEntry('leonard-mccoy');
 
-    expect($mccoy->has('portrait'))->toBeFalse()
+    expect($mccoy->get('portrait'))->toBeNull()
         ->and($mccoy->get('portrait_wide'))->toBe('https://example.test/wp-content/uploads/wide-8002.jpg')
         ->and(ImportWarningManager::getWarnings('content', 'provider_values_not_imported'))->toContain(
             ['site' => 'default', 'post_id' => '301', 'title' => 'Leonard H. McCoy, M.D.', 'detail' => 'portrait: attachment 8001 was not imported'],
@@ -670,8 +750,8 @@ it('answers the credentials question yes for a provider with credentials, and le
     // Chapel's only degree matches no credentials term
     expect($mccoy->get('credentials'))->toBe(['md', 'phd_nonclinical'])
         ->and($mccoy->get('credentials_query'))->toBeTrue()
-        ->and($chapel->has('credentials'))->toBeFalse()
-        ->and($chapel->has('credentials_query'))->toBeFalse();
+        ->and($chapel->get('credentials'))->toBeNull()
+        ->and($chapel->get('credentials_query'))->toBeNull();
 });
 
 it('keeps an editor\'s answer of no on a rerun that finds no credentials, and drops a yes (#1165)', function (bool $stored, ?bool $expected): void {
@@ -686,7 +766,7 @@ it('keeps an editor\'s answer of no on a rerun that finds no credentials, and dr
     $rerun = providerEntry('christine-chapel');
 
     expect($rerun->get('credentials_query'))->toBe($expected)
-        ->and($rerun->has('credentials'))->toBeFalse()
+        ->and($rerun->get('credentials'))->toBeNull()
         ->and(providerEntry('leonard-mccoy')->get('credentials_query'))->toBeTrue();
 })->with([
     'no' => [false, false],
@@ -717,16 +797,16 @@ it('titles an untitled provider\'s page, and records when WordPress last modifie
     $titles = array_map(static fn (mixed $page): mixed => \is_array($page) ? $page['title'] ?? null : null, $run['pageData']);
 
     expect($titles)->toMatchArray([311 => 'Benjamin Sisko, D.O.', 312 => 'Untitled Provider'])
-        ->and(providerEntry('benjamin-sisko')->get('updated_at'))->toBe((new DateTime('2025-06-07 08:09:10'))->getTimestamp());
+        ->and(providerEntry('benjamin-sisko')->get('updated_at'))->toBe(WordPressTime::fromLocal('2025-06-07 08:09:10')->getTimestamp());
 });
 
 it('imports each portrait it can read, whatever the image before it', function (): void {
     providerImportRun(path: providerEdgeExport());
 
     expect(providerEntry('benjamin-sisko')->get('portrait'))->toBe('https://example.test/wp-content/uploads/headshot-8001.jpg')
-        ->and(providerEntry('no-title')->has('portrait'))->toBeFalse()
+        ->and(providerEntry('no-title')->get('portrait'))->toBeNull()
         ->and(providerEntry('no-title')->get('portrait_wide'))->toBe('https://example.test/wp-content/uploads/wide-8002.jpg')
-        ->and(providerEntry('kira-nerys')->has('portrait'))->toBeFalse()
+        ->and(providerEntry('kira-nerys')->get('portrait'))->toBeNull()
         ->and(providerEntry('kira-nerys')->get('portrait_wide'))->toBe('https://example.test/wp-content/uploads/wide-8002.jpg');
 });
 
@@ -841,9 +921,9 @@ it('matches the migration API fixture degree, service line, category and departm
         ->and($one->get('service_line'))->toBe('org-fixture-line')
         ->and($one->get('google_business_profile_clinical_category'))->toBe(['example-gmb-cat-provider-1'])
         ->and(array_column((array) $one->get('job_title'), 'department'))->toBe(['org-fixture-department'])
-        ->and($two->has('credentials'))->toBeFalse()
-        ->and($two->has('service_line'))->toBeFalse()
-        ->and($two->has('google_business_profile_clinical_category'))->toBeFalse()
+        ->and($two->get('credentials'))->toBeNull()
+        ->and($two->get('service_line'))->toBeNull()
+        ->and($two->get('google_business_profile_clinical_category'))->toBeNull()
         ->and(array_column((array) $two->get('job_title'), 'department'))->toBe([])
         ->and($details)->toBe([
             "degree 'example-degree-2' (Example Degree 2) has no matching term in credentials",
@@ -987,13 +1067,13 @@ it('matches the migration API fixture taxonomy terms of #36 to #46, and reports 
         ->and($one->get('resident_academic_year'))->toBe('example-residency-year-1')
         ->and(array_column((array) $one->get('certifications'), 'activity'))->toBe(['example-board-1'])
         ->and($one->get('recognition_lists'))->toBe(['list-fixture'])
-        ->and($two->has('patient_types'))->toBeFalse()
-        ->and($two->has('clinical_specializations'))->toBeFalse()
-        ->and($two->has('clinical_hospital_affiliation'))->toBeFalse()
-        ->and($two->has('member_of'))->toBeFalse()
-        ->and($two->has('resident_academic_year'))->toBeFalse()
-        ->and($two->has('certifications'))->toBeFalse()
-        ->and($two->has('recognition_lists'))->toBeFalse()
+        ->and($two->get('patient_types'))->toBeNull()
+        ->and($two->get('clinical_specializations'))->toBeNull()
+        ->and($two->get('clinical_hospital_affiliation'))->toBeNull()
+        ->and($two->get('member_of'))->toBeNull()
+        ->and($two->get('resident_academic_year'))->toBeNull()
+        ->and($two->get('certifications'))->toBeNull()
+        ->and($two->get('recognition_lists'))->toBeNull()
         ->and($details)->toBe([
             "physician_patient_types: patient type 'example-patient-type-2' (Example Patient Type 2) has no patient_types entry",
             "physician_title: clinical title 'example-clinical-title-2' (Example Clinical Title 2) has the taxonomy code example clinical_specialization_code 2, which no clinical_specializations entry carries",

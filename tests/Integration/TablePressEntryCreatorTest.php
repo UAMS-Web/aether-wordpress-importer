@@ -39,6 +39,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWa
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressTime;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\CompilesCleanly;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\TemporaryFileRegistry;
@@ -406,7 +407,9 @@ describe('importing a table', function (): void {
                 'responsive_stack_enable' => false,
                 'mapped' => true,
                 'wordpress_source' => ['site' => 'example.test', 'id' => 601, 'type' => 'post'],
-                'updated_at' => (new DateTime('2025-04-02 10:00:00'))->getTimestamp(),
+                'updated_at' => WordPressTime::fromLocal('2025-04-02 10:00:00')->getTimestamp(),
+                'column_filter_columns' => null,
+                'responsive_stack_breakpoint' => null,
             ])
             ->and($run['mapper']->mapped)->toBe(['601'])
             ->and($run['output'])->toBe(
@@ -423,15 +426,34 @@ describe('importing a table', function (): void {
             ]);
     });
 
-    it('names an untitled table, and stores no description, rows or options it was not given', function (): void {
+    it('names an untitled table, and writes the description, rows and options it was not given as null (#1197)', function (): void {
         $run = tablePressRun(tablePressExport([['id' => '602', 'title' => '', 'content' => '', 'meta' => tablePressMeta()]]));
         $data = tablePressData(tablePressEntry('default_tablepress-12'));
 
         expect($data['title'] ?? null)->toBe('Untitled Table')
             ->and($data['caption'] ?? null)->toBe('Untitled Table')
-            ->and($data)->not->toHaveKeys(['description', 'table_data', 'last_row_footers', 'striped'])
+            ->and(\array_keys(\array_filter($data, static fn (mixed $value): bool => $value === null)))->toEqualCanonicalizing([
+                'description', 'table_data', 'last_row_footers', 'striped', 'row_hover_highlighting', 'pagination_count',
+                'pagination_change_enable', 'column_filter_enable', 'column_filter_columns', 'responsive_stack_enable',
+                'responsive_stack_breakpoint',
+            ])
             ->and($run['result'])->toHaveKey('602.title', 'Untitled Table')
             ->and($run['output'])->toContain('with content length: 0');
+    });
+
+    it('writes the same keys for a table with every value set as for one with none (#1197)', function (): void {
+        tablePressRun(tablePressExport([
+            ['id' => '604', 'title' => '', 'content' => '', 'meta' => tablePressMeta()],
+            ['id' => '606', 'excerpt' => '<p>About.</p>', 'meta' => tablePressMeta([
+                '_tablepress_export_table_id' => '13',
+                '_tablepress_table_options' => '{"use_datatables":true,"datatables_paginate":true,"datatables_columnfilterwidgets":true,"datatables_columnfilterwidgets_columns":"A","responsive":"collapse"}',
+            ])],
+        ]));
+        $bare = tablePressData(tablePressEntry('default_tablepress-12'));
+        $full = tablePressData(tablePressEntry('default_tablepress-13'));
+
+        expect(\array_keys($full))->toEqualCanonicalizing(\array_keys($bare))
+            ->and(\array_filter($full, static fn (mixed $value): bool => $value === null))->toBe([]);
     });
 
     it('stores no description for a blank excerpt, and an empty paragraph for an empty one', function (): void {
@@ -440,7 +462,7 @@ describe('importing a table', function (): void {
             ['id' => '603', 'excerpt' => '<p></p>', 'meta' => tablePressMeta(['_tablepress_export_table_id' => '13'])],
         ]));
 
-        expect(tablePressData(tablePressEntry('default_tablepress-12')))->not->toHaveKey('description')
+        expect(tablePressEntry('default_tablepress-12')->get('description'))->toBeNull()
             ->and(tablePressEntry('default_tablepress-13')->get('description'))->toBe([['type' => 'paragraph']]);
     });
 
@@ -453,7 +475,9 @@ describe('importing a table', function (): void {
     it('ignores options that are not valid JSON', function (): void {
         tablePressRun(tablePressExport([['meta' => tablePressMeta(['_tablepress_table_options' => 'not json'])]]));
 
-        expect(tablePressData(tablePressEntry('default_tablepress-12')))->not->toHaveKeys(['last_row_footers', 'striped', 'column_filter_enable']);
+        $entry = tablePressEntry('default_tablepress-12');
+
+        expect([$entry->get('last_row_footers'), $entry->get('striped'), $entry->get('column_filter_enable')])->toBe([null, null, null]);
     });
 
     it('reads only the first export id, and the options wherever they sit among the postmeta', function (): void {
@@ -519,7 +543,7 @@ describe('reading the rows', function (): void {
 
         tablePressRun(tablePressExport([['id' => '609', 'content' => '[["a"', 'meta' => tablePressMeta()]]));
 
-        expect(tablePressData(tablePressEntry('default_tablepress-12')))->not->toHaveKey('table_data')
+        expect(tablePressEntry('default_tablepress-12')->get('table_data'))->toBeNull()
             ->and(tablePressMessages($warnings))->toBe(["TablePressEntryCreator::createEntries: Invalid table data JSON for table 'default_tablepress-12' (ID: 609): Syntax error (from entry: https://example.test/tables/609/)"])
             ->and($warnings[0][1] ?? null)->toMatchArray(['content' => '[["a"...', 'decoded' => null, 'json_error' => 'Syntax error', 'json_error_offset' => null]);
     });
@@ -608,7 +632,7 @@ describe('hiding rows and columns', function (): void {
             '_tablepress_table_visibility' => '{"rows":[0],"columns":[1,1]}',
         ])]]));
 
-        expect(tablePressData(tablePressEntry('default_tablepress-12')))->not->toHaveKey('table_data')
+        expect(tablePressEntry('default_tablepress-12')->get('table_data'))->toBeNull()
             ->and($infos->getArrayCopy())->toBe([['original_dimensions' => '1x2', 'filtered_dimensions' => '0x0', 'hidden_rows' => 1, 'hidden_columns' => 2]]);
     });
 
@@ -894,7 +918,7 @@ describe('dating a table', function (): void {
     it('dates a table in a dated collection from its post date', function (): void {
         tablePressRun(tablePressExport([['date' => '2024-02-03 04:05:06', 'meta' => tablePressMeta()]]));
 
-        expect(tablePressDate(tablePressEntry('default_tablepress-12'))?->format('Y-m-d H:i:s'))->toBe('2024-02-03 04:05:06');
+        expect(tablePressDate(tablePressEntry('default_tablepress-12'))?->format('Y-m-d H:i:s'))->toBe('2024-02-03 10:05:06');
     });
 
     it('dates a table now when its post date cannot be read, with a warning', function (): void {
