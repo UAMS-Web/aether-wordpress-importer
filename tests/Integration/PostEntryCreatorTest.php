@@ -43,6 +43,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWa
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressTime;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\TemporaryFileRegistry;
 
@@ -470,7 +471,7 @@ describe('importing a post', function (): void {
             ->and($entry->get('content'))->toBe(postEntryBody()['content'])
             ->and($entry->get('mapped'))->toBeTrue()
             ->and($entry->get('original_wordpress_url'))->toBe('https://example.test/news/301/')
-            ->and($entry->get('updated_at'))->toBe((new DateTime('2025-04-02 10:00:00'))->getTimestamp())
+            ->and($entry->get('updated_at'))->toBe(WordPressTime::fromLocal('2025-04-02 10:00:00')->getTimestamp())
             ->and($entry->get('post_format'))->toBe('standard')
             ->and($entry->get('scripts_head'))->toBe(['code' => null, 'mode' => 'htmlmixed'])
             ->and($entry->get('scripts_body_position'))->toBe('bottom')
