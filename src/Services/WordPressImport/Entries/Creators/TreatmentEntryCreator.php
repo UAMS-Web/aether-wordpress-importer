@@ -40,7 +40,10 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  * body, which the WordPress template does not print. The searchable switch, also dropped
  * there, is imported now that the blueprint has a `searchable` field (#61).
  *
- * A value a mapper could not read, or chose not to import, is left out and recorded
+ * Every field the import owns is written on every run, `null` where it has no value, so
+ * that an overwrite clears one WordPress emptied (#1176, #1198).
+ *
+ * A value a mapper could not read, or chose not to import, is written empty and recorded
  * as a `treatment_values_not_imported` content warning naming the site, the WordPress
  * post id and title, and the value, so the run's summary lists it. A value imported
  * as written but worth an editor's check is recorded as `treatment_values_to_check`.
@@ -242,6 +245,11 @@ class TreatmentEntryCreator extends BaseEntryCreator
             $entryId
         );
         $data = [...$data, ...$content['data']];
+
+        // Write every owned field that has no value as null, so an overwrite clears one WordPress emptied (#1198)
+        foreach ([...TreatmentFieldMapper::OWNED_FIELDS, ...array_column(self::RELATIONSHIPS, 'field'), 'page_builder', 'wordpress_author_login'] as $field) {
+            $data[$field] ??= null;
+        }
 
         // Report every value left out, and every value to check
         $this->report('treatment_values_not_imported', '; not imported', [...$fields['unreadable'], ...$relationships['unreadable'], ...$content['unreadable']], $site, $postId, $title, $output);
