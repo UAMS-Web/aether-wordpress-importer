@@ -1146,9 +1146,11 @@ it('leaves the knowledge-base featured-image keys unset when a credited image fa
     $entryData = kbAsArray($entry->data());
 
     // ---
-    // Key absence, not falsiness: a `featured_image_credit_query` of `false` would be
-    // a written toggle rather than an unwritten one, and the blueprint default is what
-    // an uncredited article is supposed to keep.
+    // Empty, not false: a `featured_image_credit_query` of `false` would be a written
+    // toggle rather than an empty one, and the blueprint default is what an uncredited
+    // article is supposed to keep. The import writes each owned field it has no value
+    // for as null (#1188), which the entry may drop on the way to disk, so a missing
+    // key and a null one both pass.
     //
     // Only the FIRST of these two can fail, and the asymmetry is measured rather than
     // assumed. Dropping `&& $featuredImage !== ''` writes `featured_image_16_9 = ''`,
@@ -1160,8 +1162,8 @@ it('leaves the knowledge-base featured-image keys unset when a credited image fa
     // arm observable at all. The second assertion bounds the behavior; it does not
     // pin this gate.
     // ---
-    expect(\array_key_exists('featured_image_credit_query', $entryData))->toBeFalse()
-        ->and(\array_key_exists('featured_image_16_9', $entryData))->toBeFalse();
+    expect($entryData['featured_image_credit_query'] ?? null)->toBeNull()
+        ->and($entryData['featured_image_16_9'] ?? null)->toBeNull();
 });
 
 /**

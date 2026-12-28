@@ -56,10 +56,13 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  * (`physician_image_wide`) into `portraits_wide`. No published provider carries editor content, so the post body
  * is not read.
  *
- * A value a mapper could not read, or chose not to import, is left out and recorded
+ * Every field the import owns is written on every run, `null` where it has no value, so
+ * that an overwrite clears one WordPress emptied (#1176, #1195).
+ *
+ * A value a mapper could not read, or chose not to import, is written empty and recorded
  * as a `provider_values_not_imported` content warning naming the site, the WordPress
  * post id and title, and the value, so the run's summary lists it. A Workday id
- * another `people` entry already holds is left out and reported the same way (#78). A value imported
+ * another `people` entry already holds is left out of the group and reported the same way (#78). A value imported
  * as written but worth an editor's check is recorded as `provider_values_to_check`.
  *
  * A provider WordPress marks `inactive` is no longer a UAMS worker and has no profile
@@ -129,6 +132,94 @@ class ProviderEntryCreator extends BaseEntryCreator
      * The `aether-people` question whether the person holds any credentials (#1165).
      */
     public const string CREDENTIALS_QUERY_FIELD = 'credentials_query';
+
+    /**
+     * The fields the import may have no value for (#1195).
+     *
+     * An overwriting import keeps every stored field it does not write (#1176), so each
+     * of these is written on every import, `null` where the provider has no value. A
+     * new field a mapper writes belongs here. `visibility_level` is not listed: WordPress
+     * has none, so a stored level is the editor's. `credentials_query` is handled apart,
+     * since an editor's answer of no is kept.
+     *
+     * @var list<string>
+     */
+    public const array OWNED_FIELDS = [
+        'person_name',
+        'gender',
+        'appointments_query',
+        'clinical_role_query',
+        'direct_patient_care_query',
+        'appointments_individual_query',
+        'primary_care_query',
+        'accepting_patients_query',
+        'referral_required',
+        'second_opinions_query',
+        'hidden_from_provider_list_query',
+        'clinical_profile_disable_query',
+        'resident_query',
+        'uams_worker_query',
+        'treatment_team_query',
+        'npi_query',
+        'npi',
+        'epic_ser_id_query',
+        'epic_ser_id',
+        'uams_workday_id',
+        'uams_worker_subtype',
+        'podcast_guest_name_uams_health_talk',
+        'bio_clinical_short',
+        'bio_academic_short',
+        'research_interests_free_text',
+        'clinical_video_url',
+        'research_profile_url',
+        'bio_clinical',
+        'clinical_focus',
+        'bio_academic',
+        'bio_research',
+        'language',
+        'credentials',
+        'patient_types',
+        'service_line',
+        'clinical_specializations',
+        'member_of',
+        'clinical_hospital_affiliation',
+        'google_business_profile_clinical_category',
+        'awards',
+        'alternate_name',
+        'same_as',
+        'google_business_profile_clinical_query',
+        'google_business_profile_clinical_exclude_query',
+        'google_business_profile_clinical_cid',
+        'education',
+        'training',
+        'job_title',
+        'pubmed_author_id',
+        'research_publication_display_count',
+        'research_publication_select',
+        'telephone',
+        'telephone_mobile',
+        'fax',
+        'email',
+        'resident_academic_department',
+        'resident_chief_query',
+        'resident_academic_year',
+        'home_country_query',
+        'hometown_us',
+        'hometown_canada',
+        'hometown_international',
+        'trainee_type',
+        'certifications',
+        'recognition_lists',
+        'clinical_locations',
+        'expertise',
+        'conditions',
+        'treatments',
+        'clinical_resources',
+        'portrait',
+        'portrait_wide',
+        'wordpress_author_login',
+        'profile_page_query',
+    ];
 
     /**
      * The portrait fields, by WordPress key: the handle, the container and the description.
@@ -380,6 +471,12 @@ class ProviderEntryCreator extends BaseEntryCreator
             if ($content !== null) {
                 $data[$handle] = $content;
             }
+        }
+
+        // Write each owned field with no value as null, so an overwrite clears it, including the
+        // question about credentials unless an editor answered no (#1195)
+        foreach ([...self::OWNED_FIELDS, self::CREDENTIALS_QUERY_FIELD] as $field) {
+            $data[$field] ??= null;
         }
 
         // Report every value left out, and every value to check
