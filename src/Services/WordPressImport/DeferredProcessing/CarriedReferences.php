@@ -217,9 +217,6 @@ final class CarriedReferences
     ): void {
         // Only a run that reads the migration API can ask
         if (! RevisionParents::canConfirm()) {
-            // Without this the other runs would search for the entries and then ask nothing, so only the time differs
-            // owner: @joshdaugherty, review: 2027-03-27
-            // @pest-mutate-ignore: RemoveEarlyReturn
             return;
         }
 
