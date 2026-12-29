@@ -860,6 +860,9 @@ describe('importing a person', function (): void {
         expect($levels)->toBe([$expected]);
     })->with([
         'withheld' => ['withheld', 'withheld'],
+        'references' => ['references', 'references'],
+        'listed' => ['listed', 'listed'],
+        'full' => ['full', 'full'],
         'not a level' => ['hidden', null],
         // A loose comparison would read `true` as equal to every level
         'not a string' => [true, null],
