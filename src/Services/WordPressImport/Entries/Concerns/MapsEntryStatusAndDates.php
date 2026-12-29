@@ -171,7 +171,11 @@ trait MapsEntryStatusAndDates
      * (wordpress-importer-archive#1240). A `future` item scheduled through `publish_at`
      * is held to the same rule, since the host's scheduled job will publish it (#786).
      * Where the blueprint has no `editors_only`, such an item imports unpublished with
-     * `publish_at` left unset, so nothing publishes it, and the import names it.
+     * `publish_at` empty, so nothing publishes it, and the import names it.
+     *
+     * Where the blueprint has `publish_at`, every call writes it: the time when the item
+     * is scheduled, null otherwise, so an overwrite clears a schedule WordPress has
+     * withdrawn (#1217).
      *
      * @param  string  $status  The wp:status value (e.g., 'draft', 'pending', 'private', 'future', 'publish')
      * @param  string  $postPassword  The wp:post_password value
@@ -199,6 +203,7 @@ trait MapsEntryStatusAndDates
         $blueprint = $collection?->entryBlueprint();
         $isScheduledPost = false;
         $scheduledByPublishAt = false;
+        $publishAt = null;
 
         if (\is_object($blueprint) && \method_exists($blueprint, 'hasField')) {
             $published = false;
@@ -218,12 +223,8 @@ trait MapsEntryStatusAndDates
                     if ($blueprint->hasField('publish_at') === true) {
                         $scheduledByPublishAt = true;
 
-                        // Leave publish_at unset when no date can be read, so the entry stays unpublished
+                        // No time when no date can be read, so the entry stays unpublished
                         $publishAt = $this->resolveScheduledPublishAt($postDateGmt, $postDate);
-                        if ($publishAt !== null) {
-                            $data['publish_at'] = $publishAt;
-                        }
-
                         break;
                     }
 
@@ -274,7 +275,7 @@ trait MapsEntryStatusAndDates
                 // Without the switch it imports unpublished, so record it for the run's summary too
                 if (! $hasEditorsOnly) {
                     // Nothing may publish it later either, so it carries no schedule
-                    unset($data['publish_at']);
+                    $publishAt = null;
 
                     $pageUrl = ProcessingContext::getWordPressPageLink();
 
@@ -292,6 +293,11 @@ trait MapsEntryStatusAndDates
             // A blueprint without the switch cannot keep an entry from the public, so leave it unpublished
             if ($editorsOnly && ! $hasEditorsOnly) {
                 $published = false;
+            }
+
+            // Write the schedule even when there is none, so an overwrite clears a stored one (#1217)
+            if ($blueprint->hasField('publish_at') === true) {
+                $data['publish_at'] = $publishAt;
             }
 
             $data['published'] = $published;
@@ -503,7 +509,7 @@ trait MapsEntryStatusAndDates
             LogContextHelper::formatMessageWithEntry(
                 $publishAt !== null
                     ? 'BaseEntryCreator::resolveScheduledPublishAt: No usable wp:post_date_gmt, so publish_at reads wp:post_date as Central time'
-                    : 'BaseEntryCreator::resolveScheduledPublishAt: No readable post date, so publish_at is unset and the entry stays a draft',
+                    : 'BaseEntryCreator::resolveScheduledPublishAt: No readable post date, so publish_at is empty and the entry stays a draft',
                 $logData['page_url']
             ),
             $logData['context']
