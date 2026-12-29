@@ -826,7 +826,7 @@ it('resolves a revision id only for a reference from the site the run reads (#10
         ->and(array_column(ImportWarningManager::getWarnings('content', 'find_a_doc_unresolved_post'), 'post_id'))->toBe(['9']);
 });
 
-it('gives a provider the same links whatever order the entries that wait for it are stored in (#1238)', function (array $stored): void {
+it('gives a provider the same links whatever order the entries that wait for it are stored in (#1238)', function (int $first, int $second, int $third): void {
     foreach (['clinical_services', 'clinical_conditions'] as $handle) {
         $collection = CollectionFacade::make($handle);
         $collection->sites(['default', 'other']);
@@ -834,7 +834,7 @@ it('gives a provider the same links whatever order the entries that wait for it 
     }
 
     // The entry ids are generated for a run, so they follow the order stored and not the WordPress ids
-    foreach ($stored as $position => $postId) {
+    foreach ([$first, $second, $third] as $position => $postId) {
         foreach (['clinical_services' => 'service', 'clinical_conditions' => 'condition'] as $handle => $name) {
             carriedEntry($handle, "{$position}-{$name}-{$postId}", [
                 'wordpress_source' => carriedSource($postId),
@@ -882,9 +882,9 @@ it('gives a provider the same links whatever order the entries that wait for it 
     expect($links('treatments'))->toBe(['own-service-900', 'own-service-3', 'service-80', 'service-700', 'service-1000'])
         ->and($links('conditions'))->toBe(['own-condition-901', 'own-condition-4', 'condition-80', 'condition-700', 'condition-1000']);
 })->with([
-    'the highest post id first' => [[1000, 700, 80]],
-    'the lowest post id first' => [[80, 700, 1000]],
-    'neither' => [[700, 1000, 80]],
+    'the highest post id first' => [1000, 700, 80],
+    'the lowest post id first' => [80, 700, 1000],
+    'neither' => [700, 1000, 80],
 ]);
 
 it('orders the entries that wait by post id, source site, collection and slug, with unstamped ones last (#1238)', function (bool $reversed): void {
