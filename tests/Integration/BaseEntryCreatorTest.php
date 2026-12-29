@@ -583,6 +583,19 @@ describe('status and visibility', function (): void {
         'through publish_at' => [['publish_at', 'date'], true, 'private', ['publish_at' => '2030-01-02 09:04', 'published' => false], false],
     ]);
 
+    it('writes an empty date for an item that is not scheduled, only where a schedule would write one (#1251)', function (array $fields, string $status, array $expected): void {
+        baseEntryCollection($fields);
+
+        [, $data] = baseEntryProbe()->mapStatus([], $status, '', '2030-01-02 03:04:05', 'things', new BufferedOutput);
+
+        expect($data)->toBe($expected);
+    })->with([
+        'published, with a date field' => [['date'], 'publish', ['published' => true, 'date' => null]],
+        'a draft, with a date field' => [['date'], 'draft', ['published' => false, 'date' => null]],
+        'no date field' => [[], 'publish', ['published' => true]],
+        'scheduled through publish_at' => [['publish_at', 'date'], 'publish', ['publish_at' => null, 'published' => true]],
+    ]);
+
     it('keeps a future post unpublished when its date cannot be read, even where future entries are private', function (string $postDate): void {
         baseEntryCollection([], true, 'private');
         baseEntryWarnings();
@@ -715,21 +728,13 @@ describe('status and visibility', function (): void {
         expect($data)->toBe(['publish_at' => null, 'published' => false]);
     });
 
-    it('sets no date for a future post with no post date', function (): void {
+    it('sets an empty date for a future post with no post date', function (): void {
         baseEntryCollection(['date']);
         baseEntryWarnings();
 
         [, $data] = baseEntryProbe()->mapStatus([], 'future', '', '', 'things', new BufferedOutput);
 
-        expect($data)->toBe(['published' => false]);
-    });
-
-    it('sets no date for a post that is not future', function (): void {
-        baseEntryCollection(['date']);
-
-        [, $data] = baseEntryProbe()->mapStatus([], 'publish', '', '2030-01-02 03:04:05', 'things', new BufferedOutput);
-
-        expect($data)->toBe(['published' => true]);
+        expect($data)->toBe(['published' => false, 'date' => null]);
     });
 
     it('protects an item with a password, hashing it where the blueprint stores one', function (array $fields, string $password, array $keys): void {
@@ -807,7 +812,7 @@ describe('dates', function (): void {
         'none' => ['', ['', '', '']],
     ]);
 
-    it('adds the modified time as updated_at, or nothing, warning of one it cannot read', function (string $modified, array $expected, bool $warned): void {
+    it('adds the modified time as updated_at, or an empty one, warning of one it cannot read', function (string $modified, array $expected, bool $warned): void {
         $warnings = baseEntryWarnings();
 
         $data = baseEntryProbe()->updatedAt(['kept' => 1], baseEntryItem($modified === '' ? '' : "<wp:post_modified>{$modified}</wp:post_modified>"), 'Probe::create');
@@ -816,8 +821,8 @@ describe('dates', function (): void {
             ->and(\array_map(static fn (array $warning): mixed => $warning[0], baseEntryLogged($warnings)))->toBe($warned ? ['Probe::create: Failed to parse post modified date string for updated_at field'] : []);
     })->with([
         'a date' => ['2025-02-01 00:00:00', ['kept' => 1, 'updated_at' => 1738389600], false],
-        'none' => ['', ['kept' => 1], false],
-        'unreadable' => ['not a date', ['kept' => 1], true],
+        'none' => ['', ['kept' => 1, 'updated_at' => null], false],
+        'unreadable' => ['not a date', ['kept' => 1, 'updated_at' => null], true],
     ]);
 
     it('logs the date and the error with an unreadable modified time', function (): void {
@@ -1284,6 +1289,55 @@ describe('the entry half, more closely', function (): void {
         expect($draft instanceof Entry ? $draft->published() : null)->toBeFalse()
             ->and($live instanceof Entry ? [$live->published(), $live->get('published')] : null)->toBe([true, null]);
     });
+
+    it('clears the date of a schedule WordPress has since published, moved to draft or left undated when it overwrites (#1251)', function (string $status, string $postDate): void {
+        baseEntryCollection(['date']);
+        baseEntryWarnings();
+        baseEntryMake('thing-7-AAAAAAAAAAAAAAAA', 'thing');
+        $probe = baseEntryProbe();
+
+        // The first import finds the item scheduled, and the second no longer does
+        [, $scheduled] = $probe->mapStatus(['title' => 'T', 'id' => 'thing-7-BBBBBBBBBBBBBBBB'], 'future', '', '2030-01-02 03:04:05', 'things', new BufferedOutput);
+        $probe->call('saveEntry', 'things', 'default', 'thing', $scheduled, new BufferedOutput);
+        $entry = EntryFacade::find('thing-7-AAAAAAAAAAAAAAAA');
+        $first = $entry instanceof Entry ? $entry->get('date') : null;
+
+        [, $data] = $probe->mapStatus(['title' => 'T', 'id' => 'thing-7-BBBBBBBBBBBBBBBB'], $status, '', $postDate, 'things', new BufferedOutput);
+        $probe->call('saveEntry', 'things', 'default', 'thing', $data, new BufferedOutput);
+        $saved = EntryFacade::find('thing-7-AAAAAAAAAAAAAAAA');
+
+        expect($first)->toBe('2030-01-02 09:04:05')
+            ->and($saved instanceof Entry ? $saved->get('date') : 'no entry')->toBeNull();
+    })->with([
+        'published' => ['publish', '2025-01-02 03:04:05'],
+        'a draft' => ['draft', '2030-01-02 03:04:05'],
+        'scheduled with no date' => ['future', ''],
+    ]);
+
+    it('clears the modified time of an earlier import when WordPress gives none it can read (#1251)', function (string $inner): void {
+        baseEntryCollection();
+        baseEntryWarnings();
+        baseEntryMake('thing-7-AAAAAAAAAAAAAAAA', 'thing');
+        $probe = baseEntryProbe();
+
+        $dated = $probe->updatedAt(['title' => 'T', 'id' => 'thing-7-BBBBBBBBBBBBBBBB'], baseEntryItem('<wp:post_modified>2025-02-01 00:00:00</wp:post_modified>'), 'Probe::create');
+        $probe->call('saveEntry', 'things', 'default', 'thing', $dated, new BufferedOutput);
+        $entry = EntryFacade::find('thing-7-AAAAAAAAAAAAAAAA');
+        $first = $entry instanceof Entry ? $entry->get('updated_at') : null;
+
+        $probe->call('saveEntry', 'things', 'default', 'thing', $probe->updatedAt(['title' => 'T', 'id' => 'thing-7-BBBBBBBBBBBBBBBB'], baseEntryItem($inner), 'Probe::create'), new BufferedOutput);
+        $saved = EntryFacade::find('thing-7-AAAAAAAAAAAAAAAA');
+
+        // Statamic then reads the time from the entry's file
+        $modified = $saved instanceof Entry ? $saved->lastModified() : null;
+
+        expect($first)->toBe(1738389600)
+            ->and($saved instanceof Entry ? $saved->get('updated_at') : 'no entry')->toBeNull()
+            ->and($modified instanceof CarbonInterface ? $modified->isToday() : null)->toBeTrue();
+    })->with([
+        'none' => [''],
+        'unreadable' => ['<wp:post_modified>not a date</wp:post_modified>'],
+    ]);
 
     it('writes a new entry with nothing but the data it was given (#1199)', function (): void {
         baseEntryCollection(['note']);

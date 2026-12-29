@@ -738,7 +738,7 @@ describe('the entry data', function (): void {
             'featured_image_1_1', 'scripts_head', 'scripts_body', 'scripts_body_position', 'robots_index_meta',
             'robots_follow_meta', 'robots_odp_meta', 'robots_imageindex_meta', 'robots_archive_meta',
             'robots_snippet_meta', 'robots_canonical_meta', 'hide_creator_query', 'series', 'segments', 'intro',
-            'original_wordpress_url', 'wordpress_source', 'content', 'mapped', '_thumbnail_id', 'featured_image_16_9',
+            'original_wordpress_url', 'wordpress_source', 'date', 'content', 'mapped', '_thumbnail_id', 'featured_image_16_9',
             'featured_image_credit_query', 'excerpt_display_query', 'title_options', 'cover_image_query',
             'series_boilerplate_display_query', 'template', 'wordpress_author_login', 'updated_at',
         ]);

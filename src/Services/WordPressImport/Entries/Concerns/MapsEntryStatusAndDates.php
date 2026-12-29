@@ -175,7 +175,8 @@ trait MapsEntryStatusAndDates
      *
      * Where the blueprint has `publish_at`, every call writes it: the time when the item
      * is scheduled, null otherwise, so an overwrite clears a schedule WordPress has
-     * withdrawn (#1217).
+     * withdrawn (#1217). Where it has `date` and no `publish_at`, `date` is written the
+     * same way: the post date of a `future` item, null otherwise (#1251).
      *
      * @param  string  $status  The wp:status value (e.g., 'draft', 'pending', 'private', 'future', 'publish')
      * @param  string  $postPassword  The wp:post_password value
@@ -320,9 +321,10 @@ trait MapsEntryStatusAndDates
                 }
             }
 
-            // Map wp:post_date to date for a post scheduled by status rather than by publish_at
-            if ($status === 'future' && $blueprint->hasField('publish_at') !== true && $blueprint->hasField('date') === true && $postDate !== '') {
-                $data['date'] = $this->localDateInUtc($postDate);
+            // Map wp:post_date to date for a post scheduled by status rather than by publish_at, and
+            // write it empty for any other, so an overwrite clears a stored schedule (#1251)
+            if ($blueprint->hasField('publish_at') !== true && $blueprint->hasField('date') === true) {
+                $data['date'] = $status === 'future' && $postDate !== '' ? $this->localDateInUtc($postDate) : null;
             }
         } else {
             // Enhance log context with entry information
@@ -644,8 +646,10 @@ trait MapsEntryStatusAndDates
      *
      * Extracts the wp:post_modified value from the WordPress XML element,
      * converts it to a UNIX timestamp, and adds it to the entry data array as
-     * the updated_at field. Handles date extraction and parsing errors with
-     * appropriate logging.
+     * the updated_at field. An item with no modified date, or one that cannot be
+     * parsed, gets a null, so an overwrite clears the time an earlier import stored
+     * (#1251); Statamic then reads the time from the entry's file. Logs a date it
+     * cannot parse.
      *
      * @param  array<int|string, mixed>  &$data  The entry data array (passed by reference)
      * @param  SimpleXMLElement  $xmlElement  The WordPress XML element (post, page, etc.)
@@ -657,6 +661,9 @@ trait MapsEntryStatusAndDates
         SimpleXMLElement $xmlElement,
         string $methodName
     ): void {
+        // Start from an empty value, which clears a stored one where no date can be read
+        $data['updated_at'] = null;
+
         // Extract post modified date string from WordPress XML
         $postModifiedDate = $this->extractPostModifiedDateString($xmlElement);
 
