@@ -174,6 +174,11 @@ final class RevisionParentsSite
                 expect($type)->toBe('provider');
                 $this->counted[] = $ids;
 
+                // Halving a group must end; no case here comes near this many counts
+                if (count($this->counted) > 20) {
+                    throw new LogicException('The groups are split without end.');
+                }
+
                 return count(array_diff($ids, $revisions, $missing));
             }
         );

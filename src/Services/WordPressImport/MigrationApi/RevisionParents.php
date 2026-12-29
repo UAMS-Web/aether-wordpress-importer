@@ -57,14 +57,11 @@ final class RevisionParents
     private static ?Closure $clock = null;
 
     /**
-     * How many requests the lookup has sent.
+     * How long each request the lookup has sent took, in seconds.
+     *
+     * @var list<float>
      */
-    private static int $requests = 0;
-
-    /**
-     * How long those requests took, in seconds.
-     */
-    private static float $seconds = 0.0;
+    private static array $durations = [];
 
     /**
      * The parent each id asked about resolved to, or null for an id that is not a revision.
@@ -112,8 +109,7 @@ final class RevisionParents
         self::$read = $read;
         self::$count = $count;
         self::$clock = $clock;
-        self::$requests = 0;
-        self::$seconds = 0.0;
+        self::$durations = [];
         self::$answers = [];
         self::$noRow = [];
     }
@@ -276,12 +272,11 @@ final class RevisionParents
         // @pest-mutate-ignore: IncrementFloat, DecrementFloat
         $clock = self::$clock ?? static fn (): float => \hrtime(true) / 1e9;
         $since = $clock();
-        self::$requests++;
 
         try {
             return $ask();
         } finally {
-            self::$seconds += $clock() - $since;
+            self::$durations[] = $clock() - $since;
         }
     }
 
@@ -293,15 +288,15 @@ final class RevisionParents
     public static function report(
         OutputInterface $output
     ): void {
-        if (self::$requests === 0) {
+        if (self::$durations === []) {
             return;
         }
 
         $output->writeln(\sprintf(
             'Looked up %d WordPress id(s) that no entry carries: %d request(s) to the migration API, %.1f s.',
             \count(self::$answers),
-            self::$requests,
-            self::$seconds
+            \count(self::$durations),
+            \array_sum(self::$durations)
         ));
     }
 

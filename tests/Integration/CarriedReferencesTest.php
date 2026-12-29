@@ -485,6 +485,11 @@ it('checks the posts nothing carries many at a time, and still resolves a revisi
         function (string $type, array $ids) use (&$counted): int {
             $counted[] = [$type, $ids];
 
+            // Halving a group must end; this case needs two counts
+            if (count($counted) > 20) {
+                throw new LogicException('The groups are split without end.');
+            }
+
             return count(array_diff($ids, [20, 30]));
         }
     );
