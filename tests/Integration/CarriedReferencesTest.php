@@ -6,6 +6,7 @@ use App\Services\BardContentSanitizer;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Event;
+use Statamic\Contracts\Entries\QueryBuilder;
 use Statamic\Entries\Entry;
 use Statamic\Events\EntrySaved;
 use Statamic\Events\EntrySaving;
@@ -521,6 +522,82 @@ it('checks the posts nothing carries many at a time, and still resolves a revisi
         ->and(carriedLocations())->toBe(['loc-6', 'loc-8'])
         ->and(\is_array($skipped[0] ?? null) ? $skipped[0]['references'] ?? null : null)->toBe(1)
         ->and(ImportWarningManager::getWarnings('content', 'find_a_doc_revision_resolved'))->toHaveCount(1);
+});
+
+it('reports each page linked through a revision, and once a page that names it twice (#1243)', function (bool $batched): void {
+    ProcessingContext::setSourceSite('https://uamshealth.com');
+    $read = [];
+    RevisionParents::set(
+        function (int $id) use (&$read): array {
+            $read[] = $id;
+
+            return ['id' => $id, 'kind' => 'revision', 'post' => ['id' => 8, 'type' => 'location']];
+        },
+        $batched ? static fn (string $type, array $ids): int => 0 : null
+    );
+    // Two entries carry the parent, so the tie between them is reported as well
+    carriedEntry('clinical_locations', 'loc-8', ['wordpress_source' => carriedSource(8)]);
+    carriedEntry('clinical_locations', 'loc-9', ['wordpress_source' => carriedSource(8)]);
+    $waiting = [['source' => carriedSource(20)]];
+
+    foreach (['a' => [...$waiting, ...$waiting], 'b' => $waiting, 'c' => [['source' => carriedSource(21)]]] as $page => $order) {
+        carriedEntry('pages', $page, [
+            'original_wordpress_url' => "https://uamshealth.com/{$page}/",
+            'wordpress_unresolved_references' => [['set' => null, 'field' => 'clinical_locations', 'wordpress_type' => 'location', 'order' => $order]],
+        ]);
+    }
+
+    CarriedReferences::resolve('default', new BufferedOutput);
+    $reported = array_map(
+        static fn (array $warning): array => [$warning['page_url'] ?? null, $warning['revision_id'] ?? null, $warning['entry_id'] ?? null],
+        ImportWarningManager::getWarnings('content', 'find_a_doc_revision_resolved')
+    );
+
+    expect($reported)->toEqualCanonicalizing([
+        ['https://uamshealth.com/a/', '20', 'loc-8'],
+        ['https://uamshealth.com/b/', '20', 'loc-8'],
+        ['https://uamshealth.com/c/', '21', 'loc-8'],
+    ])
+        ->and($read)->toEqualCanonicalizing([20, 21])
+        ->and(carriedData('a')['clinical_locations'])->toBe(['loc-8'])
+        ->and(carriedData('b')['clinical_locations'])->toBe(['loc-8'])
+        ->and(carriedData('c')['clinical_locations'])->toBe(['loc-8'])
+        ->and(ImportWarningManager::getWarnings('content', 'ambiguous_wordpress_post_id'))->toHaveCount(1);
+})->with(['checked many at a time' => [true], 'asked about one at a time' => [false]]);
+
+it('looks a target up once, however many pages wait for it (#1243)', function (): void {
+    $queries = 0;
+    app()->resolving(QueryBuilder::class, static function () use (&$queries): void {
+        $queries++;
+    });
+    $marker = static fn (string $page): array => ['original_wordpress_url' => "https://uamshealth.com/{$page}/", 'wordpress_unresolved_references' => [
+        ['set' => null, 'field' => 'clinical_locations', 'wordpress_type' => 'location', 'order' => [['source' => carriedSource(9)]]],
+    ]];
+    carriedEntry('pages', 'first', $marker('first'));
+    $queries = 0;
+    CarriedReferences::resolve('default', new BufferedOutput);
+    $forOne = $queries;
+
+    carriedEntry('pages', 'second', $marker('second'));
+    carriedEntry('pages', 'third', $marker('third'));
+    $queries = 0;
+    CarriedReferences::resolve('default', new BufferedOutput);
+
+    expect($forOne)->toBeGreaterThan(0)
+        ->and($queries)->toBe($forOne)
+        ->and(ImportWarningManager::getWarnings('content', 'find_a_doc_unresolved_post'))->toHaveCount(3);
+});
+
+it('does not report a revision named only in a block an editor deleted (#1243)', function (): void {
+    ProcessingContext::setSourceSite('https://uamshealth.com');
+    RevisionParents::set(static fn (int $id): array => ['id' => $id, 'kind' => 'revision', 'post' => ['id' => 8, 'type' => 'location']]);
+    carriedEntry('clinical_locations', 'loc-8', ['wordpress_source' => carriedSource(8)]);
+    carriedPage([['source' => carriedSource(20)]], null, ['set' => 'deleted1']);
+
+    CarriedReferences::resolve('default', new BufferedOutput);
+
+    expect(carriedLocations())->toBeNull()
+        ->and(ImportWarningManager::getWarnings('content', 'find_a_doc_revision_resolved'))->toBe([]);
 });
 
 it('saves nothing when nothing resolved, and reports a page that stores no address', function (): void {

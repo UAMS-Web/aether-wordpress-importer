@@ -254,6 +254,24 @@ it('reports a revision resolved on two pages once per page', function (): void {
         ->and($asked)->toBe([9876]);
 });
 
+it('looks a revision\'s parent up once, and reports a tie between its entries once (#1243)', function (): void {
+    revisionAnswers([9876 => ['id' => 9876, 'kind' => 'revision', 'post' => ['id' => 1234, 'type' => 'location']]]);
+    $lookups = [];
+    $resolver = resolverOver(['clinical_locations:default:1234' => ['loc-b', 'loc-a']], $lookups);
+
+    foreach (['a', 'b'] as $page) {
+        ProcessingContext::setWordPressPageLink("https://example.org/{$page}/");
+
+        expect($resolver->entryIdFor('location', '9876', 'default'))->toBe('loc-a');
+    }
+
+    // A setting that names the parent itself gets the entry already found
+    expect($resolver->entryIdFor('location', '1234', 'default'))->toBe('loc-a')
+        ->and(array_count_values(array_column($lookups, 2)))->toBe([9876 => 2, 1234 => 1])
+        ->and(ImportWarningManager::getWarnings('content', 'find_a_doc_revision_resolved'))->toHaveCount(2)
+        ->and(ImportWarningManager::getWarnings('content', 'ambiguous_wordpress_post_id'))->toHaveCount(1);
+});
+
 it('drops an id with no row, a post id no entry carries, and a revision whose parent was not imported, as before', function (int $id): void {
     $asked = [];
     revisionAnswers([
