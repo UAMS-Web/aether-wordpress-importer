@@ -9,6 +9,8 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\Client;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\MigrationApiException;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\RevisionParents;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
 
@@ -66,7 +68,7 @@ function clientRecord(int $id): array
  * `per_page=100` — and the page-size floor is exactly the assertion that turns on the
  * difference between the two.
  *
- * @return list<array<string, string>>
+ * @return list<array<string, string|list<string>>>
  */
 function sentQueries(): array
 {
@@ -75,7 +77,7 @@ function sentQueries(): array
     Http::assertSent(function (Request $request) use (&$queries): bool {
         \parse_str((string) \parse_url($request->url(), PHP_URL_QUERY), $parsed);
 
-        /** @var array<string, string> $parsed */
+        /** @var array<string, string|list<string>> $parsed */
         $queries[] = $parsed;
 
         return true;
@@ -1136,4 +1138,45 @@ it('retries a gateway that answers 502 or 504 while an upstream restarts', funct
     expect(migrationApiClient()->get('posts/post'))->toBe([['id' => 7]]);
 
     Http::assertSentCount(3);
+});
+
+it('reads how many records a query matches from the total, asking for no more than one (#1240)', function (): void {
+    Http::fake(['*' => Http::response([], 200, ['X-WP-Total' => '98'])]);
+
+    expect(migrationApiClient()->total('posts/provider', 1, ['include' => [7, 9], 'page' => 3, 'per_page' => 50]))->toBe(98);
+
+    expect(sentQueries())->toBe([['include' => ['7', '9'], 'page' => '3', 'per_page' => '1', 'site' => '1']]);
+});
+
+it('gives no total when the API reports none it can read (#1240)', function (array $headers): void {
+    /** @var array<string, string> $headers */
+    Http::fake(['*' => Http::response([], 200, $headers)]);
+
+    expect(migrationApiClient()->total('posts/provider'))->toBeNull();
+})->with(['no header' => [[]], 'a word' => [['X-WP-Total' => 'many']], 'below zero' => [['X-WP-Total' => '-1']]]);
+
+it('raises on an error response instead of reading a total from it (#1240)', function (): void {
+    Http::fake(['*' => Http::response(['code' => 'uamswp_migration_api_unknown_post_type'], 404, ['X-WP-Total' => '0'])]);
+
+    expect(fn () => migrationApiClient()->total('posts/nope'))->toThrow(MigrationApiException::class, 'HTTP 404 for "posts/nope"');
+});
+
+it('checks the ids of a run by the total of a page past them, on the site the run reads (#1240)', function (): void {
+    ImportWarningManager::clearWarnings();
+    Http::fake([
+        '*/ids/*' => Http::response(['id' => 7, 'kind' => 'post', 'post' => ['id' => 7, 'type' => 'provider']]),
+        '*/posts/provider*' => Http::response([], 200, ['X-WP-Total' => '2']),
+    ]);
+    RevisionParents::useClient(migrationApiClient(), 12);
+
+    try {
+        RevisionParents::confirmPosts('provider', [7, 8, 9]);
+    } finally {
+        RevisionParents::clear();
+    }
+
+    expect(sentQueries())->toBe([
+        ['site' => '12'],
+        ['include' => ['8', '9'], 'page' => '3', 'per_page' => '1', 'site' => '12'],
+    ])->and(ImportWarningManager::getWarnings('migration_api', 'post_ids_check_failed'))->toBe([]);
 });

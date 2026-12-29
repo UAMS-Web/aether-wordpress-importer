@@ -298,6 +298,8 @@ Read from `includes/REST/IdsController.php` on `UAMS-Web/aether-wordpress-migrat
 
 The importer reads it through `MigrationApi\RevisionParents` (#1068), only on a run that reads the API and only for an id no entry carries. A Find-a-Doc setting that names a revision id then resolves to the entry the revision's parent became, looked up by the parent's id and type, published or not, and the summary lists it under `find_a_doc_revision_resolved`. A `post` or `missing` answer leaves the reference dropped and reported under `find_a_doc_unresolved_post`, as before. A `rest_no_route` answer is reported once under `revision_lookup_failed` and turns the lookup off for the rest of the run; any other failure is reported for that id, which is then dropped.
 
+**Most ids are settled by a count, not by this route** (#1240). When content types are imported one per run, nearly every id no entry carries is a post a later run imports. Before the references left by earlier runs are looked up, `RevisionParents::confirmPosts()` asks `GET /posts/<type>` for the total of up to 100 of them at a time (`include[]`, `per_page=1`, and a `page` past the end, so the site builds no record) and reads `X-WP-Total`. When every id is a post of the type, none is a revision or deleted. A group that falls short is halved until the ids that are something else are found, and only those go to `/ids/<id>`. A count that fails, or cannot be true of the ids asked about, is reported under `post_ids_check_failed`, and the ids of that type not checked yet go to `/ids/<id>` one at a time.
+
 ## Error responses
 
 Observed, with the status each carries:

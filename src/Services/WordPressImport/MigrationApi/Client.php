@@ -315,6 +315,30 @@ class Client
     }
 
     /**
+     * How many records a collection endpoint holds for a query, without reading them (#1240).
+     *
+     * @param  string  $path  The route beneath the namespace, e.g. `posts/provider`
+     * @param  int|null  $site  The network site id to read, when scoping is needed
+     * @param  array<string, scalar|list<scalar>>  $query  Additional query parameters
+     * @return int|null The total the API reports, or null when it reports none
+     *
+     * @throws MigrationApiException On any transport failure, non-2xx, or malformed body
+     */
+    public function total(
+        string $path,
+        ?int $site = null,
+        array $query = []
+    ): ?int {
+        $response = $this->request($path, $site, [...$query, 'per_page' => 1]);
+
+        // Raises on an error response, which carries no total either
+        $this->decode($response, $path);
+        $header = $response->header('X-WP-Total');
+
+        return \ctype_digit($header) ? (int) $header : null;
+    }
+
+    /**
      * Fetch every page of a collection endpoint.
      *
      * **Termination does not depend on `X-WP-Total`,** and that is the point. Pages while

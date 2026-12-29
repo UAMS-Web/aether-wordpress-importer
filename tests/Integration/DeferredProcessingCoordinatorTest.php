@@ -23,6 +23,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\DeferredProcessingCoordinator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\UnresolvedFindADocLinks;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\FormPluginCoordinator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\RevisionParents;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
@@ -1107,6 +1108,20 @@ it('prints, reports and saves nothing when nothing was deferred (#795)', functio
         ->and(ImportWarningManager::getWarnings('content', 'clinical_resource_values_not_imported'))->toBe([])
         ->and($saves)->toBe(0)
         ->and(DeferredClinicalResourceLinks::all())->toBe([]);
+});
+
+it('ends by saying how many WordPress ids the run looked up (#1240)', function (): void {
+    RevisionParents::set(static fn (int $id): array => ['id' => $id, 'kind' => 'missing', 'post' => null], null, static fn (): float => 1.0);
+    RevisionParents::parentOf('9');
+    $output = new BufferedOutput;
+
+    try {
+        (new DeferredProcessingCoordinator)->processFinal('default', $output);
+    } finally {
+        RevisionParents::clear();
+    }
+
+    expect($output->fetch())->toBe('Looked up 1 WordPress id(s) that no entry carries: 1 request(s) to the migration API, 0.0 s.'.PHP_EOL);
 });
 
 it('finishes the deferred clinical resource links of the site, keeping another site\'s (#795)', function (): void {

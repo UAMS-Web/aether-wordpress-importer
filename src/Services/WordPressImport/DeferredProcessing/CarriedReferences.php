@@ -10,6 +10,7 @@ use Statamic\Entries\Entry;
 use Statamic\Facades\Entry as EntryFacade;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\ClinicalResources\ClinicalResourceFieldMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\RevisionParents;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderRelationshipMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\DefaultSiteCollections;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\FindADocEntryResolver;
@@ -61,7 +62,10 @@ final class CarriedReferences
         $pass = new self($site);
         $pageLink = ProcessingContext::getWordPressPageLink();
 
-        foreach (UnresolvedReferenceMarkers::carriedBy($site) as $entry) {
+        $entries = UnresolvedReferenceMarkers::carriedBy($site);
+        $pass->confirmPosts($entries);
+
+        foreach ($entries as $entry) {
             // A report names the page it is about, not the last one the run imported
             $url = $entry->get('original_wordpress_url');
             ProcessingContext::setWordPressPageLink(\is_string($url) ? $url : null);
@@ -201,6 +205,88 @@ final class CarriedReferences
     }
 
     /**
+     * Settle which of the posts no entry carries are only not imported yet, before each is asked about (#1240).
+     *
+     * An earlier run can leave thousands of them, and nearly all are posts a later run imports. Asked about one at
+     * a time, they took most of a run.
+     *
+     * @param  list<Entry>  $entries  The entries that wait for references
+     */
+    private function confirmPosts(
+        array $entries
+    ): void {
+        // Only a run that reads the migration API can ask. Without this the others would search for the
+        // entries and then ask nothing, so only the time differs
+        // owner: @joshdaugherty, review: 2027-03-27
+        // @pest-mutate-ignore: RemoveEarlyReturn
+        if (! RevisionParents::canConfirm()) {
+            return;
+        }
+
+        $sourceSite = ProcessingContext::getSourceSite();
+        $waiting = [];
+        $seen = [];
+
+        foreach ($entries as $entry) {
+            foreach (UnresolvedReferenceMarkers::records($entry->get(UnresolvedReferenceMarkers::KEY)) as $record) {
+                $type = $record['wordpress_type'];
+                $collection = FindADocEntryResolver::COLLECTIONS[$type] ?? null;
+
+                if ($collection === null) {
+                    continue;
+                }
+
+                $home = DefaultSiteCollections::for($collection, $this->targetSite($entry, $record));
+
+                foreach ($record['order'] as $slot) {
+                    $source = $slot['source'] ?? null;
+
+                    // Only the site the run reads can say what an id is, and only a post has a revision
+                    if ($source === null || $source['type'] !== WordPressSource::POST || $source['site'] !== $sourceSite) {
+                        continue;
+                    }
+
+                    $key = "{$type}::{$home}::{$source['id']}";
+
+                    // Many entries can wait for one post
+                    if (isset($seen[$key])) {
+                        continue;
+                    }
+
+                    // `isset()` finds either boolean
+                    // owner: @joshdaugherty, review: 2027-03-27
+                    // @pest-mutate-ignore: TrueToFalse
+                    $seen[$key] = true;
+
+                    if (ProviderRelationshipMapper::hostEntries($collection, $home, (string) $source['id'], $sourceSite) === []) {
+                        $waiting[$type][] = $source['id'];
+                    }
+                }
+            }
+        }
+
+        foreach ($waiting as $type => $ids) {
+            RevisionParents::confirmPosts($type, $ids);
+        }
+    }
+
+    /**
+     * The Statamic site a record's targets are on: the entry's own, unless the record says otherwise (#955).
+     *
+     * @param  Entry  $entry  The entry
+     * @param  Record  $record  One of its records
+     * @return string The site handle
+     */
+    private function targetSite(
+        Entry $entry,
+        array $record
+    ): string {
+        $locale = $entry->locale();
+
+        return $record['statamic_site'] ?? (\is_string($locale) ? $locale : $this->site);
+    }
+
+    /**
      * Fill in one entry's references, saving it when anything changed.
      *
      * @param  Entry  $entry  The entry
@@ -220,11 +306,8 @@ final class CarriedReferences
         $open = [];
         $filled = 0;
 
-        $locale = $entry->locale();
-
         foreach (UnresolvedReferenceMarkers::records($stored) as $record) {
-            // The targets are on the entry's own site unless the record says otherwise (#955)
-            $target = $record['statamic_site'] ?? (\is_string($locale) ? $locale : $this->site);
+            $target = $this->targetSite($entry, $record);
             [$data, $left, $count] = $this->fill($data, $record, $target);
             $filled += $count;
 
