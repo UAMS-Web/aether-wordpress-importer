@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Event;
 use Statamic\Entries\Entry;
 use Statamic\Events\EntrySaved;
 use Statamic\Events\EntrySaving;
+use Statamic\Facades\Blink;
 use Statamic\Facades\Blueprint as BlueprintFacade;
 use Statamic\Facades\Collection as CollectionFacade;
 use Statamic\Facades\Entry as EntryFacade;
@@ -17,6 +18,7 @@ use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\ClinicalResources\ClinicalResourceFieldMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\DeferredClinicalResourceLinks;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\UnresolvedFindADocLinks;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
@@ -1278,4 +1280,111 @@ it('keeps a value the import wrote over an empty one, and writes no excerpt key 
     expect($article['title_short'] ?? null)->toBe('Short')
         ->and($article['syndication_query'] ?? null)->toBeFalse()
         ->and(resourceData('empty-doc-only-resource'))->not->toHaveKey('excerpt');
+});
+
+/**
+ * Save values onto a clinical resource as an editor, or the site, would between two imports.
+ *
+ * @param  string  $slug  The resource's slug
+ * @param  array<string, mixed>  $values  The values, by field
+ */
+function resourceStore(string $slug, array $values): void
+{
+    $entry = resourceEntry($slug);
+
+    foreach ($values as $field => $value) {
+        $entry->set($field, $value);
+    }
+
+    $entry->save();
+}
+
+it('clears the fields only the previous type owns when an overwrite changes the type, and keeps the rest (#1252)', function (string $from, string $to, array $cleared): void {
+    resourceImportRun([resourcePost(650, 'changes-type', ['clinical_resource_type' => $from])]);
+    resourceStore('changes-type', [...array_fill_keys(array_filter($cleared, is_string(...)), ['stale']), 'title_short' => 'Stale', 'editor_note' => 'Kept']);
+
+    resourceImportRun([resourcePost(650, 'changes-type', ['clinical_resource_type' => $to, 'clinical_resource_title_short' => 'New'])]);
+
+    $entry = resourceEntry('changes-type');
+
+    expect(resourceBlueprint($entry))->toBe(ClinicalResourceFieldMapper::BLUEPRINTS[$to])
+        ->and($entry->get('editor_note'))->toBe('Kept')
+        ->and($entry->get('title_short'))->toBe($to === 'provider_spotlight' ? null : 'New')
+        ->and(array_filter(resourceData('changes-type'), static fn (mixed $value): bool => $value === ['stale']))->toBe([]);
+})->with([
+    'document to article' => ['doc', 'text', ['documents', 'documents_description']],
+    'article to document' => ['text', 'doc', ['article', 'excerpt', 'syndication_source', 'nci_embed']],
+    'video to infographic' => ['video', 'infographic', ['segments', 'intro']],
+    'infographic to video' => ['infographic', 'video', ['infographic', 'infographic_description', 'infographic_transcript']],
+    'article to spotlight' => ['text', 'provider_spotlight', ['article', 'featured_image_16_9', 'clinical_providers', 'clinical_locations', 'clinical_expertise', 'clinical_conditions', 'clinical_services']],
+    'spotlight to article' => ['provider_spotlight', 'text', ['spotlight_qa', 'spotlight_phone', 'spotlight_image_wide', 'featured_provider', 'publish_depends_on']],
+]);
+
+it('clears the credit toggle when an overwrite changes the type to one without the field (#1252)', function (): void {
+    resourceCreditToggle('article');
+    resourceImportRun([resourcePost(651, 'loses-toggle', ['clinical_resource_type' => 'text'])]);
+    resourceStore('loses-toggle', ['featured_image_credit_query' => true]);
+
+    resourceImportRun([resourcePost(651, 'loses-toggle', ['clinical_resource_type' => 'provider_spotlight'])]);
+
+    expect(resourceEntry('loses-toggle')->get('featured_image_credit_query'))->toBeNull();
+});
+
+it('keeps the links the site derives for a spotlight when an overwrite does not change its type (#1252)', function (): void {
+    $post = resourcePost(652, 'stays-spotlight', ['clinical_resource_type' => 'provider_spotlight']);
+    resourceImportRun([$post]);
+    resourceStore('stays-spotlight', ['clinical_providers' => ['dr-smith'], 'clinical_locations' => ['a-clinic'], 'documents' => ['stray']]);
+
+    resourceImportRun([$post]);
+
+    $entry = resourceEntry('stays-spotlight');
+
+    expect($entry->get('clinical_providers'))->toBe(['dr-smith'])
+        ->and($entry->get('clinical_locations'))->toBe(['a-clinic'])
+        ->and($entry->get('documents'))->toBe(['stray']);
+});
+
+it('keeps a tether an editor set when an overwrite changes the type between two that leave it alone (#1252)', function (): void {
+    resourceImportRun([resourcePost(653, 'keeps-tether', ['clinical_resource_type' => 'text'])]);
+    resourceStore('keeps-tether', ['publish_depends_on' => ['dr-smith']]);
+
+    resourceImportRun([resourcePost(653, 'keeps-tether', ['clinical_resource_type' => 'video'])]);
+
+    expect(resourceEntry('keeps-tether')->get('publish_depends_on'))->toBe(['dr-smith']);
+});
+
+it('clears nothing for a stored entry on a blueprint no import writes, or one that is gone (#1252)', function (bool $gone): void {
+    resourceImportRun([resourcePost(654, 'other-blueprint', ['clinical_resource_type' => 'text'])]);
+    $entry = resourceEntry('other-blueprint');
+    $entry->blueprint('another');
+    $entry->set('blueprint', 'another');
+    $entry->set('excerpt', 'Written by hand');
+    $entry->save();
+
+    if ($gone) {
+        BlueprintFacade::find('collections.clinical_resources.another')?->delete();
+        Blink::flush();
+    }
+
+    resourceImportRun([resourcePost(654, 'other-blueprint', ['clinical_resource_type' => 'doc'])]);
+
+    expect(resourceBlueprint(resourceEntry('other-blueprint')))->toBe('document')
+        ->and(resourceEntry('other-blueprint')->get('excerpt'))->toBe('Written by hand');
+})->with(['no import writes' => [false], 'gone' => [true]]);
+
+it('writes no field of the previous type to an additional file, and leaves the entry it copies alone (#1252)', function (): void {
+    resourceImportRun([resourcePost(655, 'gets-a-copy', ['clinical_resource_type' => 'doc'])]);
+    resourceStore('gets-a-copy', ['documents' => ['stored']]);
+
+    resourceImportRun([resourcePost(655, 'gets-a-copy', ['clinical_resource_type' => 'text'])], 'Create an additional file');
+
+    $byBlueprint = [];
+
+    foreach (resourceEntries('gets-a-copy') as $entry) {
+        $byBlueprint[resourceBlueprint($entry) ?? ''] = $entry;
+    }
+
+    expect(array_keys($byBlueprint))->toEqualCanonicalizing(['article', 'document'])
+        ->and(($byBlueprint['document'] ?? null)?->get('documents'))->toBe(['stored'])
+        ->and(($byBlueprint['article'] ?? null)?->has('documents'))->toBeFalse();
 });
