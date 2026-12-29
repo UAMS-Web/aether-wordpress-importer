@@ -169,3 +169,35 @@ it('forgets the posts read when cleared', function (): void {
 
     expect(array_column(ImportWarningManager::getWarnings('content', 'condition_values_not_imported'), 'post_ids'))->toBe([['700']]);
 });
+
+it('drops only the posts that were linked after all, from the field, item and site that name them (#1247)', function (): void {
+    $add = static function (string $source, string $site, string $postId, ?string $field, array $posts): void {
+        UnresolvedFindADocLinks::add('provider_values_not_imported', $source, 'Provider', $site, $postId, "Provider {$postId}", [
+            ['key' => 'physician_locations', 'collection' => 'clinical_locations', 'posts' => $posts, ...($field === null ? [] : ['field' => $field])],
+        ]);
+    };
+    $add('people', 'default', '1', 'clinical_locations', ['20', '5', '21']);
+    $add('people', 'default', '1', 'other_field', ['20']);
+    $add('people', 'default', '1', null, ['20']);
+    $add('people', 'default', '2', 'clinical_locations', ['20']);
+    $add('people', 'other', '1', 'clinical_locations', ['20']);
+    $add('clinical_resources', 'default', '1', 'clinical_locations', ['20']);
+    $add('people', 'default', '3', 'clinical_locations', ['20']);
+
+    UnresolvedFindADocLinks::settle([
+        ['source' => 'people', 'post_id' => '1', 'field' => 'clinical_locations', 'posts' => ['20', '21']],
+        ['source' => 'people', 'post_id' => '3', 'field' => 'clinical_locations', 'posts' => ['20']],
+    ], 'default');
+
+    expect(array_map(
+        static fn (array $link): array => [$link['source'], $link['site'], $link['post_id'], $link['field'] ?? null, $link['posts']],
+        UnresolvedFindADocLinks::all()
+    ))->toBe([
+        ['people', 'default', '1', 'clinical_locations', ['5']],
+        ['people', 'default', '1', 'other_field', ['20']],
+        ['people', 'default', '1', null, ['20']],
+        ['people', 'default', '2', 'clinical_locations', ['20']],
+        ['people', 'other', '1', 'clinical_locations', ['20']],
+        ['clinical_resources', 'default', '1', 'clinical_locations', ['20']],
+    ]);
+});

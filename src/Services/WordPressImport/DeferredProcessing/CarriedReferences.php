@@ -77,7 +77,7 @@ final class CarriedReferences
         $pageLink = ProcessingContext::getWordPressPageLink();
 
         $entries = UnresolvedReferenceMarkers::carriedBy($site);
-        $pass->confirmPosts($entries);
+        $pass->confirmPosts($pass->waitedForBy($entries));
 
         foreach ($entries as $entry) {
             // A report names the page it is about, not the last one the run imported
@@ -94,19 +94,23 @@ final class CarriedReferences
      * Keep the relationship links nothing answers on the entries that hold them, so a later run can fill them in
      * (#955).
      *
+     * Each is tried once more before it is kept. A relationship mapper looks only for an entry that carries the id,
+     * so an id that is a revision of an imported post is linked here, by the run that writes the entry (#1247).
+     *
      * @param  list<array{source: string, site: string, post_id: string, collection: string, field?: string, slots?: list<array{entry: string}|array{post: string}>, ...}>  $links  The links left open, as {@see UnresolvedFindADocLinks} holds them
      * @param  string  $site  The Statamic site handle
+     * @return list<array{source: string, post_id: string, field: string, posts: non-empty-list<string>}> The posts linked after all, by the item and field that name them
      */
     public static function keep(
         array $links,
         string $site
-    ): void {
+    ): array {
         $sourceSite = ProcessingContext::getSourceSite();
         $waiting = [];
 
         // Without a source site no later run can tell which post a reference names
         if ($sourceSite === null) {
-            return;
+            return [];
         }
 
         foreach ($links as $link) {
@@ -132,6 +136,14 @@ final class CarriedReferences
             ];
         }
 
+        $pass = new self($site);
+        $pass->confirmPosts(\array_map(
+            static fn (array $record): array => ['record' => $record, 'site' => $site],
+            \array_merge(...\array_map(\array_values(...), \array_values($waiting)))
+        ));
+        $pageLink = ProcessingContext::getWordPressPageLink();
+        $linked = [];
+
         foreach ($waiting as $item => $records) {
             // Neither a collection handle nor a post id holds `::`, so the limit changes nothing
             // @pest-mutate-ignore: IncrementInteger
@@ -141,10 +153,22 @@ final class CarriedReferences
             $entry = \count($found) === 1 ? EntryFacade::find($found[0]) : null;
 
             // An item that did not import, or imported twice, has no one entry to keep them on
-            if ($entry instanceof Entry) {
-                self::mark($entry, $records, $home === $site ? null : $site);
+            if (! $entry instanceof Entry) {
+                continue;
+            }
+
+            // A report names the item it is about, not the last one the run imported
+            $url = $entry->get('original_wordpress_url');
+            ProcessingContext::setWordPressPageLink(\is_string($url) ? $url : null);
+
+            foreach ($pass->mark($entry, $records, $home === $site ? null : $site) as $field => $posts) {
+                $linked[] = ['source' => $collection, 'post_id' => $postId, 'field' => $field, 'posts' => $posts];
             }
         }
+
+        ProcessingContext::setWordPressPageLink($pageLink);
+
+        return $linked;
     }
 
     /**
@@ -174,33 +198,93 @@ final class CarriedReferences
     }
 
     /**
-     * Add the records of an entry's own fields to its marker, replacing any it had for those fields.
+     * Fill in what an entry's own fields wait for, and add what is still open to its marker, replacing any record it
+     * had for those fields.
      *
      * @param  Entry  $entry  The entry
      * @param  array<string, Record>  $records  The records, by field
      * @param  ?string  $targetSite  The Statamic site the targets are on, when not the entry's own
+     * @return array<string, non-empty-list<string>> The posts linked, by field
      */
-    private static function mark(
+    private function mark(
         Entry $entry,
         array $records,
         ?string $targetSite
-    ): void {
+    ): array {
         $marker = \array_values(\array_filter(
             UnresolvedReferenceMarkers::records($entry->get(UnresolvedReferenceMarkers::KEY)),
             static fn (array $record): bool => $record['set'] !== null || ! isset($records[$record['field']])
         ));
 
-        foreach ($records as $record) {
-            $marker[] = $targetSite === null ? $record : [...$record, 'statamic_site' => $targetSite];
+        if ($targetSite !== null) {
+            $records = \array_map(static fn (array $record): array => [...$record, 'statamic_site' => $targetSite], $records);
         }
+
+        [$data, $open] = $this->fillAll($entry, $records);
+
+        if (! self::store($entry, $data, [...$marker, ...\array_values($open)])) {
+            return [];
+        }
+
+        $linked = [];
+
+        foreach ($records as $field => $record) {
+            $posts = \array_values(\array_diff(self::postsIn($record), self::postsIn($open[$field] ?? null)));
+
+            if ($posts !== []) {
+                $linked[$field] = $posts;
+            }
+        }
+
+        return $linked;
+    }
+
+    /**
+     * The posts a record waits for.
+     *
+     * @param  ?Record  $record  The record, or null for one with nothing left open
+     * @return list<string> The post ids, in WordPress order
+     */
+    private static function postsIn(
+        ?array $record
+    ): array {
+        $posts = [];
+
+        foreach ($record['order'] ?? [] as $slot) {
+            if (isset($slot['source'])) {
+                $posts[] = (string) $slot['source']['id'];
+            }
+        }
+
+        return $posts;
+    }
+
+    /**
+     * Save an entry's data with the records it still waits for, reporting a save the site refuses.
+     *
+     * @param  Entry  $entry  The entry
+     * @param  array<int|string, mixed>  $data  Its data
+     * @param  list<Record>  $open  The records still open
+     * @return bool False when the site refused the save
+     */
+    private static function store(
+        Entry $entry,
+        array $data,
+        array $open
+    ): bool {
+        unset($data[UnresolvedReferenceMarkers::KEY]);
 
         // Work on a copy, so a save a listener refuses leaves the entry in memory as its file is
         $copy = clone $entry;
-        $copy->set(UnresolvedReferenceMarkers::KEY, $marker);
+        $copy->data($open === [] ? $data : [...$data, UnresolvedReferenceMarkers::KEY => $open]);
 
         if ($copy->save() === false) {
             self::reportRefused($entry);
+
+            return false;
         }
+
+        return true;
     }
 
     /**
@@ -219,15 +303,35 @@ final class CarriedReferences
     }
 
     /**
-     * Settle which of the posts no entry carries are only not imported yet, before each is asked about (#1240).
-     *
-     * An earlier run can leave thousands of them, and nearly all are posts a later run imports. Asked about one at
-     * a time, they took most of a run.
+     * The records some entries wait on, each with the Statamic site its targets are on.
      *
      * @param  list<Entry>  $entries  The entries that wait for references
+     * @return list<array{record: Record, site: string}> The records
+     */
+    private function waitedForBy(
+        array $entries
+    ): array {
+        $waiting = [];
+
+        foreach ($entries as $entry) {
+            foreach (UnresolvedReferenceMarkers::records($entry->get(UnresolvedReferenceMarkers::KEY)) as $record) {
+                $waiting[] = ['record' => $record, 'site' => $this->targetSite($entry, $record)];
+            }
+        }
+
+        return $waiting;
+    }
+
+    /**
+     * Settle which of the posts no entry carries are only not imported yet, before each is asked about (#1240).
+     *
+     * A run can leave thousands of them, and nearly all are posts a later run imports. Asked about one at a time,
+     * they took most of a run.
+     *
+     * @param  list<array{record: Record, site: string}>  $records  The records waited on, each with the Statamic site its targets are on
      */
     private function confirmPosts(
-        array $entries
+        array $records
     ): void {
         // Only a run that reads the migration API can ask
         if (! RevisionParents::canConfirm()) {
@@ -238,40 +342,38 @@ final class CarriedReferences
         $waiting = [];
         $seen = [];
 
-        foreach ($entries as $entry) {
-            foreach (UnresolvedReferenceMarkers::records($entry->get(UnresolvedReferenceMarkers::KEY)) as $record) {
-                $type = $record['wordpress_type'];
-                $collection = FindADocEntryResolver::COLLECTIONS[$type] ?? null;
+        foreach ($records as ['record' => $record, 'site' => $site]) {
+            $type = $record['wordpress_type'];
+            $collection = FindADocEntryResolver::COLLECTIONS[$type] ?? null;
 
-                if ($collection === null) {
+            if ($collection === null) {
+                continue;
+            }
+
+            $home = DefaultSiteCollections::for($collection, $site);
+
+            foreach ($record['order'] as $slot) {
+                $source = $slot['source'] ?? null;
+
+                // Only the site the run reads can say what an id is, and only a post has a revision
+                if ($source === null || $source['type'] !== WordPressSource::POST || $source['site'] !== $sourceSite) {
                     continue;
                 }
 
-                $home = DefaultSiteCollections::for($collection, $this->targetSite($entry, $record));
+                $key = "{$type}::{$home}::{$source['id']}";
 
-                foreach ($record['order'] as $slot) {
-                    $source = $slot['source'] ?? null;
+                // Many entries can wait for one post
+                if (isset($seen[$key])) {
+                    continue;
+                }
 
-                    // Only the site the run reads can say what an id is, and only a post has a revision
-                    if ($source === null || $source['type'] !== WordPressSource::POST || $source['site'] !== $sourceSite) {
-                        continue;
-                    }
+                // `isset()` finds either boolean
+                // owner: @joshdaugherty, review: 2027-03-27
+                // @pest-mutate-ignore: TrueToFalse
+                $seen[$key] = true;
 
-                    $key = "{$type}::{$home}::{$source['id']}";
-
-                    // Many entries can wait for one post
-                    if (isset($seen[$key])) {
-                        continue;
-                    }
-
-                    // `isset()` finds either boolean
-                    // owner: @joshdaugherty, review: 2027-03-27
-                    // @pest-mutate-ignore: TrueToFalse
-                    $seen[$key] = true;
-
-                    if (ProviderRelationshipMapper::hostEntries($collection, $home, (string) $source['id'], $sourceSite) === []) {
-                        $waiting[$type][] = $source['id'];
-                    }
+                if ($this->entriesOf($source['site'], $collection, $home, (string) $source['id']) === []) {
+                    $waiting[$type][] = $source['id'];
                 }
             }
         }
@@ -307,30 +409,9 @@ final class CarriedReferences
         Entry $entry,
         OutputInterface $output
     ): void {
-        // Work on a copy, so a save a listener refuses leaves the entry in memory as its file is
-        $copy = clone $entry;
         $stored = $entry->get(UnresolvedReferenceMarkers::KEY);
-        $fields = $entry->data();
-        // An entry's data is a collection; the check only narrows the type
-        // @pest-mutate-ignore: InstanceOfToTrue
-        $data = $fields instanceof Collection ? $fields->all() : [];
-        $open = [];
-        $filled = 0;
-
-        foreach (UnresolvedReferenceMarkers::records($stored) as $record) {
-            $target = $this->targetSite($entry, $record);
-            [$data, $left, $count] = $this->fill($data, $record, $target);
-            $filled += $count;
-
-            // A Provider Spotlight's publish tether follows its featured provider (#65)
-            if ($count > 0 && $record['set'] === null && $record['field'] === ClinicalResourceFieldMapper::FEATURED_PROVIDER) {
-                $data[ClinicalResourceFieldMapper::PUBLISH_DEPENDENCY] = $data[ClinicalResourceFieldMapper::FEATURED_PROVIDER];
-            }
-
-            if ($left !== null) {
-                $open[] = $left;
-            }
-        }
+        [$data, $open, $filled] = $this->fillAll($entry, UnresolvedReferenceMarkers::records($stored));
+        $open = \array_values($open);
 
         $slug = $entry->slug();
         // An entry always has a slug; the check only narrows the type
@@ -343,11 +424,7 @@ final class CarriedReferences
             return;
         }
 
-        unset($data[UnresolvedReferenceMarkers::KEY]);
-        $copy->data($open === [] ? $data : [...$data, UnresolvedReferenceMarkers::KEY => $open]);
-
-        if ($copy->save() === false) {
-            self::reportRefused($entry);
+        if (! self::store($entry, $data, $open)) {
             $output->writeln("<comment>Left entry '{$slug}' as it was: the site refused the save that fills in its references.</comment>");
 
             return;
@@ -356,6 +433,43 @@ final class CarriedReferences
         if ($filled > 0) {
             $output->writeln("Filled in {$filled} reference(s) of '{$slug}' to content imported after it.");
         }
+    }
+
+    /**
+     * Fill in an entry's references, in its data and not on the entry.
+     *
+     * @template TKey of array-key
+     *
+     * @param  Entry  $entry  The entry
+     * @param  array<TKey, Record>  $records  The records to fill in
+     * @return array{array<int|string, mixed>, array<TKey, Record>, int} The entry's data, the records still open, and the number of references filled in
+     */
+    private function fillAll(
+        Entry $entry,
+        array $records
+    ): array {
+        $fields = $entry->data();
+        // An entry's data is a collection; the check only narrows the type
+        // @pest-mutate-ignore: InstanceOfToTrue
+        $data = $fields instanceof Collection ? $fields->all() : [];
+        $open = [];
+        $filled = 0;
+
+        foreach ($records as $key => $record) {
+            [$data, $left, $count] = $this->fill($data, $record, $this->targetSite($entry, $record));
+            $filled += $count;
+
+            // A Provider Spotlight's publish tether follows its featured provider (#65)
+            if ($count > 0 && $record['set'] === null && $record['field'] === ClinicalResourceFieldMapper::FEATURED_PROVIDER) {
+                $data[ClinicalResourceFieldMapper::PUBLISH_DEPENDENCY] = $data[ClinicalResourceFieldMapper::FEATURED_PROVIDER];
+            }
+
+            if ($left !== null) {
+                $open[$key] = $left;
+            }
+        }
+
+        return [$data, $open, $filled];
     }
 
     /**
@@ -517,7 +631,7 @@ final class CarriedReferences
         // Asked for every page, so each page linked through a revision is reported (#1243). Only the entries are kept
         if ($source['type'] !== WordPressSource::TERM) {
             $resolver = $this->resolvers[$from] ??= new FindADocEntryResolver(
-                fn (string $collection, string $site, string $postId): array => $this->found["{$from}::{$collection}::{$site}::{$postId}"] ??= ProviderRelationshipMapper::hostEntries($collection, $site, $postId, $from),
+                fn (string $collection, string $site, string $postId): array => $this->entriesOf($from, $collection, $site, $postId),
                 $from
             );
 
@@ -532,6 +646,24 @@ final class CarriedReferences
         }
 
         return $this->terms[$key];
+    }
+
+    /**
+     * The entries carrying a post, looked up once.
+     *
+     * @param  string  $from  The source site the post is on
+     * @param  string  $collection  The collection the post is imported into
+     * @param  string  $site  The Statamic site its entry is on
+     * @param  string  $postId  The WordPress post id
+     * @return list<string> The entry ids
+     */
+    private function entriesOf(
+        string $from,
+        string $collection,
+        string $site,
+        string $postId
+    ): array {
+        return $this->found["{$from}::{$collection}::{$site}::{$postId}"] ??= ProviderRelationshipMapper::hostEntries($collection, $site, $postId, $from);
     }
 
     /**

@@ -27,12 +27,15 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\DeferredProcessingCoordinator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\UnresolvedFindADocLinks;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\ClinicalResourceEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\ConditionEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\ExpertiseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\PageEntryCreator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\ProviderEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\EntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\RevisionParents;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderRelationshipMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
@@ -88,7 +91,7 @@ beforeEach(function (): void {
         'other' => ['name' => 'Other', 'locale' => 'en_US', 'url' => '/other'],
     ]);
 
-    foreach (['pages', 'people', 'clinical_locations', 'clinical_expertise'] as $handle) {
+    foreach (['pages', 'people', 'clinical_locations', 'clinical_expertise', 'clinical_resources'] as $handle) {
         $collection = CollectionFacade::make($handle);
         $collection->sites(['default', 'other']);
         $collection->save();
@@ -1045,3 +1048,224 @@ it('orders the entries that wait by post id, source site, collection and slug, w
     'stored in that order' => [false],
     'stored in the reverse order' => [true],
 ]);
+
+/**
+ * The id of the entry the imported post 700 became.
+ *
+ * @param  string  $collection  The collection it was imported into
+ */
+function carriedHolder(string $collection): string
+{
+    $found = ProviderRelationshipMapper::hostEntries($collection, 'default', '700');
+
+    if (\count($found) !== 1) {
+        throw new RuntimeException("Post 700 is on no one entry of '{$collection}'.");
+    }
+
+    return $found[0];
+}
+
+/**
+ * Import one post of a type and run the final pass, as one invocation of the command does.
+ *
+ * @param  string  $type  `provider` or `clinical-resource`
+ * @param  array<string, string>  $meta  The post's meta
+ */
+function carriedImport(string $type, array $meta): void
+{
+    [$creator, $collection, $blueprint, $required] = $type === 'provider'
+        ? [new ProviderEntryCreator, 'people', 'person', []]
+        : [new ClinicalResourceEntryCreator, 'clinical_resources', 'article', ['clinical_resource_type' => 'text']];
+
+    $made = BlueprintFacade::make($blueprint);
+    $made->setNamespace("collections.{$collection}");
+    $made->setContents(['fields' => [['handle' => 'title', 'field' => ['type' => 'text']]]]);
+    $made->save();
+
+    try {
+        $creator->createEntries(
+            'default',
+            $collection,
+            carriedExport($type, ['id' => 700, 'slug' => 'holder', 'title' => 'Holder', 'meta' => [...$required, ...$meta]]),
+            carriedImporter(),
+            new BufferedOutput,
+            new MetadataMapper,
+            new ContentProcessor
+        );
+        (new DeferredProcessingCoordinator)->processFinal('default', new BufferedOutput);
+    } finally {
+        $made->delete();
+    }
+}
+
+/**
+ * Answer the ids 20 and 21 as revisions of post 8, 30 as a deleted post, and any other as a post.
+ *
+ * @param  string  $type  The parent's post type
+ * @param  list<int>  $read  Each id asked about, added to
+ */
+function carriedRevisions(string $type, array &$read): void
+{
+    RevisionParents::set(
+        function (int $id) use ($type, &$read): array {
+            $read[] = $id;
+
+            return match ($id) {
+                20, 21 => ['id' => $id, 'kind' => 'revision', 'post' => ['id' => 8, 'type' => $type]],
+                30 => ['id' => $id, 'kind' => 'missing', 'post' => null],
+                default => ['id' => $id, 'kind' => 'post', 'post' => ['id' => $id, 'type' => $type]],
+            };
+        },
+        static fn (string $counted, array $ids): int => count(array_diff($ids, [20, 21, 30]))
+    );
+}
+
+dataset('relationship holders', [
+    'a provider' => ['provider', 'people', 'physician_locations', 'clinical_locations', 'location'],
+    'a clinical resource' => ['clinical-resource', 'clinical_resources', 'clinical_resource_providers', 'clinical_providers', 'provider'],
+]);
+
+it('links a relationship that names only a revision in the import that writes the entry (#1247)', function (string $type, string $collection, string $key, string $field, string $target): void {
+    $read = [];
+    carriedRevisions($target, $read);
+    carriedEntry($target === 'location' ? 'clinical_locations' : 'people', 'target-8', ['wordpress_source' => carriedSource(8)]);
+
+    carriedImport($type, [$key => 'a:1:{i:0;i:20;}']);
+    $data = carriedData(carriedHolder($collection));
+    $resolved = ImportWarningManager::getWarnings('content', 'find_a_doc_revision_resolved');
+
+    expect($data[$field] ?? null)->toBe(['target-8'])
+        ->and($data)->not->toHaveKey('wordpress_unresolved_references')
+        ->and($read)->toBe([20])
+        ->and($resolved)->toHaveCount(1)
+        ->and(\is_array($resolved[0] ?? null) ? $resolved[0]['page_url'] ?? null : null)->toBe($data['original_wordpress_url'] ?? 'no address')
+        ->and(array_column(ImportWarningManager::getWarnings('content', str_replace('-', '_', $type).'_values_not_imported'), 'post_ids'))->toBe([]);
+})->with('relationship holders');
+
+it('links a post once when a relationship names it and one of its revisions (#1247)', function (string $type, string $collection, string $key, string $field, string $target): void {
+    $read = [];
+    carriedRevisions($target, $read);
+
+    foreach ([7, 8, 9] as $id) {
+        carriedEntry($target === 'location' ? 'clinical_locations' : 'people', "target-{$id}", ['wordpress_source' => carriedSource($id)]);
+    }
+
+    carriedImport($type, [$key => 'a:4:{i:0;i:7;i:1;i:8;i:2;i:20;i:3;i:9;}']);
+    $data = carriedData(carriedHolder($collection));
+
+    expect($data[$field] ?? null)->toBe(['target-7', 'target-8', 'target-9'])
+        ->and($data)->not->toHaveKey('wordpress_unresolved_references');
+})->with('relationship holders');
+
+it('keeps and reports once what a relationship still waits for beside a revision, asking about each id once (#1247)', function (string $type, string $collection, string $key, string $field, string $target): void {
+    $read = [];
+    carriedRevisions($target, $read);
+    $targets = $target === 'location' ? 'clinical_locations' : 'people';
+    carriedEntry($targets, 'target-8', ['wordpress_source' => carriedSource(8)]);
+
+    // A post not imported yet, a revision, and a deleted post
+    carriedImport($type, [$key => 'a:3:{i:0;i:5;i:1;i:20;i:2;i:30;}']);
+    $holder = carriedHolder($collection);
+    $asked = $read;
+    $left = ImportWarningManager::getWarnings('content', str_replace('-', '_', $type).'_values_not_imported');
+
+    expect(carriedData($holder)[$field] ?? null)->toBe(['target-8'])
+        ->and(carriedData($holder)['wordpress_unresolved_references'] ?? null)->toEqual([
+            ['set' => null, 'field' => $field, 'wordpress_type' => $target, 'order' => [['source' => carriedSource(5)], ['value' => 'target-8'], ['source' => carriedSource(30)]]],
+        ])
+        ->and(array_column($left, 'post_ids'))->toBe([['5', '30']])
+        ->and(array_column($left, 'links'))->toBe([2])
+        ->and(ImportWarningManager::getWarnings('content', 'find_a_doc_unresolved_post'))->toBe([])
+        ->and($asked)->toBe(array_values(array_unique($asked)));
+
+    carriedEndProcess();
+    ProcessingContext::setSourceSite('https://uamshealth.com');
+    carriedEntry($targets, 'target-5', ['wordpress_source' => carriedSource(5)]);
+    (new DeferredProcessingCoordinator)->processFinal('default', new BufferedOutput);
+
+    expect(carriedData($holder)[$field] ?? null)->toBe(['target-5', 'target-8']);
+})->with('relationship holders');
+
+/**
+ * A provider's link to some posts, as the final pass receives it.
+ *
+ * @param  list<string>  $posts  The post ids
+ * @param  string  $site  The Statamic site of the run
+ * @return array{source: string, site: string, post_id: string, collection: string, field: string, slots: list<array{post: string}>} The link
+ */
+function carriedLink(array $posts, string $site = 'default'): array
+{
+    return ['source' => 'people', 'site' => $site, 'post_id' => '700', 'collection' => 'clinical_locations', 'field' => 'clinical_locations', 'slots' => array_map(static fn (string $post): array => ['post' => $post], $posts)];
+}
+
+it('says which posts it linked, on the site of the run, and leaves the page a report names as it was (#1247)', function (): void {
+    ProcessingContext::setSourceSite('https://uamshealth.com');
+    ProcessingContext::setWordPressPageLink('https://uamshealth.com/last-page/');
+    $read = [];
+    carriedRevisions('location', $read);
+    carriedEntry('people', 'holder', ['wordpress_source' => carriedSource(700), 'original_wordpress_url' => 'https://uamshealth.com/provider/holder/']);
+    carriedEntry('clinical_locations', 'default-8', ['wordpress_source' => carriedSource(8)]);
+    carriedEntry('clinical_locations', 'other-8', ['wordpress_source' => carriedSource(8)], 'other');
+
+    $linked = CarriedReferences::keep([carriedLink(['5', '20'], 'other')], 'other');
+    $resolved = ImportWarningManager::getWarnings('content', 'find_a_doc_revision_resolved');
+
+    expect($linked)->toBe([['source' => 'people', 'post_id' => '700', 'field' => 'clinical_locations', 'posts' => ['20']]])
+        ->and(carriedData('holder')['clinical_locations'] ?? null)->toBe(['other-8'])
+        ->and(carriedData('holder')['wordpress_unresolved_references'] ?? null)->toEqual([
+            ['set' => null, 'field' => 'clinical_locations', 'wordpress_type' => 'location', 'order' => [['source' => carriedSource(5)], ['value' => 'other-8']], 'statamic_site' => 'other'],
+        ])
+        ->and(array_column($resolved, 'page_url'))->toBe(['https://uamshealth.com/provider/holder/'])
+        ->and(ProcessingContext::getWordPressPageLink())->toBe('https://uamshealth.com/last-page/');
+});
+
+it('links nothing on an entry the site refuses to have saved (#1247)', function (): void {
+    ProcessingContext::setSourceSite('https://uamshealth.com');
+    $read = [];
+    carriedRevisions('location', $read);
+    carriedEntry('people', 'holder', ['wordpress_source' => carriedSource(700)]);
+    carriedEntry('clinical_locations', 'target-8', ['wordpress_source' => carriedSource(8)]);
+    Event::listen(EntrySaving::class, static fn (): bool => false);
+
+    expect(CarriedReferences::keep([carriedLink(['20'])], 'default'))->toBe([])
+        ->and(carriedData('holder'))->not->toHaveKey('clinical_locations')
+        ->and(ImportWarningManager::getWarnings('content', 'overwrite_refused'))->toHaveCount(1);
+});
+
+it('checks the ids this run left open many at a time (#1247)', function (): void {
+    ProcessingContext::setSourceSite('https://uamshealth.com');
+    $read = [];
+    $counted = [];
+    RevisionParents::set(
+        function (int $id) use (&$read): array {
+            $read[] = $id;
+
+            return ['id' => $id, 'kind' => 'post', 'post' => ['id' => $id, 'type' => 'location']];
+        },
+        function (string $type, array $ids) use (&$counted): int {
+            $counted[] = [$type, $ids];
+
+            return count($ids);
+        }
+    );
+    carriedEntry('people', 'holder', ['wordpress_source' => carriedSource(700)]);
+    $expertise = [...carriedLink(['5', '9']), 'collection' => 'clinical_expertise', 'field' => 'expertise'];
+
+    CarriedReferences::keep([carriedLink(['5', '6', '7', '6']), $expertise], 'default');
+
+    expect($read)->toBe([5])
+        ->and($counted)->toBe([['location', [6, 7]], ['expertise', [9]]]);
+});
+
+it('moves a spotlight\'s publish tether with a featured provider named by a revision (#1247)', function (): void {
+    ProcessingContext::setSourceSite('https://uamshealth.com');
+    $read = [];
+    carriedRevisions('provider', $read);
+    carriedEntry('clinical_resources', 'holder', ['wordpress_source' => carriedSource(700)]);
+    carriedEntry('people', 'dr-smith', ['wordpress_source' => carriedSource(8)]);
+
+    CarriedReferences::keep([[...carriedLink(['20']), 'source' => 'clinical_resources', 'collection' => 'people', 'field' => ClinicalResourceFieldMapper::FEATURED_PROVIDER]], 'default');
+
+    expect(carriedData('holder')[ClinicalResourceFieldMapper::FEATURED_PROVIDER] ?? null)->toBe(['dr-smith'])
+        ->and(carriedData('holder')[ClinicalResourceFieldMapper::PUBLISH_DEPENDENCY] ?? null)->toBe(['dr-smith']);
+});
