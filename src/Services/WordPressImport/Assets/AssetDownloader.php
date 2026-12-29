@@ -6,7 +6,6 @@ namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets;
 
 use ErrorException;
 use Exception;
-use getID3;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
@@ -58,27 +57,15 @@ class AssetDownloader
     private static array $writtenThisRun = [];
 
     /**
-     * Initializes the AssetDownloader, ensuring getID3 is available.
-     *
-     * @throws RuntimeException If getID3 library is not installed
-     */
-    public function __construct()
-    {
-        // Check if getID3 class is available
-        if (! class_exists('getID3')) {
-            // Throw exception if getID3 library is not installed
-            throw new RuntimeException('The getID3 library is required for asset metadata processing.');
-        }
-    }
-
-    /**
      * Downloads an asset from a URL and stores it in a Statamic container.
      *
      * Streams the asset content via HTTP to a temporary file, then uploads
-     * it to the specified Statamic container. For audio/video assets,
-     * extracts metadata using getID3 and sets duration. Logs progress and
-     * errors via the console output. Ensures temporary resources are cleaned
-     * up immediately after use to minimize memory usage.
+     * it to the specified Statamic container. Logs progress and errors via the
+     * console output. Ensures temporary resources are cleaned up immediately
+     * after use to minimize memory usage.
+     *
+     * Statamic measures the length of audio and video itself, into the asset's
+     * meta, so none is stored here.
      *
      * @param  string  $url  The URL of the asset to download
      * @param  string  $path  The target path in the Statamic container
@@ -280,54 +267,12 @@ class AssetDownloader
             // Upload the file to the Statamic asset container
             $asset->upload($uploadedFile);
 
-            // ---
-            // Process metadata for audio or video assets using getID3
-            // ---
-
-            // Check if asset is audio or video type
-            if (
-                $asset->isAudio()
-                || $asset->isVideo()
-            ) {
-                // Create getID3 instance for metadata extraction
-                $getId3 = new getID3;
-
-                // ---
-                // Analyze the temporary file to extract metadata
-                // ---
-
-                // Analyze file to extract metadata information
-                $fileInfo = $getId3->analyze($tempPath);
-
-                // Initialize metadata array for asset data
-                $metadata = [];
-
-                // Check if playtime duration is available in file info
-                if (
-                    isset($fileInfo['playtime_seconds'])
-                    && is_numeric($fileInfo['playtime_seconds'])
-                ) {
-                    // Set duration metadata if available
-                    $metadata['duration'] = (int) $fileInfo['playtime_seconds'];
-                }
-
-                // Set original WordPress URL metadata
-                $metadata['original_wordpress_url'] = $url;
-
-                // Set metadata on the new asset
-                $asset->data($metadata);
-
-                // Clean up variables to free up memory
-                unset(
-                    $fileInfo,
-                    $getId3
-                );
-            } else { // Handle non-audio/video files
-                // Set original WordPress URL metadata for non-audio/video files
-                $asset->data([
-                    'original_wordpress_url' => $url,
-                ]);
-            }
+            // Add the original WordPress URL to what the site's listeners wrote during the
+            // upload (#1261)
+            $asset->data([
+                ...self::readAssetData($asset),
+                'original_wordpress_url' => $url,
+            ]);
 
             // Save the asset with all metadata
             $asset->save();
@@ -600,6 +545,10 @@ class AssetDownloader
      * again as an inline body image keeps what the first pass wrote
      * (wordpress-importer-archive#489).
      *
+     * Details the site's listeners read from the new file are kept too. The old details are
+     * cleared before the file is replaced, so a listener that fills only empty fields sees
+     * them empty (#1261).
+     *
      * A download that is not a readable image does not replace an image, and a file that
      * cannot be written leaves the asset as it was.
      *
@@ -627,7 +576,9 @@ class AssetDownloader
         $assetKey = "{$container}::{$path}";
 
         // Keep what this run wrote; anything else, edits by hand included, is replaced
-        $carried = isset(self::$writtenThisRun[$assetKey]) ? self::readAssetData($asset) : [];
+        $previous = self::readAssetData($asset);
+        $carried = isset(self::$writtenThisRun[$assetKey]) ? $previous : [];
+        $cleared = false;
 
         try {
             // An image keeps its file unless the download really is one
@@ -635,26 +586,31 @@ class AssetDownloader
                 throw new RuntimeException('The downloaded file does not appear to be a valid image.');
             }
 
+            // Clear what is not kept first, so the site's listeners fill in the new file's details
+            $cleared = true;
+            $asset->data($carried);
+
             // Write the new file over the old one, under the same path
             $asset->reupload(new DownloadedReplacementFile($tempPath, $path));
 
-            // Write the details from this import
-            $metadata = $carried;
-
-            if ($asset->isAudio() || $asset->isVideo()) {
-                $fileInfo = (new getID3)->analyze($tempPath);
-
-                if (isset($fileInfo['playtime_seconds']) && is_numeric($fileInfo['playtime_seconds'])) {
-                    $metadata['duration'] = (int) $fileInfo['playtime_seconds'];
-                }
-
-                unset($fileInfo);
-            }
-
-            $metadata['original_wordpress_url'] = $url;
-            $asset->data($metadata);
+            // Write the details from this import over what the listeners wrote
+            $asset->data([
+                ...self::readAssetData($asset),
+                ...$carried,
+                'original_wordpress_url' => $url,
+            ]);
             $asset->save();
         } catch (Exception $exception) {
+            // Put the old details back, which a failure after the write would have lost
+            if ($cleared) {
+                try {
+                    $asset->data($previous);
+                    $asset->save();
+                } catch (Exception) {
+                    // The first failure is the one reported below
+                }
+            }
+
             $logData = LogContextHelper::enhanceWithEntryContext(
                 [
                     'url' => $url,

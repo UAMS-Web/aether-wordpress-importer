@@ -19,17 +19,22 @@ declare(strict_types=1);
  * @command  php vendor/bin/pest tests/Integration/AssetDownloaderNestedUploadTest.php
  */
 
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
 use Statamic\Assets\Asset;
 use Statamic\Assets\AssetContainer as ConcreteAssetContainer;
+use Statamic\Events\AssetReuploaded;
+use Statamic\Events\AssetUploaded;
 use Statamic\Facades\Asset as AssetFacade;
 use Statamic\Facades\AssetContainer;
 use Statamic\Facades\YAML;
 use Symfony\Component\Console\Output\BufferedOutput;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetDownloader;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\FailedAssetCollector;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\MetadataSetter;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 
 uses(StatamicTestCase::class);
@@ -70,6 +75,7 @@ afterEach(function (): void {
     FailedAssetCollector::clearFailedUrls();
     AssetDownloader::forgetWrittenAssets();
     AssetContainer::find('nested_upload')?->delete();
+    AssetContainer::find('images')?->delete();
     File::deleteDirectory(nestedUploadDiskRoot());
 });
 
@@ -203,4 +209,143 @@ it('leaves an imported image as it was when a later download is not an image (#8
         ->and(\file_get_contents(nestedUploadDiskRoot().'/news/x.png'))->toBe(nestedUploadPng())
         ->and(nestedUploadMetaData())->toBe(['original_wordpress_url' => 'https://93.184.216.34/x.png', 'alt' => 'Kept'])
         ->and(FailedAssetCollector::getFailedUrls())->toBe(['https://93.184.216.34/x.png']);
+});
+
+/**
+ * Fill in an asset's empty fields when its file is stored, as a site's own listener does.
+ *
+ * @param  array<string, mixed>  $values  The values read from the file
+ */
+function nestedUploadSiteFills(array $values): void
+{
+    Event::listen([AssetUploaded::class, AssetReuploaded::class], static function (AssetUploaded|AssetReuploaded $event) use ($values): void {
+        $asset = $event->asset;
+        \assert($asset instanceof Asset);
+
+        foreach ($values as $field => $value) {
+            // Leave a field that already holds something
+            if ($asset->get($field) === null) {
+                $asset->set($field, $value);
+            }
+        }
+
+        $asset->save();
+    });
+}
+
+/**
+ * A one-second silent WAV file.
+ */
+function nestedUploadWav(): string
+{
+    $samples = \str_repeat("\x80", 8000);
+
+    return 'RIFF'.\pack('V', 36 + \strlen($samples)).'WAVEfmt '.\pack('VvvVVvv', 16, 1, 1, 8000, 8000, 1, 8)
+        .'data'.\pack('V', \strlen($samples)).$samples;
+}
+
+it('keeps what the site fills in when a new image is stored (#1261)', function (): void {
+    nestedUploadSiteFills(['copyright' => 'From the file']);
+
+    nestedUploadDownloadAgain(nestedUploadPng());
+
+    expect(nestedUploadMetaData())->toBe([
+        'copyright' => 'From the file',
+        'original_wordpress_url' => 'https://93.184.216.34/x.png',
+    ]);
+});
+
+it('keeps what the site fills in when audio is stored or replaced, and leaves its length to Statamic (#1261)', function (): void {
+    Http::fake(static fn () => Http::response(nestedUploadWav(), 200));
+    nestedUploadSiteFills(['copyright' => 'From the file']);
+    $expected = ['copyright' => 'From the file', 'original_wordpress_url' => 'https://93.184.216.34/x.wav'];
+
+    // The first pass stores the file and the second replaces it
+    foreach (['new', 'replaced'] as $pass) {
+        AssetDownloader::forgetWrittenAssets();
+        (new AssetDownloader)->download('https://93.184.216.34/x.wav', 'news/x.wav', 'nested_upload', new BufferedOutput, 60, 1);
+        $asset = AssetFacade::find('nested_upload::news/x.wav');
+        \assert($asset instanceof Asset);
+        $data = $asset->data();
+        \assert($data instanceof Collection);
+
+        expect($data->all())->toBe($expected, $pass)
+            ->and($asset->duration())->toEqual(1);
+    }
+});
+
+it('replaces an earlier run\'s details with what the site reads from the new file (#1261)', function (): void {
+    nestedUploadDownloadAgain(nestedUploadPng());
+    $asset = AssetFacade::find('nested_upload::news/x.png');
+    \assert($asset instanceof Asset);
+    $asset->set('copyright', 'From the old file');
+    $asset->set('usage_terms', 'Only the old file had these');
+    $asset->save();
+    AssetDownloader::forgetWrittenAssets();
+    nestedUploadSiteFills(['copyright' => 'From the new file']);
+
+    nestedUploadDownloadAgain(nestedUploadPng().'changed');
+
+    expect(nestedUploadMetaData())->toBe([
+        'copyright' => 'From the new file',
+        'original_wordpress_url' => 'https://93.184.216.34/x.png',
+    ]);
+});
+
+it('keeps this run\'s details over what the site writes when the file is replaced (#1261)', function (): void {
+    nestedUploadDownloadAgain(nestedUploadPng());
+    $asset = AssetFacade::find('nested_upload::news/x.png');
+    \assert($asset instanceof Asset);
+    $asset->set('alt', 'From the first pass');
+    $asset->save();
+
+    // This listener overwrites a field whether or not it is empty
+    Event::listen(AssetReuploaded::class, static function (AssetReuploaded $event): void {
+        \assert($event->asset instanceof Asset);
+        $event->asset->set('alt', 'From the file');
+        $event->asset->set('copyright', 'From the file');
+        $event->asset->save();
+    });
+
+    nestedUploadDownloadAgain(nestedUploadPng());
+    $data = nestedUploadMetaData();
+
+    expect($data['alt'] ?? null)->toBe('From the first pass')
+        ->and($data['copyright'] ?? null)->toBe('From the file');
+});
+
+it('lets WordPress details win over what the site fills in (#1261)', function (): void {
+    $images = AssetContainer::make('images');
+    \assert($images instanceof ConcreteAssetContainer);
+    $images->disk('nested_upload');
+    $images->save();
+    Http::fake(static fn () => Http::response(nestedUploadPng(), 200));
+    nestedUploadSiteFills(['title' => 'File title', 'alt' => 'File alt', 'caption' => 'File caption', 'copyright' => 'From the file']);
+
+    (new AssetDownloader)->download('https://93.184.216.34/x.png', 'news/x.png', 'images', new BufferedOutput, 60, 1);
+    (new MetadataSetter)->setFileMetadata('news/x.png', 'images', null, 'WordPress title');
+    (new MetadataSetter)->setImageMetadata('news/x.png', 'images', 'WordPress alt', 'WordPress caption');
+    $data = nestedUploadMetaData();
+
+    expect($data['title'] ?? null)->toBe('WordPress title')
+        ->and($data['alt'] ?? null)->toBe('WordPress alt')
+        ->and($data['caption'] ?? null)->toBe('WordPress caption')
+        ->and($data['copyright'] ?? null)->toBe('From the file');
+});
+
+it('puts the old details back when the replacement fails after the file is written (#1261)', function (): void {
+    nestedUploadDownloadAgain(nestedUploadPng());
+    $asset = AssetFacade::find('nested_upload::news/x.png');
+    \assert($asset instanceof Asset);
+    $asset->set('alt', 'Kept');
+    $asset->save();
+    AssetDownloader::forgetWrittenAssets();
+    Event::listen(AssetReuploaded::class, static function (): never {
+        throw new RuntimeException('The thumbnail could not be written.');
+    });
+
+    $saved = nestedUploadDownloadAgain(nestedUploadPng());
+
+    expect($saved)->toBeNull()
+        ->and(nestedUploadMetaData())->toBe(['original_wordpress_url' => 'https://93.184.216.34/x.png', 'alt' => 'Kept']);
 });

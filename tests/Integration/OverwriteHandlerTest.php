@@ -50,10 +50,7 @@ final class OverwriteHandlerTestDownloader extends AssetDownloader
      *
      * @param  list<?string>  $results  The result of each call
      */
-    public function __construct(public array $results)
-    {
-        parent::__construct();
-    }
+    public function __construct(public array $results) {}
 
     /**
      * Record the call and return the next result.

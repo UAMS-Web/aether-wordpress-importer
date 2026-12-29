@@ -71,13 +71,11 @@ final class AssetDownloaderPathsAsset extends Asset
      * Start an asset with the given behavior.
      *
      * @param  ?Throwable  $uploadFailure  What the upload throws, or null to succeed
-     * @param  bool  $media  Whether the asset is audio
      * @param  mixed  $savedPath  What path() returns after the save
      * @param  bool  $stored  Whether exists() reports the source stored
      */
     public function __construct(
         public ?Throwable $uploadFailure = null,
-        public bool $media = false,
         public mixed $savedPath = 'news/x.jpg',
         public bool $stored = false,
     ) {
@@ -125,22 +123,6 @@ final class AssetDownloaderPathsAsset extends Asset
         $this->written[] = \is_array($data) ? $data : [];
 
         return $this;
-    }
-
-    /**
-     * Report whether the asset is audio.
-     */
-    public function isAudio(): bool
-    {
-        return $this->media;
-    }
-
-    /**
-     * Report the asset is not video.
-     */
-    public function isVideo(): bool
-    {
-        return false;
     }
 
     /**
@@ -238,7 +220,7 @@ final class AssetDownloaderPathsExisting extends Asset
     public string $reuploadedFrom = '';
 
     /**
-     * The data written to the asset.
+     * The data the asset held at each save.
      *
      * @var list<array<int|string, mixed>>
      */
@@ -255,13 +237,11 @@ final class AssetDownloaderPathsExisting extends Asset
      * @param  mixed  $read  What data() returns
      * @param  ?Throwable  $reuploadFailure  What the replacement throws, or null to succeed
      * @param  bool  $image  Whether the asset is an image
-     * @param  bool  $media  Whether the asset is audio
      */
     public function __construct(
         public mixed $read,
         public ?Throwable $reuploadFailure = null,
         public bool $image = false,
-        public bool $media = false,
     ) {
         parent::__construct();
 
@@ -269,7 +249,7 @@ final class AssetDownloaderPathsExisting extends Asset
     }
 
     /**
-     * Return the chosen data, or record a write.
+     * Return the data, or replace it as a real asset does.
      *
      * @param  mixed  $data  The data, or null to read
      * @return mixed The data, or the asset
@@ -280,7 +260,7 @@ final class AssetDownloaderPathsExisting extends Asset
             return $this->read;
         }
 
-        $this->written[] = \is_array($data) ? $data : [];
+        $this->read = new Collection(\is_array($data) ? $data : []);
 
         return $this;
     }
@@ -318,29 +298,14 @@ final class AssetDownloaderPathsExisting extends Asset
     }
 
     /**
-     * Report whether the asset is audio.
-     */
-    public function isAudio(): bool
-    {
-        return $this->media;
-    }
-
-    /**
-     * Report the asset is not video.
-     */
-    public function isVideo(): bool
-    {
-        return false;
-    }
-
-    /**
-     * Record the save.
+     * Record the save and the data it stores.
      *
      * @return bool Always true
      */
     public function save()
     {
         $this->saves++;
+        $this->written[] = $this->read instanceof Collection ? $this->read->all() : [];
 
         return true;
     }
@@ -484,20 +449,6 @@ function assetDownloaderPathsFile(string $bytes): string
 }
 
 /**
- * A one-second silent mono WAV file.
- *
- * @return string The bytes
- */
-function assetDownloaderPathsWav(): string
-{
-    $samples = \str_repeat("\0\0", 8000);
-
-    return 'RIFF'.\pack('V', 36 + \strlen($samples)).'WAVE'
-        .'fmt '.\pack('VvvVVvv', 16, 1, 1, 8000, 16000, 2, 16)
-        .'data'.\pack('V', \strlen($samples)).$samples;
-}
-
-/**
  * A 1x1 PNG.
  *
  * @return string The bytes
@@ -625,26 +576,6 @@ describe('a successful download', function (): void {
         }],
     ]);
 
-    it('stamps a replaced audio file\'s duration', function (): void {
-        Http::fake(['https://93.184.216.34/x.jpg' => Http::response(assetDownloaderPathsWav(), 200)]);
-        $existing = new AssetDownloaderPathsExisting(new Collection(['title' => 'By hand']), media: true);
-        assetDownloaderPathsContainer(new AssetDownloaderPathsAsset, $existing);
-
-        assetDownloaderPathsDownload('https://93.184.216.34/x.jpg', new BufferedOutput);
-
-        expect($existing->written)->toBe([['duration' => 1, 'original_wordpress_url' => 'https://93.184.216.34/x.jpg']]);
-    });
-
-    it('stamps no duration on replaced audio that has none', function (): void {
-        Http::fake(['https://93.184.216.34/x.jpg' => Http::response('not audio', 200)]);
-        $existing = new AssetDownloaderPathsExisting(new Collection, media: true);
-        assetDownloaderPathsContainer(new AssetDownloaderPathsAsset, $existing);
-
-        assetDownloaderPathsDownload('https://93.184.216.34/x.jpg', new BufferedOutput);
-
-        expect($existing->written)->toBe([['original_wordpress_url' => 'https://93.184.216.34/x.jpg']]);
-    });
-
     it('replaces an image with a download that is one', function (): void {
         Http::fake(['https://93.184.216.34/x.jpg' => Http::response(assetDownloaderPathsPng(), 200)]);
         $existing = new AssetDownloaderPathsExisting(new Collection, image: true);
@@ -652,36 +583,6 @@ describe('a successful download', function (): void {
 
         expect(assetDownloaderPathsDownload('https://93.184.216.34/x.jpg', new BufferedOutput))->toBe('news/x.jpg')
             ->and($existing->reuploads)->toHaveCount(1);
-    });
-
-    it('stamps a new audio file\'s duration in whole seconds', function (): void {
-        Http::fake(['https://93.184.216.34/x.jpg' => Http::response(assetDownloaderPathsWav(), 200)]);
-        $asset = new AssetDownloaderPathsAsset(media: true);
-        assetDownloaderPathsContainer($asset);
-
-        assetDownloaderPathsDownload('https://93.184.216.34/x.jpg', new BufferedOutput);
-
-        expect($asset->written)->toBe([['duration' => 1, 'original_wordpress_url' => 'https://93.184.216.34/x.jpg']]);
-    });
-
-    it('stamps no duration on a new file that is not audio or video', function (): void {
-        Http::fake(['https://93.184.216.34/x.jpg' => Http::response(assetDownloaderPathsWav(), 200)]);
-        $asset = new AssetDownloaderPathsAsset;
-        assetDownloaderPathsContainer($asset);
-
-        assetDownloaderPathsDownload('https://93.184.216.34/x.jpg', new BufferedOutput);
-
-        expect($asset->written)->toBe([['original_wordpress_url' => 'https://93.184.216.34/x.jpg']]);
-    });
-
-    it('stamps no duration on audio that has none', function (): void {
-        Http::fake(['https://93.184.216.34/x.jpg' => Http::response('not audio', 200)]);
-        $asset = new AssetDownloaderPathsAsset(media: true);
-        assetDownloaderPathsContainer($asset);
-
-        assetDownloaderPathsDownload('https://93.184.216.34/x.jpg', new BufferedOutput);
-
-        expect($asset->written)->toBe([['original_wordpress_url' => 'https://93.184.216.34/x.jpg']]);
     });
 });
 
@@ -695,8 +596,7 @@ describe('a failed replacement', function (): void {
 
         expect(assetDownloaderPathsDownload('https://93.184.216.34/x.jpg', $output, skipOnFailure: $skip))->toBe($expected)
             ->and($existing->deleted)->toBeFalse()
-            ->and($existing->written)->toBe([])
-            ->and($existing->saves)->toBe(0)
+            ->and($existing->written)->toBe([['alt' => 'Kept']])
             ->and(FailedAssetCollector::getFailedUrls())->toBe(['https://93.184.216.34/x.jpg'])
             ->and(assetDownloaderPathsLines($output))->toBe(["      - Failed to replace asset 'news/x.jpg', so it was left as it was: Disk full", ...$extra])
             ->and($log->entries)->toBe([[
