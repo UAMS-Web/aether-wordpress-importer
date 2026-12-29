@@ -19,6 +19,7 @@ declare(strict_types=1);
  * @command  php vendor/bin/pest tests/Integration/AssetDownloaderNestedUploadTest.php
  */
 
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
@@ -265,8 +266,10 @@ it('keeps what the site fills in when audio is stored or replaced, and leaves it
         (new AssetDownloader)->download('https://93.184.216.34/x.wav', 'news/x.wav', 'nested_upload', new BufferedOutput, 60, 1);
         $asset = AssetFacade::find('nested_upload::news/x.wav');
         \assert($asset instanceof Asset);
+        $data = $asset->data();
+        \assert($data instanceof Collection);
 
-        expect($asset->data()->all())->toBe($expected, $pass)
+        expect($data->all())->toBe($expected, $pass)
             ->and($asset->duration())->toEqual(1);
     }
 });
