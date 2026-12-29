@@ -71,9 +71,9 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  * profile page (#1158). A level already stored that hides the person further, `references`
  * or `withheld`, is kept. Its worker subtypes and Workday ids are still written, so the
  * record of who the worker was survives. An active provider keeps whichever level its entry
- * already stores, since WordPress has none to give and an overwrite replaces the entry's
- * data (#1173); one an earlier run wrote `listed` as inactive is reported as a value to
- * check, since it has no profile page until an editor changes the level.
+ * already stores, since WordPress has none to give (#1173); one an earlier run wrote
+ * `listed` as inactive is reported as a value to check, since it has no profile page
+ * until an editor changes the level.
  *
  * A provider with at least one mapped credential answers the `person` blueprint's
  * `credentials_query` question yes, which the Control Panel needs to show the credentials
@@ -436,7 +436,7 @@ class ProviderEntryCreator extends BaseEntryCreator
         ];
 
         // Answer the credentials question: yes beside mapped credentials, and an editor's no kept when
-        // WordPress has none, since an overwrite replaces the entry's data (#1165)
+        // WordPress has none, since the owned fields below are otherwise cleared (#1165)
         if (($data['credentials'] ?? []) !== []) {
             $data[self::CREDENTIALS_QUERY_FIELD] = true;
         } elseif ($existing?->get(self::CREDENTIALS_QUERY_FIELD) === false) {
@@ -529,7 +529,7 @@ class ProviderEntryCreator extends BaseEntryCreator
      * The visibility level an inactive provider is written at: `listed`, or the level its entry
      * already stores when that hides the person further (#1158).
      *
-     * An overwrite replaces the entry's data, so a level kept here is one the rerun writes back.
+     * The import always writes the level of an inactive provider, so a level kept here is one it writes back.
      *
      * @param  Entry|null  $existing  The provider's entry from an earlier run, if any
      * @return string The visibility level

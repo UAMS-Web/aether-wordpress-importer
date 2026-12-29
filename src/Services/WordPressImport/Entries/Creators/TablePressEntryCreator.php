@@ -24,6 +24,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\C
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\Concerns\FiltersTablePressVisibility;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\Concerns\MapsTablePressTableOptions;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\Concerns\WarnsOfUnsupportedTablePressFeatures;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\EntryOverwriter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\ContentStreamFactory;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlStreamParser;
@@ -916,6 +917,11 @@ class TablePressEntryCreator extends BaseEntryCreator
         // Keep the editors-only switch, page password and unpublish date an editor set on the table (#1175)
         $protectionNotes = EditorProtections::notes($protectedEntry, $data);
         $data = EditorProtections::keep($protectedEntry, $data);
+
+        // Keep every other stored field the import does not write (#1176)
+        if ($protectedEntry instanceof Entry) {
+            $data = EntryOverwriter::merge($protectedEntry, $data);
+        }
 
         // Save the entry
         $entry->data($data);

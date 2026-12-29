@@ -165,7 +165,7 @@ it('leaves the id written by the first import still resolvable', function (): vo
     expect(EntryFacade::find($reference))->not->toBeNull();
 });
 
-it('drops a field filled in by hand when the post is imported again (#817)', function (): void {
+it('replaces an edited field it writes, and keeps one it does not, when the post is imported again (#817, #1199)', function (): void {
     $export = postReimportExport();
     $first = postReimportRun($export);
     $entry = EntryFacade::find($first['persisted']);
@@ -182,7 +182,7 @@ it('drops a field filled in by hand when the post is imported again (#817)', fun
     $updated = EntryFacade::find($first['persisted']);
 
     postReimportExpectOverwrote($second);
-    expect($updated instanceof Entry ? [$updated->get('title'), $updated->get('note')] : null)->toBe(['Hello World', null]);
+    expect($updated instanceof Entry ? [$updated->get('title'), $updated->get('note')] : null)->toBe(['Hello World', 'Added by hand']);
 });
 
 /**

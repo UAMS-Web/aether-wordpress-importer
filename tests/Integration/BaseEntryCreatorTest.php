@@ -1216,7 +1216,7 @@ describe('the entry half, more closely', function (): void {
             ->and(baseEntryLogged($warnings)[0][1] ?? null)->toBe(['post_date_gmt' => '', 'post_date' => '2030-01-02 03:04:05', 'publish_at' => '2030-01-02 09:04']);
     });
 
-    it('updates the entry it overwrites in place, dropping a field edited by hand', function (): void {
+    it('updates the entry it overwrites in place, keeping a field it does not write (#1199)', function (): void {
         baseEntryCollection(['note']);
         $existing = baseEntryMake('thing-7-AAAAAAAAAAAAAAAA', 'thing');
         $existing->set('note', 'By hand');
@@ -1232,7 +1232,7 @@ describe('the entry half, more closely', function (): void {
 
         expect($deleted->getArrayCopy())->toBe([])
             ->and(baseEntrySlugs())->toBe(['thing-7-AAAAAAAAAAAAAAAA' => 'thing'])
-            ->and($saved instanceof Entry ? [$saved->get('title'), $saved->get('note')] : null)->toBe(['New', null])
+            ->and($saved instanceof Entry ? [$saved->get('title'), $saved->get('note')] : null)->toBe(['New', 'By hand'])
             ->and($output->fetch())->toContain("Created entry 'thing'");
     });
 
@@ -1250,9 +1250,51 @@ describe('the entry half, more closely', function (): void {
         baseEntryProbe()->call('saveEntry', 'things', 'default', 'thing', ['title' => 'New', 'editors_only' => false, 'id' => 'thing-7-BBBBBBBBBBBBBBBB'], new BufferedOutput);
         $saved = EntryFacade::find('thing-7-AAAAAAAAAAAAAAAA');
 
-        // The protections stay, and an ordinary hand-edited field is still replaced
+        // The protections stay, and so does an ordinary field the import does not write
         expect($saved instanceof Entry ? [$saved->get('editors_only'), $saved->get('password_protected'), $saved->get('visibility_password'), $saved->get('is_password_hashed'), $saved->get('unpublish_at'), $saved->get('note')] : null)
-            ->toBe([true, true, 'hash', true, '2027-01-01 09:00', null]);
+            ->toBe([true, true, 'hash', true, '2027-01-01 09:00', 'By hand']);
+    });
+
+    it('clears a stored field the import writes as empty when it overwrites (#1199)', function (): void {
+        baseEntryCollection(['note', 'summary', 'links']);
+        $existing = baseEntryMake('thing-7-AAAAAAAAAAAAAAAA', 'thing');
+        $existing->set('note', 'By hand');
+        $existing->set('summary', 'Imported before');
+        $existing->set('links', ['one', 'two']);
+        $existing->save();
+
+        baseEntryProbe()->call('saveEntry', 'things', 'default', 'thing', ['title' => 'New', 'summary' => null, 'links' => [], 'id' => 'thing-7-BBBBBBBBBBBBBBBB'], new BufferedOutput);
+        $saved = EntryFacade::find('thing-7-AAAAAAAAAAAAAAAA');
+
+        expect($saved instanceof Entry ? [$saved->get('note'), $saved->get('summary'), $saved->get('links')] : null)
+            ->toBe(['By hand', null, []]);
+    });
+
+    it('publishes an entry an earlier overwrite in the same run left unpublished (#1199)', function (): void {
+        baseEntryCollection();
+        baseEntryMake('thing-7-AAAAAAAAAAAAAAAA', 'thing');
+        $probe = baseEntryProbe();
+
+        // The first save leaves `published: false` in the data of the entry held in memory
+        $probe->call('saveEntry', 'things', 'default', 'thing', ['title' => 'Draft', 'published' => false, 'id' => 'thing-7-BBBBBBBBBBBBBBBB'], new BufferedOutput);
+        $draft = EntryFacade::find('thing-7-AAAAAAAAAAAAAAAA');
+        $probe->call('saveEntry', 'things', 'default', 'thing', ['title' => 'Live', 'published' => true, 'id' => 'thing-7-CCCCCCCCCCCCCCCC'], new BufferedOutput);
+        $live = EntryFacade::find('thing-7-AAAAAAAAAAAAAAAA');
+
+        expect($draft instanceof Entry ? $draft->published() : null)->toBeFalse()
+            ->and($live instanceof Entry ? [$live->published(), $live->get('published')] : null)->toBe([true, null]);
+    });
+
+    it('writes a new entry with nothing but the data it was given (#1199)', function (): void {
+        baseEntryCollection(['note']);
+        $existing = baseEntryMake('thing-7-AAAAAAAAAAAAAAAA', 'thing');
+        $existing->set('note', 'By hand');
+        $existing->save();
+
+        baseEntryProbe()->call('saveEntry', 'things', 'default', 'another', ['title' => 'Another', 'id' => 'another-8-BBBBBBBBBBBBBBBB'], new BufferedOutput);
+        $saved = EntryFacade::find('another-8-BBBBBBBBBBBBBBBB');
+
+        expect($saved instanceof Entry ? [$saved->get('title'), $saved->has('note')] : null)->toBe(['Another', false]);
     });
 
     it('keeps the protections on a localized entry on a second site, and reports a dropped publish date (#1175)', function (): void {
