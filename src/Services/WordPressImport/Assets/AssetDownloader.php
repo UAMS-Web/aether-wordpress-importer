@@ -314,8 +314,11 @@ class AssetDownloader
                 // Set original WordPress URL metadata
                 $metadata['original_wordpress_url'] = $url;
 
-                // Set metadata on the new asset
-                $asset->data($metadata);
+                // Add it to what the site's listeners wrote during the upload (#1261)
+                $asset->data([
+                    ...self::readAssetData($asset),
+                    ...$metadata,
+                ]);
 
                 // Clean up variables to free up memory
                 unset(
@@ -323,8 +326,10 @@ class AssetDownloader
                     $getId3
                 );
             } else { // Handle non-audio/video files
-                // Set original WordPress URL metadata for non-audio/video files
+                // Add the original WordPress URL to what the site's listeners wrote during the
+                // upload (#1261)
                 $asset->data([
+                    ...self::readAssetData($asset),
                     'original_wordpress_url' => $url,
                 ]);
             }
@@ -600,6 +605,10 @@ class AssetDownloader
      * again as an inline body image keeps what the first pass wrote
      * (wordpress-importer-archive#489).
      *
+     * Details the site's listeners read from the new file are kept too. The old details are
+     * cleared before the file is replaced, so a listener that fills only empty fields sees
+     * them empty (#1261).
+     *
      * A download that is not a readable image does not replace an image, and a file that
      * cannot be written leaves the asset as it was.
      *
@@ -627,7 +636,9 @@ class AssetDownloader
         $assetKey = "{$container}::{$path}";
 
         // Keep what this run wrote; anything else, edits by hand included, is replaced
-        $carried = isset(self::$writtenThisRun[$assetKey]) ? self::readAssetData($asset) : [];
+        $previous = self::readAssetData($asset);
+        $carried = isset(self::$writtenThisRun[$assetKey]) ? $previous : [];
+        $cleared = false;
 
         try {
             // An image keeps its file unless the download really is one
@@ -635,11 +646,18 @@ class AssetDownloader
                 throw new RuntimeException('The downloaded file does not appear to be a valid image.');
             }
 
+            // Clear what is not kept first, so the site's listeners fill in the new file's details
+            $cleared = true;
+            $asset->data($carried);
+
             // Write the new file over the old one, under the same path
             $asset->reupload(new DownloadedReplacementFile($tempPath, $path));
 
-            // Write the details from this import
-            $metadata = $carried;
+            // Write the details from this import over what the listeners wrote
+            $metadata = [
+                ...self::readAssetData($asset),
+                ...$carried,
+            ];
 
             if ($asset->isAudio() || $asset->isVideo()) {
                 $fileInfo = (new getID3)->analyze($tempPath);
@@ -655,6 +673,16 @@ class AssetDownloader
             $asset->data($metadata);
             $asset->save();
         } catch (Exception $exception) {
+            // Put the old details back, which a failure after the write would have lost
+            if ($cleared) {
+                try {
+                    $asset->data($previous);
+                    $asset->save();
+                } catch (Exception) {
+                    // The first failure is the one reported below
+                }
+            }
+
             $logData = LogContextHelper::enhanceWithEntryContext(
                 [
                     'url' => $url,

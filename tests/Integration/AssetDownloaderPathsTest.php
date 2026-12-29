@@ -238,7 +238,7 @@ final class AssetDownloaderPathsExisting extends Asset
     public string $reuploadedFrom = '';
 
     /**
-     * The data written to the asset.
+     * The data the asset held at each save.
      *
      * @var list<array<int|string, mixed>>
      */
@@ -269,7 +269,7 @@ final class AssetDownloaderPathsExisting extends Asset
     }
 
     /**
-     * Return the chosen data, or record a write.
+     * Return the data, or replace it as a real asset does.
      *
      * @param  mixed  $data  The data, or null to read
      * @return mixed The data, or the asset
@@ -280,7 +280,7 @@ final class AssetDownloaderPathsExisting extends Asset
             return $this->read;
         }
 
-        $this->written[] = \is_array($data) ? $data : [];
+        $this->read = new Collection(\is_array($data) ? $data : []);
 
         return $this;
     }
@@ -334,13 +334,14 @@ final class AssetDownloaderPathsExisting extends Asset
     }
 
     /**
-     * Record the save.
+     * Record the save and the data it stores.
      *
      * @return bool Always true
      */
     public function save()
     {
         $this->saves++;
+        $this->written[] = $this->read instanceof Collection ? $this->read->all() : [];
 
         return true;
     }
@@ -695,8 +696,7 @@ describe('a failed replacement', function (): void {
 
         expect(assetDownloaderPathsDownload('https://93.184.216.34/x.jpg', $output, skipOnFailure: $skip))->toBe($expected)
             ->and($existing->deleted)->toBeFalse()
-            ->and($existing->written)->toBe([])
-            ->and($existing->saves)->toBe(0)
+            ->and($existing->written)->toBe([['alt' => 'Kept']])
             ->and(FailedAssetCollector::getFailedUrls())->toBe(['https://93.184.216.34/x.jpg'])
             ->and(assetDownloaderPathsLines($output))->toBe(["      - Failed to replace asset 'news/x.jpg', so it was left as it was: Disk full", ...$extra])
             ->and($log->entries)->toBe([[
