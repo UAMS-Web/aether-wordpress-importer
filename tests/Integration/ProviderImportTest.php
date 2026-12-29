@@ -667,6 +667,34 @@ it('keeps the level an editor stored on an active provider when the import runs 
     'not a string' => [true, true],
 ]);
 
+it('gives an additional file of an active provider the level the stored entry holds, and nothing that is not a level (#1199)', function (mixed $stored, ?string $expected): void {
+    providerImportRun();
+    $original = providerEntry('leonard-mccoy');
+    $original->set('visibility_level', $stored);
+    $original->save();
+
+    providerImportRun('Create an additional file');
+
+    // Every entry of the same provider but the original
+    $levels = [];
+
+    foreach (EntryFacade::all() as $entry) {
+        if ($entry instanceof Entry && $entry->id() !== $original->id() && $entry->get('original_wordpress_url') === $original->get('original_wordpress_url')) {
+            $levels[] = $entry->get('visibility_level');
+        }
+    }
+
+    expect($levels)->toBe([$expected]);
+})->with([
+    'withheld' => ['withheld', 'withheld'],
+    'references' => ['references', 'references'],
+    'listed' => ['listed', 'listed'],
+    'full' => ['full', 'full'],
+    'not a level' => ['hidden', null],
+    // A loose comparison would read `true` as equal to every level
+    'not a string' => [true, null],
+]);
+
 it('keeps the editors-only switch, page password and unpublish date an editor stored when the import runs again (#1173)', function (): void {
     providerImportRun();
 
