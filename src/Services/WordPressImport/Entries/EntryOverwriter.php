@@ -70,6 +70,7 @@ final class EntryOverwriter
         $stored = $existingEntry->data();
 
         // An entry always holds its data in a collection; the check only narrows the type
+        // owner: @joshdaugherty, review: 2027-03-29
         // @pest-mutate-ignore: InstanceOfToTrue
         $kept = $stored instanceof Collection ? $stored->except(self::NOT_KEPT)->all() : [];
 
