@@ -2051,7 +2051,7 @@ The standalone test bases now refuse stray HTTP: `StatamicTestCase` for `tests/I
 
 ## 2026-12-27 An overwriting import keeps every stored field it does not write (#1176)
 
-**Decided by the project owner on 2026-12-27: option (a).** An overwrite keeps every stored field the import does not write. Every field the import does write is always written, including an explicit empty value, so a field WordPress emptied since the last run is cleared. It applies to every content type that saves through `saveEntry()`. Since #1199 `EntryOverwriter::merge()` does this for every type.
+**Decided by the project owner on 2026-12-27: option (a).** An overwrite keeps every stored field the import does not write. Every field the import does write is always written, including an explicit empty value, so a field WordPress emptied since the last run is cleared. It applies to every content type that saves through `saveEntry()`. Since #1199 the save does this for every such type.
 
 **What it costs.** `saveEntry()` merges `$data` over the stored data instead of replacing it (#1199). Before that is safe, each of the fifteen `saveEntry()` call sites must write every field it owns on every import, with an explicit empty value where WordPress has none, because a key a mapper leaves out would otherwise keep a stale value (#1184 to #1198, one per creator). #1199 is blocked by all fifteen.
 
