@@ -1282,7 +1282,7 @@ describe('the entry half, more closely', function (): void {
         $live = EntryFacade::find('thing-7-AAAAAAAAAAAAAAAA');
 
         expect($draft instanceof Entry ? $draft->published() : null)->toBeFalse()
-            ->and($live instanceof Entry ? [$live->published(), $live->fileData()['published'] ?? null] : null)->toBe([true, null]);
+            ->and($live instanceof Entry ? [$live->published(), $live->get('published')] : null)->toBe([true, null]);
     });
 
     it('writes a new entry with nothing but the data it was given (#1199)', function (): void {

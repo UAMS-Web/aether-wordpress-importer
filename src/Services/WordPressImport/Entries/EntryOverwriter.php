@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries;
 
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\File as LocalFile;
 use RuntimeException;
 use Statamic\Entries\Entry;
@@ -66,9 +67,13 @@ final class EntryOverwriter
         Entry $existingEntry,
         array $data
     ): array {
-        $stored = \array_diff_key($existingEntry->data()->all(), \array_flip(self::NOT_KEPT));
+        $stored = $existingEntry->data();
 
-        return \array_replace($stored, $data);
+        // An entry always holds its data in a collection; the check only narrows the type
+        // @pest-mutate-ignore: InstanceOfToTrue
+        $kept = $stored instanceof Collection ? $stored->except(self::NOT_KEPT)->all() : [];
+
+        return \array_replace($kept, $data);
     }
 
     /**
