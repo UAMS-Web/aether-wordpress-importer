@@ -549,7 +549,7 @@ class ClinicalResourceEntryCreator extends BaseEntryCreator
         // @pest-mutate-ignore: InstanceOfToTrue
         $handle = $blueprint instanceof Blueprint ? $blueprint->handle() : null;
 
-        return \in_array($handle, ClinicalResourceFieldMapper::BLUEPRINTS, true) ? $handle : null;
+        return array_find(ClinicalResourceFieldMapper::BLUEPRINTS, static fn (string $known): bool => $known === $handle);
     }
 
     /**

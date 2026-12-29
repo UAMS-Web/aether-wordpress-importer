@@ -1320,6 +1320,16 @@ it('clears the fields only the previous type owns when an overwrite changes the 
     'spotlight to article' => ['provider_spotlight', 'text', ['spotlight_qa', 'spotlight_phone', 'spotlight_image_wide', 'featured_provider', 'publish_depends_on']],
 ]);
 
+it("clears the new type's own fields WordPress has no value for when an overwrite changes the type (#1252)", function (): void {
+    resourceImportRun([resourcePost(656, 'new-type-empty', ['clinical_resource_type' => 'text'])]);
+    resourceStore('new-type-empty', ['segments' => ['stale'], 'intro' => ['stale']]);
+
+    resourceImportRun([resourcePost(656, 'new-type-empty', ['clinical_resource_type' => 'video'])]);
+
+    expect(resourceEntry('new-type-empty')->get('segments'))->toBeNull()
+        ->and(resourceEntry('new-type-empty')->get('intro'))->toBeNull();
+});
+
 it('clears the credit toggle when an overwrite changes the type to one without the field (#1252)', function (): void {
     resourceCreditToggle('article');
     resourceImportRun([resourcePost(651, 'loses-toggle', ['clinical_resource_type' => 'text'])]);
