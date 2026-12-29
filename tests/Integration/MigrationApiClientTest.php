@@ -1180,3 +1180,21 @@ it('checks the ids of a run by the total of a page past them, on the site the ru
         ['include' => ['8', '9'], 'page' => '3', 'per_page' => '1', 'site' => '12'],
     ])->and(ImportWarningManager::getWarnings('migration_api', 'post_ids_check_failed'))->toBe([]);
 });
+
+it('sends every request of a run over one connection (#1246)', function (): void {
+    $process = proc_open([PHP_BINARY, dirname(__DIR__).'/Support/keep-alive-server.php'], [1 => ['pipe', 'w']], $pipes);
+    assert(is_resource($process) && is_resource($pipes[1]));
+
+    try {
+        $address = 'http://127.0.0.1:'.trim((string) fgets($pipes[1]));
+        // The one real address a case here may reach
+        Http::allowStrayRequests([$address.'/*']);
+        $client = new Client($address, 'shhh');
+
+        $connections = [$client->get('ids/1'), $client->get('ids/2'), $client->get('posts/page')];
+    } finally {
+        proc_terminate($process);
+    }
+
+    expect($connections)->toBe([['connection' => 1], ['connection' => 1], ['connection' => 1]]);
+});
