@@ -254,16 +254,21 @@ it('keeps what the site fills in when a new image is stored (#1261)', function (
     ]);
 });
 
-it('keeps what the site fills in when new audio is stored (#1261)', function (): void {
+it('keeps what the site fills in when audio is stored or replaced, and leaves its length to Statamic (#1261)', function (): void {
     Http::fake(static fn () => Http::response(nestedUploadWav(), 200));
     nestedUploadSiteFills(['copyright' => 'From the file']);
+    $expected = ['copyright' => 'From the file', 'original_wordpress_url' => 'https://93.184.216.34/x.wav'];
 
-    (new AssetDownloader)->download('https://93.184.216.34/x.wav', 'news/x.wav', 'nested_upload', new BufferedOutput, 60, 1);
-    $asset = AssetFacade::find('nested_upload::news/x.wav');
-    \assert($asset instanceof Asset);
+    // The first pass stores the file and the second replaces it
+    foreach (['new', 'replaced'] as $pass) {
+        AssetDownloader::forgetWrittenAssets();
+        (new AssetDownloader)->download('https://93.184.216.34/x.wav', 'news/x.wav', 'nested_upload', new BufferedOutput, 60, 1);
+        $asset = AssetFacade::find('nested_upload::news/x.wav');
+        \assert($asset instanceof Asset);
 
-    expect($asset->get('copyright'))->toBe('From the file')
-        ->and($asset->get('original_wordpress_url'))->toBe('https://93.184.216.34/x.wav');
+        expect($asset->data()->all())->toBe($expected, $pass)
+            ->and($asset->duration())->toEqual(1);
+    }
 });
 
 it('replaces an earlier run\'s details with what the site reads from the new file (#1261)', function (): void {

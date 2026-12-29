@@ -889,12 +889,11 @@ The `src/Services/WordPressImport/Assets` directory contains several classes tha
 - **Key Functionality**:
   - Downloads assets from URLs and stores them in Statamic containers.
   - Streams asset content via HTTP to a temporary file, then uploads it to the specified Statamic container.
-  - Extracts metadata for audio/video assets using getID3 and sets duration.
+  - Stores no audio or video duration: Statamic measures it into the asset's meta, which is what `duration` reads.
   - Adds its own values to what the site's upload listeners wrote to the asset, for a new file and a replaced one. On a replaced file the old values are cleared before the file is written, and put back if the replacement fails (#1261).
   - Logs progress and errors via the console output and ensures temporary resources are cleaned up immediately after use.
   - **Returns the actual final asset path as created by Statamic after upload, which may differ from the original filename due to Statamic's filename sanitization (e.g., en dash to dash, lowercasing, etc).**
 - **Methods**:
-  - `__construct()`: Initializes the downloader, ensuring getID3 is available.
   - `download()`: Downloads an asset from a URL and stores it in a Statamic container. **Returns the actual sanitized asset path as created by Statamic.**
 
 ### MetadataSetter
