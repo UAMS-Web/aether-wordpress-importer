@@ -997,8 +997,8 @@ class PeopleEntryCreator extends BaseEntryCreator
                 'PeopleEntryCreator::createEntries'
             );
 
-            // Keep the visibility level an editor set, which WordPress has no value for and an
-            // overwrite would otherwise drop, making a hidden person public again (#1173)
+            // Write back the visibility level an editor set, which WordPress has no value for, so
+            // an overwrite never makes a hidden person public again (#1173)
             $storedVisibility = $this->findExistingEntry($collectionHandle, $site, $entryId, $entrySlug)?->get(ProviderEntryCreator::VISIBILITY_FIELD);
 
             if (\in_array($storedVisibility, ProviderEntryCreator::VISIBILITY_LEVELS, true)) {

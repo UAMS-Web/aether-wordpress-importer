@@ -40,8 +40,8 @@ trait SavesEntries
      * Save an entry with date handling and overwrite behavior.
      *
      * Handles entry saving based on the configured overwrite behavior:
-     *   - "Overwrite": Updates the existing entry in place, replacing its data. A
-     *     refused or failed save leaves it as it was.
+     *   - "Overwrite": Updates the existing entry in place, keeping each stored field
+     *     `$data` does not carry. A refused or failed save leaves it as it was.
      *   - "Skip": Skips saving if entry exists.
      *   - "Create an additional file": Saves a new entry under `{slug}_copy-{n}`, with
      *     a new ID if the existing entry holds the one given.
@@ -277,11 +277,14 @@ trait SavesEntries
         if ($overwrittenEntry instanceof Entry) {
             $data = WordPressParent::carry($data, $overwrittenEntry);
 
-            // Keep the editors-only switch, page password and unpublish date an editor set, which
-            // the replaced data would otherwise drop, making a hidden entry public again; what an
-            // editor should check is reported once the save succeeds (#1173, #1175)
+            // Keep the editors-only switch, page password and unpublish date an editor set, even where
+            // the import writes them as off or empty, so a hidden entry is not made public again; what
+            // an editor should check is reported once the save succeeds (#1173, #1175)
             $protectionNotes = EditorProtections::notes($overwrittenEntry, $data);
             $data = EditorProtections::keep($overwrittenEntry, $data);
+
+            // Keep every other stored field the import does not write (#1176)
+            $data = EntryOverwriter::merge($overwrittenEntry, $data);
         }
 
         // Record the references its blocks still wait for, so a later run can fill them in (#998)

@@ -815,7 +815,7 @@ describe('importing a person', function (): void {
             ->and($run['output'])->toContain("Person 511 'Long Bio': bio_short: 161 characters, over the field's limit of 160; imported whole, shorten it before saving the entry.");
     });
 
-    it('keeps the visibility level an editor stored when the import runs again (#1173)', function (mixed $stored, ?string $expected): void {
+    it('keeps the visibility level an editor stored when the import runs again (#1173, #1199)', function (mixed $stored, mixed $expected): void {
         $export = peopleEntryExport([['id' => '506', 'slug' => 'hidden-person']]);
         peopleEntryRun($export, PeopleEntryTestConverter::returning(peopleEntryBody()));
 
@@ -833,8 +833,8 @@ describe('importing a person', function (): void {
         'listed' => ['listed', 'listed'],
         'full' => ['full', 'full'],
         'none' => [null, null],
-        'not a level' => ['hidden', null],
-        'not a string' => [true, null],
+        'not a level' => ['hidden', 'hidden'],
+        'not a string' => [true, true],
     ]);
 
     it('keeps the worker switch and subtype an editor stored when WordPress has no Workday id (#1216)', function (): void {

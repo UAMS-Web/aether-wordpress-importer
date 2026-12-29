@@ -760,7 +760,7 @@ describe('saving a table', function (): void {
             ->and($run['output'])->not->toContain('Skipped entry');
     });
 
-    it('updates a table that already exists by slug in place, dropping a field edited by hand', function (): void {
+    it('updates a table that already exists by slug in place, keeping a field it does not write (#1199)', function (): void {
         $export = tablePressExport([['title' => 'First', 'meta' => tablePressMeta()]]);
         tablePressRun($export);
         $existing = tablePressEntry('default_tablepress-12');
@@ -773,7 +773,7 @@ describe('saving a table', function (): void {
 
         expect(\array_keys($entries))->toBe(['default_tablepress-12'])
             ->and($entries['default_tablepress-12']->get('title'))->toBe('Second')
-            ->and($entries['default_tablepress-12']->get('note'))->toBeNull()
+            ->and($entries['default_tablepress-12']->get('note'))->toBe('By hand')
             ->and($entries['default_tablepress-12']->id())->toBe($first)
             ->and($entries['default_tablepress-12']->get('id'))->toBe($first);
     });
