@@ -468,6 +468,61 @@ it('counts a carried reference to a deleted post instead of reporting it, on the
         ->and(\is_array($skipped[0] ?? null) ? $skipped[0]['references'] ?? null : null)->toBe(1);
 });
 
+it('checks the posts nothing carries many at a time, and still resolves a revision and counts a deleted post (#1240)', function (): void {
+    ProcessingContext::setSourceSite('https://uamshealth.com');
+    $read = [];
+    $counted = [];
+    RevisionParents::set(
+        function (int $id) use (&$read): array {
+            $read[] = $id;
+
+            return match ($id) {
+                20 => ['id' => 20, 'kind' => 'revision', 'post' => ['id' => 8, 'type' => 'location']],
+                30 => ['id' => 30, 'kind' => 'missing', 'post' => null],
+                default => ['id' => $id, 'kind' => 'post', 'post' => ['id' => $id, 'type' => 'location']],
+            };
+        },
+        function (string $type, array $ids) use (&$counted): int {
+            $counted[] = [$type, $ids];
+
+            // Halving a group must end; this case needs two counts
+            if (count($counted) > 20) {
+                throw new LogicException('The groups are split without end.');
+            }
+
+            return count(array_diff($ids, [20, 30]));
+        }
+    );
+    carriedEntry('clinical_locations', 'loc-8', ['wordpress_source' => carriedSource(8)]);
+    carriedEntry('clinical_locations', 'loc-6', ['wordpress_source' => carriedSource(6)]);
+    carriedPage([
+        ['source' => carriedSource(5)],
+        ['source' => carriedSource(6)],
+        ['source' => carriedSource(8)],
+        ['source' => carriedSource(10)],
+        ['source' => carriedSource(10)],
+        ['source' => carriedSource(11)],
+        ['source' => carriedSource(12, 'post', 'other.uams.edu')],
+        ['source' => carriedSource(13, 'term')],
+        ['source' => carriedSource(20)],
+        ['source' => carriedSource(30)],
+    ], []);
+    carriedEntry('pages', 'also-waiting', ['wordpress_unresolved_references' => [
+        ['set' => null, 'field' => 'regions', 'wordpress_type' => 'region', 'order' => [['source' => carriedSource(41, 'term')]]],
+        ['set' => null, 'field' => 'people', 'wordpress_type' => 'provider', 'order' => [['value' => 'dr-smith'], ['source' => carriedSource(11)]]],
+    ]]);
+
+    CarriedReferences::resolve('default', new BufferedOutput);
+    $skipped = ImportWarningManager::getWarnings('content', 'find_a_doc_deleted_post_skipped');
+
+    // The first id goes alone, then the rest in one group, whose first half is all posts and second half has none
+    expect($counted)->toBe([['location', [5, 10, 20, 30]], ['location', [5, 10]]])
+        ->and($read)->toBe([11, 20, 30])
+        ->and(carriedLocations())->toBe(['loc-6', 'loc-8'])
+        ->and(\is_array($skipped[0] ?? null) ? $skipped[0]['references'] ?? null : null)->toBe(1)
+        ->and(ImportWarningManager::getWarnings('content', 'find_a_doc_revision_resolved'))->toHaveCount(1);
+});
+
 it('saves nothing when nothing resolved, and reports a page that stores no address', function (): void {
     carriedEntry('pages', 'bare', ['regions' => ['term-41'], 'wordpress_unresolved_references' => [
         ['set' => null, 'field' => 'regions', 'wordpress_type' => 'region', 'order' => [['value' => 'term-41', 'source' => carriedSource(41, 'term')]]],

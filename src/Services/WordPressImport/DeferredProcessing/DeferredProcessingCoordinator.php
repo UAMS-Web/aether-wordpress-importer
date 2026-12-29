@@ -14,6 +14,7 @@ use Statamic\Stache\Stores\Store;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\FormPluginCoordinator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\RevisionParents;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryFinder;
@@ -300,6 +301,9 @@ class DeferredProcessingCoordinator
             $site,
             $output
         );
+
+        // Say what looking up the ids no entry carries cost, now that nothing asks again (#1240)
+        RevisionParents::report($output);
 
         // Clear deferred processing data after all imports are complete
         LinkProcessor::clearDeferredData();
