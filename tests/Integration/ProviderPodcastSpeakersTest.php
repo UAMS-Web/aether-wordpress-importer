@@ -323,7 +323,7 @@ it('imports the provider and reports the rows it could not write', function (?ar
     $output = speakerImport([1 => ['Barnes, C. Lowry; Barnes, Lowry']]);
     $detail = "2 podcast guest name(s) not written as speaker mappings: {$reason}";
 
-    expect(speakerPerson(1))->toBeString()
+    expect(speakerEntry(1)->published())->toBeTrue()
         ->and(speakerRows())->toBe([])
         ->and(ImportWarningManager::getWarnings('content', 'podcast_speaker_mappings_not_written'))->toBe([['site' => 'default', 'detail' => $detail]])
         ->and($output)->toContain("{$detail}.");
