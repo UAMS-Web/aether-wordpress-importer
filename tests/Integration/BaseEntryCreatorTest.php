@@ -706,13 +706,13 @@ describe('status and visibility', function (): void {
         'an undated blueprint without it' => [[], false, 'draft'],
     ]);
 
-    it('leaves publish_at unset when no date can be read', function (): void {
+    it('writes publish_at empty when no date can be read', function (): void {
         baseEntryCollection(['publish_at']);
         baseEntryWarnings();
 
         [, $data] = baseEntryProbe()->mapStatus([], 'future', '', '', 'things', new BufferedOutput);
 
-        expect($data)->toBe(['published' => false]);
+        expect($data)->toBe(['publish_at' => null, 'published' => false]);
     });
 
     it('sets no date for a future post with no post date', function (): void {
@@ -791,7 +791,7 @@ describe('the scheduled publish time', function (): void {
         $warnings = baseEntryWarnings();
 
         expect(baseEntryProbe()->call('resolveScheduledPublishAt', '', 'not a date'))->toBeNull()
-            ->and(baseEntryLogged($warnings))->toBe([['BaseEntryCreator::resolveScheduledPublishAt: No readable post date, so publish_at is unset and the entry stays a draft', ['post_date_gmt' => '', 'post_date' => 'not a date', 'publish_at' => null]]]);
+            ->and(baseEntryLogged($warnings))->toBe([['BaseEntryCreator::resolveScheduledPublishAt: No readable post date, so publish_at is empty and the entry stays a draft', ['post_date_gmt' => '', 'post_date' => 'not a date', 'publish_at' => null]]]);
     });
 });
 

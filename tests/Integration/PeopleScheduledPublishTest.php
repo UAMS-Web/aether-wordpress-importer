@@ -123,19 +123,19 @@ it('falls back to the local post date read as Central time when WordPress wrote 
     ]);
 });
 
-it('leaves publish_at unset and keeps the person a draft when no date can be read', function (): void {
+it('writes publish_at empty and keeps the person a draft when no date can be read', function (): void {
     $logSpy = people1233SpyLog();
     $data = [];
 
     (new People1233Probe)->map('future', 'people', '', '', $data);
 
     expect($data['published'])->toBeFalse()
-        ->and($data)->not->toHaveKey('publish_at');
+        ->and($data)->toHaveKey('publish_at', null);
 
     $logSpy->shouldHaveReceived('warning', [
         Mockery::on(
             static fn (mixed $message): bool => \is_string($message)
-                && \str_contains($message, 'publish_at is unset')
+                && \str_contains($message, 'publish_at is empty')
         ),
         Mockery::any(),
     ]);
@@ -147,7 +147,7 @@ it('never writes an already-due publish_at from WordPress zero dates', function 
     (new People1233Probe)->map('future', 'people', $postDate, '0000-00-00 00:00:00', $data);
 
     expect($data['published'])->toBeFalse()
-        ->and($data)->not->toHaveKey('publish_at');
+        ->and($data)->toHaveKey('publish_at', null);
 })->with([
     'all-zero post date' => '0000-00-00 00:00:00',
     'all-zero pubDate' => 'Mon, 30 Nov -0001 00:00:00 +0000',
@@ -162,14 +162,30 @@ it('does not warn when the GMT date is present', function (): void {
     $logSpy->shouldNotHaveReceived('warning');
 });
 
-it('keeps a published person published, with no publish_at', function (): void {
+it('writes publish_at empty, over any value given, for a status that schedules nothing (#1218)', function (string $status, bool $published): void {
+    $data = ['publish_at' => '2030-01-02 03:04'];
+
+    (new People1233Probe)->map($status, 'people', '2026-10-01 09:30:00', '2026-10-01 14:30:00', $data);
+
+    expect($data['published'])->toBe($published)
+        ->and($data)->toHaveKey('publish_at', null);
+})->with([
+    'publish' => ['publish', true],
+    'draft' => ['draft', false],
+    'pending' => ['pending', false],
+    // The blueprint has no Editors Only switch, so a private person imports unpublished
+    'private' => ['private', false],
+    'an unsupported status' => ['inherit', false],
+]);
+
+it('gives a blueprint without publish_at no such key, whatever the status (#1218)', function (string $status): void {
     $data = [];
 
-    (new People1233Probe)->map('publish', 'people', '2026-10-01 09:30:00', '2026-10-01 14:30:00', $data);
+    (new People1233Probe)->map($status, 'posts', '2026-10-01 09:30:00', '2026-10-01 14:30:00', $data);
 
-    expect($data['published'])->toBeTrue()
+    expect($data)->toHaveKey('published')
         ->and($data)->not->toHaveKey('publish_at');
-});
+})->with(['publish', 'draft', 'pending', 'private', 'inherit', 'future']);
 
 it('publishes it with its entry date where the blueprint has no publish_at and the collection hides future entries', function (): void {
     $data = [];

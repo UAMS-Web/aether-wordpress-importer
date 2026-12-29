@@ -128,7 +128,7 @@ it('imports a gated scheduled item unpublished and unscheduled where the bluepri
     (new WpMembers1240Probe)->map('future', $block, $data, $output, 'scheduled');
 
     expect($data['published'])->toBeFalse()
-        ->and($data)->not->toHaveKey('publish_at')
+        ->and($data)->toHaveKey('publish_at', null)
         ->and($data)->not->toHaveKey('editors_only')
         ->and($output->fetch())->toContain('Imported as unpublished and unscheduled: WP-Members gates https://inside.uams.edu/clinicaleducation/epiccare-link-elearning/ (_wpmem_block='.$block.').')
         ->and(ImportWarningManager::getWarnings('content', 'gated_without_editors_only'))->toBe([[
