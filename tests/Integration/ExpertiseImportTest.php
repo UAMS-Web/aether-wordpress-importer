@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Event;
 use Statamic\Contracts\Entries\Collection;
 use Statamic\Entries\Collection as EntryCollection;
 use Statamic\Entries\Entry;
+use Statamic\Events\EntrySaved;
 use Statamic\Events\EntrySaving;
 use Statamic\Facades\Blueprint as BlueprintFacade;
 use Statamic\Facades\Collection as CollectionFacade;
@@ -24,6 +25,7 @@ use Statamic\Taxonomies\Term;
 use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
 use Symfony\Component\Console\Output\BufferedOutput;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\DeferredProcessingCoordinator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\UnresolvedFindADocLinks;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\ExpertiseEntryCreator;
@@ -96,6 +98,7 @@ afterEach(function (): void {
     LinkProcessor::clearDeferredData();
     BaseEntryCreator::clearTaxonomyCaches();
     ImportWarningManager::clearWarnings();
+    ProcessingContext::clearSourceSite();
     ProcessingContext::clearXmlPath();
     ProcessingContext::clearWordPressPageLink();
     ProcessingContext::clearStatamicEntryId();
@@ -490,6 +493,41 @@ it('links each related post to the entry it was imported as, and reports a post 
         ->and(array_column($missing, 'detail'))->toBe(['physician_expertise: 1 link to posts that are not people posts in this run'])
         ->and(array_column($missing, 'collection'))->toBe(['clinical_expertise'])
         ->and(array_column($missing, 'post_ids'))->toBe([['6999']]);
+});
+
+it('links two areas that name each other in the import that writes them, never saving one without its link once both exist (#1259)', function (): void {
+    // Each save, with the related areas it stores: a host that keeps both sides alike removes what a save leaves out
+    $saves = new ArrayObject;
+    Event::listen(EntrySaved::class, static function (EntrySaved $event) use ($saves): void {
+        $entry = $event->entry;
+
+        if ($entry instanceof Entry && $entry->collectionHandle() === 'clinical_expertise') {
+            $saves->append([$entry->id(), $entry->get('clinical_expertise_related')]);
+        }
+    });
+
+    // The command names the source site from the export; the final pass keeps nothing without it
+    ProcessingContext::setSourceSite('https://example.test');
+    expertiseImportRun([
+        expertisePost(10861, 'breast-care', ['expertise_associated' => serialize(['58391'])]),
+        expertisePost(58391, 'gynecology', ['expertise_associated' => serialize(['10861'])]),
+    ]);
+    (new DeferredProcessingCoordinator)->processFinal('default', new BufferedOutput);
+
+    $first = expertiseEntry('breast-care');
+    $second = expertiseEntry('gynecology');
+
+    expect($saves->getArrayCopy())->toBe([
+        // The area it names does not exist yet
+        [$first->id(), null],
+        [$second->id(), [$first->id()]],
+        [$first->id(), [$second->id()]],
+    ])
+        ->and($first->get('clinical_expertise_related'))->toBe([$second->id()])
+        ->and($second->get('clinical_expertise_related'))->toBe([$first->id()])
+        ->and($first->get('wordpress_unresolved_references'))->toBeNull()
+        ->and($second->get('wordpress_unresolved_references'))->toBeNull()
+        ->and(ImportWarningManager::getWarnings('content', 'expertise_values_not_imported'))->toBe([]);
 });
 
 it('resolves the clinical titles to the specializations carrying their NUCC codes, and reports a code no entry carries', function (): void {
