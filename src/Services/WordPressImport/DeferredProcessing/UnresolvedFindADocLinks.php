@@ -99,6 +99,39 @@ class UnresolvedFindADocLinks
     }
 
     /**
+     * Drop the posts that were linked after all from the held links, so they are not reported (#1247).
+     *
+     * @param  list<array{source: string, post_id: string, field: string, posts: non-empty-list<string>}>  $linked  The posts linked, by the item and field that name them
+     * @param  string  $site  The site handle the links are held under
+     */
+    public static function settle(
+        array $linked,
+        string $site
+    ): void {
+        $done = [];
+
+        foreach ($linked as $link) {
+            $done["{$link['source']}::{$link['post_id']}::{$link['field']}"] = $link['posts'];
+        }
+
+        $remaining = [];
+
+        foreach (self::$links as $link) {
+            // Another site's links, and those with no field to write to, were not tried
+            $posts = $link['site'] === $site && isset($link['field'])
+                ? $done["{$link['source']}::{$link['post_id']}::{$link['field']}"] ?? []
+                : [];
+            $left = \array_values(\array_diff($link['posts'], $posts));
+
+            if ($left !== []) {
+                $remaining[] = [...$link, 'posts' => $left];
+            }
+        }
+
+        self::$links = $remaining;
+    }
+
+    /**
      * Forget the posts read and the links held, at the start of a run.
      */
     public static function clear(): void

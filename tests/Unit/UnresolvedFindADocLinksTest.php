@@ -169,3 +169,48 @@ it('forgets the posts read when cleared', function (): void {
 
     expect(array_column(ImportWarningManager::getWarnings('content', 'condition_values_not_imported'), 'post_ids'))->toBe([['700']]);
 });
+
+/**
+ * Hold one item's link to some locations, with the entry field that names them.
+ *
+ * @param  string  $source  The collection the item is imported into
+ * @param  string  $site  The site handle
+ * @param  string  $postId  The item's WordPress post id
+ * @param  ?string  $field  The entry field, or null for a link that names none
+ * @param  non-empty-list<string>  $posts  The posts no entry carries
+ */
+function heldFieldLink(string $source, string $site, string $postId, ?string $field, array $posts): void
+{
+    $link = ['key' => 'physician_locations', 'collection' => 'clinical_locations', 'posts' => $posts];
+
+    UnresolvedFindADocLinks::add('provider_values_not_imported', $source, 'Provider', $site, $postId, "Provider {$postId}", [
+        $field === null ? $link : [...$link, 'field' => $field],
+    ]);
+}
+
+it('drops only the posts that were linked after all, from the field, item and site that name them (#1247)', function (): void {
+    heldFieldLink('people', 'default', '1', 'clinical_locations', ['20', '5', '21']);
+    heldFieldLink('people', 'default', '1', 'other_field', ['20']);
+    heldFieldLink('people', 'default', '1', null, ['20']);
+    heldFieldLink('people', 'default', '2', 'clinical_locations', ['20']);
+    heldFieldLink('people', 'other', '1', 'clinical_locations', ['20']);
+    heldFieldLink('clinical_resources', 'default', '1', 'clinical_locations', ['20']);
+    heldFieldLink('people', 'default', '3', 'clinical_locations', ['20']);
+
+    UnresolvedFindADocLinks::settle([
+        ['source' => 'people', 'post_id' => '1', 'field' => 'clinical_locations', 'posts' => ['20', '21']],
+        ['source' => 'people', 'post_id' => '3', 'field' => 'clinical_locations', 'posts' => ['20']],
+    ], 'default');
+
+    expect(array_map(
+        static fn (array $link): array => [$link['source'], $link['site'], $link['post_id'], $link['field'] ?? null, $link['posts']],
+        UnresolvedFindADocLinks::all()
+    ))->toBe([
+        ['people', 'default', '1', 'clinical_locations', ['5']],
+        ['people', 'default', '1', 'other_field', ['20']],
+        ['people', 'default', '1', null, ['20']],
+        ['people', 'default', '2', 'clinical_locations', ['20']],
+        ['people', 'other', '1', 'clinical_locations', ['20']],
+        ['clinical_resources', 'default', '1', 'clinical_locations', ['20']],
+    ]);
+});

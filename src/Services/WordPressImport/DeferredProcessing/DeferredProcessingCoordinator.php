@@ -285,11 +285,15 @@ class DeferredProcessingCoordinator
         );
 
         // ---
-        // Keep the relationship links nothing answers on their entries, for a later run (#955).
-        // After the pass above, so this run's are reported once, below
+        // Link what a relationship names by the id of a revision (#1247), and keep the links nothing
+        // answers on their entries, for a later run (#955). After the pass above, so this run's are
+        // reported once, below, without the ones linked here
         // ---
-        CarriedReferences::keep(
-            UnresolvedFindADocLinks::all(),
+        UnresolvedFindADocLinks::settle(
+            CarriedReferences::keep(
+                UnresolvedFindADocLinks::all(),
+                $site
+            ),
             $site
         );
 
