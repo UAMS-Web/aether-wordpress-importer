@@ -7,6 +7,8 @@ namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Crea
 use Illuminate\Support\Facades\Log;
 use SimpleXMLElement;
 use Statamic\Entries\Entry;
+use Statamic\Exceptions\BlueprintNotFoundException;
+use Statamic\Fields\Blueprint;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\ClinicalRelationshipMapper;
@@ -368,8 +370,10 @@ class ClinicalResourceEntryCreator extends BaseEntryCreator
         }
 
         // Write every field the import owns that has no value as null, so an overwrite clears
-        // one WordPress emptied rather than keeping it (#1176, #1185)
-        $this->writeEmptyOwnedFields($data, $blueprint, $collectionHandle);
+        // one WordPress emptied rather than keeping it (#1176, #1185), and with it the fields of
+        // the type an overwritten entry had before (#1252)
+        $previousBlueprint = $existing instanceof Entry && $this->entryOverwriteBehavior === 'Overwrite matching files' ? self::storedBlueprint($existing) : null;
+        $this->writeEmptyOwnedFields($data, $blueprint, $previousBlueprint, $collectionHandle);
 
         // Report every value left out, and every value to check
         $this->report('clinical_resource_values_not_imported', '; not imported', [...$fields['unreadable'], ...$links['unreadable'], ...$files], $site, $postId, $title, $output);
@@ -469,20 +473,50 @@ class ClinicalResourceEntryCreator extends BaseEntryCreator
      * Write each field the import owns, and has no value for, as null (#1185).
      *
      * An overwriting import keeps every stored field it does not write (#1176), so a
-     * field WordPress emptied must be written empty or the stale value survives. The
-     * owned fields are the mapped values (`ClinicalResourceFieldMapper::ownedFields()`),
-     * the links the blueprint imports, and the featured image's credit toggle where the
-     * blueprint carries it. A value already in the data is left as it is.
+     * field WordPress emptied must be written empty or the stale value survives. The same
+     * holds for the fields of the type an overwritten entry had before, which its new type
+     * does not write (#1252). They are cleared only when the type changed: the site stores
+     * the providers and ontology links it derives for a spotlight in fields another type
+     * owns. A value already in the data is left as it is.
      *
      * @param  array<int|string, mixed>  &$data  The entry data, completed in place
      * @param  string  $blueprint  The blueprint the resource is saved under
+     * @param  ?string  $previousBlueprint  The blueprint of the entry being overwritten, or null when there is none to clear
      * @param  string  $collectionHandle  The collection the resource is saved in
      */
     private function writeEmptyOwnedFields(
         array &$data,
         string $blueprint,
+        ?string $previousBlueprint,
         string $collectionHandle
     ): void {
+        $fields = self::importedFields($blueprint, $collectionHandle);
+
+        // The previous type's fields; the same type again adds none
+        if ($previousBlueprint !== null) {
+            $fields = [...$fields, ...self::importedFields($previousBlueprint, $collectionHandle)];
+        }
+
+        foreach ($fields as $field) {
+            if (! \array_key_exists($field, $data)) {
+                $data[$field] = null;
+            }
+        }
+    }
+
+    /**
+     * The fields an import writes on a blueprint: the mapped values
+     * (`ClinicalResourceFieldMapper::ownedFields()`), the links the blueprint imports, and
+     * the featured image's credit toggle where the blueprint carries it.
+     *
+     * @param  string  $blueprint  The blueprint
+     * @param  string  $collectionHandle  The collection the blueprint belongs to
+     * @return list<string> The field handles
+     */
+    private static function importedFields(
+        string $blueprint,
+        string $collectionHandle
+    ): array {
         // The links a spotlight imports differ from every other blueprint's
         $relationships = $blueprint === ClinicalResourceFieldMapper::SPOTLIGHT ? self::SPOTLIGHT_RELATIONSHIPS : self::RELATIONSHIPS;
         $fields = [...ClinicalResourceFieldMapper::ownedFields($blueprint), ...array_column($relationships, 'field')];
@@ -492,11 +526,30 @@ class ClinicalResourceEntryCreator extends BaseEntryCreator
             $fields[] = 'featured_image_credit_query';
         }
 
-        foreach ($fields as $field) {
-            if (! \array_key_exists($field, $data)) {
-                $data[$field] = null;
-            }
+        return $fields;
+    }
+
+    /**
+     * The blueprint a stored entry was imported on.
+     *
+     * @param  Entry  $entry  The stored entry
+     * @return ?string The handle, or null for a blueprint no import writes or one that no longer exists
+     */
+    private static function storedBlueprint(Entry $entry): ?string
+    {
+        try {
+            $blueprint = $entry->blueprint();
+        } catch (BlueprintNotFoundException) {
+            // An entry left on a removed blueprint has no known fields to clear, and still imports
+            return null;
         }
+
+        // An entry's blueprint is always a Blueprint; the check only narrows the type
+        // owner: @joshdaugherty, review: 2027-03-29
+        // @pest-mutate-ignore: InstanceOfToTrue
+        $handle = $blueprint instanceof Blueprint ? $blueprint->handle() : null;
+
+        return array_find(ClinicalResourceFieldMapper::BLUEPRINTS, static fn (string $known): bool => $known === $handle);
     }
 
     /**
