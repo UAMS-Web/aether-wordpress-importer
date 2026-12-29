@@ -3,9 +3,11 @@
 declare(strict_types=1);
 
 use App\Services\BardContentSanitizer;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Event;
 use Statamic\Entries\Entry;
+use Statamic\Events\EntrySaved;
 use Statamic\Events\EntrySaving;
 use Statamic\Facades\Blueprint as BlueprintFacade;
 use Statamic\Facades\Collection as CollectionFacade;
@@ -823,3 +825,91 @@ it('resolves a revision id only for a reference from the site the run reads (#10
         ->and(array_column(ImportWarningManager::getWarnings('content', 'find_a_doc_revision_resolved'), 'entry_id'))->toBe(['loc-8'])
         ->and(array_column(ImportWarningManager::getWarnings('content', 'find_a_doc_unresolved_post'), 'post_id'))->toBe(['9']);
 });
+
+it('gives a provider the same links whatever order the entries that wait for it are stored in (#1238)', function (array $stored): void {
+    foreach (['clinical_services', 'clinical_conditions'] as $handle) {
+        $collection = CollectionFacade::make($handle);
+        $collection->sites(['default', 'other']);
+        $collection->save();
+    }
+
+    // The entry ids are generated for a run, so they follow the order stored and not the WordPress ids
+    foreach ($stored as $position => $postId) {
+        foreach (['clinical_services' => 'service', 'clinical_conditions' => 'condition'] as $handle => $name) {
+            carriedEntry($handle, "{$position}-{$name}-{$postId}", [
+                'wordpress_source' => carriedSource($postId),
+                'wordpress_unresolved_references' => [
+                    ['set' => null, 'field' => 'providers', 'wordpress_type' => 'provider', 'order' => [['source' => carriedSource(55)]]],
+                ],
+            ]);
+        }
+    }
+
+    // The provider's own links are written by its import, in WordPress order
+    carriedEntry('people', 'dr-smith-55', [
+        'wordpress_source' => carriedSource(55),
+        'treatments' => ['own-service-900', 'own-service-3'],
+        'conditions' => ['own-condition-901', 'own-condition-4'],
+    ]);
+
+    // The host keeps the two sides in sync: a saved service or condition is added to the provider it names
+    Event::listen(EntrySaved::class, static function (EntrySaved $event): void {
+        $entry = $event->entry;
+
+        if (! $entry instanceof Entry || $entry->get('providers') !== ['dr-smith-55']) {
+            return;
+        }
+
+        $field = $entry->collectionHandle() === 'clinical_services' ? 'treatments' : 'conditions';
+
+        $provider = EntryFacade::find('dr-smith-55');
+
+        if ($provider instanceof Entry) {
+            $links = $provider->get($field);
+            $provider->set($field, [...(\is_array($links) ? $links : []), $entry->id()]);
+            $provider->save();
+        }
+    });
+
+    CarriedReferences::resolve('default', new BufferedOutput);
+
+    // Leave out the part of each entry id that is generated for the run
+    $links = static fn (string $field): array => array_map(
+        static fn (mixed $id): string => \is_string($id) ? (string) preg_replace('/^\d+-/', '', $id) : '',
+        array_values(Arr::wrap(carriedData('dr-smith-55')[$field] ?? null))
+    );
+
+    expect($links('treatments'))->toBe(['own-service-900', 'own-service-3', 'service-80', 'service-700', 'service-1000'])
+        ->and($links('conditions'))->toBe(['own-condition-901', 'own-condition-4', 'condition-80', 'condition-700', 'condition-1000']);
+})->with([
+    'the highest post id first' => [[1000, 700, 80]],
+    'the lowest post id first' => [[80, 700, 1000]],
+    'neither' => [[700, 1000, 80]],
+]);
+
+it('orders the entries that wait by post id, source site, collection and slug, with unstamped ones last (#1238)', function (bool $reversed): void {
+    $entries = [
+        ['people', 'z-low-id', carriedSource(80, 'post', 'uamshealth.com/z'), 'default'],
+        ['people', 'y-first-site', carriedSource(700, 'post', 'uamshealth.com/a'), 'default'],
+        ['clinical_locations', 'x-first-collection', carriedSource(700, 'post', 'uamshealth.com/b'), 'other'],
+        ['pages', 'v-first-slug', carriedSource(700, 'post', 'uamshealth.com/b'), 'default'],
+        ['pages', 'w-second-slug', carriedSource(700, 'post', 'uamshealth.com/b'), 'other'],
+        ['clinical_expertise', 'a-unstamped', null, 'other'],
+    ];
+
+    foreach ($reversed ? array_reverse($entries) : $entries as [$collection, $id, $source, $site]) {
+        carriedEntry($collection, $id, [
+            ...($source === null ? [] : ['wordpress_source' => $source]),
+            'wordpress_unresolved_references' => [
+                ['set' => null, 'field' => 'clinical_locations', 'wordpress_type' => 'location', 'order' => [['source' => carriedSource(8)]], 'statamic_site' => 'other'],
+            ],
+        ], $site);
+    }
+
+    $ids = array_map(static fn (Entry $entry): mixed => $entry->id(), UnresolvedReferenceMarkers::carriedBy('other'));
+
+    expect($ids)->toBe(array_column($entries, 1));
+})->with([
+    'stored in that order' => [false],
+    'stored in the reverse order' => [true],
+]);
