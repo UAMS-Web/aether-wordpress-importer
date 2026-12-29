@@ -117,7 +117,10 @@ class UnresolvedFindADocLinks
         $remaining = [];
 
         foreach (self::$links as $link) {
-            $posts = $link['site'] === $site ? $done["{$link['source']}::{$link['post_id']}::".($link['field'] ?? '')] ?? [] : [];
+            // Another site's links, and those with no field to write to, were not tried
+            $posts = $link['site'] === $site && isset($link['field'])
+                ? $done["{$link['source']}::{$link['post_id']}::{$link['field']}"] ?? []
+                : [];
             $left = \array_values(\array_diff($link['posts'], $posts));
 
             if ($left !== []) {

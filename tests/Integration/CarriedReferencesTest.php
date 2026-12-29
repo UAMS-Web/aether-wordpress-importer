@@ -840,11 +840,17 @@ it('keeps nothing it could not fill in later', function (string $site, string $c
 
     $slots = $slot === 'entry' ? [['entry' => 'found']] : [['post' => '518']];
 
+    $saves = 0;
+    Event::listen(EntrySaved::class, static function () use (&$saves): void {
+        $saves++;
+    });
+
     CarriedReferences::keep([
         ['source' => 'pages', 'site' => $site, 'post_id' => $postId, 'collection' => $collection, 'field' => 'clinical_expertise', 'slots' => $slots],
     ], 'default');
 
-    expect(carriedData('holder'))->not->toHaveKey('wordpress_unresolved_references');
+    expect(carriedData('holder'))->not->toHaveKey('wordpress_unresolved_references')
+        ->and($saves)->toBe(0);
 })->with([
     'no source site' => ['default', 'clinical_expertise', '700', 'post', null],
     'another site\'s link' => ['other', 'clinical_expertise', '700', 'post', 'https://uamshealth.com'],
@@ -1268,4 +1274,30 @@ it('moves a spotlight\'s publish tether with a featured provider named by a revi
 
     expect(carriedData('holder')[ClinicalResourceFieldMapper::FEATURED_PROVIDER] ?? null)->toBe(['dr-smith'])
         ->and(carriedData('holder')[ClinicalResourceFieldMapper::PUBLISH_DEPENDENCY] ?? null)->toBe(['dr-smith']);
+});
+
+it('goes on past an item that did not import to the ones that did (#1247)', function (): void {
+    ProcessingContext::setSourceSite('https://uamshealth.com');
+    $read = [];
+    carriedRevisions('location', $read);
+    carriedEntry('people', 'holder', ['wordpress_source' => carriedSource(700)]);
+    carriedEntry('clinical_locations', 'target-8', ['wordpress_source' => carriedSource(8)]);
+
+    $linked = CarriedReferences::keep([[...carriedLink(['20']), 'post_id' => '699'], carriedLink(['20'])], 'default');
+
+    expect(array_column($linked, 'post_id'))->toBe(['700'])
+        ->and(carriedData('holder')['clinical_locations'] ?? null)->toBe(['target-8']);
+});
+
+it('stores the records still open as a list when an earlier one is filled in (#1247)', function (): void {
+    carriedEntry('clinical_locations', 'loc-8', ['wordpress_source' => carriedSource(8)]);
+    $open = ['set' => null, 'field' => 'expertise', 'wordpress_type' => 'expertise', 'order' => [['source' => carriedSource(9)]]];
+    carriedEntry('pages', 'holder', ['wordpress_unresolved_references' => [
+        ['set' => null, 'field' => 'clinical_locations', 'wordpress_type' => 'location', 'order' => [['source' => carriedSource(8)]]],
+        $open,
+    ]]);
+
+    CarriedReferences::resolve('default', new BufferedOutput);
+
+    expect(carriedData('holder')['wordpress_unresolved_references'] ?? null)->toBe([$open]);
 });

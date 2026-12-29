@@ -107,6 +107,7 @@ final class CarriedReferences
     ): array {
         $sourceSite = ProcessingContext::getSourceSite();
         $waiting = [];
+        $tried = [];
 
         // Without a source site no later run can tell which post a reference names
         if ($sourceSite === null) {
@@ -128,19 +129,18 @@ final class CarriedReferences
                 continue;
             }
 
-            $waiting["{$link['source']}::{$link['post_id']}"][$link['field']] = [
+            $record = [
                 'set' => null,
                 'field' => $link['field'],
                 'wordpress_type' => $wordPressType,
                 'order' => $order,
             ];
+            $waiting["{$link['source']}::{$link['post_id']}"][$link['field']] = $record;
+            $tried[] = ['record' => $record, 'site' => $site];
         }
 
         $pass = new self($site);
-        $pass->confirmPosts(\array_map(
-            static fn (array $record): array => ['record' => $record, 'site' => $site],
-            \array_merge(...\array_map(\array_values(...), \array_values($waiting)))
-        ));
+        $pass->confirmPosts($tried);
         $pageLink = ProcessingContext::getWordPressPageLink();
         $linked = [];
 
@@ -211,10 +211,10 @@ final class CarriedReferences
         array $records,
         ?string $targetSite
     ): array {
-        $marker = \array_values(\array_filter(
+        $marker = \array_filter(
             UnresolvedReferenceMarkers::records($entry->get(UnresolvedReferenceMarkers::KEY)),
             static fn (array $record): bool => $record['set'] !== null || ! isset($records[$record['field']])
-        ));
+        );
 
         if ($targetSite !== null) {
             $records = \array_map(static fn (array $record): array => [...$record, 'statamic_site' => $targetSite], $records);
