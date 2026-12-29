@@ -837,6 +837,34 @@ describe('importing a person', function (): void {
         'not a string' => [true, true],
     ]);
 
+    it('gives an additional file the visibility level the stored entry holds, and nothing that is not a level (#1199)', function (mixed $stored, ?string $expected): void {
+        $export = peopleEntryExport([['id' => '506', 'slug' => 'hidden-person']]);
+        peopleEntryRun($export, PeopleEntryTestConverter::returning(peopleEntryBody()));
+        $original = peopleEntry('hidden-person');
+        $original->set('visibility_level', $stored);
+        $original->save();
+
+        $creator = new PeopleEntryCreator;
+        $creator->setEntryOverwriteBehavior('Create an additional file');
+        peopleEntryRun($export, PeopleEntryTestConverter::returning(peopleEntryBody()), $creator);
+
+        // Every person but the original
+        $levels = [];
+
+        foreach (EntryFacade::all() as $entry) {
+            if ($entry instanceof Entry && $entry->collectionHandle() === 'people' && $entry->id() !== $original->id()) {
+                $levels[] = $entry->get('visibility_level');
+            }
+        }
+
+        expect($levels)->toBe([$expected]);
+    })->with([
+        'withheld' => ['withheld', 'withheld'],
+        'not a level' => ['hidden', null],
+        // A loose comparison would read `true` as equal to every level
+        'not a string' => [true, null],
+    ]);
+
     it('keeps the worker switch and subtype an editor stored when WordPress has no Workday id (#1216)', function (): void {
         $export = peopleEntryExport([['id' => '508', 'slug' => 'worker-person']]);
         peopleEntryRun($export, PeopleEntryTestConverter::returning(peopleEntryBody()));
