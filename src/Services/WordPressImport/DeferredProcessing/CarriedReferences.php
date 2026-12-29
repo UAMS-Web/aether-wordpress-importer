@@ -450,6 +450,7 @@ final class CarriedReferences
     ): array {
         $fields = $entry->data();
         // An entry's data is a collection; the check only narrows the type
+        // owner: @joshdaugherty, review: 2027-03-27
         // @pest-mutate-ignore: InstanceOfToTrue
         $data = $fields instanceof Collection ? $fields->all() : [];
         $open = [];
