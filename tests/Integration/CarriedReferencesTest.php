@@ -549,7 +549,7 @@ it('reports each page linked through a revision, and once a page that names it t
 
     CarriedReferences::resolve('default', new BufferedOutput);
     $reported = array_map(
-        static fn (array $warning): array => [$warning['page_url'] ?? null, $warning['revision_id'] ?? null, $warning['entry_id'] ?? null],
+        static fn (mixed $warning): array => \is_array($warning) ? [$warning['page_url'] ?? null, $warning['revision_id'] ?? null, $warning['entry_id'] ?? null] : [],
         ImportWarningManager::getWarnings('content', 'find_a_doc_revision_resolved')
     );
 
