@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi;
 
+use GuzzleHttp\Promise\PromiseInterface;
+use GuzzleHttp\Utils;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
+use Psr\Http\Message\RequestInterface;
 
 /**
  * Reads the UAMS WordPress migration API.
@@ -103,6 +106,17 @@ class Client
     // PCOV records no line for a property default, and every read follows a write.
     // @pest-mutate-ignore: EmptyStringToNotEmpty
     private string $retryNote = '';
+
+    /**
+     * Sends every request this client makes, or null before the first.
+     *
+     * Kept so that requests share one connection. Without it the framework builds a new one for
+     * each, and a new TLS connection makes PHP load its whole list of trusted certificates again:
+     * about 0.2 seconds of processor time a request, measured on Windows (#1246).
+     *
+     * @var (\Closure(RequestInterface, array<array-key, mixed>): PromiseInterface)|null
+     */
+    private ?\Closure $handler = null;
 
     /**
      * Create a client.
@@ -490,8 +504,12 @@ class Client
         $failures = 0;
         $askedFor = null;
 
+        // One handler for the client's life, so later requests reuse the connection
+        $this->handler ??= Utils::chooseHandler()(...);
+
         try {
             $response = Http::withHeaders([self::SECRET_HEADER => $this->secret])
+                ->setHandler($this->handler)
                 ->timeout($this->timeout)
                 // `throw: false` is what keeps the existing error surface intact. The
                 // framework throws between attempts to trigger a retry, and on the final
