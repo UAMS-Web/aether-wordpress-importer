@@ -158,6 +158,23 @@ A WordPress location's **How can providers here qualify?** choice (`provider_qua
 
 **Overwriting replaces the choice on the entry**, as it does every other field the import writes. A choice a Super Admin made in the Control Panel does not survive: make it in WordPress, or skip the location rather than overwrite it.
 
+## Podcast speaker mappings from providers
+
+When a provider has a podcast guest name in WordPress (`physician_podcast_name`), the import also adds a row to the podcast speaker mappings, the global set `uams-web/aether-media-embeds` reads to credit an episode's speakers. The row holds the name as entered in WordPress, is set to *People entry*, and points to the imported person. Several names separated by semicolons get one row each; a comma is part of a name.
+
+The rows are written once, after the last provider of the run is saved, for providers in every status. A provider the run skips adds none. If the run stops before that, no rows are written; import the providers again with **Overwrite matching files** to add them.
+
+| A row with the same name | What the import does |
+| --- | --- |
+| None | Adds one after the rows already there |
+| *Not yet mapped* | Sets it to the imported person |
+| *People entry* | Keeps it; when it points to somebody else, the summary lists the provider under `provider_values_to_check` |
+| *No entry expected* | Keeps it |
+
+Two providers with the same guest name are the usual reason for that report: the first one imported keeps the row. Rows for other names, and the order of the rows, are kept.
+
+The global set and its site come from the `uams_health_talk.speaker_mappings` configuration of `uams-web/aether-media-embeds`. When that add-on or the global set is missing, the providers still import and the summary says why under `podcast_speaker_mappings_not_written`. A `--verify` run prints how many rows it would add and changes none.
+
 ## Two types with their own flow
 
 - [Importing navigation menus](Importing-navigation-menus.md): `nav_menu_item`.

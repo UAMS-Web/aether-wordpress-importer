@@ -1294,6 +1294,18 @@ Shared by the Find-a-Doc post types whose entries live in the clinical collectio
   - `chained()`: Composes a chained value from the root type radio's key and a map of each type to its subtype radio's key.
   - `members()`: Composes a list of enumeration members from a checkbox or multiple select.
 
+#### ProviderPodcastSpeakers
+
+- **Purpose**: Adds a podcast speaker mapping row for each guest name a saved provider carries (#1265).
+- **File Path**: `src/Services/WordPressImport/Providers/ProviderPodcastSpeakers.php`
+- **Key Functionality**:
+  - Reads the global set's handle and site from `uams_health_talk.speaker_mappings`, which `uams-web/aether-media-embeds` publishes, so this package does not require that add-on.
+  - Writes every row in one save after the provider loop, so no provider's write replaces another's. Two import commands running at once are not guarded against each other.
+  - Compares names trimmed and otherwise exactly, and takes the last of two rows holding one name, as the add-on's sync does.
+- **Key Methods**:
+  - `collect()`: Collects a provider's guest names, split on semicolons, with its entry id.
+  - `write()`: Writes the rows and returns the counts, each name another entry holds, and why nothing was written, if so. `ProviderEntryCreator` reports them.
+
 #### ProviderRelationshipMapper
 
 - **Purpose**: Resolves a provider's links to locations, areas of expertise, conditions, treatments and clinical resources to the entries an import made of them.

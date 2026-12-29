@@ -242,6 +242,40 @@ it('prints the counts a real run prints on the same input', function (): void {
         ->and(verifyCounts($verified))->toBe(verifyCounts($real));
 });
 
+it('reports the podcast speaker mappings a provider run would add, and writes none (#1265)', function (): void {
+    config(['uams_health_talk.speaker_mappings' => ['global' => 'speakers', 'site' => 'default']]);
+    Collection::make('people')->save();
+
+    $global = new ConcreteGlobalSet;
+    $global->handle('speakers');
+    $global->sites(['default']);
+    $global->save();
+
+    $export = TemporaryFileRegistry::create('verification_provider_', '.xml');
+    \file_put_contents($export, '<?xml version="1.0" encoding="UTF-8"?>'
+        .'<rss version="2.0" xmlns:wp="http://wordpress.org/export/1.2/">'
+        .'<channel><title>Site</title><link>https://uamshealth.com</link><wp:wxr_version>1.2</wp:wxr_version>'
+        .'<wp:base_site_url>https://uamshealth.com</wp:base_site_url><wp:base_blog_url>https://uamshealth.com</wp:base_blog_url>'
+        .'<item><title>Lowry Barnes</title><link>https://uamshealth.com/provider/barnes/</link><wp:post_id>21</wp:post_id>'
+        .'<wp:post_name>barnes</wp:post_name><wp:status>publish</wp:status><wp:post_type>provider</wp:post_type>'
+        .'<wp:postmeta><wp:meta_key>physician_podcast_name</wp:meta_key><wp:meta_value>Barnes, C. Lowry</wp:meta_value></wp:postmeta></item>'
+        .'</channel></rss>');
+
+    $run = static function (array $options) use ($export): string {
+        $output = new BufferedOutput;
+        Artisan::call('statamic:import:wordpress', ['file' => $export, '--content-type' => 'provider', '--no-interaction' => true, ...$options], $output);
+
+        return $output->fetch();
+    };
+    $before = verifyListing();
+    $line = 'Podcast speaker mappings: 1 added, 0 unmapped row(s) set to the imported person.';
+
+    expect($run(['--verify' => true]))->toContain($line)
+        ->and(verifyListing())->toBe($before)
+        ->and($run([]))->toContain($line)
+        ->and(verifyListing())->not->toBe($before);
+});
+
 it('leaves the directories unchanged when the run fails partway', function (): void {
     $before = verifyListing();
     /** @var list<string> $savedTo */
