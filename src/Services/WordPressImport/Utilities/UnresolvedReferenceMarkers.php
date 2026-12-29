@@ -81,7 +81,10 @@ final class UnresolvedReferenceMarkers
     }
 
     /**
-     * The entries of a site that carry a marker.
+     * The entries of a site that carry a marker, in WordPress post id order (#1238).
+     *
+     * Saving an entry can add it to the lists of the entries it links to, so the order given here becomes the
+     * order of those links, and it has to be the same for every import of the same content.
      *
      * @param  string  $site  The Statamic site handle
      * @return list<Entry> The entries
@@ -107,7 +110,31 @@ final class UnresolvedReferenceMarkers
             }
         }
 
+        \usort($entries, static fn (Entry $a, Entry $b): int => \strcmp(self::sortKey($a), self::sortKey($b)));
+
         return $entries;
+    }
+
+    /**
+     * What an entry is ordered by: its WordPress id, then its source site, collection and slug.
+     *
+     * None of them is generated for a run, as an entry id is. An entry that names no WordPress object goes last.
+     *
+     * @param  Entry  $entry  The entry
+     * @return string The key, to compare as text
+     */
+    private static function sortKey(
+        Entry $entry
+    ): string {
+        $source = WordPressSource::read($entry->get(WordPressSource::KEY));
+
+        return \json_encode([
+            // Padded, so the ids compare as numbers do
+            \sprintf('%020d', $source['id'] ?? \PHP_INT_MAX),
+            $source['site'] ?? null,
+            $entry->collectionHandle(),
+            $entry->slug(),
+        ], \JSON_THROW_ON_ERROR);
     }
 
     /**
