@@ -20,7 +20,8 @@ $open = [];
 $opened = 0;
 
 while (true) {
-    $ready = [$server, ...array_values($open)];
+    // Number 0 is the server itself; the connections are numbered from 1
+    $ready = [$server] + $open;
     $write = null;
     $except = null;
 
@@ -29,7 +30,7 @@ while (true) {
         exit(0);
     }
 
-    foreach ($ready as $stream) {
+    foreach ($ready as $number => $stream) {
         // A new connection gets the next number
         if ($stream === $server) {
             $connection = stream_socket_accept($server);
@@ -41,7 +42,6 @@ while (true) {
             continue;
         }
 
-        $number = array_search($stream, $open, true);
         $line = fgets($stream);
 
         // The other end closed the connection
