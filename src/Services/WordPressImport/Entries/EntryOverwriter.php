@@ -12,12 +12,24 @@ use Statamic\Stache\Stores\CollectionEntriesStore;
 use Statamic\Stache\Stores\EntriesStore;
 use Statamic\Stache\Stores\Keys;
 use Throwable;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EditorProtections;
 
 /**
  * Updates an existing entry in place, and leaves it as it was when the save is refused or fails.
  */
 final class EntryOverwriter
 {
+    /**
+     * The stored keys an overwrite never keeps when the import leaves them out.
+     *
+     * The first four describe the entry rather than its content: the import sets them on the entry itself,
+     * and a leftover in the data would win over that when the file is written. A `publish_at` the import
+     * does not write could publish an entry WordPress has since withdrawn (#1217).
+     *
+     * @var list<string>
+     */
+    private const array NOT_KEPT = ['id', 'origin', 'published', 'blueprint', EditorProtections::PUBLISH_AT];
+
     /**
      * Make a working copy of an entry to write the import onto.
      *
@@ -38,6 +50,25 @@ final class EntryOverwriter
         $entry->layout(null);
 
         return $entry;
+    }
+
+    /**
+     * Put the data an import writes over the data an entry already stores (#1176).
+     *
+     * A stored field the import does not carry is kept, and one it carries is replaced, an explicit empty
+     * value included. The keys in {@see self::NOT_KEPT} never come from the stored entry.
+     *
+     * @param  Entry  $existingEntry  The entry being overwritten, which is not changed
+     * @param  array<int|string, mixed>  $data  The data the import writes
+     * @return array<int|string, mixed> The data to save
+     */
+    public static function merge(
+        Entry $existingEntry,
+        array $data
+    ): array {
+        $stored = \array_diff_key($existingEntry->data()->all(), \array_flip(self::NOT_KEPT));
+
+        return \array_replace($stored, $data);
     }
 
     /**

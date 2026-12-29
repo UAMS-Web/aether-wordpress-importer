@@ -641,7 +641,7 @@ it('keeps a stored level that hides an inactive provider further, and writes lis
     'not a string' => [true, 'listed'],
 ]);
 
-it('keeps the level an editor stored on an active provider when the import runs again (#1173)', function (mixed $stored, ?string $expected): void {
+it('keeps the level an editor stored on an active provider when the import runs again (#1173, #1199)', function (mixed $stored, mixed $expected): void {
     providerImportRun();
 
     // An editor sets the level on the imported entry
@@ -663,8 +663,8 @@ it('keeps the level an editor stored on an active provider when the import runs 
     'listed' => ['listed', 'listed'],
     'full' => ['full', 'full'],
     'none' => [null, null],
-    'not a level' => ['hidden', null],
-    'not a string' => [true, null],
+    'not a level' => ['hidden', 'hidden'],
+    'not a string' => [true, true],
 ]);
 
 it('keeps the editors-only switch, page password and unpublish date an editor stored when the import runs again (#1173)', function (): void {

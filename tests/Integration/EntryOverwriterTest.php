@@ -135,6 +135,22 @@ it('updates the entry in its own file, dropping what the new data leaves out', f
         ->and(LocalFile::get($saved['path']))->not->toContain('By hand');
 });
 
+it('keeps the stored fields the new data leaves out, but not the keys that describe the entry (#1199)', function (): void {
+    $saved = overwriterSaved(['note' => 'By hand', 'summary' => 'Imported before']);
+    $stored = $saved['entry'];
+
+    foreach (['id' => 'old', 'origin' => 'old', 'published' => false, 'blueprint' => 'b_thing', 'publish_at' => '2030-01-02 03:04'] as $key => $value) {
+        $stored->set($key, $value);
+    }
+
+    $written = EntryOverwriter::merge($stored, ['title' => 'After', 'summary' => null]);
+    $carried = EntryOverwriter::merge($stored, ['blueprint' => 'a_thing', 'published' => false, 'publish_at' => null]);
+
+    expect($written)->toBe(['title' => 'After', 'note' => 'By hand', 'summary' => null])
+        ->and($carried)->toBe(['title' => 'Before', 'note' => 'By hand', 'summary' => 'Imported before', 'blueprint' => 'a_thing', 'published' => false, 'publish_at' => null])
+        ->and($stored->get('title'))->toBe('Before');
+});
+
 it('leaves the entry it copies alone, and does not carry its blueprint, template or layout over', function (): void {
     $saved = overwriterSaved(['blueprint' => 'b_thing', 'template' => 'hand/template', 'layout' => 'hand/layout']);
     $saved['entry']->template('hand/template');

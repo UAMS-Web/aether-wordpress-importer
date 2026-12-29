@@ -9,8 +9,8 @@ use Statamic\Entries\Entry;
 /**
  * Carries the protections an editor set on an entry over an overwriting import (#1173, #1175).
  *
- * An overwrite replaces the entry's data, so a field the import does not write is dropped.
- * For these fields that makes a hidden entry visible: `editors_only` takes the entry out
+ * An overwrite keeps a stored field the import does not write, but the import can write these as off or
+ * empty, which would make a hidden entry visible: `editors_only` takes the entry out
  * of listings and search, `password_protected` with `visibility_password` and
  * `is_password_hashed` puts the page behind a password, and `unpublish_at` takes the entry
  * down on a date. Each is kept from the stored entry unless the import itself hides the

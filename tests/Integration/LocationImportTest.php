@@ -1470,7 +1470,7 @@ it('leaves an existing location alone under "Skip matching files", keeping it in
         ->and(locationPageRow($second['pageData'], 202)['parent'] ?? null)->toBe('201');
 });
 
-it('replaces the saved location fields on an overwrite, edits and blank values included (#818)', function (?string $blank): void {
+it('replaces the location fields it writes on an overwrite, blank values included, and keeps one it does not (#818, #1199)', function (?string $blank): void {
     locationImportRun(path: locationExport(extraMeta: [
         'location_hidden' => '1',
         'location_appointment' => '<p>Call before arriving.</p>',
@@ -1521,7 +1521,7 @@ it('replaces the saved location fields on an overwrite, edits and blank values i
         ->and($afterAddress['postal_code'] ?? '')->toBe('')
         ->and($after['hidden_query'])->toBeFalse()
         ->and($after['facility_level'])->toBe('false')
-        ->and($after)->not->toHaveKey('system_closures');
+        ->and($after['system_closures'] ?? null)->toBe('suppress');
 
     foreach ($blankFields as $handle) {
         expect($after[$handle] ?? null)->toBeEmpty();
@@ -1833,7 +1833,7 @@ it('keeps explicit copies separate when the original is replaced', function (): 
     \assert($copy instanceof Entry);
     expect(locationEntry('renamed-clinic')->id())->toBe($originalId)
         ->and(locationEntry('renamed-clinic')->get('phone'))->toBe('+15015550109')
-        ->and(locationEntry('renamed-clinic')->get('system_closures'))->toBeNull()
+        ->and(locationEntry('renamed-clinic')->get('system_closures'))->toBe('suppress')
         ->and($copy->get('phone'))->toBe('+15015550100')
         ->and($copy->get('system_closures'))->toBeNull();
 });
