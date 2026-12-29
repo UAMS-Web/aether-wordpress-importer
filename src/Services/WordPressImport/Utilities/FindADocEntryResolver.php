@@ -93,7 +93,8 @@ final class FindADocEntryResolver
      *
      * More than one entry can carry one post id (a duplicate made in the Control Panel, or a
      * post re-imported under a changed slug). The lowest entry id is used, which is stable
-     * though not necessarily the one intended, and the tie is reported.
+     * though not necessarily the one intended. The tie is reported once per resolver, for the first
+     * page that names the post: it is put right on the entries, not on each page (#1243).
      *
      * @param  string  $postType  The WordPress post type: `provider`, `location` or `expertise`
      * @param  string  $postId  The raw post id from the block
@@ -132,7 +133,8 @@ final class FindADocEntryResolver
     /**
      * The entry a revision's parent post was imported as, reported as a resolution through a revision.
      *
-     * Not remembered as a hit, so the report is made for every page that names the revision.
+     * The revision is not remembered as a hit, so the report is made for every page that names it. Its
+     * parent is, so the parent is looked up, and a tie between its entries reported, once.
      *
      * @param  string  $postType  The WordPress post type the setting names
      * @param  string  $postId  The id the setting names
@@ -158,13 +160,19 @@ final class FindADocEntryResolver
 
         $parentId = (string) $parent['id'];
         $lookupSite = DefaultSiteCollections::for($collection, $site);
-        $found = ($this->find)($collection, $lookupSite, $parentId);
+        $key = "{$collection}::{$lookupSite}::{$parentId}";
 
-        if ($found === []) {
-            return null;
+        if (! isset($this->hits[$key])) {
+            $found = ($this->find)($collection, $lookupSite, $parentId);
+
+            if ($found === []) {
+                return null;
+            }
+
+            $this->hits[$key] = $this->lowest($collection, $lookupSite, $parentId, $found);
         }
 
-        $entryId = $this->lowest($collection, $lookupSite, $parentId, $found);
+        $entryId = $this->hits[$key];
 
         ImportWarningManager::addWarning(
             'content',

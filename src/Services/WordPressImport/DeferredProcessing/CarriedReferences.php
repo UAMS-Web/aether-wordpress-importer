@@ -36,11 +36,25 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPres
 final class CarriedReferences
 {
     /**
-     * The answers so far, by WordPress type and source, with null for a source nothing answers.
+     * The terms found so far, by taxonomy and source, with null for a source nothing answers.
      *
      * @var array<string, ?string>
      */
-    private array $answers = [];
+    private array $terms = [];
+
+    /**
+     * The entries carrying each post looked up so far, by source site, collection, site and post id.
+     *
+     * @var array<string, list<string>>
+     */
+    private array $found = [];
+
+    /**
+     * The resolver of each source site's posts.
+     *
+     * @var array<string, FindADocEntryResolver>
+     */
+    private array $resolvers = [];
 
     /**
      * @param  string  $site  The Statamic site handle
@@ -360,16 +374,18 @@ final class CarriedReferences
         $order = $record['order'];
         $filled = [];
 
-        foreach ($order as $position => $slot) {
-            $value = isset($slot['source']) ? $this->answer($record['wordpress_type'], $slot['source'], $site) : null;
-
-            if ($value !== null) {
-                $filled[$position] = $value;
-            }
-        }
-
-        $update = static function (array $holder) use ($record, $filled): array {
+        // The references are resolved only where the field is, so a block that is gone reports none (#1243)
+        $update = function (array $holder) use ($record, $site, &$filled): array {
             $order = $record['order'];
+
+            foreach ($order as $position => $slot) {
+                $value = isset($slot['source']) ? $this->answer($record['wordpress_type'], $slot['source'], $site) : null;
+
+                if ($value !== null) {
+                    $filled[$position] = $value;
+                }
+            }
+
             $values = \array_values(Arr::wrap($holder[$record['field']] ?? null));
 
             foreach ($filled as $position => $value) {
@@ -494,19 +510,28 @@ final class CarriedReferences
         array $source,
         string $site
     ): ?string {
-        $key = "{$source['type']}::{$wordPressType}::{$source['site']}::{$source['id']}::{$site}";
+        // The target is the one on the site the page came from, whatever site this run imports. Many pages can wait
+        // for one target, and nothing is imported during this pass, so what is found is kept, a miss included
+        $from = $source['site'];
 
-        // Many pages can wait for one target, and nothing is imported during this pass, so a miss is kept as well
-        if (! \array_key_exists($key, $this->answers)) {
-            // The target is the one on the site the page came from, whatever site this run imports
-            $this->answers[$key] = $source['type'] === WordPressSource::TERM
-                ? new FindADocTermResolver(static fn (string $taxonomy, int $termId): array => FindADocTermResolver::hostTerms($taxonomy, $termId, $source['site']))
-                    ->slugFor($wordPressType, (string) $source['id'])
-                : new FindADocEntryResolver(static fn (string $collection, string $site, string $postId): array => ProviderRelationshipMapper::hostEntries($collection, $site, $postId, $source['site']), $source['site'])
-                    ->entryIdFor($wordPressType, (string) $source['id'], $site);
+        // Asked for every page, so each page linked through a revision is reported (#1243). Only the entries are kept
+        if ($source['type'] !== WordPressSource::TERM) {
+            $resolver = $this->resolvers[$from] ??= new FindADocEntryResolver(
+                fn (string $collection, string $site, string $postId): array => $this->found["{$from}::{$collection}::{$site}::{$postId}"] ??= ProviderRelationshipMapper::hostEntries($collection, $site, $postId, $from),
+                $from
+            );
+
+            return $resolver->entryIdFor($wordPressType, (string) $source['id'], $site);
         }
 
-        return $this->answers[$key];
+        $key = "{$wordPressType}::{$from}::{$source['id']}";
+
+        if (! \array_key_exists($key, $this->terms)) {
+            $this->terms[$key] = new FindADocTermResolver(static fn (string $taxonomy, int $termId): array => FindADocTermResolver::hostTerms($taxonomy, $termId, $from))
+                ->slugFor($wordPressType, (string) $source['id']);
+        }
+
+        return $this->terms[$key];
     }
 
     /**
