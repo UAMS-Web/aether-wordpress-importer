@@ -2441,7 +2441,7 @@ These module types are deliberately left unmapped, and each is skipped with a wa
 
 The page builder has no block for a post tile, so there is no destination for `modules_post_tile` or `modules_post_tiles` (#921). They do not appear in the 259 sampled exports, and `modules_hero` appears in 4. A type moves into the supported list once a destination block exists.
 
-A `rich` embed from a provider the importer does not host, such as `embed-handler`, is kept as a paragraph linking its URL and recorded as an `unsupported_embeds` warning, which is the intended result: the embed has no block, and the link keeps the content reachable.
+A `rich` embed from a provider the importer does not host, such as `embed-handler`, is kept as a paragraph linking its URL and recorded as an `unsupported_embeds` warning, which is the intended result: the embed has no block, and the link keeps the content reachable. A YouTube video is the exception: WordPress writes `embed-handler` for the `youtube.com/embed/<id>` form of its address, and the block becomes the same `youtube` set as one of provider `youtube` (#1295). A playlist stays a link.
 
 ### FieldDefaultHelper
 
