@@ -53,26 +53,14 @@ class AssetDownloader
     public const ORIGINAL_QUERY_KEY = 'importer-original';
 
     /**
-     * The image types a content delivery network recompresses.
-     *
-     * @var list<string>
+     * Matches the path of an image type a content delivery network recompresses.
      */
-    private const array RECOMPRESSED_EXTENSIONS = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
+    private const string RECOMPRESSED_PATH = '/\.(?:jpe?g|png|gif|webp)\z/i';
 
     /**
-     * The `cf-polished` values that mean the network left the file as it was.
-     *
-     * @var list<string>
+     * Matches a `cf-polished` value that means the network left the file as it was.
      */
-    private const array UNCHANGED_IMAGE_STATUSES = [
-        'not_compressed',
-        'not_needed',
-        'input_too_large',
-        'cannot_optimize',
-        'internal_error',
-        'format_not_supported',
-        'vary_header_present',
-    ];
+    private const string UNCHANGED_IMAGE_STATUS = '/^(?:status=)?(?:not_compressed|not_needed|input_too_large|cannot_optimize|internal_error|format_not_supported|vary_header_present)\b/i';
 
     /**
      * The address each asset this run has written came from, by `container::path`.
@@ -1012,12 +1000,7 @@ class AssetDownloader
     {
         $path = \parse_url($url, PHP_URL_PATH);
 
-        return \is_string($path)
-            && \in_array(
-                \strtolower(\pathinfo($path, PATHINFO_EXTENSION)),
-                self::RECOMPRESSED_EXTENSIONS,
-                true
-            );
+        return \is_string($path) && \preg_match(self::RECOMPRESSED_PATH, $path) === 1;
     }
 
     /**
@@ -1030,7 +1013,7 @@ class AssetDownloader
     private static function originalAddress(string $url): string
     {
         // A fragment stays last
-        $parts = \explode('#', $url, 2);
+        $parts = \explode('#', $url);
         $parts[0] .= (\str_contains($parts[0], '?') ? '&' : '?')
             .self::ORIGINAL_QUERY_KEY.'='.\bin2hex(\random_bytes(8));
 
@@ -1056,11 +1039,10 @@ class AssetDownloader
         ?string $pageUrl
     ): void {
         // `cf-polished` starts with a status; `cf-bgj` names `imgq` when an image was recompressed
-        $polished = \strtolower(\trim($response->header('cf-polished')));
-        $status = \trim(\explode(',', $polished)[0]);
-        $optimized = $status === ''
-            ? \str_contains(\strtolower($response->header('cf-bgj')), 'imgq')
-            : ! \in_array(\preg_replace('/^status=/', '', $status), self::UNCHANGED_IMAGE_STATUSES, true);
+        $polished = $response->header('cf-polished');
+        $optimized = $polished === ''
+            ? \preg_match('/\bimgq\b/i', $response->header('cf-bgj')) === 1
+            : \preg_match(self::UNCHANGED_IMAGE_STATUS, $polished) !== 1;
 
         if (! $optimized) {
             return;
