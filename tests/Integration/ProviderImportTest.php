@@ -522,6 +522,35 @@ it('imports an existing provider again under "Overwrite matching files"', functi
         ->and($second['converted'])->toBe(['<p>Bio.</p>', '<p>Focus.</p>']);
 });
 
+it('reports a provider whose slug an entry made by hand holds, on every run, and changes neither entry (#1302)', function (string $slug, string $postId, string $title, bool $published, string $state): void {
+    $data = providerStoredData(providerHandMade($slug, $published));
+    $expected = [['site' => 'default', 'post_id' => $postId, 'title' => $title, 'detail' => "the slug '{$slug}' is also held by entry 6f1c2f7e-8a34-4b0e-9d2a-1234567890ab, which was not imported; {$state}"]];
+
+    // A new entry, an overwrite and a skip each report the pair once
+    foreach (['Overwrite matching files', 'Overwrite matching files', 'Skip matching files'] as $behavior) {
+        ImportWarningManager::clearWarnings();
+        $run = providerImportRun($behavior);
+        $stored = EntryFacade::find('6f1c2f7e-8a34-4b0e-9d2a-1234567890ab');
+
+        expect(array_values(ImportWarningManager::getWarnings('content', 'provider_slug_shared')))->toBe($expected)
+            ->and($run['output'])->toContain($state)
+            ->and(providerSlugCount($slug))->toBe(2)
+            ->and($stored instanceof Entry ? providerStoredData($stored) : null)->toBe($data);
+    }
+})->with([
+    'both published' => ['leonard-mccoy', '301', 'Leonard H. McCoy, M.D.', true, 'both are published, so their address opens only one of them'],
+    'the other one unpublished' => ['leonard-mccoy', '301', 'Leonard H. McCoy, M.D.', false, 'they are not both published'],
+    'an unpublished provider' => ['christine-chapel', '302', 'Christine Chapel', true, 'they are not both published'],
+]);
+
+it('reports no provider without such a pair, one that updates its own entry included (#1302)', function (): void {
+    foreach (['Overwrite matching files', 'Overwrite matching files', 'Skip matching files'] as $behavior) {
+        providerImportRun($behavior);
+    }
+
+    expect(ImportWarningManager::getWarnings('content', 'provider_slug_shared'))->toBe([]);
+});
+
 it('imports the request not to have a clinical profile, unchanged by a repeat run (#866)', function (): void {
     $export = static fn (string $disabled): string => providerTraineeTypeExport('christine-chapel', ['physician_resident' => '1', 'physician_profile_disable' => $disabled]);
     $stored = static fn (string $slug): mixed => providerEntry($slug)->get('clinical_profile_disable_query');
@@ -1548,6 +1577,51 @@ function providerInactiveExport(): string
     file_put_contents($path, $inactive);
 
     return $path;
+}
+
+/**
+ * Save a person as an editor makes one in the Control Panel, with a UUID and no WordPress id (#1302).
+ *
+ * @param  string  $slug  The slug
+ * @param  bool  $published  Whether it is published
+ */
+function providerHandMade(string $slug, bool $published): Entry
+{
+    $entry = EntryFacade::make();
+    \assert($entry instanceof Entry);
+    $entry->collection('people');
+    $entry->locale('default');
+    $entry->id('6f1c2f7e-8a34-4b0e-9d2a-1234567890ab');
+    $entry->slug($slug);
+    $entry->data(['title' => 'Made by hand']);
+    $entry->published($published);
+    $entry->save();
+
+    return $entry;
+}
+
+/**
+ * What an entry stores, and whether it is published (#1302).
+ *
+ * @param  Entry  $entry  The entry
+ * @return array{mixed, mixed} The data and the published state
+ */
+function providerStoredData(Entry $entry): array
+{
+    $data = $entry->data();
+    \assert($data instanceof Collection);
+
+    return [$data->all(), $entry->published()];
+}
+
+/**
+ * How many people hold a slug (#1302).
+ *
+ * @param  string  $slug  The slug
+ */
+function providerSlugCount(string $slug): int
+{
+    return EntryFacade::whereCollection('people')->filter(static fn (mixed $entry): bool => $entry instanceof Entry && $entry->slug() === $slug)->count();
 }
 
 /**

@@ -10,6 +10,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Concerns\ReadsFindADocItems;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\HandMadeSlugHolder;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\ContentStreamFactory;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\People\WorkdayIds;
@@ -80,6 +81,9 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  * `credentials_query` question yes, which the Control Panel needs to show the credentials
  * (#1165). A provider with none is left unanswered, since WordPress cannot say the person
  * holds none, and an answer of no an editor gave is kept when a rerun finds none.
+ *
+ * A provider whose slug is also held by an entry made in the Control Panel is reported as
+ * `provider_slug_shared`, on every run while both exist (#1302). Neither entry changes.
  *
  * Each podcast guest name of a saved provider also becomes a row of the podcast speaker
  * mappings global, written by `ProviderPodcastSpeakers` once the last provider is saved (#1265).
@@ -383,6 +387,7 @@ class ProviderEntryCreator extends BaseEntryCreator
             LinkProcessor::registerUrlMapping($link, $postId);
             $this->addPageData($postId, $entryId, '0', $menuOrder, $title, $link, $existing);
             $output->writeln("<comment>Skipped entry '$entrySlug' as it already exists.</comment>");
+            $this->reportSharedSlug($existing, $site, $postId, $title, $output);
 
             return;
         }
@@ -519,6 +524,8 @@ class ProviderEntryCreator extends BaseEntryCreator
         );
 
         if ($entry instanceof Entry) {
+            $this->reportSharedSlug($entry, $site, $postId, $title, $output);
+
             // Record the Workday ids the saved entry holds (#78)
             WorkdayIds::hold($collectionHandle, $entry->id(), $entry->get(WorkdayIds::GROUP));
 
@@ -539,6 +546,29 @@ class ProviderEntryCreator extends BaseEntryCreator
                 $link,
                 $entry
             );
+        }
+    }
+
+    /**
+     * Report a provider whose slug an entry made in the Control Panel also holds (#1302).
+     *
+     * @param  Entry  $entry  The provider's entry
+     * @param  string  $site  The Statamic site handle, for the report
+     * @param  string  $postId  The WordPress post id
+     * @param  string  $title  The provider's title
+     * @param  OutputInterface  $output  Console output
+     */
+    private function reportSharedSlug(
+        Entry $entry,
+        string $site,
+        string $postId,
+        string $title,
+        OutputInterface $output
+    ): void {
+        $holder = HandMadeSlugHolder::find($entry);
+
+        if ($holder instanceof Entry) {
+            $this->report('provider_slug_shared', '', [HandMadeSlugHolder::describe($entry, $holder)], $site, $postId, $title, $output);
         }
     }
 
