@@ -88,7 +88,7 @@ final readonly class ImportedAddresses
     public static function split(
         string $address
     ): ?array {
-        if (\preg_match('~\Ahttps?://([^/?#\s]+)([^?#\s]*)(\S*)\z~i', $address, $matches) !== 1) {
+        if (\preg_match('~\Ahttps?://([^/?#\s]+)([^?#\s]*)((?:[?#].*)?)\z~is', $address, $matches) !== 1) {
             return null;
         }
 

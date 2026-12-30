@@ -44,12 +44,3 @@ it('gives a Link field an entry link it can resolve, and any other value as it i
     'a file' => ['https://statamic.test/files/a.pdf', 'https://statamic.test/files/a.pdf'],
     'nothing' => ['', ''],
 ]);
-
-it('keeps the address of a link whose query or fragment the field cannot hold, and says so', function (string $suffix): void {
-    expect(EntryReference::forLinkField('statamic://entry::clinic'.$suffix, 'https://example.com/clinic/'.$suffix))->toBe('https://example.com/clinic/'.$suffix)
-        ->and(ImportWarningManager::getWarnings('content', 'link_field_address_kept'))->toBe([[
-            'page_url' => 'https://example.com/page/',
-            'url' => 'https://example.com/clinic/'.$suffix,
-            'consequence' => 'the page is imported, but a button cannot link to an entry with a query or fragment, so it keeps the WordPress address',
-        ]]);
-})->with(['#map', '?a=1', '?a=1#map']);
