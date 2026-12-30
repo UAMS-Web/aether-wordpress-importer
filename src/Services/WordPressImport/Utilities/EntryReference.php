@@ -94,6 +94,9 @@ final class EntryReference
 
         $field = \app(FieldtypeRepository::class)->find('link');
 
+        // Statamic always has a Link field, and throws for one it lacks, so the first check only narrows the type
+        // owner: @joshdaugherty, review: 2027-03-30
+        // @pest-mutate-ignore: InstanceOfToTrue
         if (! $field instanceof Fieldtype || $field->component() !== 'aether_link') {
             return null;
         }
