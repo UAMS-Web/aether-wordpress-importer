@@ -49,6 +49,12 @@ it('keeps a run that starts or ends in a node with no text', function () use ($t
         ->toBe([$paragraph($break, $text('One'), $break)]);
 });
 
+it('takes a node whose type is not a name for a block, not for text', function () use ($text): void {
+    $unnamed = [...$text('One'), 'type' => true];
+
+    expect(BardParser::wrapRootText([$unnamed]))->toBe([$unnamed]);
+});
+
 it('leaves content with no root text as it is', function () use ($text, $set, $paragraph): void {
     $content = [$paragraph($text('One')), $set, 'not a node'];
 
