@@ -33,6 +33,12 @@ final class ParkingFacilityImporter extends FacilityEntryWriter
     public const string DIVISION_BLUEPRINT = 'parking_division';
 
     /**
+     * The field that says whether a parking area has its own street address. The site reads the
+     * street only when it is on, and the parent facility's otherwise (#1293).
+     */
+    public const string OWN_STREET_FIELD = 'streetaddress_query';
+
+    /**
      * The terms being written, in the order they are written.
      *
      * @var list<array{id: int|null, slug: string, title: string, termName: string, regionId: int|null, instructions: string, photo: bool, values: array<string, mixed>}>
@@ -136,7 +142,7 @@ final class ParkingFacilityImporter extends FacilityEntryWriter
 
     /**
      * The mapped values, with the parking instructions as Bard, and only the street line of a
-     * division's address.
+     * division's address beside the answer that it has one.
      *
      * {@inheritDoc}
      */
@@ -157,6 +163,7 @@ final class ParkingFacilityImporter extends FacilityEntryWriter
         if ($blueprint instanceof Blueprint && $blueprint->handle() === self::DIVISION_BLUEPRINT) {
             $street = \is_array($values['address'] ?? null) ? ($values['address']['street_address'] ?? null) : null;
             unset($values['address']);
+            $values[self::OWN_STREET_FIELD] = \is_string($street);
 
             if (\is_string($street)) {
                 $values['address'] = ['preset' => 'american', 'street_address' => $street];
