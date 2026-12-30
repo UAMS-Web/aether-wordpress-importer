@@ -9,6 +9,8 @@ use SimpleXMLElement;
 use Statamic\Fieldtypes\RowId;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderRecognitionMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagStripper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHelper;
 
 /**
@@ -18,7 +20,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  * The block carries one field, `select_recognition_list`, the WordPress id of a
  * `recognition` term. The term is matched to an existing `recognition_lists` entry by
  * slug or title through `ProviderRecognitionMapper`, so a list the host does not have is
- * reported and the block is skipped. The block holds no heading or description. The set
+ * reported in the run's summary and the block is skipped (#1292). The block holds no heading or description. The set
  * requires a heading, so the list's name becomes the heading; it does not require a
  * description, so the description is left empty and nothing is reported for it (#1082).
  */
@@ -63,6 +65,15 @@ class FindADocRecognitionsParser
                 'site' => $site,
                 'page_slug' => $pageSlug,
                 'unreadable' => $mapped['unreadable'],
+            ]);
+
+            // Name the page and the list in the run's summary (#1292)
+            ImportWarningManager::addWarning('content', 'fad_recognition_list_not_found', [
+                'site' => $site,
+                'page_slug' => $pageSlug,
+                'page_url' => ProcessingContext::getWordPressPageLink(),
+                'term_id' => $listId,
+                'list' => HtmlTagStripper::strip($name),
             ]);
 
             return [];
@@ -116,8 +127,6 @@ class FindADocRecognitionsParser
      */
     private function termName(string $listId, array $terms): string
     {
-        // A matched list always has its term in the export, so the default is never read
-        // @pest-mutate-ignore: EmptyStringToNotEmpty
         return $this->termsById($terms)[$listId]['name'] ?? '';
     }
 }

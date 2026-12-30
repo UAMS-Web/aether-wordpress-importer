@@ -93,6 +93,12 @@ class EmbedProcessor implements BlockProcessorInterface
             }
         }
 
+        // Check if WordPress embedded a YouTube video by its address alone
+        if (self::isHandledYouTubeVideo($attributes)) {
+            // Treat as video embed, as a block of provider `youtube` is
+            $embedType = 'video';
+        }
+
         // Route to appropriate processor based on embed type
         return match ($embedType) {
             // Process video embed blocks
@@ -110,6 +116,40 @@ class EmbedProcessor implements BlockProcessorInterface
                 $pageSlug
             ),
         };
+    }
+
+    /**
+     * Determines if a block holds a YouTube video that WordPress embedded by its address.
+     *
+     * WordPress writes provider `embed-handler` and type `rich` for the
+     * `youtube.com/embed/<id>` form of an address, so neither names YouTube
+     * (#1295). `VideoSetType` reads the first word of any YouTube path as an id,
+     * so the id is checked here: a playlist or a channel stays a link.
+     *
+     * @param  array<int|string, mixed>  $attributes  Block attributes from the embed comment
+     * @return bool True for one YouTube video, false otherwise
+     */
+    private static function isHandledYouTubeVideo(
+        array $attributes
+    ): bool {
+        $url = $attributes['url'] ?? null;
+
+        // Leave a block of any other provider to its type
+        if (
+            ($attributes['providerNameSlug'] ?? null) !== 'embed-handler'
+            || ! \is_string($url)
+        ) {
+            return false;
+        }
+
+        // A video id has 11 characters, and so does the `videoseries` of a playlist
+        $canonical = VideoSetType::canonicalUrl($url);
+
+        return $canonical !== null
+            && \preg_match(
+                '#^https://www\.youtube\.com/watch\?v=(?!videoseries$)[A-Za-z0-9_-]{11}$#D',
+                $canonical
+            ) === 1;
     }
 
     /**
