@@ -437,7 +437,7 @@ it('writes a resolved link to every field that holds it as a link, and to no oth
         'external_website_url' => $url,
         'title' => $url,
         'count' => 3,
-        'same_as' => [['url' => $url]],
+        'same_as' => [['url' => $url], ['type' => 'link', 'url' => $url], ['attrs' => ['href' => $url], 'url' => $url]],
         'about' => deferredBard($url),
         'description_sections' => [['heading' => $url, 'text' => deferredBard($url)]],
         'cta' => ['button_url' => $url, 'more_button_url' => $url.'team/'],

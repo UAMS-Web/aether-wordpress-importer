@@ -153,9 +153,7 @@ trait LinkProcessorDeferredResolutionTrait
                 self::stillUnresolved($deferredLinks, $processedLinkIndices)
             );
 
-            foreach ($updatedFields as $handle => $value) {
-                $statamicSourceEntry->set((string) $handle, $value);
-            }
+            $statamicSourceEntry->merge($updatedFields);
 
             // An entry the link rewrite saves carries the marker with it
             if ($markerChanged || $updatedFields !== []) {
@@ -491,7 +489,7 @@ trait LinkProcessorDeferredResolutionTrait
                             );
 
                             // A link already written is one the entry holds twice
-                            if (! $written && ! \in_array($wordPressUrl, $processedLinkUrls, true)) {
+                            if (! $written && ! isset($processedLinkUrls[$wordPressUrl])) {
                                 $unresolvedLinks[] = self::unwrittenLink($entry, $linkData, $processedUrl, $isFinalCall, $output);
 
                                 continue;
@@ -502,7 +500,7 @@ trait LinkProcessorDeferredResolutionTrait
                             // ---
 
                             // Add WordPress URL to processed links array for tracking
-                            $processedLinkUrls[] = $wordPressUrl;
+                            $processedLinkUrls[$wordPressUrl] = $wordPressUrl;
 
                             // Add link index to processed indices array for removal
                             $processedLinkIndices[] = $linkIndex;
@@ -576,14 +574,14 @@ trait LinkProcessorDeferredResolutionTrait
                 );
 
                 // A link already written is one the entry holds twice
-                if (! $written && ! \in_array($wordPressUrl, $processedLinkUrls, true)) {
+                if (! $written && ! isset($processedLinkUrls[$wordPressUrl])) {
                     $unresolvedLinks[] = self::unwrittenLink($entry, $linkData, $statamicUrl, $isFinalCall, $output);
 
                     continue;
                 }
 
                 // Track this link URL as successfully processed
-                $processedLinkUrls[] = $wordPressUrl;
+                $processedLinkUrls[$wordPressUrl] = $wordPressUrl;
 
                 // Track this link index as successfully processed
                 $processedLinkIndices[] = $linkIndex;
@@ -674,7 +672,7 @@ trait LinkProcessorDeferredResolutionTrait
                 static fn (mixed $value, int|string $handle): bool => $value !== $original[$handle],
                 ARRAY_FILTER_USE_BOTH
             ),
-            'processed_link_urls' => $processedLinkUrls,
+            'processed_link_urls' => \array_values($processedLinkUrls),
             'processed_link_indices' => $processedLinkIndices,
             'unresolved_links' => $unresolvedLinks,
         ];
