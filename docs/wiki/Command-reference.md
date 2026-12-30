@@ -1,4 +1,4 @@
-The package registers two console commands through `UAMSWeb\Aether\WordPressImporter\ServiceProvider`. `statamic:import:wordpress` runs an import, and this page describes it first; its class is `UAMSWeb\Aether\WordPressImporter\Console\Commands\ImportWordPress`. `statamic:import:backfill-wordpress-source` updates entries an earlier version imported; see [Backfilling the WordPress source](#backfilling-the-wordpress-source).
+The package registers three console commands through `UAMSWeb\Aether\WordPressImporter\ServiceProvider`. `statamic:import:wordpress` runs an import, and this page describes it first; its class is `UAMSWeb\Aether\WordPressImporter\Console\Commands\ImportWordPress`. `statamic:import:backfill-wordpress-source` updates entries an earlier version imported; see [Backfilling the WordPress source](#backfilling-the-wordpress-source). `statamic:import:link-imported-entries` corrects links in entries already imported; see [Linking imported entries](#linking-imported-entries).
 
 ## Signature
 
@@ -106,3 +106,32 @@ php artisan statamic:import:backfill-wordpress-source \
 - It covers entries only. Terms, and the building and parking facility entries, hold no `wordpress_post_id`; they get the key when they are imported again.
 
 **Do not use `--drop-post-id` while the site still reads `wordpress_post_id`.** A site that builds redirects for `?p=<id>` addresses from it loses those redirects. Imports no longer write the id.
+
+## Linking imported entries
+
+This command corrects links in entries that are already imported. It reads only the saved entries: nothing is imported and no file is downloaded.
+
+```bash
+php artisan statamic:import:link-imported-entries --dry-run
+php artisan statamic:import:link-imported-entries
+```
+
+| Option | What it does |
+| --- | --- |
+| `--dry-run` | Reports the same counts and writes nothing. |
+
+It changes two kinds of link:
+
+- **A link to a WordPress address that an imported entry came from** now points to that entry. It covers links in text, in table cells, and in buttons and link items.
+- **A button saved with an entry link the site cannot resolve**, as versions before v0.59.0 wrote it, is saved in the form it can.
+
+The match uses the entry's `original_wordpress_url` and ignores `http` or `https`, a trailing slash, the query and the fragment. A link in text keeps its query and fragment. An address that two entries came from is left as it is, and so is a link to the root of a site.
+
+**A button with a fragment or a query keeps its WordPress address.** Statamic's Link field cannot hold either one beside an entry.
+
+- **Back up or commit the content first**, then run it once with `--dry-run`.
+- It lists each address left, with how often it occurs, when the address is on a site that entries were imported from. Files are not listed.
+- A second run changes nothing.
+- The entries are saved without events, because only their links change: no listener runs and no cached page is cleared. Clear the site's static cache afterwards where it uses one.
+
+Every import does the same at its end, so the command is only needed for content imported by a version before v0.59.0.

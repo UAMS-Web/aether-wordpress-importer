@@ -124,6 +124,11 @@ jobs:
       # Runs the mutants of the mutate job concurrently (#898). On one changed file of 192 mutants the
       # mutation phase fell from 698 s to 386 s with the same count and score; see docs/DECISIONS.md.
       mutate-parallel: true
+      # Without a limit, a mutant that turns a loop's `$i++` into `$i--` fills the runner's memory, and
+      # the runner is shut down with no score: 4 of 8 shards on #1286, each with a block parser whose
+      # loop adds to an array. With one, that mutant fails like any other. 3 GB for each of the four
+      # processes fits the 16 GB runner. `StatamicTestCase` keeps Statamic from lifting it.
+      mutate-php-ini-values: memory_limit=3G
       # Splits the mutation work across up to 8 jobs, balanced by file size, as UAMSWP-Find-a-Doc
       # does (#963). A pull request or a push splits its changed files (never more jobs than files,
       # and one file stays one job), each job held to mutate-timeout-minutes.

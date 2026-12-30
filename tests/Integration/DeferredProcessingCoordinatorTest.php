@@ -964,7 +964,7 @@ it('resolves the internal links each entry of this collection deferred, and forg
         ."  - Resolved deferred link: http://93.184.216.34/site/about/ -> statamic://entry::about-12-abc\n"
         ."  - Saved entry with internal link updates.\n"
     )
-        ->and(dpcData('home-1-abc'))->toBe(['content' => 'see statamic://entry::about-12-abc', 'page_builder' => [['id' => 's', 'url' => 'statamic://entry::about-12-abc']]])
+        ->and(dpcData('home-1-abc'))->toBe(['content' => 'see statamic://entry::about-12-abc', 'page_builder' => [['id' => 's', 'url' => 'entry::about-12-abc']]])
         ->and(dpcData('blog-2-abc'))->toBe(['content' => 'see http://93.184.216.34/site/about/'])
         ->and(LinkProcessor::getDeferredInternalLinks())->toBe([
             'empty-3-abc' => [],
@@ -1008,7 +1008,7 @@ it('writes only the field a resolved link rewrote', function (string $field, mix
     expect(dpcData('home-1-abc'))->toBe([$field => $after]);
 })->with([
     'content' => ['content', 'see http://93.184.216.34/site/about/', 'see statamic://entry::about-12-abc'],
-    'builder' => ['page_builder', [['id' => 's', 'url' => 'http://93.184.216.34/site/about/']], [['id' => 's', 'url' => 'statamic://entry::about-12-abc']]],
+    'builder' => ['page_builder', [['id' => 's', 'url' => 'http://93.184.216.34/site/about/']], [['id' => 's', 'url' => 'entry::about-12-abc']]],
 ]);
 
 it('takes the collection of an entry whose first link is not at the start of its list to be this one', function (): void {

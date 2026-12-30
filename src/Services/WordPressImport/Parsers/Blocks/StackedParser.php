@@ -99,6 +99,9 @@ class StackedParser
         // ---
 
         // Loop through each section to check for images
+        // Counting down never ends and adds nothing, so that mutant runs until it times out instead of failing a test
+        // owner: @joshdaugherty, review: 2027-03-30
+        // @pest-mutate-ignore: PostIncrementToPostDecrement
         for ($i = 0; $i < $sectionCount; $i++) {
             // Get image field value for current section
             $imageField = $normalizedData["stacked_section_{$i}_stacked_section_image"] ?? '';
@@ -231,6 +234,9 @@ class StackedParser
         );
 
         // Loop through each section to create HTML content
+        // Counting down never ends and adds nothing, so that mutant runs until it times out instead of failing a test
+        // owner: @joshdaugherty, review: 2027-03-30
+        // @pest-mutate-ignore: PostIncrementToPostDecrement
         for ($i = 0; $i < $sectionCount; $i++) {
             // Get heading for current section
             $heading = HtmlTagStripper::strip(
@@ -360,6 +366,9 @@ class StackedParser
             $converted['link_list_section'] = $sectionCount;
 
             // Loop through each section to map fields
+            // Counting down never ends and adds nothing, so that mutant runs until it times out instead of failing a test
+            // owner: @joshdaugherty, review: 2027-03-30
+            // @pest-mutate-ignore: PostIncrementToPostDecrement
             for ($i = 0; $i < $sectionCount; $i++) {
                 // ---
                 // Map heading to title
@@ -594,7 +603,7 @@ class StackedParser
                 // Process URL through LinkProcessor to handle internal links and file imports
                 $button = [
                     'button_text' => $buttonText,
-                    'button_url' => LinkProcessor::processUrlString(
+                    'button_url' => LinkProcessor::processLinkField(
                         $originalUrl,
                         $site,
                         $assetImporter,
@@ -768,7 +777,7 @@ class StackedParser
             );
 
             // Process URL through LinkProcessor to handle internal links and file imports
-            $moreButtonUrl = LinkProcessor::processUrlString(
+            $moreButtonUrl = LinkProcessor::processLinkField(
                 $originalMoreButtonUrl,
                 $site,
                 $assetImporter,
@@ -1004,7 +1013,7 @@ class StackedParser
         );
 
         // Process URL through LinkProcessor to handle internal links and file imports
-        $moreButtonUrl = LinkProcessor::processUrlString(
+        $moreButtonUrl = LinkProcessor::processLinkField(
             $originalMoreButtonUrl,
             $site,
             $assetImporter,
@@ -1130,7 +1139,7 @@ class StackedParser
      */
     private static function normalizeStringValue(
         mixed $value,
-        string $default = ''
+        string $default
     ): string {
         if (\is_string($value)) {
             return $value;

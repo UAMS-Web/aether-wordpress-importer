@@ -326,7 +326,7 @@ class FindADocProvidersParser
         );
 
         // Process URL through LinkProcessor to handle internal links and file imports
-        $moreButtonUrl = LinkProcessor::processUrlString(
+        $moreButtonUrl = LinkProcessor::processLinkField(
             $originalMoreButtonUrl,
             $site,
             $assetImporter,

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Traits;
 
-use DOMElement;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryReference;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\TextProcessor;
 
 /**
@@ -207,7 +207,8 @@ trait LinkProcessorUrlReplacementTrait
                 }
             } elseif (\is_string($value)) { // Check if the value is a string
                 // Replace URLs in string values
-                $content[$key] = self::replaceUrlInString(
+                $content[$key] = self::replaceUrlInField(
+                    $key,
                     $oldUrl,
                     $newUrl,
                     $value
@@ -321,7 +322,8 @@ trait LinkProcessorUrlReplacementTrait
             } elseif (\is_string($value)) { // Check if the value is a string (string field like button_url, text field, etc.)
                 // Replace URLs in string values (handles URL fields like button_url,
                 // more_button_url, text fields, textarea fields, etc.)
-                $content[$key] = self::replaceUrlInString(
+                $content[$key] = self::replaceUrlInField(
+                    $key,
                     $oldUrl,
                     $newUrl,
                     $value
@@ -331,6 +333,28 @@ trait LinkProcessorUrlReplacementTrait
 
         // Return the modified content array
         return $content;
+    }
+
+    /**
+     * Replaces a URL in a field's string, in the form the field can hold.
+     *
+     * @param  int|string  $handle  The field's handle, or its position in a list
+     * @param  string  $oldUrl  The URL to replace
+     * @param  string  $newUrl  The URL to replace it with
+     * @param  string  $value  The string to search
+     * @return string The string with every occurrence replaced
+     */
+    private static function replaceUrlInField(
+        int|string $handle,
+        string $oldUrl,
+        string $newUrl,
+        string $value
+    ): string {
+        $replaced = self::replaceUrlInString($oldUrl, $newUrl, $value);
+
+        return EntryReference::isLinkField($handle)
+            ? EntryReference::forLinkField($replaced, $value)
+            : $replaced;
     }
 
     /**
@@ -411,17 +435,12 @@ trait LinkProcessorUrlReplacementTrait
         $link = $document->getElementsByTagName('a')->item(0);
 
         // Serialize the link as a cell's HTML is serialized
-        $html = $link instanceof DOMElement ? $document->saveHTML($link) : false;
+        $html = $document->saveHTML($link);
 
         // Take the attribute value out of the markup, in whichever quotes it is in
-        if (
-            ! \is_string($html)
-            || \preg_match('/\A<a href=(["\'])(.*)\1><\/a>\z/s', $html, $matches) !== 1
-        ) {
-            return $url;
-        }
-
-        return $matches[2];
+        return \is_string($html) && \preg_match('/\A<a href=(["\'])(.*)\1><\/a>\z/s', $html, $matches) === 1
+            ? $matches[2]
+            : $url;
     }
 
     /**

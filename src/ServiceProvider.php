@@ -8,6 +8,7 @@ use Illuminate\Console\Command;
 use Statamic\Providers\AddonServiceProvider;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\BackfillWordPressSource;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\ImportWordPress;
+use UAMSWeb\Aether\WordPressImporter\Console\Commands\LinkImportedEntries;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\FormidableForms\DataManager as FormidableFormsDataManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\GravityForms\DataManager as GravityFormsDataManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\NinjaForms\DataManager as NinjaFormsDataManager;
@@ -32,12 +33,13 @@ class ServiceProvider extends AddonServiceProvider
      *
      * @var list<class-string<Command>>
      */
-    // PCOV records no line for a property default, so the mutation plugin never runs either
+    // PCOV records no line for a property default, so the mutation plugin never runs any
     // item's mutant; removing one by hand fails ServiceProviderTest (#102)
     // @pest-mutate-ignore: RemoveArrayItem
     protected $commands = [
         BackfillWordPressSource::class,
         ImportWordPress::class,
+        LinkImportedEntries::class,
     ];
 
     /**

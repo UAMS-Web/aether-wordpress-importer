@@ -647,7 +647,7 @@ trait LinkProcessorDeferredResolutionTrait
                 }
 
                 // Store the successful conversion in the cache (use search URL as key)
-                self::$processedLinksCache[$searchUrl] = $statamicUrl;
+                self::rememberConversion($searchUrl, $statamicUrl);
 
                 // Track this link URL as successfully processed
                 $processedLinkUrls[] = $wordPressUrl;

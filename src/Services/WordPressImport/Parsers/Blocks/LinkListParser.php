@@ -232,7 +232,7 @@ class LinkListParser
             }
 
             // Process URL through LinkProcessor to handle internal links and file imports
-            $processedUrl = LinkProcessor::processUrlString(
+            $processedUrl = LinkProcessor::processLinkField(
                 $originalUrl,
                 $site,
                 $assetImporter,

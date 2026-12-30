@@ -74,7 +74,7 @@ class ActionBarParser
             $originalUrl = LinkHelper::getUrl($buttonUrl);
 
             // Process URL through LinkProcessor to handle internal links and file imports
-            $processedUrl = LinkProcessor::processUrlString(
+            $processedUrl = LinkProcessor::processLinkField(
                 $originalUrl,
                 $site,
                 $assetImporter,
@@ -182,7 +182,7 @@ class ActionBarParser
             $originalUrl = LinkHelper::getUrl($buttonUrl);
 
             // Process URL through LinkProcessor to handle internal links and file imports
-            $processedUrl = LinkProcessor::processUrlString(
+            $processedUrl = LinkProcessor::processLinkField(
                 $originalUrl,
                 $site,
                 $assetImporter,
@@ -287,18 +287,15 @@ class ActionBarParser
      *
      * @param  array<int|string, mixed>  $data  The source data array
      * @param  string  $key  The key to read
-     * @param  int  $default  The default value when key is missing or invalid
-     * @return int The normalized integer value
+     * @return int The normalized integer value, or 0 when the key is missing or its value is neither an integer nor a numeric string
      */
     private function getIntValue(
         array $data,
-        string $key,
-        int $default = 0
+        string $key
     ): int {
         $value = $this->getMixedValue(
             $data,
-            $key,
-            $default
+            $key
         );
         if (is_int($value)) {
             return $value;
@@ -311,6 +308,9 @@ class ActionBarParser
             return (int) $value;
         }
 
-        return $default;
+        // The value counts rows, so -1 reads none of them, the same as 0
+        // owner: @joshdaugherty, review: 2027-06-30
+        // @pest-mutate-ignore: DecrementInteger
+        return 0;
     }
 }

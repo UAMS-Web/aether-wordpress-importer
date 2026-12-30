@@ -79,6 +79,13 @@ A run with no terminal imports the first supported content type, reports the res
 
 A link to a type imported by a later run stays in the entry as its WordPress address, and the entry records it under `wordpress_unresolved_links`. The end of each later run resolves the ones its entries now answer, clears them from the record, and lists those still open, so the order of the runs does not lose a link.
 
+A link whose page the run did not read is found by its address instead, among the entries imported so far. The end of every import looks again for each link that still holds a WordPress address, so a page imported by a later run is linked then. What stays unconverted is reported or listed:
+
+- An address no imported entry came from is reported under `scope_unresolved_links`. The import that adds the entry links it.
+- A button with a fragment or a query, such as `/clinic/#hours`, is reported under `link_field_address_kept`. It keeps its WordPress address, because Statamic's Link field cannot hold either one beside an entry. Links in text keep theirs.
+
+To correct content imported before v0.59.0, or to list the addresses still left, see [Linking imported entries](Command-reference.md#linking-imported-entries).
+
 A Find-a-Doc block is handled the same way. A provider, location, area of expertise, region or location type it names before that content is imported is recorded under `wordpress_unresolved_references`. The end of each later run adds the ones it can now find to the block, in their WordPress order, and the summary lists those still open with the page and the WordPress id.
 
 **Some Find-a-Doc settings name a provider, location or area of expertise by the id of one of its revisions** rather than the post itself. On a run that reads the migration API, the importer asks the site which post such an id belongs to and links the entry that post became, whether it is published or not; the summary lists each one under `find_a_doc_revision_resolved` with the page, the revision and the parent. Every page that names the revision has its own line, whether it was linked when it was imported or by a later run. This needs a migration API plugin that serves `/ids/<id>`. On an older plugin the summary says so once under `revision_lookup_failed`, and those references are reported under `find_a_doc_unresolved_post` as before. A file-sourced run cannot ask, so it reports them the same way.

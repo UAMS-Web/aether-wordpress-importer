@@ -341,8 +341,10 @@ it('caches a converted link by its URL without the fragment', function (): void 
 
     $converted = internalConvert('http://93.184.216.34/site/about/#b');
 
-    expect($converted['result'])->toBe('statamic://entry::about-12-abc#a')
-        ->and($converted['output'])->toBe('  - Using cached result for internal link: http://93.184.216.34/site/about/#b -> statamic://entry::about-12-abc#a'.PHP_EOL);
+    expect($converted['result'])->toBe('statamic://entry::about-12-abc#b')
+        ->and($converted['output'])->toBe('  - Using cached result for internal link: http://93.184.216.34/site/about/#b -> statamic://entry::about-12-abc'.PHP_EOL)
+        // A link with no fragment gets none
+        ->and(internalConvert('http://93.184.216.34/site/about/')['result'])->toBe('statamic://entry::about-12-abc');
 });
 
 it('finds the entry by its WordPress ID when the slug finds none', function (): void {
@@ -578,3 +580,72 @@ it('reads a page link\'s last segment as its slug', function (string $url, ?stri
     'the site itself' => ['https://example.com/site/', null],
     'another site' => ['https://other.test/site/about/', null],
 ]);
+
+/**
+ * Save the WordPress address an entry came from.
+ *
+ * @param  string  $id  The entry's id
+ * @param  string  $address  The address
+ */
+function internalCameFrom(string $id, string $address): void
+{
+    $entry = EntryFacade::find($id);
+
+    if (! $entry instanceof Entry) {
+        throw new LogicException('Expected an entry.');
+    }
+
+    $entry->set('original_wordpress_url', $address);
+    $entry->save();
+}
+
+it('links to the entry an earlier command imported without searching the export (#1282)', function (): void {
+    ProcessingContext::setXmlPath(internalExport($this, internalItem('12', 'about', 'http://93.184.216.34/site/about/')));
+    internalEntry('posts', 'clinic', 'clinic-1');
+    internalCameFrom('clinic-1', 'http://93.184.216.34/site/location/clinic/');
+
+    // Nothing is fetched, or the test would fail on the stray request
+    $converted = internalConvert('http://93.184.216.34/site/location/clinic/?a=1#map');
+
+    expect($converted['result'])->toBe('statamic://entry::clinic-1?a=1#map')
+        ->and($converted['output'])->toBe('  - Converted internal link by its imported address: http://93.184.216.34/site/location/clinic/?a=1#map -> statamic://entry::clinic-1?a=1#map'.PHP_EOL)
+        ->and(internalConvert('http://93.184.216.34/site/location/clinic/?a=1#hours'))->toBe([
+            'result' => 'statamic://entry::clinic-1?a=1#hours',
+            'output' => '  - Using cached result for internal link: http://93.184.216.34/site/location/clinic/?a=1#hours -> statamic://entry::clinic-1?a=1'.PHP_EOL,
+        ]);
+
+    // A button cannot hold the fragment beside the entry, so it takes the entry only without one
+    $button = static fn (string $url): string => LinkProcessor::processLinkField($url, 'default', new LinkProcessorInternalImporter, new BufferedOutput);
+
+    expect($button('http://93.184.216.34/site/location/clinic/'))->toBe('entry::clinic-1')
+        ->and($button('http://93.184.216.34/site/location/clinic/#map'))->toBe('http://93.184.216.34/site/location/clinic/#map');
+});
+
+it('links to the entry an earlier command imported when the link redirects to its page (#1282)', function (): void {
+    ProcessingContext::setXmlPath(internalExport($this, internalItem('12', 'about', 'http://93.184.216.34/site/about/')));
+    internalEntry('posts', 'clinic', 'clinic-1');
+    internalCameFrom('clinic-1', 'http://93.184.216.34/site/location/clinic/');
+    Http::fake([
+        'http://93.184.216.34/site/old/' => Http::response('', 301, ['Location' => 'http://93.184.216.34/site/location/clinic/']),
+        '*' => Http::response(''),
+    ]);
+
+    expect(internalConvert('http://93.184.216.34/site/old/#map')['result'])->toBe('statamic://entry::clinic-1#map');
+});
+
+it('reads the addresses of the imported entries once in a run, and again in the next (#1282)', function (): void {
+    ProcessingContext::setXmlPath(internalExport($this, internalItem('12', 'about', 'http://93.184.216.34/site/about/')));
+    Http::fake(['*' => Http::response('')]);
+    $url = 'http://93.184.216.34/site/location/clinic/';
+
+    expect(internalConvert($url)['result'])->toBe($url);
+
+    internalEntry('posts', 'clinic', 'clinic-1');
+    internalCameFrom('clinic-1', $url);
+
+    expect(internalConvert($url)['result'])->toBe($url);
+
+    LinkProcessor::clearDeferredData();
+
+    expect(internalConvert($url)['result'])->toBe('statamic://entry::clinic-1');
+});

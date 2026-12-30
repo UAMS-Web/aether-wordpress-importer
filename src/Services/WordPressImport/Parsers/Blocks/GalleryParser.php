@@ -497,7 +497,6 @@ class GalleryParser
      * @param  AssetImporter  $assetImporter  Instance for importing images
      * @param  OutputInterface  $output  Console output for logging
      * @param  array<int|string, mixed>  $terms  Array of terms for shortcode processing
-     * @param  bool  $isModule  Whether this is from modules template (affects URL processing)
      * @return array{
      *     heading: string,
      *     hideHeading: bool,
@@ -520,8 +519,7 @@ class GalleryParser
         string $site,
         AssetImporter $assetImporter,
         OutputInterface $output,
-        array $terms = [],
-        bool $isModule = false
+        array $terms
     ): array {
         // Extract gallery heading from normalized data
         $heading = HtmlTagStripper::strip(
@@ -604,51 +602,19 @@ class GalleryParser
             )
         );
 
-        // ---
-        // Extract more button URL and target based on format
-        // ---
+        // Extract more button URL using LinkHelper, then process it through LinkProcessor
+        // to handle internal links and file imports
+        $moreButtonUrl = LinkProcessor::processLinkField(
+            LinkHelper::getUrl($normalizedData['gallery_more_button_url'] ?? null),
+            $site,
+            $assetImporter,
+            $output,
+            ProcessingContext::getStatamicEntryId(),
+            ProcessingContext::getCollectionHandle()
+        );
 
-        // Check if this is from modules template
-        if ($isModule) {
-            // Extract original more button URL using LinkHelper
-            $originalMoreButtonUrl = LinkHelper::getUrl($normalizedData['gallery_more_button_url'] ?? '');
-
-            // Process URL through LinkProcessor to handle internal links and file imports
-            $moreButtonUrl = LinkProcessor::processUrlString(
-                $originalMoreButtonUrl,
-                $site,
-                $assetImporter,
-                $output,
-                ProcessingContext::getStatamicEntryId(),
-                ProcessingContext::getCollectionHandle()
-            );
-
-            // Extract more button target using LinkHelper
-            $moreButtonTarget = LinkHelper::getTarget($normalizedData['gallery_more_button_url'] ?? null);
-        } else { // Otherwise
-            // Extract more button URL data array
-            $moreButtonUrlData = $normalizedData['gallery_more_button_url'] ?? [];
-            if (! \is_array($moreButtonUrlData)) {
-                $moreButtonUrlData = [];
-            }
-
-            // Extract URL from button URL data, then process it through LinkProcessor
-            // as the modules branch does, so the ACF block's button is not stored raw (wordpress-importer-archive#1205)
-            $moreButtonUrl = LinkProcessor::processUrlString(
-                $this->readStringValue(
-                    $moreButtonUrlData,
-                    'url'
-                ),
-                $site,
-                $assetImporter,
-                $output,
-                ProcessingContext::getStatamicEntryId(),
-                ProcessingContext::getCollectionHandle()
-            );
-
-            // Extract target setting and convert to boolean
-            $moreButtonTarget = isset($moreButtonUrlData['target']) && $moreButtonUrlData['target'] === '_blank';
-        }
+        // Extract more button target using LinkHelper
+        $moreButtonTarget = LinkHelper::getTarget($normalizedData['gallery_more_button_url'] ?? null);
 
         // Extract more button description
         $moreButtonDescription = HtmlTagStripper::strip(
@@ -849,8 +815,8 @@ class GalleryParser
     private function buildReplicatorSet(
         array $fields,
         array $images,
-        string $site = '',
-        ?string $sourceUrl = null
+        string $site,
+        ?string $sourceUrl
     ): array {
         // Build the replicator set
         $result = [
@@ -1084,8 +1050,7 @@ class GalleryParser
             $site,
             $assetImporter,
             $output,
-            $terms,
-            false
+            $terms
         );
 
         // Validate heading field
@@ -1258,8 +1223,7 @@ class GalleryParser
             $site,
             $assetImporter,
             $output,
-            $terms,
-            true
+            $terms
         );
 
         // Validate heading field

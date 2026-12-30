@@ -60,12 +60,12 @@ it('reports an unresolved link on a site, word for word, once per run', function
         [
             'url' => 'https://example.test/a/',
             'read_post_types' => ['page'],
-            'consequence' => 'the link was left unconverted; if its target is of a type this run did not read, an unscoped run converts it',
+            'consequence' => 'the link was left unconverted, because no entry was imported from this address; the import that adds the entry links it',
         ],
         [
             'url' => 'https://example.test/b/',
             'read_post_types' => ['page'],
-            'consequence' => 'the link was left unconverted; if its target is of a type this run did not read, an unscoped run converts it',
+            'consequence' => 'the link was left unconverted, because no entry was imported from this address; the import that adds the entry links it',
         ],
     ]);
 });

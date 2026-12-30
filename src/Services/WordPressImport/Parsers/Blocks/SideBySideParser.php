@@ -302,7 +302,7 @@ class SideBySideParser
             $target = LinkHelper::getTarget($link['side_link_list_url']);
 
             // Process URL through LinkProcessor to handle internal links and file imports
-            $url = LinkProcessor::processUrlString(
+            $url = LinkProcessor::processLinkField(
                 $url,
                 $site,
                 $assetImporter,
@@ -650,7 +650,7 @@ class SideBySideParser
             $originalButtonUrl = $this->normalizeStringValue($urlData['url'] ?? '');
 
             // Process URL through LinkProcessor to handle internal links and file imports
-            $buttonUrl = LinkProcessor::processUrlString(
+            $buttonUrl = LinkProcessor::processLinkField(
                 $originalButtonUrl,
                 $site,
                 $assetImporter,
@@ -1197,7 +1197,7 @@ class SideBySideParser
                 $originalCtaUrl = LinkHelper::getUrl($moduleData['side_cta_side_cta_url']);
 
                 // Process URL through LinkProcessor to handle internal links and file imports
-                $buttonFields['button_url'] = LinkProcessor::processUrlString(
+                $buttonFields['button_url'] = LinkProcessor::processLinkField(
                     $originalCtaUrl,
                     $site,
                     $assetImporter,
