@@ -1130,7 +1130,7 @@ class StackedParser
      */
     private static function normalizeStringValue(
         mixed $value,
-        string $default = ''
+        string $default
     ): string {
         if (\is_string($value)) {
             return $value;
