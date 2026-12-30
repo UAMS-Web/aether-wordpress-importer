@@ -127,11 +127,11 @@ It changes two kinds of link:
 
 The match uses the entry's `original_wordpress_url` and ignores `http` or `https`, a trailing slash, the query and the fragment. A link in text keeps its query and fragment. An address that two entries came from is left as it is, and so is a link to the root of a site.
 
-**A button with a fragment or a query keeps its WordPress address.** Statamic's Link field cannot hold either one beside an entry.
+**A button with a fragment or a query needs a Link field that can hold it.** With `uams-web/aether-fieldtypes` v0.10.1 or later, the button points to the entry and keeps its ending, and characters the field refuses, such as a space, are percent-encoded. With Statamic's own Link field the button keeps its WordPress address and is listed. After the add-on is installed or updated, run the command again to correct those buttons.
 
 - **Back up or commit the content first**, then run it once with `--dry-run`.
 - It lists each address left, with how often it occurs, when the address is on a site that entries were imported from. Files are not listed.
 - A second run changes nothing.
 - The entries are saved without events, because only their links change: no listener runs and no cached page is cleared. Clear the site's static cache afterwards where it uses one.
 
-Every import does the same at its end, so the command is only needed for content imported by a version before v0.59.0.
+Every import does the same at its end, so the command is only needed for content imported by a version before v0.59.0, or before the site's Link field could hold a fragment or a query.

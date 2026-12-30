@@ -11,6 +11,7 @@ use Statamic\Entries\Entry;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\ClinicalRelationshipMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\SharedRelationships;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\DeferredClinicalResourceLinks;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Concerns\ReadsFindADocItems;
@@ -471,6 +472,8 @@ class LocationEntryCreator extends BaseEntryCreator
             ...XpathHelper::extractMigrationRedirectMetadata($location),
             // The site-qualified source key (#942)
             ...WordPressSource::forItem($xmlParser->getBaseBlogUrl(), $location),
+            // The posts it names, to tell its own links from the other side's (#1283)
+            ...SharedRelationships::stamp($meta, self::RELATIONSHIPS),
             // The WordPress parent the tree places it by (#1023)
             ...WordPressParent::stamp($parentId),
         ];
