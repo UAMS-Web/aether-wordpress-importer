@@ -342,7 +342,9 @@ it('caches a converted link by its URL without the fragment', function (): void 
     $converted = internalConvert('http://93.184.216.34/site/about/#b');
 
     expect($converted['result'])->toBe('statamic://entry::about-12-abc#b')
-        ->and($converted['output'])->toBe('  - Using cached result for internal link: http://93.184.216.34/site/about/#b -> statamic://entry::about-12-abc'.PHP_EOL);
+        ->and($converted['output'])->toBe('  - Using cached result for internal link: http://93.184.216.34/site/about/#b -> statamic://entry::about-12-abc'.PHP_EOL)
+        // A link with no fragment gets none
+        ->and(internalConvert('http://93.184.216.34/site/about/')['result'])->toBe('statamic://entry::about-12-abc');
 });
 
 it('finds the entry by its WordPress ID when the slug finds none', function (): void {
@@ -607,7 +609,10 @@ it('links to the entry an earlier command imported without searching the export 
 
     expect($converted['result'])->toBe('statamic://entry::clinic-1?a=1#map')
         ->and($converted['output'])->toBe('  - Converted internal link by its imported address: http://93.184.216.34/site/location/clinic/?a=1#map -> statamic://entry::clinic-1?a=1#map'.PHP_EOL)
-        ->and(internalConvert('http://93.184.216.34/site/location/clinic/?a=1#hours')['result'])->toBe('statamic://entry::clinic-1?a=1#hours');
+        ->and(internalConvert('http://93.184.216.34/site/location/clinic/?a=1#hours'))->toBe([
+            'result' => 'statamic://entry::clinic-1?a=1#hours',
+            'output' => '  - Using cached result for internal link: http://93.184.216.34/site/location/clinic/?a=1#hours -> statamic://entry::clinic-1?a=1'.PHP_EOL,
+        ]);
 
     // A button cannot hold the fragment beside the entry, so it takes the entry only without one
     $button = static fn (string $url): string => LinkProcessor::processLinkField($url, 'default', new LinkProcessorInternalImporter, new BufferedOutput);
