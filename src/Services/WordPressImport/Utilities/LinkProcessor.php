@@ -13,6 +13,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImport
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetUtils;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\SameSitePolicy;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\MaterializationScope;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\SavedLinks\ImportedAddresses;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Traits\DisabledUploadHandlingTrait;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Traits\LinkProcessorDeferredResolutionTrait;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Traits\LinkProcessorPostLookupTrait;
@@ -113,6 +114,11 @@ class LinkProcessor
     protected static $processedLinksCache = [];
 
     /**
+     * The addresses the imported entries came from, once a link has needed them.
+     */
+    private static ?ImportedAddresses $importedAddresses = null;
+
+    /**
      * Cached XML path from ProcessingContext.
      *
      * Stores the XML path to avoid repeated calls to ProcessingContext::getXmlPath()
@@ -202,6 +208,41 @@ class LinkProcessor
 
         // Return the processed URL
         return $processedUrl;
+    }
+
+    /**
+     * Processes the address of a Link field, and gives the value the field can hold.
+     *
+     * The address is converted as {@see self::processUrlString()} converts it. An entry link is then written in the
+     * form a Link field resolves, which is not the form text takes ({@see EntryReference}, #1284).
+     *
+     * @param  string  $url  The URL to process
+     * @param  string  $statamicSiteHandle  The Statamic site handle
+     * @param  AssetImporter  $assetImporter  Instance for importing files
+     * @param  OutputInterface  $output  Console output for logging
+     * @param  ?string  $statamicEntryId  The Statamic entry ID being processed (for deferred processing)
+     * @param  ?string  $statamicEntryCollectionHandle  The Statamic entry collection handle (for deferred processing)
+     * @return string The value for the field
+     */
+    public static function processLinkField(
+        string $url,
+        string $statamicSiteHandle,
+        AssetImporter $assetImporter,
+        OutputInterface $output,
+        ?string $statamicEntryId = null,
+        ?string $statamicEntryCollectionHandle = null
+    ): string {
+        return EntryReference::forLinkField(
+            self::processUrlString(
+                $url,
+                $statamicSiteHandle,
+                $assetImporter,
+                $output,
+                $statamicEntryId,
+                $statamicEntryCollectionHandle
+            ),
+            $url
+        );
     }
 
     /**
@@ -579,8 +620,8 @@ class LinkProcessor
             // Inform user that we're using a cached result
             $output->writeln("  - <comment>Using cached result for KB link: {$wordPressUrl} -> {$cachedResult}</comment>");
 
-            // Return the cached Statamic entry reference
-            return $cachedResult;
+            // Return the cached Statamic entry reference, with this link's own fragment
+            return $cachedResult.($fragment ?? '');
         }
 
         // Extract the path from the URL
@@ -687,7 +728,7 @@ class LinkProcessor
         );
 
         // Store the successful conversion in the cache
-        self::$processedLinksCache[$searchUrl] = $statamicUrl;
+        self::rememberConversion($searchUrl, $statamicUrl);
 
         // Inform user of successful link conversion
         $output->writeln("  - <info>Converted KB link: {$wordPressUrl} -> {$statamicUrl}</info>");
@@ -925,8 +966,8 @@ class LinkProcessor
             // Inform user that we're using a cached result
             $output->writeln("  - <comment>Using cached result for internal link: {$wordPressUrl} -> {$cachedResult}</comment>");
 
-            // Return the cached Statamic entry reference
-            return $cachedResult;
+            // Return the cached Statamic entry reference, with this link's own fragment
+            return $cachedResult.($fragment ?? '');
         }
 
         // Use instance XML path if available, otherwise get from ProcessingContext
@@ -963,6 +1004,14 @@ class LinkProcessor
 
         // Attempt to convert the internal WordPress link to a Statamic entry URL
         try {
+            // An entry an earlier command imported from this address. It is looked for first, since the
+            // export may not hold its type, and searching it fetches the page before giving up (#1282)
+            $statamicUrl = self::convertToImportedEntry($wordPressUrl, $searchUrl, $searchUrl, $output);
+
+            if ($statamicUrl !== null) {
+                return $statamicUrl;
+            }
+
             // ---
             // Search for the URL without fragment in the XML file (XML <link> elements don't
             // include fragments)
@@ -1024,6 +1073,13 @@ class LinkProcessor
                         'Converted internal link (via redirect)'
                     );
                 }
+
+                // The redirect can lead to an entry an earlier command imported (#1282)
+                $statamicUrl = self::convertToImportedEntry($wordPressUrl, $searchUrl, $finalUrl, $output);
+
+                if ($statamicUrl !== null) {
+                    return $statamicUrl;
+                }
             }
 
             // Else, return the HREF URL (unchanged)
@@ -1058,6 +1114,52 @@ class LinkProcessor
             // Return null to indicate the link could not be converted
             return null;
         }
+    }
+
+    /**
+     * Converts a link to the entry an earlier command imported from an address.
+     *
+     * The addresses are read once in a run. An entry the run adds after that is found through the export, or by the
+     * pass over the saved entries at the end of the run.
+     *
+     * @param  string  $wordPressUrl  The link as written
+     * @param  string  $searchUrl  The link without its fragment, the cache key
+     * @param  string  $address  The address to look for: the link's own, or the one it redirects to
+     * @param  OutputInterface  $output  Console output for logging
+     * @return ?string The entry reference with the link's query and fragment, or null when no entry has the address
+     */
+    private static function convertToImportedEntry(
+        string $wordPressUrl,
+        string $searchUrl,
+        string $address,
+        OutputInterface $output
+    ): ?string {
+        self::$importedAddresses ??= ImportedAddresses::read();
+        $entryId = self::$importedAddresses->find($address);
+
+        if ($entryId === null) {
+            return null;
+        }
+
+        $components = self::parseUrlComponents($wordPressUrl);
+        $statamicUrl = self::generateEntryReference($entryId, $components['fragment'], $components['query']);
+        self::rememberConversion($searchUrl, $statamicUrl);
+        $output->writeln("  - <info>Converted internal link by its imported address: {$wordPressUrl} -> {$statamicUrl}</info>");
+
+        return $statamicUrl;
+    }
+
+    /**
+     * Remembers a converted link for the next one to the same address, which can have another fragment.
+     *
+     * @param  string  $searchUrl  The link without its fragment
+     * @param  string  $statamicUrl  The entry reference
+     */
+    private static function rememberConversion(
+        string $searchUrl,
+        string $statamicUrl
+    ): void {
+        self::$processedLinksCache[$searchUrl] = \explode('#', $statamicUrl, 2)[0];
     }
 
     /**
@@ -1182,7 +1284,7 @@ class LinkProcessor
             );
 
             // Store the successful conversion in the cache (use search URL as key)
-            self::$processedLinksCache[$searchUrl] = $statamicUrl;
+            self::rememberConversion($searchUrl, $statamicUrl);
 
             // Inform user of successful link conversion
             $output->writeln("  - <info>{$conversion}: {$wordPressUrl} -> {$statamicUrl}</info>");
@@ -1391,6 +1493,9 @@ class LinkProcessor
 
         // Clear the processed links cache
         self::$processedLinksCache = [];
+
+        // Forget the addresses, so the next run reads the entries this one saved
+        self::$importedAddresses = null;
 
         // Clear the unresolved links cache
         self::$unresolvedLinksCache = [];

@@ -16,6 +16,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImport
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\FormPluginCoordinator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\RevisionParents;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\SavedLinks\SavedLinkPass;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryFinder;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
@@ -306,12 +307,33 @@ class DeferredProcessingCoordinator
             $output
         );
 
+        // ---
+        // Link what still holds the address of an entry, now that every collection has been imported.
+        // This covers the links in entries earlier runs imported, to the entries of this one (#1282)
+        // ---
+        $this->linkImportedEntries($output);
+
         // Say what looking up the ids no entry carries cost, now that nothing asks again (#1240)
         RevisionParents::report($output);
 
         // Clear deferred processing data after all imports are complete
         LinkProcessor::clearDeferredData();
         UnresolvedReferenceMarkers::clear();
+    }
+
+    /**
+     * Points the links in saved entries at the entries imported from their addresses.
+     *
+     * @param  OutputInterface  $output  Console output interface
+     */
+    private function linkImportedEntries(
+        OutputInterface $output
+    ): void {
+        $result = SavedLinkPass::run(false);
+
+        if ($result['links'] > 0) {
+            $output->writeln("Pointed {$result['links']} link(s) in {$result['entries']} saved entries at the entries imported from their addresses.");
+        }
     }
 
     /**

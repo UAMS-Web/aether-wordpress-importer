@@ -594,7 +594,7 @@ class StackedParser
                 // Process URL through LinkProcessor to handle internal links and file imports
                 $button = [
                     'button_text' => $buttonText,
-                    'button_url' => LinkProcessor::processUrlString(
+                    'button_url' => LinkProcessor::processLinkField(
                         $originalUrl,
                         $site,
                         $assetImporter,
@@ -768,7 +768,7 @@ class StackedParser
             );
 
             // Process URL through LinkProcessor to handle internal links and file imports
-            $moreButtonUrl = LinkProcessor::processUrlString(
+            $moreButtonUrl = LinkProcessor::processLinkField(
                 $originalMoreButtonUrl,
                 $site,
                 $assetImporter,
@@ -1004,7 +1004,7 @@ class StackedParser
         );
 
         // Process URL through LinkProcessor to handle internal links and file imports
-        $moreButtonUrl = LinkProcessor::processUrlString(
+        $moreButtonUrl = LinkProcessor::processLinkField(
             $originalMoreButtonUrl,
             $site,
             $assetImporter,

@@ -18,6 +18,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Routing\Router;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\BackfillWordPressSource;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\ImportWordPress;
+use UAMSWeb\Aether\WordPressImporter\Console\Commands\LinkImportedEntries;
 use UAMSWeb\Aether\WordPressImporter\ServiceProvider;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\FormidableForms\DataManager as FormidableFormsDataManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\GravityForms\DataManager as GravityFormsDataManager;
@@ -74,5 +75,5 @@ it('registers the import command', function (): void {
     // Statamic registers the commands this list names, so the list is what is asserted
     $defaults = (new ReflectionClass(ServiceProvider::class))->getDefaultProperties();
 
-    expect($defaults['commands'] ?? null)->toBe([BackfillWordPressSource::class, ImportWordPress::class]);
+    expect($defaults['commands'] ?? null)->toBe([BackfillWordPressSource::class, ImportWordPress::class, LinkImportedEntries::class]);
 });

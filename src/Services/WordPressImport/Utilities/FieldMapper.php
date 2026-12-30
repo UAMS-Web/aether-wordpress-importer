@@ -886,7 +886,7 @@ class FieldMapper
                     $originalUrl = LinkHelper::getUrl($value);
 
                     // Process URL through LinkProcessor to handle internal links and file imports
-                    $data['header_hero'][$heroIndex]['button_url'] = LinkProcessor::processUrlString(
+                    $data['header_hero'][$heroIndex]['button_url'] = LinkProcessor::processLinkField(
                         $originalUrl,
                         $site,
                         $assetImporter,

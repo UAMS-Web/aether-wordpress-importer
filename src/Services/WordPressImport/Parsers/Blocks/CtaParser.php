@@ -276,7 +276,7 @@ class CtaParser
             );
 
             // Process URL through LinkProcessor to handle internal links and file imports
-            $result['button_url'] = LinkProcessor::processUrlString(
+            $result['button_url'] = LinkProcessor::processLinkField(
                 LinkHelper::getUrl($buttonUrl),
                 $site,
                 $assetImporter,

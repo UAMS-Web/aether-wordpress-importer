@@ -136,7 +136,7 @@ final class MaterializationScope
                 'read_post_types' => self::$postTypes,
                 'consequence' => self::$redirectDomain
                     ? 'the link was left unconverted; this site is a vanity redirect domain, whose pages are never imported, so an unscoped run converts it only if its target is an attachment page'
-                    : 'the link was left unconverted; if its target is of a type this run did not read, an unscoped run converts it',
+                    : 'the link was left unconverted, because no entry was imported from this address; the import that adds the entry links it',
             ]
         );
     }

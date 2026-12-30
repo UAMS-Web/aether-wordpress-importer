@@ -142,7 +142,7 @@ class FindADocLocationsParser
         $moreButtonUrlData = $this->getArrayFieldValue($normalizedData, 'block_fad_locations_more_button_url');
 
         // Process URL through LinkProcessor to handle internal links and file imports
-        $moreButtonUrl = LinkProcessor::processUrlString(
+        $moreButtonUrl = LinkProcessor::processLinkField(
             $this->getStringFieldValue($moreButtonUrlData, 'url'),
             $site,
             $assetImporter,

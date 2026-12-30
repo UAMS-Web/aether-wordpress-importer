@@ -8,6 +8,7 @@ use Illuminate\Console\Command;
 use Statamic\Providers\AddonServiceProvider;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\BackfillWordPressSource;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\ImportWordPress;
+use UAMSWeb\Aether\WordPressImporter\Console\Commands\LinkImportedEntries;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\FormidableForms\DataManager as FormidableFormsDataManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\GravityForms\DataManager as GravityFormsDataManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\NinjaForms\DataManager as NinjaFormsDataManager;
@@ -38,6 +39,7 @@ class ServiceProvider extends AddonServiceProvider
     protected $commands = [
         BackfillWordPressSource::class,
         ImportWordPress::class,
+        LinkImportedEntries::class,
     ];
 
     /**

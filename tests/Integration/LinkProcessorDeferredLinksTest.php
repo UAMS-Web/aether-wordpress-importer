@@ -406,7 +406,7 @@ it('rewrites an entry\'s fields with each resolved link, and caches it by the UR
 
     expect($processed['result'])->toBe([
         'content' => deferredBard('statamic://entry::about-12-abc'),
-        'page_builder' => [['id' => 's', 'button_url' => 'statamic://entry::about-12-abc']],
+        'page_builder' => [['id' => 's', 'button_url' => 'entry::about-12-abc']],
         'content_updated' => true,
         'page_builder_updated' => true,
         'processed_link_urls' => ['http://93.184.216.34/site/about/?x=1#team'],
@@ -425,7 +425,7 @@ it('prefers the link\'s own fragment and query to the URL\'s', function (): void
 
     // The link's own values make the reference, and the URL's query keys the cache
     expect($processed['result']['content'])->toBe('see statamic://entry::about-12-abc?own=1#own')
-        ->and(deferredCache())->toBe(['http://93.184.216.34/site/about/?own=1' => 'statamic://entry::about-12-abc?own=1#own']);
+        ->and(deferredCache())->toBe(['http://93.184.216.34/site/about/?own=1' => 'statamic://entry::about-12-abc?own=1']);
 });
 
 it('reports which fields it rewrote', function (mixed $content, mixed $pageBuilder, bool $contentUpdated, bool $pageBuilderUpdated): void {
@@ -633,7 +633,7 @@ it('saves each entry with its resolved links, and forgets the links it resolved'
     LinkProcessor::processDeferredInternalLinks('default', $output);
 
     expect(deferredField('home-1-abc', 'content'))->toBe('see statamic://entry::about-12-abc and http://93.184.216.34/site/gone/')
-        ->and(deferredField('home-1-abc', 'page_builder'))->toBe([['id' => 's', 'url' => 'statamic://entry::about-12-abc']])
+        ->and(deferredField('home-1-abc', 'page_builder'))->toBe([['id' => 's', 'url' => 'entry::about-12-abc']])
         ->and(deferredField('blog-2-abc', 'content'))->toBe('see statamic://entry::news-13-abc')
         ->and(LinkProcessor::getDeferredInternalLinks())->toBe(['home-1-abc' => [
             deferredLink(['post_name' => 'gone', 'post_id' => '98', 'url' => 'http://93.184.216.34/site/gone/']),

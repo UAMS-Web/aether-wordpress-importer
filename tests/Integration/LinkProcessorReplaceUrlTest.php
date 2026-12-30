@@ -145,7 +145,7 @@ it('replaces the URL in every string, and in nodes nested at any depth', functio
         'type' => 'doc',
         'text' => 'see statamic://entry::a and statamic://entry::a',
         'count' => 3,
-        'content' => [['type' => 'set', 'attrs' => ['values' => ['url' => 'statamic://entry::a', 'body' => [replaceUrlText('statamic://entry::a')]]]]],
+        'content' => [['type' => 'set', 'attrs' => ['values' => ['url' => 'entry::a', 'body' => [replaceUrlText('statamic://entry::a')]]]]],
     ]);
 });
 
@@ -165,7 +165,7 @@ it('replaces the URL in a replicator\'s strings, sets and the Bard fields inside
     ];
 
     expect(replaceUrlInReplicator($pageBuilder, '#f'))->toBe([
-        ['id' => 's1', 'type' => 'uamsweb_block_content', 'button_url' => 'statamic://entry::a', 'enabled' => true, 'body' => [['type' => 'paragraph', 'content' => [replaceUrlText('statamic://entry::a', ['fragment' => '#f'])]]]],
+        ['id' => 's1', 'type' => 'uamsweb_block_content', 'button_url' => 'entry::a', 'enabled' => true, 'body' => [['type' => 'paragraph', 'content' => [replaceUrlText('statamic://entry::a', ['fragment' => '#f'])]]]],
         ['id' => 's2', 'type' => 'list', 'items' => [['link' => 'statamic://entry::a?x', 'node' => ['type' => 'paragraph', 'content' => [replaceUrlText('statamic://entry::a', ['fragment' => '#f'])]]]]],
     ]);
 });
@@ -235,7 +235,7 @@ it('replaces the URL in each field it can, and says which', function (mixed $con
         [replaceUrlText('https://wp.test/a/')],
         [['id' => 's', 'button_url' => 'https://wp.test/a/']],
         [replaceUrlText('statamic://entry::a', ['fragment' => '#f', 'query' => '?q'])],
-        [['id' => 's', 'button_url' => 'statamic://entry::a']],
+        [['id' => 's', 'button_url' => 'entry::a']],
         true,
         true,
     ],

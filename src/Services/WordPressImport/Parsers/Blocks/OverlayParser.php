@@ -138,7 +138,7 @@ class OverlayParser
             $originalUrl = LinkHelper::getUrl($buttonUrlField);
 
             // Process URL through LinkProcessor to handle internal links and file imports
-            $buttonUrl = LinkProcessor::processUrlString(
+            $buttonUrl = LinkProcessor::processLinkField(
                 $originalUrl,
                 $site,
                 $assetImporter,

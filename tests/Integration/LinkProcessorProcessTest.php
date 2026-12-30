@@ -412,12 +412,12 @@ it('caches a converted knowledge base link by its URL without the fragment', fun
     KbLinkRegistry::clear();
     $second = $probe->kbConvert('https://example.com/site/kb/pay/#b', 'https://example.com/site', $output);
 
-    // The cached reference carries the first link's fragment
+    // Each link keeps its own fragment, which the cached reference leaves out
     expect($first)->toBe('statamic://entry::post-2#a')
-        ->and($second)->toBe('statamic://entry::post-2#a')
+        ->and($second)->toBe('statamic://entry::post-2#b')
         ->and($output->fetch())->toBe(
             '  - Converted KB link: https://example.com/site/kb/pay/#a -> statamic://entry::post-2#a'.PHP_EOL
-            .'  - Using cached result for KB link: https://example.com/site/kb/pay/#b -> statamic://entry::post-2#a'.PHP_EOL
+            .'  - Using cached result for KB link: https://example.com/site/kb/pay/#b -> statamic://entry::post-2'.PHP_EOL
         );
 });
 

@@ -614,7 +614,7 @@ class GalleryParser
             $originalMoreButtonUrl = LinkHelper::getUrl($normalizedData['gallery_more_button_url'] ?? '');
 
             // Process URL through LinkProcessor to handle internal links and file imports
-            $moreButtonUrl = LinkProcessor::processUrlString(
+            $moreButtonUrl = LinkProcessor::processLinkField(
                 $originalMoreButtonUrl,
                 $site,
                 $assetImporter,
@@ -634,7 +634,7 @@ class GalleryParser
 
             // Extract URL from button URL data, then process it through LinkProcessor
             // as the modules branch does, so the ACF block's button is not stored raw (wordpress-importer-archive#1205)
-            $moreButtonUrl = LinkProcessor::processUrlString(
+            $moreButtonUrl = LinkProcessor::processLinkField(
                 $this->readStringValue(
                     $moreButtonUrlData,
                     'url'
