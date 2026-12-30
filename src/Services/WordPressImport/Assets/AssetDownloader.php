@@ -21,6 +21,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\GuardedFetchRefusal;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\GuardedRedirectWalk;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogContextHelper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\OutboundUrlGuard;
 
@@ -46,13 +47,42 @@ class AssetDownloader
     public const CONNECT_TIMEOUT_SECONDS = 30;
 
     /**
-     * The assets this run has written, as `container::path` keys.
+     * The query key added to an image's address so the request misses the source network's
+     * cache and reaches the server that holds the original (#1270).
+     */
+    public const ORIGINAL_QUERY_KEY = 'importer-original';
+
+    /**
+     * The image types a content delivery network recompresses.
+     *
+     * @var list<string>
+     */
+    private const array RECOMPRESSED_EXTENSIONS = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
+
+    /**
+     * The `cf-polished` values that mean the network left the file as it was.
+     *
+     * @var list<string>
+     */
+    private const array UNCHANGED_IMAGE_STATUSES = [
+        'not_compressed',
+        'not_needed',
+        'input_too_large',
+        'cannot_optimize',
+        'internal_error',
+        'format_not_supported',
+        'vary_header_present',
+    ];
+
+    /**
+     * The address each asset this run has written came from, by `container::path`.
      *
      * An overwrite keeps the details only of an asset in here, so a second pass over one
      * attachment in a run keeps what the first wrote while edits made by hand before the
-     * run are replaced (#820). The import command clears it at the start of each run.
+     * run are replaced (#820). A second pass with the same address keeps the file without
+     * downloading it again (#1270). The import command clears it at the start of each run.
      *
-     * @var array<string, true>
+     * @var array<string, string>
      */
     private static array $writtenThisRun = [];
 
@@ -93,6 +123,22 @@ class AssetDownloader
         bool $skipOnFailure = false,
         ?string $pageUrl = null
     ): ?string {
+        // This run already stored this address at this path, so its file is current (#1270)
+        if (
+            (self::$writtenThisRun["{$container}::{$path}"] ?? null) === $url
+            && AssetUtils::findAssetSafely(
+                "{$container}::{$path}",
+                $container,
+                $path,
+                $pageUrl,
+                'AssetDownloader::download'
+            ) instanceof Asset
+        ) {
+            $output->writeln('      - <info>Already downloaded in this run. Keeping the stored file.</info>');
+
+            return $path;
+        }
+
         // Create a temporary file for streaming the download
         $tempPath = tempnam(
             sys_get_temp_dir(),
@@ -150,6 +196,16 @@ class AssetDownloader
 
             return null;
         }
+
+        // Report an image that is still not the original
+        $this->reportOptimizedImage(
+            $response,
+            $url,
+            $path,
+            $container,
+            $output,
+            $pageUrl
+        );
 
         // Free response object immediately after use
         unset(
@@ -283,9 +339,7 @@ class AssetDownloader
 
             // A later pass over this asset in the same run keeps what this run wrote
             if ($finalPath !== null) {
-                // The map is read with isset(), which is true for any value it holds
-                // @pest-mutate-ignore: TrueToFalse
-                self::$writtenThisRun["{$container}::{$finalPath}"] = true;
+                self::$writtenThisRun["{$container}::{$finalPath}"] = $url;
             }
 
             // Free asset object immediately after use
@@ -649,10 +703,8 @@ class AssetDownloader
             return null;
         }
 
-        // A later pass over this asset in the same run keeps what this run wrote. The map is
-        // read with isset(), which is true for any value it holds
-        // @pest-mutate-ignore: TrueToFalse
-        self::$writtenThisRun[$assetKey] = true;
+        // A later pass over this asset in the same run keeps what this run wrote
+        self::$writtenThisRun[$assetKey] = $url;
 
         if (\file_exists($tempPath)) {
             unlink($tempPath);
@@ -729,6 +781,11 @@ class AssetDownloader
      * Attempts to download the asset multiple times with increasing delays
      * between attempts. Uses configurable timeout and retry count.
      *
+     * An image is asked for at an address the source network has not cached, so the original
+     * is served rather than a recompressed copy without its embedded details (#1270). A host
+     * that refuses that address is asked again with the plain one in the same attempt, and
+     * the last of several attempts always uses the plain one.
+     *
      * @param  string  $url  The URL of the asset to download
      * @param  string  $tempPath  The temporary file path to stream to
      * @param  int  $timeout  Timeout in seconds for each HTTP request
@@ -755,6 +812,9 @@ class AssetDownloader
 
         // Initialize attempt counter for retry logic
         $attempt = 0;
+
+        // Ask for the original of an image, until a host refuses the changed address
+        $asksForOriginal = self::isRecompressedType($url);
 
         // Initialize HTTPS version of URL (null if not applicable)
         $httpsUrl = null;
@@ -796,6 +856,14 @@ class AssetDownloader
                 $output->writeln("      - <comment>Attempting HTTPS version first: $currentUrl</comment>");
             }
 
+            // The last of several attempts asks plainly, for a host that drops a changed address
+            if (
+                $attempt > 1
+                && $attempt === $maxRetries
+            ) {
+                $asksForOriginal = false;
+            }
+
             // Attempt to download the asset
             try {
                 // Stream the response to the temporary file, following redirects
@@ -806,8 +874,26 @@ class AssetDownloader
                     $currentUrl,
                     $tempPath,
                     $timeout,
-                    $output
+                    $output,
+                    $asksForOriginal
                 );
+
+                // Ask again with the plain address when the host answered the changed one with
+                // an error, as it does where the address is signed
+                if (
+                    $asksForOriginal
+                    && $response instanceof Response
+                    && ! $response->successful()
+                ) {
+                    $asksForOriginal = false;
+                    $response = $this->fetchFollowingRedirects(
+                        $currentUrl,
+                        $tempPath,
+                        $timeout,
+                        $output,
+                        false
+                    );
+                }
 
                 if (
                     $response instanceof Response
@@ -915,6 +1001,86 @@ class AssetDownloader
     }
 
     /**
+     * Whether an address names an image of a type a content delivery network recompresses.
+     *
+     * Other files are served as they are, so asking around the cache for them would only add
+     * load to the source server.
+     *
+     * @param  string  $url  The file's address
+     */
+    private static function isRecompressedType(string $url): bool
+    {
+        $path = \parse_url($url, PHP_URL_PATH);
+
+        return \is_string($path)
+            && \in_array(
+                \strtolower(\pathinfo($path, PATHINFO_EXTENSION)),
+                self::RECOMPRESSED_EXTENSIONS,
+                true
+            );
+    }
+
+    /**
+     * The address to request so that the source network's cache holds no copy of it.
+     *
+     * Any query string the address has is kept as written, with the new key after it.
+     *
+     * @param  string  $url  The plain address
+     */
+    private static function originalAddress(string $url): string
+    {
+        // A fragment stays last
+        $parts = \explode('#', $url, 2);
+        $parts[0] .= (\str_contains($parts[0], '?') ? '&' : '?')
+            .self::ORIGINAL_QUERY_KEY.'='.\bin2hex(\random_bytes(8));
+
+        return \implode('#', $parts);
+    }
+
+    /**
+     * Report an image the source network says it recompressed, for the end-of-run summary.
+     *
+     * @param  Response  $response  The answer the file came from
+     * @param  string  $url  The plain address
+     * @param  string  $path  The asset's path in its container
+     * @param  string  $container  The asset container handle
+     * @param  OutputInterface  $output  Console output
+     * @param  ?string  $pageUrl  The page the asset is for
+     */
+    private function reportOptimizedImage(
+        Response $response,
+        string $url,
+        string $path,
+        string $container,
+        OutputInterface $output,
+        ?string $pageUrl
+    ): void {
+        // `cf-polished` starts with a status; `cf-bgj` names `imgq` when an image was recompressed
+        $polished = \strtolower(\trim($response->header('cf-polished')));
+        $status = \trim(\explode(',', $polished)[0]);
+        $optimized = $status === ''
+            ? \str_contains(\strtolower($response->header('cf-bgj')), 'imgq')
+            : ! \in_array(\preg_replace('/^status=/', '', $status), self::UNCHANGED_IMAGE_STATUSES, true);
+
+        if (! $optimized) {
+            return;
+        }
+
+        $output->writeln("      - <comment>The source network served an optimized copy of '$url', not the original.</comment>");
+
+        ImportWarningManager::addWarning(
+            'assets',
+            'optimized_images',
+            [
+                'url' => $url,
+                'container' => $container,
+                'path' => $path,
+                'page_url' => $pageUrl,
+            ]
+        );
+    }
+
+    /**
      * Streams a GET to the temporary file, following HTTP redirects manually so
      * every hop is re-validated by the egress guard.
      *
@@ -939,14 +1105,18 @@ class AssetDownloader
      * @param  string  $tempPath  The temporary file the body is streamed to
      * @param  int  $timeout  Time budget in seconds for the whole redirect chain
      * @param  OutputInterface  $output  Console output for logging
+     * @param  bool  $asksForOriginal  Whether to request the address so that no cache holds it
      * @return ?Response The terminal response, or null if the fetch was refused
      */
     private function fetchFollowingRedirects(
         string $url,
         string $tempPath,
         int $timeout,
-        OutputInterface $output
+        OutputInterface $output,
+        bool $asksForOriginal
     ): ?Response {
+        $requestedUrl = $asksForOriginal ? self::originalAddress($url) : $url;
+
         // `downloadWithRetry()` reads `ConnectionException` to decide whether to
         // retry and whether to fall back from HTTPS to HTTP, so the walk must
         // let a transport failure through rather than reporting it as a refusal
@@ -960,7 +1130,11 @@ class AssetDownloader
                 string $rejectedUrl,
                 string $originalUrl,
                 ?string $detail
-            ) use ($output, $timeout): void {
+            ) use ($output, $timeout, $url, $requestedUrl): void {
+                // Name the plain address, not the one changed for the request
+                $rejectedUrl = \str_replace($requestedUrl, $url, $rejectedUrl);
+                $originalUrl = \str_replace($requestedUrl, $url, $originalUrl);
+
                 // Phrase the structured reason as this path's own console line
                 $message = match ($reason) {
                     GuardedFetchRefusal::NonPublicTarget => "Refusing non-public redirect target: $rejectedUrl",
@@ -974,7 +1148,7 @@ class AssetDownloader
                 $output->writeln("      - <comment>$message</comment>");
             },
             swallowsTransportFailures: false,
-        )->follow($url);
+        )->follow($requestedUrl);
 
         return $result === null
             ? null

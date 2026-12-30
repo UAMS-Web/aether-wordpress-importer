@@ -258,7 +258,7 @@ it('refuses a redirect from a public URL to an internal host', function (): void
 
     // Public start URL redirects to the cloud-metadata endpoint
     Http::fake([
-        'https://93.184.216.34/photo.jpg' => Http::response('', 302, [
+        'https://93.184.216.34/photo.jpg*' => Http::response('', 302, [
             'Location' => 'http://169.254.169.254/latest/meta-data/',
         ]),
         '*' => Http::response('SHOULD NOT BE FETCHED', 200),
@@ -297,10 +297,10 @@ it('follows a redirect between two public hosts', function (): void {
 
     // First public host issues a permanent redirect to a second public host
     Http::fake([
-        'https://93.184.216.34/photo.jpg' => Http::response('', 301, [
+        'https://93.184.216.34/photo.jpg*' => Http::response('', 301, [
             'Location' => 'https://8.8.8.8/photo.jpg',
         ]),
-        'https://8.8.8.8/photo.jpg' => Http::response('fake-image-bytes', 200),
+        'https://8.8.8.8/photo.jpg*' => Http::response('fake-image-bytes', 200),
     ]);
 
     // Existing-asset and container lookups miss so the flow stops right after
@@ -340,7 +340,7 @@ it('treats a malformed redirect target as a failed download rather than throwing
     $output = new BufferedOutput;
 
     Http::fake([
-        'https://93.184.216.34/photo.jpg' => Http::response('', 302, [
+        'https://93.184.216.34/photo.jpg*' => Http::response('', 302, [
             'Location' => $location,
         ]),
     ]);
@@ -373,10 +373,10 @@ it('treats a redirect loop as a failed download', function (): void {
 
     // Two public hosts that bounce back and forth
     Http::fake([
-        'https://93.184.216.34/x.jpg' => Http::response('', 302, [
+        'https://93.184.216.34/x.jpg*' => Http::response('', 302, [
             'Location' => 'https://8.8.8.8/x.jpg',
         ]),
-        'https://8.8.8.8/x.jpg' => Http::response('', 302, [
+        'https://8.8.8.8/x.jpg*' => Http::response('', 302, [
             'Location' => 'https://93.184.216.34/x.jpg',
         ]),
     ]);
