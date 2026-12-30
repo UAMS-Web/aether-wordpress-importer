@@ -24,14 +24,7 @@ final class EntryReference
     public const string LINK_FIELD = 'entry::';
 
     /**
-     * The handles of the Link fields the importer writes an address to.
-     *
-     * @var list<string>
-     */
-    private const array LINK_FIELDS = ['button_url', 'more_button_url', 'url', 'logo_link'];
-
-    /**
-     * Whether a field is a Link field.
+     * Whether a field is one of the Link fields the importer writes an address to.
      *
      * @param  int|string  $handle  The field's handle, or its position in a list
      * @return bool True for a Link field
@@ -39,8 +32,10 @@ final class EntryReference
     public static function isLinkField(
         int|string $handle
     ): bool {
-        // Handles are strings, and no position in a list reads as one of them
-        return \in_array((string) $handle, self::LINK_FIELDS, true);
+        return match ($handle) {
+            'button_url', 'more_button_url', 'url', 'logo_link' => true,
+            default => false,
+        };
     }
 
     /**
