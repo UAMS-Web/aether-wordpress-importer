@@ -217,12 +217,9 @@ class AssetDownloader
             $response
         );
 
-        // Extract the filename from the target path
-        $filename = basename($path);
-
         // An existing asset takes the new file in place, keeping its ID and path (#820)
         if ($existingAsset instanceof Asset) {
-            return $this->replaceExistingAsset(
+            $replacedPath = $this->replaceExistingAsset(
                 $existingAsset,
                 $tempPath,
                 $url,
@@ -234,7 +231,22 @@ class AssetDownloader
                 $source,
                 $kept
             );
+
+            // An image an earlier release stored without its extension keeps that name (#1301)
+            if ($replacedPath === $path && ImageFileName::needsExtension($container, $path)) {
+                ImageFileName::report($url, $path, $pageUrl);
+            }
+
+            return $replacedPath;
         }
+
+        // Name an image by its content when its address has no image extension (#1301)
+        if (ImageFileName::needsExtension($container, $path)) {
+            $path = ImageFileName::fromContent($path, $tempPath) ?? $path;
+        }
+
+        // Extract the filename from the target path
+        $filename = basename($path);
 
         // ---
         // Create a new asset instance for the specified container and path
@@ -333,6 +345,11 @@ class AssetDownloader
             // A later pass over this asset in the same run keeps what this run wrote
             if ($finalPath !== null) {
                 self::$writtenThisRun["{$container}::{$finalPath}"] = $url;
+
+                // Its content did not say what type of image it is either (#1301)
+                if (ImageFileName::needsExtension($container, $finalPath)) {
+                    ImageFileName::report($url, $finalPath, $pageUrl);
+                }
             }
 
             // Free asset object immediately after use
