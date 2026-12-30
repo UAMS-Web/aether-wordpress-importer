@@ -630,7 +630,7 @@ The following classes in `src/Services/WordPressImport/Parsers/Blocks` handle sp
   - Converts ACF gallery block attributes into Statamic replicator sets.
   - Maps block attributes (heading, description, images, columns, background) to `uamsweb_block_gallery` set.
   - Processes WYSIWYG content into Bard format, handling shortcodes and wpautop formatting.
-  - Imports and validates gallery images (min 2, max 6).
+  - Imports and validates gallery images (min 2, max 6). A gallery left with none keeps its text (#1304) and is reported as `unrenderable_gallery_blocks`.
   - Handles conditional "more" link fields.
   - **Normalizes ACF field names using `AcfFieldNormalizer` utility** for consistent field mapping across different WordPress ACF data structures.
   - **Enhanced field mapping**: Properly maps gallery field names for consistent data handling.
@@ -771,6 +771,7 @@ The following classes in `src/Services/WordPressImport/Parsers/Blocks` handle sp
   - Processes textarea fields as plain text.
   - Handles link list repeater with text, URL, and description fields.
   - Imports and manages images with metadata.
+  - Keeps a block without an image, with its text and button, and reports it as `section_kept_without_image` (`SectionWithoutImageReporter`, #1304). A block with neither an image nor any text is left out.
   - Manages conditional fields based on text layout.
   - Normalizes ACF field names using `AcfFieldNormalizer` utility.
   - Handles multiple WordPress ACF data structures for repeater fields.
@@ -794,6 +795,7 @@ The following classes in `src/Services/WordPressImport/Parsers/Blocks` handle sp
   - Processes textarea fields as plain text.
   - Handles stacked section repeater with heading, body, image, and button fields.
   - Imports and manages images with metadata.
+  - Keeps an item without an image, with its text and button, and reports it as `section_kept_without_image` (`SectionWithoutImageReporter`, #1304). The item is switched off (`enabled: false`), because the template hides the whole block for one item without an image.
   - Manages conditional "more" link fields.
   - **Normalizes ACF field names using `AcfFieldNormalizer` utility** for consistent field mapping across different WordPress ACF data structures.
   - **Enhanced field mapping**: Properly maps `stacked_hide_heading` field to `hide_block_heading` for correct visibility control.

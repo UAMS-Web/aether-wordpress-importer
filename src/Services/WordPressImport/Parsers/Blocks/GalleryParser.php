@@ -374,10 +374,8 @@ class GalleryParser
             }
         }
 
-        // Keep the gallery as long as at least one image imported successfully. A
-        // single valid image is a usable gallery; only a gallery that produced zero
-        // valid images is discarded. (The intake check above already accepts a
-        // single image id, so the post-import minimum matches it.)
+        // Warn about a gallery left with no image. It is kept, with its text, and
+        // reportUnrenderableGallery() names it in the run's summary (#1304).
         if (\count($imagePaths) < 1) {
             // ---
             // Check if image uploads are enabled (zero valid images are only problematic
@@ -404,8 +402,7 @@ class GalleryParser
             }
 
             // When uploads are disabled, missing images are expected. Either way the
-            // empty list is returned below, and parse() skips the block only when
-            // uploads are enabled.
+            // empty list is returned below, and the block is kept without images.
         }
 
         // Clean up variables to free up memory
@@ -679,56 +676,6 @@ class GalleryParser
 
             return [
                 'message' => "$methodName: Skipping $blockType due to missing required heading",
-                'context' => $logData['context'],
-                'pageUrl' => $pageUrl,
-            ];
-        }
-
-        // Return null to indicate validation passed
-        return null;
-    }
-
-    /**
-     * Validates that images were successfully processed.
-     *
-     * @param  array<int|string, mixed>  $images  The processed images array
-     * @param  AssetImporter  $assetImporter  Instance for importing images
-     * @param  string  $site  The Statamic site handle
-     * @param  ?string  $sourceUrl  The source URL for logging context
-     * @param  string  $methodName  The method name for log messages
-     * @param  string  $blockType  The block type description for log messages
-     * @return array{message: string, context: array<int|string, mixed>, pageUrl: string}|null Null
-     *                                                                                         if valid, validation payload if invalid
-     */
-    private function validateImages(
-        array $images,
-        AssetImporter $assetImporter,
-        string $site,
-        ?string $sourceUrl,
-        string $methodName,
-        string $blockType = 'wp:acf/uams-gallery block'
-    ): ?array {
-        // Check if any images were successfully processed
-        if (
-            $assetImporter->getUploadImages() // Missing images are only problematic when uploads are enabled
-            && $images === []
-        ) {
-            // Enhance log context with entry information
-            $logData = LogContextHelper::enhanceWithEntryContext(
-                [
-                    'site' => $site,
-                    'source_url' => $sourceUrl,
-                ]
-            );
-
-            // Return validation error details
-            $pageUrl = $this->readStringValue(
-                $logData,
-                'page_url'
-            );
-
-            return [
-                'message' => "$methodName: Skipping $blockType due to invalid or missing images when uploads are enabled",
                 'context' => $logData['context'],
                 'pageUrl' => $pageUrl,
             ];
@@ -1082,7 +1029,8 @@ class GalleryParser
             return [];
         }
 
-        // Process images
+        // Process images. A gallery left with none keeps its text, and buildReplicatorSet()
+        // reports it (#1304).
         $images = $this->processImages(
             $fields['imageIds'],
             $site,
@@ -1091,40 +1039,6 @@ class GalleryParser
             $attachments,
             $sourceUrl
         );
-
-        // Validate images
-        $validation = $this->validateImages(
-            $images,
-            $assetImporter,
-            $site,
-            $sourceUrl,
-            'GalleryParser::parse',
-            'wp:acf/uams-gallery block'
-        );
-
-        // Check if validation failed
-        if ($validation !== null) {
-            // Log warning and skip block when uploads are enabled but no images are available
-            $this->logWarning(
-                $validation['message'],
-                $validation['context'],
-                $validation['pageUrl']
-            );
-
-            // Clean up variables to free up memory
-            unset(
-                $data,
-                $normalizedData,
-                $fields,
-                $images
-            );
-
-            // Return empty array to skip the block
-            return [];
-
-            // When uploads are disabled, missing images are expected.
-            // Continue processing with empty images array.
-        }
 
         // Validate "more" link fields if enabled
         $validation = $this->validateMoreLinkFields(
@@ -1254,7 +1168,8 @@ class GalleryParser
             return null;
         }
 
-        // Process images
+        // Process images. A gallery left with none keeps its text, and buildReplicatorSet()
+        // reports it (#1304).
         $images = $this->processImages(
             $fields['imageIds'],
             $site,
@@ -1263,39 +1178,6 @@ class GalleryParser
             $attachments,
             $sourceUrl
         );
-
-        // Validate images
-        $validation = $this->validateImages(
-            $images,
-            $assetImporter,
-            $site,
-            $sourceUrl,
-            'GalleryParser::parseModule',
-            'modules template uams_gallery'
-        );
-
-        // Check if validation failed
-        if ($validation !== null) {
-            // Log warning and skip block when uploads are enabled but no images are available
-            $this->logWarning(
-                $validation['message'],
-                $validation['context'],
-                $validation['pageUrl']
-            );
-
-            // Clean up variables to free up memory
-            unset(
-                $normalizedData,
-                $fields,
-                $images
-            );
-
-            // Return null to skip the block
-            return null;
-
-            // When uploads are disabled, missing images are expected.
-            // Continue processing with empty images array.
-        }
 
         // Validate "more" link fields if enabled
         $validation = $this->validateMoreLinkFields(
