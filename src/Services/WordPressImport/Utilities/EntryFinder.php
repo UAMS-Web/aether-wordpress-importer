@@ -203,7 +203,7 @@ class EntryFinder
      * The method extracts the WordPress post ID from the entry ID format:
      * {slug}-{wordpress_id}-{randomString}. This is the standard format used
      * throughout the WordPress import system for maintaining WordPress-to-Statamic ID
-     * relationships.
+     * relationships. An entry whose ID holds no post is found by its `wordpress_source`.
      *
      * @param  string  $collectionHandle  The collection handle to search within
      * @param  string  $wordPressId  The WordPress post ID to find
@@ -308,8 +308,46 @@ class EntryFinder
             }
         }
 
-        // Return null when no matching entry is found
-        return null;
+        return self::findEntryBySource($collectionHandle, $wordPressId, $forceFresh, $site);
+    }
+
+    /**
+     * Find an entry by the WordPress post it stores, for one made by hand that an import filled in (#1303).
+     *
+     * Such an entry keeps its own ID, which does not hold the post's.
+     *
+     * @param  string  $collectionHandle  The collection handle to search within
+     * @param  string  $wordPressId  The WordPress post ID
+     * @param  bool  $forceFresh  Whether to reload the entry instead of using its cached item
+     * @param  ?string  $site  The site handle, or null or '' for every site
+     * @return ?Entry The entry, or null when there is none or the run names no WordPress site
+     */
+    private static function findEntryBySource(
+        string $collectionHandle,
+        string $wordPressId,
+        bool $forceFresh,
+        ?string $site
+    ): ?Entry {
+        $sourceSite = ProcessingContext::getSourceSite();
+        $postId = WordPressSource::id($wordPressId);
+
+        // A post ID alone could be another site's
+        if ($sourceSite === null || $postId === null) {
+            return null;
+        }
+
+        $query = EntryQueryHelper::query();
+        $query->where('collection', $collectionHandle);
+
+        if ($site !== null && $site !== '') {
+            $query->where('site', $site);
+        }
+
+        WordPressSource::constrain($query, $postId, WordPressSource::POST, $sourceSite);
+        $entry = $query->first();
+        $entryId = $entry instanceof Entry ? $entry->id() : null;
+
+        return \is_string($entryId) ? self::findEntryById($collectionHandle, $entryId, $forceFresh, $site) : null;
     }
 
     /**

@@ -14,6 +14,8 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Concerns\R
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\HandMadeSlugHolder;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\ContentStreamFactory;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\People\ExistingPeople;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\People\HandMadePerson;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\People\WorkdayIds;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderCertificationMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderCertifyingBodyReport;
@@ -85,6 +87,12 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  *
  * A provider whose slug is also held by an entry made in the Control Panel is reported as
  * `provider_slug_shared`, on every run while both exist (#1302). Neither entry changes.
+ *
+ * An entry made in the Control Panel for the same person is updated instead of a second one being
+ * written (#1303). `ExistingPeople` finds it by the NPI, then the address of the clinical profile, and
+ * `HandMadePerson` keeps each value it holds. Its ID, slug and published state stay as well. What stood
+ * in the way of a match is reported as `provider_person_not_matched`. With "Create an additional
+ * file", nobody is matched.
  *
  * Each podcast guest name of a saved provider also becomes a row of the podcast speaker
  * mappings global, written by `ProviderPodcastSpeakers` once the last provider is saved (#1265).
@@ -241,6 +249,11 @@ class ProviderEntryCreator extends BaseEntryCreator
     ];
 
     /**
+     * The entry made by hand for the provider being imported, if there is one (#1303).
+     */
+    private ?Entry $handMade = null;
+
+    /**
      * Create the creator.
      *
      * @param  ProviderFieldMapper  $fieldMapper  Maps the plain values
@@ -257,6 +270,7 @@ class ProviderEntryCreator extends BaseEntryCreator
      * @param  ProviderCertifyingBodyReport  $certifyingBodyReport  Lists the certifying bodies the host does not have
      * @param  ProviderTraineeTypeMapper  $traineeTypeMapper  Maps the trainee type
      * @param  ProviderPodcastSpeakers  $podcastSpeakers  Adds the podcast speaker mapping rows
+     * @param  ExistingPeople  $existingPeople  Finds the entries made by hand for the same people
      */
     public function __construct(
         private readonly ProviderFieldMapper $fieldMapper = new ProviderFieldMapper,
@@ -272,7 +286,8 @@ class ProviderEntryCreator extends BaseEntryCreator
         private readonly ProviderRelationshipMapper $relationshipMapper = new ProviderRelationshipMapper,
         private readonly ProviderCertifyingBodyReport $certifyingBodyReport = new ProviderCertifyingBodyReport,
         private readonly ProviderTraineeTypeMapper $traineeTypeMapper = new ProviderTraineeTypeMapper,
-        private readonly ProviderPodcastSpeakers $podcastSpeakers = new ProviderPodcastSpeakers
+        private readonly ProviderPodcastSpeakers $podcastSpeakers = new ProviderPodcastSpeakers,
+        private readonly ExistingPeople $existingPeople = new ExistingPeople
     ) {}
 
     /**
@@ -381,9 +396,30 @@ class ProviderEntryCreator extends BaseEntryCreator
             $title
         );
 
-        // Honor "Skip matching files"
+        // Map the plain values
+        $fields = $this->fieldMapper->map($meta);
+
+        // Find the entry an earlier import wrote, or the one a person made by hand (#1303)
+        $source = WordPressSource::forItem($xmlParser->getBaseBlogUrl(), $provider);
+        $this->handMade = null;
         $existing = $this->findExistingEntry($collectionHandle, $site, $entryId, $entrySlug);
 
+        if (! $existing instanceof Entry && $this->entryOverwriteBehavior !== 'Create an additional file') {
+            $match = $this->existingPeople->find($collectionHandle, $site, $source[WordPressSource::KEY] ?? null, $fields['data']['npi'] ?? null, $link);
+            $existing = $this->handMade = $match['entry'];
+
+            if ($match['conflict'] !== null) {
+                $this->report('provider_person_not_matched', '', [$match['conflict']], $site, $postId, $title, $output);
+            }
+        }
+
+        // The entry made by hand keeps its address
+        if ($this->handMade instanceof Entry) {
+            $handMadeSlug = $this->handMade->slug();
+            $entrySlug = \is_string($handMadeSlug) ? $handMadeSlug : $entrySlug;
+        }
+
+        // Honor "Skip matching files"
         if ($existing instanceof Entry && $this->entryOverwriteBehavior === 'Skip matching files') {
             LinkProcessor::registerUrlMapping($link, $postId);
             $this->addPageData($postId, $entryId, '0', $menuOrder, $title, $link, $existing);
@@ -395,8 +431,7 @@ class ProviderEntryCreator extends BaseEntryCreator
 
         $output->writeln("Processing provider '$entrySlug'...");
 
-        // Map the plain values, the term fields, the repeaters and the portraits
-        $fields = $this->fieldMapper->map($meta);
+        // Map the term fields, the repeaters and the portraits
         $terms = $this->termMapper->map(
             $meta,
             fn (string $taxonomy): array => $this->exportTerms($xmlParser, $taxonomy),
@@ -447,7 +482,7 @@ class ProviderEntryCreator extends BaseEntryCreator
             // The author key the migration redirect generator reads (wordpress-importer-archive#446)
             ...XpathHelper::extractMigrationRedirectMetadata($provider),
             // The WordPress post this entry came from, named with its site (#928)
-            ...WordPressSource::forItem($xmlParser->getBaseBlogUrl(), $provider),
+            ...$source,
             // The posts it names, to tell its own links from the other side's (#1283)
             ...SharedRelationships::stamp($meta, ProviderRelationshipMapper::RELATIONSHIPS),
         ];
@@ -481,8 +516,13 @@ class ProviderEntryCreator extends BaseEntryCreator
             }
         }
 
-        // Convert each rich-text value to Bard
+        // Convert each rich-text value to Bard, except where an entry made by hand holds its own: the
+        // links the conversion holds back would otherwise be written into that text (#1303)
         foreach ($fields['richText'] as $handle => $html) {
+            if ($this->handMade instanceof Entry && HandMadePerson::holds($this->handMade, $handle)) {
+                continue;
+            }
+
             $content = $this->toBard($html, $site, $assetImporter, $output, $xmlParser, $title, $postId, $link, $data, $collectionHandle, $entrySlug, $entryId, $contentProcessor);
 
             if ($content !== null) {
@@ -494,6 +534,13 @@ class ProviderEntryCreator extends BaseEntryCreator
         // question about credentials unless an editor answered no (#1195)
         foreach ([...self::OWNED_FIELDS, self::CREDENTIALS_QUERY_FIELD] as $field) {
             $data[$field] ??= null;
+        }
+
+        // The status an entry made by hand has stays, and an editor is told when WordPress publishes the provider
+        $published = $this->handMade instanceof Entry ? $this->handMade->published() === true : $status === 'publish';
+
+        if (! $published && $status === 'publish') {
+            $visibilityNotes[] = 'the entry was made by hand and is not published; WordPress publishes the provider';
         }
 
         // Report every value left out, and every value to check
@@ -511,6 +558,12 @@ class ProviderEntryCreator extends BaseEntryCreator
             'ProviderEntryCreator::importProvider'
         );
 
+        // An entry made by hand keeps each value it holds (#1303)
+        if ($this->handMade instanceof Entry) {
+            $data = HandMadePerson::merge($this->handMade, $data);
+            $output->writeln("Filling in the entry '{$entrySlug}', which was made by hand for this provider.");
+        }
+
         // Register the provider's URL for internal link resolution
         LinkProcessor::registerUrlMapping($link, $postId);
 
@@ -522,7 +575,7 @@ class ProviderEntryCreator extends BaseEntryCreator
             $data,
             $output,
             null,
-            $status === 'publish',
+            $published,
             $postDate
         );
 
@@ -550,6 +603,24 @@ class ProviderEntryCreator extends BaseEntryCreator
                 $entry
             );
         }
+    }
+
+    /**
+     * Find the entry the provider updates: the one an import wrote, or the one made by hand (#1303).
+     *
+     * @param  string  $collectionHandle  The collection handle
+     * @param  string  $site  The site handle
+     * @param  string  $entryId  The entry ID to check
+     * @param  string  $entrySlug  The entry slug to check
+     * @return ?Entry The entry, or null when there is none
+     */
+    protected function findExistingEntry(
+        string $collectionHandle,
+        string $site,
+        string $entryId,
+        string $entrySlug
+    ): ?Entry {
+        return $this->handMade ?? parent::findExistingEntry($collectionHandle, $site, $entryId, $entrySlug);
     }
 
     /**

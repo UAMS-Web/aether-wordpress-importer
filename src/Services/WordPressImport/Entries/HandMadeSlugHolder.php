@@ -42,7 +42,7 @@ final class HandMadeSlugHolder
         // A query's get() returns a collection of entries; the checks only narrow the types
         // owner: @joshdaugherty, review: 2027-03-30
         // @pest-mutate-ignore: InstanceOfToTrue
-        $holder = $entries instanceof Collection ? $entries->first(static fn (mixed $entry): bool => $entry instanceof Entry && ! self::isImported($entry)) : null;
+        $holder = $entries instanceof Collection ? $entries->first(static fn (mixed $entry): bool => $entry instanceof Entry && $entry->id() !== $imported->id() && ! self::isImported($entry)) : null;
 
         // owner: @joshdaugherty, review: 2027-03-30
         // @pest-mutate-ignore: InstanceOfToTrue
@@ -65,6 +65,16 @@ final class HandMadeSlugHolder
     }
 
     /**
+     * Whether the import gave an entry its ID. An entry made by hand keeps its own when the import fills it in (#1303).
+     *
+     * @param  Entry  $entry  The entry
+     */
+    public static function hasImportedId(Entry $entry): bool
+    {
+        return preg_match(self::IMPORTED_ID, self::text($entry->id())) === 1;
+    }
+
+    /**
      * Whether an entry came from WordPress.
      *
      * @param  Entry  $entry  The entry
@@ -73,7 +83,7 @@ final class HandMadeSlugHolder
     {
         return WordPressSource::read($entry->get(WordPressSource::KEY)) !== null
             || $entry->get('wordpress_post_id') !== null
-            || preg_match(self::IMPORTED_ID, self::text($entry->id())) === 1;
+            || self::hasImportedId($entry);
     }
 
     /**
