@@ -58,8 +58,9 @@ beforeEach(function (): void {
  * @param  ?string  $address  The WordPress address it came from, or null for one no import wrote
  * @param  array<string, mixed>  $data  Its other data
  * @param  ?ConcreteEntry  $origin  The entry it is a localization of
+ * @param  string  $collection  Its collection
  */
-function savedLinkEntry(string $id, ?string $address = null, array $data = [], ?ConcreteEntry $origin = null): ConcreteEntry
+function savedLinkEntry(string $id, ?string $address = null, array $data = [], ?ConcreteEntry $origin = null, string $collection = 'pages'): ConcreteEntry
 {
     $entry = EntryFacade::make();
 
@@ -68,7 +69,7 @@ function savedLinkEntry(string $id, ?string $address = null, array $data = [], ?
     }
 
     $entry->id($id);
-    $entry->collection('pages');
+    $entry->collection($collection);
     $entry->locale($origin instanceof ConcreteEntry ? 'health' : 'default');
     $entry->slug($id);
     $entry->data([...$data, ...($address === null ? [] : ['original_wordpress_url' => $address])]);
@@ -171,6 +172,27 @@ it('takes no entry when two came from one address, unless they are localizations
         ->and($addresses->find('https://example.com/shared/'))->toBe('three');
 });
 
+it('reads every entry, past one whose id or address cannot be used', function (): void {
+    savedLinkEntry('first', 'https://example.com/first/');
+    savedLinkEntry('authored');
+    savedLinkEntry('second', 'https://example.com/second/');
+    savedLinkEntry('broken', 'not an address');
+    savedLinkEntry('third', 'https://example.com/third/');
+
+    $addresses = ImportedAddresses::read();
+
+    expect($addresses->find('https://example.com/first/'))->toBe('first')
+        ->and($addresses->find('https://example.com/second/'))->toBe('second')
+        ->and($addresses->find('https://example.com/third/'))->toBe('third');
+});
+
+it('finds a localization by its own address, when its origin came from another', function (): void {
+    $origin = savedLinkEntry('origin', 'https://example.com/origin/');
+    savedLinkEntry('localization', 'https://example.com/localization/', [], $origin);
+
+    expect(ImportedAddresses::read()->find('https://example.com/localization/'))->toBe('localization');
+});
+
 it('knows the imported entries, their addresses and their hosts', function (): void {
     savedLinkEntry('clinic', 'https://Example.com/clinic/');
     savedLinkEntry('12', 'https://example.com/twelve/');
@@ -203,8 +225,9 @@ it('rewrites what the site resolves as a link, and nothing else', function (): v
             ['id' => 'a', 'button_url' => $address, 'more_button_url' => 'http://example.com/clinic', 'logo_link' => $address, 'count' => 3],
             ['id' => 'b', 'url' => ['images/a.jpg'], 'link' => 'none', 'body' => savedLinkText($address)],
             ['id' => 'c', 'type' => 'link', 'attrs' => 'none', 'button_url' => $address],
+            ['id' => 'd', 'type' => 'image', 'attrs' => ['href' => $address], 'url' => $address],
         ],
-        'table' => ['table_data' => [['cells' => ['<a class="x" href="'.$address.'?a=1&amp;b=2">x</a> '.$address, 4]]]],
+        'table' => ['table_data' => [['cells' => ['<a class="x" href="'.$address.'?a=1&amp;b=it&apos;s">x</a> '.$address, 4]]]],
     ]);
 
     expect($rewritten)->toBe([
@@ -220,10 +243,11 @@ it('rewrites what the site resolves as a link, and nothing else', function (): v
                 ['id' => 'a', 'button_url' => 'entry::clinic', 'more_button_url' => 'entry::clinic', 'logo_link' => 'entry::clinic', 'count' => 3],
                 ['id' => 'b', 'url' => ['images/a.jpg'], 'link' => 'none', 'body' => savedLinkMoved($address, 'statamic://entry::clinic')],
                 ['id' => 'c', 'type' => 'link', 'attrs' => 'none', 'button_url' => 'entry::clinic'],
+                ['id' => 'd', 'type' => 'image', 'attrs' => ['href' => $address], 'url' => 'entry::clinic'],
             ],
-            'table' => ['table_data' => [['cells' => ['<a class="x" href="statamic://entry::clinic?a=1&amp;b=2">x</a> '.$address, 4]]]],
+            'table' => ['table_data' => [['cells' => ['<a class="x" href="statamic://entry::clinic?a=1&amp;b=it&apos;s">x</a> '.$address, 4]]]],
         ],
-        'changed' => 9,
+        'changed' => 10,
         'left' => [],
     ]);
 });
@@ -277,6 +301,8 @@ it('saves a button in the form a Link field resolves to the entry\'s address (#1
 });
 
 it('corrects the saved entries, reports what is left, and changes nothing a second time', function (): void {
+    // Each collection is read once, so a second one counts nothing twice
+    CollectionFacade::make('articles')->save();
     savedLinkEntry('clinic', 'https://example.com/clinic/');
     $page = savedLinkEntry('page', 'https://example.com/page/', [
         'button_url' => 'https://example.com/clinic/',
@@ -336,4 +362,14 @@ it('links an entry saved by an earlier import to one a later import adds, at the
     expect(savedLinkField($location, 'about'))->toBe(savedLinkMoved('https://example.com/treatment/#risks', 'statamic://entry::treatment#risks'))
         ->and($output->fetch())->toBe('Pointed 1 link(s) in 1 saved entries at the entries imported from their addresses.'.PHP_EOL)
         ->and(ImportWarningManager::getAllWarnings())->toBe([]);
+});
+
+it('links the biography of a person saved on the default site in a run for another one (#1289)', function (): void {
+    CollectionFacade::make('people')->save();
+    $person = savedLinkEntry('person', 'https://example.com/provider/person/', ['bio_clinical' => savedLinkText('https://example.com/awards/')], null, 'people');
+    savedLinkEntry('awards', 'https://example.com/awards/');
+
+    (new DeferredProcessingCoordinator)->processFinal('health', new BufferedOutput);
+
+    expect(savedLinkField($person, 'bio_clinical'))->toBe(savedLinkMoved('https://example.com/awards/', 'statamic://entry::awards'));
 });

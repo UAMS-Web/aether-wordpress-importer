@@ -19,7 +19,7 @@ final class SavedLinkRewriter
     /**
      * How many links were changed.
      */
-    private int $changed = 0;
+    private int $changed;
 
     /**
      * The links still holding a WordPress address on a host entries were imported from.
@@ -49,7 +49,7 @@ final class SavedLinkRewriter
 
         foreach ($data as $field => $value) {
             // `url` is a Link field only in the page builder's sets, which Bard text can hold as well
-            $data[$field] = $this->value($value, $field, \in_array($field, ['page_builder', 'content'], true));
+            $data[$field] = $this->value($value, $field, $field === 'page_builder' || $field === 'content');
         }
 
         return ['data' => $data, 'changed' => $this->changed, 'left' => $this->left];
@@ -82,15 +82,11 @@ final class SavedLinkRewriter
             \array_walk_recursive($value, function (mixed &$cell): void {
                 $cell = \is_string($cell) ? $this->cell($cell) : $cell;
             });
-
-            return $value;
         }
 
         // A link mark in Bard text
         if (($value['type'] ?? null) === 'link' && \is_array($value['attrs'] ?? null) && \is_string($value['attrs']['href'] ?? null)) {
             $value['attrs']['href'] = $this->text($value['attrs']['href']);
-
-            return $value;
         }
 
         foreach ($value as $childKey => $child) {
@@ -119,7 +115,7 @@ final class SavedLinkRewriter
 
         $this->changed++;
 
-        return EntryReference::TEXT.$id.(ImportedAddresses::split($address)[2] ?? '');
+        return EntryReference::TEXT.$id.\substr($address, \strcspn($address, '?#'));
     }
 
     /**
@@ -132,13 +128,12 @@ final class SavedLinkRewriter
         string $value
     ): string {
         $id = $this->addresses->find($value);
-        $suffix = ImportedAddresses::split($value)[2] ?? '';
+        $end = \strcspn($value, '?#');
+        $suffix = \substr($value, $end);
 
         // An entry link in the form for text, which the field cannot resolve
         if (\str_starts_with($value, EntryReference::TEXT)) {
-            $reference = \substr($value, \strlen(EntryReference::TEXT));
-            $id = \substr($reference, 0, \strcspn($reference, '?#'));
-            $suffix = \substr($reference, \strlen($id));
+            $id = \substr($value, \strlen(EntryReference::TEXT), $end - \strlen(EntryReference::TEXT));
         }
 
         if ($id === null) {
@@ -191,9 +186,10 @@ final class SavedLinkRewriter
     private function leave(
         string $address
     ): void {
-        $path = ImportedAddresses::split($address)[0] ?? '';
+        $path = \substr($address, 0, \strcspn($address, '?#'));
+        $isFile = \preg_match('~\Ahttps?://.+/[^/]+\.(?!html?\z|php\z)[a-z0-9]{2,5}\z~i', $path) === 1;
 
-        if ($this->addresses->isOnImportedHost($address) && \preg_match('~/[^/]+\.(?!html?\z|php\z)[a-z0-9]{2,5}\z~i', $path) !== 1) {
+        if (! $isFile && $this->addresses->isOnImportedHost($address)) {
             $this->left[] = $address;
         }
     }

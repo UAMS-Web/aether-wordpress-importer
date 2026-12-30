@@ -19,7 +19,7 @@ final readonly class ImportedAddresses
     /**
      * @param  array<string, string>  $addresses  Each imported entry's address, by its id
      * @param  array<string, string>  $entries  The one entry at each address, by the address as {@see self::split()} gives it
-     * @param  array<string, true>  $hosts  The hosts the addresses are on
+     * @param  array<string, string>  $hosts  The hosts the addresses are on
      */
     private function __construct(
         private array $addresses,
@@ -34,18 +34,15 @@ final readonly class ImportedAddresses
      */
     public static function read(): self
     {
-        $query = EntryQueryHelper::query();
-        $query->whereNotNull('original_wordpress_url');
-
         $addresses = [];
         $found = [];
         $hosts = [];
 
         /** @var Collection<int|string, mixed> $saved */
-        $saved = $query->pluck('original_wordpress_url', 'id');
+        $saved = EntryQueryHelper::query()->pluck('original_wordpress_url', 'id');
 
         foreach ($saved as $id => $address) {
-            // The index renumbers an all-digit id, so which entry it is cannot be told
+            // An entry no import wrote has no address. The index renumbers an all-digit id, so which it is cannot be told
             if (! \is_string($id) || ! \is_string($address)) {
                 continue;
             }
@@ -58,7 +55,7 @@ final readonly class ImportedAddresses
             }
 
             [$key, $host, $suffix] = $parts;
-            $hosts[$host] = true;
+            $hosts[$host] = $host;
 
             // The root of a site, and an address such as `/?p=12`, belong to no one entry
             if ($key !== $host && $suffix === '') {
@@ -149,20 +146,28 @@ final readonly class ImportedAddresses
     private static function origin(
         array $ids
     ): ?string {
-        $origins = [];
+        $origin = null;
 
         foreach ($ids as $id) {
             $entry = EntryFacade::find($id);
 
+            // The ids come from the index, which lists no entry that cannot be read, so no test gets another answer
+            // owner: @joshdaugherty, review: 2027-06-30
+            // @pest-mutate-ignore: InstanceOfToTrue
             if ($entry instanceof Entry) {
                 /** @var Entry $root */
                 $root = $entry->root();
-                $origins[] = $root->id();
+                /** @var string $rootId */
+                $rootId = $root->id();
+
+                if ($origin !== null && $origin !== $rootId) {
+                    return null;
+                }
+
+                $origin = $rootId;
             }
         }
 
-        $origins = \array_values(\array_unique(\array_filter($origins, \is_string(...))));
-
-        return \count($origins) === 1 ? $origins[0] : null;
+        return $origin;
     }
 }
