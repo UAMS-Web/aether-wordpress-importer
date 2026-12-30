@@ -19,6 +19,9 @@ declare(strict_types=1);
  * @command  php vendor/bin/pest tests/Integration/AssetDownloaderNestedUploadTest.php
  */
 
+use Illuminate\Http\Client\Factory;
+use Illuminate\Http\Client\Request;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
@@ -365,4 +368,233 @@ it('puts the old details back when the replacement fails after the file is writt
 
     expect($saved)->toBeNull()
         ->and(nestedUploadMetaData())->toBe(['original_wordpress_url' => 'https://93.184.216.34/x.png', 'alt' => 'Kept']);
+});
+
+describe('a file an earlier run stored (#1271)', function (): void {
+    /**
+     * Serve bytes at every address as a server that answers conditional requests does.
+     *
+     * @param  string  $bytes  The file the server holds
+     * @param  array<string, string>  $headers  What it sends with the file, `ETag` first when both are sent
+     */
+    function nestedUploadServe(string $bytes, array $headers): void
+    {
+        // Replaces the last server, since the first fake that matches answers
+        Http::swap(new Factory);
+        Http::fake(static function (Request $request) use ($bytes, $headers) {
+            $asked = ['ETag' => 'If-None-Match', 'Last-Modified' => 'If-Modified-Since'];
+
+            foreach ($headers as $name => $value) {
+                if (isset($asked[$name]) && $request->header($asked[$name]) === [$value]) {
+                    return Http::response('', 304, $headers);
+                }
+            }
+
+            return Http::response($bytes, 200, $headers);
+        });
+    }
+
+    /**
+     * Import `x.png` in a run of its own.
+     *
+     * @param  string  $url  The address
+     * @return array{?string, list<string>, list<int>} The saved path, the console lines and each answer's status
+     */
+    function nestedUploadNewRun(string $url = 'https://93.184.216.34/x.png'): array
+    {
+        AssetDownloader::forgetWrittenAssets();
+        $output = new BufferedOutput;
+        $before = \count(Http::recorded());
+        $saved = (new AssetDownloader)->download($url, 'news/x.png', 'nested_upload', $output, 60, 1);
+        $statuses = [];
+
+        foreach (Http::recorded()->slice($before) as $record) {
+            \assert(\is_array($record) && $record[1] instanceof Response);
+            $statuses[] = $record[1]->status();
+        }
+
+        return [$saved, \array_values(\array_filter(\array_map(static fn (string $line): string => \trim($line, " -\r"), \explode("\n", $output->fetch())))), $statuses];
+    }
+
+    /**
+     * Edit the stored asset's data as a person would.
+     *
+     * @param  array<string, mixed>  $values  The values set
+     */
+    function nestedUploadEdit(array $values): void
+    {
+        $asset = AssetFacade::find('nested_upload::news/x.png');
+        \assert($asset instanceof Asset);
+
+        foreach ($values as $field => $value) {
+            $asset->set($field, $value);
+        }
+
+        $asset->save();
+    }
+
+    /**
+     * The record an asset holds of the one-pixel PNG.
+     *
+     * @param  array<string, string>  $identifier  The identifier, by its key
+     * @param  array<string, mixed>  $details  What the site read from the file
+     * @return array<string, mixed>
+     */
+    function nestedUploadRecord(array $identifier, array $details = []): array
+    {
+        return ['url' => 'https://93.184.216.34/x.png', ...$identifier, 'size' => \strlen(nestedUploadPng()), 'details' => $details];
+    }
+
+    $kept = 'The source file has not changed. Keeping the stored file.';
+
+    it('keeps the stored file of an unchanged source, and drops an edit by hand', function (array $headers, array $identifier) use ($kept): void {
+        nestedUploadSiteFills(['copyright' => 'From the file']);
+        nestedUploadServe(nestedUploadPng(), $headers);
+        nestedUploadNewRun();
+        $expected = [
+            'copyright' => 'From the file',
+            'original_wordpress_url' => 'https://93.184.216.34/x.png',
+            'wordpress_source_file' => nestedUploadRecord($identifier, ['copyright' => 'From the file']),
+        ];
+        expect(nestedUploadMetaData())->toBe($expected);
+        nestedUploadEdit(['alt' => 'By hand', 'copyright' => 'By hand']);
+        $file = nestedUploadDiskRoot().'/news/x.png';
+        \touch($file, 1_000_000_000);
+
+        // The record is kept as well, so the run after this one does not download it either
+        foreach (['second', 'third'] as $run) {
+            expect(nestedUploadNewRun())->toBe(['news/x.png', [$kept], [304]], $run)
+                ->and(nestedUploadMetaData())->toBe($expected, $run);
+        }
+
+        \clearstatcache();
+        expect(\filemtime($file))->toBe(1_000_000_000)
+            ->and(\file_get_contents($file))->toBe(nestedUploadPng())
+            ->and(FailedAssetCollector::getFailedUrls())->toBe([]);
+    })->with([
+        'an ETag' => [['ETag' => '"one"'], ['etag' => '"one"']],
+        'a date' => [['Last-Modified' => 'Wed, 01 Jan 2025 00:00:00 GMT'], ['last_modified' => 'Wed, 01 Jan 2025 00:00:00 GMT']],
+        'both, of which the ETag is used' => [['ETag' => '"one"', 'Last-Modified' => 'Wed, 01 Jan 2025 00:00:00 GMT'], ['etag' => '"one"']],
+    ]);
+
+    it('replaces the stored file when the source changed, and records the new one', function (): void {
+        nestedUploadServe(nestedUploadPng(), ['ETag' => '"one"']);
+        nestedUploadNewRun();
+        nestedUploadServe(nestedUploadPng().'changed', ['ETag' => '"two"']);
+
+        expect(nestedUploadNewRun())->toBe(['news/x.png', ['Asset replaced successfully.'], [200]])
+            ->and(\file_get_contents(nestedUploadDiskRoot().'/news/x.png'))->toBe(nestedUploadPng().'changed')
+            ->and(nestedUploadMetaData()['wordpress_source_file'] ?? null)
+            ->toBe([...nestedUploadRecord(['etag' => '"two"']), 'size' => \strlen(nestedUploadPng().'changed')])
+            ->and(nestedUploadNewRun()[2])->toBe([304]);
+    });
+
+    it('writes the details of the import on a run that keeps the file', function (): void {
+        nestedUploadServe(nestedUploadPng(), ['ETag' => '"one"']);
+        nestedUploadNewRun();
+        nestedUploadEdit(['title' => 'By hand']);
+        nestedUploadNewRun();
+
+        (new MetadataSetter)->setFileMetadata('news/x.png', 'nested_upload', null, 'WordPress title');
+
+        expect(nestedUploadMetaData())->toBe([
+            'original_wordpress_url' => 'https://93.184.216.34/x.png',
+            'wordpress_source_file' => nestedUploadRecord(['etag' => '"one"']),
+            'title' => 'WordPress title',
+        ])
+            // Writing the details keeps the record
+            ->and(nestedUploadNewRun()[2])->toBe([304]);
+    });
+
+    it('does not ask again within a run about a file it kept', function (): void {
+        nestedUploadServe(nestedUploadPng(), ['ETag' => '"one"']);
+        nestedUploadNewRun();
+        nestedUploadNewRun();
+        nestedUploadEdit(['alt' => 'From this run']);
+
+        (new AssetDownloader)->download('https://93.184.216.34/x.png', 'news/x.png', 'nested_upload', new BufferedOutput, 60, 1);
+
+        expect(Http::recorded())->toHaveCount(2)
+            ->and(nestedUploadMetaData()['alt'] ?? null)->toBe('From this run');
+    });
+
+    it('downloads a file whose server sent nothing to identify it', function (): void {
+        nestedUploadServe(nestedUploadPng(), []);
+        nestedUploadNewRun();
+
+        expect(nestedUploadMetaData())->toBe(['original_wordpress_url' => 'https://93.184.216.34/x.png'])
+            ->and(nestedUploadNewRun())->toBe(['news/x.png', ['Asset replaced successfully.'], [200]]);
+    });
+
+    it('downloads a file with no usable record', function (mixed $record): void {
+        nestedUploadServe(nestedUploadPng(), ['ETag' => '"one"']);
+        nestedUploadNewRun();
+        nestedUploadEdit(['wordpress_source_file' => $record]);
+
+        expect(nestedUploadNewRun()[2])->toBe([200])
+            ->and(nestedUploadMetaData()['wordpress_source_file'] ?? null)->toBe(nestedUploadRecord(['etag' => '"one"']));
+    })->with([
+        'not a record' => ['"one"'],
+        'no address' => [\array_diff_key(nestedUploadRecord(['etag' => '"one"']), ['url' => null])],
+        'no identifier' => [nestedUploadRecord([])],
+        'an empty identifier' => [nestedUploadRecord(['etag' => ''])],
+        'an identifier that is not text' => [nestedUploadRecord(['etag' => 1])],
+        'no size' => [\array_diff_key(nestedUploadRecord(['etag' => '"one"']), ['size' => null])],
+        'no details' => [\array_diff_key(nestedUploadRecord(['etag' => '"one"']), ['details' => null])],
+    ]);
+
+    it('downloads another address without asking about the stored file', function (): void {
+        nestedUploadServe(nestedUploadPng(), ['ETag' => '"one"']);
+        nestedUploadNewRun();
+
+        expect(nestedUploadNewRun('https://93.184.216.34/a/x.png')[2])->toBe([200])
+            ->and(nestedUploadNewRun('https://93.184.216.34/a/x.png')[2])->toBe([304]);
+    });
+
+    it('downloads again a file that is missing from the disk or was replaced by hand', function (?string $bytes): void {
+        nestedUploadServe(nestedUploadPng(), ['ETag' => '"one"']);
+        nestedUploadNewRun();
+        $file = nestedUploadDiskRoot().'/news/x.png';
+        $bytes === null ? \unlink($file) : \file_put_contents($file, $bytes);
+
+        expect(nestedUploadNewRun()[2])->toBe([200])
+            ->and(\file_get_contents($file))->toBe(nestedUploadPng());
+    })->with(['missing' => [null], 'replaced' => ['another file']]);
+
+    it('asks for the original again after an optimized copy was served', function (): void {
+        nestedUploadServe(nestedUploadPng(), ['ETag' => '"one"', 'cf-polished' => 'origSize=900']);
+        nestedUploadNewRun();
+
+        expect(nestedUploadMetaData())->toBe(['original_wordpress_url' => 'https://93.184.216.34/x.png'])
+            ->and(nestedUploadNewRun()[2])->toBe([200]);
+    });
+
+    it('records nothing for a file replaced beside details the same run wrote', function (): void {
+        nestedUploadServe(nestedUploadPng(), ['ETag' => '"one"']);
+        nestedUploadNewRun();
+        nestedUploadEdit(['alt' => 'From the first pass']);
+
+        // Another address in the same run
+        (new AssetDownloader)->download('https://93.184.216.34/a/x.png', 'news/x.png', 'nested_upload', new BufferedOutput, 60, 1);
+
+        expect(nestedUploadMetaData())->toBe(['original_wordpress_url' => 'https://93.184.216.34/a/x.png', 'alt' => 'From the first pass']);
+    });
+
+    it('asks a host that refuses the changed address about the file at the plain one', function () use ($kept): void {
+        nestedUploadServe(nestedUploadPng(), ['ETag' => '"one"']);
+        nestedUploadNewRun();
+        Http::swap(new Factory);
+        Http::fake(static fn (Request $request) => \str_contains($request->url(), '?')
+            ? Http::response('', 403)
+            : Http::response('', $request->header('If-None-Match') === ['"one"'] ? 304 : 500));
+
+        expect(nestedUploadNewRun())->toBe(['news/x.png', [$kept], [403, 304]]);
+    });
+
+    it('fails a download that a server calls unchanged without being asked', function (): void {
+        Http::fake(static fn () => Http::response('', 304));
+
+        expect(nestedUploadNewRun()[0])->toBeNull()
+            ->and(FailedAssetCollector::getFailedUrls())->toBe(['https://93.184.216.34/x.png']);
+    });
 });
