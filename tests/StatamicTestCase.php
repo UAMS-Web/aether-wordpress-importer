@@ -79,6 +79,23 @@ abstract class StatamicTestCase extends AddonTestCase
     }
 
     /**
+     * Keep the memory limit this process was started with.
+     *
+     * Statamic sets `memory_limit` to its own setting, `-1` by default, when it
+     * starts a process or handles an image. A mutant whose loop never ends then
+     * fills the memory of the whole CI runner instead of failing (#1286).
+     *
+     * @param  Application  $app  The application being configured.
+     */
+    #[\Override]
+    protected function getEnvironmentSetUp($app): void
+    {
+        parent::getEnvironmentSetUp($app);
+
+        config(['statamic.system.php_memory_limit' => \ini_get('memory_limit')]);
+    }
+
+    /**
      * The add-on manifest path for a parallel worker token, or null outside a
      * parallel run. It is relative to the application's base path, because
      * Statamic treats a Windows drive path as relative.
