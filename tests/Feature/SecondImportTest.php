@@ -173,7 +173,7 @@ it('fills in the links, tables and reusable blocks of a page an earlier import m
                 ->and($target)->toBeString()
                 ->and($table)->toBeString()
                 ->and($block)->toBeString()
-                ->and(secondImportReferences($saved))->toBe(["statamic://entry::{$target}#part", $table, $block], "The {$import} import");
+                ->and(secondImportReferences($saved))->toBe([is_string($target) ? "statamic://entry::{$target}#part" : null, $table, $block], "The {$import} import");
         }
 
         // A run that skips the page leaves it as it was

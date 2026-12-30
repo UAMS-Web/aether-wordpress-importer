@@ -2287,7 +2287,7 @@ function locationPressGaneyItems(Entry $entry): array
  * @param  ?string  $path  Optional fixture export path
  * @param  ?BufferedOutput  $output  Optional console output to inspect on failure
  * @param  ?string  $emptyFor  HTML for which the converter returns no content
- * @return array{output: string, pageData: array<int|string, mixed>, converted: list<string>} What the run printed, returned and converted
+ * @return array{output: string, pageData: array<int|string, mixed>, converted: list<string>, entryIds: list<?string>} What the run printed, returned and converted
  */
 function locationImportRun(
     string $entryBehavior = 'Overwrite matching files',
