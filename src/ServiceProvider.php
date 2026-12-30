@@ -33,7 +33,7 @@ class ServiceProvider extends AddonServiceProvider
      *
      * @var list<class-string<Command>>
      */
-    // PCOV records no line for a property default, so the mutation plugin never runs either
+    // PCOV records no line for a property default, so the mutation plugin never runs any
     // item's mutant; removing one by hand fails ServiceProviderTest (#102)
     // @pest-mutate-ignore: RemoveArrayItem
     protected $commands = [
