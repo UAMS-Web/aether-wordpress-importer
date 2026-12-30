@@ -137,6 +137,7 @@ final class ContentTypeReads
      */
     // PCOV records no line for a class constant, so the mutation plugin never runs a mutant of
     // these items; removing each one by hand fails a test in ContentTypeReadsTest (#102)
+    // owner: @joshdaugherty, review: 2027-03-30
     // @pest-mutate-ignore: RemoveArrayItem
     public const array BODY_TAXONOMIES = [
         'recognition',

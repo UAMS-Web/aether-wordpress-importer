@@ -748,9 +748,7 @@ class WxrMaterializer
                 $postTypes !== null
                 && $declared !== []
                 && \array_intersect($declared, $postTypes) === []
-                // Taxonomy names are strings, so in_array()'s strict flag changes no result
-                // @pest-mutate-ignore: TrueToFalse
-                && ! \in_array($taxonomy['name'], $declaredTaxonomies, true)
+                && \array_intersect([$taxonomy['name']], $declaredTaxonomies) === []
             ) {
                 continue;
             }
