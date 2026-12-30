@@ -160,6 +160,17 @@ it('finds the entry an address belongs to, whatever its scheme, case, trailing s
     'a list' => ['https://example.com/list/', null],
 ]);
 
+it('splits an address into the page, its host, and what follows', function (): void {
+    expect(ImportedAddresses::split('https://Example.com/clinic/?a=1#map'))->toBe(['example.com/clinic', 'example.com', '?a=1#map']);
+});
+
+it('leaves HTML outside a table cell as it is', function (): void {
+    savedLinkEntry('clinic', 'https://example.com/clinic/');
+    $data = ['code' => ['html' => '<a href="https://example.com/clinic/">x</a>']];
+
+    expect((new SavedLinkRewriter(ImportedAddresses::read()))->rewrite($data))->toBe(['data' => $data, 'changed' => 0, 'left' => []]);
+});
+
 it('takes no entry when two came from one address, unless they are localizations of one', function (): void {
     savedLinkEntry('one', 'https://example.com/both/');
     savedLinkEntry('two', 'https://example.com/both');
