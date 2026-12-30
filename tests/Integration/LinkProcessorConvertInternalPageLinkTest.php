@@ -579,11 +579,28 @@ it('reads a page link\'s last segment as its slug', function (string $url, ?stri
     'another site' => ['https://other.test/site/about/', null],
 ]);
 
+/**
+ * Save the WordPress address an entry came from.
+ *
+ * @param  string  $id  The entry's id
+ * @param  string  $address  The address
+ */
+function internalCameFrom(string $id, string $address): void
+{
+    $entry = EntryFacade::find($id);
+
+    if (! $entry instanceof Entry) {
+        throw new LogicException('Expected an entry.');
+    }
+
+    $entry->set('original_wordpress_url', $address);
+    $entry->save();
+}
+
 it('links to the entry an earlier command imported without searching the export (#1282)', function (): void {
     ProcessingContext::setXmlPath(internalExport($this, internalItem('12', 'about', 'http://93.184.216.34/site/about/')));
     internalEntry('posts', 'clinic', 'clinic-1');
-    $entry = EntryFacade::find('clinic-1');
-    $entry instanceof Entry ? $entry->set('original_wordpress_url', 'http://93.184.216.34/site/location/clinic/')->save() : throw new LogicException('Expected an entry.');
+    internalCameFrom('clinic-1', 'http://93.184.216.34/site/location/clinic/');
 
     // Nothing is fetched, or the test would fail on the stray request
     $converted = internalConvert('http://93.184.216.34/site/location/clinic/?a=1#map');
@@ -602,8 +619,7 @@ it('links to the entry an earlier command imported without searching the export 
 it('links to the entry an earlier command imported when the link redirects to its page (#1282)', function (): void {
     ProcessingContext::setXmlPath(internalExport($this, internalItem('12', 'about', 'http://93.184.216.34/site/about/')));
     internalEntry('posts', 'clinic', 'clinic-1');
-    $entry = EntryFacade::find('clinic-1');
-    $entry instanceof Entry ? $entry->set('original_wordpress_url', 'http://93.184.216.34/site/location/clinic/')->save() : throw new LogicException('Expected an entry.');
+    internalCameFrom('clinic-1', 'http://93.184.216.34/site/location/clinic/');
     Http::fake([
         'http://93.184.216.34/site/old/' => Http::response('', 301, ['Location' => 'http://93.184.216.34/site/location/clinic/']),
         '*' => Http::response(''),
@@ -620,8 +636,7 @@ it('reads the addresses of the imported entries once in a run, and again in the 
     expect(internalConvert($url)['result'])->toBe($url);
 
     internalEntry('posts', 'clinic', 'clinic-1');
-    $entry = EntryFacade::find('clinic-1');
-    $entry instanceof Entry ? $entry->set('original_wordpress_url', $url)->save() : throw new LogicException('Expected an entry.');
+    internalCameFrom('clinic-1', $url);
 
     expect(internalConvert($url)['result'])->toBe($url);
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\SavedLinks;
 
+use Illuminate\Support\Collection;
 use Statamic\Entries\Entry;
 use Statamic\Facades\Entry as EntryFacade;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryQueryHelper;
@@ -40,7 +41,10 @@ final readonly class ImportedAddresses
         $found = [];
         $hosts = [];
 
-        foreach ($query->pluck('original_wordpress_url', 'id') as $id => $address) {
+        /** @var Collection<int|string, mixed> $saved */
+        $saved = $query->pluck('original_wordpress_url', 'id');
+
+        foreach ($saved as $id => $address) {
             // The index renumbers an all-digit id, so which entry it is cannot be told
             if (! \is_string($id) || ! \is_string($address)) {
                 continue;
@@ -94,16 +98,6 @@ final readonly class ImportedAddresses
         $host = \strtolower($matches[1]);
 
         return [$host.\rtrim($matches[2], '/'), $host, $matches[3]];
-    }
-
-    /**
-     * The ids of the imported entries.
-     *
-     * @return list<string> The ids
-     */
-    public function ids(): array
-    {
-        return \array_keys($this->addresses);
     }
 
     /**
@@ -161,7 +155,9 @@ final readonly class ImportedAddresses
             $entry = EntryFacade::find($id);
 
             if ($entry instanceof Entry) {
-                $origins[] = $entry->root()->id();
+                /** @var Entry $root */
+                $root = $entry->root();
+                $origins[] = $root->id();
             }
         }
 
