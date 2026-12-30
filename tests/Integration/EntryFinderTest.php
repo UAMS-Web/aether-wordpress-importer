@@ -269,3 +269,53 @@ it('keeps the cached items in a WordPress id lookup that is not fresh', function
 
     expect(entryFinderTitle('about-12-abc'))->toBe('stale');
 });
+
+it('finds a link\'s entry by the post\'s id before one that shares its slug (#1285)', function (): void {
+    entryFinderEntry('pages', 'default', 'faq-1-abc', 'faq');
+    entryFinderEntry('pages', 'default', 'faq-2-abc', 'faq');
+
+    $find = static fn (string $id, string $slug = 'faq', string $site = 'default'): ?string => entryFinderId(
+        EntryFinder::findEntryForLink('pages', $id, $slug, 'https://wp.test/faq/', true, $site)
+    );
+
+    expect([$find('1'), $find('2')])->toBe(['faq-1-abc', 'faq-2-abc']);
+});
+
+it('finds a link\'s entry by slug only when it came from the link\'s page (#1285)', function (mixed $origin, string $address, bool $found): void {
+    entryFinderEntry('pages', 'default', 'other-3-abc', 'faq');
+    entryFinderEntry('pages', 'default', 'plain', 'faq');
+
+    foreach (['other-3-abc' => 'https://wp.test/elsewhere/faq/', 'plain' => $origin] as $id => $value) {
+        $entry = EntryFacade::find($id);
+
+        if (! $entry instanceof Entry) {
+            throw new RuntimeException('No entry.');
+        }
+
+        $entry->set('original_wordpress_url', $value);
+        $entry->save();
+    }
+
+    $find = static fn (string $collection, string $slug, string $site): ?string => entryFinderId(
+        EntryFinder::findEntryForLink($collection, '9', $slug, $address, false, $site)
+    );
+
+    expect($find('pages', 'faq', 'default'))->toBe($found ? 'plain' : null)
+        ->and($find('pages', '', 'default'))->toBeNull()
+        ->and($find('pages', 'faqs', 'default'))->toBeNull()
+        ->and($find('posts', 'faq', 'default'))->toBeNull()
+        ->and($find('pages', 'faq', 'nowhere'))->toBeNull();
+})->with([
+    'no address' => [null, 'https://wp.test/faq/', true],
+    'an empty address' => ['', 'https://wp.test/faq/', true],
+    'an address that is no text' => [['x'], 'https://wp.test/faq/', false],
+    'the same address' => ['https://wp.test/faq/', 'https://wp.test/faq/', true],
+    'the same page written another way' => ['http://wp.test/faq/', 'https://WP.test/faq?a=1#b', true],
+    'another page' => ['https://wp.test/trials/faq/', 'https://wp.test/faq/', false],
+    'a draft address' => ['https://wp.test/?page_id=5', 'https://wp.test/faq/', false],
+    'the same draft address' => ['https://wp.test/?page_id=5', 'https://wp.test/?page_id=5#x', true],
+    'the same draft address, its own fragment' => ['https://wp.test/?page_id=5#x', 'https://wp.test/?page_id=5', true],
+    'another draft address' => ['https://wp.test/?page_id=5', 'https://wp.test/?page_id=6', false],
+    'a link that is no web address' => ['https://wp.test/faq/', 'faq', false],
+    'an entry address that is no web address' => ['faq', 'https://wp.test/faq/', false],
+]);

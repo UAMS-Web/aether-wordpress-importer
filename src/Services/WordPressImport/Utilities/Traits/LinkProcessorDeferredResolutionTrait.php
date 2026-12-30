@@ -563,9 +563,6 @@ trait LinkProcessorDeferredResolutionTrait
                 // Extract query string from resolved link
                 $query = $resolvedLink['query'];
 
-                // Store the successful conversion in the cache (use search URL as key)
-                self::rememberConversion($searchUrl, $statamicUrl);
-
                 // Replace the link where the entry holds it
                 $written = self::writeResolvedLink(
                     $fields,
@@ -580,6 +577,11 @@ trait LinkProcessorDeferredResolutionTrait
                     $unresolvedLinks[] = self::unwrittenLink($entry, $linkData, $statamicUrl, $isFinalCall, $output);
 
                     continue;
+                }
+
+                // Store the successful conversion in the cache (use search URL as key), unless each link needs reporting
+                if (! self::reportUnpublishedTarget($resolvedLink['target_entry'], $wordPressUrl)) {
+                    self::rememberConversion($searchUrl, $statamicUrl);
                 }
 
                 // Track this link URL as successfully processed
@@ -812,20 +814,13 @@ trait LinkProcessorDeferredResolutionTrait
             return null;
         }
 
-        // Try to find the entry by slug first with retry logic
+        // Find the entry with retry logic
         $targetEntry = self::findEntryWithRetry(
-            fn (bool $forceFresh): ?Entry => EntryFinder::findEntryBySlug(
-                $statamicTargetCollectionHandle,
-                $wordPressPostName,
-                $forceFresh,
-                $statamicSiteHandle
-            )
-        );
-
-        $targetEntry ??= self::findEntryWithRetry(
-            fn (bool $forceFresh): ?Entry => EntryFinder::findEntryByWordPressId(
+            fn (bool $forceFresh): ?Entry => EntryFinder::findEntryForLink(
                 $statamicTargetCollectionHandle,
                 $wordPressPostId,
+                $wordPressPostName,
+                $wordPressUrl,
                 $forceFresh,
                 $statamicSiteHandle
             )
