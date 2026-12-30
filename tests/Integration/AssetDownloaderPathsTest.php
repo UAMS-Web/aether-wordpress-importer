@@ -417,8 +417,11 @@ function assetDownloaderPathsRequested(): array
 {
     $urls = [];
 
-    foreach (Http::recorded() as [$request]) {
-        $urls[] = $request->url();
+    foreach (Http::recorded() as $record) {
+        // Each record is the request and its response
+        if (\is_array($record) && ($record[0] ?? null) instanceof Request) {
+            $urls[] = $record[0]->url();
+        }
     }
 
     return $urls;
