@@ -271,6 +271,9 @@ it('keeps the link mark on a safe scheme', function (string $href): void {
     'root-relative' => ['/clinics/sickle-cell'],
     'mailto' => ['mailto:appointments@uams.edu'],
     'tel' => ['tel:+15016861000'],
+    'a Statamic entry' => ['statamic://entry::abc-123-Xy9'],
+    'a Statamic entry, with a query string and a fragment' => ['statamic://entry::abc-123-Xy9?a=1#hours'],
+    'a Statamic asset' => ['statamic://asset::files::2026/01/form.pdf'],
 ]);
 
 /**

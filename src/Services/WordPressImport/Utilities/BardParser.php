@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities;
 
+use Illuminate\Support\Arr;
 use Tiptap\Marks\Bold;
 use Tiptap\Marks\Code;
 use Tiptap\Marks\Italic;
@@ -101,7 +102,10 @@ class BardParser
                 new Code,
                 // new Highlight(),
                 new Italic,
-                new Link,
+                // Statamic's own addresses, such as `statamic://entry::<id>`, are links too (#1276)
+                new Link([
+                    'allowedProtocols' => [...self::linkProtocols(), 'statamic'],
+                ]),
                 new Strike,
                 new Subscript,
                 new Superscript,
@@ -140,6 +144,16 @@ class BardParser
         $content = \is_array($document) ? ($document['content'] ?? []) : [];
 
         return \is_array($content) ? self::wrapRootText(self::dropUntrustedSets($content)) : [];
+    }
+
+    /**
+     * The address protocols Tiptap's link mark accepts by default.
+     *
+     * @return array<int|string, mixed>
+     */
+    private static function linkProtocols(): array
+    {
+        return Arr::wrap(data_get(new Link()->options, 'allowedProtocols'));
     }
 
     /**
