@@ -8,6 +8,7 @@ use GuzzleHttp\Promise\PromiseInterface;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use LogicException;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetDownloader;
 
 /**
  * Answers the file downloads an import test makes with small valid files, so
@@ -32,7 +33,11 @@ final class DownloadFakes
             [$type, $body] = self::fileFor($url);
 
             // A new response per request: a shared one's body is already read when a second download streams it
-            $responses[$url] = static fn (): PromiseInterface => Http::response($body, 200, ['Content-Type' => $type]);
+            $answer = static fn (): PromiseInterface => Http::response($body, 200, ['Content-Type' => $type]);
+            $responses[$url] = $answer;
+
+            // An image is asked for with a query string that no cache holds (#1270)
+            $responses[$url.'?'.AssetDownloader::ORIGINAL_QUERY_KEY.'=*'] = $answer;
         }
 
         Http::fake($responses);

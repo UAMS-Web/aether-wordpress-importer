@@ -26,6 +26,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Sleep;
+use Psr\Http\Message\RequestInterface;
 use Statamic\Assets\Asset;
 use Statamic\Assets\AssetContainer as StatamicAssetContainer;
 use Statamic\Assets\ReplacementFile;
@@ -36,6 +37,7 @@ use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetDownloader;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\FailedAssetCollector;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 
 uses(StatamicTestCase::class);
@@ -407,6 +409,25 @@ function assetDownloaderPathsDownload(string $url, BufferedOutput $output, int $
 }
 
 /**
+ * The addresses requested so far, in order.
+ *
+ * @return list<string> The addresses
+ */
+function assetDownloaderPathsRequested(): array
+{
+    $urls = [];
+
+    foreach (Http::recorded() as $record) {
+        // Each record is the request and its response
+        if (\is_array($record) && ($record[0] ?? null) instanceof Request) {
+            $urls[] = $record[0]->url();
+        }
+    }
+
+    return $urls;
+}
+
+/**
  * The console lines written so far, without blank lines.
  *
  * @param  BufferedOutput  $output  The output
@@ -472,7 +493,7 @@ afterEach(function (): void {
 
 describe('a successful download', function (): void {
     it('uploads the downloaded file with its name and type, stamps the source URL, and returns the saved path', function (): void {
-        Http::fake(['https://93.184.216.34/x.jpg' => Http::response(assetDownloaderPathsPng(), 200)]);
+        Http::fake(['https://93.184.216.34/x.jpg*' => Http::response(assetDownloaderPathsPng(), 200)]);
         $asset = new AssetDownloaderPathsAsset(savedPath: 'news/x-saved.jpg');
         assetDownloaderPathsContainer($asset);
         $output = new BufferedOutput;
@@ -490,14 +511,14 @@ describe('a successful download', function (): void {
     });
 
     it('returns no path when the save leaves none', function (): void {
-        Http::fake(['https://93.184.216.34/x.jpg' => Http::response('bytes', 200)]);
+        Http::fake(['https://93.184.216.34/x.jpg*' => Http::response('bytes', 200)]);
         assetDownloaderPathsContainer(new AssetDownloaderPathsAsset(savedPath: null));
 
         expect(assetDownloaderPathsDownload('https://93.184.216.34/x.jpg', new BufferedOutput))->toBeNull();
     });
 
     it('replaces an existing asset\'s file in place, dropping details this run did not write (#820)', function (): void {
-        Http::fake(['https://93.184.216.34/x.jpg' => Http::response('bytes', 200)]);
+        Http::fake(['https://93.184.216.34/x.jpg*' => Http::response('bytes', 200)]);
         $asset = new AssetDownloaderPathsAsset;
         $existing = new AssetDownloaderPathsExisting(new Collection(['title' => 'Kept', 'alt' => 'By hand', 'original_wordpress_url' => 'old']));
         assetDownloaderPathsContainer($asset, $existing);
@@ -514,22 +535,23 @@ describe('a successful download', function (): void {
     });
 
     it('keeps what this run already wrote to an asset on a later pass (#489, #820)', function (): void {
-        Http::fake(['https://93.184.216.34/x.jpg' => Http::response('bytes', 200)]);
+        Http::fake(['https://93.184.216.34/x.jpg*' => Http::response('bytes', 200)]);
         $existing = new AssetDownloaderPathsExisting(new Collection(['alt' => 'By hand']));
         assetDownloaderPathsContainer(new AssetDownloaderPathsAsset, $existing);
         assetDownloaderPathsDownload('https://93.184.216.34/x.jpg', new BufferedOutput);
         $existing->read = new Collection(['original_wordpress_url' => 'https://93.184.216.34/x.jpg', 'alt' => 'From the first pass']);
 
-        assetDownloaderPathsDownload('https://93.184.216.34/x.jpg', new BufferedOutput);
+        // Another address, since the same one is not downloaded again (#1270)
+        assetDownloaderPathsDownload('https://93.184.216.34/x.jpg?v=2', new BufferedOutput);
 
         expect($existing->written)->toBe([
             ['original_wordpress_url' => 'https://93.184.216.34/x.jpg'],
-            ['original_wordpress_url' => 'https://93.184.216.34/x.jpg', 'alt' => 'From the first pass'],
+            ['original_wordpress_url' => 'https://93.184.216.34/x.jpg?v=2', 'alt' => 'From the first pass'],
         ]);
     });
 
     it('keeps nothing a new upload wrote once the run is forgotten (#820)', function (): void {
-        Http::fake(['https://93.184.216.34/x.jpg' => Http::response('bytes', 200)]);
+        Http::fake(['https://93.184.216.34/x.jpg*' => Http::response('bytes', 200)]);
         $existing = new AssetDownloaderPathsExisting(new Collection(['alt' => 'From an earlier run']));
         assetDownloaderPathsSequence($existing);
         assetDownloaderPathsDownload('https://93.184.216.34/x.jpg', new BufferedOutput);
@@ -541,26 +563,26 @@ describe('a successful download', function (): void {
     });
 
     it('keeps what a new upload in this run wrote on a later pass (#820)', function (): void {
-        Http::fake(['https://93.184.216.34/x.jpg' => Http::response('bytes', 200)]);
+        Http::fake(['https://93.184.216.34/x.jpg*' => Http::response('bytes', 200)]);
         $existing = new AssetDownloaderPathsExisting(new Collection(['alt' => 'From the first pass']));
         assetDownloaderPathsSequence($existing);
         assetDownloaderPathsDownload('https://93.184.216.34/x.jpg', new BufferedOutput);
 
-        assetDownloaderPathsDownload('https://93.184.216.34/x.jpg', new BufferedOutput);
+        assetDownloaderPathsDownload('https://93.184.216.34/x.jpg?v=2', new BufferedOutput);
 
-        expect($existing->written)->toBe([['alt' => 'From the first pass', 'original_wordpress_url' => 'https://93.184.216.34/x.jpg']]);
+        expect($existing->written)->toBe([['alt' => 'From the first pass', 'original_wordpress_url' => 'https://93.184.216.34/x.jpg?v=2']]);
     });
 
     it('carries nothing this run wrote from an existing asset whose data cannot be read', function (mixed $read): void {
-        Http::fake(['https://93.184.216.34/x.jpg' => Http::response('bytes', 200)]);
+        Http::fake(['https://93.184.216.34/x.jpg*' => Http::response('bytes', 200)]);
         $existing = new AssetDownloaderPathsExisting(new Collection);
         assetDownloaderPathsContainer(new AssetDownloaderPathsAsset, $existing);
         assetDownloaderPathsDownload('https://93.184.216.34/x.jpg', new BufferedOutput);
         $existing->read = $read;
 
-        assetDownloaderPathsDownload('https://93.184.216.34/x.jpg', new BufferedOutput);
+        assetDownloaderPathsDownload('https://93.184.216.34/x.jpg?v=2', new BufferedOutput);
 
-        expect($existing->written[1] ?? null)->toBe(['original_wordpress_url' => 'https://93.184.216.34/x.jpg']);
+        expect($existing->written[1] ?? null)->toBe(['original_wordpress_url' => 'https://93.184.216.34/x.jpg?v=2']);
     })->with([
         'not an object' => [5],
         'an object with no way to list it' => [new stdClass],
@@ -577,7 +599,7 @@ describe('a successful download', function (): void {
     ]);
 
     it('replaces an image with a download that is one', function (): void {
-        Http::fake(['https://93.184.216.34/x.jpg' => Http::response(assetDownloaderPathsPng(), 200)]);
+        Http::fake(['https://93.184.216.34/x.jpg*' => Http::response(assetDownloaderPathsPng(), 200)]);
         $existing = new AssetDownloaderPathsExisting(new Collection, image: true);
         assetDownloaderPathsContainer(new AssetDownloaderPathsAsset, $existing);
 
@@ -588,7 +610,7 @@ describe('a successful download', function (): void {
 
 describe('a failed replacement', function (): void {
     it('leaves the existing asset as it was when the file cannot be written (#820)', function (bool $skip, ?string $expected, array $extra): void {
-        Http::fake(['https://93.184.216.34/x.jpg' => Http::response('bytes', 200)]);
+        Http::fake(['https://93.184.216.34/x.jpg*' => Http::response('bytes', 200)]);
         $log = assetDownloaderPathsLog();
         $existing = new AssetDownloaderPathsExisting(new Collection(['alt' => 'Kept']), reuploadFailure: new RuntimeException('Disk full'));
         assetDownloaderPathsContainer(new AssetDownloaderPathsAsset, $existing);
@@ -611,7 +633,7 @@ describe('a failed replacement', function (): void {
     ]);
 
     it('does not replace an image with a download that is not one (#820)', function (): void {
-        Http::fake(['https://93.184.216.34/x.jpg' => Http::response('not an image', 200)]);
+        Http::fake(['https://93.184.216.34/x.jpg*' => Http::response('not an image', 200)]);
         $existing = new AssetDownloaderPathsExisting(new Collection(['alt' => 'Kept']), image: true);
         assetDownloaderPathsContainer(new AssetDownloaderPathsAsset, $existing);
         $output = new BufferedOutput;
@@ -634,8 +656,9 @@ describe('a failed download', function (): void {
             ->and(FailedAssetCollector::getFailedUrls())->toBe(['https://93.184.216.34/x.jpg'])
             ->and(\array_values(\array_diff(assetDownloaderPathsTempFiles(), $before)))->toBe([]);
 
-        // A failing status is retried at once, with no backoff
-        Http::assertSentCount(2);
+        // A failing status is retried at once, with no backoff. The first attempt asks for the
+        // original and then for the plain address (#1270)
+        Http::assertSentCount(3);
         Sleep::assertNeverSlept();
     });
 
@@ -664,7 +687,7 @@ describe('a failed download', function (): void {
     });
 
     it('returns null after a failure when not told to continue past it', function (): void {
-        Http::fake(['https://93.184.216.34/x.jpg' => Http::response('bytes', 200)]);
+        Http::fake(['https://93.184.216.34/x.jpg*' => Http::response('bytes', 200)]);
         AssetContainerFacade::shouldReceive('find')->with('images')->andReturn(null);
         AssetFacade::shouldReceive('find')->andReturn(null);
         assetDownloaderPathsLog();
@@ -679,7 +702,7 @@ describe('a failed download', function (): void {
         expect((new AssetDownloader)->download('https://93.184.216.34/x.jpg', 'news/x.jpg', 'images', $output))->toBeNull()
             ->and(assetDownloaderPathsLines($output))->toBe(["      - Failed to download asset from 'https://93.184.216.34/x.jpg' after 3 attempts."]);
 
-        Http::assertSentCount(3);
+        Http::assertSentCount(4);
     });
 
     it('keeps thirty seconds as the connect timeout', function (): void {
@@ -687,7 +710,7 @@ describe('a failed download', function (): void {
     });
 
     it('logs a missing container, removes the temporary file, and returns null or the URL', function (bool $skip, ?string $expected, array $extra): void {
-        Http::fake(['https://93.184.216.34/x.jpg' => Http::response('bytes', 200)]);
+        Http::fake(['https://93.184.216.34/x.jpg*' => Http::response('bytes', 200)]);
         AssetContainerFacade::shouldReceive('find')->with('images')->andReturn(null);
         AssetFacade::shouldReceive('find')->andReturn(null);
         $log = assetDownloaderPathsLog();
@@ -709,7 +732,7 @@ describe('a failed download', function (): void {
     ]);
 
     it('stops on the first success', function (): void {
-        Http::fake(['https://93.184.216.34/x.jpg' => Http::sequence()->push('', 500)->push('bytes', 200)]);
+        Http::fake(['https://93.184.216.34/x.jpg*' => Http::sequence()->push('', 500)->push('bytes', 200)]);
         assetDownloaderPathsContainer(new AssetDownloaderPathsAsset);
 
         expect(assetDownloaderPathsDownload('https://93.184.216.34/x.jpg', new BufferedOutput, 3))->toBe('news/x.jpg');
@@ -722,15 +745,15 @@ describe('a failed download', function (): void {
         $requests = 0;
         Http::fake(static function () use (&$requests): PromiseInterface {
             $requests++;
-            if ($requests > 3) {
-                throw new AssertionError('The download was tried more than three times');
+            if ($requests > 4) {
+                throw new AssertionError('The download was tried more than four times');
             }
 
             return Http::response('', 500);
         });
 
         expect(assetDownloaderPathsDownload('https://93.184.216.34/x.jpg', new BufferedOutput, 3))->toBeNull()
-            ->and($requests)->toBe(3);
+            ->and($requests)->toBe(4);
     });
 });
 
@@ -779,7 +802,7 @@ describe('retrying', function (): void {
     ]);
 
     it('tries HTTPS first for an HTTP URL', function (): void {
-        Http::fake(['https://93.184.216.34/x.jpg' => Http::response('bytes', 200)]);
+        Http::fake(['https://93.184.216.34/x.jpg*' => Http::response('bytes', 200)]);
         assetDownloaderPathsContainer(new AssetDownloaderPathsAsset);
         $output = new BufferedOutput;
 
@@ -791,8 +814,8 @@ describe('retrying', function (): void {
 
     it('falls back to HTTP at once when the HTTPS attempt fails', function (Closure $failure, string $line): void {
         Http::fake([
-            'https://93.184.216.34/x.jpg' => $failure,
-            'http://93.184.216.34/x.jpg' => Http::response('bytes', 200),
+            'https://93.184.216.34/x.jpg*' => $failure,
+            'http://93.184.216.34/x.jpg*' => Http::response('bytes', 200),
         ]);
         assetDownloaderPathsContainer(new AssetDownloaderPathsAsset);
         $output = new BufferedOutput;
@@ -829,17 +852,169 @@ describe('retrying', function (): void {
     });
 });
 
+describe('asking for the original of an image (#1270)', function (): void {
+    it('requests an address no cache holds, keeping the address as written', function (string $url, string $pattern): void {
+        Http::fake(['*' => Http::response('bytes', 200)]);
+        $asset = new AssetDownloaderPathsAsset;
+        assetDownloaderPathsContainer($asset);
+        $output = new BufferedOutput;
+
+        assetDownloaderPathsDownload($url, $output);
+
+        // The plain address is what the asset and the console carry
+        expect(assetDownloaderPathsRequested())->toHaveCount(1)
+            ->and(assetDownloaderPathsRequested()[0])->toMatch($pattern)
+            ->and($asset->written)->toBe([['original_wordpress_url' => $url]])
+            ->and($output->fetch())->not->toContain(AssetDownloader::ORIGINAL_QUERY_KEY);
+    })->with([
+        'no query string' => ['https://93.184.216.34/x.jpg', '~^https://93\.184\.216\.34/x\.jpg\?importer-original=[0-9a-f]{16}$~'],
+        'a query string' => ['https://93.184.216.34/x.JPEG?a=1&b=%20', '~^https://93\.184\.216\.34/x\.JPEG\?a=1&b=%20&importer-original=[0-9a-f]{16}$~'],
+        'a fragment' => ['https://93.184.216.34/x.png?a=1#top', '~^https://93\.184\.216\.34/x\.png\?a=1&importer-original=[0-9a-f]{16}(#top)?$~'],
+        'a GIF' => ['https://93.184.216.34/x.gif', '~\?importer-original=~'],
+        'a WebP' => ['https://93.184.216.34/x.webp', '~\?importer-original=~'],
+    ]);
+
+    it('uses a new query string for each request', function (): void {
+        Http::fake(static fn (): PromiseInterface => Http::response('bytes', 200));
+        assetDownloaderPathsContainer(new AssetDownloaderPathsAsset);
+
+        assetDownloaderPathsDownload('https://93.184.216.34/x.jpg', new BufferedOutput);
+        AssetDownloader::forgetWrittenAssets();
+        assetDownloaderPathsDownload('https://93.184.216.34/x.jpg', new BufferedOutput);
+
+        expect(\array_unique(assetDownloaderPathsRequested()))->toHaveCount(2);
+    });
+
+    it('requests a file that is not an image at its plain address', function (string $url): void {
+        Http::fake(['*' => Http::response('bytes', 200)]);
+        assetDownloaderPathsContainer(new AssetDownloaderPathsAsset);
+
+        assetDownloaderPathsDownload($url, new BufferedOutput);
+
+        expect(assetDownloaderPathsRequested())->toBe([$url]);
+    })->with(['https://93.184.216.34/x.pdf', 'https://93.184.216.34/x', 'https://93.184.216.34/get?file=x.jpg']);
+
+    it('asks a host that refuses the changed address again with the plain one', function (): void {
+        Http::fake([
+            'https://93.184.216.34/x.jpg?importer-original=*' => Http::response('', 403),
+            'https://93.184.216.34/x.jpg' => Http::response('bytes', 200),
+        ]);
+        assetDownloaderPathsContainer(new AssetDownloaderPathsAsset);
+
+        expect(assetDownloaderPathsDownload('https://93.184.216.34/x.jpg', new BufferedOutput))->toBe('news/x.jpg')
+            ->and(assetDownloaderPathsRequested())->toHaveCount(2)
+            ->and(assetDownloaderPathsRequested()[1])->toBe('https://93.184.216.34/x.jpg');
+    });
+
+    it('asks for the original again after a connection error, and plainly on the last attempt', function (): void {
+        Http::fake(static function (): never {
+            throw new ConnectionException('cURL error 28: Connection timed out');
+        });
+
+        $requested = [];
+        Http::globalRequestMiddleware(static function (RequestInterface $request) use (&$requested): RequestInterface {
+            $requested[] = (string) $request->getUri();
+
+            return $request;
+        });
+        assetDownloaderPathsDownload('https://93.184.216.34/x.jpg', new BufferedOutput, 3);
+
+        expect($requested)->toHaveCount(3)
+            ->and($requested[0])->toContain('?importer-original=')
+            ->and($requested[1])->toContain('?importer-original=')
+            ->and($requested[2])->toBe('https://93.184.216.34/x.jpg');
+    });
+
+    it('reports an image still served optimized, with its address and page', function (array $headers, bool $reported): void {
+        ImportWarningManager::clearWarnings();
+        Http::fake(['*' => Http::response('bytes', 200, $headers)]);
+        assetDownloaderPathsContainer(new AssetDownloaderPathsAsset);
+        $output = new BufferedOutput;
+
+        assetDownloaderPathsDownload('https://93.184.216.34/x.jpg', $output);
+
+        expect(ImportWarningManager::getWarnings('assets', 'optimized_images'))->toBe($reported ? [[
+            'url' => 'https://93.184.216.34/x.jpg',
+            'container' => 'images',
+            'path' => 'news/x.jpg',
+            'page_url' => 'https://uams.edu/page',
+        ]] : [])
+            ->and(\str_contains($output->fetch(), "The source network served an optimized copy of 'https://93.184.216.34/x.jpg', not the original."))->toBe($reported);
+        ImportWarningManager::clearWarnings();
+    })->with([
+        'recompressed' => [['cf-polished' => 'ok, orig_size=1735867', 'cf-bgj' => 'imgq:85,h2pri'], true],
+        'recompressed, by size alone' => [['cf-polished' => 'origSize=1735867'], true],
+        'recompressed, by the background job alone' => [['cf-bgj' => 'imgq:85,h2pri'], true],
+        'left as it was' => [['cf-polished' => 'Not_Needed', 'cf-bgj' => 'imgq:85'], false],
+        'not compressed' => [['cf-polished' => 'not_compressed'], false],
+        'too large to optimize' => [['cf-polished' => 'input_too_large'], false],
+        'impossible to optimize' => [['cf-polished' => 'cannot_optimize'], false],
+        'left alone after an error' => [['cf-polished' => 'internal_error'], false],
+        'of a type the network does not optimize' => [['cf-polished' => 'format_not_supported'], false],
+        'kept because WebP was larger' => [['cf-polished' => 'webp_bigger'], true],
+        'left as it was, by a named status' => [['cf-polished' => 'status=vary_header_present'], false],
+        'only given a priority' => [['cf-bgj' => 'h2pri'], false],
+        'no such headers' => [[], false],
+    ]);
+
+    it('downloads an address once per run for one asset', function (): void {
+        Http::fake(static fn (): PromiseInterface => Http::response(assetDownloaderPathsPng(), 200));
+        $existing = new AssetDownloaderPathsExisting(new Collection);
+        assetDownloaderPathsSequence($existing);
+        $output = new BufferedOutput;
+
+        $first = assetDownloaderPathsDownload('https://93.184.216.34/x.jpg', $output);
+        $second = assetDownloaderPathsDownload('https://93.184.216.34/x.jpg', $output);
+
+        expect([$first, $second])->toBe(['news/x.jpg', 'news/x.jpg'])
+            ->and($existing->reuploads)->toBe([])
+            ->and($output->fetch())->toContain('Already downloaded in this run. Keeping the stored file.');
+        Http::assertSentCount(1);
+    });
+
+    it('downloads an address once per run for an asset it replaced', function (): void {
+        Http::fake(static fn (): PromiseInterface => Http::response('bytes', 200));
+        $existing = new AssetDownloaderPathsExisting(new Collection);
+        assetDownloaderPathsContainer(new AssetDownloaderPathsAsset, $existing);
+
+        assetDownloaderPathsDownload('https://93.184.216.34/x.jpg', new BufferedOutput);
+        assetDownloaderPathsDownload('https://93.184.216.34/x.jpg', new BufferedOutput);
+
+        expect($existing->reuploads)->toHaveCount(1);
+        Http::assertSentCount(1);
+    });
+
+    it('names the plain address when the changed one redirects to itself', function (): void {
+        Http::fake(static fn (Request $request): PromiseInterface => Http::response('', 302, ['Location' => $request->url()]));
+        $output = new BufferedOutput;
+
+        assetDownloaderPathsDownload('https://93.184.216.34/x.jpg', $output);
+
+        expect(assetDownloaderPathsLines($output)[0] ?? null)->toBe('      - Redirect loop detected at: https://93.184.216.34/x.jpg');
+    });
+
+    it('downloads again when the asset this run stored is gone', function (): void {
+        Http::fake(static fn (): PromiseInterface => Http::response('bytes', 200));
+        assetDownloaderPathsContainer(new AssetDownloaderPathsAsset);
+
+        assetDownloaderPathsDownload('https://93.184.216.34/x.jpg', new BufferedOutput);
+        assetDownloaderPathsDownload('https://93.184.216.34/x.jpg', new BufferedOutput);
+
+        Http::assertSentCount(2);
+    });
+});
+
 describe('refusing a redirect', function (): void {
     it('names why the redirect chain was refused', function (string $routes, string $line): void {
         // The responses are built inside the test: the Http facade is not booted
         // while datasets are collected
         $responses = [
-            'a non-public target' => ['https://93.184.216.34/x.jpg' => Http::response('', 302, ['Location' => 'http://10.0.0.1/x.jpg'])],
+            'a non-public target' => ['https://93.184.216.34/x.jpg*' => Http::response('', 302, ['Location' => 'http://10.0.0.1/x.jpg'])],
             'a loop' => [
-                'https://93.184.216.34/x.jpg' => Http::response('', 302, ['Location' => 'https://8.8.8.8/x.jpg']),
-                'https://8.8.8.8/x.jpg' => Http::response('', 302, ['Location' => 'https://93.184.216.34/x.jpg']),
+                'https://93.184.216.34/x.jpg*' => Http::response('', 302, ['Location' => 'https://8.8.8.8/x.jpg']),
+                'https://8.8.8.8/x.jpg*' => Http::response('', 302, ['Location' => 'https://93.184.216.34/x.jpg']),
             ],
-            'an unparseable target' => ['https://93.184.216.34/x.jpg' => Http::response('', 302, ['Location' => 'http://[::1'])],
+            'an unparseable target' => ['https://93.184.216.34/x.jpg*' => Http::response('', 302, ['Location' => 'http://[::1'])],
         ];
         Http::fake($responses[$routes]);
         $output = new BufferedOutput;
@@ -848,7 +1023,7 @@ describe('refusing a redirect', function (): void {
             ->and(assetDownloaderPathsLines($output)[0] ?? null)->toBe($line);
     })->with([
         'a non-public target' => ['a non-public target', '      - Refusing non-public redirect target: http://10.0.0.1/x.jpg'],
-        'a loop' => ['a loop', '      - Redirect loop detected at: https://93.184.216.34/x.jpg'],
+        'a loop' => ['a loop', '      - Redirect loop detected at: https://8.8.8.8/x.jpg'],
         'an unparseable target' => ['an unparseable target', '      - Unparseable redirect target from https://93.184.216.34/x.jpg: http://[::1'],
     ]);
 
@@ -877,7 +1052,7 @@ describe('refusing a redirect', function (): void {
 
 describe('a failed upload', function (): void {
     it('logs the error, keeps a stored source, and removes one that never landed', function (bool $stored, int $deletes): void {
-        Http::fake(['https://93.184.216.34/x.jpg' => Http::response('bytes', 200)]);
+        Http::fake(['https://93.184.216.34/x.jpg*' => Http::response('bytes', 200)]);
         $asset = new AssetDownloaderPathsAsset(new RuntimeException('disk full'), stored: $stored);
         assetDownloaderPathsContainer($asset);
         Glide::shouldReceive('clearAsset')->once()->with($asset);
@@ -900,7 +1075,7 @@ describe('a failed upload', function (): void {
     ]);
 
     it('returns the URL instead when told to continue past failures', function (): void {
-        Http::fake(['https://93.184.216.34/x.jpg' => Http::response('bytes', 200)]);
+        Http::fake(['https://93.184.216.34/x.jpg*' => Http::response('bytes', 200)]);
         assetDownloaderPathsContainer(new AssetDownloaderPathsAsset(new RuntimeException('disk full')));
         assetDownloaderPathsLog();
         $output = new BufferedOutput;
@@ -913,7 +1088,7 @@ describe('a failed upload', function (): void {
     });
 
     it('keeps the original error when the derivatives cannot be cleared', function (): void {
-        Http::fake(['https://93.184.216.34/x.jpg' => Http::response('bytes', 200)]);
+        Http::fake(['https://93.184.216.34/x.jpg*' => Http::response('bytes', 200)]);
         assetDownloaderPathsContainer(new AssetDownloaderPathsAsset(new RuntimeException('disk full')));
         Glide::shouldReceive('clearAsset')->andThrow(new RuntimeException('cache gone'));
         assetDownloaderPathsLog();
@@ -926,7 +1101,7 @@ describe('a failed upload', function (): void {
 
     it('logs an invalid image with what the file really is, and deletes it', function (): void {
         $html = '<!DOCTYPE html><p>Not found</p>';
-        Http::fake(['https://93.184.216.34/x.jpg' => Http::response($html, 200)]);
+        Http::fake(['https://93.184.216.34/x.jpg*' => Http::response($html, 200)]);
         $asset = new AssetDownloaderPathsAsset(new RuntimeException('The file does not actually appear to be a valid image.'), stored: true);
         assetDownloaderPathsContainer($asset);
         $log = assetDownloaderPathsLog();

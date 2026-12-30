@@ -80,7 +80,7 @@ afterEach(function (): void {
 });
 
 it('writes a downloaded file and its meta file into folders that did not exist', function (): void {
-    Http::fake(['https://93.184.216.34/x.png' => Http::response(nestedUploadPng(), 200)]);
+    Http::fake(['https://93.184.216.34/x.png*' => Http::response(nestedUploadPng(), 200)]);
     $root = nestedUploadDiskRoot();
 
     // Nothing below the disk root exists before the download
@@ -132,9 +132,10 @@ final class NestedUploadServed
  * so it would never be reached.
  *
  * @param  string  $bytes  The file the URL serves
+ * @param  string  $url  The URL; one this run already stored is not downloaded again (#1270)
  * @return ?string The saved path
  */
-function nestedUploadDownloadAgain(string $bytes): ?string
+function nestedUploadDownloadAgain(string $bytes, string $url = 'https://93.184.216.34/x.png'): ?string
 {
     NestedUploadServed::$body = $bytes;
 
@@ -143,7 +144,7 @@ function nestedUploadDownloadAgain(string $bytes): ?string
         NestedUploadServed::$faked = true;
     }
 
-    return (new AssetDownloader)->download('https://93.184.216.34/x.png', 'news/x.png', 'nested_upload', new BufferedOutput, 60, 1);
+    return (new AssetDownloader)->download($url, 'news/x.png', 'nested_upload', new BufferedOutput, 60, 1);
 }
 
 /**
@@ -189,9 +190,25 @@ it('keeps what the same run wrote to an asset when a later pass replaces its fil
     $asset->set('alt', 'From the first pass');
     $asset->save();
 
-    nestedUploadDownloadAgain(nestedUploadPng());
+    nestedUploadDownloadAgain(nestedUploadPng().'changed', 'https://93.184.216.34/a/x.png');
 
-    expect(nestedUploadMetaData())->toBe(['original_wordpress_url' => 'https://93.184.216.34/x.png', 'alt' => 'From the first pass']);
+    expect(nestedUploadMetaData())->toBe(['original_wordpress_url' => 'https://93.184.216.34/a/x.png', 'alt' => 'From the first pass'])
+        ->and(\file_get_contents(nestedUploadDiskRoot().'/news/x.png'))->toBe(nestedUploadPng().'changed');
+});
+
+it('keeps the file and details of an address this run already stored, without downloading it again (#1270)', function (): void {
+    nestedUploadDownloadAgain(nestedUploadPng());
+    $asset = AssetFacade::find('nested_upload::news/x.png');
+    \assert($asset instanceof Asset);
+    $asset->set('alt', 'From the first pass');
+    $asset->save();
+
+    $saved = nestedUploadDownloadAgain(nestedUploadPng().'changed');
+
+    expect($saved)->toBe('news/x.png')
+        ->and(\file_get_contents(nestedUploadDiskRoot().'/news/x.png'))->toBe(nestedUploadPng())
+        ->and(nestedUploadMetaData())->toBe(['original_wordpress_url' => 'https://93.184.216.34/x.png', 'alt' => 'From the first pass']);
+    Http::assertSentCount(1);
 });
 
 it('leaves an imported image as it was when a later download is not an image (#820)', function (): void {
@@ -307,7 +324,7 @@ it('keeps this run\'s details over what the site writes when the file is replace
         $event->asset->save();
     });
 
-    nestedUploadDownloadAgain(nestedUploadPng());
+    nestedUploadDownloadAgain(nestedUploadPng(), 'https://93.184.216.34/a/x.png');
     $data = nestedUploadMetaData();
 
     expect($data['alt'] ?? null)->toBe('From the first pass')

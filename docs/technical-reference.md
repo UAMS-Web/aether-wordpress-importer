@@ -889,6 +889,9 @@ The `src/Services/WordPressImport/Assets` directory contains several classes tha
 - **Key Functionality**:
   - Downloads assets from URLs and stores them in Statamic containers.
   - Streams asset content via HTTP to a temporary file, then uploads it to the specified Statamic container.
+  - Requests a JPEG, PNG, GIF or WebP image with a unique `importer-original` query string, so a content delivery network's cache does not answer with a recompressed copy. A host that answers that address with an error is asked again with the plain one, and the last of several attempts is always plain. The plain address is the one stored, reported and logged (#1270).
+  - Adds an `assets` / `optimized_images` warning when the response's `cf-polished` or `cf-bgj` header still says the image was recompressed.
+  - Keeps the stored file when the same run already downloaded the same address to the same path.
   - Stores no audio or video duration: Statamic measures it into the asset's meta, which is what `duration` reads.
   - Adds its own values to what the site's upload listeners wrote to the asset, for a new file and a replaced one. On a replaced file the old values are cleared before the file is written, and put back if the replacement fails (#1261).
   - Logs progress and errors via the console output and ensures temporary resources are cleaned up immediately after use.
