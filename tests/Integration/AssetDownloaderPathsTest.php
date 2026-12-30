@@ -351,15 +351,47 @@ function assetDownloaderPathsSequence(Asset $existing): void
 }
 
 /**
- * The files the downloader has left in the temporary directory.
+ * Answer every request alike, and note the temporary file each one writes to.
  *
+ * The temporary directory is not listed: a download in a parallel process puts files of the same name there (#1280).
+ *
+ * @param  string  $body  The body
+ * @param  int  $status  The status
+ * @return ArrayObject<int, string> The files, filled in as the requests are sent
+ */
+function assetDownloaderPathsFakeWithFiles(string $body, int $status): ArrayObject
+{
+    /** @var ArrayObject<int, string> $files */
+    $files = new ArrayObject;
+
+    Http::fake(static function (Request $request, array $options) use ($body, $status, $files): PromiseInterface {
+        $file = $options['sink'] ?? null;
+
+        // Written before the answer, as a real download does
+        if (! \is_string($file) || ! \is_file($file)) {
+            throw new AssertionError('The request writes to no temporary file');
+        }
+
+        $files->append($file);
+
+        return Http::response($body, $status);
+    });
+
+    return $files;
+}
+
+/**
+ * The files among these that still exist.
+ *
+ * @param  ArrayObject<int, string>  $files  The files the requests wrote to
  * @return list<string> The paths
  */
-function assetDownloaderPathsTempFiles(): array
+function assetDownloaderPathsLeft(ArrayObject $files): array
 {
-    $files = \glob(\sys_get_temp_dir().'/wp_import_*');
+    // Without a file there is nothing the check could find
+    expect($files->count())->toBeGreaterThan(0);
 
-    return \is_array($files) ? $files : [];
+    return \array_values(\array_filter($files->getArrayCopy(), \is_file(...)));
 }
 
 /**
@@ -647,14 +679,13 @@ describe('a failed replacement', function (): void {
 
 describe('a failed download', function (): void {
     it('reports the failure, removes the temporary file and returns null', function (): void {
-        Http::fake(['*' => Http::response('', 500)]);
-        $before = assetDownloaderPathsTempFiles();
+        $files = assetDownloaderPathsFakeWithFiles('', 500);
         $output = new BufferedOutput;
 
         expect(assetDownloaderPathsDownload('https://93.184.216.34/x.jpg', $output, 2))->toBeNull()
             ->and(assetDownloaderPathsLines($output))->toBe(["      - Failed to download asset from 'https://93.184.216.34/x.jpg' after 2 attempts."])
             ->and(FailedAssetCollector::getFailedUrls())->toBe(['https://93.184.216.34/x.jpg'])
-            ->and(\array_values(\array_diff(assetDownloaderPathsTempFiles(), $before)))->toBe([]);
+            ->and(assetDownloaderPathsLeft($files))->toBe([]);
 
         // A failing status is retried at once, with no backoff. The first attempt asks for the
         // original and then for the plain address (#1270)
@@ -710,11 +741,10 @@ describe('a failed download', function (): void {
     });
 
     it('logs a missing container, removes the temporary file, and returns null or the URL', function (bool $skip, ?string $expected, array $extra): void {
-        Http::fake(['https://93.184.216.34/x.jpg*' => Http::response('bytes', 200)]);
+        $files = assetDownloaderPathsFakeWithFiles('bytes', 200);
         AssetContainerFacade::shouldReceive('find')->with('images')->andReturn(null);
         AssetFacade::shouldReceive('find')->andReturn(null);
         $log = assetDownloaderPathsLog();
-        $before = assetDownloaderPathsTempFiles();
         $output = new BufferedOutput;
 
         expect(assetDownloaderPathsDownload('https://93.184.216.34/x.jpg', $output, skipOnFailure: $skip))->toBe($expected)
@@ -725,7 +755,7 @@ describe('a failed download', function (): void {
             ]])
             ->and(assetDownloaderPathsLines($output))->toBe(["      - Asset container 'images' not found. Skipping asset import.", ...$extra])
             ->and(FailedAssetCollector::getFailedUrls())->toBe(['https://93.184.216.34/x.jpg'])
-            ->and(\array_values(\array_diff(assetDownloaderPathsTempFiles(), $before)))->toBe([]);
+            ->and(assetDownloaderPathsLeft($files))->toBe([]);
     })->with([
         'returning null' => [false, null, []],
         'returning the URL' => [true, 'https://93.184.216.34/x.jpg', ['      - Continuing with original URL due to skip-failed-assets setting.']],
