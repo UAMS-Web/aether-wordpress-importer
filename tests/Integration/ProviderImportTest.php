@@ -472,7 +472,7 @@ it('owns every field the mapper tables name, and every field the fixture provide
     }
 
     // The fields every import sets, and the two the list says why it leaves out
-    $apart = ['blueprint', 'id', 'title', 'original_wordpress_url', 'wordpress_source', 'updated_at', 'visibility_level', 'credentials_query'];
+    $apart = ['blueprint', 'id', 'title', 'original_wordpress_url', 'wordpress_source', 'wordpress_relationships', 'updated_at', 'visibility_level', 'credentials_query'];
 
     expect(array_values(array_diff(array_unique($written), $apart, ProviderEntryCreator::OWNED_FIELDS)))->toBe([]);
 });

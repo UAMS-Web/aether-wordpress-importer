@@ -9,6 +9,7 @@ use Statamic\Entries\Entry;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\ClinicalRelationshipMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\SharedRelationships;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Concerns\ReadsFindADocItems;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\PageContentImporter;
@@ -254,6 +255,8 @@ class ExpertiseEntryCreator extends BaseEntryCreator
             ...XpathHelper::extractMigrationRedirectMetadata($expertise),
             // The WordPress post this entry came from, named with its site (#928)
             ...WordPressSource::forItem($xmlParser->getBaseBlogUrl(), $expertise),
+            // The posts it names, to tell its own links from the other side's (#1283)
+            ...SharedRelationships::stamp($meta, self::RELATIONSHIPS),
             // The WordPress parent the tree places it by (#1023)
             ...WordPressParent::stamp($parentId),
         ];
