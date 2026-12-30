@@ -13,13 +13,16 @@ declare(strict_types=1);
  */
 
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\FailedAssetCollector;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 
 beforeEach(function (): void {
     FailedAssetCollector::clearFailedUrls();
+    ProcessingContext::clearWordPressPageLink();
 });
 
 afterEach(function (): void {
     FailedAssetCollector::clearFailedUrls();
+    ProcessingContext::clearWordPressPageLink();
 });
 
 it('starts empty', function (): void {
@@ -49,7 +52,18 @@ it('compares URLs as strings, so two numeric-looking ones stay distinct', functi
     expect(FailedAssetCollector::getFailedCount())->toBe(2);
 });
 
-it('files a URL with no page under Unknown Page', function (): void {
+it('files a URL with no page under the entry being imported, and one with a page under that page (#1287)', function (): void {
+    ProcessingContext::setWordPressPageLink('https://example.org/entry/');
+    FailedAssetCollector::addFailedUrl('https://example.org/a.jpg');
+    FailedAssetCollector::addFailedUrl('https://example.org/a.jpg', 'https://example.org/page/');
+
+    expect(FailedAssetCollector::getFailedUrlsByPage())->toBe([
+        'https://example.org/entry/' => ['https://example.org/a.jpg'],
+        'https://example.org/page/' => ['https://example.org/a.jpg'],
+    ]);
+});
+
+it('files a URL with no page under Unknown Page when no entry is being imported', function (): void {
     FailedAssetCollector::addFailedUrl('https://example.org/a.jpg');
 
     expect(FailedAssetCollector::getFailedUrlsByPage())->toBe([

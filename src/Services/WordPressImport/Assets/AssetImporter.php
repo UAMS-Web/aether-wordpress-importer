@@ -404,6 +404,9 @@ class AssetImporter
             // Log that we're skipping this previously failed URL
             $output->writeln("  - <comment>Skipping previously failed image '$url'.</comment>");
 
+            // List it under this page too (#1287)
+            FailedAssetCollector::addFailedUrl($url, $pageUrl);
+
             // Return null to indicate no import was attempted
             return null;
         }
@@ -693,6 +696,9 @@ class AssetImporter
                 // Log that we're skipping this previously failed thumbnail URL
                 $output->writeln("  - <comment>Skipping previously failed thumbnail '$url'.</comment>");
 
+                // List it under this page too (#1287)
+                FailedAssetCollector::addFailedUrl($url, $pageUrl);
+
                 // Return null to indicate no import was attempted
                 return null;
             }
@@ -915,6 +921,9 @@ class AssetImporter
         ) {
             // Log that we're skipping this previously failed file URL
             $output->writeln("  - <comment>Skipping previously failed asset '$url'.</comment>");
+
+            // List it under this page too (#1287)
+            FailedAssetCollector::addFailedUrl($url, $pageUrl);
 
             // Return null to indicate no import was attempted
             return null;
