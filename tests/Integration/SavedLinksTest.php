@@ -269,7 +269,8 @@ it('saves a button in the form a Link field resolves to the entry\'s address (#1
 
     $field = new Field('button_url', ['type' => 'link']);
     $field->setValue(savedLinkField($page, 'button_url'));
-    $augmented = $field->augment()->value();
+    $resolved = $field->augment();
+    $augmented = $resolved instanceof Field ? $resolved->value() : null;
     $value = $augmented instanceof Value ? $augmented->value() : null;
 
     expect($value instanceof Stringable || is_string($value) ? (string) $value : null)->toBe('/clinic');
