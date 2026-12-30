@@ -18,6 +18,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\Provider
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderContactMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderEducationMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderFieldMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderPodcastSpeakers;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderPublicationMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderRecognitionMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderRelationshipMapper;
@@ -79,6 +80,9 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  * `credentials_query` question yes, which the Control Panel needs to show the credentials
  * (#1165). A provider with none is left unanswered, since WordPress cannot say the person
  * holds none, and an answer of no an editor gave is kept when a rerun finds none.
+ *
+ * Each podcast guest name of a saved provider also becomes a row of the podcast speaker
+ * mappings global, written by `ProviderPodcastSpeakers` once the last provider is saved (#1265).
  */
 class ProviderEntryCreator extends BaseEntryCreator
 {
@@ -247,6 +251,7 @@ class ProviderEntryCreator extends BaseEntryCreator
      * @param  ProviderRelationshipMapper  $relationshipMapper  Maps the links to other Find-a-Doc posts
      * @param  ProviderCertifyingBodyReport  $certifyingBodyReport  Lists the certifying bodies the host does not have
      * @param  ProviderTraineeTypeMapper  $traineeTypeMapper  Maps the trainee type
+     * @param  ProviderPodcastSpeakers  $podcastSpeakers  Adds the podcast speaker mapping rows
      */
     public function __construct(
         private readonly ProviderFieldMapper $fieldMapper = new ProviderFieldMapper,
@@ -261,7 +266,8 @@ class ProviderEntryCreator extends BaseEntryCreator
         private readonly ProviderRecognitionMapper $recognitionMapper = new ProviderRecognitionMapper,
         private readonly ProviderRelationshipMapper $relationshipMapper = new ProviderRelationshipMapper,
         private readonly ProviderCertifyingBodyReport $certifyingBodyReport = new ProviderCertifyingBodyReport,
-        private readonly ProviderTraineeTypeMapper $traineeTypeMapper = new ProviderTraineeTypeMapper
+        private readonly ProviderTraineeTypeMapper $traineeTypeMapper = new ProviderTraineeTypeMapper,
+        private readonly ProviderPodcastSpeakers $podcastSpeakers = new ProviderPodcastSpeakers
     ) {}
 
     /**
@@ -316,6 +322,9 @@ class ProviderEntryCreator extends BaseEntryCreator
             // @pest-mutate-ignore: RemoveFunctionCall
             gc_collect_cycles();
         }
+
+        // Add the podcast speaker mapping rows in one step, now that every provider is saved (#1265)
+        $this->writePodcastSpeakers($site, $output);
 
         // Report the export's certifying bodies the host does not have, for an editor to seed (#42)
         foreach ($this->certifyingBodyReport->unmatched($this->exportTerms($xmlParser, 'certifying_body')) as $detail) {
@@ -513,6 +522,14 @@ class ProviderEntryCreator extends BaseEntryCreator
             // Record the Workday ids the saved entry holds (#78)
             WorkdayIds::hold($collectionHandle, $entry->id(), $entry->get(WorkdayIds::GROUP));
 
+            // Collect the podcast guest names, whatever status the provider is saved in (#1265)
+            $guestNames = $entry->get('podcast_guest_name_uams_health_talk');
+            $savedId = $entry->id();
+
+            if (\is_string($guestNames) && \is_string($savedId)) {
+                $this->podcastSpeakers->collect($guestNames, $savedId, $postId, $title);
+            }
+
             $this->addPageData(
                 $postId,
                 $entryId,
@@ -522,6 +539,34 @@ class ProviderEntryCreator extends BaseEntryCreator
                 $link,
                 $entry
             );
+        }
+    }
+
+    /**
+     * Write the podcast speaker mapping rows of the saved providers, and report what happened (#1265).
+     *
+     * @param  string  $site  The Statamic site handle, for the report
+     * @param  OutputInterface  $output  Console output
+     */
+    private function writePodcastSpeakers(
+        string $site,
+        OutputInterface $output
+    ): void {
+        $result = $this->podcastSpeakers->write();
+
+        // Report rows that had nowhere to go, or that the site refused
+        if ($result['problem'] !== null) {
+            ImportWarningManager::addWarning('content', 'podcast_speaker_mappings_not_written', ['site' => $site, 'detail' => $result['problem']]);
+            $output->writeln("<comment>{$result['problem']}.</comment>");
+        }
+
+        // Report each name another person already holds
+        foreach ($result['conflicts'] as $conflict) {
+            $this->report('provider_values_to_check', '', [$conflict['detail']], $site, $conflict['postId'], $conflict['title'], $output);
+        }
+
+        if ($result['added'] + $result['mapped'] > 0) {
+            $output->writeln("Podcast speaker mappings: {$result['added']} added, {$result['mapped']} unmapped row(s) set to the imported person.");
         }
     }
 
