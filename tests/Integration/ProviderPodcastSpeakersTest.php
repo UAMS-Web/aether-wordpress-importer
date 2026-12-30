@@ -23,6 +23,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryC
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\ProviderEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\People\WorkdayIds;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderPodcastSpeakers;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
@@ -351,4 +352,34 @@ it('reports the rows when the site refuses to save the global set', function ():
     expect(array_column(ImportWarningManager::getWarnings('content', 'podcast_speaker_mappings_not_written'), 'detail'))->toBe([
         '1 podcast guest name(s) not written as speaker mappings: the site refused to save the global set',
     ])->and($output)->not->toContain('Podcast speaker mappings:');
+});
+
+it('counts no row when the site refuses to save the global set', function (): void {
+    speakerSeed([['speaker' => 'Held, Unmapped', 'disposition' => 'unmapped']]);
+    Event::listen(GlobalVariablesSaving::class, static fn (): bool => false);
+
+    $speakers = new ProviderPodcastSpeakers;
+    $speakers->collect('Held, Unmapped; New, Name', 'person-1', '1', 'Provider 1');
+
+    expect($speakers->write())->toBe([
+        'added' => 0,
+        'mapped' => 0,
+        'conflicts' => [],
+        'problem' => '2 podcast guest name(s) not written as speaker mappings: the site refused to save the global set',
+    ]);
+});
+
+it('finds a name it just added when the stored rows are keyed with a gap', function (): void {
+    $variables = speakerVariables();
+    $variables->set('mappings', [3 => ['speaker' => 'Zed, Other', 'disposition' => 'none']]);
+    $variables->save();
+
+    speakerImport([1 => ['New, Name'], 2 => ['New, Name']]);
+
+    expect(array_keys((array) speakerVariables()->get('mappings')))->toBe([0, 1])
+        ->and(speakerRows())->toBe([
+            ['Zed, Other', 'none', null],
+            ['New, Name', 'person', speakerPerson(1)],
+        ])
+        ->and(ImportWarningManager::getWarnings('content', 'provider_values_to_check'))->toHaveCount(1);
 });

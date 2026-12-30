@@ -136,7 +136,8 @@ final class ProviderPodcastSpeakers
                 continue;
             }
 
-            $row = (array) $rows[$position];
+            /** @var array<array-key, mixed> $row `positions()` names only rows that are arrays */
+            $row = $rows[$position];
             $disposition = $row['disposition'] ?? null;
 
             // An editor's answer that no entry is expected stands
