@@ -193,7 +193,7 @@ When the `nav_menu_item` content type is selected, the command uses the `Navigat
 
 1. **Primary Navigation Confirmation**: Uses `NavigationMenuSelector::confirmActivePrimaryNavigation()` to prompt the user to confirm if there's an active menu in the primary navigation position
 2. **Menu Selection**: Uses `NavigationMenuSelector::selectNavigationMenu()` to display available navigation menus and allow the user to select which menu to import
-3. **Menu Import**: Uses `NavigationMenuImporter::importNavigationMenu()` to process the selected menu items and create Statamic navigation items
+3. **Menu Import**: Uses `NavigationMenuImporter::importNavigationMenu()` to process the selected menu items and create Statamic navigation items. A custom link goes through `SavedLinks\MenuLinks`, which gives the imported entry or the address under the Statamic site's path (#1307); `SavedLinks\SavedMenus` does the same for a saved menu in `statamic:import:link-imported-entries`
 
 The navigation import process skips the standard content scanning and validation steps since navigation items have different requirements and processing logic.
 
@@ -1039,6 +1039,7 @@ The following classes in `src/Services/WordPressImport/Globals/Creators` extend 
   - Handles redirect-specific fields and metadata.
   - Manages overwrite behavior for existing redirect rules.
   - Appends new redirects to the global set's replicator field.
+  - Keeps a target typed from the root as it is, without the path of the Statamic site: `uams-web/aether-redirects` puts that path in front when it serves the rule, so a stored path would be doubled (#1307).
   - For a vanity domain listed in `wordpress-import.redirect_domains.hosts`, writes one `redirect_domains` entry per published rule instead (wordpress-importer-archive#1306), keeping the rule WordPress serves when several share a source (#108). See *Vanity redirect domains* below.
 - **Methods**:
   - `createGlobals()`: Implements the creation of redirect rules in the global set, or routes a vanity domain's rules to the collection.
