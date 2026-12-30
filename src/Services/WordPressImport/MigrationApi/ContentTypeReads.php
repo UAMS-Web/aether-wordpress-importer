@@ -16,13 +16,15 @@ namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi
  * setting. So each type declares its own reads here, each entry with its reason, and the
  * materializer and the import command both read this one declaration.
  *
- * Three parts per type:
+ * Four parts per type:
  *
  *   companions    post types read because the type's import looks items of them up out of
  *                 the export, and skips silently when one is absent
  *   link targets  post types read so `LinkProcessor` can turn a same-site URL into an entry
  *                 reference. A link whose target type was not read is reported through
  *                 `MaterializationScope` and left as a URL, never dropped
+ *   taxonomies    taxonomies read although none of the post types above is attached to them,
+ *                 because a block names one of their terms by its WordPress id
  *   passes        the passes after the content-type loop that the type needs
  *
  * **Two passes are declared: navigation and Bard sanitization.** Each works on more than the
@@ -122,6 +124,25 @@ final class ContentTypeReads
     ];
 
     /**
+     * Taxonomies of every type with a body, read whatever post types they are attached to.
+     *
+     * `recognition`: a `wp:acf/fad-recognitions` block holds only the term's WordPress id, and
+     * the term gives the slug and name its list is found by. The taxonomy is attached to
+     * `provider`, which no other type reads, so without this the block was left out of every
+     * page run (#1292). The region and location type terms the other Find-a-Doc blocks name
+     * need no read: those are found by the id stamped on the imported term, and one that is
+     * not found is kept for a later run (#931, #998).
+     *
+     * @var list<string>
+     */
+    // PCOV records no line for a class constant, so the mutation plugin never runs a mutant of
+    // these items; removing each one by hand fails a test in ContentTypeReadsTest (#102)
+    // @pest-mutate-ignore: RemoveArrayItem
+    public const array BODY_TAXONOMIES = [
+        'recognition',
+    ];
+
+    /**
      * Companions of redirect rules on a Statamic site.
      *
      * `attachment` only, narrowed to what the rules reference as every scoped attachment read
@@ -198,6 +219,18 @@ final class ContentTypeReads
         bool $redirectDomain
     ): array {
         return $contentType === self::REDIRECT_RULE && $redirectDomain ? [] : self::LINK_TARGETS;
+    }
+
+    /**
+     * The taxonomies a type reads besides those attached to the post types it reads.
+     *
+     * @param  string  $contentType  The requested content type
+     * @return list<string> The taxonomy names; none for redirect rules, which have no body
+     */
+    public static function taxonomies(
+        string $contentType
+    ): array {
+        return $contentType === self::REDIRECT_RULE ? [] : self::BODY_TAXONOMIES;
     }
 
     /**

@@ -252,7 +252,11 @@ class WxrMaterializer
             $postTypes = $this->scopedPostTypes($exposedPostTypes, $contentType, $companions, $linkTargets);
         }
 
-        $terms = $this->termsByTaxonomy($client, $contentType === null ? null : $postTypes);
+        $terms = $this->termsByTaxonomy(
+            $client,
+            $contentType === null ? null : $postTypes,
+            $contentType === null ? [] : ContentTypeReads::taxonomies($contentType)
+        );
 
         // Compare against the FULL exposed list, not the scoped one. Scoping is a choice this
         // run made; a type it chose not to read is not content the API refuses to serve, and
@@ -706,14 +710,19 @@ class WxrMaterializer
      * the imported entries with no error — the silent-loss shape a scoped read must not add.
      * Reading one taxonomy too many costs a request; reading one too few costs data.
      *
+     * **A taxonomy the content type declares is read whatever it is attached to**, because a
+     * block names its terms by id (#1292).
+     *
      * @param  Client  $client  A client addressed to that site's own REST root
      * @param  list<string>|null  $postTypes  The post types a scoped run reads, or null to read
      *                                        every exposed taxonomy
+     * @param  list<string>  $declaredTaxonomies  Taxonomies to read whatever they are attached to
      * @return array<string, list<array<array-key, mixed>>> Terms keyed by taxonomy name
      */
     private function termsByTaxonomy(
         Client $client,
-        ?array $postTypes = null
+        ?array $postTypes,
+        array $declaredTaxonomies
     ): array {
         $grouped = [];
 
@@ -739,6 +748,9 @@ class WxrMaterializer
                 $postTypes !== null
                 && $declared !== []
                 && \array_intersect($declared, $postTypes) === []
+                // Taxonomy names are strings, so in_array()'s strict flag changes no result
+                // @pest-mutate-ignore: TrueToFalse
+                && ! \in_array($taxonomy['name'], $declaredTaxonomies, true)
             ) {
                 continue;
             }
