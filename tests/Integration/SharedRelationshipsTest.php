@@ -22,6 +22,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\C
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\ConditionEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\ExpertiseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\LocationEntryCreator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\ProviderEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\TreatmentEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderRelationshipMapper;
@@ -46,6 +47,17 @@ use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
  */
 uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
 
+/** The blueprints the imports here use, each with its collection. */
+const SHARED_BLUEPRINTS = [
+    'clinical_condition' => 'clinical_conditions',
+    'clinical_service' => 'clinical_services',
+    'clinical_expertise' => 'clinical_expertise',
+    'location' => 'clinical_locations',
+    'article' => 'clinical_resources',
+    'provider_spotlight' => 'clinical_resources',
+    'person' => 'people',
+];
+
 // The content processor makes the host app's sanitizer; outside the host app, load the
 // pass-through stand-in the package keeps for analysis
 if (! class_exists(BardContentSanitizer::class)) {
@@ -57,7 +69,7 @@ beforeEach(function (): void {
     config(['statamic.search.indexes' => [], 'wordpress-import.upload_images' => false, 'wordpress-import.upload_files' => false]);
     Site::setSites(['default' => ['name' => 'Default', 'locale' => 'en_US', 'url' => '/']]);
 
-    foreach (['clinical_conditions' => 'clinical_condition', 'clinical_locations' => 'location', 'people' => 'person'] as $handle => $blueprintHandle) {
+    foreach (SHARED_BLUEPRINTS as $blueprintHandle => $handle) {
         $collection = CollectionFacade::make($handle);
         $collection->sites(['default']);
         $collection->save();
@@ -78,8 +90,8 @@ afterEach(function (): void {
     ProcessingContext::clearXmlPath();
     ProcessingContext::clearWordPressPageLink();
 
-    foreach (['clinical_conditions.clinical_condition', 'clinical_locations.location', 'people.person'] as $handle) {
-        $blueprint = BlueprintFacade::find("collections.{$handle}");
+    foreach (SHARED_BLUEPRINTS as $blueprintHandle => $handle) {
+        $blueprint = BlueprintFacade::find("collections.{$handle}.{$blueprintHandle}");
 
         if ($blueprint instanceof Blueprint) {
             $blueprint->delete();
@@ -198,6 +210,27 @@ it('keeps the links of the other type when conditions are imported again on thei
     expect(sharedOnly('clinical_locations')->get('conditions'))->toBeNull()
         ->and(sharedOnly('clinical_conditions')->get('clinical_locations'))->toBeNull();
 });
+
+it('stores the posts that the post of each other type names', function (BaseEntryCreator $creator, string $type, string $collection, array $meta, array $named): void {
+    $values = [];
+
+    foreach ($meta as $key => $value) {
+        if (\is_string($key) && \is_string($value)) {
+            $values[$key] = $value;
+        }
+    }
+
+    sharedImport($creator, $type, $collection, 30, $values);
+
+    expect(sharedOnly($collection)->get('wordpress_relationships'))->toBe($named);
+})->with([
+    'a treatment' => [fn () => new TreatmentEntryCreator, 'treatment', 'clinical_services', ['treatment_conditions' => serialize(['20'])], ['clinical_conditions' => [20]]],
+    'an area of expertise' => [fn () => new ExpertiseEntryCreator, 'expertise', 'clinical_expertise', ['expertise_conditions_cpt' => serialize(['20'])], ['clinical_conditions' => [20]]],
+    'a provider' => [fn () => new ProviderEntryCreator, 'provider', 'people', ['physician_conditions_cpt' => serialize(['20'])], ['conditions' => [20]]],
+    // Each kind of resource names a provider in a field of its own, and only that one counts
+    'a clinical resource' => [fn () => new ClinicalResourceEntryCreator, 'clinical-resource', 'clinical_resources', ['clinical_resource_type' => 'text', 'clinical_resource_providers' => serialize(['40']), 'clinical_resource_spotlight_provider' => '41'], ['clinical_providers' => [40]]],
+    'a provider spotlight' => [fn () => new ClinicalResourceEntryCreator, 'clinical-resource', 'clinical_resources', ['clinical_resource_type' => 'provider_spotlight', 'clinical_resource_providers' => serialize(['40']), 'clinical_resource_spotlight_provider' => '41'], ['featured_provider' => [41]]],
+]);
 
 it('keeps a saved link that the other entry\'s post names, after its own links', function (): void {
     sharedEntry('clinical_locations', 'own', 9);
