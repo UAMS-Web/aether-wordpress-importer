@@ -173,9 +173,7 @@ class BardParser
         $run = [];
 
         foreach ($content as $node) {
-            // Inline nodes wait for the rest of their run. Tiptap names a node's type with a non-empty
-            // string, so a loose comparison matches the same nodes.
-            // @pest-mutate-ignore: TrueToFalse
+            // Inline nodes wait for the rest of their run
             if (
                 \is_array($node)
                 && \in_array($node['type'] ?? null, self::INLINE_NODE_TYPES, true)
