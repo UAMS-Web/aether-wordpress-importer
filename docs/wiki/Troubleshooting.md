@@ -83,6 +83,7 @@ A link whose page the run did not read is found by its address instead, among th
 
 - An address no imported entry came from is reported under `scope_unresolved_links`. The import that adds the entry links it.
 - A button with a fragment or a query, such as `/clinic/#hours`, is reported under `link_field_address_kept`. It keeps its WordPress address, because Statamic's Link field cannot hold either one beside an entry. Links in text keep theirs.
+- A link to a page that is imported but not published is reported under `link_to_unpublished_entry`. It points to the imported page, and visitors cannot open it until the page is published.
 
 To correct content imported before v0.59.0, or to list the addresses still left, see [Linking imported entries](Command-reference.md#linking-imported-entries).
 
