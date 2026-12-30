@@ -8,6 +8,7 @@ use SimpleXMLElement;
 use Statamic\Entries\Entry;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\SharedRelationships;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Concerns\ReadsFindADocItems;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\ContentStreamFactory;
@@ -442,6 +443,8 @@ class ProviderEntryCreator extends BaseEntryCreator
             ...XpathHelper::extractMigrationRedirectMetadata($provider),
             // The WordPress post this entry came from, named with its site (#928)
             ...WordPressSource::forItem($xmlParser->getBaseBlogUrl(), $provider),
+            // The posts it names, to tell its own links from the other side's (#1283)
+            ...SharedRelationships::stamp($meta, ProviderRelationshipMapper::RELATIONSHIPS),
         ];
 
         // Answer the credentials question: yes beside mapped credentials, and an editor's no kept when
