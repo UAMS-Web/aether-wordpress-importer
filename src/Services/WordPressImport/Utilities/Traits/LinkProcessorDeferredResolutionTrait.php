@@ -12,6 +12,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\SameSitePolicy;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\PassProgress;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\DefaultSiteCollections;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryFinder;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryReference;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
@@ -88,13 +89,16 @@ trait LinkProcessorDeferredResolutionTrait
             // (all deferred links for an entry should have the same source collection)
             $statamicSourceCollectionHandle = $deferredLinks[0]['source_collection_handle'] ?? 'pages';
 
+            // An entry of a collection such as `people` is on the default site, whatever site the run is for (#1289)
+            $statamicSourceSiteHandle = DefaultSiteCollections::for($statamicSourceCollectionHandle, $statamicSiteHandle);
+
             // Find the entry that contains the deferred links with retry logic
             $statamicSourceEntry = self::findEntryWithRetry(
                 fn (bool $forceFresh): ?Entry => EntryFinder::findEntryById(
                     $statamicSourceCollectionHandle,
                     $statamicSourceEntryId,
                     $forceFresh,
-                    $statamicSiteHandle
+                    $statamicSourceSiteHandle
                 )
             );
 
@@ -103,10 +107,10 @@ trait LinkProcessorDeferredResolutionTrait
                 // Log warning if entry cannot be found after retries. An entry that
                 // cannot be read has no known page, so none is named (#997)
                 Log::warning(
-                    "LinkProcessor::processDeferredInternalLinks: Entry with ID '{$statamicSourceEntryId}' not found for site {$statamicSiteHandle} after lightweight retry attempts",
+                    "LinkProcessor::processDeferredInternalLinks: Entry with ID '{$statamicSourceEntryId}' not found for site {$statamicSourceSiteHandle} after lightweight retry attempts",
                     [
                         'statamic_source_entry_id' => $statamicSourceEntryId,
-                        'statamic_site_handle' => $statamicSiteHandle,
+                        'statamic_site_handle' => $statamicSourceSiteHandle,
                     ]
                 );
 
@@ -187,6 +191,7 @@ trait LinkProcessorDeferredResolutionTrait
                 $statamicSourceEntryId,
                 $deferredLinks,
                 $statamicSourceCollectionHandle,
+                $statamicSourceSiteHandle,
                 $statamicSourceEntry,
                 $processingResult,
                 $updatedFields,
@@ -561,9 +566,6 @@ trait LinkProcessorDeferredResolutionTrait
                 // Extract query string from resolved link
                 $query = $resolvedLink['query'];
 
-                // Store the successful conversion in the cache (use search URL as key)
-                self::rememberConversion($searchUrl, $statamicUrl);
-
                 // Replace the link where the entry holds it
                 $written = self::writeResolvedLink(
                     $fields,
@@ -578,6 +580,11 @@ trait LinkProcessorDeferredResolutionTrait
                     $unresolvedLinks[] = self::unwrittenLink($entry, $linkData, $statamicUrl, $isFinalCall, $output);
 
                     continue;
+                }
+
+                // Store the successful conversion in the cache (use search URL as key), unless each link needs reporting
+                if (! self::reportUnpublishedTarget($resolvedLink['target_entry'], $wordPressUrl)) {
+                    self::rememberConversion($searchUrl, $statamicUrl);
                 }
 
                 // Track this link URL as successfully processed
@@ -810,20 +817,13 @@ trait LinkProcessorDeferredResolutionTrait
             return null;
         }
 
-        // Try to find the entry by slug first with retry logic
+        // Find the entry with retry logic
         $targetEntry = self::findEntryWithRetry(
-            fn (bool $forceFresh): ?Entry => EntryFinder::findEntryBySlug(
-                $statamicTargetCollectionHandle,
-                $wordPressPostName,
-                $forceFresh,
-                $statamicSiteHandle
-            )
-        );
-
-        $targetEntry ??= self::findEntryWithRetry(
-            fn (bool $forceFresh): ?Entry => EntryFinder::findEntryByWordPressId(
+            fn (bool $forceFresh): ?Entry => EntryFinder::findEntryForLink(
                 $statamicTargetCollectionHandle,
                 $wordPressPostId,
+                $wordPressPostName,
+                $wordPressUrl,
                 $forceFresh,
                 $statamicSiteHandle
             )
