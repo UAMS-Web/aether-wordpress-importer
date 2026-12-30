@@ -56,7 +56,8 @@ final class UnresolvedLinkMarkers
 
             if (\is_string($id)) {
                 $links = self::links($entry->get(self::KEY));
-                $isOfSite = DefaultSiteCollections::contains($entry->collectionHandle())
+                $collection = $entry->collectionHandle();
+                $isOfSite = \is_string($collection) && DefaultSiteCollections::contains($collection)
                     ? isset(\array_column($links, null, 'site')[$site])
                     : $entry->locale() === $site;
 

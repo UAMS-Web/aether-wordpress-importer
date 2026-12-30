@@ -14,7 +14,7 @@ final class EndingLinkFieldtype extends Link
     /**
      * The handle it replaces.
      *
-     * @var string
+     * @var mixed
      */
     protected static $handle = 'link';
 

@@ -3,12 +3,14 @@
 declare(strict_types=1);
 
 use App\Services\BardContentSanitizer;
+use Illuminate\Support\Collection;
 use Statamic\Entries\Entry;
 use Statamic\Facades\Blueprint as BlueprintFacade;
 use Statamic\Facades\Collection as CollectionFacade;
 use Statamic\Facades\Entry as EntryFacade;
 use Statamic\Facades\Site;
 use Statamic\Fields\Blueprint;
+use Statamic\Stache\Query\EntryQueryBuilder;
 use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
 use Symfony\Component\Console\Output\BufferedOutput;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
@@ -156,11 +158,18 @@ function sharedImport(BaseEntryCreator $creator, string $type, string $collectio
  */
 function sharedOnly(string $collection): Entry
 {
-    $entries = EntryFacade::query()->where('collection', $collection)->get()->all();
-    expect($entries)->toHaveCount(1);
-    \assert($entries[0] instanceof Entry);
+    $query = EntryFacade::query();
+    \assert($query instanceof EntryQueryBuilder);
+    // where() narrows the builder in place
+    $query->where('collection', $collection);
 
-    return $entries[0];
+    $entries = $query->get();
+    \assert($entries instanceof Collection);
+    expect($entries)->toHaveCount(1);
+    $entry = $entries->first();
+    \assert($entry instanceof Entry);
+
+    return $entry;
 }
 
 it('keeps the links of the other type when conditions are imported again on their own', function (): void {
