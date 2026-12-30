@@ -1671,7 +1671,7 @@ A title cannot take an entry another term holds by slug, or one a term already w
 
 **`areas_served_for_parking` stays computed.** It is not imported.
 
-**A parking entry sits under the lowest common ancestor of the buildings that name it, or at the root when none does (#55).** The 21 building terms that carry only a name become bare entries, so the tree mirrors WordPress.
+**A parking entry sits under the lowest common ancestor of the buildings that name it, or at the root when none does (#55; since #1298, only a new entry goes to the root).** The 21 building terms that carry only a name become bare entries, so the tree mirrors WordPress.
 
 **Rejected: writing a blank WordPress value over a curated one.** That would make the import the only source for every field, including fields the WordPress terms never carried, and erase curated content without an editor choosing it.
 
@@ -2124,3 +2124,13 @@ The standalone test bases now refuse stray HTTP: `StatamicTestCase` for `tests/I
 **Rejected: leave the rule as it is.** The details would have to be entered again after every import.
 
 **Accepted cost.** A value blanked in WordPress on purpose has to be removed on the site as well.
+
+## 2026-12-30 A building or parking entry keeps its place when WordPress names none (#1298)
+
+**Decided on 2026-12-30, on #1298, by the rule of #1294.** An entry of `points_of_interest` that already sits under another keeps that place when WordPress gives none: a building whose term has no parent, and parking that no building names or whose buildings have nothing above them in common. Before, each went to the top level. City, state and postal code are inherited from the place above, so an entry that moved there lost them. A new entry still goes to the top level, and WordPress wins wherever it names a parent.
+
+**A kept place gives way to one WordPress names.** When WordPress puts the place above an entry under that entry, the entry goes to the top level and the other goes under it. Shared parking is placed by the buildings' places after this, not by their WordPress parents alone.
+
+**Rejected: go on moving them to the top level.** The tree would mirror WordPress, and each import would undo the address of every place that only this site nests.
+
+**Accepted cost.** A place moved to the top level in WordPress on purpose has to be moved on the site as well.

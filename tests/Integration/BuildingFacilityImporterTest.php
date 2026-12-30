@@ -919,6 +919,86 @@ it('puts shared parking under the ancestor the stored tree gives buildings it co
         ]);
 });
 
+it('keeps a place under its parent when WordPress names none, and moves it when WordPress does (#1298)', function (): void {
+    buildingCuratedWithId('100', 'campus', 'building');
+    buildingCuratedWithId('200', 'eye-center', 'building');
+    buildingCuratedWithId('300', 'east', 'building');
+    buildingCuratedWithId('400', 'west', 'building');
+    buildingCuratedWithId('500', 'unnamed-deck', 'parking_facility');
+    buildingCuratedWithId('600', 'split-deck', 'parking_facility');
+    buildingCuratedWithId('700', 'east-deck', 'parking_facility');
+    buildingSetTree([
+        ['entry' => '100', 'children' => [['entry' => '200'], ['entry' => '500'], ['entry' => '600'], ['entry' => '700']]],
+        ['entry' => '300'],
+        ['entry' => '400'],
+    ]);
+
+    // No building names the first deck, and the two that name the second share no ancestor
+    $import = static fn (int $parent = 0): BuildingFacilityResult => buildingImport([
+        buildingTerm(1, 'campus', 'Campus'),
+        buildingTerm(2, 'eye-center', 'Eye Center', [], $parent),
+        buildingTerm(3, 'east', 'East', ['facility_parking' => 51]),
+        buildingTerm(4, 'west', 'West', ['facility_parking' => 51]),
+        buildingTerm(5, 'annex', 'Annex', ['facility_parking' => 52], 3),
+    ], [50 => '500', 51 => '600', 52 => '700']);
+
+    $first = $import();
+    $kept = [
+        ['entry' => 'campus', 'children' => [['entry' => 'eye-center'], ['entry' => 'unnamed-deck'], ['entry' => 'split-deck']]],
+        ['entry' => 'east', 'children' => [['entry' => 'annex', 'children' => [['entry' => 'east-deck']]]]],
+        ['entry' => 'west'],
+    ];
+
+    expect($first->unplacedParents)->toBe([])
+        ->and($first->treeCycles)->toBe([])
+        ->and(buildingTree())->toBe($kept)
+        // A second import moves nothing
+        ->and($import()->treeSaved)->toBeFalse()
+        ->and(buildingTree())->toBe($kept);
+
+    $import(4);
+
+    expect(buildingTree())->toBe([
+        ['entry' => 'campus', 'children' => [['entry' => 'unnamed-deck'], ['entry' => 'split-deck']]],
+        ['entry' => 'east', 'children' => [['entry' => 'annex', 'children' => [['entry' => 'east-deck']]]]],
+        ['entry' => 'west', 'children' => [['entry' => 'eye-center']]],
+    ]);
+});
+
+it('puts shared parking under the ancestor of a building that only kept its place (#1298)', function (): void {
+    buildingCuratedWithId('100', 'medical-center', 'building');
+    buildingCuratedWithId('200', 'eye-center', 'building');
+    buildingCuratedWithId('300', 'deck', 'parking_facility');
+    buildingSetTree([['entry' => '100', 'children' => [['entry' => '200']]], ['entry' => '300']]);
+
+    buildingImport([
+        buildingTerm(1, 'medical-center', 'Medical Center'),
+        buildingTerm(2, 'medical-towers', 'Medical Towers', ['facility_parking' => 50], 1),
+        buildingTerm(3, 'eye-center', 'Eye Center', ['facility_parking' => 50]),
+    ], [50 => '300']);
+
+    expect(buildingTree())->toBe([
+        ['entry' => 'medical-center', 'children' => [['entry' => 'eye-center'], ['entry' => 'deck'], ['entry' => 'medical-towers']]],
+    ]);
+});
+
+it('puts shared parking where WordPress has the buildings, when one of them was under the other here (#1298)', function (): void {
+    buildingCuratedWithId('100', 'wing', 'building');
+    buildingCuratedWithId('200', 'tower', 'building');
+    buildingCuratedWithId('300', 'deck', 'parking_facility');
+    buildingSetTree([['entry' => '100', 'children' => [['entry' => '200']]], ['entry' => '300']]);
+
+    $result = buildingImport([
+        buildingTerm(1, 'wing', 'Wing', ['facility_parking' => 50], 2),
+        buildingTerm(2, 'tower', 'Tower', ['facility_parking' => 50]),
+    ], [50 => '300']);
+
+    expect($result->treeCycles)->toBe([])
+        ->and(buildingTree())->toBe([
+            ['entry' => 'tower', 'children' => [['entry' => 'wing'], ['entry' => 'deck']]],
+        ]);
+});
+
 it('stops climbing at a building already met, when two buildings name each other as parent and share parking', function (): void {
     $deck = buildingCurated('deck', 'parking_facility', ['title' => 'Deck']);
 
