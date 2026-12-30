@@ -2112,3 +2112,15 @@ The standalone test bases now refuse stray HTTP: `StatamicTestCase` for `tests/I
 **Rejected: (3) leave a long value out and report it.** It leaves 718 People Showcase entries without a biography.
 
 **Rejected: (4) change the `bio_short` field.** It moves the work to `aether-people` and changes a definition shared through `aether-shared`.
+
+## 2026-12-30 Overwriting a building or parking entry keeps what WordPress has no value for (#1294)
+
+**Decided by Josh on 2026-12-30.** On `points_of_interest`, a stored value stays when the import has nothing to replace it, and WordPress wins wherever it has a value. It is decided per field, so a field the import writes is replaced whole, an `address` included. This changes the rule of #819 for these entries only, and with it the clearing of a photo WordPress does not hold (#1054). An import on 2026-12-30 had removed details from 11 entries, such as `entrances` and `pedestrian_exits`, which WordPress has no field for.
+
+**What is still cleared.** A building division's `parking_facility`, with its `parking_facility_inherit_query`, when its term names parking: the import leaves the link out so that the division inherits its building's. The subtype fields outside the chain of a new subtype, because the fields are one answer. A stored value in no field of the blueprint, such as the four address fields before `address`.
+
+**Rejected: keep only the fields WordPress does not have.** A blank address there would still erase the one here.
+
+**Rejected: leave the rule as it is.** The details would have to be entered again after every import.
+
+**Accepted cost.** A value blanked in WordPress on purpose has to be removed on the site as well.
