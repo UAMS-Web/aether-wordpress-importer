@@ -412,6 +412,12 @@ class LocationEntryCreator extends BaseEntryCreator
             $entrySlug = $savedSlug;
         }
 
+        // Read the content under the ID the save is given, so what it holds back is found by it (#1275)
+        $existingId = $existing?->id();
+        if (\is_string($existingId)) {
+            $entryId = $existingId;
+        }
+
         $output->writeln("Processing location '$entrySlug'...");
 
         // Map the plain values and the weekly hours
@@ -446,7 +452,7 @@ class LocationEntryCreator extends BaseEntryCreator
 
         $data = [
             'blueprint' => self::BLUEPRINT,
-            'id' => $existing?->id() ?? $entryId,
+            'id' => $entryId,
             'title' => $title,
             // A location whose post stores no usable choice follows the usual rules (#867)
             'provider_qualification' => LocationFieldMapper::DEFAULT_PROVIDER_QUALIFICATION,

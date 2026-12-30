@@ -206,6 +206,14 @@ it('imports every location on the location blueprint, publishing only the publis
         ->and(locationEntry('pharmacy')->get('wordpress_parent'))->toBe(201);
 });
 
+it('converts the rich text under the id the entry is saved with, on a first and a second import (#1275)', function (): void {
+    foreach (['first', 'second'] as $import) {
+        $run = locationImportRun();
+
+        expect(array_values(array_unique($run['entryIds'])))->toBe([locationEntry('main-clinic')->id()], "The {$import} import");
+    }
+});
+
 it('maps the plain values and converts the rich text', function (): void {
     $run = locationImportRun();
     $entry = locationEntry('main-clinic');
@@ -2279,7 +2287,7 @@ function locationPressGaneyItems(Entry $entry): array
  * @param  ?string  $path  Optional fixture export path
  * @param  ?BufferedOutput  $output  Optional console output to inspect on failure
  * @param  ?string  $emptyFor  HTML for which the converter returns no content
- * @return array{output: string, pageData: array<int|string, mixed>, converted: list<string>} What the run printed, returned and converted
+ * @return array{output: string, pageData: array<int|string, mixed>, converted: list<string>, entryIds: list<?string>} What the run printed, returned and converted
  */
 function locationImportRun(
     string $entryBehavior = 'Overwrite matching files',
@@ -2299,7 +2307,7 @@ function locationImportRun(
 
     $pageData = $creator->createEntries('default', 'clinical_locations', $parser, new AssetImporter, $output, new MetadataMapper, $converter);
 
-    return ['output' => $output->fetch(), 'pageData' => $pageData, 'converted' => $converter->converted];
+    return ['output' => $output->fetch(), 'pageData' => $pageData, 'converted' => $converter->converted, 'entryIds' => $converter->entryIds];
 }
 
 /**
@@ -2743,6 +2751,13 @@ final class LocationBodyConverter extends ContentProcessor
      */
     public array $converted = [];
 
+    /**
+     * The entry id each call was made with, in order.
+     *
+     * @var list<?string>
+     */
+    public array $entryIds = [];
+
     public ?string $emptyFor = null;
 
     /**
@@ -2793,6 +2808,7 @@ final class LocationBodyConverter extends ContentProcessor
         ?string $statamicEntryId = null
     ): array {
         $this->converted[] = $content;
+        $this->entryIds[] = $statamicEntryId;
 
         return ['content' => $content === $this->emptyFor ? [] : locationBody(), 'page_builder' => []];
     }

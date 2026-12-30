@@ -223,6 +223,19 @@ class TablePressShortcodeProcessor implements ShortcodeProcessorInterface
     }
 
     /**
+     * Forgets the table IDs of a page that was not saved, so its entry is not linked again.
+     *
+     * The tables themselves are still imported.
+     *
+     * @param  string  $pageId  The page ID to forget the table IDs of
+     */
+    public static function forgetTableIdsForPage(
+        string $pageId
+    ): void {
+        unset(static::$tableIdsByPage[$pageId]);
+    }
+
+    /**
      * Clears cached table IDs.
      *
      * Resets the cache of table IDs to prevent reuse across import cycles. No
