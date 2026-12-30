@@ -241,7 +241,7 @@ it('imports through the importer, with no fallback url, when uploads are enabled
 });
 
 it('carries neither the image\'s nor its figure\'s id into the image set (#374)', function (): void {
-    $importer = $this->createMock(AssetImporter::class);
+    $importer = $this::createStub(AssetImporter::class);
     $importer->method('getUploadImages')->willReturn(true);
     $importer->method('importImage')->willReturn('images/a.jpg');
 

@@ -5,6 +5,7 @@
          colors="true"
          failOnWarning="true"
          failOnNotice="true"
+         failOnPhpunitNotice="true"
 >
     <!--
         Three suites split by how much they boot (see tests/CLAUDE.md). Both
