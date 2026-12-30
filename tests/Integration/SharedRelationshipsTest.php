@@ -233,7 +233,8 @@ it('stores the posts that the post of each other type names', function (BaseEntr
 ]);
 
 it('keeps a saved link that the other entry\'s post names, after its own links', function (): void {
-    sharedEntry('clinical_locations', 'own', 9);
+    // A link both sides name is written once
+    sharedEntry('clinical_locations', 'own', 9, ['wordpress_relationships' => ['conditions' => [20]]]);
     sharedEntry('clinical_locations', 'names-it', 10, ['wordpress_relationships' => ['conditions' => [19, 20]]]);
     sharedEntry('clinical_locations', 'names-another', 11, ['wordpress_relationships' => ['conditions' => [21], 'treatments' => [20]]]);
     sharedEntry('clinical_locations', 'names-none', 12, ['wordpress_relationships' => []]);
@@ -291,8 +292,9 @@ it('stores each post ID a post names once, by field', function (): void {
         ->and(SharedRelationships::stamp([], $relationships))->toBe(['wordpress_relationships' => []]);
 });
 
-it('names in each pair only fields the imports write', function (): void {
+it('keeps a link in every field the site keeps in line, and names only fields the imports write', function (): void {
     $written = [];
+    $fields = [];
 
     foreach ([
         'people' => ProviderRelationshipMapper::RELATIONSHIPS,
@@ -304,14 +306,32 @@ it('names in each pair only fields the imports write', function (): void {
     ] as $collection => $relationships) {
         foreach (array_column($relationships, 'field') as $field) {
             $written[] = "{$collection}.{$field}";
+            $fields[$collection][$field] = 'linked';
         }
     }
 
-    $paired = array_unique(array_merge(...SharedRelationships::PAIRS));
+    // The linked entry's post names the post being imported in every field there is
+    $everywhere = array_fill_keys(array_merge(...array_map(array_keys(...), array_values($fields))), [20]);
+    sharedEntry('people', 'linked', 10, ['wordpress_relationships' => $everywhere]);
+    $kept = [];
 
-    // The site does not keep the others in line with a field an import writes, so no import clears them
-    expect(array_values(array_diff($paired, $written)))->toBe([])
-        ->and(array_values(array_diff($written, $paired)))->toBe([
+    // Every field of the saved entry holds that link, as the bare ID of a field that takes one entry
+    foreach ($fields as $collection => $links) {
+        $data = SharedRelationships::keep($collection, [
+            'wordpress_source' => ['site' => 'example.test', 'id' => 20, 'type' => 'post'],
+            'wordpress_relationships' => [],
+        ], sharedEntry($collection, "saved-{$collection}", 20, $links));
+
+        foreach (array_keys($links) as $field) {
+            if (($data[$field] ?? null) === ['linked']) {
+                $kept[] = "{$collection}.{$field}";
+            }
+        }
+    }
+
+    expect(array_values(array_diff(array_merge(...SharedRelationships::PAIRS), $written)))->toBe([])
+        // The site does not keep these in line with a field an import writes, so no import clears them
+        ->and(array_values(array_diff($written, $kept)))->toBe([
             'clinical_conditions.clinical_services',
             'clinical_services.clinical_conditions',
             'clinical_services.schema_sign_detected_physical_exam',
