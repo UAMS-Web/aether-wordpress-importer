@@ -29,6 +29,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\SavedLinks\Importe
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\SavedLinks\SavedLinkRewriter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
+use UAMSWeb\Aether\WordPressImporter\Tests\Support\EndingLinkFieldtype;
 
 // Running any command builds every command the addon registers, and the import command needs a host-app class
 if (! class_exists(BardContentSanitizer::class)) {
@@ -285,6 +286,24 @@ it('corrects a Link field, and keeps an address the field cannot hold as an entr
     'another site' => ['https://example.org/clinic/', 'https://example.org/clinic/', 0, []],
     'an entry link' => ['entry::clinic', 'entry::clinic', 0, []],
     'nothing' => ['', '', 0, []],
+]);
+
+it('points a Link field that can hold an ending at the entry, once (#1288)', function (string $value, string $expected, int $changed, array $left): void {
+    EndingLinkFieldtype::register();
+    savedLinkEntry('clinic', 'https://example.com/clinic/');
+    savedLinkEntry('authored');
+    $rewriter = new SavedLinkRewriter(ImportedAddresses::read());
+
+    expect($rewriter->rewrite(['button_url' => $value]))->toBe(['data' => ['button_url' => $expected], 'changed' => $changed, 'left' => $left])
+        ->and($rewriter->rewrite(['button_url' => $expected]))->toBe(['data' => ['button_url' => $expected], 'changed' => 0, 'left' => $left]);
+})->with([
+    'an address with a fragment' => ['http://example.com/clinic#map', 'entry::clinic#map', 1, []],
+    'an address with a query' => ['https://example.com/clinic/?a=b c', 'entry::clinic?a=b%20c', 1, []],
+    'an address with both' => ['https://example.com/clinic/?a=1#map', 'entry::clinic?a=1#map', 1, []],
+    'the form for text, to an entry no import wrote' => ['statamic://entry::authored#map', 'entry::authored#map', 1, []],
+    'an address no entry has' => ['https://example.com/gone/#map', 'https://example.com/gone/#map', 0, ['https://example.com/gone/#map']],
+    'text after an address' => ['https://example.com/clinic/ #map', 'https://example.com/clinic/ #map', 0, []],
+    'a fragment with a line break' => ["https://example.com/clinic/#a\nb", 'entry::clinic#a%0Ab', 1, []],
 ]);
 
 it('counts each entry it is given on its own', function (): void {
