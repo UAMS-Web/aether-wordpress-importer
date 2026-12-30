@@ -78,9 +78,14 @@ function secondImportRun(WordPressImportTestCase $test, string $file, int $pages
         ->expectsQuestion('How should existing entries in the \'pages\' collection with matching IDs be handled?', $behavior)
         ->expectsQuestion('How should existing assets in the relevant container be handled?', 'Overwrite matching files');
 
-    // Asked only of an export whose pages show a table
+    // Asked only of an export whose pages show a table, in other words where Laravel Prompts runs
     if ($pages > 1) {
-        $command->expectsQuestion('How should existing entries in the \'tables\' collection with matching IDs be handled?', 'Overwrite matching files');
+        $command->expectsQuestion(
+            PHP_OS_FAMILY === 'Windows'
+                ? 'How should existing entries in the \'tables\' collection with matching IDs be handled?'
+                : 'How should existing table entries with matching IDs be handled?',
+            'Overwrite matching files'
+        );
     }
 
     $command
