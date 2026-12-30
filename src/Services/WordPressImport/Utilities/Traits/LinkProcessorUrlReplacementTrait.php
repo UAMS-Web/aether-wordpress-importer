@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Traits;
 
-use DOMElement;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryReference;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\TextProcessor;
 
@@ -451,17 +450,12 @@ trait LinkProcessorUrlReplacementTrait
         $link = $document->getElementsByTagName('a')->item(0);
 
         // Serialize the link as a cell's HTML is serialized
-        $html = $link instanceof DOMElement ? $document->saveHTML($link) : false;
+        $html = $document->saveHTML($link);
 
         // Take the attribute value out of the markup, in whichever quotes it is in
-        if (
-            ! \is_string($html)
-            || \preg_match('/\A<a href=(["\'])(.*)\1><\/a>\z/s', $html, $matches) !== 1
-        ) {
-            return $url;
-        }
-
-        return $matches[2];
+        return \is_string($html) && \preg_match('/\A<a href=(["\'])(.*)\1><\/a>\z/s', $html, $matches) === 1
+            ? $matches[2]
+            : $url;
     }
 
     /**
