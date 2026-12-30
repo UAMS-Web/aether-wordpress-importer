@@ -17,6 +17,7 @@ use Statamic\Sites\Site;
 use Statamic\Support\Str;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\ImportWordPress;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\HeldBackUpdates;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\EntryOverwriter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EditorProtections;
@@ -110,6 +111,9 @@ trait SavesEntries
                 case 'Skip matching files':
                     // Display skip message to user
                     $output->writeln("<comment>Skipped entry '$entrySlug' as it already exists.</comment>");
+
+                    // Nothing is saved, so nothing its content waits for is applied (#1275)
+                    HeldBackUpdates::drop($entryIdValue, $wordPressPostId);
 
                     // Return the existing entry so the caller can add it to pageData
                     return $existingEntry;
@@ -296,6 +300,7 @@ trait SavesEntries
 
         // A listener refused the overwrite, so the existing entry stands
         if (! $saved && $overwrittenEntry instanceof Entry) {
+            HeldBackUpdates::drop($entryIdValue, $wordPressPostId);
             $this->reportRefusedOverwrite($collectionHandle, $entrySlug, $entryId, $output);
 
             return $overwrittenEntry;
@@ -303,10 +308,14 @@ trait SavesEntries
 
         // A listener refused the new entry, so nothing was created
         if (! $saved) {
+            HeldBackUpdates::drop($entryIdValue, $wordPressPostId);
             $this->reportRefusedNewEntry($collectionHandle, $entrySlug, $entryId, $output);
 
             return null;
         }
+
+        // What its content waits for was held under the ID this run generated (#1275)
+        HeldBackUpdates::carry($entryIdValue, $entryId);
 
         // Report what the overwrite kept or dropped, now that it has happened
         EditorProtections::report($protectionNotes, $collectionHandle, $site, $entrySlug, $wordPressPostId);

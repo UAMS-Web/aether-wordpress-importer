@@ -52,7 +52,7 @@ class WpBlockBlockProcessor implements BlockProcessorInterface
      *   ...
      * ]
      *
-     * @var array<string, array<int, array<string, string>>>
+     * @var array<int|string, array<int, array<string, string>>>
      */
     protected static array $deferredWpBlockReferences = [];
 
@@ -438,12 +438,23 @@ class WpBlockBlockProcessor implements BlockProcessorInterface
      * Returns the map of entry IDs to their deferred wp_block references.
      * Used for unified deferred processing.
      *
-     * @return array<int|string, mixed> Map of entry IDs to deferred reference arrays
+     * @return array<int|string, array<int, array<string, string>>> Map of entry IDs to deferred reference arrays
      */
     public static function getDeferredWpBlockReferences(): array
     {
         // Return all deferred wp_block references
         return static::$deferredWpBlockReferences;
+    }
+
+    /**
+     * Sets the deferred wp_block references.
+     *
+     * @param  array<int|string, array<int, array<string, string>>>  $references  Map of entry IDs to deferred reference arrays
+     */
+    public static function setDeferredWpBlockReferences(
+        array $references
+    ): void {
+        static::$deferredWpBlockReferences = $references;
     }
 
     /**
