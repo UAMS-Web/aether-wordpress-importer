@@ -143,10 +143,13 @@ class EmbedProcessor implements BlockProcessorInterface
         }
 
         // A video id has 11 characters, and so does the `videoseries` of a playlist
-        return \preg_match(
-            '#^https://www\.youtube\.com/watch\?v=(?!videoseries$)[A-Za-z0-9_-]{11}$#D',
-            VideoSetType::canonicalUrl($url) ?? ''
-        ) === 1;
+        $canonical = VideoSetType::canonicalUrl($url);
+
+        return $canonical !== null
+            && \preg_match(
+                '#^https://www\.youtube\.com/watch\?v=(?!videoseries$)[A-Za-z0-9_-]{11}$#D',
+                $canonical
+            ) === 1;
     }
 
     /**
