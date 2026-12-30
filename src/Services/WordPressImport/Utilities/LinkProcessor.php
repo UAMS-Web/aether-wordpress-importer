@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities;
 
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use SimpleXMLElement;
 use Statamic\Entries\Entry;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -203,7 +204,11 @@ class LinkProcessor
         // Get the anchor tag from the processed HTML
         $link = $doc->getElementsByTagName('a')->item(0);
 
-        // Extract the processed URL or fall back to original if processing failed
+        // Extract the processed URL or fall back to original if processing failed. The
+        // link goes in as an anchor and always comes back as one, so the nullsafe
+        // operator only satisfies the type of `item()`.
+        // owner: @joshdaugherty, review: 2027-03-30
+        // @pest-mutate-ignore: RemoveNullSafeOperator
         $processedUrl = $link?->getAttribute('href') ?? $url;
 
         // Return the processed URL
@@ -1159,7 +1164,7 @@ class LinkProcessor
         string $searchUrl,
         string $statamicUrl
     ): void {
-        self::$processedLinksCache[$searchUrl] = \explode('#', $statamicUrl, 2)[0];
+        self::$processedLinksCache[$searchUrl] = Str::before($statamicUrl, '#');
     }
 
     /**
