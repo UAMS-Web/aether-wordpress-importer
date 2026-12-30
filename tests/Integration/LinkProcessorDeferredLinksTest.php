@@ -1177,6 +1177,38 @@ it('takes up only the markers of the site it is asked about', function (): void 
     expect(UnresolvedLinkMarkers::carried('default'))->toBe(['home-1-abc' => [deferredLink()]]);
 });
 
+it('keeps an open link on a person, who is on the default site, until a later run for the same site has the page (#1289)', function (): void {
+    Site::setSites([
+        'default' => ['name' => 'Default', 'locale' => 'en_US', 'url' => '/'],
+        'health' => ['name' => 'Health', 'locale' => 'en_US', 'url' => '/health/'],
+    ]);
+    CollectionFacade::make('people')->save();
+    $pages = CollectionFacade::make('pages');
+    $pages->sites(['default', 'health']);
+    $pages->save();
+    $link = deferredLink(['source_collection_handle' => 'people', 'site' => 'health']);
+    $read = static fn (string $field): mixed => EntryFinder::findEntryById('people', 'person-7-abc', true)?->get($field);
+    deferredEntry('people', 'person', 'person-7-abc', ['title' => 'Person', 'bio_clinical' => deferredBard($link['url'])]);
+    LinkProcessor::setDeferredInternalLinks(['person-7-abc' => [$link]]);
+    $output = new BufferedOutput;
+
+    LinkProcessor::processDeferredInternalLinks('health', $output, true);
+
+    expect($output->fetch())->toContain("'Person' (Statamic ID: 'person-7-abc')")
+        ->and($read('wordpress_unresolved_links'))->toBe([$link])
+        ->and(UnresolvedLinkMarkers::carried('health'))->toBe(['person-7-abc' => [$link]])
+        ->and(UnresolvedLinkMarkers::carried('default'))->toBe([]);
+
+    LinkProcessor::clearDeferredData();
+    $page = deferredEntry('pages', 'about', 'about-12-abc');
+    $page->locale('health');
+    $page->save();
+    LinkProcessor::processDeferredInternalLinks('health', new BufferedOutput, true);
+
+    expect($read('bio_clinical'))->toBe(deferredBard('statamic://entry::about-12-abc'))
+        ->and($read('wordpress_unresolved_links'))->toBeNull();
+});
+
 it('says whether putting the open links on an entry changed its marker', function (): void {
     $entry = deferredEntry('pages', 'home', 'home-1-abc');
 
