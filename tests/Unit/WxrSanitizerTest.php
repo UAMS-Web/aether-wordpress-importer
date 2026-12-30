@@ -24,17 +24,14 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WxrSanit
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WxrSanitizer;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WxrSanitizingStreamFilter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHelper;
+use UAMSWeb\Aether\WordPressImporter\Tests\Support\TemporaryFileRegistry;
 
 /**
  * Write a string to a temporary file and register it for cleanup.
  */
 function wxrTempFile(string $contents): string
 {
-    // tempnam() creates the reservation file itself; appending .xml would leave
-    // that zero-byte stub behind, so rename onto the name actually used.
-    $reserved = tempnam(sys_get_temp_dir(), 'wxr');
-    $path = $reserved.'.xml';
-    rename($reserved, $path);
+    $path = TemporaryFileRegistry::create('wxr');
     file_put_contents($path, $contents);
 
     return $path;
@@ -95,11 +92,8 @@ afterEach(function (): void {
     libxml_clear_errors();
     libxml_use_internal_errors(wxrRememberedLibxmlMode());
 
-    $stale = glob(sys_get_temp_dir().'/wxr*.xml');
-
-    foreach ($stale === false ? [] : $stale as $file) {
-        @unlink($file);
-    }
+    // Only the files this process made: a parallel test may be reading another (#1280)
+    TemporaryFileRegistry::sweep();
 });
 
 // ---
