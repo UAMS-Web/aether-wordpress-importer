@@ -17,6 +17,7 @@ use Statamic\Sites\Site;
 use Statamic\Support\Str;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\ImportWordPress;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\SharedRelationships;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\HeldBackUpdates;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\EntryOverwriter;
@@ -280,6 +281,9 @@ trait SavesEntries
         // Until the tree is built, an overwritten entry keeps the WordPress parent it was placed by (#1023)
         if ($overwrittenEntry instanceof Entry) {
             $data = WordPressParent::carry($data, $overwrittenEntry);
+
+            // Keep the links that only the other entry's post names (#1283)
+            $data = SharedRelationships::keep($collectionHandle, $data, $overwrittenEntry);
 
             // Keep the editors-only switch, page password and unpublish date an editor set, even where
             // the import writes them as off or empty, so a hidden entry is not made public again; what

@@ -82,7 +82,8 @@ A link to a type imported by a later run stays in the entry as its WordPress add
 A link whose page the run did not read is found by its address instead, among the entries imported so far. The end of every import looks again for each link that still holds a WordPress address, so a page imported by a later run is linked then. What stays unconverted is reported or listed:
 
 - An address no imported entry came from is reported under `scope_unresolved_links`. The import that adds the entry links it.
-- A button with a fragment or a query, such as `/clinic/#hours`, is reported under `link_field_address_kept`. It keeps its WordPress address, because Statamic's Link field cannot hold either one beside an entry. Links in text keep theirs.
+- A button with a fragment or a query, such as `/clinic/#hours`, is reported under `link_field_address_kept`. It keeps its WordPress address when the site's Link field cannot hold either one beside an entry. Statamic's own cannot, and the one of `uams-web/aether-fieldtypes` can from v0.10.1: with it, the button points to the entry and nothing is reported. Links in text keep theirs with any version.
+- A link to a page that is imported but not published is reported under `link_to_unpublished_entry`. It points to the imported page, and visitors cannot open it until the page is published.
 
 To correct content imported before v0.59.0, or to list the addresses still left, see [Linking imported entries](Command-reference.md#linking-imported-entries).
 

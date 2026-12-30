@@ -28,6 +28,7 @@ use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\SameSitePolicy;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
@@ -364,12 +365,73 @@ it('finds the entry by its WordPress ID alone for a post with no slug', function
     expect(internalConvert('http://93.184.216.34/site/?page_id=12')['result'])->toBe('statamic://entry::draft-12-abc?page_id=12');
 });
 
-it('prefers the entry found by slug to one found by WordPress ID', function (): void {
-    ProcessingContext::setXmlPath(internalExport($this, internalItem('12', 'about', 'http://93.184.216.34/site/about/')));
-    internalEntry('pages', 'old', 'old-12-abc');
-    internalEntry('pages', 'about', 'about-99-abc');
+it('links to the entry of the post it names, not to another with its slug (#1285)', function (string ...$order): void {
+    $pages = ['12' => 'http://93.184.216.34/site/faq/', '13' => 'http://93.184.216.34/site/trials/faq/'];
+    $items = array_map(static fn (int|string $id, string $url): string => internalItem((string) $id, 'faq', $url), array_keys($pages), $pages);
+    ProcessingContext::setXmlPath(internalExport($this, ...$items));
 
-    expect(internalConvert('http://93.184.216.34/site/about/')['result'])->toBe('statamic://entry::about-99-abc');
+    // The page saved first is the one a slug finds
+    foreach ($order as $id) {
+        internalEntry('pages', 'faq', "faq-{$id}-abc");
+    }
+
+    $links = static fn (): array => array_values(array_map(static fn (string $url): mixed => internalConvert($url)['result'], $pages));
+
+    expect($links())->toBe(['statamic://entry::faq-12-abc', 'statamic://entry::faq-13-abc']);
+
+    // A second import finds the entries by the addresses the first one stored
+    foreach ($pages as $id => $url) {
+        internalCameFrom("faq-{$id}-abc", $url);
+    }
+
+    LinkProcessor::clearDeferredData();
+
+    expect($links())->toBe(['statamic://entry::faq-12-abc', 'statamic://entry::faq-13-abc']);
+})->with([
+    'the first page saved first' => ['12', '13'],
+    'the second page saved first' => ['13', '12'],
+]);
+
+it('reports each link to an entry that is not published (#1285)', function (): void {
+    ProcessingContext::setXmlPath(internalExport($this, internalItem('12', 'about', 'http://93.184.216.34/site/about/')));
+    internalEntry('pages', 'about', 'about-12-abc');
+    $entry = EntryFacade::find('about-12-abc');
+
+    if (! $entry instanceof Entry) {
+        throw new LogicException('Expected an entry.');
+    }
+
+    ImportWarningManager::clearWarnings();
+    ProcessingContext::setWordPressPageLink('http://93.184.216.34/site/home/');
+    internalConvert('http://93.184.216.34/site/about/');
+
+    // A published page needs no report
+    expect(ImportWarningManager::getWarnings('content', 'link_to_unpublished_entry'))->toBe([]);
+
+    $entry->published(false);
+    $entry->save();
+    LinkProcessor::clearDeferredData();
+
+    // The second link is reported too, so it is not answered from the cache
+    $converted = [internalConvert('http://93.184.216.34/site/about/')['result']];
+    ProcessingContext::setWordPressPageLink('http://93.184.216.34/site/news/');
+    $converted[] = internalConvert('http://93.184.216.34/site/about/#team')['result'];
+
+    $report = static fn (string $page, string $url): array => [
+        'page_url' => $page,
+        'url' => $url,
+        'entry' => 'about-12-abc',
+        'consequence' => 'the link points to the imported page, which visitors cannot open until it is published',
+    ];
+
+    expect($converted)->toBe(['statamic://entry::about-12-abc', 'statamic://entry::about-12-abc#team'])
+        ->and(ImportWarningManager::getWarnings('content', 'link_to_unpublished_entry'))->toBe([
+            $report('http://93.184.216.34/site/home/', 'http://93.184.216.34/site/about/'),
+            $report('http://93.184.216.34/site/news/', 'http://93.184.216.34/site/about/#team'),
+        ]);
+
+    ImportWarningManager::clearWarnings();
+    ProcessingContext::clearWordPressPageLink();
 });
 
 it('looks only in the collection the post type maps to', function (): void {
