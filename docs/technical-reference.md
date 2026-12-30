@@ -584,7 +584,8 @@ The following classes in `src/Services/WordPressImport/Parsers/Blocks` handle sp
 - **File Path**: `src/Services/WordPressImport/Parsers/Blocks/FindADocRecognitionsParser.php`
 - **Key Functionality**:
   - Reads the block's one field, the WordPress id of a `recognition` term, and matches that term to a `recognition_lists` entry by slug or title through `ProviderRecognitionMapper`. The match is by slug until the term ids are stored on the entries.
-  - Skips the block, with a warning, when the host holds no such list.
+  - Skips the block when the host holds no such list, reported in the run's summary as `fad_recognition_list_not_found` with the page, the term id and the list's name. The skipped block leaves no item in the page (#1292).
+  - Needs the `recognition` terms, which every scoped run of a type with a body reads (`ContentTypeReads::BODY_TAXONOMIES`, #1292).
   - Takes the list's name as the block heading, or the heading of a `uams-section` block dropped for an empty body directly before it (`AcfBlockParser` applies that and reports `fad_heading_from_section`).
   - Leaves the description empty without a report: the set does not require one (#1082).
 
