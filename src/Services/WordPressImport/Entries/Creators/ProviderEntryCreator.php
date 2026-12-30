@@ -76,6 +76,11 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  * `listed` as inactive is reported as a value to check, since it has no profile page
  * until an editor changes the level.
  *
+ * A provider WordPress has published is a UAMS worker, an employee and a regular one (#1300), which
+ * the host's rules for a clinical profile ask for, with or without a Workday id. A value that a
+ * published entry already stores is kept, since Workday or an administrator set it. Every other
+ * status gets the worker fields its Workday ids and resident switch give.
+ *
  * A provider with at least one mapped credential answers the `person` blueprint's
  * `credentials_query` question yes, which the Control Panel needs to show the credentials
  * (#1165). A provider with none is left unanswered, since WordPress cannot say the person
@@ -144,7 +149,8 @@ class ProviderEntryCreator extends BaseEntryCreator
      * of these is written on every import, `null` where the provider has no value. A
      * new field a mapper writes belongs here. `visibility_level` is not listed: WordPress
      * has none, so a stored level is the editor's. `credentials_query` is handled apart,
-     * since an editor's answer of no is kept.
+     * since an editor's answer of no is kept, and so is `uams_employee_subtype`, which only a
+     * published provider is given (#1300).
      *
      * @var list<string>
      */
@@ -452,6 +458,11 @@ class ProviderEntryCreator extends BaseEntryCreator
             $data[self::CREDENTIALS_QUERY_FIELD] = false;
         }
 
+        // A published provider is a regular UAMS employee, whatever the mappers set (#1300)
+        if ($status === 'publish') {
+            $data = [...$data, ...self::employment($existing)];
+        }
+
         // The visibility level notes for an editor, if any
         $visibilityNotes = [];
 
@@ -540,6 +551,29 @@ class ProviderEntryCreator extends BaseEntryCreator
                 $entry
             );
         }
+    }
+
+    /**
+     * The worker fields of a published provider: a regular UAMS employee, except where the entry says otherwise (#1300).
+     *
+     * This import never writes another answer to a published entry, so one that is stored is taken as
+     * Workday's or an administrator's. An unpublished entry can hold what an import wrote for an inactive
+     * provider, so only its employee subtype is kept, which no import writes for one.
+     *
+     * @param  ?Entry  $existing  The entry the import overwrites, if any
+     * @return array{uams_worker_query: mixed, uams_worker_subtype: mixed, uams_employee_subtype: mixed} The fields
+     */
+    private static function employment(?Entry $existing): array
+    {
+        $published = $existing?->published() === true ? $existing : null;
+        $worker = $published?->get('uams_worker_query') ?? true;
+        $subtype = $published?->get('uams_worker_subtype') ?? ($worker === true ? 'employee' : null);
+
+        return [
+            'uams_worker_query' => $worker,
+            'uams_worker_subtype' => $subtype,
+            'uams_employee_subtype' => $existing?->get('uams_employee_subtype') ?? ($worker === true && $subtype === 'employee' ? 'regular' : null),
+        ];
     }
 
     /**

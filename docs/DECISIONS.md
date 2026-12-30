@@ -2112,3 +2112,15 @@ The standalone test bases now refuse stray HTTP: `StatamicTestCase` for `tests/I
 **Rejected: (3) leave a long value out and report it.** It leaves 718 People Showcase entries without a biography.
 
 **Rejected: (4) change the `bio_short` field.** It moves the work to `aether-people` and changes a definition shared through `aether-shared`.
+
+## 2026-12-30 A published provider imports as a regular UAMS employee (#1300)
+
+**Decided by the project owner on 2026-12-30.** When a provider's WordPress profile has the `publish` status, the import writes `uams_worker_query` as true, `uams_worker_subtype` as `employee` and `uams_employee_subtype` as `regular`, with or without a Workday id. The rules for a clinical profile in `aether-clinical` ask for all three, WordPress holds nothing that gives the third, and no Workday sync exists yet, so no imported provider qualified. Every other status imports as before.
+
+**A value already stored is kept.** An overwrite keeps another answer to any of the three on a published entry, and another employee subtype on any entry, since Workday or an administrator set it. An unpublished entry's switch and worker subtype are written again, because an earlier import may have written them for an inactive provider (#815).
+
+**Accepted residual.** Nothing records who set a value. A published provider that an earlier release imported as a contingent worker, from a contingent worker id in WordPress, therefore stays one until the value is corrected in the Control Panel.
+
+**Rejected: let the eligibility rule accept a missing employee subtype.** It would qualify a person nobody has said is a regular employee.
+
+**Rejected: leave the provider lists empty until Workday supplies the value.**
