@@ -52,7 +52,7 @@ beforeEach(function (): void {
     // `building` sorts first, so a created entry that did not name its blueprint would land there
     $fields = [
         'building' => ['title', 'name', 'address'],
-        'parking_division' => ['title', 'name', 'address', 'parking_instructions'],
+        'parking_division' => ['title', 'name', 'streetaddress_query', 'address', 'parking_instructions'],
         'parking_facility' => ['title', 'name', 'alternate_name', 'subtype', 'address', 'regions', 'map', 'parking_instructions', 'google_business_profile_cid_query', 'google_business_profile_cid', 'globallocationnumber', 'same_as', 'additional_type'],
     ];
 
@@ -64,7 +64,7 @@ beforeEach(function (): void {
                 'parking_instructions' => 'bard',
                 'alternate_name', 'same_as', 'additional_type' => 'replicator',
                 'regions' => 'terms',
-                'google_business_profile_cid_query' => 'toggle',
+                'google_business_profile_cid_query', 'streetaddress_query' => 'toggle',
                 default => 'text',
             }]],
             $handles
@@ -302,19 +302,30 @@ it('matches by title when no entry has the slug, and keeps a division a division
     expect(json_encode($entry->get('parking_instructions')))->toContain('Enter from the ED drive.');
 });
 
-it('gives a division only the street line of its address, and inherits the rest (#1041)', function (): void {
-    parkingCurated('ed-parking', 'parking_division', ['title' => 'ED Parking']);
-
-    parkingImport([parkingTerm(7700, 'ed-parking', 'ED Parking', [
+it('gives a division only the street line of its address, turned on, and inherits the rest (#1041, #1293)', function (array $data): void {
+    parkingCurated('ed-parking', 'parking_division', ['title' => 'ED Parking', ...$data]);
+    $term = parkingTerm(7700, 'ed-parking', 'ED Parking', [
         'parking_streetaddress' => '4301 W Markham St',
         'parking_city' => 'Little Rock',
         'parking_state' => 'AR',
         'parking_zip' => '72205',
-    ])]);
+    ]);
 
-    expect(parkingBlueprint(parkingEntry('ed-parking')))->toBe('parking_division');
-    expect(parkingEntry('ed-parking')->get('address'))->toBe(['preset' => 'american', 'street_address' => '4301 W Markham St']);
-});
+    // A second import finds the entry as the first left it
+    foreach (['first', 'second'] as $pass) {
+        $result = parkingImport([$term]);
+
+        expect(parkingBlueprint(parkingEntry('ed-parking')))->toBe('parking_division', $pass)
+            ->and(parkingEntry('ed-parking')->get('address'))->toBe(['preset' => 'american', 'street_address' => '4301 W Markham St'], $pass)
+            ->and(parkingEntry('ed-parking')->get('streetaddress_query'))->toBeTrue($pass);
+    }
+
+    expect($result->unchanged)->toBe(1);
+})->with([
+    'no answer stored' => [[]],
+    'the answer off' => [['streetaddress_query' => false]],
+    'the answer on' => [['streetaddress_query' => true]],
+]);
 
 it('writes no value to a division whose blueprint has no field for it', function (): void {
     parkingCurated('ed-parking', 'parking_division', ['title' => 'ED Parking']);
@@ -325,12 +336,24 @@ it('writes no value to a division whose blueprint has no field for it', function
         ->and(parkingEntry('ed-parking')->get('title'))->toBe('ED Parking');
 });
 
-it('gives a division no address when WordPress has no street line for it', function (): void {
-    parkingCurated('ed-parking', 'parking_division', ['title' => 'ED Parking', 'address' => ['preset' => 'american', 'street_address' => '1 Old St']]);
+it('gives a division no address, turned off, when WordPress has no street line for it (#1293)', function (): void {
+    parkingCurated('ed-parking', 'parking_division', ['title' => 'ED Parking', 'streetaddress_query' => true, 'address' => ['preset' => 'american', 'street_address' => '1 Old St']]);
+    $term = parkingTerm(7700, 'ed-parking', 'ED Parking', ['parking_city' => 'Little Rock', 'parking_zip' => '72205']);
 
-    parkingImport([parkingTerm(7700, 'ed-parking', 'ED Parking', ['parking_city' => 'Little Rock', 'parking_zip' => '72205'])]);
+    foreach (['first', 'second'] as $pass) {
+        $result = parkingImport([$term]);
 
-    expect(parkingEntry('ed-parking')->get('address'))->toBeNull();
+        expect(parkingEntry('ed-parking')->get('address'))->toBeNull($pass)
+            ->and(parkingEntry('ed-parking')->get('streetaddress_query'))->toBeFalse($pass);
+    }
+
+    expect($result->unchanged)->toBe(1);
+});
+
+it('gives a parking facility no answer about its own street, which only a division has (#1293)', function (): void {
+    parkingImport([parkingTerm(7710, 'lot', 'Lot', ['parking_streetaddress' => '4301 W Markham St'])]);
+
+    expect(parkingEntry('lot')->get('streetaddress_query'))->toBeNull();
 });
 
 it('matches by the parking name as well as the term name, ignoring case and surrounding space', function (): void {
