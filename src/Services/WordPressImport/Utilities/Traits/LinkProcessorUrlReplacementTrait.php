@@ -16,85 +16,100 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\TextProc
 trait LinkProcessorUrlReplacementTrait
 {
     /**
-     * Processes a resolved deferred link in content and page_builder fields.
+     * Replaces the URL of a resolved link in every field of an entry that holds it as a link.
      *
-     * Replaces WordPress URLs with Statamic URLs in both content and
-     * page_builder fields. Handles both array (Bard/replicator) and string
-     * content types. Returns updated fields and flags indicating which fields
-     * were modified.
+     * `content` and `page_builder` hold sets and markup, so the URL is replaced in all their strings. In any other
+     * field it is replaced only where the site resolves a link (#1281): an address in a plain text field stays.
      *
-     * @param  mixed  $content  The content field value (array or string)
-     * @param  mixed  $pageBuilder  The page_builder field value (array or string)
+     * @param  array<int|string, mixed>  $fields  The entry's data, by field
      * @param  string  $wordPressUrl  The original WordPress URL to replace
      * @param  string  $statamicUrl  The Statamic URL to replace with
      * @param  ?string  $fragment  The fragment identifier (optional)
      * @param  ?string  $query  The query string (optional)
-     * @return array{
-     *     content: mixed,
-     *     page_builder: mixed,
-     *     content_updated: bool,
-     *     page_builder_updated: bool
-     * }
+     * @return array<int|string, mixed> The entry's data, with the URL replaced
      */
     public static function processResolvedLinkInFields(
-        $content,
-        $pageBuilder,
+        array $fields,
         string $wordPressUrl,
         string $statamicUrl,
         ?string $fragment = null,
         ?string $query = null
     ): array {
-        // Initialize flags to track field updates
-        $contentUpdated = false;
-        $pageBuilderUpdated = false;
-
-        // Check if the content is an array
-        if (\is_array($content)) {
-            // Recursively replace URLs in the content structure
-            $content = self::replaceUrlInBardContent(
-                $content,
-                $wordPressUrl,
-                $statamicUrl,
-                $fragment,
-                $query
-            );
-
-            // Mark that content has been updated
-            $contentUpdated = true;
-        } elseif (\is_string($content)) { // Otherwise, for string content
-            // Use simple string replacement
-            $content = self::replaceUrlInString(
-                $wordPressUrl,
-                $statamicUrl,
-                $content
-            );
-
-            // Mark that content has been updated
-            $contentUpdated = true;
+        foreach ($fields as $handle => $value) {
+            $fields[$handle] = match (true) {
+                $handle === 'content' && \is_array($value) => self::replaceUrlInBardContent(
+                    $value,
+                    $wordPressUrl,
+                    $statamicUrl,
+                    $fragment,
+                    $query
+                ),
+                $handle === 'content' && \is_string($value) => self::replaceUrlInString(
+                    $wordPressUrl,
+                    $statamicUrl,
+                    $value
+                ),
+                $handle === 'page_builder' && \is_array($value) => self::replaceUrlInReplicatorContent(
+                    $value,
+                    $wordPressUrl,
+                    $statamicUrl,
+                    $fragment,
+                    $query
+                ),
+                default => self::replaceUrlInLinks(
+                    $value,
+                    $handle,
+                    $wordPressUrl,
+                    $statamicUrl,
+                    $fragment,
+                    $query
+                ),
+            };
         }
 
-        // Check if the page_builder is an array
-        if (\is_array($pageBuilder)) {
-            // Recursively replace URLs in the page_builder replicator structure
-            $pageBuilder = self::replaceUrlInReplicatorContent(
-                $pageBuilder,
-                $wordPressUrl,
-                $statamicUrl,
-                $fragment,
-                $query
-            );
+        return $fields;
+    }
 
-            // Mark that page_builder has been updated
-            $pageBuilderUpdated = true;
+    /**
+     * Replaces a URL in the links of one value: link marks in text, Link fields, and links in table cells.
+     *
+     * @param  mixed  $value  The value
+     * @param  int|string  $handle  Its handle, or its position in a list
+     * @param  string  $oldUrl  The URL to replace
+     * @param  string  $newUrl  The URL to replace it with
+     * @param  ?string  $fragment  The fragment identifier
+     * @param  ?string  $query  The query string
+     * @return mixed The value, with the URL replaced
+     */
+    private static function replaceUrlInLinks(
+        mixed $value,
+        int|string $handle,
+        string $oldUrl,
+        string $newUrl,
+        ?string $fragment,
+        ?string $query
+    ): mixed {
+        if (\is_string($value)) {
+            // Outside the page builder a `url` is a plain address, such as that of a profile elsewhere
+            return $value === $oldUrl && $handle !== 'url' && EntryReference::isLinkField($handle)
+                ? EntryReference::forLinkField($newUrl, $value)
+                : $value;
         }
 
-        // Return updated fields and flags
-        return [
-            'content' => $content,
-            'page_builder' => $pageBuilder,
-            'content_updated' => $contentUpdated,
-            'page_builder_updated' => $pageBuilderUpdated,
-        ];
+        if (! \is_array($value)) {
+            return $value;
+        }
+
+        // A link mark, or the cells of a table
+        if ($handle === 'table_data' || (($value['type'] ?? null) === 'link' && isset($value['attrs']))) {
+            return self::replaceUrlInBardContent([$value], $oldUrl, $newUrl, $fragment, $query)[0];
+        }
+
+        foreach ($value as $key => $child) {
+            $value[$key] = self::replaceUrlInLinks($child, $key, $oldUrl, $newUrl, $fragment, $query);
+        }
+
+        return $value;
     }
 
     /**

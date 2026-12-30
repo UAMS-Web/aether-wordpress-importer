@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Traits;
 
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 use SimpleXMLElement;
 use Statamic\Entries\Entry;
@@ -12,6 +13,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImport
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\SameSitePolicy;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\PassProgress;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryFinder;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryReference;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogContextHelper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
@@ -127,17 +129,8 @@ trait LinkProcessorDeferredResolutionTrait
             // Extract processing results
             // ---
 
-            // Extract updated content field from processing results
-            $content = $processingResult['content'];
-
-            // Extract updated page_builder field from processing results
-            $pageBuilder = $processingResult['page_builder'];
-
-            // Extract content update flag from processing results
-            $contentUpdated = $processingResult['content_updated'];
-
-            // Extract page_builder update flag from processing results
-            $pageBuilderUpdated = $processingResult['page_builder_updated'];
+            // Extract the fields the links were written to
+            $updatedFields = $processingResult['updated_fields'];
 
             // Extract processed link indices from processing results
             $processedLinkIndices = $processingResult['processed_link_indices'];
@@ -160,35 +153,16 @@ trait LinkProcessorDeferredResolutionTrait
                 self::stillUnresolved($deferredLinks, $processedLinkIndices)
             );
 
-            // An entry the link rewrite saves anyway carries the marker with it
-            if ($markerChanged && ! $contentUpdated && ! $pageBuilderUpdated) {
+            foreach ($updatedFields as $handle => $value) {
+                $statamicSourceEntry->set((string) $handle, $value);
+            }
+
+            // An entry the link rewrite saves carries the marker with it
+            if ($markerChanged || $updatedFields !== []) {
                 $statamicSourceEntry->save();
             }
 
-            // Check if the entry content or page_builder was modified during link processing
-            if (
-                $contentUpdated
-                || $pageBuilderUpdated
-            ) {
-                // Update the entry with the modified content if it was modified
-                if ($contentUpdated) {
-                    $statamicSourceEntry->set(
-                        'content',
-                        $content
-                    );
-                }
-
-                // Update the entry with the modified page_builder if it was modified
-                if ($pageBuilderUpdated) {
-                    $statamicSourceEntry->set(
-                        'page_builder',
-                        $pageBuilder
-                    );
-                }
-
-                // Save the updated entry to the database
-                $statamicSourceEntry->save();
-
+            if ($updatedFields !== []) {
                 // Increment the counter for successfully processed entries
                 $processedCount++;
             }
@@ -217,10 +191,7 @@ trait LinkProcessorDeferredResolutionTrait
                 $statamicSourceCollectionHandle,
                 $statamicSourceEntry,
                 $processingResult,
-                $content,
-                $pageBuilder,
-                $contentUpdated,
-                $pageBuilderUpdated,
+                $updatedFields,
                 $processedLinkIndices,
                 $entryUnresolvedLinks
             );
@@ -341,8 +312,11 @@ trait LinkProcessorDeferredResolutionTrait
      *
      * This is the core deferred link processing logic shared between
      * processDeferredInternalLinks() and DeferredProcessingCoordinator.
-     * Processes all deferred links for an entry, resolves them, updates
-     * content and page_builder fields, and returns processing results.
+     * Processes all deferred links for an entry, resolves them, replaces
+     * them in the fields that hold them, and returns processing results.
+     *
+     * A link whose page was found but that no field holds is returned as
+     * unresolved, so it is reported and keeps its marker (#1281).
      *
      * @param  Entry  $entry  The Statamic entry to process
      * @param  array<int, DeferredLinkData>  $deferredLinks  Array of deferred links
@@ -351,10 +325,7 @@ trait LinkProcessorDeferredResolutionTrait
      * @param  bool  $isFinalCall  Whether this is the final call after all content types are imported
      * @param  ?AssetImporter  $assetImporter  Optional asset importer for processing attachment URLs as files
      * @return array{
-     *     content: mixed,
-     *     page_builder: mixed,
-     *     content_updated: bool,
-     *     page_builder_updated: bool,
+     *     updated_fields: array<int|string, mixed>,
      *     processed_link_urls: list<string>,
      *     processed_link_indices: list<int>,
      *     unresolved_links: list<array{
@@ -383,17 +354,11 @@ trait LinkProcessorDeferredResolutionTrait
         $url = $entry->get('original_wordpress_url');
         ProcessingContext::setWordPressPageLink(\is_string($url) ? $url : null);
 
-        // Get the current content of the entry
-        $content = $entry->get('content');
-
-        // Get the current page_builder of the entry
-        $pageBuilder = $entry->get('page_builder');
-
-        // Track whether content has been modified during processing
-        $contentUpdated = false;
-
-        // Track whether page_builder has been modified during processing
-        $pageBuilderUpdated = false;
+        // Get the current fields of the entry
+        /** @var Collection<int|string, mixed> $entryData */
+        $entryData = $entry->data();
+        $original = $entryData->all();
+        $fields = $original;
 
         // Track which links were successfully processed for removal (by URL)
         $processedLinkUrls = [];
@@ -516,36 +481,20 @@ trait LinkProcessorDeferredResolutionTrait
                                 $processedUrl ??= $attachmentUrl;
                             }
 
-                            // Replace WordPress URL with processed URL in content and page_builder
-                            $fieldUpdates = self::processResolvedLinkInFields(
-                                $content,
-                                $pageBuilder,
+                            // Replace the WordPress URL with the processed one where the entry holds it
+                            $written = self::writeResolvedLink(
+                                $fields,
                                 $wordPressUrl,
                                 $processedUrl,
                                 $fragment,
                                 $query
                             );
 
-                            // Update content field with processed values
-                            $content = $fieldUpdates['content'];
+                            // A link already written is one the entry holds twice
+                            if (! $written && ! \in_array($wordPressUrl, $processedLinkUrls, true)) {
+                                $unresolvedLinks[] = self::unwrittenLink($entry, $linkData, $processedUrl, $isFinalCall, $output);
 
-                            // Update page_builder field with processed values
-                            $pageBuilder = $fieldUpdates['page_builder'];
-
-                            // ---
-                            // Update flags if fields were modified
-                            // ---
-
-                            // Check if content field was modified during processing
-                            if ($fieldUpdates['content_updated']) {
-                                // Mark content field as updated
-                                $contentUpdated = true;
-                            }
-
-                            // Check if page_builder field was modified during processing
-                            if ($fieldUpdates['page_builder_updated']) {
-                                // Mark page_builder field as updated
-                                $pageBuilderUpdated = true;
+                                continue;
                             }
 
                             // ---
@@ -614,40 +563,24 @@ trait LinkProcessorDeferredResolutionTrait
                 // Extract query string from resolved link
                 $query = $resolvedLink['query'];
 
-                // Process resolved link in content and page_builder fields
-                $fieldUpdates = self::processResolvedLinkInFields(
-                    $content,
-                    $pageBuilder,
+                // Store the successful conversion in the cache (use search URL as key)
+                self::rememberConversion($searchUrl, $statamicUrl);
+
+                // Replace the link where the entry holds it
+                $written = self::writeResolvedLink(
+                    $fields,
                     $wordPressUrl,
                     $statamicUrl,
                     $fragment,
                     $query
                 );
 
-                // Update content field with processed values from field updates
-                $content = $fieldUpdates['content'];
+                // A link already written is one the entry holds twice
+                if (! $written && ! \in_array($wordPressUrl, $processedLinkUrls, true)) {
+                    $unresolvedLinks[] = self::unwrittenLink($entry, $linkData, $statamicUrl, $isFinalCall, $output);
 
-                // Update page_builder field with processed values from field updates
-                $pageBuilder = $fieldUpdates['page_builder'];
-
-                // ---
-                // Update flags if fields were modified
-                // ---
-
-                // Check if content field was modified during processing
-                if ($fieldUpdates['content_updated']) {
-                    // Mark content as updated
-                    $contentUpdated = true;
+                    continue;
                 }
-
-                // Check if page_builder field was modified during processing
-                if ($fieldUpdates['page_builder_updated']) {
-                    // Mark page_builder as updated
-                    $pageBuilderUpdated = true;
-                }
-
-                // Store the successful conversion in the cache (use search URL as key)
-                self::rememberConversion($searchUrl, $statamicUrl);
 
                 // Track this link URL as successfully processed
                 $processedLinkUrls[] = $wordPressUrl;
@@ -736,13 +669,91 @@ trait LinkProcessorDeferredResolutionTrait
 
         // Return processing results
         return [
-            'content' => $content,
-            'page_builder' => $pageBuilder,
-            'content_updated' => $contentUpdated,
-            'page_builder_updated' => $pageBuilderUpdated,
+            'updated_fields' => \array_filter(
+                $fields,
+                static fn (mixed $value, int|string $handle): bool => $value !== $original[$handle],
+                ARRAY_FILTER_USE_BOTH
+            ),
             'processed_link_urls' => $processedLinkUrls,
             'processed_link_indices' => $processedLinkIndices,
             'unresolved_links' => $unresolvedLinks,
+        ];
+    }
+
+    /**
+     * Replaces a resolved link in an entry's fields.
+     *
+     * @param  array<int|string, mixed>  $fields  The entry's data, by field, which the link is replaced in
+     * @param  string  $wordPressUrl  The URL to replace
+     * @param  string  $newUrl  The URL to replace it with
+     * @param  ?string  $fragment  The fragment identifier
+     * @param  ?string  $query  The query string
+     * @return bool Whether a field holds the link
+     */
+    private static function writeResolvedLink(
+        array &$fields,
+        string $wordPressUrl,
+        string $newUrl,
+        ?string $fragment,
+        ?string $query
+    ): bool {
+        $before = $fields;
+        $fields = self::processResolvedLinkInFields($fields, $wordPressUrl, $newUrl, $fragment, $query);
+
+        if ($fields !== $before) {
+            return true;
+        }
+
+        // A button that cannot hold the entry link keeps its address, and has been reported (#1284)
+        $kept = false;
+
+        foreach ($fields as $field => $value) {
+            $values = [$field => $value];
+            $inBuilder = $field === 'content' || $field === 'page_builder';
+
+            \array_walk_recursive($values, static function (mixed $held, int|string $handle) use ($wordPressUrl, $inBuilder, &$kept): void {
+                $kept = $kept || ($held === $wordPressUrl && EntryReference::isLinkField($handle) && ($handle !== 'url' || $inBuilder));
+            });
+        }
+
+        return $kept;
+    }
+
+    /**
+     * Reports a link whose page was found but that no field of its entry holds.
+     *
+     * @param  Entry  $entry  The entry the link was read for
+     * @param  DeferredLinkData  $link  The link
+     * @param  string  $newUrl  The URL it was resolved to
+     * @param  bool  $isFinalCall  Whether this is the final call, after which nothing writes the link
+     * @param  OutputInterface  $output  Console output for user feedback
+     * @return array{
+     *     statamic_source_entry_id: mixed,
+     *     statamic_source_entry_title: mixed,
+     *     wordpress_url: string,
+     *     wordpress_post_name: string,
+     *     wordpress_post_id: string,
+     *     statamic_target_collection_handle: ?string
+     * } The link, as an unresolved one is listed
+     */
+    private static function unwrittenLink(
+        Entry $entry,
+        array $link,
+        string $newUrl,
+        bool $isFinalCall,
+        OutputInterface $output
+    ): array {
+        if ($isFinalCall) {
+            $output->writeln("  - <comment>Resolved deferred link, but no field of the entry holds it: {$link['url']} -> {$newUrl}</comment>");
+        }
+
+        return [
+            'statamic_source_entry_id' => $entry->id(),
+            'statamic_source_entry_title' => $entry->get('title') ?? 'Untitled',
+            'wordpress_url' => $link['url'],
+            'wordpress_post_name' => $link['post_name'],
+            'wordpress_post_id' => $link['post_id'],
+            'statamic_target_collection_handle' => $link['collection_handle'],
         ];
     }
 
