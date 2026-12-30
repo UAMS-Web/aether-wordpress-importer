@@ -223,24 +223,19 @@ it('reads a list of nodes in a replicator as Bard, and anything else as a replic
     'an empty replicator' => [[], []],
 ]);
 
-it('replaces the URL in each field it can, and says which', function (mixed $content, mixed $pageBuilder, mixed $newContent, mixed $newPageBuilder, bool $contentUpdated, bool $pageBuilderUpdated): void {
-    expect(LinkProcessor::processResolvedLinkInFields($content, $pageBuilder, 'https://wp.test/a/', 'statamic://entry::a', '#f', '?q'))->toBe([
-        'content' => $newContent,
-        'page_builder' => $newPageBuilder,
-        'content_updated' => $contentUpdated,
-        'page_builder_updated' => $pageBuilderUpdated,
-    ]);
+it('replaces the URL in each field that holds it', function (array $fields, array $expected): void {
+    expect(LinkProcessor::processResolvedLinkInFields($fields, 'https://wp.test/a/', 'statamic://entry::a', '#f', '?q'))->toBe($expected);
 })->with([
     'Bard content and a replicator' => [
-        [replaceUrlText('https://wp.test/a/')],
-        [['id' => 's', 'button_url' => 'https://wp.test/a/']],
-        [replaceUrlText('statamic://entry::a', ['fragment' => '#f', 'query' => '?q'])],
-        [['id' => 's', 'button_url' => 'entry::a']],
-        true,
-        true,
+        ['content' => [replaceUrlText('https://wp.test/a/')], 'page_builder' => [['id' => 's', 'button_url' => 'https://wp.test/a/']]],
+        ['content' => [replaceUrlText('statamic://entry::a', ['fragment' => '#f', 'query' => '?q'])], 'page_builder' => [['id' => 's', 'button_url' => 'entry::a']]],
     ],
-    'string content and no replicator' => ['go to https://wp.test/a/', null, 'go to statamic://entry::a', null, true, false],
-    'neither' => [null, 'https://wp.test/a/', null, 'https://wp.test/a/', false, false],
+    'the links of a replicator' => [
+        ['page_builder' => [['id' => 's', 'body' => [replaceUrlText('https://wp.test/a/')]]]],
+        ['page_builder' => [['id' => 's', 'body' => [replaceUrlText('statamic://entry::a', ['fragment' => '#f', 'query' => '?q'])]]]],
+    ],
+    'string content' => [['content' => 'go to https://wp.test/a/'], ['content' => 'go to statamic://entry::a']],
+    'neither' => [['content' => null, 'page_builder' => 'https://wp.test/a/'], ['content' => null, 'page_builder' => 'https://wp.test/a/']],
 ]);
 
 it('builds an entry reference with the query before the fragment', function (?string $fragment, ?string $query, string $reference): void {

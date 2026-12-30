@@ -949,41 +949,15 @@ class DeferredProcessingCoordinator
             // Extract processing results
             // ---
 
-            // Extract updated content field from processing results
-            $content = $processingResult['content'];
-
-            // Extract updated page_builder field from processing results
-            $pageBuilder = $processingResult['page_builder'];
-
-            // Extract content update flag from processing results
-            $contentUpdated = $processingResult['content_updated'];
-
-            // Extract page_builder update flag from processing results
-            $pageBuilderUpdated = $processingResult['page_builder_updated'];
+            // Extract the fields the links were written to
+            $updatedFields = $processingResult['updated_fields'];
 
             // Extract processed link URLs from processing results
             $processedLinkUrls = $processingResult['processed_link_urls'];
 
-            // ---
-            // Update content and page_builder if they were modified
-            // ---
-
-            // Check if content or page_builder fields were modified during processing
-            if (
-                $contentUpdated
-                || $pageBuilderUpdated
-            ) {
-                // Check if content field was modified during processing
-                if ($contentUpdated) {
-                    // Update content field with resolved links
-                    $data['content'] = $content;
-                }
-
-                // Check if page_builder field was modified during processing
-                if ($pageBuilderUpdated) {
-                    // Update page_builder field with resolved links
-                    $data['page_builder'] = $pageBuilder;
-                }
+            // Save the entry where a link was written to it
+            if ($updatedFields !== []) {
+                $data = \array_replace($data, $updatedFields);
 
                 // Reset initialPath to null so buildPath() is called instead
                 $entry->initialPath(null);
@@ -1056,10 +1030,7 @@ class DeferredProcessingCoordinator
                 $entry,
                 $data,
                 $processingResult,
-                $content,
-                $pageBuilder,
-                $contentUpdated,
-                $pageBuilderUpdated,
+                $updatedFields,
                 $processedLinkUrls
             );
         }
