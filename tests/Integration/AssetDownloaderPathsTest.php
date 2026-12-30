@@ -512,6 +512,9 @@ function assetDownloaderPathsPng(): string
 }
 
 beforeEach(function (): void {
+    // No asset is stored at any path unless a test says so. Without this the lookup reads the
+    // containers saved on disk, which a parallel process's test can have written
+    AssetFacade::swap(Mockery::mock()->shouldIgnoreMissing());
     Sleep::fake();
     FailedAssetCollector::clearFailedUrls();
     AssetDownloader::forgetWrittenAssets();
