@@ -169,7 +169,7 @@ it('leaves HTML outside a table cell as it is', function (): void {
     savedLinkEntry('clinic', 'https://example.com/clinic/');
     $data = ['code' => ['html' => '<a href="https://example.com/clinic/">x</a>']];
 
-    expect((new SavedLinkRewriter(ImportedAddresses::read()))->rewrite($data))->toBe(['data' => $data, 'changed' => 0, 'left' => []]);
+    expect((new SavedLinkRewriter(ImportedAddresses::read()))->rewrite($data))->toBe(['data' => $data, 'changed' => 0, 'left' => [], 'rootPages' => []]);
 });
 
 it('takes no entry when two came from one address, unless they are localizations of one', function (): void {
@@ -261,6 +261,7 @@ it('rewrites what the site resolves as a link, and nothing else', function (): v
         ],
         'changed' => 10,
         'left' => [],
+        'rootPages' => [],
     ]);
 });
 
@@ -269,7 +270,7 @@ it('corrects a Link field, and keeps an address the field cannot hold as an entr
     savedLinkEntry('authored');
 
     expect((new SavedLinkRewriter(ImportedAddresses::read()))->rewrite(['button_url' => $value]))
-        ->toBe(['data' => ['button_url' => $expected], 'changed' => $changed, 'left' => $left]);
+        ->toBe(['data' => ['button_url' => $expected], 'changed' => $changed, 'left' => $left, 'rootPages' => []]);
 })->with([
     'the form for text' => ['statamic://entry::clinic', 'entry::clinic', 1, []],
     'the form for text, to an entry no import wrote' => ['statamic://entry::authored', 'entry::authored', 1, []],
@@ -294,8 +295,8 @@ it('points a Link field that can hold an ending at the entry, once (#1288)', fun
     savedLinkEntry('authored');
     $rewriter = new SavedLinkRewriter(ImportedAddresses::read());
 
-    expect($rewriter->rewrite(['button_url' => $value]))->toBe(['data' => ['button_url' => $expected], 'changed' => $changed, 'left' => $left])
-        ->and($rewriter->rewrite(['button_url' => $expected]))->toBe(['data' => ['button_url' => $expected], 'changed' => 0, 'left' => $left]);
+    expect($rewriter->rewrite(['button_url' => $value]))->toBe(['data' => ['button_url' => $expected], 'changed' => $changed, 'left' => $left, 'rootPages' => []])
+        ->and($rewriter->rewrite(['button_url' => $expected]))->toBe(['data' => ['button_url' => $expected], 'changed' => 0, 'left' => $left, 'rootPages' => []]);
 })->with([
     'an address with a fragment' => ['http://example.com/clinic#map', 'entry::clinic#map', 1, []],
     'an address with a query' => ['https://example.com/clinic/?a=b c', 'entry::clinic?a=b%20c', 1, []],
@@ -312,7 +313,7 @@ it('counts each entry it is given on its own', function (): void {
     $rewriter->rewrite(['button_url' => 'https://example.com/clinic/', 'logo_link' => 'https://example.com/gone/']);
 
     expect($rewriter->rewrite(['about' => savedLinkText('https://example.com/lost/')]))
-        ->toBe(['data' => ['about' => savedLinkText('https://example.com/lost/')], 'changed' => 0, 'left' => ['https://example.com/lost/']]);
+        ->toBe(['data' => ['about' => savedLinkText('https://example.com/lost/')], 'changed' => 0, 'left' => ['https://example.com/lost/'], 'rootPages' => []]);
 });
 
 it('saves a button in the form a Link field resolves to the entry\'s address (#1284)', function (): void {
@@ -390,7 +391,7 @@ it('links an entry saved by an earlier import to one a later import adds, at the
     (new DeferredProcessingCoordinator)->processFinal('default', $output);
 
     expect(savedLinkField($location, 'about'))->toBe(savedLinkMoved('https://example.com/treatment/#risks', 'statamic://entry::treatment#risks'))
-        ->and($output->fetch())->toBe('Pointed 1 link(s) in 1 saved entries at the entries imported from their addresses.'.PHP_EOL)
+        ->and($output->fetch())->toBe('Corrected 1 link(s) in 1 saved entries.'.PHP_EOL)
         ->and(ImportWarningManager::getAllWarnings())->toBe([]);
 });
 

@@ -18,7 +18,7 @@ use UAMSWeb\Aether\WordPressImporter\Console\Commands\ImportWordPress;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\KbPageSubstitutions;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\SavedLinks\ImportedAddresses;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\SavedLinks\MenuLinks;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\SavedLinks\SiteLinks;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryFinder;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagStripper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
@@ -91,7 +91,7 @@ class NavigationMenuImporter
     /**
      * Gives the custom links of the export their place on the Statamic site (#1307).
      */
-    private ?MenuLinks $menuLinks = null;
+    private ?SiteLinks $siteLinks = null;
 
     /**
      * Import navigation menu items from WordPress XML into Statamic navigation.
@@ -125,7 +125,7 @@ class NavigationMenuImporter
         // ---
         $this->taxonomyResolver = TaxonomyNavigationResolver::fromExport($xmlParser);
         $this->sourceUrl = $xmlParser->getBaseBlogUrl();
-        $this->menuLinks = null;
+        $this->siteLinks = null;
 
         // Get all nav_menu_item posts
         $navMenuItems = $xmlParser->getItems('nav_menu_item');
@@ -961,8 +961,8 @@ class NavigationMenuImporter
         }
 
         // The addresses are read once, by the first custom link of the export
-        $this->menuLinks ??= new MenuLinks(ImportedAddresses::read(), $this->sourceUrl, MenuLinks::sitePath($site));
-        $target = $this->menuLinks->item($url);
+        $this->siteLinks ??= new SiteLinks(ImportedAddresses::read(), $this->sourceUrl, SiteLinks::sitePath($site));
+        $target = $this->siteLinks->item($url);
 
         if (isset($target['entry'])) {
             $output->writeln("  - <info>Created link to entry: '{$target['entry']}'</info>");

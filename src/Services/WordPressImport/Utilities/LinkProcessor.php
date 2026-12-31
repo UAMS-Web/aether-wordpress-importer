@@ -15,6 +15,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetUtils;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\SameSitePolicy;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\MaterializationScope;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\SavedLinks\ImportedAddresses;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\SavedLinks\SiteLinks;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Traits\DisabledUploadHandlingTrait;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Traits\LinkProcessorDeferredResolutionTrait;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Traits\LinkProcessorPostLookupTrait;
@@ -118,6 +119,16 @@ class LinkProcessor
      * The addresses the imported entries came from, once a link has needed them.
      */
     private static ?ImportedAddresses $importedAddresses = null;
+
+    /**
+     * The links typed from the root that this run read from WordPress (#1308).
+     *
+     * Every entry has to be saved before their place is known, so the pass over the saved entries at the end of the run
+     * gives it to them.
+     *
+     * @var array<string, true>
+     */
+    private static array $rootLinks = [];
 
     /**
      * Cached XML path from ProcessingContext.
@@ -338,6 +349,10 @@ class LinkProcessor
         foreach ($links as $link) {
             // Get the href attribute value from the link element
             $href = $link->getAttribute('href');
+
+            if (SiteLinks::isFromRoot($href)) {
+                self::$rootLinks[$href] = true;
+            }
 
             // Check if the link points to a supported file type
             if (self::isFileUrl($href)) {
@@ -1485,6 +1500,16 @@ class LinkProcessor
     }
 
     /**
+     * The links typed from the root that this run read from WordPress.
+     *
+     * @return array<string, true> The links, as keys
+     */
+    public static function getRootLinks(): array
+    {
+        return self::$rootLinks;
+    }
+
+    /**
      * Sets the deferred internal links array.
      *
      * Used by DeferredProcessingCoordinator to remove processed links from
@@ -1518,6 +1543,7 @@ class LinkProcessor
 
         // Forget the addresses, so the next run reads the entries this one saved
         self::$importedAddresses = null;
+        self::$rootLinks = [];
 
         // Clear the unresolved links cache
         self::$unresolvedLinksCache = [];

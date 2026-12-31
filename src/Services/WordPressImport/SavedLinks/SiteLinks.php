@@ -4,20 +4,22 @@ declare(strict_types=1);
 
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\SavedLinks;
 
+use Statamic\Facades\Data;
 use Statamic\Facades\Site;
+use Statamic\Facades\URL;
 use Statamic\Sites\Site as StatamicSite;
 
 /**
- * Gives a custom menu link its place on the Statamic site (#1307).
+ * Gives a link its place on the Statamic site: a custom menu link (#1307), or one typed from the root in content (#1308).
  *
  * The root of the WordPress site stands for the root of the Statamic site it is imported into, so on a site at
  * `/health/` a link typed as `/provider/` becomes `/health/provider/`.
  */
-final readonly class MenuLinks
+final readonly class SiteLinks
 {
     /**
      * @param  ImportedAddresses  $addresses  The addresses the imported entries came from
-     * @param  string  $source  The address of the WordPress site the menu is from, or an empty string when it is not known
+     * @param  string  $source  The address of the WordPress site the link is from, or an empty string when it is not known
      * @param  string  $path  The path of the Statamic site, as {@see self::sitePath()} gives it
      */
     public function __construct(
@@ -65,17 +67,42 @@ final readonly class MenuLinks
     public function item(
         string $url
     ): array {
-        $source = ImportedAddresses::split($this->source);
-        $address = self::isFromRoot($url) && $source !== null ? 'https://'.$source[1].$url : $url;
+        $address = $this->address($url);
         $parts = ImportedAddresses::split($address);
 
         // A menu item that links to an entry cannot also hold a query or a fragment
         $entry = $parts !== null && $parts[2] === '' ? $this->addresses->find($address) : null;
 
-        if ($entry !== null) {
-            return ['entry' => $entry];
-        }
+        return $entry === null ? ['url' => $this->place($url)] : ['entry' => $entry];
+    }
 
+    /**
+     * The WordPress address a link leads to.
+     *
+     * @param  string  $url  The link as typed
+     * @return string The address in full, or the link when it was not typed from the root or its site is not known
+     */
+    public function address(
+        string $url
+    ): string {
+        $source = ImportedAddresses::split($this->source);
+
+        return self::isFromRoot($url) && $source !== null ? 'https://'.$source[1].$url : $url;
+    }
+
+    /**
+     * The address of a link on the Statamic site.
+     *
+     * A link to another site, to a file, or to a screen of WordPress itself is left as typed.
+     *
+     * @param  string  $url  The link as typed
+     * @return string The address
+     */
+    public function place(
+        string $url
+    ): string {
+        $source = ImportedAddresses::split($this->source);
+        $parts = ImportedAddresses::split($this->address($url));
         $isOnSource = $source !== null && $parts !== null && self::isUnder($parts[0], $source[0]);
 
         if (
@@ -83,19 +110,31 @@ final readonly class MenuLinks
             || (! self::isFromRoot($url) && ! $isOnSource)
             || \preg_match('~/wp-(?:admin|content|login\.php)~', $url) === 1
         ) {
-            return ['url' => $url];
+            return $url;
         }
 
         $path = \preg_replace('~\Ahttps?://[^/?#]+~i', '', $url) ?? $url;
 
         if (self::isUnder($path, $this->path)) {
-            return ['url' => $path];
+            return $path;
         }
 
         // The path of a WordPress site that has one is not part of the address on the Statamic site
         $below = $isOnSource ? \substr($path, \strlen($source[0]) - \strlen($source[1])) : $path;
 
-        return ['url' => $this->path.(\str_starts_with($below, '/') ? '' : '/').$below];
+        return $this->path.(\str_starts_with($below, '/') ? '' : '/').$below;
+    }
+
+    /**
+     * Whether the Statamic root site has a page at a link typed from the root, which an editor may have meant.
+     *
+     * @param  string  $url  The link
+     * @return bool True when it has
+     */
+    public static function opensRootPage(
+        string $url
+    ): bool {
+        return self::isFromRoot($url) && Data::findByRequestUrl(URL::makeAbsolute($url)) !== null;
     }
 
     /**

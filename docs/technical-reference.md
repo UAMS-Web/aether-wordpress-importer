@@ -193,7 +193,7 @@ When the `nav_menu_item` content type is selected, the command uses the `Navigat
 
 1. **Primary Navigation Confirmation**: Uses `NavigationMenuSelector::confirmActivePrimaryNavigation()` to prompt the user to confirm if there's an active menu in the primary navigation position
 2. **Menu Selection**: Uses `NavigationMenuSelector::selectNavigationMenu()` to display available navigation menus and allow the user to select which menu to import
-3. **Menu Import**: Uses `NavigationMenuImporter::importNavigationMenu()` to process the selected menu items and create Statamic navigation items. A custom link goes through `SavedLinks\MenuLinks`, which gives the imported entry or the address under the Statamic site's path (#1307); `SavedLinks\SavedMenus` does the same for a saved menu in `statamic:import:link-imported-entries`
+3. **Menu Import**: Uses `NavigationMenuImporter::importNavigationMenu()` to process the selected menu items and create Statamic navigation items. A custom link goes through `SavedLinks\SiteLinks`, which gives the imported entry or the address under the Statamic site's path (#1307); `SavedLinks\SavedMenus` does the same for a saved menu in `statamic:import:link-imported-entries`, and `SavedLinks\SavedLinkPass` for a link typed from the root in a saved entry, there and at the end of every import (#1308)
 
 The navigation import process skips the standard content scanning and validation steps since navigation items have different requirements and processing logic.
 
