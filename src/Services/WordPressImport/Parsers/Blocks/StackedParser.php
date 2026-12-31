@@ -550,24 +550,16 @@ class StackedParser
                 $body = 'Placeholder Item Body — Please Replace';
             }
 
-            // Import image
-            $image = null;
-
-            // Check if stacked section image is provided
-            if (
-                $section['stacked_section_image'] !== ''
-            ) {
-                // Import image with disabled upload handling
-                $image = ImageProcessor::importImageWithDisabledUploadHandling(
-                    $section['stacked_section_image'],
-                    $site,
-                    $assetImporter,
-                    $output,
-                    $attachments,
-                    'stacked image',
-                    'StackedParser::processItems'
-                );
-            }
+            // Import image with disabled upload handling; a section without one gives null
+            $image = ImageProcessor::importImageWithDisabledUploadHandling(
+                $section['stacked_section_image'],
+                $site,
+                $assetImporter,
+                $output,
+                $attachments,
+                'stacked image',
+                'StackedParser::processItems'
+            );
 
             $hasImage = $image !== null && $image !== '';
 
