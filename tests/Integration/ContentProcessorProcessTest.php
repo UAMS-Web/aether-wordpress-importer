@@ -311,6 +311,15 @@ it('records the page\'s context and returns nothing for empty content', function
         ->and(ProcessingContext::getWordPressPostId())->toBe('42');
 });
 
+it('never starts the page builder for a page with no text', function (string $content): void {
+    $fakes = contentProcessFakes();
+
+    $result = contentProcess($fakes['processor'], $content, 'pages', ['blueprint' => 'landing_page']);
+
+    expect($result)->toBe(['content' => [], 'page_builder' => []])
+        ->and($fakes['builder']->calls)->toBe([['reset']]);
+})->with(['nothing' => [''], 'only spaces and line breaks' => [" \n\t "]]);
+
 it('names the post after its slug, its title, its id, or nothing, unless it already has a name', function (array $data, ?string $slug, string $title, string $id, string $name): void {
     $fakes = contentProcessFakes();
 
