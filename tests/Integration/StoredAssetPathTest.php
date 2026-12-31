@@ -13,11 +13,13 @@ declare(strict_types=1);
  * @command  php vendor/bin/pest tests/Integration/StoredAssetPathTest.php
  */
 
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
 use Statamic\Assets\AssetContainer as ConcreteAssetContainer;
+use Statamic\Facades\Asset as AssetFacade;
 use Statamic\Facades\AssetContainer;
 use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
 use Symfony\Component\Console\Output\BufferedOutput;
@@ -232,6 +234,18 @@ it('uses the oldest file without a number when several record the address (#1306
 
     expect(storedPathImport($url))->toBe('news/2023-11-scan.png')
         ->and(storedPathFiles())->toHaveCount(3);
+});
+
+it('passes over a stored file whose details cannot be read (#1306)', function (): void {
+    $url = 'https://93.184.216.34/pictures/scan.png';
+    storedPathEarlier('news/2023-11-scan.png', $url);
+    $new = 'news/'.storedPathNow('scan.png');
+
+    expect(StoredAssetPath::find($url, 'images', $new, null))->toBe('news/2023-11-scan.png');
+
+    AssetFacade::shouldReceive('find')->andThrow(new UniqueConstraintViolationException('mysql', 'insert', [], new RuntimeException('Duplicate entry')));
+
+    expect(StoredAssetPath::find($url, 'images', $new, null))->toBe($new);
 });
 
 it('keeps the name of a dated upload, whatever address the file records (#1306)', function (string $url): void {
