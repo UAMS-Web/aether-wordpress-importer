@@ -39,15 +39,14 @@ final class SavedLinkPass
         $addresses = ImportedAddresses::read();
         $rewriter = new SavedLinkRewriter($addresses, $typed);
         $sites = self::sites();
-        $links = [];
         $result = ['links' => 0, 'entries' => 0, 'left' => [], 'rootPages' => []];
 
         foreach (self::entries() as $id => $entry) {
             // A person or a location can be saved on another Statamic site than the pages of its WordPress site
             $source = $entry['source'];
             $site = $sites[$source] ?? $entry['site'];
-            $links[$source][$site] ??= $source === '' ? null : new SiteLinks($addresses, 'https://'.$source, SiteLinks::sitePath($site));
-            $rewritten = $rewriter->rewrite($entry['data'], $links[$source][$site]);
+            $links = $source === '' ? null : new SiteLinks($addresses, 'https://'.$source, SiteLinks::sitePath($site));
+            $rewritten = $rewriter->rewrite($entry['data'], $links);
 
             foreach (['left', 'rootPages'] as $kind) {
                 foreach ($rewritten[$kind] as $address) {
