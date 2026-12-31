@@ -234,11 +234,14 @@ it('takes no other image for the one an address names (#1301)', function (string
 })->with(['an image extension of its own' => 'scan.png', 'a file stored under its own name' => 'scan.300x300']);
 
 it('numbers an additional copy before the extension it added (#1301)', function (): void {
+    // The first number is taken, so code that looks for a taken name stops there instead of counting forever
+    File::ensureDirectoryExists(imageNameRoot().'/news');
+    File::put(imageNameRoot().'/news/2026-12-scan.300x300-1.jpg', imageNameBytes('jpg'));
     imageNameServe('jpg');
     imageNameImport('scan.300x300');
 
-    expect(imageNameImport('scan.300x300', behavior: 'Create an additional file'))->toBe('news/2026-12-scan.300x300-1.jpg')
-        ->and(imageNameFiles())->toBe(['2026-12-scan.300x300-1.jpg', '2026-12-scan.300x300.jpg']);
+    expect(imageNameImport('scan.300x300', behavior: 'Create an additional file'))->toBe('news/2026-12-scan.300x300-2.jpg')
+        ->and(imageNameFiles())->toBe(['2026-12-scan.300x300-1.jpg', '2026-12-scan.300x300-2.jpg', '2026-12-scan.300x300.jpg']);
 });
 
 it('keeps and lists a file whose type cannot be told, on each import (#1301)', function (): void {

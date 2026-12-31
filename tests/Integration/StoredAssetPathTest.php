@@ -181,14 +181,18 @@ it('stores one file for an address with a character Statamic replaces (#1306)', 
 
 it('skips or numbers the file an earlier month stored (#1306)', function (string $behavior, string $path, array $files): void {
     $url = 'https://93.184.216.34/pictures/scan.png';
+
+    // The first number is taken, so code that looks for a taken name stops there instead of counting forever
+    File::ensureDirectoryExists(storedPathRoot().'/news');
+    File::put(storedPathRoot().'/news/2023-11-scan-1.png', 'a numbered file');
     storedPathEarlier('news/2023-11-scan.png', $url);
 
     expect(storedPathImport($url, $behavior))->toBe($path)
         ->and(storedPathFiles())->toBe($files)
         ->and(\file_get_contents(storedPathRoot().'/news/2023-11-scan.png'))->toBe('an earlier file');
 })->with([
-    'skip' => ['Skip matching files', 'news/2023-11-scan.png', ['2023-11-scan.png']],
-    'additional' => ['Create an additional file', 'news/2023-11-scan-1.png', ['2023-11-scan-1.png', '2023-11-scan.png']],
+    'skip' => ['Skip matching files', 'news/2023-11-scan.png', ['2023-11-scan-1.png', '2023-11-scan.png']],
+    'additional' => ['Create an additional file', 'news/2023-11-scan-2.png', ['2023-11-scan-1.png', '2023-11-scan-2.png', '2023-11-scan.png']],
 ]);
 
 it('takes no file that another address stored (#1306)', function (string $url, string $earlier, ?string $recorded): void {
