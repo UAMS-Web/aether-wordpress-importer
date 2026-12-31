@@ -543,6 +543,110 @@ it('reports a provider whose slug an entry made by hand holds, on every run, and
     'an unpublished provider' => ['christine-chapel', '302', 'Christine Chapel', true, 'they are not both published'],
 ]);
 
+it('fills in the entry a person made by hand for a provider, and keeps its values on every run (#1303)', function (string $field, mixed $value, bool $published): void {
+    $entry = providerHandMade('dr-mccoy', $published);
+    $title = ['id' => 'own', 'type' => 'faculty_role_title', 'enabled' => true, 'title' => ['value' => 'Dean']];
+    $entry->merge([$field => $value, 'gender' => 'Other', 'bio_clinical' => 'Own.', 'job_title' => [$title]]);
+    $entry->save();
+    $stored = [];
+
+    foreach ([1, 2] as $run) {
+        ImportWarningManager::clearWarnings();
+        $result = providerImportRun();
+        $person = providerEntry('dr-mccoy');
+        $titles = $person->get('job_title');
+        $stored[] = $titles;
+
+        expect($person->id())->toBe('6f1c2f7e-8a34-4b0e-9d2a-1234567890ab')
+            ->and($person->published())->toBe($published)
+            ->and($person->get('title'))->toBe('Made by hand')
+            ->and($person->get('gender'))->toBe('Other')
+            ->and($person->get('bio_clinical'))->toBe('Own.')
+            ->and($person->get($field))->toBe($value)
+            ->and($person->get('npi'))->toBe('1234567890')
+            ->and($person->get('clinical_focus'))->toBe(providerBody())
+            ->and($person->get('wordpress_source'))->toBe(['site' => 'example.test', 'id' => 301, 'type' => 'post'])
+            ->and($person->get('original_wordpress_url'))->toBe('https://example.test/provider/leonard-mccoy/')
+            ->and(\is_array($titles) ? $titles[0] : null)->toBe($title)
+            ->and(\is_array($titles) ? \count($titles) : 0)->toBeGreaterThan(1)
+            ->and(providerSlugCount('leonard-mccoy'))->toBe(0)
+            // Text the entry holds is not converted, so no link is held back for it
+            ->and($result['converted'])->toBe($run === 1 ? ['<p>Focus.</p>'] : [])
+            ->and($result['output'])->toContain("Filling in the entry 'dr-mccoy', which was made by hand for this provider.")
+            ->and(ProviderRelationshipMapper::hostEntries('people', 'default', '301', 'example.test'))->toBe(['6f1c2f7e-8a34-4b0e-9d2a-1234567890ab'])
+            ->and(ImportWarningManager::getWarnings('content', 'provider_person_not_matched'))->toBe([])
+            ->and(ImportWarningManager::getWarnings('content', 'provider_slug_shared'))->toBe([])
+            ->and(str_contains((string) json_encode(ImportWarningManager::getWarnings('content', 'provider_values_to_check')), 'made by hand and is not published'))->toBe(! $published);
+    }
+
+    // The second run adds no title
+    expect($stored[1])->toBe($stored[0]);
+})->with([
+    'the same NPI' => ['npi', '1234567890', true],
+    'the same address' => ['clinical_profile_url', 'http://example.test/provider/leonard-mccoy', true],
+    'an entry that is not published' => ['npi', '1234567890', false],
+]);
+
+it('fills in the worker fields an entry made by hand leaves empty, by the answers it gives, and keeps those (#1303)', function (bool $published, array $held, array $expected): void {
+    $entry = providerHandMade('leonard-mccoy', $published);
+    $entry->merge(['npi' => '1234567890', ...$held]);
+    $entry->save();
+
+    foreach ([1, 2] as $run) {
+        providerImportRun();
+        $person = providerEntry('leonard-mccoy');
+
+        expect($person->id())->toBe('6f1c2f7e-8a34-4b0e-9d2a-1234567890ab')
+            ->and(providerWorker('leonard-mccoy'))->toBe($expected, "run {$run}")
+            ->and($person->get('clinical_role_query'))->toBe($held['clinical_role_query'] ?? true)
+            ->and($person->get('direct_patient_care_query'))->toBeTrue();
+    }
+})->with([
+    'no answer' => [true, [], [true, 'employee', 'regular']],
+    'no answer, unpublished' => [false, [], [true, 'employee', 'regular']],
+    'not a worker, unpublished' => [false, ['uams_worker_query' => false], [false, null, null]],
+    'a contingent worker, unpublished' => [false, ['uams_worker_subtype' => 'contingent'], [true, 'contingent', null]],
+    'not in a clinical role' => [true, ['clinical_role_query' => false], [true, 'employee', 'regular']],
+]);
+
+it('skips a provider whose entry a person made by hand, without changing or reporting it (#1303)', function (): void {
+    $entry = providerHandMade('leonard-mccoy', true);
+    $entry->set('npi', '1234567890');
+    $entry->save();
+    $before = providerStoredData($entry);
+
+    $run = providerImportRun('Skip matching files');
+
+    expect(providerStoredData(providerEntry('leonard-mccoy')))->toBe($before)
+        ->and($run['output'])->toContain("Skipped entry 'leonard-mccoy' as it already exists.")
+        ->and(ImportWarningManager::getWarnings('content', 'provider_slug_shared'))->toBe([]);
+});
+
+it('writes a second entry under "Create an additional file", or when the person made by hand has another NPI (#1303)', function (string $behavior, array $data, array $conflicts): void {
+    $entry = providerHandMade('dr-mccoy', true);
+    $entry->merge($data);
+    $entry->save();
+    $before = providerStoredData($entry);
+
+    $output = providerImportRun($behavior)['output'];
+
+    expect(providerStoredData(providerEntry('dr-mccoy')))->toBe($before)
+        ->and(providerSlugCount('leonard-mccoy'))->toBe(1)
+        ->and(array_column(ImportWarningManager::getWarnings('content', 'provider_person_not_matched'), 'detail'))->toBe($conflicts);
+
+    foreach ($conflicts as $conflict) {
+        \assert(\is_string($conflict));
+        expect($output)->toContain("Provider 301 'Leonard H. McCoy, M.D.': {$conflict}.".PHP_EOL);
+    }
+})->with([
+    'an additional file' => ['Create an additional file', ['npi' => '1234567890'], []],
+    'another NPI' => [
+        'Overwrite matching files',
+        ['npi' => '1111111111', 'clinical_profile_url' => 'https://example.test/provider/leonard-mccoy/'],
+        ["clinical_profile_url 'example.test/provider/leonard-mccoy' is held by entry 6f1c2f7e-8a34-4b0e-9d2a-1234567890ab, which has another npi"],
+    ],
+]);
+
 it('reports no provider without such a pair, one that updates its own entry included (#1302)', function (): void {
     foreach (['Overwrite matching files', 'Overwrite matching files', 'Skip matching files'] as $behavior) {
         providerImportRun($behavior);
