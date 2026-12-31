@@ -64,6 +64,14 @@ it('looks past an imported entry with the same slug', function (): void {
     expect(HandMadeSlugHolder::find(slugHolderImported())?->id())->toBe('made-by-hand');
 });
 
+it('describes an entry that has no ID yet without one', function (): void {
+    $unsaved = EntryFacade::make();
+    \assert($unsaved instanceof Entry);
+
+    expect(HandMadeSlugHolder::describe(slugHolderImported(), $unsaved))
+        ->toStartWith("the slug 'probe' is also held by entry , which was not imported;");
+});
+
 /**
  * The imported entry the search starts from.
  */
