@@ -23,9 +23,9 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPres
  * Each term is matched to the entry of its family whose slug equals its slug, then to the
  * one whose title equals its name, and an entry is created only when neither exists. A
  * matched entry keeps its blueprint, so a division stays one, and a value is written only
- * where that blueprint has the field. Its data is replaced, so a value added by hand does not
- * survive, unless the run leaves existing items alone, when a matched entry is only pointed at
- * (#819). An entry is saved only when its data changed, so a re-run that reads the same values
+ * where that blueprint has the field. A field the import writes is replaced whole, and a field
+ * it has no value for keeps the one the entry holds (#1294). A run that leaves existing items
+ * alone only points at a matched entry (#819). An entry is saved only when its data changed, so a re-run that reads the same values
  * writes nothing. Each entry also records the term it came from in `wordpress_source` (#938). A
  * missing or different stamp counts as a change, so a re-run stamps an entry written before the
  * key existed; an entry left as it is (#819) is not stamped. The import owns only the entries it imports: an entry no term matches is not
@@ -83,7 +83,7 @@ abstract class FacilityEntryWriter
      * @param  int  $index  The facility's position in the list written
      * @param  Entry  $entry  The entry
      * @param  array<string, mixed>  $values  The mapped values, with the region resolved
-     * @return array<string, mixed> The values to write
+     * @return array<string, mixed> The values to write. A field given null is cleared, and one left out keeps what the entry holds
      */
     protected function valuesFor(int $index, Entry $entry, array $values): array
     {
@@ -348,10 +348,14 @@ abstract class FacilityEntryWriter
     }
 
     /**
-     * Replace the entry's data with the values its blueprint has a field for.
+     * Write the values the entry's blueprint has a field for, and keep the ones it holds in the
+     * other fields.
+     *
+     * A stored value stays when the import has nothing to replace it with (#1294). One in a field
+     * the blueprint no longer has, such as the address fields before `address`, is dropped.
      *
      * @param  Entry  $entry  The entry
-     * @param  array<string, mixed>  $values  The values, keyed by field handle
+     * @param  array<string, mixed>  $values  The values, keyed by field handle, null for a field to clear
      * @param  array<string, array{site: string, id: int, type: string}>  $stamp  The `wordpress_source` to record, or nothing
      * @return bool Whether the entry held anything else, or a different source
      */
@@ -379,14 +383,19 @@ abstract class FacilityEntryWriter
         $new = [];
 
         foreach (self::filled($values) as $handle => $value) {
-            // The title is the entry's own; every other field must be on the blueprint. An entry
-            // in a collection with blueprints always resolves one, so the type check only narrows
-            // @pest-mutate-ignore: InstanceOfToTrue
-            if ($handle !== 'title' && (! $blueprint instanceof Blueprint || $blueprint->hasField($handle) !== true)) {
+            // The title is the entry's own; every other field must be on the blueprint
+            if ($handle !== 'title' && ! self::hasField($blueprint, $handle)) {
                 continue;
             }
 
             $new[$handle] = $this->toStore($entry, $handle, $value, $current[$handle] ?? null);
+        }
+
+        // A field the values name is the import's, null included; every other one is the entry's
+        foreach (\array_diff_key($current, $values) as $handle => $value) {
+            if (self::hasField($blueprint, $handle)) {
+                $new[$handle] = $value;
+            }
         }
 
         // The order the fields are stored in says nothing about the values
@@ -401,6 +410,20 @@ abstract class FacilityEntryWriter
         $entry->data([...$new, ...$sourceData, ...$record]);
 
         return true;
+    }
+
+    /**
+     * Whether an entry's blueprint has a field.
+     *
+     * @param  mixed  $blueprint  The blueprint the entry answers
+     * @param  string  $handle  The field
+     */
+    private static function hasField(mixed $blueprint, string $handle): bool
+    {
+        // An entry in a collection with blueprints always resolves one, so the check only narrows the type
+        // owner: @joshdaugherty, review: 2027-03-30
+        // @pest-mutate-ignore: InstanceOfToTrue
+        return $blueprint instanceof Blueprint && $blueprint->hasField($handle) === true;
     }
 
     /**

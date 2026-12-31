@@ -1292,7 +1292,7 @@ describe('blocks in an HTML string', function (): void {
         ]);
     });
 
-    it('keeps an empty set and drops a block whose parser returns none', function (): void {
+    it('drops a block whose parser returns an empty set or none (#1292)', function (): void {
         $calls = new AcfBlockCalls;
         $calls->returns['cta'] = [];
         $calls->returns['section'] = null;
@@ -1303,7 +1303,7 @@ describe('blocks in an HTML string', function (): void {
             '<!-- wp:acf/cta {"data":{}} /--><!-- wp:acf/uams-section {"data":{}} /--><!-- wp:acf/link-list {"data":{}} /-->'
         );
 
-        expect($result)->toBe(['acfSets' => [[], ['set' => 'linkList']], 'remainingHtml' => ''])
+        expect($result)->toBe(['acfSets' => [['set' => 'linkList']], 'remainingHtml' => ''])
             ->and($calls->names())->toBe(['cta', 'section', 'linkList']);
     });
 

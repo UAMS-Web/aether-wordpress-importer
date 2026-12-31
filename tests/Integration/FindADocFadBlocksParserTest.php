@@ -121,17 +121,26 @@ it('maps a recognitions block onto the providers set filtered to the matching li
         ->and(ImportWarningManager::getWarningsByCategory('content'))->toBe([]);
 });
 
-it('skips a recognitions block whose list the host does not hold or the export does not name', function (string $listId, array $terms): void {
-    $set = fadbRecognitions(['castle-connolly-top-doctors-2024' => 'list-1'])
-        ->parse(['data' => ['select_recognition_list' => $listId]], 'default', $terms, 'castle');
+it('skips a recognitions block whose list the host does not hold or the export does not name', function (string $listId, array $terms, string $list): void {
+    ProcessingContext::setWordPressPageLink('https://old.test/castle/');
 
+    $set = fadbRecognitions(['castle-connolly-top-doctors-2024' => 'list-1'])
+        ->parse(['data' => ['select_recognition_list' => $listId]], 'health', $terms, 'castle');
+
+    // The summary names the page and the list (#1292)
     expect($set)->toBe([])
-        ->and(ImportWarningManager::getWarningsByCategory('content'))->toBe([]);
+        ->and(ImportWarningManager::getWarningsByCategory('content'))->toBe(['fad_recognition_list_not_found' => [[
+            'site' => 'health',
+            'page_slug' => 'castle',
+            'page_url' => 'https://old.test/castle/',
+            'term_id' => $listId,
+            'list' => $list,
+        ]]]);
 })->with([
-    'a list the host lacks' => ['7893', [fadbTerm('7893', 'recognition', 'other-list', 'Other List')]],
-    'a term the export lacks' => ['9999', [fadbTerm('7893', 'recognition', 'castle-connolly-top-doctors-2024', 'Castle')]],
-    'no list' => ['', []],
-    'a term of another taxonomy' => ['7893', [fadbTerm('7893', 'category', 'castle-connolly-top-doctors-2024', 'Castle')]],
+    'a list the host lacks' => ['7893', [fadbTerm('7893', 'recognition', 'other-list', '&lt;b&gt;Other&lt;/b&gt; List')], 'Other List'],
+    'a term the export lacks' => ['9999', [fadbTerm('7893', 'recognition', 'castle-connolly-top-doctors-2024', 'Castle')], ''],
+    'no list' => ['', [], ''],
+    'a term of another taxonomy' => ['7893', [fadbTerm('7893', 'category', 'castle-connolly-top-doctors-2024', 'Castle')], ''],
 ]);
 
 it('maps a locations facet template onto the locations table and does not report its search facet', function (): void {
@@ -248,6 +257,45 @@ it('keeps the list name when no empty section comes just before the recognitions
 
     expect($alone[0])->toMatchArray(['block_heading' => 'Castle Connolly Top Doctors 2024'])
         ->and($afterOther[1])->toMatchArray(['block_heading' => 'Castle Connolly Top Doctors 2024'])
+        ->and(fadbWarnings('fad_heading_from_section'))->toBe([]);
+});
+
+it('leaves no empty item where a block was skipped, and keeps the block after it (#1292)', function (string $skipped): void {
+    $html = $skipped.'<!-- wp:acf/uamswp-fad-facetwp-blocks {"name":"acf/uamswp-fad-facetwp-blocks","data":{"facetwp_block_heading":"Phones","facetwp_block_facet_template":"location_list"}} /-->';
+    /** @var AssetImporter&MockInterface $assets */
+    $assets = Mockery::mock(AssetImporter::class)->shouldIgnoreMissing();
+
+    // Both callers of the block parser keep any set that is not null
+    $fromNodes = fadbParseBlocks($html, []);
+    $fromHtml = (new AcfBlockParser(findADocRecognitionsParser: fadbRecognitions(['castle-connolly-top-doctors-2024' => 'list-1'])))
+        ->parseAcfBlocksFromHtml($html, 'default', $assets, new NullOutput, [], [], [], 'castle')['acfSets'];
+
+    expect($fromNodes)->toHaveCount(2)
+        ->and($fromNodes[0])->toBeNull()
+        ->and($fromNodes[1])->toMatchArray(['block_heading' => 'Phones'])
+        ->and($fromHtml)->toHaveCount(1)
+        ->and(data_get($fromHtml, '0'))->toMatchArray(['block_heading' => 'Phones']);
+})->with([
+    'a recognitions block' => ['<!-- wp:acf/fad-recognitions {"name":"acf/fad-recognitions","data":{"select_recognition_list":"1"}} /-->'],
+    'a facets block' => ['<!-- wp:acf/uamswp-fad-facetwp-blocks {"name":"acf/uamswp-fad-facetwp-blocks","data":{"facetwp_block_facet_template":"news_list"}} /-->'],
+]);
+
+it('leaves no empty item where an image-side block has no picture (#1292)', function (): void {
+    /** @var AssetImporter&MockInterface $assets */
+    $assets = Mockery::mock(AssetImporter::class)->shouldIgnoreMissing();
+    $assets->shouldReceive('getUploadImages')->andReturn(true);
+
+    $html = '<!-- wp:acf/image-side {"name":"acf/image-side","data":{"side_image_heading":"About us"}} /-->';
+
+    expect((new AcfBlockParser)->parseAcfBlocksFromHtml($html, 'default', $assets, new NullOutput, [], [], [], 'castle'))
+        ->toBe(['acfSets' => [], 'remainingHtml' => '']);
+});
+
+it('gives a skipped block no item and reports no pairing when an empty section comes before it (#1292)', function (): void {
+    $html = '<!-- wp:acf/uams-section {"name":"acf/uams-section","data":{"section_heading":"Awards"}} --><!-- /wp:acf/uams-section -->'
+        .'<!-- wp:acf/fad-recognitions {"name":"acf/fad-recognitions","data":{"select_recognition_list":"1"}} /-->';
+
+    expect(fadbParseBlocks($html, []))->toBe([null, null])
         ->and(fadbWarnings('fad_heading_from_section'))->toBe([]);
 });
 

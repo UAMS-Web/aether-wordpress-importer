@@ -28,6 +28,9 @@ final class UnresolvedLinkMarkers
     /**
      * The links earlier invocations left unresolved, by the id of the entry that holds them.
      *
+     * An entry of a collection such as `people` is on the default site, whatever site the run was for, so its links
+     * say which site they belong to (#1289).
+     *
      * @param  string  $site  The Statamic site handle
      * @return array<string, list<DeferredLinkData>> The links, for each entry carrying a marker
      */
@@ -35,7 +38,6 @@ final class UnresolvedLinkMarkers
         string $site
     ): array {
         $query = EntryQueryHelper::query();
-        $query->where('locale', $site);
         // Only narrows what is loaded: an entry without the marker yields no links below
         // @pest-mutate-ignore: RemoveMethodCall
         $query->whereNotNull(self::KEY);
@@ -54,8 +56,12 @@ final class UnresolvedLinkMarkers
 
             if (\is_string($id)) {
                 $links = self::links($entry->get(self::KEY));
+                $collection = $entry->collectionHandle();
+                $isOfSite = \is_string($collection) && DefaultSiteCollections::contains($collection)
+                    ? isset(\array_column($links, null, 'site')[$site])
+                    : $entry->locale() === $site;
 
-                if ($links !== []) {
+                if ($isOfSite && $links !== []) {
                     $carried[$id] = $links;
                 }
             }

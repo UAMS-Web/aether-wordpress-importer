@@ -1168,6 +1168,33 @@ class LinkProcessor
     }
 
     /**
+     * Reports a link to an entry that is not published, which leads visitors nowhere until it is (#1285).
+     *
+     * The export search finds an unpublished post by the address it would have when published.
+     *
+     * @param  Entry  $target  The entry the link points to
+     * @param  string  $wordPressUrl  The link as written
+     * @return bool Whether the entry is not published
+     */
+    private static function reportUnpublishedTarget(
+        Entry $target,
+        string $wordPressUrl
+    ): bool {
+        if ($target->published() === true) {
+            return false;
+        }
+
+        ImportWarningManager::addWarning('content', 'link_to_unpublished_entry', [
+            'page_url' => ProcessingContext::getWordPressPageLink(),
+            'url' => $wordPressUrl,
+            'entry' => self::normalizeEntryId($target->id()),
+            'consequence' => 'the link points to the imported page, which visitors cannot open until it is published',
+        ]);
+
+        return true;
+    }
+
+    /**
      * Converts the WordPress post found for an internal link to a Statamic entry
      * reference, or to the imported file for an attachment.
      *
@@ -1253,26 +1280,14 @@ class LinkProcessor
 
         // Check if we have a target collection handle to search
         if ($statamicTargetCollectionHandle !== null) {
-            // Try to find the entry by slug if post name is not empty. The cached
-            // item serves: the reference is built from the entry's ID, which a stale
-            // cached copy shares, so a fresh read would change nothing returned here.
-            if ($wordPressPostName !== '') {
-                $statamicTargetEntry = EntryFinder::findEntryBySlug(
-                    $statamicTargetCollectionHandle,
-                    $wordPressPostName,
-                    // @pest-mutate-ignore: FalseToTrue
-                    false,
-                    $statamicSiteHandle
-                );
-            }
-
-            // Otherwise try to find the entry by WordPress post ID. A fresh lookup
-            // evicts each candidate's cached item from the Stache, but the
+            // A fresh lookup evicts the entry's cached item from the Stache, but the
             // reference is built from the entry's ID, which a stale cached copy
             // shares, so it changes nothing this method returns.
-            $statamicTargetEntry ??= EntryFinder::findEntryByWordPressId(
+            $statamicTargetEntry = EntryFinder::findEntryForLink(
                 $statamicTargetCollectionHandle,
                 $wordPressPostId,
+                $wordPressPostName,
+                $searchUrl,
                 // @pest-mutate-ignore: TrueToFalse
                 true,
                 $statamicSiteHandle
@@ -1288,8 +1303,10 @@ class LinkProcessor
                 $query
             );
 
-            // Store the successful conversion in the cache (use search URL as key)
-            self::rememberConversion($searchUrl, $statamicUrl);
+            // Store the successful conversion in the cache (use search URL as key), unless each link needs reporting
+            if (! self::reportUnpublishedTarget($statamicTargetEntry, $wordPressUrl)) {
+                self::rememberConversion($searchUrl, $statamicUrl);
+            }
 
             // Inform user of successful link conversion
             $output->writeln("  - <info>{$conversion}: {$wordPressUrl} -> {$statamicUrl}</info>");
