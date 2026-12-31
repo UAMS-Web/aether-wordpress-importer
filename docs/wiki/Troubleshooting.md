@@ -8,6 +8,7 @@ One entry per symptom, as you meet it: the message or behavior, its cause, and t
 - [Imported content looks wrong after a warning](#imported-content-looks-wrong-after-a-warning)
 - [A warning names an export part that could not be parsed](#a-warning-names-an-export-part-that-could-not-be-parsed)
 - [An unattended run imports one type and exits non-zero](#an-unattended-run-imports-one-type-and-exits-non-zero)
+- [The summary reports a side-by-side button without an address](#the-summary-reports-a-side-by-side-button-without-an-address)
 - [A run lists locations that could not be written and exits non-zero](#a-run-lists-locations-that-could-not-be-written-and-exits-non-zero)
 - [A site's news page is not designated](#a-sites-news-page-is-not-designated)
 - [A reusable block is referenced but is not in the export](#a-reusable-block-is-referenced-but-is-not-in-the-export)
@@ -104,6 +105,14 @@ Warnings of type `block_kept_incomplete` each name a page, a block, its heading 
 **Cause:** the Find-a-Doc or logo list block has no usable value for those fields in WordPress. The block is imported with them empty.
 
 **Fix:** open the page in the Control Panel and fill in the fields. A block without a heading shows nothing on the front end until then, and a logo list without a category is switched off: choose a category, then turn on **Included in output** for the block. A Find-a-Doc block's description is optional, so an empty one is imported empty and not reported.
+
+## The summary reports a side-by-side button without an address
+
+Warnings of type `side_by_side_button_without_address` each name a page, a block's heading and the text of its button.
+
+**Cause:** the button has text and no address in WordPress. The block is imported as **Paragraph only**, without the button.
+
+**Fix:** where the page needs the button, open it in the Control Panel, change the block's **Text Configuration** to **Paragraph and button**, and fill in the paragraph, the button's text and its address. Or add the address in WordPress and import the page again.
 
 ## A run lists locations that could not be written and exits non-zero
 

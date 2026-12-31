@@ -769,6 +769,7 @@ The following classes in `src/Services/WordPressImport/Parsers/Blocks` handle sp
 - **Key Functionality**:
   - Converts ACF Side-by-Side block attributes into Statamic replicator sets.
   - Maps block attributes (heading, text layout, body, image, CTA) to `uamsweb_block_image_side_by_side` set.
+  - Imports the WordPress `body-only` layout as `paragraph_and_button`, its paragraph in `body_with_button`, when the button has text and an address, and as `body-only` otherwise. A button with text and no address is left out and reported (`side_by_side_button_without_address`).
   - Processes textarea fields as plain text.
   - Handles link list repeater with text, URL, and description fields.
   - Imports and manages images with metadata.
