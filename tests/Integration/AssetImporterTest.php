@@ -19,11 +19,13 @@ use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetDownloader;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\FailedAssetCollector;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\MetadataSetter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\OverwriteHandler;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\SameSitePolicy;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\FileProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 
 uses(StatamicTestCase::class);
@@ -345,7 +347,7 @@ describe('importing an image', function (): void {
                 'Alt',
                 'Caption',
                 'https://uams.edu/page',
-                '50-50-1',
+                null,
                 '',
                 'https://uams.edu/photo/',
             ]]);
@@ -483,7 +485,7 @@ describe('importing a thumbnail', function (): void {
                 'Alt',
                 'Caption',
                 'https://uams.edu/page',
-                '50-50-1',
+                null,
                 '',
                 'https://uams.edu/photo/',
             ]]);
@@ -786,6 +788,32 @@ describe('importing a file', function (): void {
     })->with([
         'no path' => [null],
         'an empty path' => [''],
+    ]);
+
+    it('lists an asset that already failed under each page that uses it (#1287)', function (Closure $import): void {
+        assetImporterTestWarnings();
+        FailedAssetCollector::clearFailedUrls();
+        $importer = new AssetImporterTestImporter(new AssetImporterTestHandler([null]));
+        $import($importer, 'https://uams.edu/one/');
+
+        // The handler here stands in for the downloader, which lists the first page
+        expect(FailedAssetCollector::getFailedUrlsByPage())->toBe([]);
+
+        $import($importer, 'https://uams.edu/two/');
+        ProcessingContext::setWordPressPageLink('https://uams.edu/three/');
+        $import($importer, null);
+        $listed = FailedAssetCollector::getFailedUrlsByPage();
+        FailedAssetCollector::clearFailedUrls();
+        ProcessingContext::clearWordPressPageLink();
+
+        expect($listed)->toBe([
+            'https://uams.edu/two/' => ['https://uams.edu/wp-content/uploads/2020/01/Photo.jpg'],
+            'https://uams.edu/three/' => ['https://uams.edu/wp-content/uploads/2020/01/Photo.jpg'],
+        ]);
+    })->with([
+        'an image' => [static fn (AssetImporter $importer, ?string $page): ?string => $importer->importImage('5', 'news', assetImporterTestAttachments(), new BufferedOutput, pageUrl: $page)],
+        'a thumbnail' => [static fn (AssetImporter $importer, ?string $page): ?string => $importer->importThumbnail('5', assetImporterTestAttachments(), 'news', new BufferedOutput, pageUrl: $page)],
+        'a file' => [static fn (AssetImporter $importer, ?string $page): ?string => $importer->importFile('https://uams.edu/wp-content/uploads/2020/01/Photo.jpg', 'news', new BufferedOutput, pageUrl: $page)],
     ]);
 
     it('skips a sized URL whose unsized form failed', function (): void {

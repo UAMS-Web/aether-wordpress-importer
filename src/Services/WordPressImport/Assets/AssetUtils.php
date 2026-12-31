@@ -437,6 +437,18 @@ class AssetUtils
     }
 
     /**
+     * Whether an address holds the year and month of its upload.
+     *
+     * The name of any other address starts with the month of the import.
+     *
+     * @param  string  $url  The address
+     */
+    public static function hasUploadMonth(string $url): bool
+    {
+        return \preg_match('#/wp-content/uploads/(?:sites/\d+/)?\d{4}/\d{2}/#', (string) \parse_url($url, PHP_URL_PATH)) === 1;
+    }
+
+    /**
      * Generates a unique filename for WordPress assets.
      *
      * Creates a filename that includes the original upload year and month

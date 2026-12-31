@@ -227,7 +227,7 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
 
     /**
      * The mapped values, with the subtype spread across the blueprint's radios and the
-     * parking link.
+     * parking link. What is left out here stays as the entry has it (#1294).
      *
      * {@inheritDoc}
      */
@@ -246,35 +246,39 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
             $subtypes = $this->resolver($blueprint)->resolve($building['subtype']);
 
             if ($subtypes === []) {
+                // A subtype the blueprint cannot take says nothing about the one the entry has (#892)
                 $this->unmatchedSubtypes[] = ['slug' => $building['slug'], 'subtype' => $building['subtype']];
-
-                // The write replaces the entry's data with these values, so a subtype the blueprint cannot
-                // take would drop the one the entry has. It keeps its own instead (#892)
-                $subtypes = $this->ownSubtypes($entry, $this->resolver($blueprint));
+            } else {
+                // The radios are one answer, so those outside the new one's chain are cleared
+                $values = [...$values, ...\array_fill_keys($this->resolver($blueprint)->handles(), null), ...$subtypes];
             }
-
-            $values = [...$values, ...$subtypes];
         }
 
         // The photo is imported where the run brings media in. One that is not imported is left
         // to be added by hand, so the entry keeps any photo it already has (#1054)
         if ($blueprint->hasField('photo') === true && $building['photo']) {
-            $values['photo'] = $this->importPhoto($index) ?? $entry->get('photo');
+            $photo = $this->importPhoto($index);
+
+            if ($photo !== null) {
+                $values['photo'] = $photo;
+            }
         }
 
-        // Only a blueprint that asks whether there is parking takes the link
         $parkingId = $building['parkingId'];
 
-        if ($blueprint->hasField('parking_query') !== true) {
+        // A building that names no parking leaves the entry's link alone
+        if ($parkingId === null) {
             return $values;
+        }
+
+        // Only a blueprint that asks whether there is parking takes the link. A division inherits
+        // its building's, so a link of its own is cleared with the answer that shows it
+        if ($blueprint->hasField('parking_query') !== true) {
+            return [...$values, 'parking_facility' => null, 'parking_facility_inherit_query' => null];
         }
 
         // Without the parking import nothing says where the link goes, so the entry keeps its own
         if (! $this->parkingKnown) {
-            return [...$values, ...self::ownParkingLink($entry)];
-        }
-
-        if ($parkingId === null) {
             return $values;
         }
 
@@ -287,7 +291,6 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
             $values['parking_facility'] = $this->parkingEntries[$parkingId];
         } else {
             // The parking term was not written, which says nothing about the link the entry has
-            $values = [...$values, ...self::ownParkingLink($entry)];
             $this->unlinkedParking[] = ['slug' => $building['slug'], 'parking_id' => $parkingId];
         }
 
@@ -331,36 +334,6 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
     private function photoImported(int $index): bool
     {
         return isset($this->importedPhotos[$index]);
-    }
-
-    /**
-     * The subtype an entry already has.
-     *
-     * @param  Entry  $entry  The entry
-     * @param  PlaceSubtypeResolver  $resolver  The resolver for the entry's blueprint
-     * @return array<string, mixed> The value of each subtype radio, keyed by field handle, null where the entry has none
-     */
-    private function ownSubtypes(Entry $entry, PlaceSubtypeResolver $resolver): array
-    {
-        $own = [];
-
-        // A radio the entry leaves empty comes back null, which the write drops with every other empty value
-        foreach ($resolver->handles() as $handle) {
-            $own[$handle] = $entry->get($handle);
-        }
-
-        return $own;
-    }
-
-    /**
-     * The parking link an entry already has.
-     *
-     * @param  Entry  $entry  The entry
-     * @return array{parking_query: mixed, parking_facility: mixed} The two fields of the link
-     */
-    private static function ownParkingLink(Entry $entry): array
-    {
-        return ['parking_query' => $entry->get('parking_query'), 'parking_facility' => $entry->get('parking_facility')];
     }
 
     /**
@@ -428,7 +401,6 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
         $current = \is_array($current) ? \array_values($current) : [];
 
         $placer = new FacilityTreePlacer;
-        $currentParents = $placer->parentsOf($current);
 
         // Each building's entry id, keyed by its WordPress term id. One left as it was is here
         // too, so a new building finds it as a parent
@@ -448,8 +420,8 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
             }
         }
 
-        // A building goes under its term parent's entry, or at the root. One whose parent term
-        // has no entry stays where it is, a new one at the root, and is reported
+        // A building goes under its term parent's entry. One whose term has no parent stays where it
+        // is, a new one at the root (#1298). So does one whose parent term has no entry, which is reported
         $parents = [];
         $unplaced = [];
 
@@ -463,19 +435,15 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
 
             $parentId = $building['parentId'];
 
-            if ($parentId === null) {
-                $parents[$id] = null;
-            } elseif (isset($entryByTerm[$parentId])) {
-                $parents[$id] = $entryByTerm[$parentId];
-            } else {
-                $parents[$id] = $currentParents[$id] ?? null;
+            $parents[$id] = $parentId === null ? null : ($entryByTerm[$parentId] ?? null);
+
+            if ($parentId !== null && $parents[$id] === null) {
                 $unplaced[] = ['slug' => $building['slug'], 'parent_id' => $parentId];
             }
         }
 
-        // The buildings' ancestors, as the tree will hold them. A union rather than a spread,
-        // because a spread renumbers the integer keys PHP makes of numeric entry ids
-        $parentOf = $parents + $currentParents;
+        // The buildings' ancestors, as the tree will hold them
+        $parentOf = $placer->parentsOf($current, $parents);
 
         // A parking entry goes under the lowest common ancestor of the buildings naming it
         /** @var array<string, list<string>> $namedBy */
@@ -491,7 +459,7 @@ final class BuildingFacilityImporter extends FacilityEntryWriter
             }
         }
 
-        // A parking entry no building names goes to the root
+        // One that no building names, or whose buildings share no ancestor, stays where it is
         foreach (\array_diff($this->parkingEntries, $keptParking) as $parking) {
             $parents[$parking] = isset($namedBy[$parking]) ? self::commonAncestor($namedBy[$parking], $parentOf) : null;
         }

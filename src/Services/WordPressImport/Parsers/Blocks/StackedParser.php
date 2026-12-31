@@ -16,6 +16,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkHelp
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogContextHelper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\SectionWithoutImageReporter;
 
 /**
  * Parses WordPress ACF text-stacked blocks into Statamic page_builder replicator
@@ -549,50 +550,18 @@ class StackedParser
                 $body = 'Placeholder Item Body — Please Replace';
             }
 
-            // Import image
-            $image = null;
+            // Import image with disabled upload handling; a section without one gives null
+            $image = ImageProcessor::importImageWithDisabledUploadHandling(
+                $section['stacked_section_image'],
+                $site,
+                $assetImporter,
+                $output,
+                $attachments,
+                'stacked image',
+                'StackedParser::processItems'
+            );
 
-            // Check if stacked section image is provided
-            if (
-                $section['stacked_section_image'] !== ''
-            ) {
-                // Import image with disabled upload handling
-                $image = ImageProcessor::importImageWithDisabledUploadHandling(
-                    $section['stacked_section_image'],
-                    $site,
-                    $assetImporter,
-                    $output,
-                    $attachments,
-                    'stacked image',
-                    'StackedParser::processItems'
-                );
-
-                // Check if image is available after import attempt
-                if (
-                    $assetImporter->getUploadImages() // Missing images are only problematic when uploads are enabled
-                    && ($image === null || $image === '')
-                ) {
-                    // Enhance log context with entry information
-                    $logData = LogContextHelper::enhanceWithEntryContext(
-                        [
-                            'site' => $site,
-                            'image_id' => $section['stacked_section_image'],
-                        ]
-                    );
-
-                    // Log warning when uploads are enabled but no image is available
-                    Log::warning(
-                        LogContextHelper::formatMessageWithEntry(
-                            'StackedParser::processItems: Failed to import stacked section image when uploads are enabled',
-                            $logData['page_url']
-                        ),
-                        $logData['context']
-                    );
-
-                    // When uploads are disabled, missing images are expected.
-                    // Continue processing without the image.
-                }
-            }
+            $hasImage = $image !== null && $image !== '';
 
             // Process button fields, which an item carries only when the button has text
             $buttonText = $section['stacked_section_button_text'];
@@ -621,23 +590,19 @@ class StackedParser
                 }
             }
 
-            // Skip invalid items (missing required fields)
+            // Skip an item with nothing to keep. A button alone is kept only on an item without an
+            // image, which stays hidden, because its placeholder heading and body would show (#1304)
             if (
-                (
-                    $isHeadingEmpty
-                    && $isBodyEmpty
-                )
-                || (
-                    $assetImporter->getUploadImages() // Missing images are only problematic when uploads are enabled
-                    && ($image === null || $image === '')
-                )
+                $isHeadingEmpty
+                && $isBodyEmpty
+                && ($hasImage || $button === [])
             ) {
                 // Enhance log context with entry information
                 $logData = LogContextHelper::enhanceWithEntryContext(
                     [
                         'heading' => $heading,
-                        'has_body' => ! $isBodyEmpty,
-                        'has_image' => ($image !== null && $image !== ''),
+                        'has_body' => false,
+                        'has_image' => $hasImage,
                     ]
                 );
 
@@ -652,9 +617,17 @@ class StackedParser
 
                 // Skip to next item in the loop
                 continue;
+            }
 
-                // When uploads are disabled, missing images are expected.
-                // Continue processing without the image if other required fields are present.
+            // Name the item whose image is missing
+            if (! $hasImage) {
+                SectionWithoutImageReporter::report(
+                    'acf/text-stacked',
+                    $site,
+                    $isHeadingEmpty ? '' : $heading,
+                    $section['stacked_section_image'],
+                    $attachments
+                );
             }
 
             $item = [
@@ -663,7 +636,9 @@ class StackedParser
                 'heading' => $heading, // Required, 78-char limit
                 'body' => $body, // Required, 179-char limit
                 'image' => $image, // Required
-                'enabled' => true, // Standard for replicator sets
+                // The template hides the whole block for one item without an image, so that item
+                // is switched off and the others still show (#1304)
+                'enabled' => $hasImage,
             ];
 
             // Include optional fields if non-empty

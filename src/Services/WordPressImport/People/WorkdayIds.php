@@ -20,9 +20,9 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryQue
  * `0` WordPress stores for an unset field, read as absent, so a person without an id
  * writes none rather than an empty string every blank record would share.
  *
- * The importer never merges people: a provider and a `uamspeople` post describing the
- * same person become two `people` entries, and so does one person listed on several
- * sites. The host refuses a Workday id another entry of the collection already uses, so
+ * The importer never merges people from two WordPress posts: a provider and a `uamspeople`
+ * post describing the same person become two `people` entries, and so does one person listed
+ * on several sites. Only an entry made in the Control Panel is filled in (`ExistingPeople`). The host refuses a Workday id another entry of the collection already uses, so
  * an id already held by another entry is left out of the later one and reported, and the
  * first entry to write it keeps it. Values are compared as the host compares them,
  * ignoring capitalization and surrounding spaces. The holders are read from the

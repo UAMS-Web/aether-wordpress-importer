@@ -58,6 +58,7 @@ final class MetadataSetterTestAsset extends StatamicAsset
 
         $this->shouldHydrate = false;
         $this->meta = ['data' => []];
+        $this->path = 'news/photo.jpg';
         parent::data($data);
     }
 

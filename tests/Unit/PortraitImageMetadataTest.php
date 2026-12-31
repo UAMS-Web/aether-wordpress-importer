@@ -23,32 +23,33 @@ declare(strict_types=1);
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\FileProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagStripper;
 
-it('carries alt, caption, and creator off the attachment', function (): void {
+it('carries alt, caption, creator and focal point off the attachment', function (): void {
     $metadata = FileProcessor::buildAttachmentImageMetadata([
         'url' => 'https://example.com/wp-content/uploads/2024/01/portrait.jpg',
         'title' => 'Portrait of Jane Doe',
         'alt' => 'Jane Doe, smiling',
         'caption' => 'Dr. Jane Doe in the clinic',
         'creator' => 'UAMS Photography',
-        'focus' => '50-50-1',
+        'focus' => '71-25-1',
     ]);
 
     expect($metadata['alt'] ?? null)->toBe('Jane Doe, smiling');
     expect($metadata['caption'] ?? null)->toBe('Dr. Jane Doe in the clinic');
     expect($metadata['creator'] ?? null)->toBe('UAMS Photography');
+    expect($metadata['focus'] ?? null)->toBe('71-25-1');
 });
 
 it('carries only the image metadata keys, not the whole payload', function (): void {
     // ---
-    // `url` and `title` are already written by setFileMetadata's own parameters,
-    // and `focus` is not a portraits field — re-sending them would either
-    // duplicate work or push a handle the container's blueprint may not define.
+    // `url` and `title` are already written by setFileMetadata's own parameters, so
+    // re-sending them would duplicate work. An attachment without a hotspot has no
+    // focal point to carry (#1311).
     // ---
     $metadata = FileProcessor::buildAttachmentImageMetadata([
         'url' => 'https://example.com/a.jpg',
         'title' => 'A title',
         'alt' => 'Alt text',
-        'focus' => '50-50-1',
+        'focus' => null,
     ]);
 
     expect(array_keys($metadata))->toBe(['alt']);

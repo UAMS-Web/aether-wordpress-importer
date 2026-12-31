@@ -7,6 +7,7 @@ namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets;
 use Illuminate\Support\Facades\Log;
 use Statamic\Assets\Asset as StatamicAsset;
 use Statamic\Facades\Asset;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\AttachmentFocalPointCalculator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagStripper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogContextHelper;
 
@@ -33,7 +34,7 @@ class MetadataSetter
      * @param  ?string  $alt  The alt text for the image
      * @param  ?string  $caption  The caption for the image
      * @param  ?string  $originalUrl  The original WordPress URL of the asset
-     * @param  ?string  $focus  Statamic focal string `{x}-{y}-1` from attachment meta
+     * @param  ?string  $focus  Statamic focal string `{x}-{y}-1` from attachment meta, or null without a hotspot
      * @param  ?string  $creator  Photo credit from WordPress `_media_credit`/EXIF meta
      * @param  ?string  $attachmentPageUrl  The WordPress attachment-page URL, stamped unfiltered
      */
@@ -347,6 +348,9 @@ class MetadataSetter
     /**
      * Merges values over an asset's existing data and persists it.
      *
+     * A focal point is added only to an image, and only where the asset has none, so one
+     * set in Statamic is kept (#1311).
+     *
      * The single write path for every sink in this class. `Asset::data()` replaces
      * wholesale — it records each key absent from the argument in `$removedData` —
      * so writing a partial payload directly would delete every key the caller did
@@ -361,9 +365,19 @@ class MetadataSetter
         StatamicAsset $asset,
         array $metadata
     ): void {
+        $existing = $this->getExistingAssetData($asset);
+
+        // Leave a focal point the asset already has, and give none to a file that is no image
+        if (
+            AttachmentFocalPointCalculator::isChosen($existing['focus'] ?? null)
+            || ! $asset->isImage()
+        ) {
+            unset($metadata['focus']);
+        }
+
         // Initialize merged data from existing asset values
         $merged = [
-            ...$this->getExistingAssetData($asset),
+            ...$existing,
             ...$metadata,
         ];
 
@@ -374,7 +388,7 @@ class MetadataSetter
         $asset->save();
 
         // Unset local variables to free up memory
-        unset($merged);
+        unset($existing, $merged);
     }
 
     /**

@@ -5,8 +5,10 @@ declare(strict_types=1);
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
+use Statamic\Entries\Entry;
 use Symfony\Component\Console\Output\NullOutput;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\EntryOverwriter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\SideBySideParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
@@ -27,12 +29,14 @@ uses(StatamicTestCase::class);
 beforeEach(function (): void {
     Http::fake(['*' => Http::response('', 404)]);
     ProcessingContext::clearWordPressPageLink();
+    ProcessingContext::clearWordPressPostId();
     ProcessingContext::clearEntryData();
     ImportWarningManager::clearWarnings();
 });
 
 afterEach(function (): void {
     ProcessingContext::clearWordPressPageLink();
+    ProcessingContext::clearWordPressPostId();
     ProcessingContext::clearEntryData();
     ImportWarningManager::clearWarnings();
 });
@@ -234,7 +238,7 @@ it('reads a block stored under its ACF field keys, the button and image nested',
 
     expect($set)->toBe([
         'type' => 'uamsweb_block_image_side_by_side',
-        'text_layout' => 'body-only',
+        'text_layout' => 'paragraph_and_button',
         'block_heading' => 'Keyed',
         'hide_block_heading' => false,
         'image_crop' => 'top',
@@ -242,7 +246,7 @@ it('reads a block stored under its ACF field keys, the button and image nested',
         'image_position' => 'right',
         'background_color' => 'bg-white',
         'enabled' => true,
-        'body_body_only' => 'Keyed body',
+        'body_with_button' => 'Keyed body',
         'image' => 'assets::photo.jpg',
         'alt_text' => 'Alt',
         'button_text' => 'Go',
@@ -277,7 +281,8 @@ it('imports a block with no heading as an empty one', function (): void {
     expect(sbsSet('block', $data)['block_heading'] ?? null)->toBe('');
 });
 
-it('maps the body-only layout, with every optional field filled', function (string $entry, bool $target): void {
+it('maps a paragraph with a button to its own layout, with every optional field filled', function (string $entry, bool $target): void {
+    // #1316
     $set = sbsSet($entry, [
         'side_text_layout' => 'body-only',
         'side_heading' => 'Heading',
@@ -296,7 +301,7 @@ it('maps the body-only layout, with every optional field filled', function (stri
 
     expect($set)->toBe([
         'type' => 'uamsweb_block_image_side_by_side',
-        'text_layout' => 'body-only',
+        'text_layout' => 'paragraph_and_button',
         'block_heading' => 'Heading',
         'hide_block_heading' => false,
         'image_crop' => 'bottom',
@@ -304,7 +309,7 @@ it('maps the body-only layout, with every optional field filled', function (stri
         'image_position' => 'right',
         'background_color' => 'bg-white',
         'enabled' => true,
-        'body_body_only' => 'Body',
+        'body_with_button' => 'Body',
         'image' => 'assets::photo.jpg',
         'alt_text' => 'Alt',
         'button_text' => 'Go',
@@ -526,14 +531,78 @@ it('leaves the button out without its text, whatever else it carries', function 
         ->toBe([]);
 })->with('sbsEntries')->with(['empty' => [''], 'markup only' => ['<b></b>'], 'an array' => [['Go']]]);
 
-it('imports a button with no link as one with an empty URL', function (string $entry): void {
-    $set = sbsSet($entry, sbsMinimal() + ['side_cta_side_cta_text' => 'Go', 'side_cta_side_cta_description' => '']);
+it('imports a paragraph without its button when the button has no address, and reports it', function (string $entry, array $link, ?string $pageUrl): void {
+    // #1316
+    if ($pageUrl !== null) {
+        ProcessingContext::setWordPressPageLink($pageUrl);
+    }
 
-    expect(array_slice($set, -3))->toBe(['button_text' => 'Go', 'button_url' => '', 'button_target' => false]);
+    $set = sbsSet($entry, sbsMinimal() + ['side_cta_side_cta_text' => 'Go', 'side_cta_side_cta_description' => 'Go there'] + $link);
+
+    expect($set)->toBe(sbsMinimalSet())
+        ->and(ImportWarningManager::getWarnings('content', 'side_by_side_button_without_address'))->toBe([[
+            'block_type' => 'uamsweb_block_image_side_by_side',
+            'page_url' => $pageUrl ?? '',
+            'heading' => 'Heading',
+            'button_text' => 'Go',
+            'reason' => 'The button has text and no address, so it was left out; the paragraph was imported without it.',
+        ]]);
+})->with('sbsEntries')->with([
+    'no link' => [[], 'https://example.org/page/'],
+    'an empty link' => [['side_cta_side_cta_url' => ''], null],
+    'a link with an empty address' => [['side_cta_side_cta_url' => ['title' => '', 'url' => '', 'target' => '']], null],
+]);
+
+it('reports no missing address for a paragraph with a complete button, or with none', function (string $entry, array $button): void {
+    sbsSet($entry, sbsMinimal() + $button);
+
+    expect(ImportWarningManager::getWarnings('content', 'side_by_side_button_without_address'))->toBe([]);
+})->with('sbsEntries')->with([
+    'a complete button' => [['side_cta_side_cta_text' => 'Go', 'side_cta_side_cta_url' => ['url' => 'https://example.com/go']]],
+    'no button' => [[]],
+    'an address and no text' => [['side_cta_side_cta_url' => ['url' => 'https://example.com/go']]],
+]);
+
+it('moves the paragraph an earlier import saved without its button, and a further import changes nothing', function (string $entry): void {
+    // #1316
+    $button = ['button_text' => 'Go', 'button_url' => 'https://example.com/go', 'button_target' => false];
+    $data = sbsMinimal() + ['side_cta_side_cta_text' => 'Go', 'side_cta_side_cta_url' => ['url' => 'https://example.com/go']];
+    $import = static fn (): array => ['page_builder' => [sbsSet($entry, $data)]];
+
+    $stored = new Entry;
+    $stored->data(['page_builder' => [sbsMinimalSet() + $button]]);
+    $changed = EntryOverwriter::merge($stored, $import());
+
+    expect($changed)->toBe(['page_builder' => [[
+        'type' => 'uamsweb_block_image_side_by_side',
+        'text_layout' => 'paragraph_and_button',
+        'block_heading' => 'Heading',
+        'hide_block_heading' => false,
+        'image_crop' => 'center',
+        'image_anchor' => 'center',
+        'image_position' => 'left',
+        'background_color' => 'bg-auto',
+        'enabled' => true,
+        'body_with_button' => 'Body',
+        'image' => 'assets::photo.jpg',
+        ...$button,
+    ]]]);
+
+    $stored->data($changed);
+
+    expect(EntryOverwriter::merge($stored, $import()))->toBe($changed);
+})->with('sbsEntries');
+
+it('imports a button with no link as one with an empty URL under another layout', function (string $entry): void {
+    $set = sbsSet($entry, [...sbsMinimal(), 'side_text_layout' => 'custom', 'side_cta_side_cta_text' => 'Go', 'side_cta_side_cta_description' => '']);
+
+    expect(array_slice($set, -3))->toBe(['button_text' => 'Go', 'button_url' => '', 'button_target' => false])
+        ->and($set['text_layout'] ?? null)->toBe('custom')
+        ->and(ImportWarningManager::getWarnings('content', 'side_by_side_button_without_address'))->toBe([]);
 })->with('sbsEntries');
 
 it('reads the block button link only from a link array', function (mixed $link, string $url, bool $target): void {
-    $set = sbsSet('block', sbsMinimal() + ['side_cta_side_cta_text' => 'Go', 'side_cta_side_cta_url' => $link]);
+    $set = sbsSet('block', ['side_text_layout' => 'custom'] + sbsMinimal() + ['side_cta_side_cta_text' => 'Go', 'side_cta_side_cta_url' => $link]);
 
     expect(array_slice($set, -3))->toBe(['button_text' => 'Go', 'button_url' => $url, 'button_target' => $target]);
 })->with([
@@ -568,26 +637,86 @@ it('drops the button under the quote layout that hides it', function (string $en
     expect(array_key_exists('button_text', $set))->toBeFalse();
 })->with('sbsEntries');
 
-it('skips a block with no image while uploads are on, and warns', function (?string $imageId, ?string $imported): void {
-    $data = sbsMinimal();
+it('keeps a block or module without an image, and reports it', function (string $entry, bool $uploads, ?string $imageId, ?string $imported, ?string $imageUrl, string $reason): void {
+    // #1304
+    ProcessingContext::setWordPressPageLink('https://example.org/page/');
+    ProcessingContext::setWordPressPostId('1022721');
+    $data = ['side_cta_side_cta_text' => 'Go', 'side_cta_side_cta_url' => ['url' => 'https://example.com/go']] + sbsMinimal();
     unset($data['side_image_side_image_image']);
-    $assetImporter = new FakeAssetImporter(true, $imported);
 
-    $warnings = sbsWarnings(function () use ($data, $imageId, $assetImporter, &$set): void {
-        $set = sbsRaw('block', $data + ($imageId === null ? [] : ['side_image_side_image_image' => $imageId]), $assetImporter);
+    $set = sbsRaw(
+        $entry,
+        $data + ($imageId === null ? [] : ['side_image_side_image_image' => $imageId]),
+        new FakeAssetImporter($uploads, $imported),
+        $imageUrl === null ? [] : [sbsAttachment('7', $imageUrl)]
+    );
+
+    $expected = [
+        ...sbsMinimalSet(),
+        'text_layout' => 'paragraph_and_button',
+        'image' => $imported,
+        'button_text' => 'Go',
+        'button_url' => 'https://example.com/go',
+        'button_target' => false,
+    ];
+
+    // The paragraph is in the field of the layout with a button (#1316)
+    $fields = str_replace('body_body_only', 'body_with_button', array_keys($expected));
+
+    expect(sbsWithoutId($set ?? []))->toBe(array_combine($fields, $expected))->and(ImportWarningManager::getWarnings('content', 'section_kept_without_image'))->toBe([[
+        'site' => 'default',
+        'post_id' => '1022721',
+        'page_url' => 'https://example.org/page/',
+        'block' => 'acf/image-side',
+        'heading' => 'Heading',
+        'image_id' => $imageId ?? '',
+        'image_url' => $imageUrl,
+        'reason' => $reason.' Its text was imported, and the section stays hidden until an editor adds an image.',
+    ]]);
+})->with('sbsEntries')->with([
+    'no image, uploads on' => [true, null, null, null, 'WordPress names no image for this section.'],
+    'no image, uploads off' => [false, null, null, null, 'WordPress names no image for this section.'],
+    'a failed download' => [true, '7', null, 'https://src.test/photo.jpg', 'The image of this section could not be imported.'],
+    'an empty import' => [true, '7', '', 'https://src.test/photo.jpg', 'The image of this section could not be imported.'],
+    'an attachment the export lacks, uploads off' => [false, '7', null, null, 'The image of this section could not be imported.'],
+]);
+
+it('reports no block whose image was imported', function (string $entry): void {
+    sbsSet($entry, sbsMinimal());
+
+    expect(ImportWarningManager::getWarnings('content', 'section_kept_without_image'))->toBe([]);
+})->with('sbsEntries');
+
+it('keeps a block without an image for any one thing it says', function (array $data): void {
+    expect(sbsRaw('block', $data, new FakeAssetImporter(true)))->not->toBe([])
+        ->and(ImportWarningManager::getWarnings('content', 'section_kept_without_image'))->toHaveCount(1);
+})->with([
+    'a heading' => [['side_heading' => 'Heading']],
+    'body text' => [['side_layout_body_text' => 'Body']],
+    'link list text' => [['side_text_layout' => 'link-list', 'side_layout_link_text' => 'Links']],
+    'a link' => [['side_text_layout' => 'link-list', 'side_link_list' => [['side_link_list_text' => 'One', 'side_link_list_url' => 'https://example.com/1']]]],
+    'a quote' => [['side_text_layout' => 'blockquote-citation', 'side_quote_text' => 'Said']],
+    'a button' => [['side_cta_side_cta_text' => 'Go', 'side_cta_side_cta_url' => ['url' => 'https://example.com/go']]],
+]);
+
+it('skips a block with no image that holds only a button without an address, and reports the button', function (): void {
+    expect(sbsRaw('block', ['side_cta_side_cta_text' => 'Go'], new FakeAssetImporter(true)))->toBe([])
+        ->and(array_column(ImportWarningManager::getWarnings('content', 'side_by_side_button_without_address'), 'button_text'))->toBe(['Go'])
+        ->and(ImportWarningManager::getWarnings('content', 'section_kept_without_image'))->toBe([]);
+});
+
+it('skips a block with no content and no image, and warns', function (bool $uploads): void {
+    $warnings = sbsWarnings(function () use ($uploads, &$set): void {
+        $set = sbsRaw('block', ['side_image_side_image_image' => '7'], new FakeAssetImporter($uploads));
     });
 
     expect($set)->toBe([])
         ->and($warnings)->toBe([[
-            'SideBySideParser::parse: Skipping wp:acf/image-side block due to missing required image when uploads are enabled',
-            ['site' => 'default', 'image_id' => $imageId ?? ''],
+            'SideBySideParser::parse: Skipping wp:acf/image-side block with no image and no content',
+            ['site' => 'default', 'image_id' => '7'],
         ]])
-        ->and(array_column($assetImporter->importedImages, 0))->toBe($imageId === null ? [] : [$imageId]);
-})->with([
-    'no image id' => [null, 'assets::photo.jpg'],
-    'an import that finds nothing' => ['7', null],
-    'an import that returns nothing' => ['7', ''],
-]);
+        ->and(ImportWarningManager::getWarnings('content', 'section_kept_without_image'))->toBe([]);
+})->with(['uploads on' => [true], 'uploads off' => [false]]);
 
 it('uses the export URL while uploads are off, and imports a block without one', function (array $attachments, ?string $image): void {
     $set = sbsRaw('block', sbsMinimal(), new FakeAssetImporter(false), $attachments);
@@ -616,27 +745,6 @@ it('keeps the image options to the radio options, for a block as for a module', 
     'the old zero for none' => ['0', '0', 'center', 'center'],
     'not options' => ['none', 'middle', 'center', 'center'],
     'absent' => [null, null, 'center', 'center'],
-]);
-
-it('skips a module with no image, and warns', function (mixed $imageId, ?string $imported, string $logged): void {
-    $data = sbsMinimal();
-    unset($data['side_image_side_image_image']);
-    ProcessingContext::setEntryData(['post_name' => 'my-post']);
-
-    $warnings = sbsWarnings(function () use ($data, $imageId, $imported, &$set): void {
-        $set = sbsRaw('module', $data + ($imageId === null ? [] : ['side_image_side_image_image' => $imageId]), new FakeAssetImporter(true, $imported));
-    });
-
-    expect($set)->toBeNull()
-        ->and($warnings)->toBe([[
-            'SideBySideParser::parseModule: Skipping modules template image_side due to missing required image',
-            ['site' => 'default', 'post_name' => 'my-post', 'image_id' => $logged],
-        ]]);
-})->with([
-    'no image id' => [null, 'assets::photo.jpg', 'none'],
-    'an empty image id' => ['', 'assets::photo.jpg', ''],
-    'an import that finds nothing' => ['7', null, '7'],
-    'an import that returns nothing' => ['7', '', '7'],
 ]);
 
 it('uses the export URL for a module while uploads are off', function (): void {

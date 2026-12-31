@@ -1671,7 +1671,7 @@ A title cannot take an entry another term holds by slug, or one a term already w
 
 **`areas_served_for_parking` stays computed.** It is not imported.
 
-**A parking entry sits under the lowest common ancestor of the buildings that name it, or at the root when none does (#55).** The 21 building terms that carry only a name become bare entries, so the tree mirrors WordPress.
+**A parking entry sits under the lowest common ancestor of the buildings that name it, or at the root when none does (#55; since #1298, only a new entry goes to the root).** The 21 building terms that carry only a name become bare entries, so the tree mirrors WordPress.
 
 **Rejected: writing a blank WordPress value over a curated one.** That would make the import the only source for every field, including fields the WordPress terms never carried, and erase curated content without an editor choosing it.
 
@@ -1796,7 +1796,7 @@ A title cannot take an entry another term holds by slug, or one a term already w
 
 **Decided 2026-12-14 by the project owner, on #78.** The importer writes a person's four Workday ids, from a Find-a-Doc `provider` or a People Showcase `uamspeople` post, onto that post's own `people` entry. When another entry of the collection already holds an id, compared ignoring capitalization and surrounding spaces, the id is left out of the later entry and reported as a content warning naming the entry that holds it. The first entry to write an id keeps it, and an entry re-imported under "Overwrite matching files" keeps its own ids.
 
-**Why.** The importer never merges people: a provider and a `uamspeople` post describing one person become two entries, and so does a person listed on several sites. The host refuses a Workday id another entry of the collection already uses (`uams-statamic-archive#2152`), so writing every id would leave both entries failing their next Control Panel save. Leaving the later copy out keeps every entry saveable, and the warning plus the add-on's duplicate detector point an editor at the pair to merge.
+**Why.** The importer never merges people: a provider and a `uamspeople` post describing one person become two entries, and so does a person listed on several sites. The host refuses a Workday id another entry of the collection already uses (`uams-statamic-archive#2152`), so writing every id would leave both entries failing their next Control Panel save. Leaving the later copy out keeps every entry saveable, and the warning plus the add-on's duplicate detector point an editor at the pair to merge. Since #1303 a provider fills in an entry made in the Control Panel for the same person, found by NPI or clinical profile address; two WordPress posts still become two entries.
 
 **Rejected: writing every id anyway.** Both entries then fail the uniqueness rule, which is the collision #78 was written to prevent.
 
@@ -2112,3 +2112,55 @@ The standalone test bases now refuse stray HTTP: `StatamicTestCase` for `tests/I
 **Rejected: (3) leave a long value out and report it.** It leaves 718 People Showcase entries without a biography.
 
 **Rejected: (4) change the `bio_short` field.** It moves the work to `aether-people` and changes a definition shared through `aether-shared`.
+
+## 2026-12-30 A published provider imports as a regular UAMS employee (#1300)
+
+**Decided by the project owner on 2026-12-30.** When a provider's WordPress profile has the `publish` status, the import writes `uams_worker_query` as true, `uams_worker_subtype` as `employee` and `uams_employee_subtype` as `regular`, with or without a Workday id. The rules for a clinical profile in `aether-clinical` ask for all three, WordPress holds nothing that gives the third, and no Workday sync exists yet, so no imported provider qualified. Every other status imports as before.
+
+**A value already stored is kept.** An overwrite keeps another answer to any of the three on a published entry, and another employee subtype on any entry, since Workday or an administrator set it. An unpublished entry's switch and worker subtype are written again, because an earlier import may have written them for an inactive provider (#815).
+
+**Accepted residual.** Nothing records who set a value. A published provider that an earlier release imported as a contingent worker, from a contingent worker id in WordPress, therefore stays one until the value is corrected in the Control Panel.
+
+**Rejected: let the eligibility rule accept a missing employee subtype.** It would qualify a person nobody has said is a regular employee.
+
+**Rejected: leave the provider lists empty until Workday supplies the value.**
+
+## 2026-12-30 A published provider imports in a clinical role, giving direct patient care (#1309)
+
+**Decided by the project owner on 2026-12-30.** When a provider's WordPress profile has the `publish` status, the import writes `clinical_role_query` and `direct_patient_care_query` as true, trainees included. The rules for a clinical profile in `aether-clinical` ask for both. The import wrote them only for a provider who takes appointments or is on a treatment team, so 300 of 1,049 published providers had neither. The profile rules exclude trainees by `trainee_type`, so no trainee gains a profile that they refuse. Every other status imports as before.
+
+**Rejected: only providers with a credential the profile rules list; every published provider except trainees; leaving the two empty.**
+
+## 2026-12-30 Overwriting a building or parking entry keeps what WordPress has no value for (#1294)
+
+**Decided by Josh on 2026-12-30.** On `points_of_interest`, a stored value stays when the import has nothing to replace it, and WordPress wins wherever it has a value. It is decided per field, so a field the import writes is replaced whole, an `address` included. This changes the rule of #819 for these entries only, and with it the clearing of a photo WordPress does not hold (#1054). An import on 2026-12-30 had removed details from 11 entries, such as `entrances` and `pedestrian_exits`, which WordPress has no field for.
+
+**What is still cleared.** A building division's `parking_facility`, with its `parking_facility_inherit_query`, when its term names parking: the import leaves the link out so that the division inherits its building's. The subtype fields outside the chain of a new subtype, because the fields are one answer. A stored value in no field of the blueprint, such as the four address fields before `address`.
+
+**Rejected: keep only the fields WordPress does not have.** A blank address there would still erase the one here.
+
+**Rejected: leave the rule as it is.** The details would have to be entered again after every import.
+
+**Accepted cost.** A value blanked in WordPress on purpose has to be removed on the site as well.
+
+## 2026-12-30 A building or parking entry keeps its place when WordPress names none (#1298)
+
+**Decided on 2026-12-30, on #1298, by the rule of #1294.** An entry of `points_of_interest` that already sits under another keeps that place when WordPress gives none: a building whose term has no parent, and parking that no building names or whose buildings have nothing above them in common. Before, each went to the top level. City, state and postal code are inherited from the place above, so an entry that moved there lost them. A new entry still goes to the top level, and WordPress wins wherever it names a parent.
+
+**A kept place gives way to one WordPress names.** When WordPress puts the place above an entry under that entry, the entry goes to the top level and the other goes under it. Shared parking is placed by the buildings' places after this, not by their WordPress parents alone.
+
+**Rejected: go on moving them to the top level.** The tree would mirror WordPress, and each import would undo the address of every place that only this site nests.
+
+**Accepted cost.** A place moved to the top level in WordPress on purpose has to be moved on the site as well.
+
+## 2026-12-30 An overwrite keeps a link that only the other entry's post names (#1283)
+
+**Decided on #1283, 2026-12-30.** Each Find-a-Doc entry stores the post IDs its own WordPress post names, by field, as `wordpress_relationships`. An overwrite writes the links its own post names, then keeps each saved link whose other entry stores this post. A link neither post names is removed. This replaces the accepted cost of the 2026-12-17 entry for #818, under which a locations-only rerun dropped a link only the other side's post carried, and applies it to every content type whose links the host keeps on both sides.
+
+**Why.** Importing conditions again took one location from 43 linked conditions to 3. In a second full import, 15 of 864 links named by one post only ended on neither side: the first type wrote the link, and the second type's import saved its own empty list over it. Importing the other type again restores only the links that type's own posts name.
+
+**Accepted cost.** An entry imported before the list was kept stores none. Its link is then kept only where the post being imported names nothing in the field and did not name it the last time. The pairs of fields are listed in `SharedRelationships::PAIRS` and must follow the relationships the host registers.
+
+**Rejected: keep every saved link the export does not name.** A link removed in WordPress would never be removed here, which #818 decided against.
+
+**Rejected: keep the saved links only when the export names none in the field.** It loses a link only the other post names wherever the entry's own post names another.

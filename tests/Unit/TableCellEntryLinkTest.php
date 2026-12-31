@@ -117,8 +117,7 @@ it('replaces an escaped URL in a replicator string and in string content', funct
     $expected = '<a href="statamic://entry::abc?a=1&amp;b=2">Article</a>';
 
     $fields = LinkProcessor::processResolvedLinkInFields(
-        $cell,
-        [['id' => 's', 'type' => 'table', 'table_data' => [['cells' => [$cell]]]]],
+        ['content' => $cell, 'page_builder' => [['id' => 's', 'type' => 'table', 'table_data' => [['cells' => [$cell]]]]]],
         'https://cells.uams.test/page/?a=1&b=2',
         'statamic://entry::abc?a=1&b=2',
     );

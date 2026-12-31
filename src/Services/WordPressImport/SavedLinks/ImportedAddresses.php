@@ -88,13 +88,36 @@ final readonly class ImportedAddresses
     public static function split(
         string $address
     ): ?array {
-        if (\preg_match('~\Ahttps?://([^/?#\s]+)([^?#\s]*)(\S*)\z~i', $address, $matches) !== 1) {
+        if (\preg_match('~\Ahttps?://([^/?#\s]+)([^?#\s]*)((?:[?#].*)?)\z~is', $address, $matches) !== 1) {
             return null;
         }
 
         $host = \strtolower($matches[1]);
 
         return [$host.\rtrim($matches[2], '/'), $host, $matches[3]];
+    }
+
+    /**
+     * Whether two addresses name the same page, whatever their scheme, trailing slash and fragment.
+     *
+     * The query counts only at the root of a site, where `/?p=12` names a page.
+     *
+     * @param  string  $one  An address
+     * @param  string  $other  Another address
+     * @return bool True when they do
+     */
+    public static function isSamePage(
+        string $one,
+        string $other
+    ): bool {
+        $first = self::split($one);
+        $second = self::split($other);
+
+        if ($first === null || $second === null || $first[0] !== $second[0]) {
+            return false;
+        }
+
+        return $first[0] !== $first[1] || \explode('#', $first[2])[0] === \explode('#', $second[2])[0];
     }
 
     /**

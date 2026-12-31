@@ -19,6 +19,7 @@ use Statamic\Facades\AssetContainer as AssetContainerFacade;
 use Statamic\Facades\Glide;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\AttachmentFocalPointCalculator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\GuardedFetchRefusal;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\GuardedRedirectWalk;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
@@ -82,6 +83,10 @@ class AssetDownloader
      * console output. Ensures temporary resources are cleaned up immediately
      * after use to minimize memory usage.
      *
+     * An asset an earlier run stored from the same address records what identified the file
+     * there. The source server is then asked to send the file only if it changed, and the
+     * stored file is kept when it did not (#1271).
+     *
      * Statamic measures the length of audio and video itself, into the asset's
      * meta, so none is stored here.
      *
@@ -111,21 +116,32 @@ class AssetDownloader
         bool $skipOnFailure = false,
         ?string $pageUrl = null
     ): ?string {
+        // Construct asset ID using container and path format
+        $assetId = "{$container}::{$path}";
+
+        // Find existing asset by ID, handling asset metadata DB errors
+        $existingAsset = AssetUtils::findAssetSafely(
+            $assetId,
+            $container,
+            $path,
+            $pageUrl,
+            'AssetDownloader::download'
+        );
+
         // This run already stored this address at this path, so its file is current (#1270)
         if (
-            (self::$writtenThisRun["{$container}::{$path}"] ?? null) === $url
-            && AssetUtils::findAssetSafely(
-                "{$container}::{$path}",
-                $container,
-                $path,
-                $pageUrl,
-                'AssetDownloader::download'
-            ) instanceof Asset
+            (self::$writtenThisRun[$assetId] ?? null) === $url
+            && $existingAsset instanceof Asset
         ) {
             $output->writeln('      - <info>Already downloaded in this run. Keeping the stored file.</info>');
 
             return $path;
         }
+
+        // What an earlier run recorded about the file this asset holds, if it can be kept (#1271)
+        $stored = $existingAsset instanceof Asset
+            ? $this->storedSourceFile($existingAsset, $url)
+            : null;
 
         // Create a temporary file for streaming the download
         $tempPath = tempnam(
@@ -139,14 +155,12 @@ class AssetDownloader
             $tempPath,
             $timeout,
             $maxRetries,
-            $output
+            $output,
+            $stored?->conditions() ?? []
         );
 
-        // Check if download failed or response was unsuccessful
-        if (
-            ! $response instanceof Response
-            || ! $response->successful()
-        ) {
+        // Check if download failed; any answer handed back is the file or says it is unchanged
+        if (! $response instanceof Response) {
             // Log failure and clean up temporary file
             $output->writeln("      - <error>Failed to download asset from '$url' after $maxRetries attempts.</error>");
 
@@ -185,43 +199,28 @@ class AssetDownloader
             return null;
         }
 
-        // Report an image that is still not the original
-        $this->reportOptimizedImage(
+        // A server asked about the stored file says so when it has not changed
+        $kept = $response->notModified() ? $stored : null;
+
+        // Report an image that is still not the original, and do not record it, so that a
+        // later run asks for the original again
+        $source = $this->reportOptimizedImage(
             $response,
             $url,
             $path,
             $container,
             $output,
             $pageUrl
-        );
+        ) ? null : StoredSourceFile::fromResponse($response, $url);
 
         // Free response object immediately after use
         unset(
             $response
         );
 
-        // Extract the filename from the target path
-        $filename = basename($path);
-
-        // ---
-        // Check if asset already exists using the correct Asset API
-        // ---
-
-        // Construct asset ID using container and path format
-        $assetId = "{$container}::{$path}";
-
-        // Find existing asset by ID, handling asset metadata DB errors
-        $existingAsset = AssetUtils::findAssetSafely(
-            $assetId,
-            $container,
-            $path,
-            $pageUrl,
-            'AssetDownloader::download'
-        );
-
         // An existing asset takes the new file in place, keeping its ID and path (#820)
         if ($existingAsset instanceof Asset) {
-            return $this->replaceExistingAsset(
+            $replacedPath = $this->replaceExistingAsset(
                 $existingAsset,
                 $tempPath,
                 $url,
@@ -229,9 +228,26 @@ class AssetDownloader
                 $container,
                 $output,
                 $skipOnFailure,
-                $pageUrl
+                $pageUrl,
+                $source,
+                $kept
             );
+
+            // An image an earlier release stored without its extension keeps that name (#1301)
+            if ($replacedPath === $path && ImageFileName::needsExtension($container, $path)) {
+                ImageFileName::report($url, $path, $pageUrl);
+            }
+
+            return $replacedPath;
         }
+
+        // Name an image by its content when its address has no image extension (#1301)
+        if (ImageFileName::needsExtension($container, $path)) {
+            $path = ImageFileName::fromContent($path, $tempPath) ?? $path;
+        }
+
+        // Extract the filename from the target path
+        $filename = basename($path);
 
         // ---
         // Create a new asset instance for the specified container and path
@@ -313,9 +329,11 @@ class AssetDownloader
 
             // Add the original WordPress URL to what the site's listeners wrote during the
             // upload (#1261)
+            $details = self::readAssetData($asset);
             $asset->data([
-                ...self::readAssetData($asset),
+                ...$details,
                 'original_wordpress_url' => $url,
+                ...$this->sourceRecord($asset, $source, $details),
             ]);
 
             // Save the asset with all metadata
@@ -328,6 +346,11 @@ class AssetDownloader
             // A later pass over this asset in the same run keeps what this run wrote
             if ($finalPath !== null) {
                 self::$writtenThisRun["{$container}::{$finalPath}"] = $url;
+
+                // Its content did not say what type of image it is either (#1301)
+                if (ImageFileName::needsExtension($container, $finalPath)) {
+                    ImageFileName::report($url, $finalPath, $pageUrl);
+                }
             }
 
             // Free asset object immediately after use
@@ -571,6 +594,61 @@ class AssetDownloader
     }
 
     /**
+     * What an asset records about the file an address held when it was stored (#1271).
+     *
+     * @param  Asset  $asset  The asset at the path
+     * @param  string  $url  The address about to be downloaded
+     * @return ?StoredSourceFile The record, or null when the file has to be downloaded, because the
+     *                           asset holds no record for this address, or its file is gone or was
+     *                           replaced since
+     */
+    private function storedSourceFile(Asset $asset, string $url): ?StoredSourceFile
+    {
+        $stored = StoredSourceFile::fromAssetData(self::readAssetData($asset), $url);
+
+        return $stored instanceof StoredSourceFile && self::storedSize($asset) === $stored->size
+            ? $stored
+            : null;
+    }
+
+    /**
+     * The record to keep on an asset whose file was just stored (#1271).
+     *
+     * @param  Asset  $asset  The asset
+     * @param  ?StoredSourceFile  $source  What identifies the download, or null when nothing does
+     * @param  array<int|string, mixed>  $details  What the site's listeners read from the file
+     * @return array<int|string, mixed> The record under its key, or nothing when there is none to keep
+     */
+    private function sourceRecord(Asset $asset, ?StoredSourceFile $source, array $details): array
+    {
+        $size = self::storedSize($asset);
+
+        return ! $source instanceof StoredSourceFile || $size === null
+            ? []
+            : $source->stored($details, $size)->record();
+    }
+
+    /**
+     * The size of the file an asset has on its disk.
+     *
+     * The disk itself is asked, because Statamic caches both the size and the list of files.
+     *
+     * @param  Asset  $asset  The asset
+     * @return ?int The size in bytes, or null when there is no file or the disk cannot answer
+     */
+    private static function storedSize(Asset $asset): ?int
+    {
+        // Either answer means the file is downloaded, which reports a disk that is unwell
+        try {
+            $size = $asset->disk()->size($asset->path());
+        } catch (\Throwable) {
+            return null;
+        }
+
+        return \is_int($size) ? $size : null;
+    }
+
+    /**
      * Forget which assets this run has written, at the start of a run.
      */
     public static function forgetWrittenAssets(): void
@@ -585,11 +663,15 @@ class AssetDownloader
      * deleted. Its details are replaced: what was added to it by hand does not survive. What
      * this run already wrote to it does, so an attachment imported as a featured image and
      * again as an inline body image keeps what the first pass wrote
-     * (wordpress-importer-archive#489).
+     * (wordpress-importer-archive#489). So does the asset's focal point, whoever set it (#1311).
      *
      * Details the site's listeners read from the new file are kept too. The old details are
      * cleared before the file is replaced, so a listener that fills only empty fields sees
      * them empty (#1261).
+     *
+     * When the source server says the file has not changed, the stored file is kept and its
+     * details are written as a new download would have left them: the ones the site's listeners
+     * read from it when it was stored, and nothing added by hand since but the focal point (#1271).
      *
      * A download that is not a readable image does not replace an image, and a file that
      * cannot be written leaves the asset as it was.
@@ -602,6 +684,8 @@ class AssetDownloader
      * @param  OutputInterface  $output  Console output
      * @param  bool  $skipOnFailure  Whether a failure returns the URL instead of null
      * @param  ?string  $pageUrl  The page the asset was referenced from
+     * @param  ?StoredSourceFile  $source  What identifies the download, or null when nothing does
+     * @param  ?StoredSourceFile  $kept  The stored file's record when it has not changed, or null to replace it
      * @return ?string The asset's path, the URL after a failure when told to continue past
      *                 failures, or null after a failure
      */
@@ -613,34 +697,52 @@ class AssetDownloader
         string $container,
         OutputInterface $output,
         bool $skipOnFailure,
-        ?string $pageUrl
+        ?string $pageUrl,
+        ?StoredSourceFile $source,
+        ?StoredSourceFile $kept
     ): ?string {
         $assetKey = "{$container}::{$path}";
 
         // Keep what this run wrote; anything else, edits by hand included, is replaced
         $previous = self::readAssetData($asset);
-        $carried = isset(self::$writtenThisRun[$assetKey]) ? $previous : [];
+        $carried = isset(self::$writtenThisRun[$assetKey])
+            ? \array_diff_key($previous, [StoredSourceFile::KEY => null])
+            : [];
+        // The focal point is kept from any run: it may be an editor's, and an import cannot tell
+        $focus = AttachmentFocalPointCalculator::isChosen($previous['focus'] ?? null)
+            ? ['focus' => $previous['focus']]
+            : [];
         $cleared = false;
 
         try {
             // An image keeps its file unless the download really is one
-            if ($asset->isImage() && $this->readImageSize($tempPath) === false) {
+            if (! $kept instanceof StoredSourceFile && $asset->isImage() && $this->readImageSize($tempPath) === false) {
                 throw new RuntimeException('The downloaded file does not appear to be a valid image.');
             }
 
             // Clear what is not kept first, so the site's listeners fill in the new file's details
             $cleared = true;
-            $asset->data($carried);
+            $asset->data($kept instanceof StoredSourceFile
+                ? [...$kept->details, ...$focus, 'original_wordpress_url' => $url, ...$kept->record()]
+                : $carried);
 
-            // Write the new file over the old one, under the same path
-            $asset->reupload(new DownloadedReplacementFile($tempPath, $path));
+            if (! $kept instanceof StoredSourceFile) {
+                // Write the new file over the old one, under the same path
+                $asset->reupload(new DownloadedReplacementFile($tempPath, $path));
 
-            // Write the details from this import over what the listeners wrote
-            $asset->data([
-                ...self::readAssetData($asset),
-                ...$carried,
-                'original_wordpress_url' => $url,
-            ]);
+                // Write the details from this import over what the listeners wrote. Beside details
+                // carried from this run, what the listeners wrote cannot be told apart, so the
+                // file is not recorded and the next run downloads it
+                $details = self::readAssetData($asset);
+                $asset->data([
+                    ...$details,
+                    ...$carried,
+                    ...$focus,
+                    'original_wordpress_url' => $url,
+                    ...($carried === [] ? $this->sourceRecord($asset, $source, $details) : []),
+                ]);
+            }
+
             $asset->save();
         } catch (Exception $exception) {
             // Put the old details back, which a failure after the write would have lost
@@ -698,7 +800,9 @@ class AssetDownloader
             unlink($tempPath);
         }
 
-        $output->writeln('      - <info>Asset replaced successfully.</info>');
+        $output->writeln($kept instanceof StoredSourceFile
+            ? '      - <info>The source file has not changed. Keeping the stored file.</info>'
+            : '      - <info>Asset replaced successfully.</info>');
 
         return $path;
     }
@@ -774,19 +878,23 @@ class AssetDownloader
      * that refuses that address is asked again with the plain one in the same attempt, and
      * the last of several attempts always uses the plain one.
      *
+     * With conditions, the answer can also be that the file has not changed, without a body.
+     *
      * @param  string  $url  The URL of the asset to download
      * @param  string  $tempPath  The temporary file path to stream to
      * @param  int  $timeout  Timeout in seconds for each HTTP request
      * @param  int  $maxRetries  Maximum number of retry attempts
      * @param  OutputInterface  $output  Console output for logging
-     * @return ?Response The HTTP response or null if all attempts failed
+     * @param  array<string, string>  $conditions  Headers that ask for the file only if it changed
+     * @return ?Response The file, or the answer that it has not changed, or null if all attempts failed
      */
     private function downloadWithRetry(
         string $url,
         string $tempPath,
         int $timeout,
         int $maxRetries,
-        OutputInterface $output
+        OutputInterface $output,
+        array $conditions
     ): ?Response {
         // Refuse internal/loopback/link-local/private targets up front so an
         // attacker-authored WXR cannot make the importer read internal services
@@ -863,7 +971,8 @@ class AssetDownloader
                     $tempPath,
                     $timeout,
                     $output,
-                    $asksForOriginal
+                    $asksForOriginal,
+                    $conditions
                 );
 
                 // Ask again with the plain address when the host answered the changed one with
@@ -871,7 +980,7 @@ class AssetDownloader
                 if (
                     $asksForOriginal
                     && $response instanceof Response
-                    && ! $response->successful()
+                    && ! self::isAnswer($response, $conditions)
                 ) {
                     $asksForOriginal = false;
                     $response = $this->fetchFollowingRedirects(
@@ -879,13 +988,14 @@ class AssetDownloader
                         $tempPath,
                         $timeout,
                         $output,
-                        false
+                        false,
+                        $conditions
                     );
                 }
 
                 if (
                     $response instanceof Response
-                    && $response->successful()
+                    && self::isAnswer($response, $conditions)
                 ) {
                     return $response;
                 }
@@ -989,6 +1099,18 @@ class AssetDownloader
     }
 
     /**
+     * Whether a response is the file, or says that the file asked about has not changed.
+     *
+     * @param  Response  $response  The response
+     * @param  array<string, string>  $conditions  Headers that asked for the file only if it changed
+     */
+    private static function isAnswer(Response $response, array $conditions): bool
+    {
+        return $response->successful()
+            || ($conditions !== [] && $response->notModified());
+    }
+
+    /**
      * Whether an address names an image of a type a content delivery network recompresses.
      *
      * Other files are served as they are, so asking around the cache for them would only add
@@ -1029,6 +1151,7 @@ class AssetDownloader
      * @param  string  $container  The asset container handle
      * @param  OutputInterface  $output  Console output
      * @param  ?string  $pageUrl  The page the asset is for
+     * @return bool Whether the network recompressed the image
      */
     private function reportOptimizedImage(
         Response $response,
@@ -1037,7 +1160,7 @@ class AssetDownloader
         string $container,
         OutputInterface $output,
         ?string $pageUrl
-    ): void {
+    ): bool {
         // `cf-polished` starts with a status; `cf-bgj` names `imgq` when an image was recompressed
         $polished = $response->header('cf-polished');
         $optimized = $polished === ''
@@ -1045,7 +1168,7 @@ class AssetDownloader
             : \preg_match(self::UNCHANGED_IMAGE_STATUS, $polished) !== 1;
 
         if (! $optimized) {
-            return;
+            return false;
         }
 
         $output->writeln("      - <comment>The source network served an optimized copy of '$url', not the original.</comment>");
@@ -1060,6 +1183,8 @@ class AssetDownloader
                 'page_url' => $pageUrl,
             ]
         );
+
+        return true;
     }
 
     /**
@@ -1088,6 +1213,7 @@ class AssetDownloader
      * @param  int  $timeout  Time budget in seconds for the whole redirect chain
      * @param  OutputInterface  $output  Console output for logging
      * @param  bool  $asksForOriginal  Whether to request the address so that no cache holds it
+     * @param  array<string, string>  $conditions  Headers that ask for the file only if it changed
      * @return ?Response The terminal response, or null if the fetch was refused
      */
     private function fetchFollowingRedirects(
@@ -1095,7 +1221,8 @@ class AssetDownloader
         string $tempPath,
         int $timeout,
         OutputInterface $output,
-        bool $asksForOriginal
+        bool $asksForOriginal,
+        array $conditions
     ): ?Response {
         $requestedUrl = $asksForOriginal ? self::originalAddress($url) : $url;
 
@@ -1129,6 +1256,7 @@ class AssetDownloader
 
                 $output->writeln("      - <comment>$message</comment>");
             },
+            headers: $conditions,
             swallowsTransportFailures: false,
         )->follow($requestedUrl);
 

@@ -21,11 +21,30 @@ To get them back, import the later content types, then run the menu import again
 
 | WordPress item | In Statamic |
 | --- | --- |
-| Custom URL (`_menu_item_type: custom`) | A link to `_menu_item_url` |
+| Custom URL (`_menu_item_type: custom`) | A link to the imported entry, or to the address, as [Custom links](#custom-links) says |
 | Post type link (`_menu_item_type: post_type`) | A link to the imported entry |
 | Taxonomy link (`_menu_item_type: taxonomy`) | Skipped |
 
 Parent and child items and their order are kept (`_menu_item_menu_item_parent`). A collection the menu links into may be enabled on the site when linked entries exist.
+
+## Custom links
+
+A custom link is one typed by hand in WordPress. The root of the WordPress site stands for the root of the Statamic site the menu goes to. The Statamic site's path is read from its own configuration.
+
+| Link typed in WordPress | In Statamic, on a site at `/health/` |
+| --- | --- |
+| The address of an imported page, from the root (`/clinic/`) or in full | A link to the entry |
+| Any other address on the same WordPress site, from the root (`/provider/`) or in full | `/health/provider/`, with its query and fragment |
+| An address that already starts with `/health/` | The same path, not doubled |
+| Another site, `#section`, `mailto:` or `tel:` | As typed |
+| A file under `wp-content`, or a WordPress sign-in or dashboard address | As typed |
+
+- **On a Statamic site at the root of its domain**, a link that has no imported entry stays as typed.
+- **A link to an imported page with a query or a fragment** keeps an address, because a menu item that links to an entry cannot hold them.
+- **On a network, a link typed from the root can lead to another site**, such as `/patients/`. It becomes `/health/patients/` too, and opens once that site is imported there.
+- **When the WordPress site lives under a path**, that path is replaced: `/faculty/news/` from the site at `/faculty/` becomes `/health/news/`.
+
+To correct a menu that is already imported, without importing it again, run [`statamic:import:link-imported-entries`](Command-reference.md#linking-imported-entries).
 
 ## Reference
 

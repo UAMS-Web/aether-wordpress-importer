@@ -31,6 +31,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\SameSitePolicy;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryFinder;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\UnresolvedLinkMarkers;
@@ -285,7 +286,7 @@ function deferredMessages(ArrayObject $logged): array
  * Process the entry's deferred links with warnings turned into exceptions.
  *
  * @param  array<int, array{url: string, post_name: string, post_id: string, post_type: string, collection_handle: ?string, source_collection_handle: string, site: string, fragment: ?string, query: ?string}>  $links
- * @return array{result: array{content: mixed, page_builder: mixed, content_updated: bool, page_builder_updated: bool, processed_link_urls: list<string>, processed_link_indices: list<int>, unresolved_links: list<array<int|string, mixed>>}, output: string}
+ * @return array{result: array{updated_fields: array<int|string, mixed>, processed_link_urls: list<string>, processed_link_indices: list<int>, unresolved_links: list<array<int|string, mixed>>}, output: string}
  */
 function deferredProcess(Entry $entry, array $links, bool $isFinalCall = false, ?AssetImporter $importer = null): array
 {
@@ -329,19 +330,20 @@ it('skips a deferred link to a redirect rule', function (): void {
     expect(LinkProcessor::resolveDeferredLink(deferredLink(['post_type' => 'redirect_rule']), 'default'))->toBeNull();
 });
 
-it('resolves a deferred link to the entry found by slug, keeping its query and fragment', function (): void {
+it('resolves a deferred link to its entry, not to another with its slug, keeping its query and fragment (#1285)', function (): void {
+    // The page saved first is the one a slug finds
     deferredEntry('pages', 'about', 'about-99-abc');
-    deferredEntry('pages', 'old', 'old-12-abc');
+    deferredEntry('pages', 'about', 'about-12-abc');
 
     $resolved = LinkProcessor::resolveDeferredLink(deferredLink(['fragment' => '#team', 'query' => '?x=1']), 'default');
 
-    // A fresh slug lookup reloads the entry, so the target is the same entry in a new object
-    expect(($resolved['target_entry'] ?? null)?->id())->toBe('about-99-abc');
+    // A fresh lookup reloads the entry, so the target is the same entry in a new object
+    expect(($resolved['target_entry'] ?? null)?->id())->toBe('about-12-abc');
 
     unset($resolved['target_entry']);
 
     expect($resolved)->toBe([
-        'statamic_url' => 'statamic://entry::about-99-abc?x=1#team',
+        'statamic_url' => 'statamic://entry::about-12-abc?x=1#team',
         'wordpress_url' => 'http://93.184.216.34/site/about/',
         'fragment' => '#team',
         'query' => '?x=1',
@@ -405,10 +407,10 @@ it('rewrites an entry\'s fields with each resolved link, and caches it by the UR
     $processed = deferredProcess($source, [3 => deferredLink(['url' => 'http://93.184.216.34/site/about/?x=1#team'])]);
 
     expect($processed['result'])->toBe([
-        'content' => deferredBard('statamic://entry::about-12-abc'),
-        'page_builder' => [['id' => 's', 'button_url' => 'entry::about-12-abc']],
-        'content_updated' => true,
-        'page_builder_updated' => true,
+        'updated_fields' => [
+            'content' => deferredBard('statamic://entry::about-12-abc'),
+            'page_builder' => [['id' => 's', 'button_url' => 'entry::about-12-abc']],
+        ],
         'processed_link_urls' => ['http://93.184.216.34/site/about/?x=1#team'],
         'processed_link_indices' => [3],
         'unresolved_links' => [],
@@ -424,31 +426,137 @@ it('prefers the link\'s own fragment and query to the URL\'s', function (): void
     $processed = deferredProcess($source, [deferredLink(['url' => 'http://93.184.216.34/site/about/?u=1#url', 'fragment' => '#own', 'query' => '?own=1'])]);
 
     // The link's own values make the reference, and the URL's query keys the cache
-    expect($processed['result']['content'])->toBe('see statamic://entry::about-12-abc?own=1#own')
+    expect($processed['result']['updated_fields']['content'] ?? null)->toBe('see statamic://entry::about-12-abc?own=1#own')
         ->and(deferredCache())->toBe(['http://93.184.216.34/site/about/?own=1' => 'statamic://entry::about-12-abc?own=1']);
 });
 
-it('reports which fields it rewrote', function (mixed $content, mixed $pageBuilder, bool $contentUpdated, bool $pageBuilderUpdated): void {
+it('writes a resolved link to every field that holds it as a link, and to no other (#1281)', function (): void {
+    $url = 'http://93.184.216.34/site/about/';
+    $entry = 'statamic://entry::about-12-abc';
     deferredEntry('pages', 'about', 'about-12-abc');
-    $source = deferredEntry('pages', 'home', 'home-1-abc', array_filter(['content' => $content, 'page_builder' => $pageBuilder], static fn (mixed $value): bool => $value !== null));
+    $source = deferredEntry('pages', 'home', 'home-1-abc', [
+        'original_wordpress_url' => $url,
+        'external_website_url' => $url,
+        'title' => $url,
+        'count' => 3,
+        'same_as' => [['url' => $url], ['type' => 'link', 'url' => $url], ['attrs' => ['href' => $url], 'url' => $url]],
+        'about' => deferredBard($url),
+        'description_sections' => [['heading' => $url, 'text' => deferredBard($url)]],
+        'cta' => ['button_url' => $url, 'more_button_url' => $url.'team/'],
+        'article' => [['type' => 'set', 'attrs' => ['values' => ['type' => 'link', 'table_data' => [['cells' => ['<a href="'.$url.'">x</a>']]]]]]],
+        'button_url' => $url,
+    ]);
 
     $result = deferredProcess($source, [deferredLink()])['result'];
 
-    expect([$result['content_updated'], $result['page_builder_updated']])->toBe([$contentUpdated, $pageBuilderUpdated]);
+    expect($result['updated_fields'])->toBe([
+        'about' => deferredBard($entry),
+        'description_sections' => [['heading' => $url, 'text' => deferredBard($entry)]],
+        'cta' => ['button_url' => 'entry::about-12-abc', 'more_button_url' => $url.'team/'],
+        'article' => [['type' => 'set', 'attrs' => ['values' => ['type' => 'link', 'table_data' => [['cells' => ['<a href="'.$entry.'">x</a>']]]]]]],
+        'button_url' => 'entry::about-12-abc',
+    ])->and($result['processed_link_indices'])->toBe([0]);
+});
+
+it('keeps the query and fragment of a link in any field (#1281)', function (): void {
+    deferredEntry('pages', 'about', 'about-12-abc');
+    $source = deferredEntry('pages', 'home', 'home-1-abc', ['about' => deferredBard('http://93.184.216.34/site/about/')]);
+
+    $result = deferredProcess($source, [deferredLink(['fragment' => '#own', 'query' => '?own=1'])])['result'];
+
+    expect($result['updated_fields'])->toBe(['about' => [['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'x', 'marks' => [['type' => 'link', 'attrs' => ['href' => 'statamic://entry::about-12-abc?own=1#own', 'fragment' => '#own', 'query' => '?own=1']]]]]]]]);
+});
+
+it('returns a link that no field holds as unresolved, and says so on the final call (#1281)', function (string $type, string $id, string $target, bool $isFinalCall): void {
+    ProcessingContext::setXmlPath(deferredExport($this, deferredAttachment()));
+    deferredEntry('pages', 'about', 'about-12-abc');
+    $url = 'http://93.184.216.34/site/about/';
+    // An address that is no link does not count as holding one
+    $source = deferredEntry('pages', 'home', 'home-1-abc', ['content' => 'x', 'external_website_url' => $url, 'same_as' => [['url' => $url]]]);
+
+    $processed = deferredProcess($source, [deferredLink(['post_type' => $type, 'post_id' => $id])], $isFinalCall);
+
+    expect($processed['result'])->toBe([
+        'updated_fields' => [],
+        'processed_link_urls' => [],
+        'processed_link_indices' => [],
+        'unresolved_links' => [[
+            'statamic_source_entry_id' => 'home-1-abc',
+            'statamic_source_entry_title' => 'Untitled',
+            'wordpress_url' => $url,
+            'wordpress_post_name' => 'about',
+            'wordpress_post_id' => $id,
+            'statamic_target_collection_handle' => 'pages',
+        ]],
+    ])->and($processed['output'])->toBe($isFinalCall ? "  - Resolved deferred link, but no field of the entry holds it: {$url} -> {$target}".PHP_EOL : '');
 })->with([
-    'only content' => [deferredBard('http://93.184.216.34/site/about/'), null, true, false],
-    'only a page builder' => [null, [['id' => 's']], false, true],
-    'neither' => [null, null, false, false],
+    'an entry' => ['page', '12', 'statamic://entry::about-12-abc'],
+    'a file' => ['attachment', '30', 'http://93.184.216.34/site/wp-content/uploads/brochure.pdf'],
+])->with(['the final call' => [true], 'an earlier call' => [false]]);
+
+it('names the entry of a link that no field holds, and goes on to the next link', function (string $type): void {
+    ProcessingContext::setXmlPath(deferredExport($this, deferredAttachment()));
+    deferredEntry('pages', 'about', 'about-12-abc');
+    $source = deferredEntry('pages', 'home', 'home-1-abc', ['title' => 'Home', 'content' => 'see http://93.184.216.34/site/about/']);
+
+    $result = deferredProcess($source, [
+        deferredLink(['url' => 'http://93.184.216.34/site/elsewhere/', 'post_type' => $type, 'post_id' => '30']),
+        deferredLink(),
+    ])['result'];
+
+    expect($result['processed_link_indices'])->toBe([1])
+        ->and($result['unresolved_links'][0]['statamic_source_entry_title'] ?? null)->toBe('Home');
+})->with(['a page' => ['page'], 'a file' => ['attachment']]);
+
+it('takes a link deferred twice for one entry as written both times (#1281)', function (string $type, string $id): void {
+    ProcessingContext::setXmlPath(deferredExport($this, deferredAttachment()));
+    deferredEntry('pages', 'about', 'about-12-abc');
+    $source = deferredEntry('pages', 'home', 'home-1-abc', ['about' => deferredBard('http://93.184.216.34/site/about/')]);
+
+    $link = deferredLink(['post_type' => $type, 'post_id' => $id]);
+
+    $result = deferredProcess($source, [$link, $link])['result'];
+
+    expect([$result['processed_link_indices'], $result['unresolved_links']])->toBe([[0, 1], []]);
+})->with([
+    'an entry' => ['page', '12'],
+    'a file' => ['attachment', '30'],
 ]);
 
-it('keeps a later link\'s rewrite flags from an earlier one', function (): void {
+it('takes a button that keeps its address as handled (#1284)', function (string $field, mixed $value, bool $handled): void {
     deferredEntry('pages', 'about', 'about-12-abc');
-    $source = deferredEntry('pages', 'home', 'home-1-abc', ['content' => 'x', 'page_builder' => [['id' => 's']]]);
+    $source = deferredEntry('pages', 'home', 'home-1-abc', [$field => $value, 'title' => 'Home']);
 
-    // The second link resolves nothing, and changes neither flag back
-    $result = deferredProcess($source, [deferredLink(), deferredLink(['post_name' => 'missing', 'post_id' => '99'])])['result'];
+    $result = deferredProcess($source, [deferredLink(['fragment' => '#own'])])['result'];
 
-    expect([$result['content_updated'], $result['page_builder_updated'], $result['processed_link_indices']])->toBe([true, true, [0]]);
+    expect([$result['updated_fields'], $result['processed_link_indices']])->toBe([[], $handled ? [0] : []]);
+})->with([
+    'a button' => ['button_url', 'http://93.184.216.34/site/about/', true],
+    'a button in a group' => ['cta', ['button_url' => 'http://93.184.216.34/site/about/', 'text' => 'x'], true],
+    'a link item in the page builder' => ['page_builder', [['id' => 's', 'url' => 'http://93.184.216.34/site/about/']], true],
+    'a link item in a set of the text' => ['content', [['type' => 'set', 'attrs' => ['values' => ['url' => 'http://93.184.216.34/site/about/']]]], true],
+    'a plain address' => ['same_as', [['url' => 'http://93.184.216.34/site/about/']], false],
+    'a button to another page' => ['button_url', 'http://93.184.216.34/site/other/', false],
+]);
+
+it('keeps the marker of a link that no field holds, and drops it once one does (#1281)', function (): void {
+    deferredEntry('pages', 'about', 'about-12-abc');
+    deferredEntry('pages', 'home', 'home-1-abc', ['title' => 'Home', 'wordpress_unresolved_links' => [deferredLink()]]);
+    $output = new BufferedOutput;
+
+    LinkProcessor::processDeferredInternalLinks('default', $output, true);
+
+    expect(deferredField('home-1-abc', 'wordpress_unresolved_links'))->toBe([deferredLink()])
+        ->and($output->fetch())->toContain('Processed 0 entries', 'no field of the entry holds it', 'Remaining deferred internal links: 1');
+
+    deferredEntry('pages', 'home', 'home-1-abc', ['title' => 'Home', 'about' => deferredBard('http://93.184.216.34/site/about/'), 'wordpress_unresolved_links' => [deferredLink()]]);
+    LinkProcessor::clearDeferredData();
+
+    LinkProcessor::processDeferredInternalLinks('default', $output, true);
+
+    expect(deferredData('home-1-abc'))->not->toHaveKey('wordpress_unresolved_links')
+        ->and(deferredField('home-1-abc', 'about'))->toBe(deferredBard('statamic://entry::about-12-abc'))
+        ->and($output->fetch())->toContain('Processed 1 entries');
 });
 
 it('skips a deferred link to a redirect rule without reporting it unresolved', function (): void {
@@ -456,7 +564,7 @@ it('skips a deferred link to a redirect rule without reporting it unresolved', f
 
     $result = deferredProcess($source, [deferredLink(['post_type' => 'redirect_rule'])])['result'];
 
-    expect([$result['processed_link_indices'], $result['unresolved_links'], $result['content_updated']])->toBe([[], [], false]);
+    expect([$result['processed_link_indices'], $result['unresolved_links'], $result['updated_fields']])->toBe([[], [], []]);
 });
 
 it('points a deferred link to an attachment at its imported file', function (): void {
@@ -467,10 +575,10 @@ it('points a deferred link to an attachment at its imported file', function (): 
     $processed = deferredProcess($source, [2 => deferredLink(['url' => 'http://93.184.216.34/site/brochure/', 'post_type' => 'attachment', 'post_id' => '30'])], importer: $importer);
 
     expect($processed['result'])->toBe([
-        'content' => 'see https://statamic.test/files/default/brochure.pdf',
-        'page_builder' => [['id' => 's', 'url' => 'https://statamic.test/files/default/brochure.pdf']],
-        'content_updated' => true,
-        'page_builder_updated' => true,
+        'updated_fields' => [
+            'content' => 'see https://statamic.test/files/default/brochure.pdf',
+            'page_builder' => [['id' => 's', 'url' => 'https://statamic.test/files/default/brochure.pdf']],
+        ],
         'processed_link_urls' => ['http://93.184.216.34/site/brochure/'],
         'processed_link_indices' => [2],
         'unresolved_links' => [],
@@ -492,7 +600,7 @@ it('points a deferred link to an attachment at its file URL when it imports none
 
     $processed = deferredProcess($source, [deferredLink(['url' => 'http://93.184.216.34/site/brochure/', 'post_type' => 'attachment', 'post_id' => '30'])], importer: $importer);
 
-    expect($processed['result']['content'])->toBe("see {$attachmentUrl}")
+    expect($processed['result']['updated_fields']['content'] ?? null)->toBe("see {$attachmentUrl}")
         ->and($processed['output'])->toBe($output."  - Processed attachment link: http://93.184.216.34/site/brochure/ -> {$attachmentUrl}".PHP_EOL);
 })->with([
     'no importer' => ['none', 'http://93.184.216.34/site/wp-content/uploads/brochure.pdf', ''],
@@ -509,7 +617,7 @@ it('points a deferred attachment link at a path on the site when no app URL is s
 
     $processed = deferredProcess($source, [deferredLink(['url' => 'http://93.184.216.34/site/brochure/', 'post_type' => 'attachment', 'post_id' => '30'])], importer: new LinkProcessorDeferredImporter);
 
-    expect($processed['result']['content'])->toBe('see /files/default/brochure.pdf');
+    expect($processed['result']['updated_fields']['content'] ?? null)->toBe('see /files/default/brochure.pdf');
 });
 
 it('skips a deferred attachment link, with a warning, when its file URL cannot be read', function (?string $export): void {
@@ -524,7 +632,7 @@ it('skips a deferred attachment link, with a warning, when its file URL cannot b
 
     $result = deferredProcess($source, [deferredLink(['post_type' => 'attachment', 'post_id' => '30']), deferredLink(['post_type' => 'redirect_rule'])])['result'];
 
-    expect([$result['processed_link_indices'], $result['unresolved_links'], $result['content_updated']])->toBe([[], [], false])
+    expect([$result['processed_link_indices'], $result['unresolved_links'], $result['updated_fields']])->toBe([[], [], []])
         ->and($warnings->getArrayCopy())->toBe([['LinkProcessor::processDeferredLinksForEntry: Could not extract attachment URL', [
             'statamic_source_entry_id' => 'home-1-abc',
             'wordpress_url' => 'http://93.184.216.34/site/about/',
@@ -852,7 +960,7 @@ it('goes on to the next link after one it skips or processes as an attachment', 
 
     $result = deferredProcess($source, [$links[$first], deferredLink()])['result'];
 
-    expect($result['content'])->toBe('see statamic://entry::about-12-abc')
+    expect($result['updated_fields']['content'] ?? null)->toBe('see statamic://entry::about-12-abc')
         ->and($result['processed_link_indices'])->toContain(1);
 })->with([
     'a redirect rule' => ['redirect rule'],
@@ -866,7 +974,7 @@ it('gives an attachment\'s link the link\'s own fragment over the URL\'s', funct
 
     $result = deferredProcess($source, [deferredLink(['url' => 'http://93.184.216.34/site/brochure/#url', 'post_type' => 'attachment', 'post_id' => '30', 'fragment' => $fragment])])['result'];
 
-    expect($result['content'])->toBe([['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'x', 'marks' => [['type' => 'link', 'attrs' => ['href' => 'http://93.184.216.34/site/wp-content/uploads/brochure.pdf', 'fragment' => $added]]]]]]]);
+    expect($result['updated_fields']['content'] ?? null)->toBe([['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'x', 'marks' => [['type' => 'link', 'attrs' => ['href' => 'http://93.184.216.34/site/wp-content/uploads/brochure.pdf', 'fragment' => $added]]]]]]]);
 })->with([
     'its own' => ['#own', '#own'],
     'the URL\'s when it has none' => [null, '#url'],
@@ -874,11 +982,27 @@ it('gives an attachment\'s link the link\'s own fragment over the URL\'s', funct
 
 it('caches a resolved link with no query by its URL alone', function (): void {
     deferredEntry('pages', 'about', 'about-12-abc');
-    $source = deferredEntry('pages', 'home', 'home-1-abc', ['content' => 'x']);
+    $source = deferredEntry('pages', 'home', 'home-1-abc', ['content' => 'see http://93.184.216.34/site/about/#team']);
 
     deferredProcess($source, [deferredLink(['url' => 'http://93.184.216.34/site/about/#team'])]);
 
     expect(deferredCache())->toBe(['http://93.184.216.34/site/about/' => 'statamic://entry::about-12-abc']);
+});
+
+it('reports a deferred link to an entry that is not published, and caches no answer for it (#1285)', function (): void {
+    $target = deferredEntry('pages', 'about', 'about-12-abc');
+    $target->published(false);
+    $target->save();
+    $source = deferredEntry('pages', 'home', 'home-1-abc', ['content' => 'see http://93.184.216.34/site/about/']);
+    ImportWarningManager::clearWarnings();
+
+    $result = deferredProcess($source, [deferredLink()])['result'];
+
+    expect($result['updated_fields'])->toBe(['content' => 'see statamic://entry::about-12-abc'])
+        ->and(deferredCache())->toBe([])
+        ->and(array_column(ImportWarningManager::getWarnings('content', 'link_to_unpublished_entry'), 'url'))->toBe(['http://93.184.216.34/site/about/']);
+
+    ImportWarningManager::clearWarnings();
 });
 
 it('reports an unresolved link\'s collection as named, or as its type maps when none is named', function (?string $collection, string $reported): void {
@@ -1051,6 +1175,38 @@ it('takes up only the markers of the site it is asked about', function (): void 
     $elsewhere->save();
 
     expect(UnresolvedLinkMarkers::carried('default'))->toBe(['home-1-abc' => [deferredLink()]]);
+});
+
+it('keeps an open link on a person, who is on the default site, until a later run for the same site has the page (#1289)', function (): void {
+    Site::setSites([
+        'default' => ['name' => 'Default', 'locale' => 'en_US', 'url' => '/'],
+        'health' => ['name' => 'Health', 'locale' => 'en_US', 'url' => '/health/'],
+    ]);
+    CollectionFacade::make('people')->save();
+    $pages = CollectionFacade::make('pages');
+    $pages->sites(['default', 'health']);
+    $pages->save();
+    $link = deferredLink(['source_collection_handle' => 'people', 'site' => 'health']);
+    $read = static fn (string $field): mixed => EntryFinder::findEntryById('people', 'person-7-abc', true)?->get($field);
+    deferredEntry('people', 'person', 'person-7-abc', ['title' => 'Person', 'bio_clinical' => deferredBard($link['url'])]);
+    LinkProcessor::setDeferredInternalLinks(['person-7-abc' => [$link]]);
+    $output = new BufferedOutput;
+
+    LinkProcessor::processDeferredInternalLinks('health', $output, true);
+
+    expect($output->fetch())->toContain("'Person' (Statamic ID: 'person-7-abc')")
+        ->and($read('wordpress_unresolved_links'))->toBe([$link])
+        ->and(UnresolvedLinkMarkers::carried('health'))->toBe(['person-7-abc' => [$link]])
+        ->and(UnresolvedLinkMarkers::carried('default'))->toBe([]);
+
+    LinkProcessor::clearDeferredData();
+    $page = deferredEntry('pages', 'about', 'about-12-abc');
+    $page->locale('health');
+    $page->save();
+    LinkProcessor::processDeferredInternalLinks('health', new BufferedOutput, true);
+
+    expect($read('bio_clinical'))->toBe(deferredBard('statamic://entry::about-12-abc'))
+        ->and($read('wordpress_unresolved_links'))->toBeNull();
 });
 
 it('says whether putting the open links on an entry changed its marker', function (): void {

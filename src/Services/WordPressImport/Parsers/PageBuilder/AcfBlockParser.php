@@ -513,7 +513,7 @@ class AcfBlockParser
      * @param  array<int|string, mixed>  $terms  Array of SimpleXMLElement term objects
      * @param  array<int|string, mixed>  $items  Array of SimpleXMLElement item objects
      * @param  ?string  $pageSlug  The page slug
-     * @return ?array<int|string, mixed> The replicator set the block parser returns
+     * @return ?array<int|string, mixed> The replicator set the block parser returns, or null when it leaves the block out
      */
     private function parseBlock(
         string $type,
@@ -576,8 +576,11 @@ class AcfBlockParser
             'uamswp-fad-facetwp-blocks' => $this->findADocFacetsParser->parse($attributes, $site, $pageSlug),
         };
 
+        // A block its parser left out gives no set, rather than an empty item in the page (#1292)
+        $set = $set === [] ? null : $set;
+
         // Name the block with the section's heading, and report the pairing
-        if ($sectionHeading !== null && $sectionHeading !== '' && $set !== []) {
+        if ($sectionHeading !== null && $sectionHeading !== '' && $set !== null) {
             $set['block_heading'] = $sectionHeading;
 
             ImportWarningManager::addWarning('content', 'fad_heading_from_section', [

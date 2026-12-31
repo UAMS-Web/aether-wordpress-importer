@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Symfony\Component\Console\Output\NullOutput;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\StackedParser;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\FakeAssetImporter;
@@ -26,10 +27,14 @@ uses(StatamicTestCase::class);
 beforeEach(function (): void {
     Http::fake(['*' => Http::response('', 404)]);
     ProcessingContext::clearWordPressPageLink();
+    ProcessingContext::clearWordPressPostId();
+    ImportWarningManager::clearWarnings();
 });
 
 afterEach(function (): void {
     ProcessingContext::clearWordPressPageLink();
+    ProcessingContext::clearWordPressPostId();
+    ImportWarningManager::clearWarnings();
     ProcessingContext::setStatamicEntryId(null);
     ProcessingContext::setCollectionHandle(null);
 });
@@ -446,7 +451,7 @@ it('maps every module field, in the order the set carries them', function (): vo
             'heading' => 'One',
             'body' => 'Body',
             'image' => null,
-            'enabled' => true,
+            'enabled' => false,
         ]],
         'more_heading' => 'More',
         'more_button_text' => 'All',
@@ -584,7 +589,7 @@ it('gives an item without a heading or body a placeholder for it', function (str
         'heading' => $heading,
         'body' => $body,
         'image' => null,
-        'enabled' => true,
+        'enabled' => false,
     ]]);
 })->with('stkEntries')->with([
     'no body' => [['heading' => 'One'], 'One', stkPlaceholder('Body')],
@@ -604,36 +609,83 @@ it('skips an item with neither a heading nor a body, with a warning', function (
     ]);
 })->with('stkEntries');
 
-it('skips an item with no image while uploads are enabled', function (string $entry): void {
-    $assetImporter = new FakeAssetImporter(true, 'images/x.jpg');
+it('keeps an item without an image, switched off, and reports it', function (string $entry, bool $uploads, ?string $imageId, ?string $imported, ?string $imageUrl, string $reason): void {
+    // #1304: the template hides the whole block for one item without an image
+    ProcessingContext::setWordPressPageLink('https://example.org/page/');
+    ProcessingContext::setWordPressPostId('1022003');
+    $items = stkItems($entry, [
+        'heading' => 'One',
+        'body' => 'Text',
+        'button_text' => 'Go',
+        'button_url' => ['url' => 'https://example.com/go'],
+    ] + ($imageId === null ? [] : ['image' => $imageId]), new FakeAssetImporter($uploads, $imported), [
+        'not an attachment',
+        stkAttachment('4', 'https://example.org/other.jpg'),
+        ...($imageUrl === null ? [] : [stkAttachment('5', $imageUrl)]),
+    ]);
 
-    expect(stkWarnings(function () use ($entry, $assetImporter): void {
-        expect(stkItems($entry, ['heading' => 'One', 'body' => 'Text'], $assetImporter))->toBeNull();
-    })[0] ?? null)->toBe([
-        'StackedParser::processItems: Skipping invalid stacked_section item',
-        ['heading' => 'One', 'has_body' => true, 'has_image' => false],
-    ])->and($assetImporter->importedImages)->toBe([]);
+    expect($items)->toBe([[
+        'type' => 'new_set',
+        'heading' => 'One',
+        'body' => 'Text',
+        'image' => $imported,
+        'enabled' => false,
+        'button_text' => 'Go',
+        'button_url' => 'https://example.com/go',
+        'button_target' => false,
+    ]])->and(ImportWarningManager::getWarnings('content', 'section_kept_without_image'))->toBe([[
+        'site' => 'default',
+        'post_id' => '1022003',
+        'page_url' => 'https://example.org/page/',
+        'block' => 'acf/text-stacked',
+        'heading' => 'One',
+        'image_id' => $imageId ?? '',
+        'image_url' => $imageUrl,
+        'reason' => $reason.' Its text was imported, and the section stays hidden until an editor adds an image.',
+    ]]);
+})->with('stkEntries')->with([
+    'no image, uploads on' => [true, null, null, null, 'WordPress names no image for this section.'],
+    'no image, uploads off' => [false, null, null, null, 'WordPress names no image for this section.'],
+    'a failed download' => [true, '5', null, 'https://example.org/one.jpg', 'The image of this section could not be imported.'],
+    'an empty import' => [true, '5', '', 'https://example.org/one.jpg', 'The image of this section could not be imported.'],
+    'an attachment the export lacks, uploads off' => [false, '5', null, null, 'The image of this section could not be imported.'],
+]);
+
+it('logs the item it keeps without an image, with what the summary says', function (string $entry): void {
+    expect(stkWarnings(function () use ($entry): void {
+        stkItems($entry, ['heading' => 'One']);
+    }))->toBe([[
+        'SectionWithoutImageReporter::report: Imported a section without its image',
+        ImportWarningManager::getWarnings('content', 'section_kept_without_image')[0] ?? null,
+    ]]);
 })->with('stkEntries');
 
-it('skips an item whose image fails to import while uploads are enabled, with two warnings', function (string $entry, ?string $imported): void {
-    $warnings = stkWarnings(function () use ($entry, $imported): void {
-        expect(stkItems($entry, ['heading' => 'One', 'image' => '5'], new FakeAssetImporter(true, $imported)))->toBeNull();
-    });
+it('shows the other items beside one without an image', function (string $entry): void {
+    $set = stkEntry($entry, [
+        'stacked_section' => 2,
+        'stacked_section_0_stacked_section_heading' => 'One',
+        'stacked_section_1_stacked_section_heading' => 'Two',
+        'stacked_section_1_stacked_section_image' => '5',
+    ], new FakeAssetImporter(true, 'images/two.jpg'));
 
-    expect(array_slice($warnings, 0, 2))->toBe([
-        [
-            'StackedParser::processItems: Failed to import stacked section image when uploads are enabled',
-            ['site' => 'default', 'image_id' => '5'],
-        ],
-        [
-            'StackedParser::processItems: Skipping invalid stacked_section item',
-            ['heading' => 'One', 'has_body' => false, 'has_image' => false],
-        ],
-    ]);
-})->with('stkEntries')->with([
-    'null' => [null],
-    'empty' => [''],
-]);
+    expect(array_column(is_array($set['items'] ?? null) ? $set['items'] : [], 'enabled', 'heading'))->toBe(['One' => false, 'Two' => true]);
+})->with('stkEntries');
+
+it('keeps an item that has only a button when it has no image, and names no heading for it', function (string $entry): void {
+    $items = stkItems($entry, ['button_text' => 'Go'], new FakeAssetImporter(true));
+
+    expect(is_array($items) ? array_column($items, 'button_text') : null)->toBe(['Go'])
+        ->and(array_column(ImportWarningManager::getWarnings('content', 'section_kept_without_image'), 'heading'))->toBe(['']);
+})->with('stkEntries');
+
+it('skips an item that has only a button when it has an image', function (string $entry): void {
+    expect(stkItems($entry, ['button_text' => 'Go', 'image' => '5'], new FakeAssetImporter(true, 'images/one.jpg')))->toBeNull();
+})->with('stkEntries');
+
+it('writes and reports nothing for an item with no content and no image', function (string $entry, bool $uploads): void {
+    expect(stkItems($entry, ['image' => '5'], new FakeAssetImporter($uploads)))->toBeNull()
+        ->and(ImportWarningManager::getWarnings('content', 'section_kept_without_image'))->toBe([]);
+})->with('stkEntries')->with(['uploads on' => [true], 'uploads off' => [false]]);
 
 it('keeps an item with an imported image, and logs nothing', function (string $entry): void {
     expect(stkWarnings(function () use ($entry): void {
@@ -647,7 +699,7 @@ it('keeps an item with an imported image, and logs nothing', function (string $e
     }))->toBe([]);
 })->with('stkEntries');
 
-it('uses the attachment URL for an image while uploads are disabled', function (string $entry, string $id, ?string $image): void {
+it('uses the attachment URL for an image while uploads are disabled', function (string $entry, string $id, string $image): void {
     expect(stkWarnings(function () use ($entry, $id, $image): void {
         $items = stkItems($entry, ['heading' => 'One', 'image' => $id], null, [
             'not an attachment',
@@ -658,7 +710,6 @@ it('uses the attachment URL for an image while uploads are disabled', function (
     }))->toBe([]);
 })->with('stkEntries')->with([
     'a known attachment' => ['5', 'https://example.org/one.jpg'],
-    'an unknown attachment' => ['6', null],
 ]);
 
 it('adds the alt override only when it is set', function (string $entry, mixed $alt, bool $added): void {
