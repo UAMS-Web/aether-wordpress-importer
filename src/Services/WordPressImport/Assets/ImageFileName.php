@@ -27,7 +27,7 @@ final class ImageFileName
      *
      * @var array<string, string>
      */
-    private const array TYPES = [
+    public const array TYPES = [
         'jpg' => 'image/jpeg',
         'png' => 'image/png',
         'gif' => 'image/gif',
@@ -46,32 +46,6 @@ final class ImageFileName
     {
         return $container === self::CONTAINER
             && ! \in_array(\strtolower(\pathinfo($path, PATHINFO_EXTENSION)), [...Asset::IMAGE_EXTENSIONS, 'svg'], true);
-    }
-
-    /**
-     * Find the path an earlier import stored an image under, when it added the extension.
-     *
-     * @param  string  $container  The asset container handle
-     * @param  string  $path  The path the image's address gives
-     * @param  ?string  $pageUrl  The page the image is for, for the log
-     * @return string The stored path, or the given one when nothing is stored under another
-     */
-    public static function stored(string $container, string $path, ?string $pageUrl): string
-    {
-        // A file stored under the address's own name keeps it
-        if (! self::needsExtension($container, $path) || self::exists($container, $path, $pageUrl)) {
-            return $path;
-        }
-
-        foreach (\array_keys(self::TYPES) as $extension) {
-            $candidate = self::withExtension($path, $extension);
-
-            if (self::exists($container, $candidate, $pageUrl)) {
-                return $candidate;
-            }
-        }
-
-        return $path;
     }
 
     /**
@@ -119,17 +93,5 @@ final class ImageFileName
         $stored = AssetUploader::getSafeFilename($name);
 
         return \substr($path, 0, -\strlen($name)).(\is_string($stored) ? $stored : $name).'.'.$extension;
-    }
-
-    /**
-     * Whether an asset is stored under a path.
-     *
-     * @param  string  $container  The asset container handle
-     * @param  string  $path  The path
-     * @param  ?string  $pageUrl  The page the image is for, for the log
-     */
-    private static function exists(string $container, string $path, ?string $pageUrl): bool
-    {
-        return AssetUtils::findAssetSafely("{$container}::{$path}", $container, $path, $pageUrl, 'ImageFileName::stored') instanceof Asset;
     }
 }

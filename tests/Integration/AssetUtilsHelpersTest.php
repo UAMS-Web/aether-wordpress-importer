@@ -284,3 +284,14 @@ describe('finding an asset safely', function (): void {
         expect($messages)->toBe(['AssetUtils::findAssetSafely: Asset metadata constraint error when checking for existing asset. Assuming asset does not exist and proceeding.']);
     });
 });
+
+it('tells an address that holds the month of its upload (#1306)', function (string $url, bool $dated): void {
+    expect(AssetUtils::hasUploadMonth($url))->toBe($dated);
+})->with([
+    'an upload' => ['https://example.test/wp-content/uploads/2023/12/scan.png', true],
+    'an upload of a site in a network' => ['https://example.test/wp-content/uploads/sites/12/2023/12/scan.png', true],
+    'an upload without folders by month' => ['https://example.test/wp-content/uploads/scan.png', false],
+    'another folder' => ['https://example.test/pictures/2023/12/scan.png', false],
+    'an upload in the query alone' => ['https://example.test/scan.png?from=/wp-content/uploads/2023/12/', false],
+    'no path' => ['https://example.test', false],
+]);
