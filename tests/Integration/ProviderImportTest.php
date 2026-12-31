@@ -1307,7 +1307,7 @@ it('matches the migration API fixture taxonomy terms of #36 to #46, and reports 
     expect($one->get('patient_types'))->toBe(['pt-fixture'])
         ->and($one->get('clinical_specializations'))->toBe(['cs-fixture'])
         ->and($one->get('clinical_hospital_affiliation'))->toBe(['example-affiliation-1'])
-        ->and($one->get('member_of'))->toBe(['example-association-1'])
+        ->and($one->get('member_of'))->toBe([['id' => '602c6456', 'organization' => 'example-association-1', 'membership_level' => 'member']])
         ->and(array_column((array) $one->get('education'), 'organization'))->toBe(['example-school-1'])
         ->and($one->get('resident_academic_year'))->toBe('example-residency-year-1')
         ->and(array_column((array) $one->get('certifications'), 'activity'))->toBe(['example-board-1'])
@@ -1334,6 +1334,21 @@ it('matches the migration API fixture taxonomy terms of #36 to #46, and reports 
             ['site' => 'default', 'detail' => "certifying_body 'example-certifying-body-2' (Example Certifying Body 2) has no matching term in certification_organizations"],
         ])
         ->and($run['output'])->toContain("Certifying body certifying_body 'example-certifying-body-2' (Example Certifying Body 2) has no matching term in certification_organizations; seed it to match.");
+
+    // Another run gives the same row, replaces the list of slugs an earlier importer stored, and
+    // keeps the level an editor chose (#1331)
+    $path = MigrationApiFixtures::wxr(['provider' => $providers], $terms);
+    $row = $one->get('member_of');
+    $edited = [['id' => 'own', 'organization' => 'example-association-1', 'membership_level' => 'fellow']];
+
+    foreach ([[$row, $row], [['example-association-1'], $row], [$edited, $edited]] as [$stored, $expected]) {
+        $person = providerEntry('fixture-provider-one');
+        $person->set('member_of', $stored);
+        $person->save();
+        providerImportRun(path: $path);
+
+        expect(providerEntry('fixture-provider-one')->get('member_of'))->toBe($expected);
+    }
 
     // Nothing was created: the host holds only what was seeded
     expect(TermFacade::whereTaxonomy('affiliations_hospital')->count())->toBe(2)

@@ -7,6 +7,7 @@ use Statamic\Facades\Collection;
 use Statamic\Facades\Entry as EntryFacade;
 use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\People\HandMadePerson;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderMembershipRows;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 
 uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
@@ -34,6 +35,16 @@ it('keeps a value the import has none for, and fills in a field the entry does n
     expect(handMadeMerge(['email' => 'own'], ['email' => null, 'fax' => 'imported', 'npi' => null]))
         ->toBe(['email' => 'own', 'fax' => 'imported', 'npi' => null]);
 });
+
+it('turns memberships an earlier import stored as slugs into rows, whatever the import has (#1331)', function (?array $imported): void {
+    $row = ['id' => 'own', 'organization' => 'acs', 'membership_level' => 'fellow'];
+
+    expect(handMadeMerge(['member_of' => ['ama', $row]], ['member_of' => $imported]))
+        ->toBe(['member_of' => [...ProviderMembershipRows::make(['ama'], null), $row]]);
+})->with([
+    'a row' => [[['id' => 'new', 'organization' => 'aap', 'membership_level' => 'member']]],
+    'nothing' => [null],
+]);
 
 it('always writes which WordPress post the entry is, and what that post names', function (string $key): void {
     expect(handMadeMerge([$key => ['old']], [$key => ['new']]))->toBe([$key => ['new']]);

@@ -22,6 +22,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\Provider
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderContactMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderEducationMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderFieldMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderMembershipRows;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderPodcastSpeakers;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderPublicationMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderRecognitionMapper;
@@ -493,6 +494,13 @@ class ProviderEntryCreator extends BaseEntryCreator
             // The posts it names, to tell its own links from the other side's (#1283)
             ...SharedRelationships::stamp($meta, ProviderRelationshipMapper::RELATIONSHIPS),
         ];
+
+        // Write the memberships as grid rows, each keeping the level an editor chose (#1331)
+        $organizations = $terms['data'][ProviderMembershipRows::FIELD] ?? [];
+
+        if (\is_array($organizations) && $organizations !== []) {
+            $data[ProviderMembershipRows::FIELD] = ProviderMembershipRows::make($organizations, $existing?->get(ProviderMembershipRows::FIELD));
+        }
 
         // Answer the credentials question: yes beside mapped credentials, and an editor's no kept when
         // WordPress has none, since the owned fields below are otherwise cleared (#1165)

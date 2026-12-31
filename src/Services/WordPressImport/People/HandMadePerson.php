@@ -6,6 +6,7 @@ namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\People;
 
 use Statamic\Entries\Entry;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\SharedRelationships;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderMembershipRows;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderRelationshipMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressSource;
 
@@ -13,7 +14,8 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPres
  * Puts a provider's imported values into the entry a person made by hand for the same provider (#1303).
  *
  * A value the entry holds stays, a switch set to no included, and the import fills what is empty. That holds
- * at every import, so a value an earlier import filled in stays too. Three kinds of field take more:
+ * at every import, so a value an earlier import filled in stays too. Memberships an earlier import stored as
+ * plain slugs become rows (#1331). Three kinds of field take more:
  *
  * - `job_title` gets each imported title it does not hold, after its own.
  * - `person_name` gets the middle name when it has none.
@@ -59,6 +61,7 @@ final class HandMadePerson
             $held = $person->get($field);
 
             $data[$field] = match (true) {
+                $field === ProviderMembershipRows::FIELD => ProviderMembershipRows::upgrade($held),
                 ! \is_array($held) || ! \is_array($imported) => $held,
                 $field === 'job_title' => self::withTitles($held, $imported),
                 $field === 'person_name' => self::withMiddleName($held, $imported),
