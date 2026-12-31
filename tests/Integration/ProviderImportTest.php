@@ -1350,6 +1350,36 @@ it('matches the migration API fixture taxonomy terms of #36 to #46, and reports 
         expect(providerEntry('fixture-provider-one')->get('member_of'))->toBe($expected);
     }
 
+    // Terms only attached to the post give the same values, and one the host lacks is reported.
+    // A field WordPress reads from postmeta only is not filled from them (#1333)
+    $fields = ['clinical_specializations', 'member_of', 'recognition_lists', 'certifications', 'clinical_hospital_affiliation'];
+    $values = static fn (): array => array_map(static function (string $field): mixed {
+        $value = providerEntry('fixture-provider-one')->get($field);
+
+        return $field === 'certifications' && \is_array($value) ? array_map(static fn (mixed $row): mixed => \is_array($row) ? [$row['type'] ?? null, $row['activity'] ?? null] : $row, $value) : $value;
+    }, array_combine($fields, $fields));
+    $stored = $values();
+    $attachedKeys = ['physician_title' => 'clinical_title', 'physician_associations' => 'association', 'physician_boards' => 'board', 'physician_recognitions' => 'recognition', 'physician_affiliation' => 'affiliation'];
+
+    foreach ($providers as $n => $provider) {
+        $meta = $provider['meta'] ?? null;
+        $providers[$n]['meta'] = array_diff_key(\is_array($meta) ? $meta : [], $attachedKeys);
+        $providers[$n]['terms'] = array_map(static function (string $taxonomy) use ($n): array {
+            $term = MigrationApiFixtures::record("terms/{$taxonomy}", [], $n);
+
+            return [['term_id' => $term['id'], ...array_intersect_key($term, array_flip(['name', 'slug', 'parent', 'description']))]];
+        }, array_combine($attachedKeys, $attachedKeys));
+    }
+
+    ImportWarningManager::clearWarnings();
+    providerImportRun(path: MigrationApiFixtures::wxr(['provider' => $providers], $terms));
+
+    expect($stored['certifications'])->toBe([['other_certification', 'example-board-1']])
+        ->and($values())->toBe([...$stored, 'clinical_hospital_affiliation' => null])
+        ->and(json_encode(ImportWarningManager::getWarnings('content', 'provider_values_not_imported')))
+        ->toContain("association 'example-association-2'", "board 'example-board-2'", "recognition 'example-recognition-2'")
+        ->not->toContain("affiliation 'example-affiliation-2'");
+
     // Nothing was created: the host holds only what was seeded
     expect(TermFacade::whereTaxonomy('affiliations_hospital')->count())->toBe(2)
         ->and(TermFacade::whereTaxonomy('membership_organizations')->count())->toBe(1)
