@@ -280,9 +280,8 @@ it('corrects a saved link from the root of a site whose pages came from two Word
     menuLinkPage('lab', 'health', 'https://example.org/lab/', 'example.org');
     menuLinkSave('health', [['id' => 'a', 'url' => '/clinic/'], ['id' => 'b', 'url' => 'https://example.com/provider/']]);
 
-    menuLinkCommand();
-
-    expect(menuLinkTree('health'))->toBe([['id' => 'a', 'url' => '/health/clinic/'], ['id' => 'b', 'url' => 'https://example.com/provider/']]);
+    expect(menuLinkCommand())->toStartWith("1 menu link(s) corrected.\n")
+        ->and(menuLinkTree('health'))->toBe([['id' => 'a', 'url' => '/health/clinic/'], ['id' => 'b', 'url' => 'https://example.com/provider/']]);
 });
 
 it('says nothing about menus when there is none', function (): void {
