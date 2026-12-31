@@ -44,6 +44,9 @@ final class ImageFileName
      */
     public static function needsExtension(string $container, string $path): bool
     {
+        // Both sides are text that is no number, so a loose comparison gives the same answer
+        // owner: @joshdaugherty, review: 2027-03-30
+        // @pest-mutate-ignore: TrueToFalse
         return $container === self::CONTAINER
             && ! \in_array(\strtolower(\pathinfo($path, PATHINFO_EXTENSION)), [...Asset::IMAGE_EXTENSIONS, 'svg'], true);
     }
