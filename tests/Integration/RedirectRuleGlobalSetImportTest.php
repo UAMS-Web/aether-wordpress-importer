@@ -320,6 +320,36 @@ it('writes a row for each rule with its fields, defaults and messages', function
     Event::assertDispatched(GlobalVariablesSaved::class);
 });
 
+it('keeps a target typed from the root as typed on a site under a path, where the redirect add-on adds the path (#1307)', function (string $target, bool $regex): void {
+    Site::setSites([
+        'default' => ['name' => 'Default', 'locale' => 'en_US', 'url' => 'http://localhost/'],
+        'health' => ['name' => 'Health', 'locale' => 'en_US', 'url' => 'http://localhost/health/'],
+    ]);
+    redirectGlobalSet(['health']);
+
+    // The creator itself, so the link processor sees the target as it does in an import
+    (new RedirectRuleGlobalCreator)->createGlobals(
+        'health',
+        'redirects',
+        redirectGlobalParser('https://example.com', [['id' => 11, 'from' => '/old', 'to' => $target, 'regex' => $regex]]),
+        new AssetImporter,
+        new BufferedOutput,
+        new MetadataMapper,
+        (new ReflectionClass(ContentProcessor::class))->newInstanceWithoutConstructor()
+    );
+
+    $global = GlobalSetFacade::findByHandle('redirects');
+    $variables = $global instanceof ConcreteGlobalSet ? $global->in('health') : null;
+    $rows = $variables instanceof Variables ? $variables->get('redirects') : null;
+
+    $row = \is_array($rows) && \is_array($rows[0] ?? null) ? $rows[0] : [];
+
+    expect($row)->toMatchArray(['target_type' => 'url', 'target_url' => $target]);
+})->with([
+    'a page' => ['/patients/', false],
+    'a pattern' => ['/patients/$1', true],
+]);
+
 it('keeps an empty target as an empty URL', function (): void {
     redirectGlobalSet();
 

@@ -33,6 +33,12 @@ final class ParkingFacilityImporter extends FacilityEntryWriter
     public const string DIVISION_BLUEPRINT = 'parking_division';
 
     /**
+     * The field that says whether a parking area has its own street address. The site reads the
+     * street only when it is on, and the parent facility's otherwise (#1293).
+     */
+    public const string OWN_STREET_FIELD = 'streetaddress_query';
+
+    /**
      * The terms being written, in the order they are written.
      *
      * @var list<array{id: int|null, slug: string, title: string, termName: string, regionId: int|null, instructions: string, photo: bool, values: array<string, mixed>}>
@@ -136,7 +142,8 @@ final class ParkingFacilityImporter extends FacilityEntryWriter
 
     /**
      * The mapped values, with the parking instructions as Bard, and only the street line of a
-     * division's address.
+     * division's address beside the answer that it has one. A street the entry keeps, because
+     * WordPress holds none, keeps its answer too (#1294).
      *
      * {@inheritDoc}
      */
@@ -158,11 +165,27 @@ final class ParkingFacilityImporter extends FacilityEntryWriter
             $street = \is_array($values['address'] ?? null) ? ($values['address']['street_address'] ?? null) : null;
             unset($values['address']);
 
+            // A street on the entry with no answer beside it is one an earlier import wrote
+            $values[self::OWN_STREET_FIELD] = \is_string($street)
+                || (self::hasStreet($entry) && $entry->get(self::OWN_STREET_FIELD) !== false);
+
             if (\is_string($street)) {
                 $values['address'] = ['preset' => 'american', 'street_address' => $street];
             }
         }
 
         return $values;
+    }
+
+    /**
+     * Whether an entry holds a street address.
+     *
+     * @param  Entry  $entry  The entry
+     */
+    private static function hasStreet(Entry $entry): bool
+    {
+        $address = $entry->get('address');
+
+        return \is_array($address) && AcfValues::string($address['street_address'] ?? null) !== '';
     }
 }

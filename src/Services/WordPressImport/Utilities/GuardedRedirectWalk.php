@@ -54,6 +54,7 @@ class GuardedRedirectWalk
      * @param  ?string  $userAgent  User-Agent header to send, or null to send none
      * @param  ?int  $connectTimeoutSeconds  Per-hop connection timeout, or null for the client default
      * @param  ?Closure(GuardedFetchRefusal, string, string, ?string): void  $onRefusal  Called with the reason, the refused URL, the URL the chain started from, and any underlying error message
+     * @param  array<string, string>  $headers  Headers sent with every hop
      * @param  bool  $swallowsTransportFailures  Whether a transport exception ends the walk (true) or propagates to the caller (false)
      */
     public function __construct(
@@ -63,6 +64,7 @@ class GuardedRedirectWalk
         private readonly ?string $userAgent = null,
         private readonly ?int $connectTimeoutSeconds = null,
         private readonly ?Closure $onRefusal = null,
+        private readonly array $headers = [],
         // A default value is never a covered line. 'swallows a transport failure by
         // default' asserts it
         // @pest-mutate-ignore: TrueToFalse
@@ -270,7 +272,7 @@ class GuardedRedirectWalk
         // passes it through rather than inventing a bound
         $request = Http::timeout(
             $remainingBudget === null ? 0 : (int) ceil($remainingBudget)
-        )->withOptions($options);
+        )->withOptions($options)->withHeaders($this->headers);
 
         if ($this->connectTimeoutSeconds !== null) {
             $request = $request->connectTimeout($this->connectTimeoutSeconds);

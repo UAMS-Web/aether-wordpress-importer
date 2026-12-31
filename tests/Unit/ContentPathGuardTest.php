@@ -102,7 +102,8 @@ it('hands no content-relative path to a Statamic disk', function () use ($source
     foreach ($sourceFiles() as $path) {
         // The default disk is rooted at the app root, so a `content/…`-relative
         // path against it reaches the live submodule exactly as base_path would.
-        if (\preg_match('/disk\(\)\s*->/', $codeOnly($path)) === 1) {
+        // An asset's own disk is rooted at its container, so it cannot (#1271).
+        if (\preg_match('/(?<!\$asset->)disk\(\)\s*->/', $codeOnly($path)) === 1) {
             $offenders[] = $path;
         }
     }

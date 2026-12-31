@@ -452,6 +452,18 @@ it('issues HEAD when no body is wanted and GET when one is', function (): void {
     Http::assertSent(static fn (Request $request): bool => $request->method() === 'GET');
 });
 
+it('sends the headers it was given with every hop', function (): void {
+    Http::fake([
+        WALK_START_URL => Http::response('', 302, ['Location' => WALK_START_URL.'/moved']),
+        WALK_START_URL.'/moved' => Http::response('body', 200),
+    ]);
+
+    (new GuardedRedirectWalk(timeoutSeconds: 10, wantsBody: true, headers: ['If-None-Match' => '"one"']))->follow(WALK_START_URL);
+
+    Http::assertSentCount(2);
+    Http::assertNotSent(static fn (Request $request): bool => $request->header('If-None-Match') !== ['"one"']);
+});
+
 it('pins the connection to the addresses the guard validated', function (): void {
     // The load-bearing assertion is on the Guzzle options the request is
     // actually issued with, not on the guard's return value: pinning that never

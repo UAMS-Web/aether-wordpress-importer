@@ -150,6 +150,7 @@ class OverlayParser
 
             // Import image
             $image = null;
+            $sectionImageField = $section['overlay_section_image'] ?? '';
             $sectionImage = $this->getSectionStringValue(
                 $section,
                 'overlay_section_image'
@@ -165,32 +166,37 @@ class OverlayParser
                     'overlay image',
                     'OverlayParser::processItems'
                 );
+            }
 
-                // Check if image is available after import attempt
-                if (
-                    $assetImporter->getUploadImages() // Missing images are only problematic when uploads are enabled
-                    && ($image === null || $image === '')
-                ) {
-                    // Enhance log context with entry information
-                    $logData = LogContextHelper::enhanceWithEntryContext(
-                        [
-                            'site' => $site,
-                            'image_id' => $sectionImage,
-                        ]
-                    );
+            // A value of a shape that names no image ID is still an image set in WordPress
+            $isImageSet = $sectionImage !== ''
+                || (is_array($sectionImageField) && $sectionImageField !== []);
 
-                    // Log warning when uploads are enabled but no image is available
-                    Log::warning(
-                        LogContextHelper::formatMessageWithEntry(
-                            'OverlayParser::processItems: Failed to import overlay section image when uploads are enabled',
-                            $logData['page_url']
-                        ),
-                        $logData['context']
-                    );
+            // Check if the image is available after the import attempt
+            if (
+                $isImageSet
+                && $assetImporter->getUploadImages() // Missing images are only problematic when uploads are enabled
+                && ($image === null || $image === '')
+            ) {
+                // Enhance log context with entry information
+                $logData = LogContextHelper::enhanceWithEntryContext(
+                    [
+                        'site' => $site,
+                        'image_id' => $sectionImageField,
+                    ]
+                );
 
-                    // When uploads are disabled, missing images are expected.
-                    // Continue processing without the image.
-                }
+                // Log warning when uploads are enabled but no image is available
+                Log::warning(
+                    LogContextHelper::formatMessageWithEntry(
+                        'OverlayParser::processItems: Failed to import overlay section image when uploads are enabled',
+                        $logData['page_url']
+                    ),
+                    $logData['context']
+                );
+
+                // When uploads are disabled, missing images are expected.
+                // Continue processing without the image.
             }
 
             // Skip overlay section item when heading, body, button_text, and button_url are all empty
@@ -397,6 +403,9 @@ class OverlayParser
     /**
      * Returns a section field value as a string.
      *
+     * WordPress stores an image ID as a number in the block, and an editor may type a
+     * number as text, so an integer or a float is converted.
+     *
      * @param  array<int|string, mixed>  $section  Overlay section data row
      * @param  string  $key  The section field key to read
      * @param  string  $default  The fallback value when the field is missing
@@ -410,12 +419,17 @@ class OverlayParser
         // Read the field value from the section array.
         $value = $section[$key] ?? $default;
 
-        // Return the value only when it is already a string.
+        // Return the value when it is already a string.
         if (is_string($value)) {
             return $value;
         }
 
-        // Fall back to the provided default for non-string values.
+        // Convert a number to a string.
+        if (is_int($value) || is_float($value)) {
+            return (string) $value;
+        }
+
+        // Fall back to the provided default for any other value.
         return $default;
     }
 }

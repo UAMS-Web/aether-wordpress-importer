@@ -27,7 +27,7 @@ final class FacilityTreePlacer
      * Place the imported entries.
      *
      * @param  list<mixed>  $tree  The tree, as a collection tree holds it
-     * @param  array<array-key, string|null>  $parents  The parent of each imported entry, keyed by entry id; null puts it at the root
+     * @param  array<array-key, string|null>  $parents  The parent of each imported entry, keyed by entry id; null when WordPress names none
      * @return list<array<array-key, mixed>> The tree
      */
     public function place(array $tree, array $parents): array
@@ -42,7 +42,7 @@ final class FacilityTreePlacer
         $nodes = [];
         $this->flatten($tree, null, $parentOf, $nodes);
 
-        foreach ($parents as $id => $parent) {
+        foreach (\array_keys($parents) as $id) {
             // Here the id is only an array key, which PHP stores the same either way
             // @pest-mutate-ignore: RemoveStringCast
             $id = (string) $id;
@@ -50,9 +50,9 @@ final class FacilityTreePlacer
             if (! \array_key_exists($id, $nodes)) {
                 $nodes[$id] = [];
             }
-
-            $parentOf[$id] = $parent;
         }
+
+        $parentOf = $this->withParents($parentOf, $parents);
 
         // An imported entry may not go under an entry that sits under it
         foreach (\array_keys($parents) as $id) {
@@ -77,18 +77,42 @@ final class FacilityTreePlacer
     }
 
     /**
-     * Each entry's parent, read from the tree.
+     * Each entry's parent, as the tree will hold it once the imported entries are placed.
      *
      * @param  list<mixed>  $tree  The tree, as a collection tree holds it
+     * @param  array<array-key, string|null>  $parents  The parent of each imported entry, keyed by entry id; null when WordPress names none
      * @return array<array-key, string|null> The parent entry id of each entry, keyed by entry id; null at the root
      */
-    public function parentsOf(array $tree): array
+    public function parentsOf(array $tree, array $parents): array
     {
         /** @var array<array-key, string|null> $parentOf */
         $parentOf = [];
         /** @var array<array-key, array<array-key, mixed>> $nodes */
         $nodes = [];
         $this->flatten($tree, null, $parentOf, $nodes);
+
+        return $this->withParents($parentOf, $parents);
+    }
+
+    /**
+     * Give each imported entry the parent WordPress names, or its present one when WordPress names none.
+     *
+     * @param  array<array-key, string|null>  $parentOf  Each entry's parent in the tree
+     * @param  array<array-key, string|null>  $parents  The parent of each imported entry; null when WordPress names none
+     * @return array<array-key, string|null> Each entry's parent; null at the root
+     */
+    private function withParents(array $parentOf, array $parents): array
+    {
+        foreach ($parents as $id => $parent) {
+            $parentOf[$id] = $parent ?? $parentOf[$id] ?? null;
+        }
+
+        // A present parent that WordPress now puts under the entry gives way, so the entry goes to the root
+        foreach (\array_keys($parents) as $id) {
+            if ($parents[$id] === null && $this->isUnder($parentOf[$id], (string) $id, $parentOf)) {
+                $parentOf[$id] = null;
+            }
+        }
 
         return $parentOf;
     }

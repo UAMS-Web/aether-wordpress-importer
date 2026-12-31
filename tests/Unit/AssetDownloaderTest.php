@@ -33,6 +33,11 @@ use UAMSWeb\Aether\WordPressImporter\Tests\LaravelHttpTestCase;
 
 uses(LaravelHttpTestCase::class);
 
+beforeEach(function (): void {
+    // No asset is stored at any path; the downloader looks before it asks for the file (#1271)
+    AssetFacade::swap(Mockery::mock()->shouldIgnoreMissing());
+});
+
 afterEach(function (): void {
     Mockery::close();
 });
