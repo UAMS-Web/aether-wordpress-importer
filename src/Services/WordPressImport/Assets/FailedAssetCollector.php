@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets;
 
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
+
 /**
  * Collects and manages failed asset download URLs for reporting at the end of
  * import.
@@ -25,7 +27,7 @@ class FailedAssetCollector
      * Add a failed asset URL to the collection with its associated page/post URL.
      *
      * @param  string  $assetUrl  The URL that failed to download
-     * @param  ?string  $pageUrl  The URL of the page/post where this asset was referenced
+     * @param  ?string  $pageUrl  The URL of the page/post where this asset was referenced, or null for the entry being imported
      */
     public static function addFailedUrl(
         string $assetUrl,
@@ -37,8 +39,8 @@ class FailedAssetCollector
             return;
         }
 
-        // Use a default key if no page URL is provided
-        $pageKey = $pageUrl ?? 'Unknown Page';
+        // Without a page URL, use the entry being imported, as the log does (#1287)
+        $pageKey = $pageUrl ?? ProcessingContext::getWordPressPageLink() ?? 'Unknown Page';
 
         self::$failedUrlsByPage[$pageKey] ??= [];
 
