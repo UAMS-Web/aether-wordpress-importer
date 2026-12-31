@@ -9,6 +9,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImport
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\ClinicalRelationshipMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\DeferredClinicalResourceLinks;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\ConditionEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\LocationEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
@@ -20,7 +21,7 @@ use UAMSWeb\Aether\WordPressImporter\Tests\Feature\WordPressImportTestCase;
 
 /**
  * A location's links reach both sides in the host (#700, #814), and an overwrite removes
- * one WordPress removed from both (#818).
+ * one WordPress removed from both (#818) but keeps one the other post still names (#1283).
  *
  * The importer writes a location's links on the location only. The host's
  * `stillat/relationships` pairs `clinical_locations.physician_locations` with
@@ -28,7 +29,7 @@ use UAMSWeb\Aether\WordPressImporter\Tests\Feature\WordPressImportTestCase;
  * `clinical_expertise.clinical_locations`, and writes the other side on save. That
  * pairing exists only in the host, so the standalone suite cannot see it.
  *
- * The export is a synthetic two-link WXR for the root `health` site, not a real
+ * The export is a synthetic WXR for the root `health` site, not a real
  * uamshealth.com export: the exports corpus carries none.
  *
  * @command  php artisan test vendor/uams-web/aether-wordpress-importer/tests/Feature/LocationRelationshipSyncTest.php
@@ -109,6 +110,28 @@ it('unlinks a provider from a location when WordPress removed the link and the i
         ->and(locationSyncLinks($locationId, 'physician_locations'))->not->toContain($person);
 })->with(['providers only' => ['providers'], 'locations only' => ['locations'], 'both' => ['both']]);
 
+it('keeps a location on a condition imported again, until the location\'s post drops it (#1283)', function (): void {
+    // A draft, since the host refuses to publish a condition with no controlled term
+    $import = static fn (): Entry => locationSyncPost(new ConditionEntryCreator, 'condition', 'clinical_conditions', 9_128_301, [], 'draft');
+    $condition = $import()->id();
+    $location = locationSyncImport([], [], ['9128301'])->id();
+
+    if (! \is_string($condition) || ! \is_string($location)) {
+        throw new RuntimeException('An entry was saved with no id.');
+    }
+
+    // Only the location's post names the pair, and the host writes the condition's side
+    expect([locationSyncLinks($condition, 'clinical_locations'), locationSyncLinks($location, 'conditions')])->toBe([[$location], [$condition]]);
+
+    $import();
+
+    expect([locationSyncLinks($condition, 'clinical_locations'), locationSyncLinks($location, 'conditions')])->toBe([[$location], [$condition]]);
+
+    locationSyncImport([], []);
+
+    expect([locationSyncLinks($condition, 'clinical_locations'), locationSyncLinks($location, 'conditions')])->toBe([[], []]);
+});
+
 /**
  * Save an entry carrying a WordPress post id as another post type's import would: a person on the default
  * site, where the importer keeps people, and every other collection on the `health` site.
@@ -147,16 +170,37 @@ function locationSyncTarget(string $collection, int $postId, string $title, bool
 }
 
 /**
- * Import one root-site location linking to the given providers and areas of expertise.
+ * Import one root-site location linking to the given providers, areas of expertise and conditions.
  *
  * @param  list<string>  $providers  The provider post ids
  * @param  list<string>  $expertise  The area of expertise post ids
+ * @param  list<string>  $conditions  The condition post ids
  * @return Entry The saved location
  */
-function locationSyncImport(array $providers, array $expertise): Entry
+function locationSyncImport(array $providers, array $expertise, array $conditions = []): Entry
+{
+    return locationSyncPost(new LocationEntryCreator, 'location', 'clinical_locations', 9_814_201, [
+        'physician_locations' => $providers,
+        'location_expertise' => $expertise,
+        'location_conditions_cpt' => $conditions,
+    ]);
+}
+
+/**
+ * Import one root-site post.
+ *
+ * @param  BaseEntryCreator  $creator  The creator of its type
+ * @param  string  $type  The post type
+ * @param  string  $collection  The host collection
+ * @param  int  $postId  The WordPress post id
+ * @param  array<string, list<string>>  $links  The post ids it names, by meta key
+ * @param  string  $status  The post status
+ * @return Entry The saved entry
+ */
+function locationSyncPost(BaseEntryCreator $creator, string $type, string $collection, int $postId, array $links, string $status = 'publish'): Entry
 {
     $meta = '';
-    foreach (['physician_locations' => $providers, 'location_expertise' => $expertise] as $key => $ids) {
+    foreach ($links as $key => $ids) {
         if ($ids !== []) {
             $value = serialize($ids);
             $meta .= "  <wp:postmeta><wp:meta_key>{$key}</wp:meta_key><wp:meta_value><![CDATA[{$value}]]></wp:meta_value></wp:postmeta>\n";
@@ -177,14 +221,14 @@ function locationSyncImport(array $providers, array $expertise): Entry
 <link>https://uamshealth.com</link>
 <wp:base_blog_url>https://uamshealth.com</wp:base_blog_url>
 <item>
-  <title>Probe Clinic 814</title>
-  <link>https://uamshealth.com/location/probe-clinic-814/</link>
-  <wp:post_id>9814201</wp:post_id>
-  <wp:post_name>probe-clinic-814</wp:post_name>
+  <title>Probe {$type} {$postId}</title>
+  <link>https://uamshealth.com/{$type}/probe-{$postId}/</link>
+  <wp:post_id>{$postId}</wp:post_id>
+  <wp:post_name>probe-{$postId}</wp:post_name>
   <wp:post_date>2025-02-14 09:00:00</wp:post_date>
-  <wp:status>publish</wp:status>
+  <wp:status>{$status}</wp:status>
   <wp:menu_order>0</wp:menu_order>
-  <wp:post_type>location</wp:post_type>
+  <wp:post_type>{$type}</wp:post_type>
 {$meta}</item>
 </channel>
 </rss>
@@ -193,19 +237,19 @@ XML);
     try {
         $parser = new XmlParser;
         $parser->parse($path);
-        new LocationEntryCreator()->createEntries('health', 'clinical_locations', $parser, new AssetImporter, new BufferedOutput, new MetadataMapper, new ContentProcessor);
+        $creator->createEntries('health', $collection, $parser, new AssetImporter, new BufferedOutput, new MetadataMapper, new ContentProcessor);
     } finally {
         unlink($path);
     }
 
-    $found = ClinicalRelationshipMapper::hostEntries('clinical_locations', 'health', '9814201');
+    $found = ClinicalRelationshipMapper::hostEntries($collection, 'health', (string) $postId);
 
     expect($found)->toHaveCount(1);
 
     $id = $found[0] ?? null;
 
     if (! \is_string($id)) {
-        throw new RuntimeException('The location was not saved.');
+        throw new RuntimeException("The {$type} was not saved.");
     }
 
     locationSyncSaved($id);

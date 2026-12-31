@@ -193,7 +193,7 @@ When the `nav_menu_item` content type is selected, the command uses the `Navigat
 
 1. **Primary Navigation Confirmation**: Uses `NavigationMenuSelector::confirmActivePrimaryNavigation()` to prompt the user to confirm if there's an active menu in the primary navigation position
 2. **Menu Selection**: Uses `NavigationMenuSelector::selectNavigationMenu()` to display available navigation menus and allow the user to select which menu to import
-3. **Menu Import**: Uses `NavigationMenuImporter::importNavigationMenu()` to process the selected menu items and create Statamic navigation items
+3. **Menu Import**: Uses `NavigationMenuImporter::importNavigationMenu()` to process the selected menu items and create Statamic navigation items. A custom link goes through `SavedLinks\SiteLinks`, which gives the imported entry or the address under the Statamic site's path (#1307); `SavedLinks\SavedMenus` does the same for a saved menu in `statamic:import:link-imported-entries`, and `SavedLinks\SavedLinkPass` for a link typed from the root in a saved entry, there and at the end of every import (#1308)
 
 The navigation import process skips the standard content scanning and validation steps since navigation items have different requirements and processing logic.
 
@@ -584,7 +584,8 @@ The following classes in `src/Services/WordPressImport/Parsers/Blocks` handle sp
 - **File Path**: `src/Services/WordPressImport/Parsers/Blocks/FindADocRecognitionsParser.php`
 - **Key Functionality**:
   - Reads the block's one field, the WordPress id of a `recognition` term, and matches that term to a `recognition_lists` entry by slug or title through `ProviderRecognitionMapper`. The match is by slug until the term ids are stored on the entries.
-  - Skips the block, with a warning, when the host holds no such list.
+  - Skips the block when the host holds no such list, reported in the run's summary as `fad_recognition_list_not_found` with the page, the term id and the list's name. The skipped block leaves no item in the page (#1292).
+  - Needs the `recognition` terms, which every scoped run of a type with a body reads (`ContentTypeReads::BODY_TAXONOMIES`, #1292).
   - Takes the list's name as the block heading, or the heading of a `uams-section` block dropped for an empty body directly before it (`AcfBlockParser` applies that and reports `fad_heading_from_section`).
   - Leaves the description empty without a report: the set does not require one (#1082).
 
@@ -630,7 +631,7 @@ The following classes in `src/Services/WordPressImport/Parsers/Blocks` handle sp
   - Converts ACF gallery block attributes into Statamic replicator sets.
   - Maps block attributes (heading, description, images, columns, background) to `uamsweb_block_gallery` set.
   - Processes WYSIWYG content into Bard format, handling shortcodes and wpautop formatting.
-  - Imports and validates gallery images (min 2, max 6).
+  - Imports and validates gallery images (min 2, max 6). A gallery left with none keeps its text (#1304) and is reported as `unrenderable_gallery_blocks`.
   - Handles conditional "more" link fields.
   - **Normalizes ACF field names using `AcfFieldNormalizer` utility** for consistent field mapping across different WordPress ACF data structures.
   - **Enhanced field mapping**: Properly maps gallery field names for consistent data handling.
@@ -732,6 +733,8 @@ The following classes in `src/Services/WordPressImport/Parsers/Blocks` handle sp
   - Maps block attributes (sections) to `uamsweb_block_overlay` set.
   - Processes textarea fields as plain text.
   - Handles section items with heading, body, button, and image fields.
+  - Reads a field stored as a number as text, which is how WordPress stores the image ID.
+  - Logs a section image that is set in WordPress and does not import, when image uploads are on.
   - Imports and manages background images.
   - **Modules Template Support**: Processes modules template data via `parseModule()` method.
 - **Methods**:
@@ -768,9 +771,11 @@ The following classes in `src/Services/WordPressImport/Parsers/Blocks` handle sp
 - **Key Functionality**:
   - Converts ACF Side-by-Side block attributes into Statamic replicator sets.
   - Maps block attributes (heading, text layout, body, image, CTA) to `uamsweb_block_image_side_by_side` set.
+  - Imports the WordPress `body-only` layout as `paragraph_and_button`, its paragraph in `body_with_button`, when the button has text and an address, and as `body-only` otherwise. A button with text and no address is left out and reported (`side_by_side_button_without_address`).
   - Processes textarea fields as plain text.
   - Handles link list repeater with text, URL, and description fields.
   - Imports and manages images with metadata.
+  - Keeps a block without an image, with its text and button, and reports it as `section_kept_without_image` (`SectionWithoutImageReporter`, #1304). A block with neither an image nor any text is left out.
   - Manages conditional fields based on text layout.
   - Normalizes ACF field names using `AcfFieldNormalizer` utility.
   - Handles multiple WordPress ACF data structures for repeater fields.
@@ -794,6 +799,7 @@ The following classes in `src/Services/WordPressImport/Parsers/Blocks` handle sp
   - Processes textarea fields as plain text.
   - Handles stacked section repeater with heading, body, image, and button fields.
   - Imports and manages images with metadata.
+  - Keeps an item without an image, with its text and button, and reports it as `section_kept_without_image` (`SectionWithoutImageReporter`, #1304). The item is switched off (`enabled: false`), because the template hides the whole block for one item without an image.
   - Manages conditional "more" link fields.
   - **Normalizes ACF field names using `AcfFieldNormalizer` utility** for consistent field mapping across different WordPress ACF data structures.
   - **Enhanced field mapping**: Properly maps `stacked_hide_heading` field to `hide_block_heading` for correct visibility control.
@@ -1041,6 +1047,7 @@ The following classes in `src/Services/WordPressImport/Globals/Creators` extend 
   - Handles redirect-specific fields and metadata.
   - Manages overwrite behavior for existing redirect rules.
   - Appends new redirects to the global set's replicator field.
+  - Keeps a target typed from the root as it is, without the path of the Statamic site: `uams-web/aether-redirects` puts that path in front when it serves the rule, so a stored path would be doubled (#1307).
   - For a vanity domain listed in `wordpress-import.redirect_domains.hosts`, writes one `redirect_domains` entry per published rule instead (wordpress-importer-archive#1306), keeping the rule WordPress serves when several share a source (#108). See *Vanity redirect domains* below.
 - **Methods**:
   - `createGlobals()`: Implements the creation of redirect rules in the global set, or routes a vanity domain's rules to the collection.
@@ -2442,7 +2449,7 @@ These module types are deliberately left unmapped, and each is skipped with a wa
 
 The page builder has no block for a post tile, so there is no destination for `modules_post_tile` or `modules_post_tiles` (#921). They do not appear in the 259 sampled exports, and `modules_hero` appears in 4. A type moves into the supported list once a destination block exists.
 
-A `rich` embed from a provider the importer does not host, such as `embed-handler`, is kept as a paragraph linking its URL and recorded as an `unsupported_embeds` warning, which is the intended result: the embed has no block, and the link keeps the content reachable.
+A `rich` embed from a provider the importer does not host, such as `embed-handler`, is kept as a paragraph linking its URL and recorded as an `unsupported_embeds` warning, which is the intended result: the embed has no block, and the link keeps the content reachable. A YouTube video is the exception: WordPress writes `embed-handler` for the `youtube.com/embed/<id>` form of its address, and the block becomes the same `youtube` set as one of provider `youtube` (#1295). A playlist stays a link.
 
 ### FieldDefaultHelper
 

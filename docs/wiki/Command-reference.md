@@ -109,7 +109,7 @@ php artisan statamic:import:backfill-wordpress-source \
 
 ## Linking imported entries
 
-This command corrects links in entries that are already imported. It reads only the saved entries: nothing is imported and no file is downloaded.
+This command corrects links in entries and menus that are already imported. It reads only the saved content: nothing is imported and no file is downloaded.
 
 ```bash
 php artisan statamic:import:link-imported-entries --dry-run
@@ -120,18 +120,35 @@ php artisan statamic:import:link-imported-entries
 | --- | --- |
 | `--dry-run` | Reports the same counts and writes nothing. |
 
-It changes two kinds of link:
+It changes four kinds of link:
 
 - **A link to a WordPress address that an imported entry came from** now points to that entry. It covers links in text, in table cells, and in buttons and link items.
+- **A link typed from the root**, such as `/provider/`, in text, in a table cell, or in a button or link item. [Links typed from the root](#links-typed-from-the-root) says what it becomes.
 - **A button saved with an entry link the site cannot resolve**, as versions before v0.59.0 wrote it, is saved in the form it can.
+- **A custom link in `primary_navigation`** gets the value an import gives it now, as [Custom links](Importing-navigation-menus.md#custom-links) says. Only the menu of a site with imported pages is read, and hand edits to it are kept.
 
 The match uses the entry's `original_wordpress_url` and ignores `http` or `https`, a trailing slash, the query and the fragment. A link in text keeps its query and fragment. An address that two entries came from is left as it is, and so is a link to the root of a site.
 
-**A button with a fragment or a query keeps its WordPress address.** Statamic's Link field cannot hold either one beside an entry.
+**A button with a fragment or a query needs a Link field that can hold it.** With `uams-web/aether-fieldtypes` v0.10.1 or later, the button points to the entry and keeps its ending, and characters the field refuses, such as a space, are percent-encoded. With Statamic's own Link field the button keeps its WordPress address and is listed. After the add-on is installed or updated, run the command again to correct those buttons.
 
 - **Back up or commit the content first**, then run it once with `--dry-run`.
 - It lists each address left, with how often it occurs, when the address is on a site that entries were imported from. Files are not listed.
+- It leaves a link typed from the root when the site at the root of the domain has a page at that address, because an editor may have meant that page. It lists each one, so a wrong one can be corrected by hand.
 - A second run changes nothing.
-- The entries are saved without events, because only their links change: no listener runs and no cached page is cleared. Clear the site's static cache afterwards where it uses one.
+- The entries and menus are saved without events, because only their links change: no listener runs and no cached page is cleared. Clear the site's static cache afterwards where it uses one.
 
-Every import does the same at its end, so the command is only needed for content imported by a version before v0.59.0.
+### Links typed from the root
+
+A link such as `/provider/` is relative to the WordPress site it was typed on. After an import to a Statamic site at `/health/`:
+
+- It points to the imported entry when one came from that address.
+- Otherwise it gets the path of the Statamic site in front, once, and keeps its query and fragment: `/health/provider/`.
+- On a Statamic site at the root of its domain, a link with no imported entry stays as typed.
+- A link to a file, or to the WordPress dashboard or sign-in page, stays as typed.
+- A redirect target stays as typed, because `uams-web/aether-redirects` puts the path in front when it serves the redirect.
+
+The path is that of the Statamic site the pages of the WordPress site were imported to, also for a person or a location saved on another site.
+
+### When to run it
+
+Every import does the same for entries at its end, but not for menus. It also changes a link it has just read from WordPress when the root site has a page at that address. For entries, the command is only needed for content imported by a version before v0.60.0, or before the site's Link field could hold a fragment or a query.

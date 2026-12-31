@@ -8,6 +8,8 @@ One entry per symptom, as you meet it: the message or behavior, its cause, and t
 - [Imported content looks wrong after a warning](#imported-content-looks-wrong-after-a-warning)
 - [A warning names an export part that could not be parsed](#a-warning-names-an-export-part-that-could-not-be-parsed)
 - [An unattended run imports one type and exits non-zero](#an-unattended-run-imports-one-type-and-exits-non-zero)
+- [The summary reports sections kept without an image](#the-summary-reports-sections-kept-without-an-image)
+- [The summary reports a side-by-side button without an address](#the-summary-reports-a-side-by-side-button-without-an-address)
 - [A run lists locations that could not be written and exits non-zero](#a-run-lists-locations-that-could-not-be-written-and-exits-non-zero)
 - [A site's news page is not designated](#a-sites-news-page-is-not-designated)
 - [A reusable block is referenced but is not in the export](#a-reusable-block-is-referenced-but-is-not-in-the-export)
@@ -82,7 +84,8 @@ A link to a type imported by a later run stays in the entry as its WordPress add
 A link whose page the run did not read is found by its address instead, among the entries imported so far. The end of every import looks again for each link that still holds a WordPress address, so a page imported by a later run is linked then. What stays unconverted is reported or listed:
 
 - An address no imported entry came from is reported under `scope_unresolved_links`. The import that adds the entry links it.
-- A button with a fragment or a query, such as `/clinic/#hours`, is reported under `link_field_address_kept`. It keeps its WordPress address, because Statamic's Link field cannot hold either one beside an entry. Links in text keep theirs.
+- A button with a fragment or a query, such as `/clinic/#hours`, is reported under `link_field_address_kept`. It keeps its WordPress address when the site's Link field cannot hold either one beside an entry. Statamic's own cannot, and the one of `uams-web/aether-fieldtypes` can from v0.10.1: with it, the button points to the entry and nothing is reported. Links in text keep theirs with any version.
+- A link to a page that is imported but not published is reported under `link_to_unpublished_entry`. It points to the imported page, and visitors cannot open it until the page is published.
 
 To correct content imported before v0.59.0, or to list the addresses still left, see [Linking imported entries](Command-reference.md#linking-imported-entries).
 
@@ -104,6 +107,24 @@ Warnings of type `block_kept_incomplete` each name a page, a block, its heading 
 
 **Fix:** open the page in the Control Panel and fill in the fields. A block without a heading shows nothing on the front end until then, and a logo list without a category is switched off: choose a category, then turn on **Included in output** for the block. A Find-a-Doc block's description is optional, so an empty one is imported empty and not reported.
 
+## The summary reports sections kept without an image
+
+Warnings of type `section_kept_without_image` each name a page with its WordPress post id, a block, the section's heading, and the image as an attachment id and an address.
+
+**Cause:** a Side-by-Side Image and Text block, or one item of a Stacked Image and Text block, names no image in WordPress, or its image could not be imported. The text and button are imported without it, whether the run imports images or not. The address is empty when the export does not carry the attachment.
+
+**Fix:** open the page in the Control Panel and add an image. A Side-by-Side block shows nothing on the front end until then. A stacked item is switched off, so that the other items of its block still show: turn on **Included in output** for the item after adding the image. A section with no image and no text is left out and not reported.
+
+A gallery left without images is kept the same way, with its text, and is reported under `unrenderable_gallery_blocks` with the fields it still needs.
+
+## The summary reports a side-by-side button without an address
+
+Warnings of type `side_by_side_button_without_address` each name a page, a block's heading and the text of its button.
+
+**Cause:** the button has text and no address in WordPress. The block is imported as **Paragraph only**, without the button.
+
+**Fix:** where the page needs the button, open it in the Control Panel, change the block's **Text Configuration** to **Paragraph and button**, and fill in the paragraph, the button's text and its address. Or add the address in WordPress and import the page again.
+
 ## A run lists locations that could not be written and exits non-zero
 
 The run prints `N of M location items attempted could not be written:` followed by one line per location with its slug, WordPress post id and the reason.
@@ -111,6 +132,24 @@ The run prints `N of M location items attempted could not be written:` followed 
 **Cause:** Statamic refused or could not verify the save of those locations. The other locations are imported, and a location that fails leaves the file it had before the run.
 
 **Fix:** correct the cause named for each location, then rerun the location import. A rerun with `Overwrite matching files` writes the locations that failed and rewrites the rest.
+
+## A provider has the same address as another person
+
+The end-of-run warnings list `content - provider_slug_shared` with the provider's WordPress post ID and title, the slug, and the ID of the other entry.
+
+**Cause:** someone made the other entry in the Control Panel, so the import does not recognize it as the provider and writes a second entry with the same slug. When both are published, the warning says so: their address opens only one of them, and that may be the older entry.
+
+**Fix:** open both entries in the Control Panel and check whether they are the same person. If they are, and the provider is not imported yet, give the older entry the provider's NPI, and the import fills that entry in instead of writing a second one. If both entries already exist, decide which one to keep, copy over what only the other one holds, point anything that names the other one to it, and then delete or unpublish the other one. If they are two people, give one of them another slug. The import changes neither entry, and it lists the pair on every run until one of them is gone or has another slug.
+
+**If you delete the imported entry, the next import writes it again.** Unpublish it only if the provider is not published in WordPress, because an overwrite sets the status from WordPress.
+
+## A provider was not matched to a person who is already on the site
+
+The end-of-run warnings list `content - provider_person_not_matched` with the provider's WordPress post ID and title, and what stood in the way.
+
+**Cause:** the import looks for the provider among the entries made in the Control Panel, by NPI and then by the address in `clinical_profile_url`. It found one and did not take it, because two entries hold the same value, the entry holds another NPI, or the entry already belongs to another WordPress post. The import writes a separate entry for the provider.
+
+**Fix:** correct the value in the entry that should not hold it, or the NPI that is wrong. If the import has already written a second entry for the person, delete that one, then import the providers again.
 
 ## A site's news page is not designated
 

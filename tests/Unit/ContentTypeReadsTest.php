@@ -40,6 +40,14 @@ it('reads nothing besides the rules for redirect rules on a vanity domain', func
         ->and(ContentTypeReads::linkTargets('redirect_rule', true))->toBe([]);
 });
 
+it('reads the recognition terms for every type with a body, whose blocks name them by id (#1292)', function (string $contentType): void {
+    expect(ContentTypeReads::taxonomies($contentType))->toBe(['recognition']);
+})->with(['page', 'post', 'uamspeople', 'tshowcase', 'kb', 'logo-list-item', 'advert']);
+
+it('declares no taxonomy for redirect rules, which have no body', function (): void {
+    expect(ContentTypeReads::taxonomies('redirect_rule'))->toBe([]);
+});
+
 it('declares no pass after the loop for redirect rules', function (): void {
     expect(ContentTypeReads::passes('redirect_rule'))->toBe([]);
 });

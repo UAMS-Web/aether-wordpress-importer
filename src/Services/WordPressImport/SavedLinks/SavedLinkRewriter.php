@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\SavedLinks;
 
+use Closure;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryReference;
 
 /**
@@ -11,6 +12,9 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryRef
  *
  * It changes only what the site resolves as a link: a link in Bard text, a Link field, and a link in a table cell.
  * An address in any other field, or written out in text, stays as it is.
+ *
+ * A link typed from the root, such as `/provider/`, is relative to the WordPress site it was typed on (#1308): it
+ * becomes a link to the imported entry, or gets the path of the Statamic site in front.
  *
  * A Link field holding `statamic://entry::<id>`, which it cannot resolve, is corrected too (#1284).
  */
@@ -29,30 +33,48 @@ final class SavedLinkRewriter
     private array $left = [];
 
     /**
+     * The links typed from the root that were left, because the root site has a page there.
+     *
+     * @var list<string>
+     */
+    private array $rootPages = [];
+
+    /**
+     * Gives a link typed from the root in the current entry its place, or null when the entry's site is not known.
+     */
+    private ?SiteLinks $links = null;
+
+    /**
      * @param  ImportedAddresses  $addresses  The addresses the imported entries came from
+     * @param  array<string, true>  $typed  The links typed from the root that this run read from WordPress, which no editor typed
      */
     public function __construct(
-        private readonly ImportedAddresses $addresses
+        private readonly ImportedAddresses $addresses,
+        private readonly array $typed = []
     ) {}
 
     /**
      * Rewrite an entry's data.
      *
      * @param  array<int|string, mixed>  $data  The entry's data, by field
-     * @return array{data: array<int|string, mixed>, changed: int, left: list<string>} The data, how many links changed, and the addresses left
+     * @param  ?SiteLinks  $links  Gives a link typed from the root its place, or null to leave those
+     * @return array{data: array<int|string, mixed>, changed: int, left: list<string>, rootPages: list<string>} The data, how many links changed, the addresses left, and the links left because they open a page of the root site
      */
     public function rewrite(
-        array $data
+        array $data,
+        ?SiteLinks $links = null
     ): array {
         $this->changed = 0;
         $this->left = [];
+        $this->rootPages = [];
+        $this->links = $links;
 
         foreach ($data as $field => $value) {
             // `url` is a Link field only in the page builder's sets, which Bard text can hold as well
             $data[$field] = $this->value($value, $field, $field === 'page_builder' || $field === 'content');
         }
 
-        return ['data' => $data, 'changed' => $this->changed, 'left' => $this->left];
+        return ['data' => $data, 'changed' => $this->changed, 'left' => $this->left, 'rootPages' => $this->rootPages];
     }
 
     /**
@@ -105,6 +127,10 @@ final class SavedLinkRewriter
     private function text(
         string $address
     ): string {
+        if (SiteLinks::isFromRoot($address)) {
+            return $this->fromRoot($address, static fn (string $id, string $suffix): string => EntryReference::TEXT.$id.$suffix);
+        }
+
         $id = $this->addresses->find($address);
 
         if ($id === null) {
@@ -127,6 +153,10 @@ final class SavedLinkRewriter
     private function linkField(
         string $value
     ): string {
+        if (SiteLinks::isFromRoot($value)) {
+            return $this->fromRoot($value, EntryReference::inLinkField(...));
+        }
+
         $id = $this->addresses->find($value);
         $end = \strcspn($value, '?#');
         $suffix = \substr($value, $end);
@@ -142,19 +172,55 @@ final class SavedLinkRewriter
             return $value;
         }
 
-        // The field cannot hold a query or fragment beside an entry, so it holds the address with them
-        $address = $this->addresses->of($id);
-        $new = $suffix === '' ? EntryReference::LINK_FIELD.$id : $address.$suffix;
+        $new = EntryReference::inLinkField($id, $suffix);
 
-        if ($suffix !== '') {
+        // A field that cannot hold a query or fragment beside an entry holds the address with them
+        if ($new === null) {
             // An address already there stays as it is written, and an entry without one leaves nothing to put back
-            $new = $address === null || ! \str_starts_with($value, EntryReference::TEXT) ? $value : $new;
+            $address = $this->addresses->of($id);
+            $new = $address === null || ! \str_starts_with($value, EntryReference::TEXT) ? $value : $address.$suffix;
             $this->left[] = $new;
         }
 
         if ($new !== $value) {
             $this->changed++;
         }
+
+        return $new;
+    }
+
+    /**
+     * Rewrite a link typed from the root.
+     *
+     * @param  string  $link  The link
+     * @param  Closure(string, string): ?string  $reference  Makes a link to an entry from its id and the link's query and fragment, or null when the field cannot hold it
+     * @return string The link to the imported entry, or the address on the Statamic site
+     */
+    private function fromRoot(
+        string $link,
+        Closure $reference
+    ): string {
+        $links = $this->links;
+
+        if (! $links instanceof SiteLinks || self::isFile($link)) {
+            return $link;
+        }
+
+        $id = $this->addresses->find($links->address($link));
+        $new = $id === null ? null : $reference($id, \substr($link, \strcspn($link, '?#')));
+        $new ??= $links->place($link);
+
+        if ($new === $link) {
+            return $link;
+        }
+
+        if (! isset($this->typed[$link]) && SiteLinks::opensRootPage($link)) {
+            $this->rootPages[] = $link;
+
+            return $link;
+        }
+
+        $this->changed++;
 
         return $new;
     }
@@ -169,7 +235,7 @@ final class SavedLinkRewriter
         string $html
     ): string {
         return \preg_replace_callback(
-            '~(\shref=)(["\'])(https?://.*?)\2~i',
+            '~(\shref=)(["\'])((?:https?:/)?/.*?)\2~i',
             fn (array $matches): string => $matches[1].$matches[2].\htmlspecialchars(
                 $this->text(\html_entity_decode($matches[3], ENT_QUOTES | ENT_HTML5)),
                 ENT_QUOTES | ENT_HTML5
@@ -186,11 +252,22 @@ final class SavedLinkRewriter
     private function leave(
         string $address
     ): void {
-        $path = \substr($address, 0, \strcspn($address, '?#'));
-        $isFile = \preg_match('~\Ahttps?://.+/[^/]+\.(?!html?\z|php\z)[a-z0-9]{2,5}\z~i', $path) === 1;
-
-        if (! $isFile && $this->addresses->isOnImportedHost($address)) {
+        if (! self::isFile($address) && $this->addresses->isOnImportedHost($address)) {
             $this->left[] = $address;
         }
+    }
+
+    /**
+     * Whether an address names a file rather than a page.
+     *
+     * @param  string  $address  The address, in full or from the root
+     * @return bool True when it does
+     */
+    private static function isFile(
+        string $address
+    ): bool {
+        $path = \substr($address, 0, \strcspn($address, '?#'));
+
+        return \preg_match('~\A(?:https?://[^/]+)?/(?:.*/)?[^/]+\.(?!html?\z|php\z)[a-z0-9]{2,5}\z~i', $path) === 1;
     }
 }

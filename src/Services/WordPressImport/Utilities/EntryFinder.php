@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities;
 
+use Illuminate\Support\Collection;
 use Statamic\Entries\Entry;
 use Statamic\Facades\Stache as StacheFacade;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\SavedLinks\ImportedAddresses;
 
 /**
  * Utility class for finding entries by various criteria.
@@ -201,7 +203,7 @@ class EntryFinder
      * The method extracts the WordPress post ID from the entry ID format:
      * {slug}-{wordpress_id}-{randomString}. This is the standard format used
      * throughout the WordPress import system for maintaining WordPress-to-Statamic ID
-     * relationships.
+     * relationships. An entry whose ID holds no post is found by its `wordpress_source`.
      *
      * @param  string  $collectionHandle  The collection handle to search within
      * @param  string  $wordPressId  The WordPress post ID to find
@@ -306,7 +308,93 @@ class EntryFinder
             }
         }
 
-        // Return null when no matching entry is found
+        return self::findEntryBySource($collectionHandle, $wordPressId, $forceFresh, $site);
+    }
+
+    /**
+     * Find an entry by the WordPress post it stores, for one made by hand that an import filled in (#1303).
+     *
+     * Such an entry keeps its own ID, which does not hold the post's.
+     *
+     * @param  string  $collectionHandle  The collection handle to search within
+     * @param  string  $wordPressId  The WordPress post ID
+     * @param  bool  $forceFresh  Whether to reload the entry instead of using its cached item
+     * @param  ?string  $site  The site handle, or null or '' for every site
+     * @return ?Entry The entry, or null when there is none or the run names no WordPress site
+     */
+    private static function findEntryBySource(
+        string $collectionHandle,
+        string $wordPressId,
+        bool $forceFresh,
+        ?string $site
+    ): ?Entry {
+        $sourceSite = ProcessingContext::getSourceSite();
+        $postId = WordPressSource::id($wordPressId);
+
+        // A post ID alone could be another site's
+        if ($sourceSite === null || $postId === null) {
+            return null;
+        }
+
+        $query = EntryQueryHelper::query();
+        $query->where('collection', $collectionHandle);
+
+        if ($site !== null && $site !== '') {
+            $query->where('site', $site);
+        }
+
+        WordPressSource::constrain($query, $postId, WordPressSource::POST, $sourceSite);
+        $entry = $query->first();
+        $entryId = $entry instanceof Entry ? $entry->id() : null;
+
+        return \is_string($entryId) ? self::findEntryById($collectionHandle, $entryId, $forceFresh, $site) : null;
+    }
+
+    /**
+     * Find the entry imported from a WordPress post that a link points to (#1285).
+     *
+     * The post's ID names one entry, and its slug can name several, so the ID is looked for first. The slug finds an
+     * entry whose ID does not hold the post's, unless the entry came from another address than the link's.
+     *
+     * @param  string  $collectionHandle  The collection handle to search within
+     * @param  string  $wordPressId  The WordPress post ID
+     * @param  string  $slug  The post's slug, which can be empty
+     * @param  string  $address  The address the link holds
+     * @param  bool  $forceFresh  Whether to reload the entry found by the post's ID instead of using its cached item
+     * @param  string  $site  The site handle
+     * @return ?Entry The entry, or null when none can be told to be the post's
+     */
+    public static function findEntryForLink(
+        string $collectionHandle,
+        string $wordPressId,
+        string $slug,
+        string $address,
+        bool $forceFresh,
+        string $site
+    ): ?Entry {
+        $entry = self::findEntryByWordPressId($collectionHandle, $wordPressId, $forceFresh, $site);
+
+        if ($entry instanceof Entry || $slug === '') {
+            return $entry;
+        }
+
+        $query = EntryQueryHelper::query();
+        $query->where('collection', $collectionHandle);
+        $query->where('site', $site);
+        $query->where('slug', $slug);
+
+        /** @var Collection<int, Entry> $candidates */
+        $candidates = $query->get();
+
+        foreach ($candidates as $candidate) {
+            $origin = $candidate->get('original_wordpress_url');
+
+            // An entry with no address of its own cannot be told from the one meant
+            if (\in_array($origin, [null, ''], true) || (\is_string($origin) && ImportedAddresses::isSamePage($origin, $address))) {
+                return $candidate;
+            }
+        }
+
         return null;
     }
 

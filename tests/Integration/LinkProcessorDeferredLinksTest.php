@@ -31,6 +31,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\SameSitePolicy;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryFinder;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\UnresolvedLinkMarkers;
@@ -329,19 +330,20 @@ it('skips a deferred link to a redirect rule', function (): void {
     expect(LinkProcessor::resolveDeferredLink(deferredLink(['post_type' => 'redirect_rule']), 'default'))->toBeNull();
 });
 
-it('resolves a deferred link to the entry found by slug, keeping its query and fragment', function (): void {
+it('resolves a deferred link to its entry, not to another with its slug, keeping its query and fragment (#1285)', function (): void {
+    // The page saved first is the one a slug finds
     deferredEntry('pages', 'about', 'about-99-abc');
-    deferredEntry('pages', 'old', 'old-12-abc');
+    deferredEntry('pages', 'about', 'about-12-abc');
 
     $resolved = LinkProcessor::resolveDeferredLink(deferredLink(['fragment' => '#team', 'query' => '?x=1']), 'default');
 
-    // A fresh slug lookup reloads the entry, so the target is the same entry in a new object
-    expect(($resolved['target_entry'] ?? null)?->id())->toBe('about-99-abc');
+    // A fresh lookup reloads the entry, so the target is the same entry in a new object
+    expect(($resolved['target_entry'] ?? null)?->id())->toBe('about-12-abc');
 
     unset($resolved['target_entry']);
 
     expect($resolved)->toBe([
-        'statamic_url' => 'statamic://entry::about-99-abc?x=1#team',
+        'statamic_url' => 'statamic://entry::about-12-abc?x=1#team',
         'wordpress_url' => 'http://93.184.216.34/site/about/',
         'fragment' => '#team',
         'query' => '?x=1',
@@ -980,11 +982,27 @@ it('gives an attachment\'s link the link\'s own fragment over the URL\'s', funct
 
 it('caches a resolved link with no query by its URL alone', function (): void {
     deferredEntry('pages', 'about', 'about-12-abc');
-    $source = deferredEntry('pages', 'home', 'home-1-abc', ['content' => 'x']);
+    $source = deferredEntry('pages', 'home', 'home-1-abc', ['content' => 'see http://93.184.216.34/site/about/#team']);
 
     deferredProcess($source, [deferredLink(['url' => 'http://93.184.216.34/site/about/#team'])]);
 
     expect(deferredCache())->toBe(['http://93.184.216.34/site/about/' => 'statamic://entry::about-12-abc']);
+});
+
+it('reports a deferred link to an entry that is not published, and caches no answer for it (#1285)', function (): void {
+    $target = deferredEntry('pages', 'about', 'about-12-abc');
+    $target->published(false);
+    $target->save();
+    $source = deferredEntry('pages', 'home', 'home-1-abc', ['content' => 'see http://93.184.216.34/site/about/']);
+    ImportWarningManager::clearWarnings();
+
+    $result = deferredProcess($source, [deferredLink()])['result'];
+
+    expect($result['updated_fields'])->toBe(['content' => 'see statamic://entry::about-12-abc'])
+        ->and(deferredCache())->toBe([])
+        ->and(array_column(ImportWarningManager::getWarnings('content', 'link_to_unpublished_entry'), 'url'))->toBe(['http://93.184.216.34/site/about/']);
+
+    ImportWarningManager::clearWarnings();
 });
 
 it('reports an unresolved link\'s collection as named, or as its type maps when none is named', function (?string $collection, string $reported): void {
@@ -1157,6 +1175,38 @@ it('takes up only the markers of the site it is asked about', function (): void 
     $elsewhere->save();
 
     expect(UnresolvedLinkMarkers::carried('default'))->toBe(['home-1-abc' => [deferredLink()]]);
+});
+
+it('keeps an open link on a person, who is on the default site, until a later run for the same site has the page (#1289)', function (): void {
+    Site::setSites([
+        'default' => ['name' => 'Default', 'locale' => 'en_US', 'url' => '/'],
+        'health' => ['name' => 'Health', 'locale' => 'en_US', 'url' => '/health/'],
+    ]);
+    CollectionFacade::make('people')->save();
+    $pages = CollectionFacade::make('pages');
+    $pages->sites(['default', 'health']);
+    $pages->save();
+    $link = deferredLink(['source_collection_handle' => 'people', 'site' => 'health']);
+    $read = static fn (string $field): mixed => EntryFinder::findEntryById('people', 'person-7-abc', true)?->get($field);
+    deferredEntry('people', 'person', 'person-7-abc', ['title' => 'Person', 'bio_clinical' => deferredBard($link['url'])]);
+    LinkProcessor::setDeferredInternalLinks(['person-7-abc' => [$link]]);
+    $output = new BufferedOutput;
+
+    LinkProcessor::processDeferredInternalLinks('health', $output, true);
+
+    expect($output->fetch())->toContain("'Person' (Statamic ID: 'person-7-abc')")
+        ->and($read('wordpress_unresolved_links'))->toBe([$link])
+        ->and(UnresolvedLinkMarkers::carried('health'))->toBe(['person-7-abc' => [$link]])
+        ->and(UnresolvedLinkMarkers::carried('default'))->toBe([]);
+
+    LinkProcessor::clearDeferredData();
+    $page = deferredEntry('pages', 'about', 'about-12-abc');
+    $page->locale('health');
+    $page->save();
+    LinkProcessor::processDeferredInternalLinks('health', new BufferedOutput, true);
+
+    expect($read('bio_clinical'))->toBe(deferredBard('statamic://entry::about-12-abc'))
+        ->and($read('wordpress_unresolved_links'))->toBeNull();
 });
 
 it('says whether putting the open links on an entry changed its marker', function (): void {

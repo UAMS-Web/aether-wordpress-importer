@@ -932,7 +932,10 @@ class AssetImporter
         // Generate unique filename from URL
         $originalFilename = AssetUtils::generateUniqueFilename($url);
 
-        // A container with no per-site folder keeps every file at its root
+        // A container with no per-site folder keeps every file at its root. The list and the
+        // container are strings, so a loose comparison gives the same answer.
+        // owner: @joshdaugherty, review: 2027-06-30
+        // @pest-mutate-ignore: TrueToFalse
         $folder = \in_array($container, self::CONTAINERS_WITHOUT_SITE_FOLDERS, true) ? '' : $site;
 
         // Construct the target path for the file

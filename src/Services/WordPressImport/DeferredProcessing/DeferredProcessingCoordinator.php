@@ -322,17 +322,18 @@ class DeferredProcessingCoordinator
     }
 
     /**
-     * Points the links in saved entries at the entries imported from their addresses.
+     * Points the links in saved entries at the entries imported from their addresses, and gives a link typed from the
+     * root its place on the Statamic site.
      *
      * @param  OutputInterface  $output  Console output interface
      */
     private function linkImportedEntries(
         OutputInterface $output
     ): void {
-        $result = SavedLinkPass::run(false);
+        $result = SavedLinkPass::run(false, LinkProcessor::getRootLinks());
 
         if ($result['links'] > 0) {
-            $output->writeln("Pointed {$result['links']} link(s) in {$result['entries']} saved entries at the entries imported from their addresses.");
+            $output->writeln("Corrected {$result['links']} link(s) in {$result['entries']} saved entries.");
         }
     }
 

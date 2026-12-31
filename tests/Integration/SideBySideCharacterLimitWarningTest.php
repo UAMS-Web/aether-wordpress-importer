@@ -8,8 +8,8 @@ declare(strict_types=1);
  *
  * The limits come from `uamsweb_block_image_side_by_side.yaml` in
  * `UAMS-Web/uams-statamic`, where they are authoring hints with no `max:` rule:
- * `block_heading` 50, `body_body_only` 449, `body_link_list` 173, `button_text`
- * 42, and 22 for each `link_list` row's `text`. Both of the parser's entry
+ * `block_heading` 50, `body_body_only` 449, `body_with_button` 359, `body_link_list` 173,
+ * `button_text` 42, and 22 for each `link_list` row's `text`. Both of the parser's entry
  * points are covered, since both write those handles.
  *
  * @command  php vendor/bin/pest tests/Integration/SideBySideCharacterLimitWarningTest.php
@@ -181,6 +181,12 @@ it('reports each other limited handle one character over its limit', function (s
         ->and($warnings[0]['length'] ?? null)->toBe($limit + 1);
 })->with([
     'body_body_only' => ['body_body_only', 449, ['side_text_layout' => 'body-only', 'side_layout_body_text' => 'VALUE']],
+    'body_with_button' => ['body_with_button', 359, [
+        'side_text_layout' => 'body-only',
+        'side_layout_body_text' => 'VALUE',
+        'side_cta_side_cta_text' => 'Go',
+        'side_cta_side_cta_url' => ['url' => 'https://www.facebook.com/uams/', 'target' => ''],
+    ]],
     'body_link_list' => ['body_link_list', 173, [
         'side_text_layout' => 'link-list',
         'side_layout_link_text' => 'VALUE',
