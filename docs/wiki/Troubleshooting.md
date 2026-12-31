@@ -8,6 +8,7 @@ One entry per symptom, as you meet it: the message or behavior, its cause, and t
 - [Imported content looks wrong after a warning](#imported-content-looks-wrong-after-a-warning)
 - [A warning names an export part that could not be parsed](#a-warning-names-an-export-part-that-could-not-be-parsed)
 - [An unattended run imports one type and exits non-zero](#an-unattended-run-imports-one-type-and-exits-non-zero)
+- [The summary reports sections kept without an image](#the-summary-reports-sections-kept-without-an-image)
 - [The summary reports a side-by-side button without an address](#the-summary-reports-a-side-by-side-button-without-an-address)
 - [A run lists locations that could not be written and exits non-zero](#a-run-lists-locations-that-could-not-be-written-and-exits-non-zero)
 - [A site's news page is not designated](#a-sites-news-page-is-not-designated)
@@ -105,6 +106,16 @@ Warnings of type `block_kept_incomplete` each name a page, a block, its heading 
 **Cause:** the Find-a-Doc or logo list block has no usable value for those fields in WordPress. The block is imported with them empty.
 
 **Fix:** open the page in the Control Panel and fill in the fields. A block without a heading shows nothing on the front end until then, and a logo list without a category is switched off: choose a category, then turn on **Included in output** for the block. A Find-a-Doc block's description is optional, so an empty one is imported empty and not reported.
+
+## The summary reports sections kept without an image
+
+Warnings of type `section_kept_without_image` each name a page with its WordPress post id, a block, the section's heading, and the image as an attachment id and an address.
+
+**Cause:** a Side-by-Side Image and Text block, or one item of a Stacked Image and Text block, names no image in WordPress, or its image could not be imported. The text and button are imported without it, whether the run imports images or not. The address is empty when the export does not carry the attachment.
+
+**Fix:** open the page in the Control Panel and add an image. A Side-by-Side block shows nothing on the front end until then. A stacked item is switched off, so that the other items of its block still show: turn on **Included in output** for the item after adding the image. A section with no image and no text is left out and not reported.
+
+A gallery left without images is kept the same way, with its text, and is reported under `unrenderable_gallery_blocks` with the fields it still needs.
 
 ## The summary reports a side-by-side button without an address
 

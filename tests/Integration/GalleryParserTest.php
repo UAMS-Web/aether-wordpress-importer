@@ -624,22 +624,22 @@ it('imports each image id the gallery carries', function (string $entry, mixed $
     'six ids' => [['1', '2', '3', '4', '5', '6'], ['1', '2', '3', '4', '5', '6']],
 ]);
 
-it('skips a gallery with no image ids or more than six, and warns', function (string $entry, mixed $images, int $count): void {
+it('keeps a gallery with no image ids or more than six without images, and reports it', function (string $entry, mixed $images, int $count): void {
     $assetImporter = new FakeAssetImporter(true, 'assets::photo.jpg');
 
     $set = 'unset';
     $warnings = glWarnings(function () use ($entry, $images, $assetImporter, &$set): void {
-        $set = glRaw($entry, ['gallery_heading' => 'Gallery', 'gallery_images' => $images], $assetImporter);
+        $set = glRaw($entry, ['gallery_heading' => 'Gallery', 'gallery_description' => 'About these', 'gallery_images' => $images], $assetImporter);
     });
 
-    $method = $entry === 'block' ? 'GalleryParser::parse' : 'GalleryParser::parseModule';
-    $type = $entry === 'block' ? 'wp:acf/uams-gallery block' : 'modules template uams_gallery';
     $context = ['site' => 'default', 'source_url' => 'https://src.test/page/'];
-    expect($set)->toBe($entry === 'block' ? [] : null)
+    expect(is_array($set) ? [$set['block_heading'] ?? null, $set['images'] ?? null] : null)->toBe(['Gallery', []])
+        ->and(json_encode(is_array($set) ? $set['block_description'] ?? null : null))->toContain('About these')
+        ->and(array_column(ImportWarningManager::getWarnings('content', 'unrenderable_gallery_blocks'), 'missing_fields'))->toBe([['images']])
         ->and(glImported($assetImporter))->toBe([])
         ->and($warnings)->toBe([
             ['GalleryParser::processImages: Invalid number of images for gallery block', $context + ['image_count' => $count]],
-            ["{$method}: Skipping {$type} due to invalid or missing images when uploads are enabled", $context],
+            ["GalleryParser::reportUnrenderableGallery: Imported a wp:acf/uams-gallery block that cannot render \u{2014} missing images", $context],
         ]);
 })->with('glEntries')->with([
     'none' => [null, 0],
@@ -648,21 +648,21 @@ it('skips a gallery with no image ids or more than six, and warns', function (st
     'seven' => [['1', '2', '3', '4', '5', '6', '7'], 7],
 ]);
 
-it('skips a gallery whose images all fail to import, and warns for each', function (string $entry, ?string $imported): void {
+it('keeps a gallery whose images all fail to import, warns for each, and reports it', function (string $entry, ?string $imported): void {
     $set = 'unset';
     $warnings = glWarnings(function () use ($entry, $imported, &$set): void {
-        $set = glRaw($entry, ['gallery_heading' => 'Gallery', 'gallery_images' => ['4', 5]], new FakeAssetImporter(true, $imported));
+        $set = glRaw($entry, ['gallery_heading' => 'Gallery', 'gallery_description' => 'About these', 'gallery_images' => ['4', 5]], new FakeAssetImporter(true, $imported));
     });
 
-    $method = $entry === 'block' ? 'GalleryParser::parse' : 'GalleryParser::parseModule';
-    $type = $entry === 'block' ? 'wp:acf/uams-gallery block' : 'modules template uams_gallery';
     $context = ['site' => 'default', 'source_url' => 'https://src.test/page/'];
-    expect($set)->toBe($entry === 'block' ? [] : null)
+    expect(is_array($set) ? [$set['block_heading'] ?? null, $set['images'] ?? null] : null)->toBe(['Gallery', []])
+        ->and(json_encode(is_array($set) ? $set['block_description'] ?? null : null))->toContain('About these')
+        ->and(array_column(ImportWarningManager::getWarnings('content', 'unrenderable_gallery_blocks'), 'missing_fields'))->toBe([['images']])
         ->and($warnings)->toBe([
             ['GalleryParser::processImages: Failed to import image when uploads are enabled', $context + ['image_id' => '4']],
             ['GalleryParser::processImages: Failed to import image when uploads are enabled', $context + ['image_id' => 5]],
             ['GalleryParser::processImages: No valid images after import when uploads are enabled', $context + ['valid_image_count' => 0]],
-            ["{$method}: Skipping {$type} due to invalid or missing images when uploads are enabled", $context],
+            ["GalleryParser::reportUnrenderableGallery: Imported a wp:acf/uams-gallery block that cannot render \u{2014} missing images", $context],
         ]);
 })->with('glEntries')->with(['null' => [null], 'an empty path' => ['']]);
 
