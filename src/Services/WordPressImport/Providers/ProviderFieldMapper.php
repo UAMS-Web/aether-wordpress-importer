@@ -17,7 +17,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\People\WorkdayIds;
  * the creator to convert. Each switch the blueprint gates behind
  * another is set along with the switch that gates it: an appointment-taking provider
  * is in a clinical role giving direct patient care, a treatment team member is too, with
- * patients appointed to the team, a resident is a UAMS worker, and a provider with
+ * patients appointed to the team (the creator says the same of every published provider), a resident is a UAMS worker, and a provider with
  * Workday ids is a UAMS worker.
  *
  * WordPress stores `0` in place of an absent NPI or Epic SER id; that reads as absent.

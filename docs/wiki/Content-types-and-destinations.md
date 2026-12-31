@@ -166,6 +166,26 @@ A WordPress location's **How can providers here qualify?** choice (`provider_qua
 
 **Overwriting replaces the choice on the entry**, as it does every other field the import writes. A choice a Super Admin made in the Control Panel does not survive: make it in WordPress, or skip the location rather than overwrite it.
 
+## A provider's employment fields
+
+A provider that is published in WordPress imports as a regular UAMS employee, with or without a Workday ID. A clinical profile requires all three values:
+
+| Field | Value written |
+| --- | --- |
+| `uams_worker_query` | true |
+| `uams_worker_subtype` | `employee` |
+| `uams_employee_subtype` | `regular` |
+
+These are starting values. Workday corrects them later, and importing the provider again keeps what a published entry already stores in these fields.
+
+A provider with any other status in WordPress gets no employee subtype from the import. Its other two fields come from its Workday IDs and its resident setting, and an inactive provider is never marked as a UAMS worker.
+
+## A provider's clinical role and patient care
+
+A provider that is published in WordPress imports with `clinical_role_query` and `direct_patient_care_query` set to true, whatever its appointment, treatment team and trainee settings say. A clinical profile requires both, and WordPress has no field for either. Trainees are included, and the profile rules leave most of them out by `trainee_type`. Importing the provider again writes both values again, so an answer of no set in the Control Panel is replaced.
+
+A provider with any other status gets the two values only when it takes individual appointments or is a treatment team member.
+
 ## Podcast speaker mappings from providers
 
 When a provider has a podcast guest name in WordPress (`physician_podcast_name`), the import also adds a row to the podcast speaker mappings, the global set `uams-web/aether-media-embeds` reads to credit an episode's speakers. The row holds the name as entered in WordPress, is set to *People entry*, and points to the imported person. Several names separated by semicolons get one row each; a comma is part of a name.
