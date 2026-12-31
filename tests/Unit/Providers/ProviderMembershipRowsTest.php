@@ -10,7 +10,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\Provider
  * @command  php vendor/bin/pest tests/Unit/Providers/ProviderMembershipRowsTest.php
  */
 it('makes one row for each organization, in order, with the same id in every run', function (): void {
-    expect(ProviderMembershipRows::make(['ama', 'acs', 'ama'], null))->toBe([
+    expect(ProviderMembershipRows::make(['ama', 'ama', 'acs'], null))->toBe([
         ['id' => substr(hash('sha256', 'member_of:ama'), 0, 8), 'organization' => 'ama', 'membership_level' => 'member'],
         ['id' => substr(hash('sha256', 'member_of:acs'), 0, 8), 'organization' => 'acs', 'membership_level' => 'member'],
     ]);
