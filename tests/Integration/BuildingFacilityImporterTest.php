@@ -60,7 +60,7 @@ beforeEach(function (): void {
 
     $blueprints = [
         'building' => [
-            ...array_fill_keys([...$common, 'parking_query', 'parking_facility'], []),
+            ...array_fill_keys([...$common, 'parking_query', 'parking_facility', 'entrances', 'brand_organization'], []),
             'photo' => ['type' => 'assets', 'container' => 'images', 'max_files' => 1],
             'subtype_building' => $radio(['Wikidata_Building_Q41176', 'Wikidata_MedicalFacility_Q4260475'], ['schema_object' => 'equals empty']),
             'subtype_building_medicalfacility' => $radio(['Wikidata_MedicalFacility_Q4260475', 'SchemaOrg_Hospital'], ['subtype_building' => 'equals Wikidata_MedicalFacility_Q4260475']),
@@ -70,7 +70,7 @@ beforeEach(function (): void {
             'subtype_complex' => $radio(['Wikidata_BuildingComplex_Q1497364', 'Wikidata_MedicalFacility_Q4260475'], ['schema_object' => 'equals empty']),
         ],
         'building_division' => [
-            ...array_fill_keys(['title', 'name', 'parking_facility'], []),
+            ...array_fill_keys(['title', 'name', 'parking_facility_inherit_query', 'parking_facility'], []),
             'subtype_division' => $radio(['Wikidata_Building_Q41176', 'Wikidata_Wing_Q1125776'], ['schema_object' => 'equals empty']),
         ],
         'parking_facility' => array_fill_keys(['title', 'name'], []),
@@ -84,7 +84,7 @@ beforeEach(function (): void {
                 'alternate_name', 'same_as', 'additional_type' => 'replicator',
                 'regions' => 'terms',
                 'parking_facility' => 'entries',
-                'google_business_profile_cid_query', 'brand_organization_query', 'parking_query' => 'toggle',
+                'google_business_profile_cid_query', 'brand_organization_query', 'parking_query', 'parking_facility_inherit_query' => 'toggle',
                 default => 'text',
             }]],
             array_keys($fields),
@@ -485,12 +485,12 @@ it('reports the photo of an entry whose blueprint has no photo field, and asks f
         ->and(buildingBlueprint(buildingEntry('wing')))->toBe('building_division');
 });
 
-it('clears the photo of an entry whose term has none, as an overwrite clears any field the term leaves empty (#1054)', function (): void {
+it('keeps the photo of an entry whose term has none (#1294)', function (): void {
     buildingCurated('arena', 'building', ['title' => 'Arena', 'photo' => 'buildings/old.jpg']);
 
     $result = buildingImport([buildingTerm(1, 'arena', 'Arena')], photos: static fn (int $id, string $slug): string => 'buildings/new.jpg');
 
-    expect(buildingEntry('arena')->get('photo'))->toBeNull()
+    expect(buildingEntry('arena')->get('photo'))->toBe('buildings/old.jpg')
         ->and($result->photos)->toBe([])
         ->and($result->importedPhotos)->toBe([]);
 });
@@ -919,6 +919,86 @@ it('puts shared parking under the ancestor the stored tree gives buildings it co
         ]);
 });
 
+it('keeps a place under its parent when WordPress names none, and moves it when WordPress does (#1298)', function (): void {
+    buildingCuratedWithId('100', 'campus', 'building');
+    buildingCuratedWithId('200', 'eye-center', 'building');
+    buildingCuratedWithId('300', 'east', 'building');
+    buildingCuratedWithId('400', 'west', 'building');
+    buildingCuratedWithId('500', 'unnamed-deck', 'parking_facility');
+    buildingCuratedWithId('600', 'split-deck', 'parking_facility');
+    buildingCuratedWithId('700', 'east-deck', 'parking_facility');
+    buildingSetTree([
+        ['entry' => '100', 'children' => [['entry' => '200'], ['entry' => '500'], ['entry' => '600'], ['entry' => '700']]],
+        ['entry' => '300'],
+        ['entry' => '400'],
+    ]);
+
+    // No building names the first deck, and the two that name the second share no ancestor
+    $import = static fn (int $parent = 0): BuildingFacilityResult => buildingImport([
+        buildingTerm(1, 'campus', 'Campus'),
+        buildingTerm(2, 'eye-center', 'Eye Center', [], $parent),
+        buildingTerm(3, 'east', 'East', ['facility_parking' => 51]),
+        buildingTerm(4, 'west', 'West', ['facility_parking' => 51]),
+        buildingTerm(5, 'annex', 'Annex', ['facility_parking' => 52], 3),
+    ], [50 => '500', 51 => '600', 52 => '700']);
+
+    $first = $import();
+    $kept = [
+        ['entry' => 'campus', 'children' => [['entry' => 'eye-center'], ['entry' => 'unnamed-deck'], ['entry' => 'split-deck']]],
+        ['entry' => 'east', 'children' => [['entry' => 'annex', 'children' => [['entry' => 'east-deck']]]]],
+        ['entry' => 'west'],
+    ];
+
+    expect($first->unplacedParents)->toBe([])
+        ->and($first->treeCycles)->toBe([])
+        ->and(buildingTree())->toBe($kept)
+        // A second import moves nothing
+        ->and($import()->treeSaved)->toBeFalse()
+        ->and(buildingTree())->toBe($kept);
+
+    $import(4);
+
+    expect(buildingTree())->toBe([
+        ['entry' => 'campus', 'children' => [['entry' => 'unnamed-deck'], ['entry' => 'split-deck']]],
+        ['entry' => 'east', 'children' => [['entry' => 'annex', 'children' => [['entry' => 'east-deck']]]]],
+        ['entry' => 'west', 'children' => [['entry' => 'eye-center']]],
+    ]);
+});
+
+it('puts shared parking under the ancestor of a building that only kept its place (#1298)', function (): void {
+    buildingCuratedWithId('100', 'medical-center', 'building');
+    buildingCuratedWithId('200', 'eye-center', 'building');
+    buildingCuratedWithId('300', 'deck', 'parking_facility');
+    buildingSetTree([['entry' => '100', 'children' => [['entry' => '200']]], ['entry' => '300']]);
+
+    buildingImport([
+        buildingTerm(1, 'medical-center', 'Medical Center'),
+        buildingTerm(2, 'medical-towers', 'Medical Towers', ['facility_parking' => 50], 1),
+        buildingTerm(3, 'eye-center', 'Eye Center', ['facility_parking' => 50]),
+    ], [50 => '300']);
+
+    expect(buildingTree())->toBe([
+        ['entry' => 'medical-center', 'children' => [['entry' => 'eye-center'], ['entry' => 'deck'], ['entry' => 'medical-towers']]],
+    ]);
+});
+
+it('puts shared parking where WordPress has the buildings, when one of them was under the other here (#1298)', function (): void {
+    buildingCuratedWithId('100', 'wing', 'building');
+    buildingCuratedWithId('200', 'tower', 'building');
+    buildingCuratedWithId('300', 'deck', 'parking_facility');
+    buildingSetTree([['entry' => '100', 'children' => [['entry' => '200']]], ['entry' => '300']]);
+
+    $result = buildingImport([
+        buildingTerm(1, 'wing', 'Wing', ['facility_parking' => 50], 2),
+        buildingTerm(2, 'tower', 'Tower', ['facility_parking' => 50]),
+    ], [50 => '300']);
+
+    expect($result->treeCycles)->toBe([])
+        ->and(buildingTree())->toBe([
+            ['entry' => 'tower', 'children' => [['entry' => 'wing'], ['entry' => 'deck']]],
+        ]);
+});
+
 it('stops climbing at a building already met, when two buildings name each other as parent and share parking', function (): void {
     $deck = buildingCurated('deck', 'parking_facility', ['title' => 'Deck']);
 
@@ -1027,13 +1107,55 @@ it('replaces what was added by hand on a re-run, keeping the id and blueprint, a
         ->and($entry->get('parking_facility'))->toBe($parking);
 });
 
-it('clears a parking link added by hand to a building that names no parking', function (): void {
+it('keeps a parking link added by hand to a building or a division that names no parking (#1294)', function (): void {
     buildingCurated('tower', 'building', ['title' => 'Tower', 'parking_query' => true, 'parking_facility' => 'by-hand']);
+    buildingCurated('wing', 'building_division', ['title' => 'Wing', 'parking_facility_inherit_query' => false, 'parking_facility' => 'by-hand']);
 
-    buildingImport([buildingTerm(1, 'tower', 'Tower')]);
+    buildingImport([buildingTerm(1, 'tower', 'Tower'), buildingTerm(2, 'wing', 'Wing')]);
 
-    expect(buildingEntry('tower')->get('parking_query'))->toBeNull()
-        ->and(buildingEntry('tower')->get('parking_facility'))->toBeNull();
+    expect(buildingEntry('tower')->get('parking_query'))->toBeTrue()
+        ->and(buildingEntry('tower')->get('parking_facility'))->toBe('by-hand')
+        ->and(buildingEntry('wing')->get('parking_facility_inherit_query'))->toBeFalse()
+        ->and(buildingEntry('wing')->get('parking_facility'))->toBe('by-hand');
+});
+
+it('clears the parking link of a division that names parking, which it inherits (#1294)', function (): void {
+    buildingCurated('wing', 'building_division', ['title' => 'Wing', 'parking_facility_inherit_query' => false, 'parking_facility' => 'deck-id']);
+
+    buildingImport([buildingTerm(1, 'wing', 'Wing', ['facility_parking' => 50])], [50 => 'deck-id']);
+
+    expect(buildingEntry('wing')->get('parking_facility'))->toBeNull()
+        ->and(buildingEntry('wing')->get('parking_facility_inherit_query'))->toBeNull();
+});
+
+it('keeps every detail of a building whose term holds only a name, and imports it twice alike (#1294)', function (): void {
+    $kept = [
+        'address' => buildingAddress('Little Rock'),
+        'map' => ['lat' => 34.75, 'lng' => -92.32],
+        'regions' => 'central-arkansas',
+        'subtype_building' => 'Wikidata_MedicalFacility_Q4260475',
+        'subtype_building_medicalfacility' => 'SchemaOrg_Hospital',
+        'entrances' => [['id' => 'main', 'label' => 'Main', 'is_main' => true]],
+        'brand_organization' => 'arkansas-childrens',
+    ];
+    buildingCurated('central', 'building', ['title' => 'Central', ...$kept]);
+    $terms = [buildingTerm(1, 'central', 'Central Building', ['facility_brandorg' => ['schema_brandorg' => 77]])];
+
+    $first = buildingImport($terms);
+    $second = buildingImport($terms);
+    $data = buildingEntry('central')->data();
+
+    expect([$first->updated, $second->updated, $second->unchanged])->toBe([1, 0, 1])
+        ->and($data instanceof Collection ? $data->all() : null)->toEqual(['title' => 'Central Building', 'name' => 'Central Building', ...$kept]);
+});
+
+it('replaces the whole subtype, clearing the narrower one the new one does not show (#1294)', function (): void {
+    buildingCurated('tower', 'building', ['title' => 'Tower', 'subtype_building' => 'Wikidata_MedicalFacility_Q4260475', 'subtype_building_medicalfacility' => 'SchemaOrg_Hospital']);
+
+    buildingImport([buildingTerm(1, 'tower', 'Tower', ['facility_place_subtype' => 'building', 'facility_place_subtype_building' => 'Wikidata_Building_Q41176'])]);
+
+    expect(buildingEntry('tower')->get('subtype_building'))->toBe('Wikidata_Building_Q41176')
+        ->and(buildingEntry('tower')->get('subtype_building_medicalfacility'))->toBeNull();
 });
 
 it('leaves existing buildings and parking, and their places, as they are when terms are not overwritten', function (): void {
