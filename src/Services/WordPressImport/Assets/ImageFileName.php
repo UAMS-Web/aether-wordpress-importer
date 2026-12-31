@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets;
 
 use Statamic\Assets\Asset;
-use Statamic\Assets\AssetUploader;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 
 /**
@@ -62,7 +61,7 @@ final class ImageFileName
     {
         $extension = \array_search(\mime_content_type($file), self::TYPES, true);
 
-        return $extension === false ? null : self::withExtension($path, $extension);
+        return $extension === false ? null : "{$path}.{$extension}";
     }
 
     /**
@@ -80,21 +79,5 @@ final class ImageFileName
             'path' => $path,
             'page_url' => $pageUrl,
         ]);
-    }
-
-    /**
-     * Add an extension to a path, as Statamic stores the result.
-     *
-     * @param  string  $path  The path
-     * @param  string  $extension  The extension
-     */
-    private static function withExtension(string $path, string $extension): string
-    {
-        $name = \basename($path);
-
-        // Statamic replaces some characters as it stores a file, so a later run looks for the stored name
-        $stored = AssetUploader::getSafeFilename($name);
-
-        return \substr($path, 0, -\strlen($name)).(\is_string($stored) ? $stored : $name).'.'.$extension;
     }
 }
