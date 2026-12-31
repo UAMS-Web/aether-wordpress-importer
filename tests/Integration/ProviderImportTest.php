@@ -628,11 +628,16 @@ it('writes a second entry under "Create an additional file", or when the person 
     $entry->save();
     $before = providerStoredData($entry);
 
-    providerImportRun($behavior);
+    $output = providerImportRun($behavior)['output'];
 
     expect(providerStoredData(providerEntry('dr-mccoy')))->toBe($before)
         ->and(providerSlugCount('leonard-mccoy'))->toBe(1)
         ->and(array_column(ImportWarningManager::getWarnings('content', 'provider_person_not_matched'), 'detail'))->toBe($conflicts);
+
+    foreach ($conflicts as $conflict) {
+        \assert(\is_string($conflict));
+        expect($output)->toContain("Provider 301 'Leonard H. McCoy, M.D.': {$conflict}.".PHP_EOL);
+    }
 })->with([
     'an additional file' => ['Create an additional file', ['npi' => '1234567890'], []],
     'another NPI' => [
