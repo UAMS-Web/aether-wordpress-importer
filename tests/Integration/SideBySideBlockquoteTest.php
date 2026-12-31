@@ -221,7 +221,7 @@ it('reports nothing for a complete quote module', function (): void {
     expect(incompleteQuoteWarnings())->toBe([]);
 });
 
-it('imports body only and link list modules as before, with no quote fields', function (array $fields, string $layout): void {
+it('imports paragraph and link list modules with their button and no quote fields', function (array $fields, string $layout): void {
     /** @var array<string, mixed> $fields */
     $set = quoteModuleSet($this->parser, $this->assetImporter, [...SIDE_BY_SIDE_QUOTE_FIELDS, ...SIDE_BY_SIDE_QUOTE_BUTTON, ...$fields]);
 
@@ -230,7 +230,7 @@ it('imports body only and link list modules as before, with no quote fields', fu
         ->and($set['button_text'] ?? null)->toBe('Read her story')
         ->and(\array_intersect_key($set ?? [], \array_flip(['quote_text', 'quote_text_with_link', 'speaker_name', 'speaker_title'])))->toBe([]);
 })->with([
-    'body only' => [['side_text_layout' => 'body-only', 'side_layout_body_text' => 'Body copy.'], 'body-only'],
+    'paragraph' => [['side_text_layout' => 'body-only', 'side_layout_body_text' => 'Body copy.'], 'paragraph_and_button'],
     'link list' => [[
         'side_text_layout' => 'link-list',
         'side_layout_link_text' => 'Lead-in copy.',
