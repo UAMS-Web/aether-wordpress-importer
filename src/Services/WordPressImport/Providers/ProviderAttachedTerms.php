@@ -45,8 +45,10 @@ final class ProviderAttachedTerms
         $unreadable = [];
 
         foreach (self::FIELDS as $key => $taxonomy) {
+            $stored = trim($meta[$key] ?? '');
+
             // An empty list is no value either
-            if (! \in_array(trim($meta[$key] ?? ''), ['', 'a:0:{}'], true)) {
+            if ($stored !== '' && $stored !== 'a:0:{}') {
                 continue;
             }
 
