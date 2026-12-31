@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Log;
 use Mockery\MockInterface;
+use Statamic\Entries\Entry;
 use Symfony\Component\Console\Output\NullOutput;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\EntryOverwriter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\OverlayParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
@@ -197,16 +199,16 @@ it('reads the section count as an integer or a numeric string, and nothing else'
     'missing' => [null, 0],
 ]);
 
-it('falls back for section fields that are not strings', function (string $entry): void {
+it('falls back for section fields that are neither strings nor numbers', function (string $entry): void {
     $items = overlayItems($entry, [
         'overlay_section' => 1,
         ...overlaySection(0, [
             'heading' => 'Kept',
             'body' => ['Body'],
-            'button_text' => 5,
+            'button_text' => true,
             'button_description' => ['Description'],
             'background_color' => ['bg-red'],
-            'image' => 55,
+            'image' => false,
         ]),
     ]);
 
@@ -218,23 +220,75 @@ it('falls back for section fields that are not strings', function (string $entry
         ->and($items[0])->not->toHaveKey('button_link_description');
 })->with('overlayEntries');
 
-it('imports a section image', function (string $entry): void {
+it('keeps section text stored as a number', function (string $entry): void {
+    $items = overlayItems($entry, [
+        'overlay_section' => 1,
+        ...overlaySection(0, [
+            'heading' => 2026,
+            'body' => 4.5,
+            'button_text' => 911,
+            'button_description' => 24,
+        ]),
+    ]);
+
+    expect($items[0]['heading'] ?? null)->toBe('2026')
+        ->and($items[0]['body'] ?? null)->toBe('4.5')
+        ->and($items[0]['button_text'] ?? null)->toBe('911')
+        ->and($items[0]['button_link_description'] ?? null)->toBe('24');
+})->with('overlayEntries');
+
+it('fills in the image an earlier import left empty, and a further import changes nothing', function (string $entry): void {
+    // Shaped like the block in the export, where the image ID is a number (#1315)
+    $data = [
+        'overlay_section' => 1,
+        ...overlaySection(0, [
+            'heading' => 'Pictured',
+            'body' => 'Text',
+            'button_text' => 'Go',
+            'button_url' => ['title' => '', 'url' => 'https://example.com/', 'target' => ''],
+            'button_description' => '',
+            'background_color' => 'bg-black',
+            'image' => 1054859,
+        ]),
+    ];
+    $import = static fn (): array => ['page_builder' => overlayItems($entry, $data, new FakeAssetImporter(true, 'images/overlay.jpg'))];
+    $first = $import();
+
+    $stored = new Entry;
+    $stored->data([
+        'page_builder' => [[...(is_array($first['page_builder'][0] ?? null) ? $first['page_builder'][0] : []), 'background_image' => null]],
+    ]);
+    $filled = EntryOverwriter::merge($stored, $import());
+
+    expect($first['page_builder'][0]['background_image'] ?? null)->toBe('images/overlay.jpg')
+        ->and($filled)->toBe($first);
+
+    $stored->data($filled);
+
+    expect(EntryOverwriter::merge($stored, $import()))->toBe($filled);
+})->with('overlayEntries');
+
+it('imports a section image', function (string $entry, string|int|float $imageId): void {
     /** @var MockInterface $logSpy */
     $logSpy = Log::spy();
     $assetImporter = new FakeAssetImporter(true, 'images/overlay.jpg');
 
     $items = overlayItems($entry, [
         'overlay_section' => 1,
-        ...overlaySection(0, ['heading' => 'Pictured', 'image' => '55']),
+        ...overlaySection(0, ['heading' => 'Pictured', 'image' => $imageId]),
     ], $assetImporter);
 
     expect($items[0]['background_image'] ?? null)->toBe('images/overlay.jpg')
-        ->and($assetImporter->importedImages)->toBe([['55', 'default']]);
+        ->and($assetImporter->importedImages)->toBe([['1054859', 'default']]);
 
     $logSpy->shouldNotHaveReceived('warning');
-})->with('overlayEntries');
+})->with('overlayEntries')->with([
+    'an ID stored as a number' => [1054859],
+    'an ID stored as a float' => [1054859.0],
+    'an ID stored as a string' => ['1054859'],
+]);
 
-it('warns when a section image fails to import while uploads are enabled', function (string $entry, ?string $imported): void {
+it('warns when a section image fails to import while uploads are enabled', function (string $entry, string|int|array $image, ?string $imported): void {
     ProcessingContext::setWordPressPageLink('https://example.org/landing/');
 
     /** @var MockInterface $logSpy */
@@ -242,7 +296,7 @@ it('warns when a section image fails to import while uploads are enabled', funct
 
     $items = overlayItems($entry, [
         'overlay_section' => 1,
-        ...overlaySection(0, ['heading' => 'Pictured', 'image' => '55']),
+        ...overlaySection(0, ['heading' => 'Pictured', 'image' => $image]),
     ], new FakeAssetImporter(true, $imported));
 
     expect(array_key_exists('background_image', $items[0] ?? []))->toBeTrue()
@@ -250,11 +304,34 @@ it('warns when a section image fails to import while uploads are enabled', funct
 
     $logSpy->shouldHaveReceived('warning', [
         'OverlayParser::processItems: Failed to import overlay section image when uploads are enabled (from entry: https://example.org/landing/)',
-        ['site' => 'default', 'image_id' => '55', 'entry_url' => 'https://example.org/landing/'],
+        ['site' => 'default', 'image_id' => $image, 'entry_url' => 'https://example.org/landing/'],
     ]);
 })->with('overlayEntries')->with([
-    'nothing imported' => [null],
-    'an empty path' => [''],
+    'nothing imported' => ['55', null],
+    'nothing imported for an ID stored as a number' => [55, null],
+    'an empty path' => ['55', ''],
+    'a value that names no ID' => [['ID' => 55], null],
+]);
+
+it('stays quiet about a section whose image is empty', function (string $entry, mixed $image): void {
+    /** @var MockInterface $logSpy */
+    $logSpy = Log::spy();
+    $assetImporter = new FakeAssetImporter;
+
+    $items = overlayItems($entry, [
+        'overlay_section' => 1,
+        ...overlaySection(0, ['heading' => 'Plain', 'image' => $image]),
+    ], $assetImporter);
+
+    expect($items[0]['background_image'] ?? null)->toBeNull()
+        ->and($assetImporter->importedImages)->toBe([]);
+
+    $logSpy->shouldNotHaveReceived('warning');
+})->with('overlayEntries')->with([
+    'an empty string' => [''],
+    'null' => [null],
+    'false' => [false],
+    'an empty array' => [[]],
 ]);
 
 it('stays quiet about a missing image while uploads are disabled', function (string $entry): void {
