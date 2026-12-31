@@ -59,6 +59,9 @@ final class ImageFileName
      */
     public static function fromContent(string $path, string $file): ?string
     {
+        // A type is text that is no number, or false, which equals none of them, so a loose comparison finds the same
+        // owner: @joshdaugherty, review: 2027-03-30
+        // @pest-mutate-ignore: TrueToFalse
         $extension = \array_search(\mime_content_type($file), self::TYPES, true);
 
         return $extension === false ? null : "{$path}.{$extension}";
