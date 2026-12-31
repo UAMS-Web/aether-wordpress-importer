@@ -533,7 +533,7 @@ it('reports a provider whose slug an entry made by hand holds, on every run, and
         $stored = EntryFacade::find('6f1c2f7e-8a34-4b0e-9d2a-1234567890ab');
 
         expect(array_values(ImportWarningManager::getWarnings('content', 'provider_slug_shared')))->toBe($expected)
-            ->and($run['output'])->toContain($state)
+            ->and($run['output'])->toContain("{$state}.")
             ->and(providerSlugCount($slug))->toBe(2)
             ->and($stored instanceof Entry ? providerStoredData($stored) : null)->toBe($data);
     }
