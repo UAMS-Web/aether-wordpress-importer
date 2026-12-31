@@ -42,7 +42,11 @@ final class HandMadeSlugHolder
         // A query's get() returns a collection of entries; the checks only narrow the types
         // owner: @joshdaugherty, review: 2027-03-30
         // @pest-mutate-ignore: InstanceOfToTrue
-        $holder = $entries instanceof Collection ? $entries->first(static fn (mixed $entry): bool => $entry instanceof Entry && ! self::isImported($entry)) : null;
+        $isHandMade = static fn (mixed $entry): bool => $entry instanceof Entry && ! self::isImported($entry);
+
+        // owner: @joshdaugherty, review: 2027-03-30
+        // @pest-mutate-ignore: InstanceOfToTrue
+        $holder = $entries instanceof Collection ? $entries->first($isHandMade) : null;
 
         // owner: @joshdaugherty, review: 2027-03-30
         // @pest-mutate-ignore: InstanceOfToTrue
