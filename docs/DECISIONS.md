@@ -2179,7 +2179,7 @@ The standalone test bases now refuse stray HTTP: `StatamicTestCase` for `tests/I
 
 **Decided on 2026-12-31, on #1347, by the rule of #1294.** A location's parking map comes from its facility, so links are added by hand to locations that have no building in WordPress. An overwriting import then leaves `facility`, `facility_query` and `facility_level` as they are. A building WordPress names still replaces the link, and one that matches no entry leaves the link and is reported.
 
-**The `_none` term counts as naming no building.** Of the locations with no facility, 32 carry that term and 28 have no `building` term, so clearing the link on `_none` (#710) would remove about half of the links added by hand.
+**The `_none` term counts as naming no building.** Of the 34 published top-level locations with no building, 32 carry that term and 2 have no `building` term, so clearing the link on `_none` (#710) would remove nearly every link added by hand.
 
 **Rejected: keep the three fields only on an entry that has a link.** An answer or floor corrected by hand on a location without a facility would still be lost.
 
