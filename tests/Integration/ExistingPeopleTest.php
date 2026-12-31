@@ -67,6 +67,18 @@ it('keeps the people of each collection and site apart', function (): void {
         ->and($people->find('pages', 'health', null, '1234567890', '')['entry'])->toBeNull();
 });
 
+it('reads the entries of a collection and site once', function (): void {
+    $people = new ExistingPeople;
+    $find = static fn (ExistingPeople $people): ?Entry => $people->find('people', 'default', null, '1234567890', '')['entry'];
+
+    expect($find($people))->toBeNull();
+
+    existingPerson('by-hand', ['npi' => '1234567890']);
+
+    expect($find($people))->toBeNull()
+        ->and($find(new ExistingPeople)?->id())->toBe('by-hand');
+});
+
 it('finds nobody by a value the provider does not have', function (): void {
     existingPerson('by-hand', ['npi' => '', 'clinical_profile_url' => '']);
 

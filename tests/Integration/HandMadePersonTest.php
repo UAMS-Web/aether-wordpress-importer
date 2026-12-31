@@ -64,6 +64,7 @@ it('adds each imported job title the entry does not hold, after its own', functi
     'one of two is new' => [[handMadeTitle('own', 'dean')], [handMadeTitle('new', 'dean'), handMadeTitle('new-2', 'chair')], ['own', 'new-2']],
     'the import gives one twice' => [[handMadeTitle('own', 'dean')], [handMadeTitle('new', 'chair'), handMadeTitle('new-2', 'chair')], ['own', 'new']],
     'rows with keys' => [['a' => handMadeTitle('own', 'dean')], [handMadeTitle('new', 'chair')], ['own', 'new']],
+    'a zero in a title' => [[handMadeTitle('own', '0')], [['id' => 'new', 'type' => 'role', 'title' => ['value' => null]]], ['own', 'new']],
     'an imported row without a title' => [[handMadeTitle('own', 'chair', 'org-a')], [['id' => 'new', 'type' => 'role', 'department' => 'org-a']], ['own', 'new']],
 ]);
 
@@ -90,6 +91,10 @@ it('gives the name a middle name only when it has none', function (?string $held
 it('adds each imported link to another Find-a-Doc entry that the entry does not hold', function (string $field): void {
     expect(handMadeMerge([$field => ['own', 'both']], [$field => ['both', 'new']]))->toBe([$field => ['own', 'both', 'new']]);
 })->with(['clinical_locations', 'expertise', 'conditions', 'treatments', 'clinical_resources']);
+
+it('does not take two IDs that are the same number for one entry', function (): void {
+    expect(handMadeMerge(['expertise' => ['10']], ['expertise' => ['1e1']]))->toBe(['expertise' => ['10', '1e1']]);
+});
 
 it('keeps a value of another shape than the import has', function (string $field): void {
     expect(handMadeMerge([$field => 'own'], [$field => ['new']]))->toBe([$field => 'own']);
