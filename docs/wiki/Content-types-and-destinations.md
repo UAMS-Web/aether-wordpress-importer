@@ -204,6 +204,10 @@ A provider that is published in WordPress imports with `clinical_role_query` and
 
 A provider with any other status gets the two values only when it takes individual appointments or is a treatment team member.
 
+## Where a provider's terms are read from
+
+WordPress shows a provider's clinical title, boards, professional associations, recognitions and Google Business Profile categories from the terms attached to the post. The import reads each from the field's stored value, which keeps the order an editor chose. When the field has no stored value, the import reads the attached terms instead. A provider's languages, degrees, patient types, hospital affiliations and service line come from the stored value only, as they do in WordPress.
+
 ## A provider's professional memberships
 
 Each professional association a provider has in WordPress (`physician_associations`) imports as one row in **Professional Memberships** (`member_of`), when `membership_organizations` has a matching term. WordPress records no level, so a new row gets the level `member`.

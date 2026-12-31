@@ -16,7 +16,9 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryQue
  * Maps a Find-a-Doc provider's term fields onto the `person` blueprint (wordpress-importer#8).
  *
  * WordPress keeps each as a list of term ids in postmeta, in the order an editor chose,
- * so each id is resolved through the export's term list and the order is kept:
+ * so each id is resolved through the export's term list and the order is kept. For the
+ * fields WordPress reads from the attached terms, `ProviderAttachedTerms` first gives an
+ * empty field those terms' ids (#1333):
  *
  * - `physician_languages` becomes `language`, BCP 47 codes from the same table the
  *   location import uses.

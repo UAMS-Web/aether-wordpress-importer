@@ -17,6 +17,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\People\ExistingPeople;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\People\HandMadePerson;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\People\WorkdayIds;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderAttachedTerms;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderCertificationMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderCertifyingBodyReport;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderContactMapper;
@@ -393,7 +394,13 @@ class ProviderEntryCreator extends BaseEntryCreator
         $menuOrder = (int) XpathHelper::getStringValue($provider, 'wp:menu_order', '0');
         $postDate = $this->extractPostDateString($provider);
         $link = XpathHelper::getStringValue($provider, 'link');
-        $meta = $this->postMeta($provider);
+        // A term field without postmeta gets the attached terms, as WordPress shows them (#1333)
+        $attached = ProviderAttachedTerms::fill(
+            $this->postMeta($provider),
+            $this->categories($provider),
+            fn (string $taxonomy): array => $this->exportTerms($xmlParser, $taxonomy)
+        );
+        $meta = $attached['meta'];
         ProcessingContext::setWordPressPageLink($link);
 
         // Generate the entry slug and id
@@ -565,7 +572,7 @@ class ProviderEntryCreator extends BaseEntryCreator
         }
 
         // Report every value left out, and every value to check
-        $this->report('provider_values_not_imported', '; not imported', [...$fields['unreadable'], ...$workday['held'], ...$terms['unreadable'], ...$repeaters['unreadable'], ...$education['unreadable'], ...$titles['unreadable'], ...$publications['unreadable'], ...$contact['unreadable'], ...$resident['unreadable'], ...$traineeType['unreadable'], ...$certifications['unreadable'], ...$recognitions['unreadable'], ...$relationships['unreadable'], ...$portraits['unreadable']], $site, $postId, $title, $output);
+        $this->report('provider_values_not_imported', '; not imported', [...$fields['unreadable'], ...$workday['held'], ...$attached['unreadable'], ...$terms['unreadable'], ...$repeaters['unreadable'], ...$education['unreadable'], ...$titles['unreadable'], ...$publications['unreadable'], ...$contact['unreadable'], ...$resident['unreadable'], ...$traineeType['unreadable'], ...$certifications['unreadable'], ...$recognitions['unreadable'], ...$relationships['unreadable'], ...$portraits['unreadable']], $site, $postId, $title, $output);
 
         // Leave each link to a post no entry carries to the final pass, which reports it (#816).
         // That pass runs for the site the run targets, so the links are held under it (#891)
