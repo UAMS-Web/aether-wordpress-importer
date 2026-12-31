@@ -261,11 +261,13 @@ it('corrects saved menus once, and only those of a site with imported pages', fu
         ...array_slice($before, 1),
     ];
 
+    $file = menuLinkFile('health');
+
     expect(menuLinkTree('health'))->toEqual($after)
+        ->and(File::get($file))->toContain('/health/provider/')
         ->and(menuLinkTree('other'))->toBe([['id' => 'f', 'url' => '/provider/']]);
 
     // A comment stays in the file only when the menu is not written again
-    $file = menuLinkFile('health');
     File::append($file, "# as it was\n");
 
     expect(menuLinkCommand())->toBe($left."0 link(s) corrected in 0 entries, 0 left with a WordPress address.\n")
@@ -280,9 +282,8 @@ it('corrects a saved link from the root of a site whose pages came from two Word
     menuLinkPage('lab', 'health', 'https://example.org/lab/', 'example.org');
     menuLinkSave('health', [['id' => 'a', 'url' => '/clinic/'], ['id' => 'b', 'url' => 'https://example.com/provider/']]);
 
-    menuLinkCommand();
-
-    expect(menuLinkTree('health'))->toBe([['id' => 'a', 'url' => '/health/clinic/'], ['id' => 'b', 'url' => 'https://example.com/provider/']]);
+    expect(menuLinkCommand())->toStartWith("1 menu link(s) corrected.\n")
+        ->and(menuLinkTree('health'))->toBe([['id' => 'a', 'url' => '/health/clinic/'], ['id' => 'b', 'url' => 'https://example.com/provider/']]);
 });
 
 it('says nothing about menus when there is none', function (): void {
