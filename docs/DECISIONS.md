@@ -2124,3 +2124,15 @@ The standalone test bases now refuse stray HTTP: `StatamicTestCase` for `tests/I
 **Rejected: let the eligibility rule accept a missing employee subtype.** It would qualify a person nobody has said is a regular employee.
 
 **Rejected: leave the provider lists empty until Workday supplies the value.**
+
+## 2026-12-30 An overwrite keeps a link that only the other entry's post names (#1283)
+
+**Decided on #1283, 2026-12-30.** Each Find-a-Doc entry stores the post IDs its own WordPress post names, by field, as `wordpress_relationships`. An overwrite writes the links its own post names, then keeps each saved link whose other entry stores this post. A link neither post names is removed. This replaces the accepted cost of the 2026-12-17 entry for #818, under which a locations-only rerun dropped a link only the other side's post carried, and applies it to every content type whose links the host keeps on both sides.
+
+**Why.** Importing conditions again took one location from 43 linked conditions to 3. In a second full import, 15 of 864 links named by one post only ended on neither side: the first type wrote the link, and the second type's import saved its own empty list over it. Importing the other type again restores only the links that type's own posts name.
+
+**Accepted cost.** An entry imported before the list was kept stores none. Its link is then kept only where the post being imported names nothing in the field and did not name it the last time. The pairs of fields are listed in `SharedRelationships::PAIRS` and must follow the relationships the host registers.
+
+**Rejected: keep every saved link the export does not name.** A link removed in WordPress would never be removed here, which #818 decided against.
+
+**Rejected: keep the saved links only when the export names none in the field.** It loses a link only the other post names wherever the entry's own post names another.

@@ -584,7 +584,8 @@ The following classes in `src/Services/WordPressImport/Parsers/Blocks` handle sp
 - **File Path**: `src/Services/WordPressImport/Parsers/Blocks/FindADocRecognitionsParser.php`
 - **Key Functionality**:
   - Reads the block's one field, the WordPress id of a `recognition` term, and matches that term to a `recognition_lists` entry by slug or title through `ProviderRecognitionMapper`. The match is by slug until the term ids are stored on the entries.
-  - Skips the block, with a warning, when the host holds no such list.
+  - Skips the block when the host holds no such list, reported in the run's summary as `fad_recognition_list_not_found` with the page, the term id and the list's name. The skipped block leaves no item in the page (#1292).
+  - Needs the `recognition` terms, which every scoped run of a type with a body reads (`ContentTypeReads::BODY_TAXONOMIES`, #1292).
   - Takes the list's name as the block heading, or the heading of a `uams-section` block dropped for an empty body directly before it (`AcfBlockParser` applies that and reports `fad_heading_from_section`).
   - Leaves the description empty without a report: the set does not require one (#1082).
 
@@ -2440,7 +2441,7 @@ These module types are deliberately left unmapped, and each is skipped with a wa
 
 The page builder has no block for a post tile, so there is no destination for `modules_post_tile` or `modules_post_tiles` (#921). They do not appear in the 259 sampled exports, and `modules_hero` appears in 4. A type moves into the supported list once a destination block exists.
 
-A `rich` embed from a provider the importer does not host, such as `embed-handler`, is kept as a paragraph linking its URL and recorded as an `unsupported_embeds` warning, which is the intended result: the embed has no block, and the link keeps the content reachable.
+A `rich` embed from a provider the importer does not host, such as `embed-handler`, is kept as a paragraph linking its URL and recorded as an `unsupported_embeds` warning, which is the intended result: the embed has no block, and the link keeps the content reachable. A YouTube video is the exception: WordPress writes `embed-handler` for the `youtube.com/embed/<id>` form of its address, and the block becomes the same `youtube` set as one of provider `youtube` (#1295). A playlist stays a link.
 
 ### FieldDefaultHelper
 
