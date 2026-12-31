@@ -124,6 +124,13 @@ it('leaves HTML with no table as it is', function (): void {
     expect(RichTextFieldSets::withoutTables($html))->toBe($html);
 });
 
+it('removes every tag of a table, its attributes and its block comments included', function (): void {
+    $html = '<!-- wp:table {"a":1} --><table class="a>b" width=\'3>2\'><colgroup><col span="2"/></colgroup><tbody style="x"><tr id="r">'
+        .'<td colspan="2" title="c>d">One</td><th scope="col">Two</th></tr></tbody></table><!-- /wp:table -->';
+
+    expect(RichTextFieldSets::withoutTables($html))->toBe("\n\n<p>One</p>\n\n\n\n<p>Two</p>\n\n");
+});
+
 it('keeps the text of a table, its paragraphs, lists, links and bold text, in reading order', function (string $html, array $blocks): void {
     expect(richTextFieldSetsBlocks(RichTextFieldSets::withoutTables($html)))->toBe($blocks);
 })->with([
@@ -166,7 +173,7 @@ it('leaves out each set the field does not declare, and says what it was', funct
         [
             $image,
             $paragraph,
-            $set(['type' => 'image', 'image' => ' b.jpg ', 'caption' => '<p>The <em>clinic</em></p>']),
+            $set(['type' => 'image', 'image' => ' b.jpg ', 'caption' => '<p> The <em>clinic</em> </p>']),
             $set(['type' => 'image', 'image' => null]),
             $set(['type' => 'youtube']),
             $set('broken'),
@@ -186,8 +193,8 @@ it('leaves out each set the field does not declare, and says what it was', funct
             'a set with no type',
             'a set with no type',
         ],
-    ])->and(RichTextFieldSets::withoutOtherSets([$image, $paragraph, $set(['type' => 'youtube'])], ['image']))->toBe([
+    ])->and(RichTextFieldSets::withoutOtherSets([$image, $paragraph, $set(['type' => 'youtube']), $set(['type' => true])], ['image']))->toBe([
         'content' => [$image, $paragraph],
-        'removed' => ["a 'youtube' set"],
+        'removed' => ["a 'youtube' set", 'a set with no type'],
     ]);
 });

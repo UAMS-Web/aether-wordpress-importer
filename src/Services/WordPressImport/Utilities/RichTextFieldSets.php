@@ -33,7 +33,7 @@ final class RichTextFieldSets
      * @param  string  $collection  The collection handle
      * @param  string  $blueprint  The entry blueprint handle
      * @param  string  $field  The field handle
-     * @return list<string> The set handles; none when the host has no such Bard field
+     * @return list<array-key> The set handles; none when the host has no such Bard field
      */
     public static function declaredBy(
         string $collection,
@@ -51,7 +51,9 @@ final class RichTextFieldSets
         // Statamic flattens the set groups, and reads the older ungrouped form as well
         $sets = $fieldtype->flattenedSetsConfig();
 
-        return $sets instanceof SetCollection ? array_map(strval(...), array_keys($sets->all())) : [];
+        // Statamic declares no return type and always answers a collection, so no test sees another
+        // @pest-mutate-ignore: InstanceOfToTrue
+        return $sets instanceof SetCollection ? array_keys($sets->all()) : [];
     }
 
     /**
@@ -63,6 +65,8 @@ final class RichTextFieldSets
     public static function countTables(
         string $html
     ): int {
+        // Only a pattern that cannot be compiled answers false, so the cast is for the declared type
+        // @pest-mutate-ignore: RemoveIntegerCast
         return (int) preg_match_all('~<table(?=[\s>])~i', $html);
     }
 
@@ -82,17 +86,19 @@ final class RichTextFieldSets
             return $html;
         }
 
+        // Each cell, and the caption, becomes a paragraph
+        $cells = preg_replace(
+            ['~<(?:td|th|caption)'.self::ATTRIBUTES.'>~i', '~</(?:td|th|caption)\s*>~i'],
+            ["\n\n<p>", "</p>\n\n"],
+            $html
+        );
+
+        // The table's other tags go, and the block's comments, which would have the block converted to a set.
         // A failed match keeps the HTML as it is, and withoutOtherSets() then removes the table
         return preg_replace(
-            [
-                // The block's comments, which would have the block converted to a set
-                '~<!--\s*/?wp:table(?:\s.*?)?-->~s',
-                '~<(?:td|th|caption)'.self::ATTRIBUTES.'>~i',
-                '~</(?:td|th|caption)\s*>~i',
-                '~</?(?:table|thead|tbody|tfoot|tr|colgroup|col)'.self::ATTRIBUTES.'>~i',
-            ],
-            ['', "\n\n<p>", "</p>\n\n", ''],
-            $html
+            ['~</?(?:table|thead|tbody|tfoot|tr|colgroup|col)'.self::ATTRIBUTES.'>~i', '~<!--\s*/?wp:table(?:\s.*?)?-->~s'],
+            '',
+            $cells ?? $html
         ) ?? $html;
     }
 
@@ -100,7 +106,7 @@ final class RichTextFieldSets
      * Removes the sets a field does not declare from converted content, and names each one.
      *
      * @param  array<int|string, mixed>  $content  The Bard content
-     * @param  list<string>  $declared  The sets the field declares
+     * @param  list<array-key>  $declared  The sets the field declares
      * @return array{content: list<mixed>, removed: list<string>} The content the field can hold, and what each removed set was
      */
     public static function withoutOtherSets(

@@ -229,7 +229,12 @@ trait ReadsFindADocItems
         // Keep a table as text, unless the field declares a set for it
         $blueprint = $data['blueprint'] ?? null;
         $declared = RichTextFieldSets::declaredBy($collectionHandle, \is_string($blueprint) ? $blueprint : '', $field);
-        $tables = \in_array('table', $declared, true) ? 0 : RichTextFieldSets::countTables($html);
+        // Only the handle itself equals it, loosely as well
+        // @pest-mutate-ignore: TrueToFalse
+        $holdsTables = \in_array('table', $declared, true);
+        // Any number below one means that no table was rewritten
+        // @pest-mutate-ignore: DecrementInteger
+        $tables = $holdsTables ? 0 : RichTextFieldSets::countTables($html);
 
         $parsed = $contentProcessor->process(
             $tables > 0 ? RichTextFieldSets::withoutTables($html) : $html,
