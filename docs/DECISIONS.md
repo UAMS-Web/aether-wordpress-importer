@@ -2134,6 +2134,7 @@ The standalone test bases now refuse stray HTTP: `StatamicTestCase` for `tests/I
 **Rejected: go on moving them to the top level.** The tree would mirror WordPress, and each import would undo the address of every place that only this site nests.
 
 **Accepted cost.** A place moved to the top level in WordPress on purpose has to be moved on the site as well.
+
 ## 2026-12-30 An overwrite keeps a link that only the other entry's post names (#1283)
 
 **Decided on #1283, 2026-12-30.** Each Find-a-Doc entry stores the post IDs its own WordPress post names, by field, as `wordpress_relationships`. An overwrite writes the links its own post names, then keeps each saved link whose other entry stores this post. A link neither post names is removed. This replaces the accepted cost of the 2026-12-17 entry for #818, under which a locations-only rerun dropped a link only the other side's post carried, and applies it to every content type whose links the host keeps on both sides.
