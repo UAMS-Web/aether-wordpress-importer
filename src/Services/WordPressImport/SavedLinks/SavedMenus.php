@@ -5,9 +5,7 @@ declare(strict_types=1);
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\SavedLinks;
 
 use Illuminate\Support\Collection;
-use Statamic\Facades\Data;
 use Statamic\Facades\Nav as NavFacade;
-use Statamic\Facades\URL;
 use Statamic\Structures\Nav;
 use Statamic\Structures\NavTree;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryQueryHelper;
@@ -16,7 +14,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryQue
  * Corrects the custom links of the menus that are already saved (#1307).
  *
  * It reads `primary_navigation`, the menu an import writes, on every site that has imported pages, and gives each
- * link what {@see MenuLinks} gives it during an import.
+ * link what {@see SiteLinks} gives it during an import.
  */
 final class SavedMenus
 {
@@ -61,7 +59,7 @@ final class SavedMenus
             /** @var array<int|string, mixed> $items */
             $items = $tree->tree();
             $before = $this->changed;
-            $corrected = $this->items($items, new MenuLinks($addresses, $source, MenuLinks::sitePath($site)));
+            $corrected = $this->items($items, new SiteLinks($addresses, $source, SiteLinks::sitePath($site)));
 
             if ($this->changed > $before && ! $dryRun) {
                 $tree->tree($corrected);
@@ -76,12 +74,12 @@ final class SavedMenus
      * Correct a list of menu items, and the items under them.
      *
      * @param  array<int|string, mixed>  $items  The items
-     * @param  MenuLinks  $links  Gives each link its place
+     * @param  SiteLinks  $links  Gives each link its place
      * @return array<int|string, mixed> The items, corrected
      */
     private function items(
         array $items,
-        MenuLinks $links
+        SiteLinks $links
     ): array {
         foreach ($items as $position => $item) {
             if (! \is_array($item)) {
@@ -107,13 +105,13 @@ final class SavedMenus
      *
      * @param  array<int|string, mixed>  $item  The item
      * @param  string  $url  Its address
-     * @param  MenuLinks  $links  Gives the link its place
+     * @param  SiteLinks  $links  Gives the link its place
      * @return array<int|string, mixed> The item, corrected
      */
     private function item(
         array $item,
         string $url,
-        MenuLinks $links
+        SiteLinks $links
     ): array {
         $target = $links->item($url);
 
@@ -122,7 +120,7 @@ final class SavedMenus
         }
 
         // An editor may have typed the address of a page on the root site, so a link that opens one is not changed
-        if (MenuLinks::isFromRoot($url) && Data::findByRequestUrl(URL::makeAbsolute($url)) !== null) {
+        if (SiteLinks::opensRootPage($url)) {
             $this->left[] = $url;
 
             return $item;

@@ -46,6 +46,10 @@ class LinkImportedEntries extends Command
             $this->line("Left as it is, {$count} time(s): {$address}");
         }
 
+        foreach ($result['rootPages'] as $address => $count) {
+            $this->line("Left as it is, {$count} time(s), the root site has a page at it: {$address}");
+        }
+
         $menus = (new SavedMenus)->run($dryRun);
 
         foreach ($menus['left'] as $address) {

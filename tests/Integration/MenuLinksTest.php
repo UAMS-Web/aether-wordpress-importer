@@ -26,7 +26,7 @@ use Symfony\Component\Console\Output\BufferedOutput;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Navigation\NavigationMenuImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\SavedLinks\ImportedAddresses;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\SavedLinks\MenuLinks;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\SavedLinks\SiteLinks;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 
 // Running any command builds every command the addon registers, and the import command needs a host-app class
@@ -146,7 +146,7 @@ function menuLinkCommand(array $options = []): string
 }
 
 it('reads the path of a site from its configuration', function (string $site, string $path): void {
-    expect(MenuLinks::sitePath($site))->toBe($path);
+    expect(SiteLinks::sitePath($site))->toBe($path);
 })->with([
     'under a path' => ['health', '/health'],
     'at the root' => ['default', ''],
@@ -157,7 +157,7 @@ it('gives the path without a trailing slash when the site ends its addresses wit
     URL::enforceTrailingSlashes();
 
     try {
-        expect(MenuLinks::sitePath('health'))->toBe('/health');
+        expect(SiteLinks::sitePath('health'))->toBe('/health');
     } finally {
         URL::enforceTrailingSlashes(false);
     }
@@ -167,7 +167,7 @@ it('gives a link its place on the site', function (string $source, string $path,
     menuLinkPage('clinic', 'health', 'https://example.com/clinic/');
     menuLinkPage('patients', 'other', 'https://example.com/patients/');
 
-    expect((new MenuLinks(ImportedAddresses::read(), $source, $path))->item($url))->toBe($item);
+    expect((new SiteLinks(ImportedAddresses::read(), $source, $path))->item($url))->toBe($item);
 })->with([
     'an imported page, from the root' => ['https://example.com', '/health', '/clinic/', ['entry' => 'clinic']],
     'an imported page, in full' => ['https://example.com', '/health', 'http://Example.com/clinic', ['entry' => 'clinic']],
@@ -283,6 +283,16 @@ it('corrects a saved link from the root of a site whose pages came from two Word
     menuLinkCommand();
 
     expect(menuLinkTree('health'))->toBe([['id' => 'a', 'url' => '/health/clinic/'], ['id' => 'b', 'url' => 'https://example.com/provider/']]);
+});
+
+it('moves a link typed in full, even where the root site has a page at it on the same host (#1308)', function (): void {
+    menuLinkPage('news', 'default');
+    menuLinkPage('clinic', 'health', 'http://localhost/clinic/', 'localhost');
+    menuLinkSave('health', [['id' => 'a', 'url' => 'http://localhost/news/']]);
+
+    menuLinkCommand();
+
+    expect(menuLinkTree('health'))->toBe([['id' => 'a', 'url' => '/health/news/']]);
 });
 
 it('says nothing about menus when there is none', function (): void {
