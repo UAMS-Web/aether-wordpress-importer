@@ -471,8 +471,8 @@ it('owns every field the mapper tables name, and every field the fixture provide
         $written = [...$written, ...$data->keys()->all()];
     }
 
-    // The fields every import sets, and the two the list says why it leaves out
-    $apart = ['blueprint', 'id', 'title', 'original_wordpress_url', 'wordpress_source', 'wordpress_relationships', 'updated_at', 'visibility_level', 'credentials_query'];
+    // The fields every import sets, and the three the list says why it leaves out
+    $apart = ['blueprint', 'id', 'title', 'original_wordpress_url', 'wordpress_source', 'wordpress_relationships', 'updated_at', 'visibility_level', 'credentials_query', 'uams_employee_subtype'];
 
     expect(array_values(array_diff(array_unique($written), $apart, ProviderEntryCreator::OWNED_FIELDS)))->toBe([]);
 });
@@ -533,7 +533,7 @@ it('reports a provider whose slug an entry made by hand holds, on every run, and
         $stored = EntryFacade::find('6f1c2f7e-8a34-4b0e-9d2a-1234567890ab');
 
         expect(array_values(ImportWarningManager::getWarnings('content', 'provider_slug_shared')))->toBe($expected)
-            ->and($run['output'])->toContain($state)
+            ->and($run['output'])->toContain("{$state}.")
             ->and(providerSlugCount($slug))->toBe(2)
             ->and($stored instanceof Entry ? providerStoredData($stored) : null)->toBe($data);
     }
@@ -585,6 +585,28 @@ it('fills in the entry a person made by hand for a provider, and keeps its value
     'the same NPI' => ['npi', '1234567890', true],
     'the same address' => ['clinical_profile_url', 'http://example.test/provider/leonard-mccoy', true],
     'an entry that is not published' => ['npi', '1234567890', false],
+]);
+
+it('fills in the worker fields an entry made by hand leaves empty, by the answers it gives, and keeps those (#1303)', function (bool $published, array $held, array $expected): void {
+    $entry = providerHandMade('leonard-mccoy', $published);
+    $entry->merge(['npi' => '1234567890', ...$held]);
+    $entry->save();
+
+    foreach ([1, 2] as $run) {
+        providerImportRun();
+        $person = providerEntry('leonard-mccoy');
+
+        expect($person->id())->toBe('6f1c2f7e-8a34-4b0e-9d2a-1234567890ab')
+            ->and(providerWorker('leonard-mccoy'))->toBe($expected, "run {$run}")
+            ->and($person->get('clinical_role_query'))->toBe($held['clinical_role_query'] ?? true)
+            ->and($person->get('direct_patient_care_query'))->toBeTrue();
+    }
+})->with([
+    'no answer' => [true, [], [true, 'employee', 'regular']],
+    'no answer, unpublished' => [false, [], [true, 'employee', 'regular']],
+    'not a worker, unpublished' => [false, ['uams_worker_query' => false], [false, null, null]],
+    'a contingent worker, unpublished' => [false, ['uams_worker_subtype' => 'contingent'], [true, 'contingent', null]],
+    'not in a clinical role' => [true, ['clinical_role_query' => false], [true, 'employee', 'regular']],
 ]);
 
 it('skips a provider whose entry a person made by hand, without changing or reporting it (#1303)', function (): void {
@@ -712,7 +734,8 @@ it('keeps an active provider a UAMS worker, and sets both switches off when a re
         ->and($active->get('profile_page_query'))->toBeNull()
         ->and($active->has('visibility_level'))->toBeFalse()
         ->and($activeWorker['uams_workday_id'])->toBe(['workday_universal_id' => '111', 'workday_employee_id' => '222'])
-        ->and($activeWorker['uams_worker_subtype'])->toBe('employee');
+        ->and($activeWorker['uams_worker_subtype'])->toBe('employee')
+        ->and($activeWorker['uams_employee_subtype'])->toBe('regular');
 
     providerImportRun(path: providerInactiveExport());
     $inactive = providerEntry('leonard-mccoy');
@@ -722,6 +745,89 @@ it('keeps an active provider a UAMS worker, and sets both switches off when a re
         ->and($inactive->get('visibility_level'))->toBe('listed')
         ->and($worker($inactive))->toBe($activeWorker);
 });
+
+it('imports a published provider as a regular UAMS employee, whatever Workday ids WordPress has (#1300)', function (string $kind): void {
+    $path = providerWithoutEmployeeId($kind);
+    providerImportRun(path: $path);
+
+    expect(providerWorker('leonard-mccoy'))->toBe([true, 'employee', 'regular'])
+        // The draft is a resident, so a worker as before, and nothing more
+        ->and(providerWorker('christine-chapel'))->toBe([true, null, null]);
+
+    // A second import changes nothing
+    providerImportRun(path: $path);
+
+    expect(providerWorker('leonard-mccoy'))->toBe([true, 'employee', 'regular'])
+        ->and(providerWorker('christine-chapel'))->toBe([true, null, null]);
+})->with(['a universal id alone' => '', 'a contingent worker id' => 'contingent_worker', 'a student id' => 'student']);
+
+it('imports a published provider in a clinical role giving direct patient care, whatever its other settings, and no other provider (#1309)', function (string $appointments, array $trainee): void {
+    $export = file_get_contents(providerTraineeTypeExport('leonard-mccoy', $trainee));
+    \assert(\is_string($export));
+    $setting = '<wp:meta_key>physician_eligible_appointments</wp:meta_key><wp:meta_value><![CDATA[';
+    $export = str_replace($setting.'1', $setting.$appointments, $export, $count);
+    expect($count)->toBe(1);
+    $path = TemporaryFileRegistry::create('provider-import-clinical-role');
+    file_put_contents($path, $export);
+
+    $handles = ['clinical_role_query', 'direct_patient_care_query', 'appointments_query', 'appointments_individual_query', 'treatment_team_query'];
+    $values = static function (string $slug) use ($handles): array {
+        $entry = providerEntry($slug);
+
+        return array_map(static fn (string $handle): mixed => $entry->get($handle), $handles);
+    };
+    $expected = match ($appointments) {
+        '1' => [true, true, true, true, false],
+        '0' => [true, true, false, null, false],
+        default => [true, true, null, null, false],
+    };
+
+    providerImportRun(path: $path);
+    expect($values('leonard-mccoy'))->toBe($expected)
+        // The draft takes no appointments and is on no team
+        ->and($values('christine-chapel'))->toBe([null, null, null, null, false]);
+
+    // An entry from an earlier import has neither value
+    $entry = providerEntry('leonard-mccoy');
+    $entry->remove('clinical_role_query');
+    $entry->remove('direct_patient_care_query');
+    $entry->save();
+
+    providerImportRun(path: $path);
+    expect($values('leonard-mccoy'))->toBe($expected);
+
+    // A third import changes nothing
+    providerImportRun(path: $path);
+    expect($values('leonard-mccoy'))->toBe($expected);
+})->with([
+    'takes appointments' => ['1', ['physician_trainee_type' => 'none']],
+    'takes none' => ['0', ['physician_trainee_type' => 'none']],
+    'no answer about appointments' => ['', ['physician_trainee_type' => 'none']],
+    'a resident' => ['0', ['physician_trainee_type' => 'resident']],
+]);
+
+it('keeps the worker values a published entry stores, and fills in the ones it lacks (#1300)', function (?bool $worker, ?string $subtype, ?string $employee, array $expected): void {
+    providerImportRun();
+    providerStoreWorker($worker, $subtype, $employee, true);
+    providerImportRun();
+
+    expect(providerWorker('leonard-mccoy'))->toBe($expected);
+})->with([
+    'another employee subtype' => [true, 'employee', 'temporary', [true, 'employee', 'temporary']],
+    'a contingent worker' => [true, 'contingent_worker', null, [true, 'contingent_worker', null]],
+    'no longer a worker' => [false, null, null, [false, null, null]],
+    'no longer a worker, once an employee' => [false, 'employee', null, [false, 'employee', null]],
+    'none, as an earlier import left it' => [null, null, null, [true, 'employee', 'regular']],
+    'no employee subtype, as an earlier import left it' => [true, 'employee', null, [true, 'employee', 'regular']],
+]);
+
+it('makes a provider published again a regular employee, keeping another employee subtype (#1300)', function (?string $stored, string $expected): void {
+    providerImportRun();
+    providerStoreWorker(false, 'contingent_worker', $stored, false);
+    providerImportRun();
+
+    expect(providerWorker('leonard-mccoy'))->toBe([true, 'employee', $expected]);
+})->with(['none' => [null, 'regular'], 'temporary' => ['temporary', 'temporary']]);
 
 it('keeps a stored level that hides an inactive provider further, and writes listed over a less hidden one (#1158)', function (mixed $stored, string $expected): void {
     providerImportRun(path: providerInactiveExport());
@@ -1699,6 +1805,59 @@ function providerStoredData(Entry $entry): array
 function providerSlugCount(string $slug): int
 {
     return EntryFacade::whereCollection('people')->filter(static fn (mixed $entry): bool => $entry instanceof Entry && $entry->slug() === $slug)->count();
+}
+
+/**
+ * Write the fixture export with McCoy's Workday employee id removed or moved to another kind (#1300).
+ *
+ * @param  string  $kind  The kind the id is moved to, or an empty string for none
+ * @return string The export path
+ */
+function providerWithoutEmployeeId(string $kind): string
+{
+    $export = file_get_contents(providerExport());
+    \assert(\is_string($export));
+    $moved = str_replace('physician_workday_employee_id', $kind === '' ? 'physician_other' : "physician_workday_{$kind}_id", $export, $count);
+
+    expect($count)->toBe(1);
+
+    $path = TemporaryFileRegistry::create('provider-import-workday');
+    file_put_contents($path, $moved);
+
+    return $path;
+}
+
+/**
+ * The worker switch, the worker subtype and the employee subtype of a provider (#1300).
+ *
+ * @param  string  $slug  The WordPress post name
+ * @return list<mixed> The three values
+ */
+function providerWorker(string $slug): array
+{
+    $entry = providerEntry($slug);
+
+    return [$entry->get('uams_worker_query'), $entry->get('uams_worker_subtype'), $entry->get('uams_employee_subtype')];
+}
+
+/**
+ * Store other worker values on the imported McCoy (#1300).
+ *
+ * @param  ?bool  $worker  The worker switch, or null for no value
+ * @param  ?string  $subtype  The worker subtype, or null for no value
+ * @param  ?string  $employee  The employee subtype, or null for no value
+ * @param  bool  $published  Whether the entry is published
+ */
+function providerStoreWorker(?bool $worker, ?string $subtype, ?string $employee, bool $published): void
+{
+    $entry = providerEntry('leonard-mccoy');
+
+    foreach (['uams_worker_query' => $worker, 'uams_worker_subtype' => $subtype, 'uams_employee_subtype' => $employee] as $field => $value) {
+        $value === null ? $entry->remove($field) : $entry->set($field, $value);
+    }
+
+    $entry->published($published);
+    $entry->save();
 }
 
 /**

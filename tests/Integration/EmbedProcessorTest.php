@@ -260,6 +260,53 @@ describe('video embeds', function (): void {
         'empty type' => [['type' => '', 'url' => EMBED_YOUTUBE_URL]],
     ]);
 
+    it('builds the YouTube set for a video of the embed-handler provider', function (string $url): void {
+        $node = embedFigure('wp-block-embed is-type-rich is-provider-embed-handler wp-block-embed-embed-handler');
+
+        $result = embedProcess($node, ['url' => $url, 'type' => 'rich', 'providerNameSlug' => 'embed-handler']);
+
+        expect(is_array($result) ? $result['html'] : $result)->toBe(embedYoutubeHtml())
+            ->and(ImportWarningManager::getWarnings('content', 'unsupported_embeds'))->toBe([]);
+    })->with([
+        'embed address' => ['https://www.youtube.com/embed/dQw4w9WgXcQ'],
+        'embed address with a query' => ['https://www.youtube.com/embed/dQw4w9WgXcQ?rel=0'],
+        'watch address' => [EMBED_YOUTUBE_URL],
+        'short address' => ['https://youtu.be/dQw4w9WgXcQ'],
+    ]);
+
+    it('links an address of the embed-handler provider that is not one YouTube video', function (string $url): void {
+        embedWarnings();
+        $node = embedFigure('wp-block-embed is-type-rich is-provider-embed-handler');
+
+        $result = embedProcess($node, ['url' => $url, 'type' => 'rich', 'providerNameSlug' => 'embed-handler']);
+
+        expect($result)->toBe('<p><a href="'.$url.'">'.$url.'</a></p>')
+            ->and(ImportWarningManager::getWarnings('content', 'unsupported_embeds'))->toHaveCount(1);
+    })->with([
+        'playlist' => ['https://www.youtube.com/embed/videoseries?list=PL123'],
+        'channel' => ['https://www.youtube.com/channel/UC123'],
+        'longer id' => ['https://www.youtube.com/embed/dQw4w9WgXcQx'],
+        'another platform' => ['https://vimeo.com/336892869'],
+        'audio file' => ['https://example.org/talk.mp3'],
+    ]);
+
+    it('keeps the link of a rich embed from another provider with a YouTube address', function (): void {
+        embedWarnings();
+        $node = embedFigure('wp-block-embed is-type-rich');
+
+        $result = embedProcess($node, ['url' => EMBED_YOUTUBE_URL, 'type' => 'rich', 'providerNameSlug' => 'other']);
+
+        expect($result)->toBe('<p><a href="'.EMBED_YOUTUBE_URL.'">'.EMBED_YOUTUBE_URL.'</a></p>');
+    });
+
+    it('ignores an embed-handler address that is not a string', function (): void {
+        embedWarnings();
+
+        $result = embedProcess(embedFigure('wp-block-embed'), ['url' => ['x'], 'type' => 'rich', 'providerNameSlug' => 'embed-handler']);
+
+        expect($result)->toBeNull();
+    });
+
     it('prefers the align attribute and falls back to the figure class', function (array $attributes, string $expected): void {
         $result = embedProcess(embedFigure('wp-block-embed alignwide'), $attributes + ['type' => 'video', 'url' => EMBED_YOUTUBE_URL]);
 

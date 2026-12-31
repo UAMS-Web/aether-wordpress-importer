@@ -111,7 +111,9 @@ final class ExistingPeople
         // A query answers a collection of entries with string IDs; the checks only narrow the types
         // owner: @joshdaugherty, review: 2027-03-30
         // @pest-mutate-ignore: InstanceOfToTrue
-        foreach ($entries instanceof Collection ? $entries->all() : [] as $entry) {
+        $entries = $entries instanceof Collection ? $entries->all() : [];
+
+        foreach ($entries as $entry) {
             // owner: @joshdaugherty, review: 2027-03-30
             // @pest-mutate-ignore: InstanceOfToTrue
             $id = $entry instanceof Entry ? $entry->id() : null;
