@@ -1,0 +1,40 @@
+name: Scratch 1291 parallel run
+on:
+  push:
+    branches: [scratch-1291-parallel-run]
+permissions:
+  contents: read
+jobs:
+  parallel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: intl, mbstring, dom, fileinfo, simplexml, xml, gd, pdo_sqlite, sqlite3
+          coverage: none
+          tools: composer:v2
+      - run: composer install --no-interaction --no-progress --prefer-dist
+      - name: Full suites in parallel
+        run: vendor/bin/pest --parallel --testsuite=Unit,Integration --exclude-group=serial
+      - name: Serial group
+        if: always()
+        run: vendor/bin/pest --testsuite=Unit,Integration --group=serial
+      - name: Control, the test before the fix must fail and name the notice
+        if: always()
+        run: |
+          sed -i 's/\$importer = \$this::createStub(AssetImporter::class);/$importer = $this->createMock(AssetImporter::class);/' tests/Integration/ImageProcessorPipelineTest.php
+          git diff --stat
+          status=0
+          vendor/bin/pest --parallel tests/Integration/ImageProcessorPipelineTest.php > control.log 2>&1 || status=$?
+          cat control.log
+          echo "control exit $status"
+          test "$status" -ne 0
+          grep -q "No expectations were configured" control.log
