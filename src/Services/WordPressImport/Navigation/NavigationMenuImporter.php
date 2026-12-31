@@ -17,6 +17,8 @@ use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Console\Commands\ImportWordPress;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\KbPageSubstitutions;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\SavedLinks\ImportedAddresses;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\SavedLinks\MenuLinks;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryFinder;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagStripper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
@@ -82,6 +84,16 @@ class NavigationMenuImporter
     private ?TaxonomyNavigationResolver $taxonomyResolver = null;
 
     /**
+     * The address of the WordPress site the export is from.
+     */
+    private string $sourceUrl;
+
+    /**
+     * Gives the custom links of the export their place on the Statamic site (#1307).
+     */
+    private ?MenuLinks $menuLinks = null;
+
+    /**
      * Import navigation menu items from WordPress XML into Statamic navigation.
      *
      * Processes nav_menu_item posts from the specified menu and creates corresponding
@@ -112,6 +124,8 @@ class NavigationMenuImporter
         // process — a navigation-only re-run, or a split WXR import.
         // ---
         $this->taxonomyResolver = TaxonomyNavigationResolver::fromExport($xmlParser);
+        $this->sourceUrl = $xmlParser->getBaseBlogUrl();
+        $this->menuLinks = null;
 
         // Get all nav_menu_item posts
         $navMenuItems = $xmlParser->getItems('nav_menu_item');
@@ -875,6 +889,7 @@ class NavigationMenuImporter
                 return $this->createCustomNavigationItem(
                     $title,
                     $menuItemUrl,
+                    $site,
                     $output
                 );
 
@@ -911,16 +926,18 @@ class NavigationMenuImporter
     }
 
     /**
-     * Create a custom navigation item (URL link).
+     * Create a custom navigation item: a link to the entry imported from its address, or to the address (#1307).
      *
      * @param  string  $title  The navigation item title
      * @param  string  $url  The custom URL
+     * @param  string  $site  The Statamic site handle
      * @param  OutputInterface  $output  Console output interface
      * @return array{id: string, title?: string, entry?: string, url?: string}|null The created navigation item array or null if failed
      */
     private function createCustomNavigationItem(
         string $title,
         string $url,
+        string $site,
         OutputInterface $output
     ): ?array {
         // Check if URL is provided
@@ -943,8 +960,18 @@ class NavigationMenuImporter
             $navItem['title'] = $title;
         }
 
+        // The addresses are read once, by the first custom link of the export
+        $this->menuLinks ??= new MenuLinks(ImportedAddresses::read(), $this->sourceUrl, MenuLinks::sitePath($site));
+        $target = $this->menuLinks->item($url);
+
+        if (isset($target['entry'])) {
+            $output->writeln("  - <info>Created link to entry: '{$target['entry']}'</info>");
+
+            return [...$navItem, ...$target];
+        }
+
         // Add URL to navigation item ($url is guaranteed non-empty by the guard above)
-        $navItem['url'] = $url;
+        $navItem['url'] = $url = $target['url'];
 
         // Log successful creation
         $output->writeln("  - <info>Created nav item: '{$url}'</info>");
