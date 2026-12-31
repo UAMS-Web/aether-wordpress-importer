@@ -104,6 +104,8 @@ An unattended run answers with `--unsupported-content` ([Command reference](Comm
 
 **The page content of an area of expertise, a condition or a treatment goes into one row of the entry's page builder.** Block and classic content both convert. The row's heading is the entry's title, hidden on the page and read by screen readers, and headings inside the content move down a level. An empty body adds no row. ACF blocks in the content are not imported, and the run names them; it also reports content that converts to nothing. Conditions and treatments need `aether-clinical` v0.15.0 or later, which added their page builder field.
 
+**A side-by-side block with a paragraph and a button becomes Paragraph and button.** WordPress uses one layout, body only, for a paragraph with or without a button; Statamic has two, and **Paragraph only** shows no button. The import chooses **Paragraph and button** when the button has text and an address, and **Paragraph only** otherwise. A paragraph beside a button has a 359-character limit in Statamic, against 449 without one: longer text is imported whole and reported (`side_by_side_over_character_limit`).
+
 ## What a run does, in order
 
 1. Validates the export path.

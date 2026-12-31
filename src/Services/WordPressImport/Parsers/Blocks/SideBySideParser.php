@@ -44,6 +44,7 @@ class SideBySideParser
     private const array CHARACTER_LIMITS = [
         'block_heading' => 50,
         'body_body_only' => 449,
+        'body_with_button' => 359,
         'body_link_list' => 173,
         'button_text' => 42,
         'quote_text' => 306,
@@ -85,6 +86,11 @@ class SideBySideParser
      * under another layout stays in the data, and the theme drops it (wordpress-importer-archive#1281).
      */
     private const string LAYOUT_WITHOUT_BUTTON = 'blockquote-citation';
+
+    /**
+     * The WordPress layout for a paragraph, with or without a button (#1316).
+     */
+    private const string PARAGRAPH_LAYOUT = 'body-only';
 
     /**
      * Normalizes link list data from different WordPress ACF formats.
@@ -380,16 +386,67 @@ class SideBySideParser
     /**
      * The Statamic `text_layout` for a WordPress `side_text_layout` value.
      *
-     * The Body only and Body and Link List values are the same on both sides; the
-     * two Blockquote with Citation values are renamed (wordpress-importer-archive#1281).
+     * The Body and Link List value is the same on both sides; the two Blockquote with
+     * Citation values are renamed (wordpress-importer-archive#1281). WordPress has one
+     * layout for a paragraph with or without a button, and Statamic has two, of which
+     * Paragraph only hides the button (#1316).
      *
      * @param  string  $layout  The WordPress `side_text_layout` value
+     * @param  bool  $hasButton  Whether the set carries a button
      * @return string The Statamic `text_layout` value
      */
     private function statamicTextLayout(
-        string $layout
+        string $layout,
+        bool $hasButton
     ): string {
+        if ($layout === self::PARAGRAPH_LAYOUT && $hasButton) {
+            return 'paragraph_and_button';
+        }
+
         return self::QUOTE_LAYOUTS[$layout]['layout'] ?? $layout;
+    }
+
+    /**
+     * The button fields to save, none for a paragraph whose button has no address (#1316).
+     *
+     * The Paragraph and button layout renders nothing without an address, and Paragraph
+     * only has no button, so the button is left out and recorded for the run summary.
+     *
+     * @param  mixed  $layout  The WordPress `side_text_layout` value
+     * @param  array<string, mixed>  $buttonFields  The button fields read from the block
+     * @param  string  $heading  The block heading, to find the block on its page
+     * @return array<string, mixed> The button fields to save
+     */
+    private function completeButtonFields(
+        mixed $layout,
+        array $buttonFields,
+        string $heading
+    ): array {
+        if (
+            $layout !== self::PARAGRAPH_LAYOUT
+            || $buttonFields === []
+            || $buttonFields['button_url'] !== ''
+        ) {
+            return $buttonFields;
+        }
+
+        // Record it for the run summary, with the page the block belongs to
+        $pageUrl = LogContextHelper::enhanceWithEntryContext([])['page_url'];
+
+        ImportWarningManager::addWarning(
+            'content',
+            'side_by_side_button_without_address',
+            [
+                'block_type' => 'uamsweb_block_image_side_by_side',
+                'page_url' => \is_string($pageUrl) ? $pageUrl : '',
+                'heading' => $heading,
+                'button_text' => $buttonFields['button_text'],
+                'reason' => 'The button has text and no address, so it was left out; the '
+                    .'paragraph was imported without it.',
+            ]
+        );
+
+        return [];
     }
 
     /**
@@ -759,11 +816,14 @@ class SideBySideParser
             // Continue processing without the image.
         }
 
+        // Leave out the button of a paragraph when it has no address
+        $buttonFields = $this->completeButtonFields($textLayout, $buttonFields, $heading);
+
         // Build the replicator set, omitting empty fields
         $result = [
             'id' => (new RowId)->generate(), // Unique ID for replicator set
             'type' => 'uamsweb_block_image_side_by_side', // Statamic fieldset handle
-            'text_layout' => \is_string($textLayout) ? $this->statamicTextLayout($textLayout) : $textLayout, // Required radio field
+            'text_layout' => \is_string($textLayout) ? $this->statamicTextLayout($textLayout, $buttonFields !== []) : $textLayout, // Required radio field
             'block_heading' => $heading, // Required text, 50-char limit
             'hide_block_heading' => false, // Default, hidden in Statamic
             'image_crop' => $imageCrop, // Required radio
@@ -783,8 +843,8 @@ class SideBySideParser
 
         // Include non-empty fields conditionally
         if ($bodyBodyOnly !== '') {
-            // Set body body only field
-            $result['body_body_only'] = $bodyBodyOnly; // Conditional, required for body-only
+            // Set the paragraph field of the layout, which differs with a button
+            $result[$buttonFields === [] ? 'body_body_only' : 'body_with_button'] = $bodyBodyOnly; // Conditional
         }
 
         // Check if body link list is provided
@@ -1219,6 +1279,9 @@ class SideBySideParser
             }
         }
 
+        // Leave out the button of a paragraph when it has no address
+        $buttonFields = $this->completeButtonFields($textLayout, $buttonFields, $heading);
+
         // Build the replicator set with the fieldset's handles, the same keys parse() writes
         // (wordpress-importer-archive#1346). The old body_text, link_text, crop, anchor, cta_* and link_include_more keys
         // had no field to land in, and the missing image_crop and image_anchor failed the
@@ -1226,7 +1289,7 @@ class SideBySideParser
         $result = [
             'id' => (new RowId)->generate(),
             'type' => 'uamsweb_block_image_side_by_side',
-            'text_layout' => \is_string($textLayout) ? $this->statamicTextLayout($textLayout) : $textLayout,
+            'text_layout' => \is_string($textLayout) ? $this->statamicTextLayout($textLayout, $buttonFields !== []) : $textLayout,
             'block_heading' => $heading,
             'hide_block_heading' => false,
             'image_crop' => $crop,
@@ -1236,9 +1299,10 @@ class SideBySideParser
             'enabled' => true,
         ];
 
-        // Body text for the body-only layout, required non-empty by the validation above
+        // Body text for the body-only layout, required non-empty by the validation above, in
+        // the field of the layout, which differs with a button
         if ($textLayout === 'body-only') {
-            $result['body_body_only'] = $bodyText;
+            $result[$buttonFields === [] ? 'body_body_only' : 'body_with_button'] = $bodyText;
         }
 
         // Body text for the link-list layout, required non-empty by the validation above
