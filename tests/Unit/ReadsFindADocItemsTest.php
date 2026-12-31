@@ -10,6 +10,7 @@ declare(strict_types=1);
  * @command  php vendor/bin/pest tests/Unit/ReadsFindADocItemsTest.php
  */
 
+use Statamic\Facades\Collection;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
@@ -89,6 +90,8 @@ final class ReadsFindADocItemsHost
     {
         return $this->toBard(
             $html,
+            'about',
+            'location',
             'default',
             new ReflectionClass(AssetImporter::class)->newInstanceWithoutConstructor(),
             new BufferedOutput,
@@ -264,7 +267,25 @@ final class ReadsFadConverter extends ContentProcessor
     }
 }
 
+beforeEach(function (): void {
+    // No host serves the collection, so its fields declare no sets
+    Collection::swap(new class
+    {
+        /**
+         * Find no collection.
+         *
+         * @param  string  $handle  The handle
+         * @return null Always
+         */
+        public function findByHandle(string $handle): null
+        {
+            return null;
+        }
+    });
+});
+
 afterEach(function (): void {
+    Collection::clearResolvedInstances();
     ImportWarningManager::clearWarnings();
 });
 

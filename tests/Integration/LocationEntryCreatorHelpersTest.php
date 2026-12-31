@@ -182,6 +182,8 @@ function locationHelperBard(LocationHelperConverter $converter, string $html, st
         new LocationEntryCreator,
         'toBard',
         $html,
+        'about',
+        'location',
         'default',
         new AssetImporter,
         new BufferedOutput,
