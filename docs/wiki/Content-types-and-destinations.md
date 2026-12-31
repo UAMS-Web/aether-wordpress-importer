@@ -153,8 +153,10 @@ The importer sets a location's `regions` only from its WordPress `region` term, 
 Once the import has finished, run these in the host application you imported into:
 
 1. `php artisan content:backfill-location-regions` queues a job for each location that has a map coordinate and no region. It does the same check the listener does, so it also catches a job the queue lost.
-2. `php artisan queue:work --stop-when-empty` runs the queued jobs and exits. Skip it when `QUEUE_CONNECTION` is `sync`: each job then runs as soon as it is queued.
-3. `php artisan content:backfill-location-regions --dry-run` lists the locations still without a region and queues nothing. Each one left has a coordinate that falls in no region, or a job that failed, which the application log records as `BackfillLocationRegion: failed to backfill region`.
+2. `php -d memory_limit=4G artisan queue:work --stop-when-empty --memory=2048` runs the queued jobs and exits. Skip it when `QUEUE_CONNECTION` is `sync`: each job then runs as soon as it is queued. The worker stops as soon as it uses more than its `--memory` value, which is 128 MB unless you set it, and loading a full site's content passes that during the first job. Read the last message it prints:
+   - `Worker STOPPED Queue empty`: every queued job has run.
+   - `Worker STOPPED Memory limit exceeded`: jobs are still waiting. Run the command again, with a higher `--memory` value if it stops the same way.
+3. `php artisan content:backfill-location-regions --dry-run` lists the locations still without a region and queues nothing. Each one left has one of three reasons: the worker in step 2 stopped before the queue was empty, the coordinate falls in no region, or the job failed, which the application log records as `BackfillLocationRegion: failed to backfill region`.
 
 ## Values that name their organization
 
