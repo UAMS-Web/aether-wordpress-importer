@@ -187,6 +187,13 @@ class AcfBlockParser
     private array $followingSets = [];
 
     /**
+     * The name of each block that gave a set since the last read, once per set.
+     *
+     * @var list<string>
+     */
+    private array $placedBlocks = [];
+
+    /**
      * Constructs a new AcfBlockParser instance with its dependencies.
      *
      * Initializes parsers for each supported ACF block type. Optionally accepts
@@ -408,23 +415,30 @@ class AcfBlockParser
             // A comment ending in a slash closes its own block
             $selfClosing = \preg_match('/\/\s*$/', $comment) === 1;
 
+            $set = $this->parseBlock(
+                $type,
+                $attributes,
+                $selfClosing,
+                $index,
+                $nodes,
+                $site,
+                $assetImporter,
+                $output,
+                $attachments,
+                $terms,
+                $items,
+                $pageSlug
+            );
+
+            // Record the block as placed, so a caller can name the ones that were not
+            if ($set !== null) {
+                $this->placedBlocks[] = 'acf/'.$type;
+            }
+
             return [
                 'processed' => true,
                 'skipCount' => $selfClosing ? 1 : $this->countThroughClosingComment($nodes, $index, $type),
-                'set' => $this->parseBlock(
-                    $type,
-                    $attributes,
-                    $selfClosing,
-                    $index,
-                    $nodes,
-                    $site,
-                    $assetImporter,
-                    $output,
-                    $attachments,
-                    $terms,
-                    $items,
-                    $pageSlug
-                ),
+                'set' => $set,
             ];
         }
 
@@ -461,6 +475,19 @@ class AcfBlockParser
         $this->followingSets = [];
 
         return $sets;
+    }
+
+    /**
+     * Returns, and forgets, the name of each ACF block that gave a set.
+     *
+     * @return list<string> The block names, such as `acf/cta`, once per set
+     */
+    public function takePlacedBlocks(): array
+    {
+        $blocks = $this->placedBlocks;
+        $this->placedBlocks = [];
+
+        return $blocks;
     }
 
     /**

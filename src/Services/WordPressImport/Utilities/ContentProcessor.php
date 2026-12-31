@@ -703,9 +703,75 @@ class ContentProcessor
     }
 
     /**
-     * Processes WordPress content into Statamic field arrays, for process().
+     * Processes a post body into page builder sets, whatever its collection.
      *
-     * process() wraps this to restore libxml's internal-errors mode afterwards.
+     * process() builds sets only for the collections whose body is a page's. An entry of
+     * another collection can hold its body in a page builder too (#1332), while its other
+     * fields hold Bard, so the caller asks for the sets here.
+     *
+     * @param  string  $content  Raw WordPress content from <content:encoded>
+     * @param  string  $site  The Statamic site handle
+     * @param  AssetImporter  $assetImporter  Asset importer for media
+     * @param  OutputInterface  $output  Console output for logging
+     * @param  XmlParser  $xmlParser  The XML parser instance
+     * @param  string  $pageTitle  The entry's title, which heads its loose text
+     * @param  string  $pageId  The WordPress post id
+     * @param  string  $pageLink  The post's WordPress address
+     * @param  array<string, mixed>  $data  The entry's values so far
+     * @param  string  $collectionHandle  The collection handle
+     * @param  string  $pageSlug  The entry's slug
+     * @param  string  $statamicEntryId  The entry's id
+     * @return array{page_builder: array<int|string, mixed>, placed: list<string>} The sets, and the name of each ACF block that gave one, once per set
+     */
+    public function processPageBuilder(
+        string $content,
+        string $site,
+        AssetImporter $assetImporter,
+        OutputInterface $output,
+        XmlParser $xmlParser,
+        string $pageTitle,
+        string $pageId,
+        string $pageLink,
+        array $data,
+        string $collectionHandle,
+        string $pageSlug,
+        string $statamicEntryId
+    ): array {
+        // Leave libxml's internal-errors mode as the caller had it, as process() does
+        $previousInternalErrors = libxml_use_internal_errors();
+
+        try {
+            $sets = $this->processContent(
+                $content,
+                $site,
+                $assetImporter,
+                $output,
+                $xmlParser,
+                $pageTitle,
+                $pageId,
+                $pageLink,
+                $xmlParser->getAttachments(),
+                $xmlParser->getTerms(),
+                [],
+                $data,
+                $collectionHandle,
+                $pageSlug,
+                $statamicEntryId,
+                true
+            )['page_builder'];
+        } finally {
+            // Put back the mode the caller had
+            libxml_use_internal_errors($previousInternalErrors);
+        }
+
+        return ['page_builder' => $sets, 'placed' => $this->pageBuilderParser->takePlacedAcfBlocks()];
+    }
+
+    /**
+     * Processes WordPress content into Statamic field arrays, for process() and
+     * processPageBuilder().
+     *
+     * Both wrap this to restore libxml's internal-errors mode afterwards.
      *
      * @param  string  $content  Raw WordPress content from <content:encoded>
      * @param  string  $site  The Statamic site handle
@@ -722,6 +788,7 @@ class ContentProcessor
      * @param  string  $collectionHandle  The collection handle
      * @param  ?string  $pageSlug  Page slug for logging
      * @param  ?string  $statamicEntryId  The Statamic entry ID being processed
+     * @param  bool  $asPageBuilder  Whether to build page builder sets whatever the collection
      * @return array{content: mixed, page_builder: array<int|string, mixed>} Bard content and page_builder sets
      */
     private function processContent(
@@ -739,7 +806,8 @@ class ContentProcessor
         array $data,
         string $collectionHandle,
         ?string $pageSlug,
-        ?string $statamicEntryId
+        ?string $statamicEntryId,
+        bool $asPageBuilder = false
     ): array {
         // ---
         // Run the body with libxml warnings visible, as it did before wordpress-importer-archive#1354 when
@@ -909,6 +977,8 @@ class ContentProcessor
         // For reusable_content: process ACF blocks as page builder content when using
         // reusable_content_landing_page blueprint
         //
+        // For a caller of processPageBuilder(): always as page builder content
+        //
         // For posts and other content types: process ACF blocks as Bard content
         //
         // Also use PageBuilderParser for landing_page/reusable_content_landing_page
@@ -934,14 +1004,17 @@ class ContentProcessor
         // (like align="wide") for table alignment functionality.
         // ---
         if (
-            (
-                $hasAcfBlocks
-                || $isLandingPage
-                || $isReusableContentLandingPage
-            )
-            && (
-                $collectionHandle === 'pages'
-                || $collectionHandle === 'reusable_content'
+            $asPageBuilder
+            || (
+                (
+                    $hasAcfBlocks
+                    || $isLandingPage
+                    || $isReusableContentLandingPage
+                )
+                && (
+                    $collectionHandle === 'pages'
+                    || $collectionHandle === 'reusable_content'
+                )
             )
         ) {
             // Track unaddressed blocks for shortcode suppression

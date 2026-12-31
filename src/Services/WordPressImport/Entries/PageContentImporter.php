@@ -14,12 +14,13 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagS
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 
 /**
- * Converts a Find-a-Doc post's body into the one content row of its entry's page builder
- * (wordpress-importer#6, #1035).
+ * Converts a Find-a-Doc post's body into the rows of its entry's page builder
+ * (wordpress-importer#6, #1035, #1332).
  *
- * Block and classic markup both convert through `ContentProcessor`, with the headings
- * demoted below the row's own. A body that converts to nothing, and an ACF block, which
- * has no Bard form, are reported.
+ * Block and classic markup both convert through `ContentProcessor` into one content row,
+ * with the headings demoted below the row's own. An ACF block becomes a row of its own, as
+ * on a page, with the content before and after it in content rows. A body that converts to
+ * nothing, and an ACF block that gave no row, are reported.
  */
 class PageContentImporter
 {
@@ -51,7 +52,7 @@ class PageContentImporter
      * @param  string  $collectionHandle  The collection handle
      * @param  string  $entrySlug  The entry's slug, which heads the row of an entry with no title
      * @param  string  $entryId  The entry's id
-     * @return array{data: array{page_builder?: list<array<string, mixed>>}, unreadable: list<string>} The `page_builder` value, when there is one, and what was left out
+     * @return array{data: array{page_builder?: list<array<int|string, mixed>>}, unreadable: list<string>} The `page_builder` value, when there is one, and what was left out
      */
     public function import(
         string $content,
@@ -71,16 +72,47 @@ class PageContentImporter
         ProcessingContext::setStatamicEntryId($entryId);
         ProcessingContext::setCollectionHandle($collectionHandle);
 
-        // An ACF block has no Bard form, and may be all the body holds, so it is read first
-        $unreadable = [];
+        // A body with no text and no media is empty, however much other markup it holds
+        $isEmpty = HtmlTagStripper::strip($content) === '' && preg_match('/<(img|iframe|video|audio|embed|object)\b/i', $content) !== 1;
 
-        if (preg_match_all('/<!--\s*wp:(acf\/[a-z0-9-]+)/', $content, $blocks) > 0) {
-            $unreadable[] = 'content: ACF blocks are not imported for this collection ('.implode(', ', array_unique($blocks[1])).')';
+        // An ACF block has no Bard form, and may be all the body holds, so it is read first
+        preg_match_all('/<!--\s*wp:(acf\/[a-z0-9-]+)/', $content, $matches);
+        $blocks = $matches[1];
+
+        if ($blocks !== []) {
+            $built = $contentProcessor->processPageBuilder(
+                $content,
+                $site,
+                $assetImporter,
+                $output,
+                $xmlParser,
+                $title,
+                $postId,
+                $link,
+                $data,
+                $collectionHandle,
+                $entrySlug,
+                $entryId
+            );
+
+            // Blank paragraphs around a block would leave a row that shows nothing
+            $rows = array_values(array_filter(
+                $built['page_builder'],
+                fn (mixed $row): bool => \is_array($row) && ! $this->isBlankText($row)
+            ));
+
+            $unreadable = $rows === [] && ! $isEmpty ? ['content: the page content converted to nothing'] : [];
+            $missing = $this->withoutPlaced($blocks, $built['placed']);
+
+            if ($missing !== []) {
+                $unreadable[] = 'content: ACF blocks not imported ('.implode(', ', $missing).')';
+            }
+
+            return ['data' => $rows === [] ? [] : ['page_builder' => $rows], 'unreadable' => $unreadable];
         }
 
-        // A body with no text and no media is empty, however much markup it holds
-        if (HtmlTagStripper::strip($content) === '' && preg_match('/<(img|iframe|video|audio|embed|object)\b/i', $content) !== 1) {
-            return ['data' => [], 'unreadable' => $unreadable];
+        if ($isEmpty) {
+            return ['data' => [], 'unreadable' => []];
         }
 
         $bard = $contentProcessor->process(
@@ -102,10 +134,50 @@ class PageContentImporter
         )['content'];
 
         if (! \is_array($bard) || $bard === []) {
-            return ['data' => [], 'unreadable' => ['content: the page content converted to nothing', ...$unreadable]];
+            return ['data' => [], 'unreadable' => ['content: the page content converted to nothing']];
         }
 
         // Demoting keeps every node, so content that is not empty stays not empty
-        return ['data' => ['page_builder' => [ContentRow::build($this->headingDemoter->demote($bard), $title, $entrySlug)]], 'unreadable' => $unreadable];
+        return ['data' => ['page_builder' => [ContentRow::build($this->headingDemoter->demote($bard), $title, $entrySlug)]], 'unreadable' => []];
+    }
+
+    /**
+     * Determine whether a row is loose text made only of empty paragraphs.
+     *
+     * @param  array<int|string, mixed>  $row  The page builder row
+     * @return bool Whether the row would show nothing
+     */
+    private function isBlankText(array $row): bool
+    {
+        $body = $row['body'] ?? null;
+
+        // A row with a visible heading shows something, whatever its text holds
+        if (($row['type'] ?? null) !== 'uamsweb_block_content' || ($row['hide_block_heading'] ?? null) !== true || ! \is_array($body)) {
+            return false;
+        }
+
+        return array_all(
+            $body,
+            fn (mixed $node): bool => \is_array($node) && ($node['type'] ?? null) === 'paragraph' && ($node['content'] ?? []) === []
+        );
+    }
+
+    /**
+     * Find the blocks that gave no row: one with no destination set, one its set refused,
+     * and one inside another block's content.
+     *
+     * @param  list<string>  $blocks  The name of each ACF block in the body
+     * @param  list<string>  $placed  The name of each block that gave a row, once per row
+     * @return list<string> The names with fewer rows than blocks, each once
+     */
+    private function withoutPlaced(array $blocks, array $placed): array
+    {
+        $rows = array_count_values($placed);
+
+        return array_keys(array_filter(
+            array_count_values($blocks),
+            fn (int $count, string $name): bool => ! isset($rows[$name]) || $count > $rows[$name],
+            ARRAY_FILTER_USE_BOTH
+        ));
     }
 }

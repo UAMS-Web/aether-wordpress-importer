@@ -124,6 +124,19 @@ class PageBuilderParser
 
         // Drop any set a previous page's ACF block left undrained
         $this->acfParser->takeFollowingSets();
+
+        // Forget the blocks a previous page placed
+        $this->acfParser->takePlacedBlocks();
+    }
+
+    /**
+     * Returns, and forgets, the name of each ACF block that gave a set.
+     *
+     * @return list<string> The block names, such as `acf/cta`, once per set
+     */
+    public function takePlacedAcfBlocks(): array
+    {
+        return $this->acfParser->takePlacedBlocks();
     }
 
     /**
