@@ -9,7 +9,9 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\Clien
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\MaterializationScope;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\MigrationApiException;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\WxrMaterializer;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\FindADocRecognitionsParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderRecognitionMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHelper;
@@ -130,6 +132,8 @@ function fakeScopedSite(
             ['name' => 'category', 'exposed' => true, 'object_types' => ['post']],
             ['name' => 'school', 'exposed' => true, 'object_types' => ['provider']],
             ['name' => 'nav_menu', 'exposed' => true, 'object_types' => ['nav_menu_item']],
+            // Attached to a type no page run reads, but named by id in a page's blocks (#1292)
+            ['name' => 'recognition', 'exposed' => true, 'object_types' => ['provider']],
             ['name' => 'kb_topic', 'exposed' => true, 'object_types' => ['kb']],
             // No `object_types` at all: nothing proves it unrelated, so it must be read.
             ['name' => 'undeclared', 'exposed' => true],
@@ -137,6 +141,7 @@ function fakeScopedSite(
         '*/terms/category*' => scopedPage([['id' => 10, 'slug' => 'news', 'name' => 'News']]),
         '*/terms/school*' => scopedPage([['id' => 20, 'slug' => 'medicine', 'name' => 'Medicine']]),
         '*/terms/nav_menu*' => scopedPage([['id' => 30, 'slug' => 'main', 'name' => 'Main']]),
+        '*/terms/recognition*' => scopedPage([['id' => 7893, 'slug' => 'top-doctors', 'name' => 'Top Doctors']]),
         '*/terms/kb_topic*' => scopedPage([['id' => 40, 'slug' => 'billing', 'name' => 'Billing']]),
         '*/terms/undeclared*' => scopedPage([['id' => 50, 'slug' => 'loose', 'name' => 'Loose']]),
         '*/authors*' => scopedPage([]),
@@ -269,6 +274,7 @@ it('reads every exposed type when no content type is given', function (): void {
         'terms/category',
         'terms/kb_topic',
         'terms/nav_menu',
+        'terms/recognition',
         'terms/school',
         'terms/undeclared',
     ]);
@@ -280,12 +286,39 @@ it('reads the taxonomies attached to what it reads, from object_types', function
     scopedMaterializer($this->workingDirectory)->materialize(1, null, [], 'post');
 
     // `category` for the post, `nav_menu` for a companion, `undeclared` because nothing
-    // proves it unrelated. `school` belongs only to `provider`, and `kb_topic` only to `kb`.
+    // proves it unrelated, `recognition` because a block names its terms (#1292). `school` belongs only to `provider`, and `kb_topic` only to `kb`.
     expect(scopedResourcesRead('terms/'))->toBe([
         'terms/category',
         'terms/nav_menu',
+        'terms/recognition',
         'terms/undeclared',
     ]);
+});
+
+it('keeps a recognitions block of a pages run, whose list it finds by a term only providers carry (#1292)', function (string $contentType): void {
+    fakeScopedSite();
+
+    $paths = scopedMaterializer($this->workingDirectory)->materialize(1, null, [], $contentType);
+
+    $parser = new XmlParser;
+    $parser->setFilePaths($paths);
+
+    $set = (new FindADocRecognitionsParser(new ProviderRecognitionMapper(
+        static fn (): array => ['titles' => ['top-doctors' => 'Top Doctors'], 'ids' => ['top-doctors' => 'list-1']]
+    )))->parse(['data' => ['select_recognition_list' => '7893']], 'default', $parser->getTerms(), 'awards');
+
+    expect($set)->toMatchArray(['block_heading' => 'Top Doctors', 'recognition_lists' => ['list-1']])
+        // The terms are read without the providers they are attached to
+        ->and(scopedResourcesRead('posts/'))->not->toContain('posts/provider')
+        ->and(scopedResourcesRead('terms/'))->not->toContain('terms/school');
+})->with(['page', 'post', 'uamspeople', 'tshowcase', 'kb', 'logo-list-item', 'advert']);
+
+it('reads no recognition terms for redirect rules, which hold no block', function (): void {
+    fakeScopedSite();
+
+    scopedMaterializer($this->workingDirectory)->materialize(1, null, [], 'redirect_rule');
+
+    expect(scopedResourcesRead('terms/'))->toContain('terms/category')->not->toContain('terms/recognition');
 });
 
 it('reads pages alongside a knowledge base, which resolves its home page from them', function (): void {

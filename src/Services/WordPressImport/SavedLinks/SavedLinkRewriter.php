@@ -142,13 +142,13 @@ final class SavedLinkRewriter
             return $value;
         }
 
-        // The field cannot hold a query or fragment beside an entry, so it holds the address with them
-        $address = $this->addresses->of($id);
-        $new = $suffix === '' ? EntryReference::LINK_FIELD.$id : $address.$suffix;
+        $new = EntryReference::inLinkField($id, $suffix);
 
-        if ($suffix !== '') {
+        // A field that cannot hold a query or fragment beside an entry holds the address with them
+        if ($new === null) {
             // An address already there stays as it is written, and an entry without one leaves nothing to put back
-            $new = $address === null || ! \str_starts_with($value, EntryReference::TEXT) ? $value : $new;
+            $address = $this->addresses->of($id);
+            $new = $address === null || ! \str_starts_with($value, EntryReference::TEXT) ? $value : $address.$suffix;
             $this->left[] = $new;
         }
 

@@ -21,6 +21,7 @@ use Statamic\Facades\Site;
 use Statamic\Facades\Stache as StacheFacade;
 use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryFinder;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 
 uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
@@ -78,6 +79,21 @@ function entryFinderTitle(string $id): mixed
     $entry = EntryFacade::find($id);
 
     return $entry instanceof Entry ? $entry->get('title') : null;
+}
+
+/**
+ * Store the WordPress post an entry came from, on the site `example.test`.
+ */
+function entryFinderStamp(string $id, int $postId): void
+{
+    $entry = EntryFacade::find($id);
+
+    if (! $entry instanceof Entry) {
+        throw new RuntimeException("No entry {$id} to stamp.");
+    }
+
+    $entry->set('wordpress_source', ['site' => 'example.test', 'id' => $postId, 'type' => 'post']);
+    $entry->save();
 }
 
 /**
@@ -269,3 +285,118 @@ it('keeps the cached items in a WordPress id lookup that is not fresh', function
 
     expect(entryFinderTitle('about-12-abc'))->toBe('stale');
 });
+
+it('finds an entry made by hand by the WordPress post it stores, on the site of the run only (#1303)', function (string $collection, ?string $site, string $postId, ?string $runSite, ?string $found): void {
+    entryFinderEntry('pages', 'default', 'by-hand', 'by-hand');
+    entryFinderStamp('by-hand', 777);
+    ProcessingContext::setSourceSite($runSite);
+
+    try {
+        expect(entryFinderId(EntryFinder::findEntryByWordPressId($collection, $postId, false, $site)))->toBe($found);
+    } finally {
+        ProcessingContext::setSourceSite(null);
+    }
+})->with([
+    'the post' => ['pages', 'default', '777', 'https://example.test/', 'by-hand'],
+    'every site' => ['pages', null, '777', 'https://example.test/', 'by-hand'],
+    'every site, given as empty' => ['pages', '', '777', 'https://example.test/', 'by-hand'],
+    'another post' => ['pages', 'default', '778', 'https://example.test/', null],
+    'no post' => ['pages', 'default', 'abc', 'https://example.test/', null],
+    'another WordPress site' => ['pages', 'default', '777', 'https://other.test/', null],
+    'a run that names no WordPress site' => ['pages', 'default', '777', null, null],
+    'another site' => ['pages', 'other', '777', 'https://example.test/', null],
+    'another collection' => ['news', 'default', '777', 'https://example.test/', null],
+]);
+
+it('finds the entry of the named collection and site when others store the same WordPress post (#1303)', function (string $collection, string $site, string $found): void {
+    foreach ([['news', 'default', 'a-news'], ['pages', 'other', 'b-other'], ['pages', 'default', 'c-page']] as [$ofCollection, $ofSite, $id]) {
+        entryFinderEntry($ofCollection, $ofSite, $id, $id);
+        entryFinderStamp($id, 777);
+    }
+
+    ProcessingContext::setSourceSite('https://example.test/');
+
+    try {
+        expect(entryFinderId(EntryFinder::findEntryByWordPressId($collection, '777', false, $site)))->toBe($found);
+    } finally {
+        ProcessingContext::setSourceSite(null);
+    }
+})->with([
+    ['news', 'default', 'a-news'],
+    ['pages', 'other', 'b-other'],
+    ['pages', 'default', 'c-page'],
+]);
+
+it('reads past a stale cached item of an entry found by the WordPress post it stores only when asked to (#1303)', function (): void {
+    entryFinderEntry('pages', 'default', 'by-hand', 'by-hand');
+    entryFinderStamp('by-hand', 777);
+    $title = entryFinderTitle('by-hand');
+    entryFinderCacheStale('pages', 'by-hand');
+    ProcessingContext::setSourceSite('https://example.test/');
+
+    try {
+        $cached = EntryFinder::findEntryByWordPressId('pages', '777', false, 'default')?->get('title');
+        $fresh = EntryFinder::findEntryByWordPressId('pages', '777', true, 'default')?->get('title');
+    } finally {
+        ProcessingContext::setSourceSite(null);
+    }
+
+    expect($cached)->not->toBe($title)->and($fresh)->toBe($title);
+});
+
+it('finds a link\'s entry by the post\'s id before one that shares its slug (#1285)', function (): void {
+    entryFinderEntry('pages', 'default', 'faq-1-abc', 'faq');
+    entryFinderEntry('pages', 'default', 'faq-2-abc', 'faq');
+
+    $find = static fn (string $id, string $slug = 'faq', string $site = 'default'): ?string => entryFinderId(
+        EntryFinder::findEntryForLink('pages', $id, $slug, 'https://wp.test/faq/', true, $site)
+    );
+
+    expect([$find('1'), $find('2')])->toBe(['faq-1-abc', 'faq-2-abc']);
+});
+
+it('finds no entry by an empty slug, even one that has none (#1285)', function (): void {
+    entryFinderEntry('pages', 'default', 'plain', '');
+
+    expect(entryFinderId(EntryFinder::findEntryForLink('pages', '9', '', 'https://wp.test/faq/', false, 'default')))->toBeNull();
+});
+
+it('finds a link\'s entry by slug only when it came from the link\'s page (#1285)', function (mixed $origin, string $address, bool $found): void {
+    entryFinderEntry('pages', 'default', 'other-3-abc', 'faq');
+    entryFinderEntry('pages', 'default', 'plain', 'faq');
+
+    foreach (['other-3-abc' => 'https://wp.test/elsewhere/faq/', 'plain' => $origin] as $id => $value) {
+        $entry = EntryFacade::find($id);
+
+        if (! $entry instanceof Entry) {
+            throw new RuntimeException('No entry.');
+        }
+
+        $entry->set('original_wordpress_url', $value);
+        $entry->save();
+    }
+
+    $find = static fn (string $collection, string $slug, string $site): ?string => entryFinderId(
+        EntryFinder::findEntryForLink($collection, '9', $slug, $address, false, $site)
+    );
+
+    expect($find('pages', 'faq', 'default'))->toBe($found ? 'plain' : null)
+        ->and($find('pages', '', 'default'))->toBeNull()
+        ->and($find('pages', 'faqs', 'default'))->toBeNull()
+        ->and($find('posts', 'faq', 'default'))->toBeNull()
+        ->and($find('pages', 'faq', 'nowhere'))->toBeNull();
+})->with([
+    'no address' => [null, 'https://wp.test/faq/', true],
+    'an empty address' => ['', 'https://wp.test/faq/', true],
+    'an address that is no text' => [['x'], 'https://wp.test/faq/', false],
+    'a zero for an address' => [0, 'https://wp.test/faq/', false],
+    'the same address' => ['https://wp.test/faq/', 'https://wp.test/faq/', true],
+    'the same page written another way' => ['http://wp.test/faq/', 'https://WP.test/faq?a=1#b', true],
+    'another page' => ['https://wp.test/trials/faq/', 'https://wp.test/faq/', false],
+    'a draft address' => ['https://wp.test/?page_id=5', 'https://wp.test/faq/', false],
+    'the same draft address' => ['https://wp.test/?page_id=5', 'https://wp.test/?page_id=5#x', true],
+    'the same draft address, its own fragment' => ['https://wp.test/?page_id=5#x', 'https://wp.test/?page_id=5', true],
+    'another draft address' => ['https://wp.test/?page_id=5', 'https://wp.test/?page_id=6', false],
+    'a link that is no web address' => ['https://wp.test/faq/', 'faq', false],
+    'an entry address that is no web address' => ['faq', 'https://wp.test/faq/', false],
+]);

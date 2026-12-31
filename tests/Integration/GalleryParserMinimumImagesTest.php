@@ -14,8 +14,8 @@ use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
  * `GalleryParser::processImages()` used to discard an entire gallery block when
  * fewer than two valid images survived import (uploads enabled), throwing away a
  * gallery that imported exactly one valid image. The minimum is now one: a
- * gallery is kept as long as at least one image imported successfully, and only a
- * zero-valid-image gallery is dropped (and still warns). This also aligns the
+ * gallery that imported one keeps it without a warning, and one that imported none
+ * warns and is kept for its text (#1304). This also aligns the
  * post-import minimum with the intake check, which already accepts a single image.
  *
  * The image import is exercised through Statamic's real `ImageProcessor` static
@@ -91,7 +91,7 @@ it('keeps a gallery that imports exactly one valid image', function (): void {
     $logSpy->shouldNotHaveReceived('warning');
 });
 
-it('drops a gallery that imports zero valid images and still warns', function (): void {
+it('returns no images for a gallery that imports zero valid images and still warns', function (): void {
     $logSpy = Log::spy();
 
     // A typed PHPUnit stub (AssetImporter&Stub) satisfies the AssetImporter

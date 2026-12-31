@@ -12,6 +12,7 @@ use Statamic\Fields\Blueprint;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\ClinicalRelationshipMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\SharedRelationships;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\ClinicalResources\ClinicalResourceFieldMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\DeferredClinicalResourceLinks;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
@@ -309,6 +310,8 @@ class ClinicalResourceEntryCreator extends BaseEntryCreator
             ...XpathHelper::extractMigrationRedirectMetadata($resource),
             // The WordPress post this entry came from, named with its site (#928)
             ...WordPressSource::forItem($xmlParser->getBaseBlogUrl(), $resource),
+            // The posts it names, to tell its own links from the other side's (#1283)
+            ...SharedRelationships::stamp($meta, $blueprint === ClinicalResourceFieldMapper::SPOTLIGHT ? self::SPOTLIGHT_RELATIONSHIPS : self::RELATIONSHIPS),
         ];
 
         // Convert each rich-text value to Bard, writing a dotted path into its replicator
