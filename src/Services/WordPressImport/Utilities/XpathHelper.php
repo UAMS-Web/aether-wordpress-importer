@@ -616,7 +616,7 @@ class XpathHelper
      * namespace errors.
      *
      * @param  SimpleXMLElement  $attachment  The attachment XML element
-     * @return array<int|string, mixed> Keys: url, alt, caption, title, focus (Statamic focal string), creator (photo credit)
+     * @return array<int|string, mixed> Keys: url, alt, caption, title, focus (Statamic focal string, or null without a hotspot), creator (photo credit)
      */
     public static function extractAttachmentData(
         SimpleXMLElement $attachment

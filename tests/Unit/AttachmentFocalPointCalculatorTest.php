@@ -100,20 +100,20 @@ it('uses the bounding-box center, not the arithmetic mean', function (): void {
     expect($focus)->toBe('27-43-1');
 });
 
-it('returns the default focus when there are no points', function (): void {
-    // No MEAUH points should yield Statamic default focal
+it('returns no focus when there are no points', function (): void {
+    // An image nobody marked has no focal point to save (#1311)
     expect(AttachmentFocalPointCalculator::buildFocusString(
         ['width' => 100, 'height' => 100],
         []
-    ))->toBe(AttachmentFocalPointCalculator::DEFAULT_FOCUS);
+    ))->toBeNull();
 });
 
-it('returns the default focus when dimensions are invalid but points exist', function (): void {
+it('returns no focus when dimensions are invalid but points exist', function (): void {
     // Points without usable dimensions must not divide by zero or guess
     expect(AttachmentFocalPointCalculator::buildFocusString(
         null,
         [['x' => 10.0, 'y' => 20.0]]
-    ))->toBe(AttachmentFocalPointCalculator::DEFAULT_FOCUS);
+    ))->toBeNull();
 });
 
 it('computes focus end-to-end from a single-hotspot attachment', function (): void {
@@ -240,12 +240,12 @@ it('skips unusable point rows and keeps reading', function (): void {
     expect(AttachmentFocalPointCalculator::parseSerializedPointList($serialized))->toBe([['x' => 3.0, 'y' => 4.0]]);
 });
 
-it('returns the default focus for a dimension of zero, and computes it from one pixel', function (int $width, int $height, string $focus): void {
+it('returns no focus for a dimension of zero, and computes it from one pixel', function (int $width, int $height, ?string $focus): void {
     expect(AttachmentFocalPointCalculator::buildFocusString(['width' => $width, 'height' => $height], [['x' => 1.0, 'y' => 1.0]]))
         ->toBe($focus);
 })->with([
-    'a zero width' => [0, 10, '50-50-1'],
-    'a zero height' => [10, 0, '50-50-1'],
+    'a zero width' => [0, 10, null],
+    'a zero height' => [10, 0, null],
     'one pixel each way' => [1, 1, '100-100-1'],
 ]);
 
@@ -257,7 +257,7 @@ it('clamps a focus outside the image to its edges', function (): void {
         ->and(AttachmentFocalPointCalculator::buildFocusString($dimensions, [['x' => -50.0, 'y' => 2000.0]]))->toBe('0-100-1');
 });
 
-it('falls back to the default focus between infinite coordinates', function (): void {
+it('returns no focus between infinite coordinates', function (): void {
     // '1e999' and '-1e999' are numeric and read as INF and -INF, which used to center on
     // NAN and land on the image's edge (#138)
     $points = AttachmentFocalPointCalculator::parseSerializedPointList(serialize([
@@ -267,7 +267,7 @@ it('falls back to the default focus between infinite coordinates', function (): 
 
     expect($points)->toBe([])
         ->and(AttachmentFocalPointCalculator::buildFocusString(['width' => 10, 'height' => 10], $points))
-        ->toBe(AttachmentFocalPointCalculator::DEFAULT_FOCUS);
+        ->toBeNull();
 });
 
 it('skips a row with a coordinate that is not finite on either axis', function (mixed $x, mixed $y): void {
@@ -296,3 +296,14 @@ it('rounds a focus to the nearest percent', function (): void {
     expect(AttachmentFocalPointCalculator::buildFocusString(['width' => 1000, 'height' => 1000], [['x' => 4.0, 'y' => 6.0]]))
         ->toBe('0-1-1');
 });
+
+it('tells a chosen focal point from none and from the default (#1311)', function (mixed $focus, bool $chosen): void {
+    expect(AttachmentFocalPointCalculator::isChosen($focus))->toBe($chosen);
+})->with([
+    'a point' => ['71-25-1', true],
+    'the center, zoomed in' => ['50-50-2', true],
+    'the default' => ['50-50-1', false],
+    'nothing' => [null, false],
+    'blank' => ['', false],
+    'not text' => [50, false],
+]);

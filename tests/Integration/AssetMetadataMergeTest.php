@@ -57,6 +57,9 @@ final class MetadataMergeProbeAsset extends StatamicAsset
         // Skip the container round-trip `hydrate()` would otherwise perform
         $this->shouldHydrate = false;
 
+        // The extension is what makes it an image
+        $this->path = 'site/photo.jpg';
+
         // `data()` diffs against this to compute `$removedData`
         $this->meta = ['data' => []];
     }

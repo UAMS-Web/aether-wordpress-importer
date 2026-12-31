@@ -100,11 +100,15 @@ class FileProcessor
     /**
      * Selects the image metadata an attachment carries for its imported asset.
      *
-     * `XpathHelper::extractAttachmentData()` resolves `alt`, `caption`, and `creator`
-     * (the latter via `AttachmentCreditResolver`, covering both `_media_credit` and the
-     * EXIF `image_meta.credit` fallback). Only those three are returned: `url` and
-     * `title` are written by `MetadataSetter::setFileMetadata()`'s own parameters, and
-     * `focus` is not a field the file containers define.
+     * `XpathHelper::extractAttachmentData()` resolves `alt`, `caption`, `creator` (via
+     * `AttachmentCreditResolver`, covering both `_media_credit` and the EXIF
+     * `image_meta.credit` fallback) and `focus` (via `AttachmentFocalPointCalculator`,
+     * null without a face or hotspot). Only those four are returned: `url` and `title`
+     * are written by `MetadataSetter::setFileMetadata()`'s own parameters.
+     *
+     * No container's blueprint defines `focus`, and none has to: Statamic's focal point
+     * editor saves it in the asset's data, and its image manipulation reads it from there
+     * (#1311).
      *
      * A blank or non-string value is dropped rather than written, so an attachment that
      * carries no caption cannot blank a curated one on re-import (wordpress-importer-archive#435).
@@ -118,7 +122,7 @@ class FileProcessor
         $metadata = [];
 
         // Carry only the handles the attachment payload actually resolves
-        foreach (['alt', 'caption', 'creator'] as $handle) {
+        foreach (['alt', 'caption', 'creator', 'focus'] as $handle) {
             $value = $attachmentData[$handle] ?? null;
 
             // Skip anything that is not a string rather than casting it
@@ -223,7 +227,7 @@ class FileProcessor
 
         // Use the file import helper
         // ---
-        // Carry the attachment's alt / caption / creator onto the asset. Containers other
+        // Carry the attachment's alt / caption / creator / focal point onto the asset. Containers other
         // than `images` take this file path, whose metadata step previously wrote only the
         // source URL and title — so a portrait's alt text, caption, and photo credit were
         // dropped on import (wordpress-importer-archive#435). `MetadataSetter` drops any handle the destination

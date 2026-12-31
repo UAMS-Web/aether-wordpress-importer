@@ -19,6 +19,7 @@ use Statamic\Facades\AssetContainer as AssetContainerFacade;
 use Statamic\Facades\Glide;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\AttachmentFocalPointCalculator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\GuardedFetchRefusal;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\GuardedRedirectWalk;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
@@ -662,7 +663,7 @@ class AssetDownloader
      * deleted. Its details are replaced: what was added to it by hand does not survive. What
      * this run already wrote to it does, so an attachment imported as a featured image and
      * again as an inline body image keeps what the first pass wrote
-     * (wordpress-importer-archive#489).
+     * (wordpress-importer-archive#489). So does the asset's focal point, whoever set it (#1311).
      *
      * Details the site's listeners read from the new file are kept too. The old details are
      * cleared before the file is replaced, so a listener that fills only empty fields sees
@@ -670,7 +671,7 @@ class AssetDownloader
      *
      * When the source server says the file has not changed, the stored file is kept and its
      * details are written as a new download would have left them: the ones the site's listeners
-     * read from it when it was stored, and nothing added by hand since (#1271).
+     * read from it when it was stored, and nothing added by hand since but the focal point (#1271).
      *
      * A download that is not a readable image does not replace an image, and a file that
      * cannot be written leaves the asset as it was.
@@ -707,6 +708,10 @@ class AssetDownloader
         $carried = isset(self::$writtenThisRun[$assetKey])
             ? \array_diff_key($previous, [StoredSourceFile::KEY => null])
             : [];
+        // The focal point is kept from any run: it may be an editor's, and an import cannot tell
+        $focus = AttachmentFocalPointCalculator::isChosen($previous['focus'] ?? null)
+            ? ['focus' => $previous['focus']]
+            : [];
         $cleared = false;
 
         try {
@@ -718,7 +723,7 @@ class AssetDownloader
             // Clear what is not kept first, so the site's listeners fill in the new file's details
             $cleared = true;
             $asset->data($kept instanceof StoredSourceFile
-                ? [...$kept->details, 'original_wordpress_url' => $url, ...$kept->record()]
+                ? [...$kept->details, ...$focus, 'original_wordpress_url' => $url, ...$kept->record()]
                 : $carried);
 
             if (! $kept instanceof StoredSourceFile) {
@@ -732,6 +737,7 @@ class AssetDownloader
                 $asset->data([
                     ...$details,
                     ...$carried,
+                    ...$focus,
                     'original_wordpress_url' => $url,
                     ...($carried === [] ? $this->sourceRecord($asset, $source, $details) : []),
                 ]);
