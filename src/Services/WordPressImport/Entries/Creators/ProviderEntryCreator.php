@@ -412,7 +412,8 @@ class ProviderEntryCreator extends BaseEntryCreator
 
         if (! $existing instanceof Entry && $this->entryOverwriteBehavior !== 'Create an additional file') {
             $match = $this->existingPeople->find($collectionHandle, $site, $source[WordPressSource::KEY] ?? null, $fields['data']['npi'] ?? null, $link);
-            $existing = $this->handMade = $match['entry'];
+            $existing = $match['entry'];
+            $this->handMade = $match['entry'];
 
             if ($match['conflict'] !== null) {
                 $this->report('provider_person_not_matched', '', [$match['conflict']], $site, $postId, $title, $output);
