@@ -663,7 +663,7 @@ class LocationEntryCreator extends BaseEntryCreator
      *
      * @param  array<string, string>  $meta  The location's postmeta, one value per key
      * @param  list<array{taxonomy: string, slug: string, name: string}>  $categories  The location's `<category>` elements
-     * @param  array<string, mixed>  $data  The values to write
+     * @param  array<int|string, mixed>  $data  The values to write
      * @return list<string> The fields to keep
      */
     private function keptFacilityFields(array $meta, array $categories, array $data): array

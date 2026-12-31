@@ -1649,7 +1649,7 @@ it('keeps a facility added by hand, its answer and its floor, through two import
 
     expect($entry->save())->not->toBeFalse();
 
-    foreach ([1, 2] as $ignored) {
+    for ($run = 1; $run <= 2; $run++) {
         locationImportRun(path: $path);
 
         expect(locationFacilityFields('main-clinic'))->toBe($kept);
@@ -1670,7 +1670,9 @@ it('replaces a facility added by hand with the building WordPress names (#1347)'
     $path = locationExport(extraMeta: ['location_building_query' => '1', 'location_building_floor' => '2']);
     locationImportRun(path: $path);
     $entry = locationEntry('main-clinic');
-    $entry->set('facility', 'facility-by-hand')->set('facility_query', false)->set('facility_level', '3');
+    $entry->set('facility', 'facility-by-hand');
+    $entry->set('facility_query', false);
+    $entry->set('facility_level', '3');
     expect($entry->save())->not->toBeFalse();
 
     locationImportRun(path: $path);
@@ -1682,7 +1684,8 @@ it('keeps the facility when the building WordPress names has no entry, and still
     $path = locationBuildingExport('<category domain="building" nicename="lost-tower"><![CDATA[Lost Tower]]></category>', ['location_building_query' => '1', 'location_building_floor' => '2']);
     locationImportRun(path: $path);
     $entry = locationEntry('main-clinic');
-    $entry->set('facility', 'facility-by-hand')->set('facility_level', '3');
+    $entry->set('facility', 'facility-by-hand');
+    $entry->set('facility_level', '3');
     expect($entry->save())->not->toBeFalse();
     ImportWarningManager::clearWarnings();
 
