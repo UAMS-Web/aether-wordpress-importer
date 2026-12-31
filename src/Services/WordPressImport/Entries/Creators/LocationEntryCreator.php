@@ -64,7 +64,8 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  * a structural one, so it is handed to `TreeBuilder` through the page data rather
  * than stored as a field. A child location writes only the address and parking parts
  * its override switches turn on, and inherits the rest from its parent, through
- * `LocationParentOverrides` (wordpress-importer#84).
+ * `LocationParentOverrides` (wordpress-importer#84). An overwritten location for which
+ * WordPress names no building keeps its facility, its answer and its floor (#1347).
  *
  * Its links to providers, areas of expertise, conditions, treatments and clinical
  * resources are resolved through `ClinicalRelationshipMapper` to the entries those
@@ -600,6 +601,10 @@ class LocationEntryCreator extends BaseEntryCreator
                     $data[$handle] = $previous->get($handle);
                 }
             }
+
+            foreach ($this->keptFacilityFields($meta, $categories, $data) as $handle) {
+                $data[$handle] = $previous->get($handle);
+            }
         }
 
         // ---
@@ -651,6 +656,27 @@ class LocationEntryCreator extends BaseEntryCreator
                 DeferredClinicalResourceLinks::defer($collectionHandle, $savedId, $site, $postId, $title, self::ITEM_LABEL, $links['pending'], $this->relationshipMapper, 'location_values_not_imported');
             }
         }
+    }
+
+    /**
+     * Get the facility fields an overwritten location keeps as they are (#1347).
+     *
+     * @param  array<string, string>  $meta  The location's postmeta, one value per key
+     * @param  list<array{taxonomy: string, slug: string, name: string}>  $categories  The location's `<category>` elements
+     * @param  array<int|string, mixed>  $data  The values to write
+     * @return list<string> The fields to keep
+     */
+    private function keptFacilityFields(array $meta, array $categories, array $data): array
+    {
+        // WordPress names no building, so a link added by hand stays, with its answer and floor
+        if (LocationFacilityMatcher::buildings($categories) === []) {
+            return ['facility', 'facility_query', 'facility_level'];
+        }
+
+        // The building it names matched an entry, or is the parent's to give
+        $inherits = LocationParentOverrides::isChild($meta) && ($data['parent_address_override_facility_query'] ?? false) !== true;
+
+        return isset($data['facility']) || $inherits ? [] : ['facility'];
     }
 
     /**

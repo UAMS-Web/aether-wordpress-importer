@@ -1111,7 +1111,9 @@ it('keeps a parking link added by hand to a building or a division that names no
     buildingCurated('tower', 'building', ['title' => 'Tower', 'parking_query' => true, 'parking_facility' => 'by-hand']);
     buildingCurated('wing', 'building_division', ['title' => 'Wing', 'parking_facility_inherit_query' => false, 'parking_facility' => 'by-hand']);
 
-    buildingImport([buildingTerm(1, 'tower', 'Tower'), buildingTerm(2, 'wing', 'Wing')]);
+    $terms = [buildingTerm(1, 'tower', 'Tower'), buildingTerm(2, 'wing', 'Wing')];
+    buildingImport($terms);
+    buildingImport($terms);
 
     expect(buildingEntry('tower')->get('parking_query'))->toBeTrue()
         ->and(buildingEntry('tower')->get('parking_facility'))->toBe('by-hand')

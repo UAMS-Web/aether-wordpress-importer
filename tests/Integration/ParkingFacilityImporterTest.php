@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Statamic\Entries\Entry;
@@ -403,6 +404,19 @@ it('keeps what an entry holds where WordPress has no value, and imports the same
         ->and($deck->get('regions'))->toBe('central-arkansas')
         ->and($division->get('subtype_division'))->toBe('Wikidata_Zone_Q219858')
         ->and($division->get('additional_type'))->toBe($types);
+});
+
+it('leaves a parking entry WordPress does not have as it is, through two imports (#1347)', function (): void {
+    $lot = ['title' => 'Lot 9', 'map' => ['lat' => 34.75, 'lng' => -92.32], 'address' => parkingAddress('Little Rock')];
+    parkingCurated('lot-9', 'parking_facility', $lot);
+    $terms = [parkingTerm(7800, 'deck', 'Deck', ['parking_city' => 'Little Rock'])];
+
+    parkingImport($terms);
+    parkingImport($terms);
+    $data = parkingEntry('lot-9')->data();
+
+    expect($data instanceof Collection ? $data->all() : null)->toBe($lot)
+        ->and(parkingEntry('deck')->get('address'))->toBe(parkingAddress('Little Rock'));
 });
 
 it('gives a parking facility no answer about its own street, which only a division has (#1293)', function (): void {
