@@ -25,6 +25,7 @@ use Statamic\Assets\Asset;
 use Statamic\Assets\AssetContainer as ConcreteAssetContainer;
 use Statamic\Facades\Asset as AssetFacade;
 use Statamic\Facades\AssetContainer;
+use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
 use Symfony\Component\Console\Output\BufferedOutput;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetDownloader;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
@@ -32,7 +33,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\FailedAsset
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\FileProcessor;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 
-uses(StatamicTestCase::class);
+uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
 
 /**
  * The root of the disk behind the test's asset containers.
