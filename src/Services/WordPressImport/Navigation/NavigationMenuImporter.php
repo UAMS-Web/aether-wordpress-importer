@@ -86,7 +86,7 @@ class NavigationMenuImporter
     /**
      * The address of the WordPress site the export is from.
      */
-    private string $sourceUrl = '';
+    private string $sourceUrl;
 
     /**
      * Gives the custom links of the export their place on the Statamic site (#1307).
