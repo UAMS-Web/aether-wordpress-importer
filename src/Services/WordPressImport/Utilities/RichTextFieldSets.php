@@ -52,6 +52,7 @@ final class RichTextFieldSets
         $sets = $fieldtype->flattenedSetsConfig();
 
         // Statamic declares no return type and always answers a collection, so no test sees another
+        // owner: @joshdaugherty, review: 2027-06-30
         // @pest-mutate-ignore: InstanceOfToTrue
         return $sets instanceof SetCollection ? array_keys($sets->all()) : [];
     }
@@ -66,6 +67,7 @@ final class RichTextFieldSets
         string $html
     ): int {
         // Only a pattern that cannot be compiled answers false, so the cast is for the declared type
+        // owner: @joshdaugherty, review: 2027-06-30
         // @pest-mutate-ignore: RemoveIntegerCast
         return (int) preg_match_all('~<table(?=[\s>])~i', $html);
     }

@@ -230,9 +230,11 @@ trait ReadsFindADocItems
         $blueprint = $data['blueprint'] ?? null;
         $declared = RichTextFieldSets::declaredBy($collectionHandle, \is_string($blueprint) ? $blueprint : '', $field);
         // Only the handle itself equals it, loosely as well
+        // owner: @joshdaugherty, review: 2027-06-30
         // @pest-mutate-ignore: TrueToFalse
         $holdsTables = \in_array('table', $declared, true);
         // Any number below one means that no table was rewritten
+        // owner: @joshdaugherty, review: 2027-06-30
         // @pest-mutate-ignore: DecrementInteger
         $tables = $holdsTables ? 0 : RichTextFieldSets::countTables($html);
 
