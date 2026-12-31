@@ -34,13 +34,14 @@ use Statamic\Events\AssetUploaded;
 use Statamic\Facades\Asset as AssetFacade;
 use Statamic\Facades\AssetContainer;
 use Statamic\Facades\YAML;
+use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
 use Symfony\Component\Console\Output\BufferedOutput;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetDownloader;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\FailedAssetCollector;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\MetadataSetter;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 
-uses(StatamicTestCase::class);
+uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
 
 /**
  * The root of the disk behind the test's asset container.
@@ -80,6 +81,16 @@ afterEach(function (): void {
     AssetContainer::find('nested_upload')?->delete();
     AssetContainer::find('images')?->delete();
     File::deleteDirectory(nestedUploadDiskRoot());
+});
+
+it('saves its asset container outside the fixtures folder that every test process shares', function (): void {
+    $container = AssetContainer::find('nested_upload');
+    \assert($container instanceof ConcreteAssetContainer);
+    $path = $container->path();
+    \assert(\is_string($path));
+
+    expect(\is_file($path))->toBeTrue()
+        ->and(\is_file(\dirname(__DIR__).'/__fixtures__/content/assets/nested_upload.yaml'))->toBeFalse();
 });
 
 it('writes a downloaded file and its meta file into folders that did not exist', function (): void {
