@@ -1562,6 +1562,34 @@ function providerImportRun(string $entryBehavior = 'Overwrite matching files', ?
     return ['output' => $output->fetch(), 'pageData' => $pageData, 'converted' => $converter->converted];
 }
 
+it('keeps a table in a biography as text and leaves out an image, naming both, as the field holds no sets (#1342)', function (): void {
+    $export = (string) file_get_contents(providerExport());
+    $swapped = str_replace(
+        ['<![CDATA[<p>Bio.</p>]]>', '<![CDATA[<p>Focus.</p>]]>'],
+        ['<![CDATA[<table><tr><td>Bio.</td><td>More.</td></tr></table><img src="photo.jpg">]]>', '<![CDATA[<p>Focus.</p><table><tr><td>A</td></tr></table><table><tr><td>B</td></tr></table>]]>'],
+        $export,
+        $count
+    );
+    $path = TemporaryFileRegistry::create('provider-import-sets');
+    file_put_contents($path, $swapped);
+
+    $run = providerImportRun(path: $path);
+    $entry = providerEntry('leonard-mccoy');
+    $details = static fn (string $type): array => array_column(ImportWarningManager::getWarnings('content', $type), 'detail');
+
+    expect($count)->toBe(2)
+        ->and($entry->get('bio_clinical'))->toBe(providerBody())
+        ->and($entry->get('clinical_focus'))->toBe(providerBody())
+        ->and($run['converted'])->each->not->toContain('<table')
+        ->and(implode(' ', $run['converted']))->toContain('<p>Bio.</p>', '<p>More.</p>', '<p>A</p>', '<p>B</p>')
+        ->and($details('provider_values_to_check'))->toContain(
+            'bio_clinical: a table is kept as text, one paragraph per cell (page: https://example.test/provider/leonard-mccoy/)',
+            'clinical_focus: 2 tables are kept as text, one paragraph per cell (page: https://example.test/provider/leonard-mccoy/)'
+        )
+        ->and($details('provider_values_not_imported'))->toContain("bio_clinical: the image 'photo.jpg', which the field cannot hold (page: https://example.test/provider/leonard-mccoy/)")
+        ->and($run['output'])->toContain("bio_clinical: the image 'photo.jpg', which the field cannot hold (page: https://example.test/provider/leonard-mccoy/); not imported.");
+});
+
 /**
  * The Bard body the converter returns.
  *
@@ -2012,7 +2040,10 @@ final class ProviderBodyConverter extends ContentProcessor
     ): array {
         $this->converted[] = $content;
 
-        return ['content' => providerBody(), 'page_builder' => []];
+        // An image becomes a set, as the real converter makes it
+        $image = str_contains($content, '<img') ? [['type' => 'set', 'attrs' => ['id' => 'x', 'values' => ['type' => 'image', 'image' => 'photo.jpg', 'align' => 'aligncenter']]]] : [];
+
+        return ['content' => [...$image, ...providerBody()], 'page_builder' => []];
     }
 }
 

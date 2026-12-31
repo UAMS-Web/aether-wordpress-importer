@@ -10,6 +10,7 @@ declare(strict_types=1);
  * @command  php vendor/bin/pest tests/Unit/ReadsFindADocItemsTest.php
  */
 
+use Statamic\Facades\Collection;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
@@ -83,20 +84,31 @@ final class ReadsFindADocItemsHost
      * @param  string  $html  The rich text
      * @param  string  $title  The item's title
      * @param  ContentProcessor  $contentProcessor  The converter
+     * @param  string  $link  The item's URL
+     * @param  array<string, mixed>  $data  The entry data so far
+     * @param  OutputInterface  $output  Console output
      * @return ?array<array-key, mixed> The Bard content, or null
      */
-    public function bard(string $html, string $title, ContentProcessor $contentProcessor): ?array
-    {
+    public function bard(
+        string $html,
+        string $title,
+        ContentProcessor $contentProcessor,
+        string $link = 'https://example.test/location/',
+        array $data = [],
+        OutputInterface $output = new BufferedOutput
+    ): ?array {
         return $this->toBard(
             $html,
+            'about',
+            'location',
             'default',
             new ReflectionClass(AssetImporter::class)->newInstanceWithoutConstructor(),
-            new BufferedOutput,
+            $output,
             readsFadParser([]),
             $title,
             '12',
-            'https://example.test/location/',
-            [],
+            $link,
+            $data,
             'locations',
             'example',
             'entry-id',
@@ -116,13 +128,13 @@ final class ReadsFindADocItemsHost
     }
 
     /**
-     * Whether converted content is empty.
+     * Whether converted content is empty. An empty paragraph stands in for the default message.
      *
      * @param  array<array-key, mixed>  $content  The content
      */
     private function isEmptyContent(array $content): bool
     {
-        return $content === [];
+        return $content === [] || $content === [['type' => 'paragraph', 'content' => []]];
     }
 }
 
@@ -264,7 +276,25 @@ final class ReadsFadConverter extends ContentProcessor
     }
 }
 
+beforeEach(function (): void {
+    // No host serves the collection, so its fields declare no sets
+    Collection::swap(new class
+    {
+        /**
+         * Find no collection.
+         *
+         * @param  string  $handle  The handle
+         * @return null Always
+         */
+        public function findByHandle(string $handle): null
+        {
+            return null;
+        }
+    });
+});
+
 afterEach(function (): void {
+    Collection::clearResolvedInstances();
     ImportWarningManager::clearWarnings();
 });
 
@@ -363,9 +393,70 @@ it("converts text under the item's title, or an untitled label", function (strin
     'untitled' => ['', 'Untitled Location'],
 ]);
 
-it('answers null when the conversion is empty', function (): void {
-    expect(new ReadsFindADocItemsHost()->bard('<p>Open late</p>', 'Example Clinic', readsFadConverter([])))->toBeNull();
-});
+it('answers null when the conversion is empty', function (array $content): void {
+    expect(new ReadsFindADocItemsHost()->bard('<p>Open late</p>', 'Example Clinic', readsFadConverter($content)))->toBeNull();
+})->with([
+    'no content' => [[]],
+    'an empty paragraph' => [[['type' => 'paragraph', 'content' => []]]],
+]);
+
+it('reports a removed set and a table kept as text, with the page only when it is known', function (string $link, string $page): void {
+    $output = new BufferedOutput;
+    $converter = readsFadConverter([['type' => 'paragraph'], ['type' => 'set', 'attrs' => ['values' => ['type' => 'youtube']]]]);
+
+    expect(new ReadsFindADocItemsHost()->bard('<table><tr><td>One</td></tr></table>', 'Example Clinic', $converter, $link, output: $output))->toBe([['type' => 'paragraph']])
+        ->and($output->fetch())->toBe(
+            "Location 12 'Example Clinic': about: a 'youtube' set, which the field cannot hold{$page}; not imported.".PHP_EOL
+            ."Location 12 'Example Clinic': about: a table is kept as text, one paragraph per cell{$page}.".PHP_EOL
+        );
+})->with([
+    'a known page' => ['https://example.test/location/', ' (page: https://example.test/location/)'],
+    'no page' => ['', ''],
+]);
+
+it("reads the field from the entry's blueprint, and from the collection's own without one", function (string $blueprint): void {
+    $collection = new class
+    {
+        /**
+         * The blueprints asked for.
+         *
+         * @var list<string>
+         */
+        public array $asked = [];
+
+        /**
+         * Find the collection.
+         *
+         * @param  string  $handle  The handle
+         * @return self The collection
+         */
+        public function findByHandle(string $handle): self
+        {
+            return $this;
+        }
+
+        /**
+         * Record the blueprint asked for.
+         *
+         * @param  string  $blueprint  The blueprint handle
+         * @return null Always
+         */
+        public function entryBlueprint(string $blueprint): null
+        {
+            $this->asked[] = $blueprint;
+
+            return null;
+        }
+    };
+    Collection::swap($collection);
+
+    new ReadsFindADocItemsHost()->bard('<p>Open late</p>', 'Example Clinic', readsFadConverter([['type' => 'paragraph']]), data: $blueprint === '' ? [] : ['blueprint' => $blueprint]);
+
+    expect($collection->asked)->toBe([$blueprint]);
+})->with([
+    'a blueprint' => ['clinic'],
+    'no blueprint' => [''],
+]);
 
 it('reports each value left out, for the summary and the console', function (): void {
     $output = new BufferedOutput;

@@ -551,7 +551,7 @@ class ProviderEntryCreator extends BaseEntryCreator
                 continue;
             }
 
-            $content = $this->toBard($html, $site, $assetImporter, $output, $xmlParser, $title, $postId, $link, $data, $collectionHandle, $entrySlug, $entryId, $contentProcessor);
+            $content = $this->toBard($html, $handle, 'provider', $site, $assetImporter, $output, $xmlParser, $title, $postId, $link, $data, $collectionHandle, $entrySlug, $entryId, $contentProcessor);
 
             if ($content !== null) {
                 $data[$handle] = $content;

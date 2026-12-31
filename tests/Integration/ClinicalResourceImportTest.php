@@ -435,6 +435,13 @@ final class ResourceBodyConverter extends ContentProcessor
     }
 
     /**
+     * The set the converter makes of an image.
+     *
+     * @var list<array<string, mixed>>
+     */
+    public const array IMAGE = [['type' => 'set', 'attrs' => ['id' => 'x', 'values' => ['type' => 'image', 'image' => 'photo.jpg', 'align' => 'aligncenter']]]];
+
+    /**
      * The Bard body the converter returns for the given HTML.
      *
      * @param  string  $html  The HTML
@@ -484,9 +491,37 @@ final class ResourceBodyConverter extends ContentProcessor
     ): array {
         $this->converted[] = $content;
 
-        return ['content' => self::bard($content), 'page_builder' => []];
+        // An image becomes a set, as the real converter makes it
+        $image = str_contains($content, '<img') ? self::IMAGE : [];
+
+        return ['content' => [...$image, ...self::bard($content)], 'page_builder' => []];
     }
 }
+
+it('keeps in an article the sets its field declares, and names each one it leaves out (#1342)', function (?array $sets, bool $image, bool $table): void {
+    $blueprint = BlueprintFacade::find('collections.clinical_resources.article');
+
+    if (! $blueprint instanceof Blueprint) {
+        throw new RuntimeException('The article blueprint is missing.');
+    }
+
+    $blueprint->setContents(['fields' => [['handle' => 'article', 'field' => ['type' => 'bard', ...($sets === null ? [] : ['sets' => $sets])]]]]);
+    $blueprint->save();
+
+    $html = '<img src="photo.jpg"><table><tr><td>Cell</td></tr></table>';
+    $run = resourceImportRun([resourcePost(640, 'illustrated', ['clinical_resource_type' => 'text', 'clinical_resource_text' => $html])]);
+    $details = static fn (string $type): array => array_column(ImportWarningManager::getWarnings('content', "clinical_resource_values_{$type}"), 'detail');
+    $converted = $table ? $html : "<img src=\"photo.jpg\">\n\n<p>Cell</p>\n\n";
+
+    expect($run['converted'])->toBe([$converted])
+        ->and(resourceEntry('illustrated')->get('article'))->toBe([...($image ? ResourceBodyConverter::IMAGE : []), ...ResourceBodyConverter::bard($converted)])
+        ->and($details('not_imported'))->toBe($image ? [] : ["article: the image 'photo.jpg', which the field cannot hold (page: https://example.test/example-clinical-resource-1/)"])
+        ->and($details('to_check'))->toBe($table ? [] : ['article: a table is kept as text, one paragraph per cell (page: https://example.test/example-clinical-resource-1/)']);
+})->with([
+    'no sets' => [null, false, false],
+    'an image set' => [['media' => ['sets' => ['image' => ['fields' => []]]]], true, false],
+    'an image and a table set' => [['media' => ['sets' => ['image' => ['fields' => []], 'table' => ['fields' => []]]]], true, true],
+]);
 
 it('links each related post to the entry it was imported as, and reports a post with no entry', function (): void {
     // One imported target per relationship's collection, carrying its WordPress post id

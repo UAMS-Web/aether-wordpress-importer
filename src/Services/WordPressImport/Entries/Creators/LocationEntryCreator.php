@@ -491,10 +491,10 @@ class LocationEntryCreator extends BaseEntryCreator
         $data = $overrides['data'];
 
         // Convert each rich-text value to Bard
-        $toBard = fn (string $html): ?array => $this->toBard($html, $site, $assetImporter, $output, $xmlParser, $title, $postId, $link, $data, $collectionHandle, $entrySlug, $entryId, $contentProcessor);
+        $toBard = fn (string $html, string $field): ?array => $this->toBard($html, $field, 'location', $site, $assetImporter, $output, $xmlParser, $title, $postId, $link, $data, $collectionHandle, $entrySlug, $entryId, $contentProcessor);
 
         foreach ($overrides['richText'] as $handle => $html) {
-            $content = $toBard($html);
+            $content = $toBard($html, $handle);
 
             if ($content !== null) {
                 $data[$handle] = $content;
@@ -510,7 +510,7 @@ class LocationEntryCreator extends BaseEntryCreator
         }
 
         // The lead description, and each description section with its body converted to Bard
-        $lead = $toBard($description['lead']);
+        $lead = $toBard($description['lead'], 'about');
 
         if ($lead !== null) {
             $data['about'] = $lead;
@@ -521,7 +521,7 @@ class LocationEntryCreator extends BaseEntryCreator
         foreach ($description['sets'] as $index => $set) {
             // Every set has a body, and a blank one would convert to nothing as well
             // @pest-mutate-ignore: EmptyStringToNotEmpty
-            $body = $toBard($description['bodies'][$index] ?? '');
+            $body = $toBard($description['bodies'][$index] ?? '', "description_sections.{$index}.body");
 
             if ($body !== null) {
                 $sections[] = [...$set, 'body' => $body];
@@ -537,7 +537,7 @@ class LocationEntryCreator extends BaseEntryCreator
             $sets = $special['sets'];
 
             foreach ($special['descriptions'] as $index => $html) {
-                $content = $toBard($html);
+                $content = $toBard($html, "special_hours.{$index}.description");
 
                 if ($content !== null) {
                     $sets[$index]['description'] = $content;
@@ -560,7 +560,7 @@ class LocationEntryCreator extends BaseEntryCreator
         $options = $data['mychart_scheduling_options'] ?? null;
         if (\is_array($options)) {
             foreach ($repeaters['fallbacks'] as $index => $html) {
-                $content = $toBard($html);
+                $content = $toBard($html, "mychart_scheduling_options.{$index}.fallback");
 
                 // @pest-mutate-ignore: CoalesceRemoveLeft
                 if ($content !== null && \is_array($options[$index] ?? null)) {
