@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use App\Services\BardContentSanitizer;
 use Illuminate\Console\Command;
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Console\OutputStyle;
@@ -58,11 +57,6 @@ use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\LfBufferedOutput;
 
 uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
-
-// The sanitizer is the host app's; standalone, the package's stub stands in for it
-if (! class_exists(BardContentSanitizer::class)) {
-    require_once __DIR__.'/../Support/IdeStubs/App/Services/BardContentSanitizer.php';
-}
 
 /**
  * Tests `ImportWordPress::runImportForParts()`, the import of a resolved part-set, end to end
@@ -694,7 +688,6 @@ function iwriCommand(array $parameters = []): array
         'deferredProcessingCoordinator' => new IwriDeferred,
         'siteManager' => $siteManager,
         'navigationMenuSelector' => iwriBare(IwriNavigation::class),
-        'bardContentSanitizer' => new BardContentSanitizer,
     ];
 
     foreach ($stand as $property => $stub) {
@@ -778,8 +771,6 @@ it('imports pages into the pages collection, building their tree, then runs the 
             ."Skipping navigation menu import - no active menu in primary navigation position\n"
             ."The posts page is read from the migration API, so this run leaves site 'default''s department_hub_page as it is.\n"
             ."Laravel cache cleared.\n"
-            ."Sanitizing Bard content in entries...\n"
-            ."  No Bard content required sanitization.\n"
             ."      - Rebuilding search indexes for imported content...\n"
             ."          - Rebuilt search index 'default'.\n"
             ."          - Rebuilt search index 'cp'.\n"
@@ -1152,7 +1143,7 @@ it('imports redirect rules into the redirects global set, asking how to treat ma
         ->and(IwriLog::of('globals.create'))->toBe([['default', 'redirect_rule', 'redirects']])
         ->and(IwriLog::of('entries.create'))->toBe([])
         ->and($output)->toContain("Skipping navigation menu import - no imported content type declares it.\n")
-        ->and($output)->toContain("Skipping Bard content sanitization - no imported content type declares it.\n")
+        ->and($output)->not->toContain('Bard content')
         ->and($output)->toContain("Rebuilding only the Control Panel search index - no imported content type declares the full rebuild.\n")
         ->and($output)->toContain("Rebuilt search index 'cp'.")
         ->and($output)->not->toContain("Rebuilt search index 'default'.")

@@ -237,7 +237,7 @@ afterEach(function (): void {
 
 /**
  * A recording content processor answering the given content. It is made without its parent's
- * constructor, which builds a sanitizer from the host app that nothing here reads.
+ * constructor, which builds parsers that nothing here reads.
  *
  * @param  ?array<int|string, mixed>  $bard  The Bard content to answer, or null to answer the content given
  * @param  array<int|string, mixed>  $builder  The builder content to answer

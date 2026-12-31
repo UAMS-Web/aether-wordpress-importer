@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use App\Services\BardContentSanitizer;
 use Illuminate\Support\Facades\Log;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
@@ -28,12 +27,6 @@ use UAMSWeb\Aether\WordPressImporter\Tests\Support\TemporaryFileRegistry;
  * @command  php vendor/bin/pest tests/Integration/ReusableBlockCoordinatorTest.php
  */
 uses(StatamicTestCase::class);
-
-// The coordinator builds a ContentProcessor for each block, which builds the host app's Bard
-// sanitizer; the stub stands in for it outside the host app
-if (! class_exists(BardContentSanitizer::class)) {
-    require_once __DIR__.'/../Support/IdeStubs/App/Services/BardContentSanitizer.php';
-}
 
 beforeEach(function (): void {
     WpBlockBlockProcessor::clearWpBlockPostIds();

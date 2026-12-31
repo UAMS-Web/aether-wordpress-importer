@@ -992,8 +992,7 @@ final class AdvertBodyConverter extends ContentProcessor
     /**
      * Build the converter without running `ContentProcessor`'s constructor.
      *
-     * That constructor builds a sanitizer from the host app's own namespace, which
-     * does not exist under Testbench, and nothing this stub does needs it.
+     * Nothing this stub does needs the parsers it builds.
      *
      * @param  list<array<string, mixed>>  $body  The Bard body to return
      * @return self The converter

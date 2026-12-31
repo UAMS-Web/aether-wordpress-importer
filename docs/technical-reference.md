@@ -67,7 +67,6 @@ For debugging purposes, you can clear the cache and log file before running the 
 18. **Unique Filename Generation**: Prevents conflicts between assets with the same name from different WordPress upload directories by generating unique filenames with year-month prefixes (e.g., `2023-12-image.png`, `2024-08-image.png`).
 19. **Global Set Management**: Imports data into Statamic global sets (e.g., redirects) using `GlobalCreator`.
 20. **Tree Building**: Constructs navigation trees for hierarchical content like pages with `TreeBuilder`.
-21. **Bard Content Sanitization**: After all content is imported, runs Bard content sanitization on all collection entries so YAML is formatted properly when the import is completed. Double-quotes text values containing `\_` (non-breaking space) and quotes YAML document separators in Bard text nodes, using `BardContentSanitizer`.
 
 ## Supported Content Types
 
@@ -163,7 +162,7 @@ The command includes specialized support for importing MinervaKB articles from W
    - Set overwrite behaviors for entries, assets, and tables.
    - Import content and validate associated taxonomies.
    - Build content trees if applicable.
-5. **Completion**: When the user is done importing (declines "import more content"), the command clears the Stache, runs navigation import and deferred processing, measures filesize (when `WORDPRESS_IMPORT_MEASURE_FILESIZE` is not false), clears the selected site and form caches, clears the Laravel cache, runs Bard content sanitization on all collection entries (so YAML is formatted properly), displays import warnings, and reports "Import process complete." Until then, the command offers to import additional content types after each run.
+5. **Completion**: When the user is done importing (declines "import more content"), the command clears the Stache, runs navigation import and deferred processing, measures filesize (when `WORDPRESS_IMPORT_MEASURE_FILESIZE` is not false), clears the selected site and form caches, clears the Laravel cache, displays import warnings, and reports "Import process complete." Until then, the command offers to import additional content types after each run.
 
 ### How the command is laid out
 

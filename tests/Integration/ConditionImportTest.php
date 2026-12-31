@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use App\Services\BardContentSanitizer;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Event;
 use Statamic\Entries\Entry;
@@ -41,12 +40,6 @@ use UAMSWeb\Aether\WordPressImporter\Tests\Support\SlugsByPostId;
  * @command  php vendor/bin/pest tests/Integration/ConditionImportTest.php
  */
 uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
-
-// The content processor makes the host app's sanitizer; outside the host app, load the
-// pass-through stand-in the package keeps for analysis
-if (! class_exists(BardContentSanitizer::class)) {
-    require_once __DIR__.'/../Support/IdeStubs/App/Services/BardContentSanitizer.php';
-}
 
 beforeEach(function (): void {
     UnresolvedFindADocLinks::clear();

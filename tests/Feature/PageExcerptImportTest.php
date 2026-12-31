@@ -27,12 +27,9 @@ uses(WordPressImportTestCase::class);
  * wrote no `excerpt` at all, so every imported page landed violating that
  * requirement — the emptiness `wordpress-importer-archive#1378` exists to eliminate.
  *
- * **This is host-bound because the code under test is.** `createEntries()` builds
- * a `ContentProcessor`, which news-up `App\Services\BardContentSanitizer` — a
- * host-app class the minimal Statamic band cannot resolve. The precedence logic
- * itself is pinned at the Unit tier by `ExcerptResolverTest`, which the package's
- * own gate does run; what only this file can reach is that `PageEntryCreator`
- * actually writes the resolved value onto the entry.
+ * The precedence logic itself is pinned at the Unit tier by `ExcerptResolverTest`;
+ * this file checks, on the host app's own blueprints, that `PageEntryCreator`
+ * writes the resolved value onto the entry.
  *
  * @command  php artisan test vendor/uams-web/aether-wordpress-importer/tests/Feature/PageExcerptImportTest.php
  */

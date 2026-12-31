@@ -8,7 +8,6 @@ declare(strict_types=1);
  * @command  php vendor/bin/pest tests/Integration/SavedRootLinksTest.php
  */
 
-use App\Services\BardContentSanitizer;
 use Illuminate\Support\Facades\Artisan;
 use Statamic\Entries\Entry;
 use Statamic\Facades\Collection as CollectionFacade;
@@ -24,11 +23,6 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\SavedLinks\SiteLin
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\EndingLinkFieldtype;
-
-// Running any command builds every command the addon registers, and the import command needs a host-app class
-if (! class_exists(BardContentSanitizer::class)) {
-    require_once __DIR__.'/../Support/IdeStubs/App/Services/BardContentSanitizer.php';
-}
 
 uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
 

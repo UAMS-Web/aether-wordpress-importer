@@ -45,9 +45,7 @@ function libxmlModeAssetImporter(): AssetImporter
 /**
  * A ContentProcessor built without its constructor.
  *
- * The constructor makes the host app's `App\Services\BardContentSanitizer`,
- * which this package's standalone suite does not have, so a pass-through
- * sanitizer stands in for it. Nothing here depends on sanitizing.
+ * Only the two parsers these tests read are set.
  */
 function libxmlModeContentProcessor(): ContentProcessor
 {
@@ -55,19 +53,6 @@ function libxmlModeContentProcessor(): ContentProcessor
 
     (new ReflectionProperty(ContentProcessor::class, 'pageBuilderParser'))->setValue($processor, new PageBuilderParser);
     (new ReflectionProperty(ContentProcessor::class, 'shortcodeProcessor'))->setValue($processor, new ShortcodeProcessor);
-    (new ReflectionProperty(ContentProcessor::class, 'bardContentSanitizer'))->setValue($processor, new class
-    {
-        /**
-         * Return the Bard field unchanged.
-         *
-         * @param  array<int|string, mixed>  $field  The Bard field
-         * @return array<int|string, mixed> The same field
-         */
-        public function sanitize(array $field): array
-        {
-            return $field;
-        }
-    });
 
     return $processor;
 }

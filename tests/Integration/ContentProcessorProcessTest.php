@@ -8,17 +8,15 @@ declare(strict_types=1);
  * reusable content through the page builder parser node by node, and converts
  * everything else to Bard through `TextProcessor::processForBard()`, with WpAutoP
  * only for Classic Editor content; and that it reports the blocks nothing
- * handled, and sanitizes what it returns.
+ * handled.
  *
  * The page builder parser is a fake that records each call and returns results
- * scripted per node, the sanitizer is a fake that marks what it was given, and
- * the link processor is faked through TextProcessor's processor cache so the
+ * scripted per node, and the link processor is faked through TextProcessor's processor cache so the
  * Bard path's arguments can be read.
  *
  * @command  php vendor/bin/pest tests/Integration/ContentProcessorProcessTest.php
  */
 
-use App\Services\BardContentSanitizer;
 use Illuminate\Support\Facades\Log;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -37,12 +35,6 @@ use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
 
 uses(StatamicTestCase::class);
-
-// The constructor makes the host app's sanitizer; outside the host app, load the
-// pass-through stand-in the package keeps for analysis
-if (! class_exists(BardContentSanitizer::class)) {
-    require_once __DIR__.'/../Support/IdeStubs/App/Services/BardContentSanitizer.php';
-}
 
 /**
  * A short label for a node: its kind and its text.
@@ -215,42 +207,17 @@ class ContentProcessFakeLinks extends LinkProcessor
 }
 
 /**
- * A sanitizer that appends a marker to every Bard list it is given, or returns
- * null when told to.
- */
-class ContentProcessFakeSanitizer
-{
-    /**
-     * Whether sanitize() returns null.
-     */
-    public bool $returnNull = false;
-
-    /**
-     * Return the list with a marker appended, or null.
-     *
-     * @param  array<int|string, mixed>  $field
-     * @return ?array<int|string, mixed>
-     */
-    public function sanitize(array $field): ?array
-    {
-        return $this->returnNull ? null : [...$field, 'sanitized'];
-    }
-}
-
-/**
  * The fakes for one test.
  *
- * @return array{processor: ContentProcessor, builder: ContentProcessFakePageBuilder, shortcodes: ContentProcessFakeShortcodes, links: ContentProcessFakeLinks, sanitizer: ContentProcessFakeSanitizer}
+ * @return array{processor: ContentProcessor, builder: ContentProcessFakePageBuilder, shortcodes: ContentProcessFakeShortcodes, links: ContentProcessFakeLinks}
  */
 function contentProcessFakes(): array
 {
     $builder = new ContentProcessFakePageBuilder;
     $shortcodes = new ContentProcessFakeShortcodes;
     $links = new ContentProcessFakeLinks;
-    $sanitizer = new ContentProcessFakeSanitizer;
 
     $processor = new ContentProcessor($builder, $shortcodes);
-    (new ReflectionProperty(ContentProcessor::class, 'bardContentSanitizer'))->setValue($processor, $sanitizer);
 
     (new ReflectionProperty(TextProcessor::class, 'cachedProcessors'))->setValue(null, [
         'bardParser' => new BardParser,
@@ -260,7 +227,7 @@ function contentProcessFakes(): array
         'imageProcessor' => new ImageProcessor,
     ]);
 
-    return ['processor' => $processor, 'builder' => $builder, 'shortcodes' => $shortcodes, 'links' => $links, 'sanitizer' => $sanitizer];
+    return ['processor' => $processor, 'builder' => $builder, 'shortcodes' => $shortcodes, 'links' => $links];
 }
 
 /**
@@ -344,6 +311,15 @@ it('records the page\'s context and returns nothing for empty content', function
         ->and(ProcessingContext::getWordPressPostId())->toBe('42');
 });
 
+it('never starts the page builder for a page with no text', function (string $content): void {
+    $fakes = contentProcessFakes();
+
+    $result = contentProcess($fakes['processor'], $content, 'pages', ['blueprint' => 'landing_page']);
+
+    expect($result)->toBe(['content' => [], 'page_builder' => []])
+        ->and($fakes['builder']->calls)->toBe([['reset']]);
+})->with(['nothing' => [''], 'only spaces and line breaks' => [" \n\t "]]);
+
 it('names the post after its slug, its title, its id, or nothing, unless it already has a name', function (array $data, ?string $slug, string $title, string $id, string $name): void {
     $fakes = contentProcessFakes();
 
@@ -386,7 +362,6 @@ it('converts Classic Editor content to Bard with WpAutoP, passing the page\'s co
             'content' => [
                 ['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'One']], 'attrs' => ['id' => null]],
                 ['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'Two']], 'attrs' => ['id' => null]],
-                'sanitized',
             ],
             'page_builder' => [],
         ])
@@ -438,15 +413,8 @@ it('converts nothing for an ACF page in a collection named page', function (): v
 
     $result = contentProcess($fakes['processor'], '<!-- wp:acf/thing {"name":"acf/thing"} /--><p>A</p>', 'page');
 
-    expect($result)->toBe(['content' => ['sanitized'], 'page_builder' => []])
+    expect($result)->toBe(['content' => [], 'page_builder' => []])
         ->and($fakes['links']->calls)->toBe([]);
-});
-
-it('returns empty Bard content when the sanitizer returns nothing', function (): void {
-    $fakes = contentProcessFakes();
-    $fakes['sanitizer']->returnNull = true;
-
-    expect(contentProcess($fakes['processor'], '<p>A</p>')['content'])->toBe([]);
 });
 
 it('parses page builder content for a page or reusable content that carries a page builder block', function (string $content, string $collection, array $data): void {
@@ -491,7 +459,6 @@ it('converts to Bard what carries no page builder block, or sits outside pages a
 
 it('puts text outside a page\'s blocks in a row under the page\'s hidden title', function (array $data, string $heading): void {
     $processor = new ContentProcessor(new PageBuilderParser);
-    (new ReflectionProperty(ContentProcessor::class, 'bardContentSanitizer'))->setValue($processor, new ContentProcessFakeSanitizer);
 
     $rows = contentProcess($processor, '<!-- wp:paragraph --><p>Loose text</p><!-- /wp:paragraph -->', 'pages', ['blueprint' => 'landing_page', ...$data])['page_builder'];
     $row = is_array($rows[0] ?? null) ? $rows[0] : [];
@@ -619,7 +586,6 @@ it('finishes the page builder content once, after reading each node once', funct
 
 it('imports each piece of a page once, whatever the page ends with', function (string $content, array $outline): void {
     $processor = new ContentProcessor(new PageBuilderParser);
-    (new ReflectionProperty(ContentProcessor::class, 'bardContentSanitizer'))->setValue($processor, new ContentProcessFakeSanitizer);
 
     $rows = contentProcess($processor, $content, 'pages', ['blueprint' => 'landing_page'])['page_builder'];
 
@@ -689,36 +655,17 @@ it('keeps text nested past libxml\'s default depth in content with block comment
     expect(contentProcessParses($fakes['builder'])[1][2] ?? null)->toBe('b:deep');
 });
 
-it('sanitizes the Bard fields of each page builder set, and of the sets nested in them', function (): void {
+it('adds no quote marks to text that starts or ends like a YAML separator', function (string $text): void {
     $fakes = contentProcessFakes();
-    $fakes['builder']->finalized = [
-        'loose',
-        [
-            'type' => 'block',
-            'body' => [['type' => 'paragraph']],
-            'text' => [['type' => 'text']],
-            'description' => [['type' => 'd']],
-            'other' => [['type' => 'o']],
-            'content' => [['type' => 'inner', 'text' => [['type' => 't']]]],
-        ],
-        ['type' => 'block', 'body' => 'not a field', 'content' => 'not content'],
-    ];
+    $body = [['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => $text]]]];
+    $fakes['builder']->finalized = [['type' => 'block', 'body' => $body]];
 
-    $result = contentProcess($fakes['processor'], '</p>', 'pages', ['blueprint' => 'landing_page']);
+    $bard = contentProcess($fakes['processor'], "<p>{$text}</p>")['content'];
 
-    expect($result['page_builder'])->toBe([
-        'loose',
-        [
-            'type' => 'block',
-            'body' => [['type' => 'paragraph'], 'sanitized'],
-            'text' => [['type' => 'text'], 'sanitized'],
-            'description' => [['type' => 'd'], 'sanitized'],
-            'other' => [['type' => 'o']],
-            'content' => [['type' => 'inner', 'text' => [['type' => 't'], 'sanitized']], 'sanitized'],
-        ],
-        ['type' => 'block', 'body' => 'not a field', 'content' => 'not content'],
-    ]);
-});
+    expect(json_encode($bard))->toContain('"text":'.json_encode($text))
+        ->and(contentProcess($fakes['processor'], '</p>', 'pages', ['blueprint' => 'landing_page'])['page_builder'])
+        ->toBe([['type' => 'block', 'body' => $body]]);
+})->with(['...', '---', 'I just taught myself. So...', '...and then', "one\u{00A0}two"]);
 
 it('reports its unaddressed blocks together with the shortcode processor\'s', function (): void {
     $fakes = contentProcessFakes();

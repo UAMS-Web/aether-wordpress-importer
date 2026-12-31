@@ -35,9 +35,7 @@ uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
  * on disk, the way `PostReimportPreservesEntryIdTest` does, and read the slugs of
  * the entries it saved.
  *
- * `ContentProcessor` is mocked for the reason that file's docblock gives: its
- * constructor needs the host app's `BardContentSanitizer`, and content does not
- * bear on the slug.
+ * `ContentProcessor` is mocked because content does not bear on the slug.
  *
  * Base class: `StatamicTestCase` (`tests/Integration`).
  *

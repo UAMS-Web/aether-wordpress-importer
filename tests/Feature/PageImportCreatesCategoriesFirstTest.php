@@ -29,12 +29,8 @@ uses(WordPressImportTestCase::class);
  * filter", rendering every news post instead of the one category WordPress
  * asked for.
  *
- * **This is host-bound because the code under test is.** `createEntries()`
- * builds a `ContentProcessor`, which news-up `App\Services\BardContentSanitizer`
- * — a host-app class the minimal Statamic band cannot resolve. So the package's
- * own gate structurally cannot reach this ticket's acceptance criterion, and
- * this file is the only thing that verifies it. The dedup contract the fix rests
- * on is separately pinned at the Integration tier by `TermPassDedupKeyTest`.
+ * This runs `createEntries()` on the host app's own collections. The dedup contract
+ * the fix rests on is separately pinned at the Integration tier by `TermPassDedupKeyTest`.
  *
  * The fixture declares a category and **no page items**, so the assertion is
  * about the term pass rather than page creation, and the run is fast.

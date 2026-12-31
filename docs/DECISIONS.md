@@ -2164,3 +2164,13 @@ The standalone test bases now refuse stray HTTP: `StatamicTestCase` for `tests/I
 **Rejected: keep every saved link the export does not name.** A link removed in WordPress would never be removed here, which #818 decided against.
 
 **Rejected: keep the saved links only when the export names none in the field.** It loses a link only the other post names wherever the entry's own post names another.
+
+## 2026-12-31 The YAML library quotes imported text, and the importer rewrites no file (#1344)
+
+**Decided by the project owner on 2026-12-31, on #1344.** A value that needs quotes in an entry's file gets them from the YAML library that writes the file. The parser keeps a non-breaking space as the character it is, and the library writes it double-quoted as `"\_"`. The importer no longer turns it into the two characters `\_`, no longer wraps text that starts or ends with `...` or `---` in quote marks, and no longer rewrites the entry files at the end of a run.
+
+**Why.** The two characters read back as a non-breaking space only from a double-quoted value. The library wrote them single-quoted, unquoted, or in a block of lines, and the rewrite at the end of the run reached only some of those shapes and no global set. In a second full import 189 texts in 79 files kept a literal `\_`, and 6 kept the added quote marks. Written by the library alone, each of these texts reads back unchanged.
+
+**Rejected: teach the rewrite the shapes it missed.** It would go on repairing, with patterns over text, a value the library writes correctly when it is given the real one.
+
+**Accepted cost.** Content imported by an earlier version keeps the characters until it is imported again.

@@ -10551,7 +10551,7 @@ function formidableAttributeMappingRepeaterProvider(): array
                                         'content' => [
                                             [
                                                 'type' => 'text',
-                                                'text' => "Foo.\_ Bar.",
+                                                'text' => "Foo.\u{00A0} Bar.",
                                             ],
                                         ],
                                     ],

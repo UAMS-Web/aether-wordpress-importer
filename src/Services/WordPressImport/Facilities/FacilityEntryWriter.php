@@ -485,10 +485,6 @@ abstract class FacilityEntryWriter
             return $current;
         }
 
-        if ($current === self::asStored($value)) {
-            return $current;
-        }
-
         // An address an editor saved may hold blank subfields, or the same ones in another order
         if ($handle === 'address' && \is_array($value) && \is_array($current) && self::sorted($current) === self::sorted($value)) {
             return $current;
@@ -500,24 +496,6 @@ abstract class FacilityEntryWriter
         }
 
         return $value;
-    }
-
-    /**
-     * Read a value as the stored entry gives it back.
-     *
-     * The Bard parser writes a non-breaking space as `\_`, which the saved YAML reads back as
-     * U+00A0, so a Bard value is compared in that form or it never matches on a re-run (#698).
-     *
-     * @param  mixed  $value  The value the importer writes
-     * @return mixed The value as a saved entry reads it
-     */
-    private static function asStored(mixed $value): mixed
-    {
-        if (\is_string($value)) {
-            return \str_replace('\\_', "\u{00A0}", $value);
-        }
-
-        return \is_array($value) ? \array_map(self::asStored(...), $value) : $value;
     }
 
     /**

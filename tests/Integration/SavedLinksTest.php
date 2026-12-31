@@ -9,7 +9,6 @@ declare(strict_types=1);
  * @command  php vendor/bin/pest tests/Integration/SavedLinksTest.php
  */
 
-use App\Services\BardContentSanitizer;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
@@ -30,11 +29,6 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\SavedLinks\SavedLi
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\EndingLinkFieldtype;
-
-// Running any command builds every command the addon registers, and the import command needs a host-app class
-if (! class_exists(BardContentSanitizer::class)) {
-    require_once __DIR__.'/../Support/IdeStubs/App/Services/BardContentSanitizer.php';
-}
 
 uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
 

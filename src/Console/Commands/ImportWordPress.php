@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace UAMSWeb\Aether\WordPressImporter\Console\Commands;
 
-use App\Services\BardContentSanitizer;
 use Illuminate\Console\Command;
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Support\Facades\Artisan;
@@ -198,7 +197,7 @@ class ImportWordPress extends Command
     use ReportsEmbeddedFormOrigins;
 
     /**
-     * Include the ReportsImportResults trait for the Bard sanitization and the content size report (#546).
+     * Include the ReportsImportResults trait for the content size report (#546).
      */
     use ReportsImportResults;
 
@@ -267,7 +266,6 @@ class ImportWordPress extends Command
      * @param  ReusableBlockCoordinator  $reusableBlockCoordinator  The ReusableBlockCoordinator instance
      * @param  CollectionStructureManager  $collectionStructureManager  The CollectionStructureManager instance
      * @param  DeferredProcessingCoordinator  $deferredProcessingCoordinator  The DeferredProcessingCoordinator instance
-     * @param  BardContentSanitizer  $bardContentSanitizer  The Bard content sanitizer service instance
      */
     public function __construct(
         protected XmlParser $xmlParser,
@@ -288,13 +286,11 @@ class ImportWordPress extends Command
         protected ReusableBlockCoordinator $reusableBlockCoordinator,
         protected CollectionStructureManager $collectionStructureManager,
         protected DeferredProcessingCoordinator $deferredProcessingCoordinator,
-        BardContentSanitizer $bardContentSanitizer,
         protected GravityFormsLoader $gravityFormsLoader,
         protected NinjaFormsLoader $ninjaFormsLoader,
         protected FormidableFormsLoader $formidableFormsLoader
     ) {
         parent::__construct();
-        $this->bardContentSanitizer = $bardContentSanitizer;
 
         // Initialize default mappings from static method
         $this->defaultMappings = self::getDefaultMappings();

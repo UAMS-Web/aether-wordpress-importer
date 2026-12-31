@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use App\Services\BardContentSanitizer;
 use Illuminate\Console\Command;
 use Illuminate\Console\OutputStyle;
 use Illuminate\Log\Events\MessageLogged;
@@ -34,17 +33,11 @@ use UAMSWeb\Aether\WordPressImporter\Tests\Support\CompilesCleanly;
 
 uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
 
-// The sanitizer is the host app's; standalone, the package's stub stands in for it
-if (! class_exists(BardContentSanitizer::class)) {
-    require_once __DIR__.'/../Support/IdeStubs/App/Services/BardContentSanitizer.php';
-}
-
 /**
- * Tests the `ImportWordPress` command's steps after the import: sanitizing the Bard content
- * written to entry files, importing the primary navigation menu, marking the site's navigation
- * as manual, and designating the site's department organization.
+ * Tests the `ImportWordPress` command's steps after the import: importing the primary
+ * navigation menu, marking the site's navigation as manual, and designating the site's department organization.
  *
- * Entries, collections and global sets are real, kept off disk; the sanitizer, the navigation
+ * Entries, collections and global sets are real, kept off disk; the navigation
  * selector and the navigation importer are recording stand-ins. The command is a subclass that
  * supplies the department crosswalk, since the recorded one ships empty, and it is built
  * without its constructor and given only what each step reads.
@@ -68,36 +61,6 @@ final class IwpiCommand extends ImportWordPress
     protected function departmentOrganizationMap(): DepartmentOrganizationMap
     {
         return $this->map;
-    }
-}
-
-/**
- * A sanitizer that flags raw files holding a marker, and appends one to what it sanitizes.
- */
-final class IwpiSanitizer extends BardContentSanitizer
-{
-    /**
-     * {@inheritDoc}
-     */
-    public function containsYamlSeparatorsInRawFile(string $fileContent): bool
-    {
-        return str_contains($fileContent, 'SEPARATOR');
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    public function containsUnquotedNbspTextInRawFile(string $fileContent): bool
-    {
-        return str_contains($fileContent, 'NBSP');
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    public function sanitizeRawFileContent(string $fileContent): string
-    {
-        return $fileContent."# sanitized\n";
     }
 }
 
@@ -199,7 +162,6 @@ function iwpiCommand(?IwpiSelector $selector = null, ?IwpiImporter $importer = n
     $set = static function (string $property, object $value) use ($command): void {
         (new ReflectionProperty(ImportWordPress::class, $property))->setValue($command, $value);
     };
-    $set('bardContentSanitizer', new IwpiSanitizer);
     $set('xmlParser', new XmlParser);
     $set('navigationMenuSelector', $selector ?? new IwpiSelector);
     $set('navigationMenuImporter', $importer ?? (new ReflectionClass(IwpiImporter::class))->newInstanceWithoutConstructor());
@@ -322,49 +284,6 @@ function iwpiOrganization(string $slug, bool $schemaSubject = true): string
 
     return $id;
 }
-
-it('sanitizes each entry file that needs it, across every collection', function (): void {
-    $separator = iwpiEntry('pages', 'separator', ['note' => 'SEPARATOR']);
-    $nbsp = iwpiEntry('posts', 'nbsp', ['note' => 'NBSP']);
-    $clean = iwpiEntry('pages', 'clean');
-    $cleanBefore = (string) file_get_contents($clean);
-    [$command, $buffer] = iwpiCommand();
-
-    $output = iwpiRun($command, $buffer, 'runBardContentSanitization');
-
-    expect($output)->toBe("Sanitizing Bard content in entries...\n  Sanitized 2 entries.\n")
-        ->and((string) file_get_contents($separator))->toEndWith("# sanitized\n")
-        ->and((string) file_get_contents($nbsp))->toEndWith("# sanitized\n")
-        ->and((string) file_get_contents($clean))->toBe($cleanBefore);
-});
-
-it('says how many entries it sanitized, in the singular for one', function (): void {
-    iwpiEntry('pages', 'separator', ['note' => 'SEPARATOR']);
-    [$command, $buffer] = iwpiCommand();
-
-    expect(iwpiRun($command, $buffer, 'runBardContentSanitization'))->toBe("Sanitizing Bard content in entries...\n  Sanitized 1 entry.\n");
-});
-
-it('skips an entry whose file is gone, and goes on to the next', function (): void {
-    $gone = iwpiEntry('pages', 'aaa-gone', ['note' => 'SEPARATOR']);
-    unlink($gone);
-    $after = iwpiEntry('pages', 'zzz-after', ['note' => 'SEPARATOR']);
-    [$command, $buffer] = iwpiCommand();
-
-    expect(iwpiRun($command, $buffer, 'runBardContentSanitization'))->toBe("Sanitizing Bard content in entries...\n  Sanitized 1 entry.\n")
-        ->and(file_exists($gone))->toBeFalse()
-        ->and((string) file_get_contents($after))->toEndWith("# sanitized\n");
-});
-
-it('says so when no entry needed sanitizing, skipping one whose file is gone', function (): void {
-    $gone = iwpiEntry('pages', 'gone', ['note' => 'SEPARATOR']);
-    unlink($gone);
-    iwpiEntry('pages', 'clean');
-    [$command, $buffer] = iwpiCommand();
-
-    expect(iwpiRun($command, $buffer, 'runBardContentSanitization'))->toBe("Sanitizing Bard content in entries...\n  No Bard content required sanitization.\n")
-        ->and(file_exists($gone))->toBeFalse();
-});
 
 it('skips the navigation menu when no menu is active in the primary position', function (): void {
     iwpiSettings();
