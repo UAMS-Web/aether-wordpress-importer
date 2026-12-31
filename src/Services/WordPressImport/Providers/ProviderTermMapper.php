@@ -35,6 +35,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryQue
  *   `member_of`, `clinical_hospital_affiliation` and
  *   `google_business_profile_clinical_category`, matched to existing terms by slug or
  *   title; none is created. Only the first ten categories are kept, the field's limit.
+ *   `ProviderMembershipRows` turns the `member_of` slugs into the field's rows (#1331).
  *
  * A term with no match, an id the export does not define, and a value that is not a
  * list of ids are reported.

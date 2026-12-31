@@ -204,6 +204,12 @@ A provider that is published in WordPress imports with `clinical_role_query` and
 
 A provider with any other status gets the two values only when it takes individual appointments or is a treatment team member.
 
+## A provider's professional memberships
+
+Each professional association a provider has in WordPress (`physician_associations`) imports as one row in **Professional Memberships** (`member_of`), when `membership_organizations` has a matching term. WordPress records no level, so a new row gets the level `member`.
+
+Importing the provider again keeps the row for each organization WordPress still names, with the level an editor chose. A row for an organization WordPress does not name is removed, except on an entry made by hand for the provider, which keeps all its rows. Memberships stored as a plain list by an earlier importer become rows.
+
 ## Podcast speaker mappings from providers
 
 When a provider has a podcast guest name in WordPress (`physician_podcast_name`), the import also adds a row to the podcast speaker mappings, the global set `uams-web/aether-media-embeds` reads to credit an episode's speakers. The row holds the name as entered in WordPress, is set to *People entry*, and points to the imported person. Several names separated by semicolons get one row each; a comma is part of a name.
