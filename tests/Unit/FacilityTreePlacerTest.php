@@ -27,15 +27,41 @@ test('an imported entry moves out of where it was, taking the curated entries un
     ]);
 });
 
-test('a null parent, or a parent missing from the tree, puts the entry at the root', function (): void {
-    $tree = [['entry' => 'campus', 'children' => [['entry' => 'tower']]]];
+test('an entry with no parent named keeps its place, and a new one or one whose parent is missing goes to the root', function (): void {
+    $tree = [['entry' => 'campus', 'children' => [['entry' => 'tower'], ['entry' => '7']]]];
+    $parents = ['tower' => null, '7' => null, 'annex' => null, 'deck' => 'gone'];
 
-    expect(new FacilityTreePlacer()->place($tree, ['tower' => null, 'deck' => 'gone']))->toBe([
-        ['entry' => 'campus'],
-        ['entry' => 'tower'],
+    expect(new FacilityTreePlacer()->place($tree, $parents))->toBe([
+        ['entry' => 'campus', 'children' => [['entry' => 'tower'], ['entry' => '7']]],
+        ['entry' => 'annex'],
         ['entry' => 'deck'],
-    ]);
+    ])
+        ->and(new FacilityTreePlacer()->parentsOf($tree, $parents))->toBe(['campus' => null, 'tower' => 'campus', 7 => 'campus', 'annex' => null, 'deck' => 'gone']);
 });
+
+test('a place the entry only kept gives way to the parent named for the entry above it', function (string ...$order): void {
+    $named = ['campus' => 'tower', 'tower' => null, 'wing' => null];
+    $parents = [];
+
+    foreach ($order as $id) {
+        $parents[$id] = $named[$id] ?? null;
+    }
+
+    $tree = [['entry' => 'campus', 'children' => [['entry' => 'tower', 'children' => [['entry' => 'wing']]]]]];
+    $placer = new FacilityTreePlacer;
+
+    // The tower is now above the campus. The wing stays under the tower
+    expect($placer->place($tree, $parents))->toBe([
+        ['entry' => 'tower', 'children' => [
+            ['entry' => 'campus'],
+            ['entry' => 'wing'],
+        ]],
+    ])
+        ->and($placer->cycles())->toBe([]);
+})->with([
+    'the entry above comes first' => ['campus', 'tower', 'wing'],
+    'the entry above comes last' => ['wing', 'tower', 'campus'],
+]);
 
 test('siblings keep their order and an entry new to the tree comes after them', function (): void {
     $tree = [['entry' => 'campus', 'children' => [['entry' => 'b'], ['entry' => 'a']]]];
@@ -62,7 +88,7 @@ test('an entry whose parent sits under it goes to the root and is reported', fun
     ])
         ->and($placer->cycles())->toBe(['tower']);
 
-    $placer->place($tree, ['tower' => null]);
+    $placer->place($tree, []);
 
     expect($placer->cycles())->toBe([]);
 });
