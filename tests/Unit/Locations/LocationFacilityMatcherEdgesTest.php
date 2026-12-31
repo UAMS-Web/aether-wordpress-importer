@@ -37,7 +37,7 @@ function edgeFacilityCategory(string $slug, string $name, string $taxonomy = 'bu
 
 it('reads the no-building term behind a term of another taxonomy', function (): void {
     expect(edgeFacilityMatcher([])->map([edgeFacilityCategory('central', 'Central', 'region'), edgeFacilityCategory('_none', 'None')]))
-        ->toBe(['data' => ['facility' => null], 'unreadable' => []]);
+        ->toBe(['data' => [], 'unreadable' => []]);
 });
 
 it('carries on past the no-building term, and reports every building after the first', function (): void {

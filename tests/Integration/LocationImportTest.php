@@ -1625,30 +1625,91 @@ it('writes no field for a deselected value on a first import', function (): void
         ->and($stored)->toHaveKey('phone');
 });
 
-it('clears an explicitly deselected specialty and building on a rerun', function (): void {
+it('clears an explicitly deselected specialty on a rerun', function (): void {
     locationImportRun();
     $original = locationEntry('main-clinic');
-    expect($original->get('schema_medicalspecialty'))->toBe(['Musculoskeletal'])
-        ->and($original->get('facility'))->toBe('facility-ed2');
+    expect($original->get('schema_medicalspecialty'))->toBe(['Musculoskeletal']);
 
-    $path = locationExport(extraMeta: ['schema_medicalspecialty_multiple' => serialize(['0'])]);
-    $xml = str_replace(
-        '<category domain="building" nicename="education-building-ii"><![CDATA[Education Building II]]></category>',
-        '<category domain="building" nicename="_none"><![CDATA[None]]></category>',
-        LocalFile::get($path),
-        $replacements
-    );
-    expect($replacements)->toBe(1);
-    LocalFile::put($path, $xml);
+    locationImportRun(path: locationExport(extraMeta: ['schema_medicalspecialty_multiple' => serialize(['0'])]));
+
+    $saved = locationEntry('main-clinic');
+    expect($saved->id())->toBe($original->id())
+        ->and(YAML::parse(LocalFile::get(locationEntryPath($saved))))->not->toHaveKey('schema_medicalspecialty');
+});
+
+it('keeps a facility added by hand, its answer and its floor, through two imports when WordPress names no building (#1347)', function (string $category, ?string $query, ?string $floor): void {
+    $path = locationBuildingExport($category, ['location_building_query' => $query, 'location_building_floor' => $floor]);
+    locationImportRun(path: $path);
+    $entry = locationEntry('main-clinic');
+    $kept = ['facility' => 'facility-by-hand', 'facility_query' => true, 'facility_level' => '3'];
+
+    foreach ($kept as $handle => $value) {
+        $entry->set($handle, $value);
+    }
+
+    expect($entry->save())->not->toBeFalse();
+
+    foreach ([1, 2] as $ignored) {
+        locationImportRun(path: $path);
+
+        expect(locationFacilityFields('main-clinic'))->toBe($kept);
+    }
+})->with([
+    'no term' => ['', null, null],
+    'the no-building term' => ['<category domain="building" nicename="_none"><![CDATA[None]]></category>', '0', '0'],
+    'the no-building term with the switch on' => ['<category domain="building" nicename="_none"><![CDATA[None]]></category>', '1', '2'],
+]);
+
+it('gives a new location with no building the values WordPress has (#1347)', function (): void {
+    locationImportRun(path: locationBuildingExport('<category domain="building" nicename="_none"><![CDATA[None]]></category>', ['location_building_query' => '0', 'location_building_floor' => '0']));
+
+    expect(locationFacilityFields('main-clinic'))->toBe(['facility' => null, 'facility_query' => false, 'facility_level' => 'false']);
+});
+
+it('replaces a facility added by hand with the building WordPress names (#1347)', function (): void {
+    $path = locationExport(extraMeta: ['location_building_query' => '1', 'location_building_floor' => '2']);
+    locationImportRun(path: $path);
+    $entry = locationEntry('main-clinic');
+    $entry->set('facility', 'facility-by-hand')->set('facility_query', false)->set('facility_level', '3');
+    expect($entry->save())->not->toBeFalse();
 
     locationImportRun(path: $path);
 
-    $saved = locationEntry('main-clinic');
-    $stored = YAML::parse(LocalFile::get(locationEntryPath($saved)));
-    expect($saved->id())->toBe($original->id())
-        ->and($stored)->not->toHaveKey('schema_medicalspecialty')
-        ->and($stored)->not->toHaveKey('facility');
+    expect(locationFacilityFields('main-clinic'))->toBe(['facility' => 'facility-ed2', 'facility_query' => true, 'facility_level' => '2']);
 });
+
+it('keeps the facility when the building WordPress names has no entry, and still reports it (#1347)', function (): void {
+    $path = locationBuildingExport('<category domain="building" nicename="lost-tower"><![CDATA[Lost Tower]]></category>', ['location_building_query' => '1', 'location_building_floor' => '2']);
+    locationImportRun(path: $path);
+    $entry = locationEntry('main-clinic');
+    $entry->set('facility', 'facility-by-hand')->set('facility_level', '3');
+    expect($entry->save())->not->toBeFalse();
+    ImportWarningManager::clearWarnings();
+
+    $run = locationImportRun(path: $path);
+
+    // The floor is the one WordPress gives for the building it names
+    expect(locationFacilityFields('main-clinic'))->toBe(['facility' => 'facility-by-hand', 'facility_query' => true, 'facility_level' => '2'])
+        ->and($run['output'])->toContain("building 'lost-tower' (Lost Tower) has no facilities entry");
+});
+
+it('keeps a child\'s own facility only when WordPress names no building for it (#1347)', function (string $category, array $switches, ?string $expected): void {
+    /** @var array<string, string> $switches */
+    $path = locationExport(pharmacyMeta: $switches, pharmacyCategories: "  {$category}\n");
+    locationImportRun(path: $path);
+    $entry = locationEntry('pharmacy');
+    $entry->set('facility', 'facility-by-hand');
+    expect($entry->save())->not->toBeFalse();
+
+    locationImportRun(path: $path);
+
+    expect(locationEntry('pharmacy')->get('facility'))->toBe($expected);
+})->with([
+    'no building named' => ['', [], 'facility-by-hand'],
+    'a building named, taken from the parent' => ['<category domain="building" nicename="lost-tower"><![CDATA[Lost Tower]]></category>', [], null],
+    'an unmatched building of its own' => ['<category domain="building" nicename="lost-tower"><![CDATA[Lost Tower]]></category>', ['location_address_override_parent' => '1', 'location_address_override_parent_facility' => '1'], 'facility-by-hand'],
+    'a matched building of its own' => ['<category domain="building" nicename="education-building-ii"><![CDATA[Education Building II]]></category>', ['location_address_override_parent' => '1', 'location_address_override_parent_facility' => '1'], 'facility-ed2'],
+]);
 
 it('drops a parking inheritance set by hand when an overwrite finds a body of formatting only (#818)', function (string $blank): void {
     locationImportRun();
@@ -2548,6 +2609,41 @@ function locationRemoveTree(string $path): void
     }
 
     rmdir($path);
+}
+
+/**
+ * The fixture export with the main clinic's building term replaced.
+ *
+ * @param  string  $category  The category element to write in its place, or an empty string for none
+ * @param  array<string, ?string>  $meta  Overrides for the main clinic; null leaves a field out
+ * @return string The export path
+ */
+function locationBuildingExport(string $category, array $meta): string
+{
+    $path = locationExport(extraMeta: $meta);
+    $xml = str_replace(
+        '<category domain="building" nicename="education-building-ii"><![CDATA[Education Building II]]></category>',
+        $category,
+        LocalFile::get($path),
+        $replacements
+    );
+    expect($replacements)->toBe(1);
+    LocalFile::put($path, $xml);
+
+    return $path;
+}
+
+/**
+ * A saved location's facility, its answer and its floor.
+ *
+ * @param  string  $slug  The location's slug
+ * @return array<string, mixed> The stored values
+ */
+function locationFacilityFields(string $slug): array
+{
+    $entry = locationEntry($slug);
+
+    return ['facility' => $entry->get('facility'), 'facility_query' => $entry->get('facility_query'), 'facility_level' => $entry->get('facility_level')];
 }
 
 /**

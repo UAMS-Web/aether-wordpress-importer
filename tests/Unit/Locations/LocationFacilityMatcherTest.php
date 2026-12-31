@@ -37,11 +37,13 @@ it('matches a building by slug, then by title', function (): void {
         ->and(facilityMatcher()->map([buildingCategory('winthrop-p-rockefeller-cancer-institute', 'Winthrop P. Rockefeller Cancer Institute')])['data'])->toBe(['facility' => 'e-cancer']);
 });
 
-it('distinguishes the no-building term from unrelated terms', function (): void {
-    expect(facilityMatcher()->map([buildingCategory('_none', 'None'), ['taxonomy' => 'region', 'slug' => 'central', 'name' => 'Central']]))
-        ->toBe(['data' => ['facility' => null], 'unreadable' => []])
-        ->and(facilityMatcher()->map([['taxonomy' => 'region', 'slug' => 'central', 'name' => 'Central']]))
-        ->toBe(['data' => [], 'unreadable' => []]);
+it('takes neither the no-building term nor another taxonomy for a building', function (): void {
+    $region = ['taxonomy' => 'region', 'slug' => 'central', 'name' => 'Central'];
+    $building = buildingCategory('education-building-ii', 'Ed II');
+
+    expect(facilityMatcher()->map([buildingCategory('_none', 'None'), $region]))->toBe(['data' => [], 'unreadable' => []])
+        ->and(LocationFacilityMatcher::buildings([buildingCategory('_none', 'None'), $region]))->toBe([])
+        ->and(LocationFacilityMatcher::buildings([$region, buildingCategory('_none', 'None'), $building]))->toBe([$building]);
 });
 
 it('reports a building with no entry, or a title matching more than one', function (): void {

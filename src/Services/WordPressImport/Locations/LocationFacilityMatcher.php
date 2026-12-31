@@ -17,8 +17,8 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryQue
  * The building terms are imported as `points_of_interest` entries by the building import (#55),
  * which keeps each term's slug, or matches an existing entry by slug and then by title.
  * This looks the entry up the same way, among the building family only, and writes its id
- * to `facility`. No entry is created. An explicit `_none` term clears the saved facility
- * on a rerun. A term with no building-family entry is reported, a parking entry that
+ * to `facility`. No entry is created. The `_none` term names no building, as having no term
+ * does, and an overwritten location then keeps the facility it has (#1347). A term with no building-family entry is reported, a parking entry that
  * carries its name included, because the field does not offer one.
  */
 final class LocationFacilityMatcher
@@ -88,27 +88,33 @@ final class LocationFacilityMatcher
     }
 
     /**
+     * Get the terms that name a building, which `_none` does not.
+     *
+     * @param  list<array{taxonomy: string, slug: string, name: string}>  $categories  The location's `<category>` elements
+     * @return list<array{taxonomy: string, slug: string, name: string}> The building terms
+     */
+    public static function buildings(array $categories): array
+    {
+        return array_values(array_filter(
+            $categories,
+            static fn (array $category): bool => $category['taxonomy'] === 'building' && $category['slug'] !== self::NONE
+        ));
+    }
+
+    /**
      * Match a location's building terms.
      *
      * @param  list<array{taxonomy: string, slug: string, name: string}>  $categories  The location's `<category>` elements
-     * @return array{data: array<string, ?string>, unreadable: list<string>} The facility id (null when explicitly deselected), with unmatched terms
+     * @return array{data: array<string, string>, unreadable: list<string>} The facility id, with unmatched terms
      */
     public function map(
         array $categories
     ): array {
-        $buildings = array_values(array_filter($categories, static fn (array $category): bool => $category['taxonomy'] === 'building'));
-        if (\count($buildings) === 1 && $buildings[0]['slug'] === self::NONE) {
-            return ['data' => ['facility' => null], 'unreadable' => []];
-        }
-
+        $buildings = self::buildings($categories);
         $data = [];
         $unreadable = [];
 
         foreach ($buildings as $category) {
-            if ($category['slug'] === self::NONE) {
-                continue;
-            }
-
             $label = "building '{$category['slug']}' ({$category['name']})";
             $matches = $this->match($category['slug'], $category['name']);
 
