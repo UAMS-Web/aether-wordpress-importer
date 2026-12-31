@@ -1371,13 +1371,16 @@ it('matches the migration API fixture taxonomy terms of #36 to #46, and reports 
         }, array_combine($attachedKeys, $attachedKeys));
     }
 
+    // One attached term the export does not define
+    $providers[1]['terms']['board'][] = ['term_id' => 999, 'name' => 'Fixture Gone', 'slug' => 'fixture-gone', 'parent' => 0, 'description' => ''];
+
     ImportWarningManager::clearWarnings();
     providerImportRun(path: MigrationApiFixtures::wxr(['provider' => $providers], $terms));
 
     expect($stored['certifications'])->toBe([['other_certification', 'example-board-1']])
         ->and($values())->toBe([...$stored, 'clinical_hospital_affiliation' => null])
         ->and(json_encode(ImportWarningManager::getWarnings('content', 'provider_values_not_imported')))
-        ->toContain("association 'example-association-2'", "board 'example-board-2'", "recognition 'example-recognition-2'")
+        ->toContain("physician_boards: attached term 'fixture-gone' (Fixture Gone) is not in the export", "association 'example-association-2'", "board 'example-board-2'", "recognition 'example-recognition-2'")
         ->not->toContain("affiliation 'example-affiliation-2'");
 
     // Nothing was created: the host holds only what was seeded
