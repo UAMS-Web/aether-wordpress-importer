@@ -25,7 +25,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPres
  *
  * @phpstan-import-type Source from WordPressSource
  *
- * @phpstan-type Index array{hand_made: array<string, true>, source: array<string, list<string>>, npi: array<string, list<string>>, address: array<string, list<string>>}
+ * @phpstan-type Index array{hand_made: array<string, string>, source: array<string, list<string>>, npi: array<string, list<string>>, address: array<string, list<string>>}
  */
 final class ExistingPeople
 {
@@ -37,7 +37,7 @@ final class ExistingPeople
     /**
      * What each collection's entries hold on each site: the entry IDs, by value.
      *
-     * @var array<string, Index>
+     * @var array<string, array<string, Index>>
      */
     private array $indexes = [];
 
@@ -58,7 +58,7 @@ final class ExistingPeople
         mixed $npi,
         string $address
     ): array {
-        $index = $this->indexes[$collection.'|'.$site] ??= self::read($collection, $site);
+        $index = $this->indexes[$collection][$site] ??= self::read($collection, $site);
         $matched = $source === null ? null : self::entry($index['source'][self::sourceKey($source)][0] ?? null);
 
         if ($matched instanceof Entry) {
@@ -101,7 +101,10 @@ final class ExistingPeople
      */
     private static function read(string $collection, string $site): array
     {
-        $index = ['hand_made' => [], 'source' => [], 'npi' => [], 'address' => []];
+        $handMade = [];
+        $sources = [];
+        $npis = [];
+        $addresses = [];
 
         $query = EntryQueryHelper::query();
         $query->where('collection', $collection);
@@ -125,11 +128,11 @@ final class ExistingPeople
             }
 
             if (! HandMadeSlugHolder::hasImportedId($entry)) {
-                $index['hand_made'][$id] = true;
+                $handMade[$id] = $id;
                 $source = WordPressSource::read($entry->get(WordPressSource::KEY));
 
                 if ($source !== null) {
-                    $index['source'][self::sourceKey($source)][] = $id;
+                    $sources[self::sourceKey($source)][] = $id;
                 }
             }
 
@@ -138,15 +141,15 @@ final class ExistingPeople
 
             // An empty value names nobody
             if ($npi !== '') {
-                $index['npi'][$npi][] = $id;
+                $npis[$npi][] = $id;
             }
 
             if ($address !== '') {
-                $index['address'][$address][] = $id;
+                $addresses[$address][] = $id;
             }
         }
 
-        return $index;
+        return ['hand_made' => $handMade, 'source' => $sources, 'npi' => $npis, 'address' => $addresses];
     }
 
     /**

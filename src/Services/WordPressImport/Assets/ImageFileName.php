@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets;
 
 use Statamic\Assets\Asset;
-use Statamic\Assets\AssetUploader;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 
 /**
@@ -44,6 +43,9 @@ final class ImageFileName
      */
     public static function needsExtension(string $container, string $path): bool
     {
+        // Both sides are text that is no number, so a loose comparison gives the same answer
+        // owner: @joshdaugherty, review: 2027-03-30
+        // @pest-mutate-ignore: TrueToFalse
         return $container === self::CONTAINER
             && ! \in_array(\strtolower(\pathinfo($path, PATHINFO_EXTENSION)), [...Asset::IMAGE_EXTENSIONS, 'svg'], true);
     }
@@ -57,9 +59,12 @@ final class ImageFileName
      */
     public static function fromContent(string $path, string $file): ?string
     {
+        // A type is text that is no number, or false, which equals none of them, so a loose comparison finds the same
+        // owner: @joshdaugherty, review: 2027-03-30
+        // @pest-mutate-ignore: TrueToFalse
         $extension = \array_search(\mime_content_type($file), self::TYPES, true);
 
-        return $extension === false ? null : self::withExtension($path, $extension);
+        return $extension === false ? null : "{$path}.{$extension}";
     }
 
     /**
@@ -77,21 +82,5 @@ final class ImageFileName
             'path' => $path,
             'page_url' => $pageUrl,
         ]);
-    }
-
-    /**
-     * Add an extension to a path, as Statamic stores the result.
-     *
-     * @param  string  $path  The path
-     * @param  string  $extension  The extension
-     */
-    private static function withExtension(string $path, string $extension): string
-    {
-        $name = \basename($path);
-
-        // Statamic replaces some characters as it stores a file, so a later run looks for the stored name
-        $stored = AssetUploader::getSafeFilename($name);
-
-        return \substr($path, 0, -\strlen($name)).(\is_string($stored) ? $stored : $name).'.'.$extension;
     }
 }
