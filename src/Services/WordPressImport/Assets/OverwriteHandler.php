@@ -98,8 +98,8 @@ class OverwriteHandler
         ?string $creator = null,
         ?string $attachmentPageUrl = null
     ): ?string {
-        // An earlier import may have added the image's extension (#1301)
-        $path = ImageFileName::stored('images', $path, $pageUrl);
+        // An earlier import may have stored it under another name (#1306)
+        $path = StoredAssetPath::find($url, 'images', $path, $pageUrl);
 
         // Extract the original filename from the path
         $originalFilename = basename($path);
@@ -274,8 +274,8 @@ class OverwriteHandler
             $site
         );
 
-        // An earlier import may have added the image's extension (#1301)
-        $path = ImageFileName::stored($container, $path, $pageUrl);
+        // An earlier import may have stored it under another name (#1306)
+        $path = StoredAssetPath::find($url, $container, $path, $pageUrl);
 
         // Extract the original filename from the path
         $originalFilename = basename($path);

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets;
 
 use Statamic\Assets\Asset;
-use Statamic\Assets\AssetUploader;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 
 /**
@@ -27,7 +26,7 @@ final class ImageFileName
      *
      * @var array<string, string>
      */
-    private const array TYPES = [
+    public const array TYPES = [
         'jpg' => 'image/jpeg',
         'png' => 'image/png',
         'gif' => 'image/gif',
@@ -52,32 +51,6 @@ final class ImageFileName
     }
 
     /**
-     * Find the path an earlier import stored an image under, when it added the extension.
-     *
-     * @param  string  $container  The asset container handle
-     * @param  string  $path  The path the image's address gives
-     * @param  ?string  $pageUrl  The page the image is for, for the log
-     * @return string The stored path, or the given one when nothing is stored under another
-     */
-    public static function stored(string $container, string $path, ?string $pageUrl): string
-    {
-        // A file stored under the address's own name keeps it
-        if (! self::needsExtension($container, $path) || self::exists($container, $path, $pageUrl)) {
-            return $path;
-        }
-
-        foreach (\array_keys(self::TYPES) as $extension) {
-            $candidate = self::withExtension($path, $extension);
-
-            if (self::exists($container, $candidate, $pageUrl)) {
-                return $candidate;
-            }
-        }
-
-        return $path;
-    }
-
-    /**
      * Name a downloaded image by the type of its content.
      *
      * @param  string  $path  The path the image's address gives
@@ -91,7 +64,7 @@ final class ImageFileName
         // @pest-mutate-ignore: TrueToFalse
         $extension = \array_search(\mime_content_type($file), self::TYPES, true);
 
-        return $extension === false ? null : self::withExtension($path, $extension);
+        return $extension === false ? null : "{$path}.{$extension}";
     }
 
     /**
@@ -109,33 +82,5 @@ final class ImageFileName
             'path' => $path,
             'page_url' => $pageUrl,
         ]);
-    }
-
-    /**
-     * Add an extension to a path, as Statamic stores the result.
-     *
-     * @param  string  $path  The path
-     * @param  string  $extension  The extension
-     */
-    private static function withExtension(string $path, string $extension): string
-    {
-        $name = \basename($path);
-
-        // Statamic replaces some characters as it stores a file, so a later run looks for the stored name
-        $stored = AssetUploader::getSafeFilename($name);
-
-        return \substr($path, 0, -\strlen($name)).(\is_string($stored) ? $stored : $name).'.'.$extension;
-    }
-
-    /**
-     * Whether an asset is stored under a path.
-     *
-     * @param  string  $container  The asset container handle
-     * @param  string  $path  The path
-     * @param  ?string  $pageUrl  The page the image is for, for the log
-     */
-    private static function exists(string $container, string $path, ?string $pageUrl): bool
-    {
-        return AssetUtils::findAssetSafely("{$container}::{$path}", $container, $path, $pageUrl, 'ImageFileName::stored') instanceof Asset;
     }
 }
