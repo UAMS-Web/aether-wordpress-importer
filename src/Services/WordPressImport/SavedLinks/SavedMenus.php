@@ -23,7 +23,7 @@ final class SavedMenus
     /**
      * How many links were changed.
      */
-    private int $changed = 0;
+    private int $changed;
 
     /**
      * The links typed from the root that were left, because the root site has a page there.
@@ -84,15 +84,11 @@ final class SavedMenus
         MenuLinks $links
     ): array {
         foreach ($items as $position => $item) {
-            if (! \is_array($item)) {
-                continue;
-            }
-
-            if (\is_string($item['url'] ?? null)) {
+            if (\is_array($item) && \is_string($item['url'] ?? null)) {
                 $item = $this->item($item, $item['url'], $links);
             }
 
-            if (\is_array($item['children'] ?? null)) {
+            if (\is_array($item) && \is_array($item['children'] ?? null)) {
                 $item['children'] = $this->items($item['children'], $links);
             }
 
@@ -155,6 +151,9 @@ final class SavedMenus
             return null;
         }
 
+        // Any text that is no address is read the same as an empty one
+        // owner: @joshdaugherty, review: 2027-03-30
+        // @pest-mutate-ignore: EmptyStringToNotEmpty
         return $keys->count() === 1 ? 'https://'.$key : '';
     }
 }

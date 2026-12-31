@@ -49,10 +49,10 @@ final class HandMadePerson
      */
     public static function merge(Entry $person, array $data): array
     {
-        $links = \array_column(ProviderRelationshipMapper::RELATIONSHIPS, 'field');
+        $links = \array_flip(\array_column(ProviderRelationshipMapper::RELATIONSHIPS, 'field'));
 
-        foreach ($data as $field => $imported) {
-            if (! \is_string($field) || \in_array($field, self::IMPORTED, true) || ! self::holds($person, $field)) {
+        foreach (\array_diff_key($data, \array_flip(self::IMPORTED)) as $field => $imported) {
+            if (! \is_string($field) || ! self::holds($person, $field)) {
                 continue;
             }
 
@@ -62,7 +62,7 @@ final class HandMadePerson
                 ! \is_array($held) || ! \is_array($imported) => $held,
                 $field === 'job_title' => self::withTitles($held, $imported),
                 $field === 'person_name' => self::withMiddleName($held, $imported),
-                \in_array($field, $links, true) => [...$held, ...\array_filter($imported, static fn (mixed $id): bool => ! \in_array($id, $held, true))],
+                isset($links[$field]) => [...$held, ...\array_filter($imported, static fn (mixed $id): bool => ! \in_array($id, $held, true))],
                 default => $held,
             };
         }
@@ -100,11 +100,10 @@ final class HandMadePerson
     {
         $one = self::given($one);
         $other = self::given($other);
-        $departments = [$one['department'] ?? null, $other['department'] ?? null];
 
         return ($one['type'] ?? null) === ($other['type'] ?? null)
             && ($one['title'] ?? null) === ($other['title'] ?? null)
-            && (\in_array(null, $departments, true) || $departments[0] === $departments[1]);
+            && (! isset($one['department'], $other['department']) || $one['department'] === $other['department']);
     }
 
     /**
