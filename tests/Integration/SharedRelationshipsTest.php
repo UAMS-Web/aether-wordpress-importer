@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use App\Services\BardContentSanitizer;
 use Illuminate\Support\Collection;
 use Statamic\Entries\Entry;
 use Statamic\Facades\Blueprint as BlueprintFacade;
@@ -57,12 +56,6 @@ const SHARED_BLUEPRINTS = [
     'provider_spotlight' => 'clinical_resources',
     'person' => 'people',
 ];
-
-// The content processor makes the host app's sanitizer; outside the host app, load the
-// pass-through stand-in the package keeps for analysis
-if (! class_exists(BardContentSanitizer::class)) {
-    require_once __DIR__.'/../Support/IdeStubs/App/Services/BardContentSanitizer.php';
-}
 
 beforeEach(function (): void {
     UnresolvedFindADocLinks::clear();

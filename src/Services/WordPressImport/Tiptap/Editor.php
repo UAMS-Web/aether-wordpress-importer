@@ -122,9 +122,6 @@ class Editor extends BaseEditor
         // Post-process to trim trailing whitespace from codeBlock text content
         $this->trimCodeBlockTextContent();
 
-        // Post-process to convert non-breaking spaces to escaped underscores
-        $this->convertNonBreakingSpaces();
-
         return $this;
     }
 
@@ -420,85 +417,6 @@ class Editor extends BaseEditor
             }
 
             unset($childNode);
-        }
-    }
-
-    /**
-     * Converts non-breaking spaces to escaped underscores in text nodes.
-     *
-     * Traverses the ProseMirror JSON document to identify `text` nodes and converts
-     * non-breaking spaces (U+00A0) to `\_` (escaped underscore) in their text content.
-     * This ensures that non-breaking spaces are preserved in a format that can be
-     * properly stored and displayed in Statamic Bard fields.
-     */
-    private function convertNonBreakingSpaces(): void
-    {
-        // Check if document is not an array
-        if (! \is_array($this->document)) {
-            // Exit early if document is invalid
-            return;
-        }
-
-        // Process the document recursively
-        $this->processNodeForNonBreakingSpaces($this->document);
-    }
-
-    /**
-     * Recursively processes nodes to convert non-breaking spaces to escaped
-     * underscores in text content.
-     *
-     * Traverses the JSON document, processing each node. For `text` nodes, it converts
-     * non-breaking spaces (U+00A0) to `\_` (escaped underscore) in their text content.
-     * Recursively processes child nodes to handle nested structures.
-     *
-     * @param  array<int|string, mixed>  &$node  The current node being processed (passed by reference)
-     */
-    private function processNodeForNonBreakingSpaces(
-        array &$node
-    ): void {
-        // Skip nodes that lack a type
-        if (
-            ! isset($node['type'])
-            || ! \is_string($node['type'])
-        ) {
-            // Skip invalid nodes
-            return;
-        }
-
-        // ---
-        // Process text nodes to convert non-breaking spaces
-        // ---
-
-        // Check if this is a text node with string text content
-        if (
-            $node['type'] === 'text'
-            && isset($node['text'])
-            && \is_string($node['text'])
-        ) {
-            // Convert non-breaking space (U+00A0) to escaped underscore
-            $node['text'] = \str_replace(
-                "\u{00A0}",
-                '\_',
-                $node['text']
-            );
-        }
-
-        // Check if node has content to process recursively
-        if (
-            isset($node['content'])
-            && \is_array($node['content'])
-        ) {
-            // Loop through child nodes for recursive processing
-            foreach ($node['content'] as &$child) {
-                if (! \is_array($child)) {
-                    continue;
-                }
-
-                // Recursively process each child node
-                $this->processNodeForNonBreakingSpaces($child);
-            }
-
-            unset($child);
         }
     }
 }

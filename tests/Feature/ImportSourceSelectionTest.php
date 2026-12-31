@@ -12,12 +12,10 @@ use UAMSWeb\Aether\WordPressImporter\Tests\Feature\HostTestCase;
  * The command gained `--source=wxr|api`. Both paths converge on `runImportForParts()` with a
  * list of real file paths, which is why no importer subsystem downstream had to change.
  *
- * **These are host-app-bound, and the reason is worth recording.** They look like they should
+ * **These are host-app-bound, and the reason was one host class.** They look like they should
  * be `Integration` tests — every one exits before a single entry is written, so none of them
- * needs real content. But the command cannot be *constructed* without the host app: resolving
- * it builds `ContentProcessor`, whose constructor instantiates `App\Services\BardContentSanitizer`,
- * which lives in `uams-statamic`. Attempted in `tests/Integration/` they fail at resolution
- * with `Class "App\Services\BardContentSanitizer" not found`, before any assertion runs.
+ * needs real content. But the command could not be *constructed* without the host app until
+ * #1344 removed `App\Services\BardContentSanitizer` from it.
  *
  * So this file does not run in package CI (`pest --testsuite=Unit,Integration`). Run it with
  * the `host-app-tests` skill. See `docs/DECISIONS.md` for why materialization is the seam, and

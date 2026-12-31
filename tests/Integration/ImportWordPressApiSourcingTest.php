@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use App\Services\BardContentSanitizer;
 use Illuminate\Console\OutputStyle;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
@@ -24,11 +23,6 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\SiteMana
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 
 uses(StatamicTestCase::class);
-
-// The sanitizer is the host app's; standalone, the package's stub stands in for it
-if (! class_exists(BardContentSanitizer::class)) {
-    require_once __DIR__.'/../Support/IdeStubs/App/Services/BardContentSanitizer.php';
-}
 
 /**
  * Tests how the `ImportWordPress` command sources content from the migration API: reading and

@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use App\Services\BardContentSanitizer;
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Config;
@@ -377,7 +376,6 @@ function importCommandRegisterWithDoubles(
         app(ReusableBlockCoordinator::class),
         app(CollectionStructureManager::class),
         app(DeferredProcessingCoordinator::class),
-        app(BardContentSanitizer::class),
         app(GravityFormsLoader::class),
         app(NinjaFormsLoader::class),
         app(FormidableFormsLoader::class)
@@ -1306,11 +1304,8 @@ it('imports a published page WP-Members gates as Editors Only, or unpublished wi
 // ---
 // `--network` on the interactive path (wordpress-importer-archive#1088).
 //
-// These live here rather than in `tests/Integration/` because the standalone harness cannot
-// construct this command at all: its dependency graph reaches `App\Services\BardContentSanitizer`
-// through `ContentProcessor`, and that class exists only in the host app. Measured, not
-// inferred — a probe under `StatamicTestCase` fails with `Class "App\Services\BardContentSanitizer"
-// not found`. So the six-job chain cannot execute a line of what these assert.
+// They were written here because the command could not be built outside the host app until
+// #1344 removed the last host class it was given.
 // ---
 
 it('does not ask for the network address when --network supplies it', function (): void {
@@ -1454,7 +1449,7 @@ it('refuses --minerva-generation on a file-sourced run rather than ignoring it',
 })->group('minerva-generation-option');
 
 // ---
-// Step 13 - the navigation and Bard passes run only for a type that declares them (#109)
+// Step 13 - the navigation pass runs only for a type that declares it (#109)
 // ---
 
 it('runs the navigation pass for a scoped page run', function (): void {
@@ -1471,11 +1466,10 @@ it('runs the navigation pass for a scoped page run', function (): void {
 
     expect($result['exit'])->toBe(0)
         ->and($result['output'])
-        ->toContain('Skipping navigation menu import - no active menu in primary navigation position')
-        ->toContain('Sanitizing Bard content in entries...');
+        ->toContain('Skipping navigation menu import - no active menu in primary navigation position');
 });
 
-it('skips the navigation and Bard passes for a redirect rule run, and never consults the menus', function (): void {
+it('skips the navigation pass for a redirect rule run, and never consults the menus', function (): void {
     // The export carries a page as well, so the skip is the declaration's and not the
     // export's. The global creator is a double, so no redirects global is written.
     $globals = Mockery::mock(GlobalCreator::class)->shouldIgnoreMissing();
@@ -1497,9 +1491,7 @@ it('skips the navigation and Bard passes for a redirect rule run, and never cons
         ->and($result['output'])
         ->toContain("Selected content type: 'redirect_rule'")
         ->toContain('Skipping navigation menu import - no imported content type declares it.')
-        ->toContain('Skipping Bard content sanitization - no imported content type declares it.')
-        ->not->toContain('no active menu in primary navigation position')
-        ->not->toContain('Sanitizing Bard content in entries...');
+        ->not->toContain('no active menu in primary navigation position');
 });
 
 /**

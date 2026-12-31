@@ -95,16 +95,6 @@ trait FinishesImportRun
             $this->info('Laravel cache cleared.');
         }
 
-        // Sanitize Bard content (YAML separators and unquoted nbsp text) in all
-        // entries so YAML is formatted properly when the import is completed. The pass
-        // rewrites entries whichever run wrote them, so a run whose imported types none
-        // declare it, such as a redirect run, leaves them alone (#109).
-        if (ContentTypeReads::runsPass(ContentTypeReads::PASS_BARD_SANITIZATION, $importedContentTypes)) {
-            $this->runBardContentSanitization();
-        } else {
-            $this->info('Skipping Bard content sanitization - no imported content type declares it.');
-        }
-
         // Rebuild search indexes once now that all content is imported. Live
         // search-index updates were disabled for the run (see handle()), so this
         // single pass replaces the hundreds of per-save full rebuilds that would

@@ -445,8 +445,7 @@ final class WpMembers1241Probe extends BaseEntryCreator
 /**
  * A body converter that returns a fixed one-paragraph body.
  *
- * The real `ContentProcessor` builds a sanitizer from the host app's namespace, which
- * does not exist under Testbench, and publication does not depend on the body.
+ * Publication does not depend on the body.
  */
 final class WpMembers1241BodyConverter extends ContentProcessor
 {

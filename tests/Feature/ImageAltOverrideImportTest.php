@@ -24,9 +24,8 @@ uses(WordPressImportTestCase::class);
  * Proves an imported image set keeps its alt text override under `alt_override` (#141).
  *
  * `ImageAltOverrideHandleTest` pins the key the image pipeline writes, in the
- * package's own gate. What only this file can reach is the saved entry: the
- * content passes through the host app's `BardContentSanitizer` before it is
- * stored, and that class does not exist in the minimal Statamic band.
+ * package's own gate. What only this file can reach is the saved entry,
+ * on the host app's own blueprints and listeners.
  *
  * @command  php artisan test vendor/uams-web/aether-wordpress-importer/tests/Feature/ImageAltOverrideImportTest.php
  */

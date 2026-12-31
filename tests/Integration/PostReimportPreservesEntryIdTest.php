@@ -46,13 +46,9 @@ uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
  * pass with `ContentStreamFactory::open()`, which refuses a source serving no
  * paths (wordpress-importer-archive#662) and streams from disk, so `setItems()` cannot reach it.
  *
- * **`ContentProcessor` is mocked, and that is a boundary rather than a
- * convenience.** Its constructor does `new BardContentSanitizer`, which resolves
- * to the host app's `App\Services\BardContentSanitizer` and does not exist under
- * Testbench. `createEntries()` calls `process()` on it exactly once, for content
- * transformation that is incidental to id preservation, so a mock keeps this in
- * the tier where the gate can see it. Mockery does not invoke the original
- * constructor, which is what makes that possible at all.
+ * **`ContentProcessor` is mocked, and that is a boundary.** `createEntries()` calls
+ * `process()` on it exactly once, for content transformation that is incidental to
+ * id preservation.
  *
  * Base class: `StatamicTestCase` (`tests/Integration`).
  *

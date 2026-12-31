@@ -482,7 +482,6 @@ it('writes nothing on a re-run over entries read from their files', function ():
 });
 
 it('counts instructions saved with a non-breaking space as already written', function (): void {
-    // The Bard parser writes U+00A0 as `\_`, and a saved entry reads it back as U+00A0 (#698)
     $stored = [['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => "Park\u{00A0}here."]]]];
     parkingCurated('deck', 'parking_facility', ['title' => 'Deck', 'name' => 'Deck', 'parking_instructions' => $stored]);
 
@@ -490,6 +489,15 @@ it('counts instructions saved with a non-breaking space as already written', fun
 
     expect([$result->created, $result->updated, $result->unchanged])->toBe([0, 0, 1])
         ->and(parkingEntry('deck')->get('parking_instructions'))->toBe($stored);
+});
+
+it('replaces the characters an earlier version stored for a non-breaking space', function (): void {
+    parkingCurated('deck', 'parking_facility', ['title' => 'Deck', 'name' => 'Deck', 'parking_instructions' => [['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'Park\_here.']]]]]);
+
+    $result = parkingImport([parkingTerm(7800, 'deck', 'Deck', ['parking_instructions' => "Park\u{00A0}here."])]);
+
+    expect([$result->created, $result->updated, $result->unchanged])->toBe([0, 1, 0])
+        ->and(parkingEntry('deck')->get('parking_instructions'))->toBe([['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => "Park\u{00A0}here."]]]]);
 });
 
 it('rewrites instructions whose text changed beside a non-breaking space', function (): void {

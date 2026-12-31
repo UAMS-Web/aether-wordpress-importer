@@ -30,7 +30,7 @@ For each kind of data the type carries (entries, assets, tables, redirects), cho
 
 ## 6. Let it import, then stop or continue
 
-The command imports the entries and their assets, enables any taxonomy or collection the content needs on the site, and builds the collection tree. It then asks whether to import another content type from the same file. Answer **no** when you are done: the command then finalizes the run (clears the Stache and caches, runs the deferred work such as navigation, sanitizes the entries and prints the warnings it collected).
+The command imports the entries and their assets, enables any taxonomy or collection the content needs on the site, and builds the collection tree. It then asks whether to import another content type from the same file. Answer **no** when you are done: the command then finalizes the run (clears the Stache and caches, runs the deferred work such as navigation, and prints the warnings it collected).
 
 ## 7. Check the result
 

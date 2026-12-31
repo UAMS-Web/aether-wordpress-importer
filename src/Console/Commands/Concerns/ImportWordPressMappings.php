@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace UAMSWeb\Aether\WordPressImporter\Console\Commands\Concerns;
 
-use App\Services\BardContentSanitizer;
 use Illuminate\Console\Command;
 use InvalidArgumentException;
 use Statamic\Facades\Collection;
@@ -253,11 +252,6 @@ trait ImportWordPressMappings
             'nav_menu_item',
         ];
     }
-
-    /**
-     * The Bard content sanitizer service instance.
-     */
-    protected BardContentSanitizer $bardContentSanitizer;
 
     /**
      * Initial filesize of the app directory before import.

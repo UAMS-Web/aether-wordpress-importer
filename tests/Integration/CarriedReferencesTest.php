@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use App\Services\BardContentSanitizer;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Event;
@@ -56,11 +55,6 @@ use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
  * @command  php vendor/bin/pest tests/Integration/CarriedReferencesTest.php
  */
 uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
-
-// The page converter builds the host app's sanitizer, which a standalone run does not have
-if (! class_exists(BardContentSanitizer::class)) {
-    require_once __DIR__.'/../Support/IdeStubs/App/Services/BardContentSanitizer.php';
-}
 
 /**
  * Forget everything one invocation's process holds, as the end of the process does.

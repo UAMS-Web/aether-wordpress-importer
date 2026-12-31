@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities;
 
-use App\Services\BardContentSanitizer;
 use DOMComment;
 use DOMDocument;
 use DOMNode;
@@ -51,17 +50,10 @@ class ContentProcessor
     protected $unaddressedNodes = [];
 
     /**
-     * Bard content sanitizer for handling YAML separators.
-     *
-     * @var BardContentSanitizer
-     */
-    private $bardContentSanitizer;
-
-    /**
      * Constructs the ContentProcessor with dependencies.
      *
-     * Initializes the page builder parser, shortcode processor, and Bard content
-     * sanitizer for handling various WordPress block types.
+     * Initializes the page builder parser and shortcode processor for handling
+     * various WordPress block types.
      *
      * @param  ?PageBuilderParser  $pageBuilderParser  Parser for ACF blocks
      * @param  ?ShortcodeProcessor  $shortcodeProcessor  Processor for shortcodes
@@ -72,9 +64,6 @@ class ContentProcessor
     ) {
         $this->pageBuilderParser = $pageBuilderParser ?? new PageBuilderParser;
         $this->shortcodeProcessor = $shortcodeProcessor ?? new ShortcodeProcessor;
-
-        // Initialize Bard content sanitizer for handling YAML separators
-        $this->bardContentSanitizer = new BardContentSanitizer;
     }
 
     /**
@@ -1133,12 +1122,6 @@ class ContentProcessor
                 $output
             );
 
-            // ---
-            // Sanitize page_builder content to prevent YAML parsing issues with document
-            // separators
-            // ---
-            $pageBuilderContent = $this->sanitizePageBuilderContent($pageBuilderContent);
-
             // Return page_builder content with empty Bard content
             return ['content' => [], 'page_builder' => $pageBuilderContent];
         }
@@ -1175,9 +1158,6 @@ class ContentProcessor
                 $xmlParser->getFilePath() // Pass XML path for link resolution
             );
         }
-
-        // Sanitize Bard content to prevent YAML parsing issues with document separators
-        $bardContent = $this->sanitizeBardFieldContent($bardContent);
 
         // Return processed Bard content with empty page_builder array
         return ['content' => $bardContent, 'page_builder' => []];
@@ -1221,72 +1201,5 @@ class ContentProcessor
 
         // Return merged unaddressed node map
         return $mergedNodes;
-    }
-
-    /**
-     * Sanitizes page builder content to prevent YAML parsing issues.
-     *
-     * Recursively processes page builder content arrays and sanitizes any Bard
-     * fields (typically in 'body' or 'content' fields) to prevent YAML document
-     * separator issues.
-     *
-     * @param  array<int|string, mixed>  $content  The page builder content array to sanitize
-     * @return array<int|string, mixed> The sanitized page builder content
-     */
-    private function sanitizePageBuilderContent(
-        array $content
-    ): array {
-        $sanitized = [];
-
-        foreach ($content as $item) {
-            if (! \is_array($item)) {
-                $sanitized[] = $item;
-
-                continue;
-            }
-
-            // Sanitize Bard fields that commonly appear in page builder blocks
-            $bardFields = ['body', 'content', 'text', 'description'];
-            foreach ($bardFields as $field) {
-                if (isset($item[$field]) && \is_array($item[$field])) {
-                    $item[$field] = $this->sanitizeBardFieldContent($item[$field]);
-                }
-            }
-
-            // Recursively sanitize nested content arrays
-            if (isset($item['content']) && \is_array($item['content'])) {
-                $item['content'] = $this->sanitizePageBuilderContent($item['content']);
-            }
-
-            $sanitized[] = $item;
-        }
-
-        return $sanitized;
-    }
-
-    /**
-     * Sanitizes a Bard field value with string-keyed wrapper normalization.
-     *
-     * @param  array<int|string, mixed>  $bardField  The Bard field payload
-     * @return array<int|string, mixed> The sanitized Bard field payload
-     */
-    private function sanitizeBardFieldContent(array $bardField): array
-    {
-        // ---
-        // Sanitize the Bard node list directly. BardContentSanitizer::sanitize()
-        // takes and returns a list of Bard nodes, escaping YAML separators in each
-        // text node. It must NOT be wrapped in a ['content' => ...] envelope: the
-        // sanitizer re-indexes its output to a numeric list (so the 'content' key
-        // never survives) and, because the wrapped list has no top-level 'type' or
-        // 'content' key, the inner text nodes are never visited at all. The earlier
-        // wrapper therefore both dropped the key — flattening every populated body
-        // to [] — and silently skipped sanitization (wordpress-importer-archive#392).
-        // ---
-
-        // Sanitize the Bard field; coerce a null result (null/empty input) to an array
-        $sanitizedField = $this->bardContentSanitizer->sanitize($bardField);
-
-        // Return the sanitized list, or an empty array when nothing came back
-        return $sanitizedField ?? [];
     }
 }

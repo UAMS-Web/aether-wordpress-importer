@@ -12,7 +12,6 @@ declare(strict_types=1);
  * @command  php vendor/bin/pest tests/Integration/ContentProcessorLinkTableEntriesTest.php
  */
 
-use App\Services\BardContentSanitizer;
 use Illuminate\Support\Facades\Log;
 use Statamic\Entries\Entry;
 use Statamic\Facades\Collection as CollectionFacade;
@@ -26,12 +25,6 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentR
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 
 uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
-
-// The constructor makes the host app's sanitizer; outside the host app, load the
-// pass-through stand-in the package keeps for analysis
-if (! class_exists(BardContentSanitizer::class)) {
-    require_once __DIR__.'/../Support/IdeStubs/App/Services/BardContentSanitizer.php';
-}
 
 /**
  * A TablePress item as the WXR carries it.

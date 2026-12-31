@@ -418,14 +418,13 @@ it('does not put the entry data into the message', function (): void {
         ->and($message)->not->toContain('+15015550188');
 });
 
-it('accepts a file a listener re-quoted so a non-breaking space reads back as one', function (): void {
+it('accepts a file a listener quoted another way', function (): void {
     $entry = writerEntry('main-clinic');
-    $entry->set('text', 'Parking is available\_adjacent to the building.');
-    // What the host's Bard sanitizer does on save: the single-quoted `\_` value becomes double-quoted
+    $entry->set('text', "Parking: it's\u{00A0}here");
     Event::listen(EntrySaved::class, static function (EntrySaved $event): void {
         $path = $event->entry instanceof Entry ? $event->entry->path() : null;
         \assert(\is_string($path));
-        $requoted = \str_replace("text: 'Parking is available\\_adjacent to the building.'", 'text: "Parking is available\\_adjacent to the building."', LocalFile::get($path));
+        $requoted = \str_replace('text: "Parking: it\'s\_here"', "text: 'Parking: it''s\u{00A0}here'", LocalFile::get($path));
         // The rewrite must have happened, or the test would pass on an untouched file
         expect($requoted)->not->toBe(LocalFile::get($path));
         LocalFile::put($path, $requoted);
@@ -435,7 +434,7 @@ it('accepts a file a listener re-quoted so a non-breaking space reads back as on
 
     $path = $entry->path();
     \assert(\is_string($path));
-    expect(LocalFile::get($path))->toContain('text: "Parking is available\_adjacent to the building."');
+    expect(LocalFile::get($path))->toContain("text: 'Parking: it''s\u{00A0}here'");
 });
 
 it('still refuses a file a listener rewrote to hold a different value', function (): void {
@@ -453,9 +452,9 @@ it('still refuses a file a listener rewrote to hold a different value', function
 it('checks that a saved file holds every value the entry does', function (string $onDisk, string $expected, bool $same): void {
     expect(LocationEntryWriter::holdsEntryData($onDisk, $expected))->toBe($same);
 })->with([
-    'a double-quoted escape and a single-quoted pair' => ["---\ntext: \"a\\_b\"\n---\n", "---\ntext: 'a\\_b'\n---\n", true],
+    'a non-breaking space for the characters an earlier version wrote' => ["---\ntext: \"a\\_b\"\n---\n", "---\ntext: 'a\\_b'\n---\n", false],
     'a quote written two ways' => ["---\ntext: \"it's\"\n---\n", "---\ntext: 'it''s'\n---\n", true],
-    'a nested value' => ["---\nrows:\n  -\n    text: \"a\\_b\"\n---\n", "---\nrows:\n  -\n    text: 'a\\_b'\n---\n", true],
+    'a nested non-breaking space written two ways' => ["---\nrows:\n  -\n    text: \"a\\_b\"\n---\n", "---\nrows:\n  -\n    text: 'a\u{00A0}b'\n---\n", true],
     'a different value' => ["---\ntext: 'a b'\n---\n", "---\ntext: 'a c'\n---\n", false],
     'a value missing' => ["---\ntitle: x\n---\n", "---\ntitle: x\ntext: y\n---\n", false],
     'a plain space for the escape' => ["---\ntext: 'a b'\n---\n", "---\ntext: 'a\\_b'\n---\n", false],

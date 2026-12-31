@@ -13,7 +13,6 @@ declare(strict_types=1);
  * @command  php vendor/bin/pest tests/Integration/EmbeddedFormInBardTest.php
  */
 
-use App\Services\BardContentSanitizer;
 use Symfony\Component\Console\Output\BufferedOutput;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\EmbeddedFormParser;
@@ -25,12 +24,6 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\TextProc
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 
 uses(StatamicTestCase::class);
-
-// The constructor makes the host app's sanitizer; outside the host app, load the
-// pass-through stand-in the package keeps for analysis
-if (! class_exists(BardContentSanitizer::class)) {
-    require_once __DIR__.'/../Support/IdeStubs/App/Services/BardContentSanitizer.php';
-}
 
 /**
  * Import the content as a post, through the real processor, and return its Bard content.

@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 /**
  * Tests the importer's Tiptap `Editor`: how it reads HTML, JSON and array input,
- * and the four passes it runs over the parsed document (wrapping text under a
- * list item in a paragraph, deduplicating marks, trimming code block text, and
- * writing a non-breaking space as an escaped underscore).
+ * and the three passes it runs over the parsed document (wrapping text under a
+ * list item in a paragraph, deduplicating marks, and trimming code block text).
  *
  * The array cases hand the editor a document directly, because the schema keeps
  * whatever it is given and HTML cannot produce the malformed shapes the passes
@@ -337,29 +336,6 @@ describe('trimming code block text', function (): void {
     ]);
 });
 
-describe('writing non-breaking spaces', function (): void {
-    it('writes each non-breaking space in text as an escaped underscore', function (): void {
-        expect(editorTestDocument("<p>a\u{00A0}b\u{00A0}c</p>"))->toBe(editorTestDoc([editorTestParagraph('a\_b\_c')]));
-    });
-
-    it('changes only text nodes that carry string text', function (): void {
-        $content = [['type' => 'text'], ['type' => 'text', 'text' => 5], ['type' => 'hardBreak', 'text' => "a\u{00A0}b"]];
-
-        expect(editorTestDocument(editorTestDoc([['type' => 'paragraph', 'content' => $content]])))
-            ->toBe(editorTestDoc([['type' => 'paragraph', 'content' => $content]]));
-    });
-
-    it('passes over content that is not a node and goes on to the next', function (): void {
-        expect(editorTestDocument(editorTestDoc(['junk', editorTestParagraph("a\u{00A0}b")])))
-            ->toBe(editorTestDoc(['junk', editorTestParagraph('a\_b')]));
-    });
-
-    it('leaves a node with no usable type and everything under it alone', function (mixed $type): void {
-        $node = $type === null ? ['content' => [editorTestText("a\u{00A0}b")]] : ['type' => $type, 'content' => [editorTestText("a\u{00A0}b")]];
-
-        expect(editorTestDocument(editorTestDoc([$node])))->toBe(editorTestDoc([$node]));
-    })->with([
-        'no type' => [null],
-        'a type that is not a string' => [5],
-    ]);
+it('keeps a non-breaking space as the character it is', function (): void {
+    expect(editorTestDocument("<p>a\u{00A0}b&nbsp;c</p>"))->toBe(editorTestDoc([editorTestParagraph("a\u{00A0}b\u{00A0}c")]));
 });

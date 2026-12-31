@@ -27,11 +27,9 @@ namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi
  *                 because a block names one of their terms by its WordPress id
  *   passes        the passes after the content-type loop that the type needs
  *
- * **Two passes are declared: navigation and Bard sanitization.** Each works on more than the
- * run wrote. The navigation pass reads the export's menus and writes a site setting
- * (`manual_primary_navigation`); Bard sanitization reads every entry in every collection and
- * rewrites the files it flags. The other passes after the loop run on every run, for a
- * reason each: deferred links and the dataless sweep work only on what the run queued or
+ * **Two passes are declared: navigation and the full search index rebuild.** The navigation
+ * pass reads the export's menus and writes a site setting (`manual_primary_navigation`), which
+ * is more than the run wrote. The other passes after the loop run on every run, for a reason each: deferred links and the dataless sweep work only on what the run queued or
  * wrote, and the search reindex rebuilds the indexes that live updating was switched off for
  * during the import, which a redirect domain run's entries need as much as any other.
  *
@@ -44,11 +42,6 @@ final class ContentTypeReads
      * The navigation pass: imports the primary menu and sets `manual_primary_navigation`.
      */
     public const string PASS_NAVIGATION = 'navigation';
-
-    /**
-     * The Bard sanitization pass: rewrites any entry file whose Bard text needs quoting.
-     */
-    public const string PASS_BARD_SANITIZATION = 'bard_sanitization';
 
     /**
      * The search index pass: rebuilds every configured search index once. A run without
@@ -238,7 +231,7 @@ final class ContentTypeReads
      * The passes after the content-type loop that a run importing this type runs.
      *
      * Redirect rules run none: their import writes the redirects global set or the
-     * redirect domains collection, which carry no menu, no site setting and no Bard text,
+     * redirect domains collection, which carry no menu and no site setting,
      * and which the host's reader-facing search indexes do not hold (#229).
      *
      * @param  string  $contentType  The requested content type
@@ -249,7 +242,7 @@ final class ContentTypeReads
     ): array {
         return $contentType === self::REDIRECT_RULE
             ? []
-            : [self::PASS_NAVIGATION, self::PASS_BARD_SANITIZATION, self::PASS_SEARCH_INDEX];
+            : [self::PASS_NAVIGATION, self::PASS_SEARCH_INDEX];
     }
 
     /**
