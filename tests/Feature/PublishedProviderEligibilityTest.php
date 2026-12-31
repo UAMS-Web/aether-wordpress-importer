@@ -18,7 +18,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPres
 use UAMSWeb\Aether\WordPressImporter\Tests\Feature\WordPressImportTestCase;
 
 /**
- * An imported published provider that meets the other rules qualifies for a clinical profile (#1300).
+ * An imported published provider that meets the other rules qualifies for a clinical profile (#1300, #1309).
  *
  * The rules are the host's, in `aether-clinical`, so the standalone suite cannot see them. The
  * export is a synthetic one-provider WXR for the root site.
@@ -45,8 +45,8 @@ afterEach(function (): void {
     $this->assertSubmodulesUnchanged();
 });
 
-it('qualifies a published provider for a clinical profile, and no other', function (string $status, bool $qualifies): void {
-    publishedProviderImport($status);
+it('qualifies a published provider for a clinical profile, and no other', function (string $status, bool $qualifies, array $meta = ['physician_eligible_appointments' => '1']): void {
+    publishedProviderImport($status, $meta);
 
     // The add-on is not a dependency of this package, so its class is named by a string
     $check = [app('UAMSWeb\Aether\Clinical\Support\ClinicalProviderProfileEligibility'), 'qualifies'];
@@ -60,6 +60,10 @@ it('qualifies a published provider for a clinical profile, and no other', functi
     'published' => ['publish', true],
     'draft' => ['draft', false],
     'inactive' => ['inactive', false],
+    // Without appointments, the M.D. qualifies the provider (#1309)
+    'published, an M.D. who takes no appointments' => ['publish', true, ['physician_eligible_appointments' => '0', 'physician_degree' => 'a:1:{i:0;s:7:"9130003";}']],
+    'published, with neither appointments nor a degree' => ['publish', false, ['physician_eligible_appointments' => '0']],
+    'published, a resident with an M.D.' => ['publish', false, ['physician_eligible_appointments' => '0', 'physician_degree' => 'a:1:{i:0;s:7:"9130003";}', 'physician_trainee_type' => 'resident']],
 ]);
 
 /**
@@ -78,20 +82,22 @@ function publishedProviderLocation(): void
 }
 
 /**
- * Import one provider who takes appointments at that location.
+ * Import one provider who practices at that location.
  *
  * @param  string  $status  The provider's WordPress status
+ * @param  array<array-key, mixed>  $extra  More of the provider's postmeta
  */
-function publishedProviderImport(string $status): void
+function publishedProviderImport(string $status, array $extra): void
 {
     $meta = '';
 
     foreach ([
         'physician_first_name' => 'Probe',
         'physician_last_name' => 'Provider',
-        'physician_eligible_appointments' => '1',
         'physician_locations' => serialize(['9130001']),
+        ...$extra,
     ] as $key => $value) {
+        \assert(\is_string($value));
         $meta .= "  <wp:postmeta><wp:meta_key>{$key}</wp:meta_key><wp:meta_value><![CDATA[{$value}]]></wp:meta_value></wp:postmeta>\n";
     }
 
@@ -105,6 +111,7 @@ function publishedProviderImport(string $status): void
 <title>UAMS Health</title>
 <link>https://uamshealth.com</link>
 <wp:base_blog_url>https://uamshealth.com</wp:base_blog_url>
+<wp:term><wp:term_id>9130003</wp:term_id><wp:term_taxonomy>degree</wp:term_taxonomy><wp:term_slug>m-d</wp:term_slug><wp:term_name><![CDATA[M.D.]]></wp:term_name></wp:term>
 <item>
   <title>Probe Provider 1300</title>
   <link>https://uamshealth.com/provider/probe-1300/</link>

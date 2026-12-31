@@ -461,9 +461,10 @@ class ProviderEntryCreator extends BaseEntryCreator
             $data[self::CREDENTIALS_QUERY_FIELD] = false;
         }
 
-        // A published provider is a regular UAMS employee, whatever the mappers set (#1300)
+        // A published provider is a regular UAMS employee (#1300) in a clinical role, giving direct
+        // patient care (#1309), whatever the mappers set
         if ($status === 'publish') {
-            $data = [...$data, ...self::employment($existing)];
+            $data = [...$data, ...self::employment($existing), 'clinical_role_query' => true, 'direct_patient_care_query' => true];
         }
 
         // The visibility level notes for an editor, if any

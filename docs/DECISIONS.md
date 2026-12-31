@@ -2125,6 +2125,12 @@ The standalone test bases now refuse stray HTTP: `StatamicTestCase` for `tests/I
 
 **Rejected: leave the provider lists empty until Workday supplies the value.**
 
+## 2026-12-30 A published provider imports in a clinical role, giving direct patient care (#1309)
+
+**Decided by the project owner on 2026-12-30.** When a provider's WordPress profile has the `publish` status, the import writes `clinical_role_query` and `direct_patient_care_query` as true, trainees included. The rules for a clinical profile in `aether-clinical` ask for both. The import wrote them only for a provider who takes appointments or is on a treatment team, so 300 of 1,049 published providers had neither. The profile rules exclude trainees by `trainee_type`, so no trainee gains a profile that they refuse. Every other status imports as before.
+
+**Rejected: only providers with a credential the profile rules list; every published provider except trainees; leaving the two empty.**
+
 ## 2026-12-30 An overwrite keeps a link that only the other entry's post names (#1283)
 
 **Decided on #1283, 2026-12-30.** Each Find-a-Doc entry stores the post IDs its own WordPress post names, by field, as `wordpress_relationships`. An overwrite writes the links its own post names, then keeps each saved link whose other entry stores this post. A link neither post names is removed. This replaces the accepted cost of the 2026-12-17 entry for #818, under which a locations-only rerun dropped a link only the other side's post carried, and applies it to every content type whose links the host keeps on both sides.

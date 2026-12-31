@@ -633,6 +633,51 @@ it('imports a published provider as a regular UAMS employee, whatever Workday id
         ->and(providerWorker('christine-chapel'))->toBe([true, null, null]);
 })->with(['a universal id alone' => '', 'a contingent worker id' => 'contingent_worker', 'a student id' => 'student']);
 
+it('imports a published provider in a clinical role giving direct patient care, whatever its other settings, and no other provider (#1309)', function (string $appointments, array $trainee): void {
+    $export = file_get_contents(providerTraineeTypeExport('leonard-mccoy', $trainee));
+    \assert(\is_string($export));
+    $setting = '<wp:meta_key>physician_eligible_appointments</wp:meta_key><wp:meta_value><![CDATA[';
+    $export = str_replace($setting.'1', $setting.$appointments, $export, $count);
+    expect($count)->toBe(1);
+    $path = TemporaryFileRegistry::create('provider-import-clinical-role');
+    file_put_contents($path, $export);
+
+    $handles = ['clinical_role_query', 'direct_patient_care_query', 'appointments_query', 'appointments_individual_query', 'treatment_team_query'];
+    $values = static function (string $slug) use ($handles): array {
+        $entry = providerEntry($slug);
+
+        return array_map(static fn (string $handle): mixed => $entry->get($handle), $handles);
+    };
+    $expected = match ($appointments) {
+        '1' => [true, true, true, true, false],
+        '0' => [true, true, false, null, false],
+        default => [true, true, null, null, false],
+    };
+
+    providerImportRun(path: $path);
+    expect($values('leonard-mccoy'))->toBe($expected)
+        // The draft takes no appointments and is on no team
+        ->and($values('christine-chapel'))->toBe([null, null, null, null, false]);
+
+    // An entry from an earlier import has neither value
+    $entry = providerEntry('leonard-mccoy');
+    $entry->remove('clinical_role_query');
+    $entry->remove('direct_patient_care_query');
+    $entry->save();
+
+    providerImportRun(path: $path);
+    expect($values('leonard-mccoy'))->toBe($expected);
+
+    // A third import changes nothing
+    providerImportRun(path: $path);
+    expect($values('leonard-mccoy'))->toBe($expected);
+})->with([
+    'takes appointments' => ['1', ['physician_trainee_type' => 'none']],
+    'takes none' => ['0', ['physician_trainee_type' => 'none']],
+    'no answer about appointments' => ['', ['physician_trainee_type' => 'none']],
+    'a resident' => ['0', ['physician_trainee_type' => 'resident']],
+]);
+
 it('keeps the worker values a published entry stores, and fills in the ones it lacks (#1300)', function (?bool $worker, ?string $subtype, ?string $employee, array $expected): void {
     providerImportRun();
     providerStoreWorker($worker, $subtype, $employee, true);

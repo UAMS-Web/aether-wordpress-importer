@@ -176,6 +176,12 @@ These are starting values. Workday corrects them later, and importing the provid
 
 A provider with any other status in WordPress gets no employee subtype from the import. Its other two fields come from its Workday IDs and its resident setting, and an inactive provider is never marked as a UAMS worker.
 
+## A provider's clinical role and patient care
+
+A provider that is published in WordPress imports with `clinical_role_query` and `direct_patient_care_query` set to true, whatever its appointment, treatment team and trainee settings say. A clinical profile requires both, and WordPress has no field for either. Trainees are included, and the profile rules leave most of them out by `trainee_type`. Importing the provider again writes both values again, so an answer of no set in the Control Panel is replaced.
+
+A provider with any other status gets the two values only when it takes individual appointments or is a treatment team member.
+
 ## Podcast speaker mappings from providers
 
 When a provider has a podcast guest name in WordPress (`physician_podcast_name`), the import also adds a row to the podcast speaker mappings, the global set `uams-web/aether-media-embeds` reads to credit an episode's speakers. The row holds the name as entered in WordPress, is set to *People entry*, and points to the imported person. Several names separated by semicolons get one row each; a comma is part of a name.
