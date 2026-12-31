@@ -2130,6 +2130,7 @@ The standalone test bases now refuse stray HTTP: `StatamicTestCase` for `tests/I
 **Decided by the project owner on 2026-12-30.** When a provider's WordPress profile has the `publish` status, the import writes `clinical_role_query` and `direct_patient_care_query` as true, trainees included. The rules for a clinical profile in `aether-clinical` ask for both. The import wrote them only for a provider who takes appointments or is on a treatment team, so 300 of 1,049 published providers had neither. The profile rules exclude trainees by `trainee_type`, so no trainee gains a profile that they refuse. Every other status imports as before.
 
 **Rejected: only providers with a credential the profile rules list; every published provider except trainees; leaving the two empty.**
+
 ## 2026-12-30 Overwriting a building or parking entry keeps what WordPress has no value for (#1294)
 
 **Decided by Josh on 2026-12-30.** On `points_of_interest`, a stored value stays when the import has nothing to replace it, and WordPress wins wherever it has a value. It is decided per field, so a field the import writes is replaced whole, an `address` included. This changes the rule of #819 for these entries only, and with it the clearing of a photo WordPress does not hold (#1054). An import on 2026-12-30 had removed details from 11 entries, such as `entrances` and `pedestrian_exits`, which WordPress has no field for.
