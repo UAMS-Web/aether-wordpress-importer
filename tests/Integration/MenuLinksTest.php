@@ -261,11 +261,13 @@ it('corrects saved menus once, and only those of a site with imported pages', fu
         ...array_slice($before, 1),
     ];
 
+    $file = menuLinkFile('health');
+
     expect(menuLinkTree('health'))->toEqual($after)
+        ->and(File::get($file))->toContain('/health/provider/')
         ->and(menuLinkTree('other'))->toBe([['id' => 'f', 'url' => '/provider/']]);
 
     // A comment stays in the file only when the menu is not written again
-    $file = menuLinkFile('health');
     File::append($file, "# as it was\n");
 
     expect(menuLinkCommand())->toBe($left."0 link(s) corrected in 0 entries, 0 left with a WordPress address.\n")
