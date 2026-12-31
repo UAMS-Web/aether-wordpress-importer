@@ -309,11 +309,14 @@ it('adds no row for an empty body (#1035)', function (string $content): void {
     expect(treatmentEntry('blank')->get('page_builder'))->toBeNull();
 })->with(['', '<p> </p>', "<!-- wp:paragraph -->\n<p></p>\n<!-- /wp:paragraph -->"]);
 
-it('reports the ACF blocks of a body, which are not imported (#1035)', function (): void {
-    treatmentImportRun(extra: [treatmentRecord(406, 'blocks', 'Blocks', [], ['content' => "<p>About this treatment.</p>\n<!-- wp:acf/cta {\"name\":\"acf/cta\"} /-->"])]);
+it('imports the ACF blocks of a body as rows, and names one with no destination (#1332)', function (): void {
+    treatmentImportRun(extra: [treatmentRecord(406, 'blocks', 'Blocks', [], ['content' => "<p>About this treatment.</p>\n<!-- wp:acf/cta {\"name\":\"acf/cta\",\"data\":{\"cta_bar_heading\":\"Make a Referral\",\"cta_bar_body\":\"Fax the form.\",\"cta_bar_action_type\":\"url\",\"cta_bar_button_text\":\"Get the form\",\"cta_bar_button_url\":{\"title\":\"\",\"url\":\"https://example.test/form\",\"target\":\"\"}}} /-->\n<!-- wp:acf/unknown {\"name\":\"acf/unknown\"} /-->"])]);
 
-    expect(array_column(ImportWarningManager::getWarnings('content', 'treatment_values_not_imported'), 'detail'))
-        ->toContain('content: ACF blocks are not imported for this collection (acf/cta)');
+    $rows = treatmentEntry('blocks')->get('page_builder');
+
+    expect(is_array($rows) ? array_column($rows, 'type') : null)->toBe(['uamsweb_block_content', 'uamsweb_block_cta'])
+        ->and(array_column(ImportWarningManager::getWarnings('content', 'treatment_values_not_imported'), 'detail'))
+        ->toContain('content: ACF blocks not imported (acf/unknown)');
 });
 
 it('does not import the content custom field, which WordPress does not print (#1021)', function (): void {
@@ -745,10 +748,10 @@ it('reports a body holding only media the converter cannot keep, rather than rea
 ]);
 
 it('reports the ACF blocks of a body that otherwise converts to nothing (#1035)', function (): void {
-    treatmentImportRun(extra: [treatmentRecord(409, 'acf-only', 'Acf Only', [], ['content' => "<iframe src=\"https://example.test/map\"></iframe>\n<!-- wp:acf/cta {\"name\":\"acf/cta\"} /-->"])]);
+    treatmentImportRun(extra: [treatmentRecord(409, 'acf-only', 'Acf Only', [], ['content' => "<iframe src=\"https://example.test/map\"></iframe>\n<!-- wp:acf/unknown {\"name\":\"acf/unknown\"} /-->"])]);
 
     $reported = array_column(ImportWarningManager::getWarnings('content', 'treatment_values_not_imported'), 'detail');
 
     expect($reported)->toContain('content: the page content converted to nothing')
-        ->and($reported)->toContain('content: ACF blocks are not imported for this collection (acf/cta)');
+        ->and($reported)->toContain('content: ACF blocks not imported (acf/unknown)');
 });

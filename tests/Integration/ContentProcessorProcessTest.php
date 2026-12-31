@@ -34,6 +34,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processo
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\TextProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WpAutoP;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
+use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
 
 uses(StatamicTestCase::class);
 
@@ -504,6 +505,32 @@ it('puts text outside a page\'s blocks in a row under the page\'s hidden title',
     'the entry\'s own title' => [['title' => 'Entry Title'], 'Entry Title'],
     'the title the page was read with' => [[], 'Title'],
 ]);
+
+it('builds page builder rows for any collection when asked, naming only the blocks of that body that gave one (#1332)', function (): void {
+    $processor = new ContentProcessor;
+    $xml = new XmlParser;
+    $xml->parse(MigrationApiFixtures::wxr([]));
+    $build = static fn (string $content): array => $processor->processPageBuilder($content, 'default', app(AssetImporter::class), new BufferedOutput, $xml, 'Title', '42', 'https://example.com/the-area', [], 'clinical_expertise', 'the-area', 'entry-id');
+    $cta = '<!-- wp:acf/cta {"name":"acf/cta","data":{"cta_bar_heading":"Call us"}} /-->';
+    $internal = libxml_use_internal_errors(true);
+
+    try {
+        // A page's block, and an earlier body's, must not count for the next body
+        contentProcess($processor, $cta, 'pages');
+        $first = $build($cta."\n<p>Text.</p>\n".$cta);
+        $second = $build('<p>Text.</p>');
+        $mode = libxml_use_internal_errors();
+    } finally {
+        libxml_clear_errors();
+        libxml_use_internal_errors($internal);
+    }
+
+    expect(array_column($first['page_builder'], 'type'))->toBe(['uamsweb_block_cta', 'uamsweb_block_content', 'uamsweb_block_cta'])
+        ->and($first['placed'])->toBe(['acf/cta', 'acf/cta'])
+        ->and(array_column($second['page_builder'], 'type'))->toBe(['uamsweb_block_content'])
+        ->and($second['placed'])->toBe([])
+        ->and($mode)->toBeTrue();
+});
 
 it('parses each page builder node, moving past as many as each result says', function (): void {
     $fakes = contentProcessFakes();

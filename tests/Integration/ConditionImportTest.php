@@ -277,11 +277,14 @@ it('adds no row for an empty body (#1035)', function (string $content): void {
     expect(conditionData('blank'))->toHaveKey('page_builder')->and(conditionData('blank')['page_builder'])->toBeNull();
 })->with(['', '<p> </p>', "<!-- wp:paragraph -->\n<p></p>\n<!-- /wp:paragraph -->"]);
 
-it('reports the ACF blocks of a body, which are not imported (#1035)', function (): void {
-    conditionImportRun([MigrationApiFixtures::post('condition', ['id' => 330, 'slug' => 'blocks', 'title' => 'Blocks', 'content' => "<p>About this condition.</p>\n<!-- wp:acf/cta {\"name\":\"acf/cta\"} /-->", 'meta' => []])]);
+it('imports the ACF blocks of a body as rows, and names one with no destination (#1332)', function (): void {
+    conditionImportRun([MigrationApiFixtures::post('condition', ['id' => 330, 'slug' => 'blocks', 'title' => 'Blocks', 'content' => "<p>About this condition.</p>\n<!-- wp:acf/cta {\"name\":\"acf/cta\",\"data\":{\"cta_bar_heading\":\"Make a Referral\",\"cta_bar_body\":\"Fax the form.\",\"cta_bar_action_type\":\"url\",\"cta_bar_button_text\":\"Get the form\",\"cta_bar_button_url\":{\"title\":\"\",\"url\":\"https://example.test/form\",\"target\":\"\"}}} /-->\n<!-- wp:acf/unknown {\"name\":\"acf/unknown\"} /-->", 'meta' => []])]);
 
-    expect(array_column(ImportWarningManager::getWarnings('content', 'condition_values_not_imported'), 'detail'))
-        ->toContain('content: ACF blocks are not imported for this collection (acf/cta)');
+    $rows = conditionEntry('blocks')->get('page_builder');
+
+    expect(is_array($rows) ? array_column($rows, 'type') : null)->toBe(['uamsweb_block_content', 'uamsweb_block_cta'])
+        ->and(array_column(ImportWarningManager::getWarnings('content', 'condition_values_not_imported'), 'detail'))
+        ->toContain('content: ACF blocks not imported (acf/unknown)');
 });
 
 it('reports each value left out and each value to check, naming the condition', function (): void {

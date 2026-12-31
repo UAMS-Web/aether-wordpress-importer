@@ -1168,12 +1168,14 @@ The following classes in `src/Services/WordPressImport/Entries/Creators` extend 
 
 #### PageContentImporter
 
-- **Purpose**: Converts the post body of an area of expertise, a condition or a treatment into its entry's page builder (wordpress-importer#1035).
+- **Purpose**: Converts the post body of an area of expertise, a condition or a treatment into its entry's page builder (wordpress-importer#1035, #1332).
 - **File Path**: `src/Services/WordPressImport/Entries/PageContentImporter.php`
 - **Key Functionality**:
-  - Converts block and classic markup with `ContentProcessor::process()` and writes one `uamsweb_block_content` row of `page_builder`, built by `ContentRow::build()`, with the body's headings demoted.
+  - Converts a body with no ACF block with `ContentProcessor::process()` and writes one `uamsweb_block_content` row of `page_builder`, built by `ContentRow::build()`, with the body's headings demoted.
   - A body with no text and no image or embedded media adds no row.
-  - `ContentProcessor` builds page-builder rows only for the `pages` and `reusable_content` collections, so an ACF block has no conversion here and is reported by name. A body that converts to nothing is reported too.
+  - Converts a body with an ACF block with `ContentProcessor::processPageBuilder()`, which builds the rows a page would get whatever the collection: each block in a row of its own, and the content before, between and after the blocks in content rows. `process()` keeps building rows only for the `pages` and `reusable_content` collections, since these entries' other fields hold Bard.
+  - A content row that holds only empty paragraphs is left out.
+  - Reports by name each ACF block that gave no row: one with no destination set, one its set refused, and one inside another block's content. The page builder parser records each block that gave a row, and the names with fewer rows than blocks are reported. A body that converts to nothing is reported too.
 
 #### ExpertiseEntryCreator
 
@@ -1187,7 +1189,7 @@ The following classes in `src/Services/WordPressImport/Entries/Creators` extend 
   - Sets `featured_image_credit_query` to `true` when the imported featured image carries a photo credit, through `FeaturedImageCreditResolver`, only where the blueprint has the field. The host `clinical_expertise` blueprint takes only the three image fields from `uamsweb_post_cover_image`, so it does not, and an area of expertise is saved without the toggle until that blueprint gains it (#789).
   - Matches the area's `region` term to an existing `regions` term through `LocationTermMatcher`, by slug and then by title, and creates none. ACF saves `expertise_region` as the post's terms (`save_terms`), so the terms are read rather than the postmeta; a term with no match is reported.
   - Writes the page content through `PageContentImporter` (see below).
-  - Reports, as `expertise_values_not_imported`, each value this version does not write yet (the two sub-menu options), any medical code (not imported, as decided on #6), each linked post no entry carries yet, and each value it cannot read, and any ACF block in the page content; an excerpt or intro past its field's limit is reported as `expertise_values_to_check`.
+  - Reports, as `expertise_values_not_imported`, each value this version does not write yet (the two sub-menu options), any medical code (not imported, as decided on #6), each linked post no entry carries yet, and each value it cannot read, and any ACF block in the page content that gave no row; an excerpt or intro past its field's limit is reported as `expertise_values_to_check`.
   - Resolves the links (`physician_expertise`, `location_expertise`, `expertise_associated`, `expertise_clinical_resources`, `expertise_conditions_cpt`, `expertise_treatments_cpt`) with `ClinicalRelationshipMapper` to the entries those posts were imported as, writing `clinical_providers` (from `people`), `clinical_locations`, `clinical_expertise_related`, `clinical_resources`, `clinical_conditions` and `clinical_services`.
   - Composes the medical specialty and medicine system selections (listed in `ExpertiseFieldMapper::MEMBERS`) into the member lists `schema_medical_specialty` and `schema_medicine_system` with `FindADocSchemaTypeComposer::members()`; an explicit "None" writes null.
   - Resolves the clinical titles in the NUCC field to `clinical_specializations` entries by the taxonomy code each `clinical_title` term stores, through `ProviderTermMapper::specializations()`, the step that resolves a provider's `physician_title`. A term with no code, a code no entry carries, or a code more than one entry carries, is reported, and no entry is chosen for it.
