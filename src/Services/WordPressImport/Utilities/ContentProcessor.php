@@ -721,7 +721,7 @@ class ContentProcessor
      * @param  string  $collectionHandle  The collection handle
      * @param  string  $pageSlug  The entry's slug
      * @param  string  $statamicEntryId  The entry's id
-     * @return array{page_builder: list<mixed>, placed: list<string>} The sets, and the name of each ACF block that gave one, once per set
+     * @return array{page_builder: array<int|string, mixed>, placed: list<string>} The sets, and the name of each ACF block that gave one, once per set
      */
     public function processPageBuilder(
         string $content,
@@ -764,7 +764,7 @@ class ContentProcessor
             libxml_use_internal_errors($previousInternalErrors);
         }
 
-        return ['page_builder' => \array_values($sets), 'placed' => $this->pageBuilderParser->takePlacedAcfBlocks()];
+        return ['page_builder' => $sets, 'placed' => $this->pageBuilderParser->takePlacedAcfBlocks()];
     }
 
     /**

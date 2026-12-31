@@ -76,7 +76,10 @@ class PageContentImporter
         $isEmpty = HtmlTagStripper::strip($content) === '' && preg_match('/<(img|iframe|video|audio|embed|object)\b/i', $content) !== 1;
 
         // An ACF block has no Bard form, and may be all the body holds, so it is read first
-        if (preg_match_all('/<!--\s*wp:(acf\/[a-z0-9-]+)/', $content, $blocks) > 0) {
+        preg_match_all('/<!--\s*wp:(acf\/[a-z0-9-]+)/', $content, $matches);
+        $blocks = $matches[1];
+
+        if ($blocks !== []) {
             $built = $contentProcessor->processPageBuilder(
                 $content,
                 $site,
@@ -94,12 +97,12 @@ class PageContentImporter
 
             // Blank paragraphs around a block would leave a row that shows nothing
             $rows = array_values(array_filter(
-                array_filter($built['page_builder'], \is_array(...)),
-                fn (array $row): bool => ! $this->isBlankText($row)
+                $built['page_builder'],
+                fn (mixed $row): bool => \is_array($row) && ! $this->isBlankText($row)
             ));
 
             $unreadable = $rows === [] && ! $isEmpty ? ['content: the page content converted to nothing'] : [];
-            $missing = $this->withoutPlaced($blocks[1], $built['placed']);
+            $missing = $this->withoutPlaced($blocks, $built['placed']);
 
             if ($missing !== []) {
                 $unreadable[] = 'content: ACF blocks not imported ('.implode(', ', $missing).')';
@@ -171,9 +174,10 @@ class PageContentImporter
     {
         $rows = array_count_values($placed);
 
-        return array_values(array_filter(
-            array_unique($blocks),
-            fn (string $name): bool => \count(array_keys($blocks, $name, true)) > ($rows[$name] ?? 0)
+        return array_keys(array_filter(
+            array_count_values($blocks),
+            fn (int $count, string $name): bool => ! isset($rows[$name]) || $count > $rows[$name],
+            ARRAY_FILTER_USE_BOTH
         ));
     }
 }

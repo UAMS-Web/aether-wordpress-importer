@@ -506,13 +506,13 @@ it('puts text outside a page\'s blocks in a row under the page\'s hidden title',
     'the title the page was read with' => [[], 'Title'],
 ]);
 
-it('builds page builder rows for any collection when asked, naming only the blocks of that body that gave one (#1332)', function (): void {
+it('builds page builder rows for any collection when asked, naming only the blocks of that body that gave one (#1332)', function (bool $callerMode): void {
     $processor = new ContentProcessor;
     $xml = new XmlParser;
     $xml->parse(MigrationApiFixtures::wxr([]));
     $build = static fn (string $content): array => $processor->processPageBuilder($content, 'default', app(AssetImporter::class), new BufferedOutput, $xml, 'Title', '42', 'https://example.com/the-area', [], 'clinical_expertise', 'the-area', 'entry-id');
     $cta = '<!-- wp:acf/cta {"name":"acf/cta","data":{"cta_bar_heading":"Call us"}} /-->';
-    $internal = libxml_use_internal_errors(true);
+    $internal = libxml_use_internal_errors($callerMode);
 
     try {
         // A page's block, and an earlier body's, must not count for the next body
@@ -529,8 +529,8 @@ it('builds page builder rows for any collection when asked, naming only the bloc
         ->and($first['placed'])->toBe(['acf/cta', 'acf/cta'])
         ->and(array_column($second['page_builder'], 'type'))->toBe(['uamsweb_block_content'])
         ->and($second['placed'])->toBe([])
-        ->and($mode)->toBeTrue();
-});
+        ->and($mode)->toBe($callerMode);
+})->with([true, false]);
 
 it('parses each page builder node, moving past as many as each result says', function (): void {
     $fakes = contentProcessFakes();
