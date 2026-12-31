@@ -148,25 +148,21 @@ class OverlayParser
             );
             $buttonTarget = LinkHelper::getTarget($buttonUrlField);
 
-            // Import image
-            $image = null;
-            $sectionImageField = $section['overlay_section_image'] ?? '';
+            // Import the image with disabled upload handling. An empty ID imports none.
+            $sectionImageField = $section['overlay_section_image'] ?? null;
             $sectionImage = $this->getSectionStringValue(
                 $section,
                 'overlay_section_image'
             );
-            if ($sectionImage !== '') {
-                // Import image with disabled upload handling
-                $image = ImageProcessor::importImageWithDisabledUploadHandling(
-                    $sectionImage,
-                    $site,
-                    $assetImporter,
-                    $output,
-                    $attachments,
-                    'overlay image',
-                    'OverlayParser::processItems'
-                );
-            }
+            $image = ImageProcessor::importImageWithDisabledUploadHandling(
+                $sectionImage,
+                $site,
+                $assetImporter,
+                $output,
+                $attachments,
+                'overlay image',
+                'OverlayParser::processItems'
+            );
 
             // A value of a shape that names no image ID is still an image set in WordPress
             $isImageSet = $sectionImage !== ''
