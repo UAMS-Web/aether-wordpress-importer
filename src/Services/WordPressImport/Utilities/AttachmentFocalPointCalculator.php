@@ -230,8 +230,8 @@ class AttachmentFocalPointCalculator
         // Compute vertical center of the axis-aligned bounding box
         $centerY = (\min($ys) + \max($ys)) / 2;
 
-        // Convert center x to a clamped integer percent (0 to 100)
-        $focusX = (int) \min(
+        // Convert center x to a clamped whole percent (0 to 100)
+        $focusX = \min(
             100,
             \max(
                 0,
@@ -241,8 +241,8 @@ class AttachmentFocalPointCalculator
             )
         );
 
-        // Convert center y to a clamped integer percent (0 to 100)
-        $focusY = (int) \min(
+        // Convert center y to a clamped whole percent (0 to 100)
+        $focusY = \min(
             100,
             \max(
                 0,
