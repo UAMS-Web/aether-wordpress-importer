@@ -620,6 +620,25 @@ it('reports a taxonomy item whose lookup failed, naming the failure', function (
     expect($output)->toContain("  - Skipping taxonomy navigation item (untitled, category term 19): resolving the term failed: store down\n");
 });
 
+it('reads the imported addresses once for all the custom links of a menu (#1307)', function (): void {
+    $query = EntryFacade::query();
+    $queries = 0;
+    EntryFacade::shouldReceive('query')->andReturnUsing(static function () use ($query, &$queries): mixed {
+        $queries++;
+
+        return clone $query;
+    });
+
+    navTestRun([
+        ['id' => '1', 'url' => 'https://1.test/'],
+        ['id' => '2', 'url' => 'https://2.test/'],
+        ['id' => '3', 'url' => 'https://3.test/'],
+    ]);
+
+    expect($queries)->toBe(1)
+        ->and(navTestTree())->toHaveCount(3);
+});
+
 it('imports a chain listed child first, which takes a pass per level', function (): void {
     navTestRun([
         ['id' => '3', 'url' => 'https://3.test/', 'parent' => '2'],
