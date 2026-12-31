@@ -21,6 +21,7 @@ use Statamic\Facades\Site;
 use Statamic\Facades\Stache as StacheFacade;
 use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryFinder;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 
 uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
@@ -78,6 +79,21 @@ function entryFinderTitle(string $id): mixed
     $entry = EntryFacade::find($id);
 
     return $entry instanceof Entry ? $entry->get('title') : null;
+}
+
+/**
+ * Store the WordPress post an entry came from, on the site `example.test`.
+ */
+function entryFinderStamp(string $id, int $postId): void
+{
+    $entry = EntryFacade::find($id);
+
+    if (! $entry instanceof Entry) {
+        throw new RuntimeException("No entry {$id} to stamp.");
+    }
+
+    $entry->set('wordpress_source', ['site' => 'example.test', 'id' => $postId, 'type' => 'post']);
+    $entry->save();
 }
 
 /**
@@ -268,6 +284,64 @@ it('keeps the cached items in a WordPress id lookup that is not fresh', function
     EntryFinder::findEntryByWordPressId('pages', '999');
 
     expect(entryFinderTitle('about-12-abc'))->toBe('stale');
+});
+
+it('finds an entry made by hand by the WordPress post it stores, on the site of the run only (#1303)', function (string $collection, ?string $site, string $postId, ?string $runSite, ?string $found): void {
+    entryFinderEntry('pages', 'default', 'by-hand', 'by-hand');
+    entryFinderStamp('by-hand', 777);
+    ProcessingContext::setSourceSite($runSite);
+
+    try {
+        expect(entryFinderId(EntryFinder::findEntryByWordPressId($collection, $postId, false, $site)))->toBe($found);
+    } finally {
+        ProcessingContext::setSourceSite(null);
+    }
+})->with([
+    'the post' => ['pages', 'default', '777', 'https://example.test/', 'by-hand'],
+    'every site' => ['pages', null, '777', 'https://example.test/', 'by-hand'],
+    'every site, given as empty' => ['pages', '', '777', 'https://example.test/', 'by-hand'],
+    'another post' => ['pages', 'default', '778', 'https://example.test/', null],
+    'no post' => ['pages', 'default', 'abc', 'https://example.test/', null],
+    'another WordPress site' => ['pages', 'default', '777', 'https://other.test/', null],
+    'a run that names no WordPress site' => ['pages', 'default', '777', null, null],
+    'another site' => ['pages', 'other', '777', 'https://example.test/', null],
+    'another collection' => ['news', 'default', '777', 'https://example.test/', null],
+]);
+
+it('finds the entry of the named collection and site when others store the same WordPress post (#1303)', function (string $collection, string $site, string $found): void {
+    foreach ([['news', 'default', 'a-news'], ['pages', 'other', 'b-other'], ['pages', 'default', 'c-page']] as [$ofCollection, $ofSite, $id]) {
+        entryFinderEntry($ofCollection, $ofSite, $id, $id);
+        entryFinderStamp($id, 777);
+    }
+
+    ProcessingContext::setSourceSite('https://example.test/');
+
+    try {
+        expect(entryFinderId(EntryFinder::findEntryByWordPressId($collection, '777', false, $site)))->toBe($found);
+    } finally {
+        ProcessingContext::setSourceSite(null);
+    }
+})->with([
+    ['news', 'default', 'a-news'],
+    ['pages', 'other', 'b-other'],
+    ['pages', 'default', 'c-page'],
+]);
+
+it('reads past a stale cached item of an entry found by the WordPress post it stores only when asked to (#1303)', function (): void {
+    entryFinderEntry('pages', 'default', 'by-hand', 'by-hand');
+    entryFinderStamp('by-hand', 777);
+    $title = entryFinderTitle('by-hand');
+    entryFinderCacheStale('pages', 'by-hand');
+    ProcessingContext::setSourceSite('https://example.test/');
+
+    try {
+        $cached = EntryFinder::findEntryByWordPressId('pages', '777', false, 'default')?->get('title');
+        $fresh = EntryFinder::findEntryByWordPressId('pages', '777', true, 'default')?->get('title');
+    } finally {
+        ProcessingContext::setSourceSite(null);
+    }
+
+    expect($cached)->not->toBe($title)->and($fresh)->toBe($title);
 });
 
 it('finds a link\'s entry by the post\'s id before one that shares its slug (#1285)', function (): void {

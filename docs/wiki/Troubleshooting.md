@@ -113,6 +113,24 @@ The run prints `N of M location items attempted could not be written:` followed 
 
 **Fix:** correct the cause named for each location, then rerun the location import. A rerun with `Overwrite matching files` writes the locations that failed and rewrites the rest.
 
+## A provider has the same address as another person
+
+The end-of-run warnings list `content - provider_slug_shared` with the provider's WordPress post ID and title, the slug, and the ID of the other entry.
+
+**Cause:** someone made the other entry in the Control Panel, so the import does not recognize it as the provider and writes a second entry with the same slug. When both are published, the warning says so: their address opens only one of them, and that may be the older entry.
+
+**Fix:** open both entries in the Control Panel and check whether they are the same person. If they are, and the provider is not imported yet, give the older entry the provider's NPI, and the import fills that entry in instead of writing a second one. If both entries already exist, decide which one to keep, copy over what only the other one holds, point anything that names the other one to it, and then delete or unpublish the other one. If they are two people, give one of them another slug. The import changes neither entry, and it lists the pair on every run until one of them is gone or has another slug.
+
+**If you delete the imported entry, the next import writes it again.** Unpublish it only if the provider is not published in WordPress, because an overwrite sets the status from WordPress.
+
+## A provider was not matched to a person who is already on the site
+
+The end-of-run warnings list `content - provider_person_not_matched` with the provider's WordPress post ID and title, and what stood in the way.
+
+**Cause:** the import looks for the provider among the entries made in the Control Panel, by NPI and then by the address in `clinical_profile_url`. It found one and did not take it, because two entries hold the same value, the entry holds another NPI, or the entry already belongs to another WordPress post. The import writes a separate entry for the provider.
+
+**Fix:** correct the value in the entry that should not hold it, or the NPI that is wrong. If the import has already written a second entry for the person, delete that one, then import the providers again.
+
 ## A site's news page is not designated
 
 The run's output says `department_hub_page` was not set, or was left as it is.
