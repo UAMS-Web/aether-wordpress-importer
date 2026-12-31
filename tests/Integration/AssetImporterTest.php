@@ -347,7 +347,7 @@ describe('importing an image', function (): void {
                 'Alt',
                 'Caption',
                 'https://uams.edu/page',
-                '50-50-1',
+                null,
                 '',
                 'https://uams.edu/photo/',
             ]]);
@@ -485,7 +485,7 @@ describe('importing a thumbnail', function (): void {
                 'Alt',
                 'Caption',
                 'https://uams.edu/page',
-                '50-50-1',
+                null,
                 '',
                 'https://uams.edu/photo/',
             ]]);

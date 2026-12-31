@@ -15,7 +15,7 @@ use SimpleXMLElement;
 class AttachmentFocalPointCalculator
 {
     /**
-     * Default Statamic focal when dimensions or points are unusable.
+     * The focal point Statamic uses for an image that has none.
      */
     public const string DEFAULT_FOCUS = '50-50-1';
 
@@ -23,11 +23,11 @@ class AttachmentFocalPointCalculator
      * Build Statamic `focus` from a WordPress WXR attachment `<item>` element.
      *
      * @param  SimpleXMLElement  $attachment  The attachment item from the export
-     * @return string Statamic focal string `{pct_x}-{pct_y}-1`
+     * @return ?string Statamic focal string `{pct_x}-{pct_y}-1`, or null without a usable face or hotspot
      */
     public static function computeFromAttachment(
         SimpleXMLElement $attachment
-    ): string {
+    ): ?string {
         // Read serialized attachment metadata for original width and height
         $metadataSerialized = XpathHelper::getStringValue(
             $attachment,
@@ -187,18 +187,19 @@ class AttachmentFocalPointCalculator
      * @param  array{width: int, height: int}|null  $dimensions  Full image `width` and
      *                                                           height, or null
      * @param  list<array{x: float, y: float}>  $points  Merged faces then hotspots
-     * @return string Statamic focal string `{pct_x}-{pct_y}-1`
+     * @return ?string Statamic focal string `{pct_x}-{pct_y}-1`, or null when the points
+     *                 or the dimensions are unusable
      */
     public static function buildFocusString(
         ?array $dimensions,
         array $points
-    ): string {
-        // Use default focal when there are no points to combine
+    ): ?string {
+        // There is no focal point without points to combine
         if ($points === []) {
-            return self::DEFAULT_FOCUS;
+            return null;
         }
 
-        // Use default focal when image dimensions are unusable for percent math;
+        // There is none either when image dimensions are unusable for percent math;
         // absent dimensions read as zero. For any input the declared shape admits,
         // the two defaults apply together or not at all, so changing one alone
         // leaves the other at zero and the result unchanged.
@@ -208,7 +209,7 @@ class AttachmentFocalPointCalculator
         $height = $dimensions['height'] ?? 0;
 
         if ($width <= 0 || $height <= 0) {
-            return self::DEFAULT_FOCUS;
+            return null;
         }
 
         // Collect x coordinates for bounding-box math
@@ -253,5 +254,20 @@ class AttachmentFocalPointCalculator
 
         // Format Statamic focal with zoom segment fixed to 1
         return "{$focusX}-{$focusY}-1";
+    }
+
+    /**
+     * Whether an asset's `focus` value is a focal point someone or something chose (#1311).
+     *
+     * Statamic's default does not count. An earlier release wrote it to images without a
+     * hotspot, and an image that has it is cropped as one with no focal point is.
+     *
+     * @param  mixed  $focus  The value the asset holds, or null when it holds none
+     */
+    public static function isChosen(mixed $focus): bool
+    {
+        return \is_string($focus)
+            && $focus !== ''
+            && $focus !== self::DEFAULT_FOCUS;
     }
 }

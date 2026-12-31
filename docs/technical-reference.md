@@ -906,6 +906,7 @@ The `src/Services/WordPressImport/Assets` directory contains several classes tha
 - **File Path**: `src/Services/WordPressImport/Assets/MetadataSetter.php`
 - **Key Functionality**:
   - Sets metadata for images, including alt text and caption.
+  - Adds a focal point (`focus`) from either sink, only to an image and only where the asset has none (#1311).
   - Sets metadata for files (`original_wordpress_url`, `title`, and optional merged fields).
   - Merges additional keys into existing asset data without removing unrelated fields.
   - Ensures that the metadata is correctly associated with the imported assets.
