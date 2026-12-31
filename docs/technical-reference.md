@@ -733,6 +733,8 @@ The following classes in `src/Services/WordPressImport/Parsers/Blocks` handle sp
   - Maps block attributes (sections) to `uamsweb_block_overlay` set.
   - Processes textarea fields as plain text.
   - Handles section items with heading, body, button, and image fields.
+  - Reads a field stored as a number as text, which is how WordPress stores the image ID.
+  - Logs a section image that is set in WordPress and does not import, when image uploads are on.
   - Imports and manages background images.
   - **Modules Template Support**: Processes modules template data via `parseModule()` method.
 - **Methods**:

@@ -42,6 +42,16 @@ The command asks how an item that already exists is handled, for each kind of da
 
 **Overwriting a location follows the same rule.** Its links to providers, areas of expertise, conditions, treatments and clinical resources are replaced as the next paragraph says. So are its repeater rows, description sections, weekly hours and modified-hours sets, including holiday hours added in the Control Panel. It keeps its slug and its place in the tree when the post has none, and its title and WordPress URL when the post carries none. Press Ganey IDs set in the Control Panel are replaced too (see [A location's Press Ganey IDs](#a-locations-press-ganey-ids)).
 
+**A provider fills in an entry made by hand for the same person.** Before writing a new entry, the import looks for the provider among the `people` entries made in the Control Panel: first one with the same NPI, then one whose `clinical_profile_url` is the provider's WordPress address. The same name or slug is not enough. No entry is taken when two entries hold the value, when the entry found by address holds another NPI, or when it already belongs to another WordPress post; the summary then lists the provider under `provider_person_not_matched`, and it gets an entry of its own.
+
+An entry found this way keeps its ID, address, title, published state and every value it holds, on this import and each later one. The import fills in only the empty fields, so a value it once filled in is not updated from WordPress again until the field is emptied. Three kinds of field gain values beside the entry's own:
+
+- Job titles: each imported title the entry does not have is added after its own.
+- Name: the middle name is added when the entry has none.
+- Links to locations, areas of expertise, conditions, treatments and clinical resources: each imported link the entry does not have is added.
+
+This does not happen with **Create an additional file**, which always writes a new entry.
+
 **A link between two Find-a-Doc entries stays while either WordPress post names it.** WordPress can name a link between a provider, location, condition, treatment, area of expertise or clinical resource on one of the two posts only. Importing one content type again keeps a link that only the other entry's post names, and removes one that neither post names any more. When the link was removed from the other post, import that content type again first. A link added by hand in the Control Panel is removed. An entry imported before v0.60.0 does not record what its post names, so its links are kept only when the post imported again names nothing in that field; import every Find-a-Doc type once to record them all.
 
 **An image is imported as the original WordPress holds.** A content delivery network in front of the source site may keep a recompressed copy of an image, without its embedded creator, usage terms and dates. The importer adds a unique query string to each JPEG, PNG, GIF and WebP request, so the network fetches the original from the site. If the host refuses that address, it asks for the plain one. The asset records the plain address either way. An image the network still served optimized is listed in the run's summary under `optimized_images`, with its address and the page it is for. One run downloads an address once for each asset.
