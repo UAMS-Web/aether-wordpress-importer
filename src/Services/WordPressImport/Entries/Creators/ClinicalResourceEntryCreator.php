@@ -317,7 +317,7 @@ class ClinicalResourceEntryCreator extends BaseEntryCreator
         // Convert each rich-text value to Bard, writing a dotted path into its replicator
         // row; one with no text writes nothing
         foreach ($fields['bodies'] as $field => $html) {
-            $content = $this->toBard($html, $site, $assetImporter, $output, $xmlParser, $title, $postId, $link, $data, $collectionHandle, $entrySlug, $entryId, $contentProcessor);
+            $content = $this->toBard($html, $field, 'clinical_resource', $site, $assetImporter, $output, $xmlParser, $title, $postId, $link, $data, $collectionHandle, $entrySlug, $entryId, $contentProcessor);
 
             if ($content !== null) {
                 // The first key is the entry field; any further keys reach inside its rows

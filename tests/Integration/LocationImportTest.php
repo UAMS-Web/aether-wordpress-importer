@@ -579,6 +579,32 @@ it('splits the description into the lead and its sections, with the affiliation 
         ->and(locationEntry('pharmacy')->get('description_sections'))->toBeNull();
 });
 
+it('leaves an image out of each rich-text field and keeps a table as text, naming the field (#1342)', function (): void {
+    $run = locationImportRun(path: locationExport(extraMeta: [
+        'location_about' => '<img src="photo.jpg"><h3>Services</h3><p>Care.</p><img src="photo.jpg"><h3>Hours</h3><table><tr><td>Open</td></tr></table>',
+        'location_affiliation' => '<img src="photo.jpg">',
+        'location_parking' => '<p>Park.</p><img src="photo.jpg">',
+    ]));
+
+    $entry = locationEntry('main-clinic');
+    $sections = locationFieldArray($entry->get('description_sections'));
+    $details = static fn (string $type): array => array_column(ImportWarningManager::getWarnings('content', $type), 'detail');
+
+    // A value that is only an image has nothing left, so neither the lead nor the affiliation is written
+    expect($entry->get('about'))->toBeNull()
+        ->and($entry->get('parking_instructions'))->toBe(locationBody())
+        ->and(array_column($sections, 'heading'))->toBe(['Services', 'Hours'])
+        ->and(array_column($sections, 'body'))->toBe([locationBody(), locationBody()])
+        ->and($run['converted'])->toContain("\n\n<p>Open</p>\n\n")
+        ->and($details('location_values_not_imported'))->toContain(
+            "parking_instructions: the image 'photo.jpg', which the field cannot hold (page: https://example.test/location/main-clinic/)",
+            "about: the image 'photo.jpg', which the field cannot hold (page: https://example.test/location/main-clinic/)",
+            "description_sections.0.body: the image 'photo.jpg', which the field cannot hold (page: https://example.test/location/main-clinic/)",
+            "description_sections.2.body: the image 'photo.jpg', which the field cannot hold (page: https://example.test/location/main-clinic/)"
+        )
+        ->and($details('location_values_to_check'))->toContain('description_sections.1.body: a table is kept as text, one paragraph per cell (page: https://example.test/location/main-clinic/)');
+});
+
 it('matches terms to existing Statamic terms by title, creating none', function (): void {
     locationImportRun();
 
@@ -2810,7 +2836,13 @@ final class LocationBodyConverter extends ContentProcessor
         $this->converted[] = $content;
         $this->entryIds[] = $statamicEntryId;
 
-        return ['content' => $content === $this->emptyFor ? [] : locationBody(), 'page_builder' => []];
+        // An image becomes a set, as the real converter makes it
+        $image = str_contains($content, '<img') ? [['type' => 'set', 'attrs' => ['id' => 'x', 'values' => ['type' => 'image', 'image' => 'photo.jpg', 'align' => 'aligncenter']]]] : [];
+
+        // An image alone leaves no text
+        $body = $content === $this->emptyFor || $content === '<img src="photo.jpg">' ? [] : locationBody();
+
+        return ['content' => [...$image, ...$body], 'page_builder' => []];
     }
 }
 

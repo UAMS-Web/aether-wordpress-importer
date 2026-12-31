@@ -167,6 +167,14 @@ The run prints `Reusable block <id> is referenced but is not in the export, so i
 
 **Fix:** where the block still exists, export it with the content that uses it and run the import again; otherwise edit the content that names it in WordPress.
 
+## A picture is missing from a biography or a location, or its table became text
+
+The warning summary lists the item under `provider_values_not_imported`, `location_values_not_imported` or `clinical_resource_values_not_imported`, for example `about: the image '<file>', which the field cannot hold (page: <address>)`. A table is listed under the matching `_values_to_check` warning, as `kept as text, one paragraph per cell`.
+
+**Cause:** a rich-text field in Statamic holds a picture or a table only when the field allows that set, and a page whose field holds a set it does not allow ends in a server error. The biographies and the location texts allow none. The import therefore leaves the picture out, and writes the text of each table cell as paragraphs and lists, in reading order. A clinical resource article keeps each set the installed `aether-clinical` allows in it.
+
+**Fix:** place the picture in a field made for it, such as the item's featured image, or rewrite the text in WordPress and import the item again. Read a table that became text once, as a cell no longer stands beside its heading.
+
 ## Fixed
 
 Problems fixed in a release stay here, with the release that fixed them, instead of being deleted.

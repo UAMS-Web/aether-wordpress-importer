@@ -12,6 +12,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\RichTextFieldSets;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHelper;
 
 /**
@@ -177,9 +178,16 @@ trait ReadsFindADocItems
     }
 
     /**
-     * Convert a rich-text value to Bard.
+     * Convert a rich-text value to Bard, with only the sets its field declares.
+     *
+     * A set in a field that allows none ends its page in a server error. Where the
+     * field declares no `table` set, a table's text is kept as paragraphs and lists.
+     * An image, or any other set, the field does not declare is left out. Each is
+     * reported, naming the field and the item (#1342).
      *
      * @param  string  $html  The HTML
+     * @param  string  $field  The field the value goes into, for the report
+     * @param  string  $warnings  What the item's content warning types start with, such as `provider`
      * @param  string  $site  The Statamic site handle
      * @param  AssetImporter  $assetImporter  Service for importing assets
      * @param  OutputInterface  $output  Console output
@@ -196,6 +204,8 @@ trait ReadsFindADocItems
      */
     protected function toBard(
         string $html,
+        string $field,
+        string $warnings,
         string $site,
         AssetImporter $assetImporter,
         OutputInterface $output,
@@ -216,8 +226,13 @@ trait ReadsFindADocItems
             return null;
         }
 
+        // Keep a table as text, unless the field declares a set for it
+        $blueprint = $data['blueprint'] ?? null;
+        $declared = RichTextFieldSets::declaredBy($collectionHandle, \is_string($blueprint) ? $blueprint : '', $field);
+        $tables = \in_array('table', $declared, true) ? 0 : RichTextFieldSets::countTables($html);
+
         $parsed = $contentProcessor->process(
-            $html,
+            $tables > 0 ? RichTextFieldSets::withoutTables($html) : $html,
             $site,
             $assetImporter,
             $output,
@@ -235,7 +250,37 @@ trait ReadsFindADocItems
         );
         $content = $parsed['content'] ?? [];
 
-        return \is_array($content) && ! $this->isEmptyContent($content) ? $content : null;
+        if (! \is_array($content) || $this->isEmptyContent($content)) {
+            return null;
+        }
+
+        // Leave out each set the field does not declare, and tell an editor about it and about a table kept as text
+        ['content' => $content, 'removed' => $removed] = RichTextFieldSets::withoutOtherSets($content, $declared);
+        $page = $link === '' ? '' : " (page: {$link})";
+
+        $this->report(
+            "{$warnings}_values_not_imported",
+            '; not imported',
+            array_map(static fn (string $set): string => "{$field}: {$set}, which the field cannot hold{$page}", $removed),
+            $site,
+            $postId,
+            $title,
+            $output
+        );
+
+        if ($tables > 0) {
+            $this->report(
+                "{$warnings}_values_to_check",
+                '',
+                ["{$field}: ".($tables === 1 ? 'a table is' : "{$tables} tables are")." kept as text, one paragraph per cell{$page}"],
+                $site,
+                $postId,
+                $title,
+                $output
+            );
+        }
+
+        return $content === [] ? null : $content;
     }
 
     /**
