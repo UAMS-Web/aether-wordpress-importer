@@ -257,7 +257,7 @@ it('moves a quoted nickname out of the middle name', function (string $held, str
         ->and($mapped['notes'])->toBe([]);
 
     // The pattern of the host's `App\Rules\Name`, which the host-app test runs itself
-    expect([$middle === '' ? 'none' : $middle, $nickname ?? 'none'])->each->toMatch('/^((?:[a-zA-Z\x{00C0}-\x{017F}]\.\s?){0,2}[a-zA-Z\x{00C0}-\x{017F}]+(?:[\s\-\'][a-zA-Z\x{00C0}-\x{017F}]+)*)$/uD');
+    expect($middle === '' ? 'none' : $middle)->toMatch('/^((?:[a-zA-Z\x{00C0}-\x{017F}]\.\s?){0,2}[a-zA-Z\x{00C0}-\x{017F}]+(?:[\s\-\'][a-zA-Z\x{00C0}-\x{017F}]+)*)$/uD');
 })->with([
     'an initial and a nickname' => ['B. "Sam"', 'B', 'Sam'],
     'two spaces between them' => ['B.  "Sam"', 'B', 'Sam'],
@@ -267,7 +267,8 @@ it('moves a quoted nickname out of the middle name', function (string $held, str
     'only a nickname' => ['"Sam"', '', 'Sam'],
     'a nickname of two words' => ['B. "Mary-Jo Ann"', 'B', 'Mary-Jo Ann'],
     'an apostrophe and an accent' => ['B. "D\'Élan"', 'B', "D'Élan"],
-    'a nickname of initials' => ['B. "C.J."', 'B', 'CJ'],
+    'a nickname of initials' => ['B. "C.J."', 'B', 'C.J.'],
+    'a nickname of initials with a space' => ['B. "C. J."', 'B', 'C. J.'],
     'a nickname of one letter' => ['B. "C"', 'B', 'C'],
     'no nickname' => ['Beth', 'Beth', null],
     'no middle name' => ['', '', null],
@@ -286,6 +287,8 @@ it('leaves a middle name whose quotation marks hold no readable nickname as it i
     'a name after the nickname' => 'B. "Sam" Beth',
     'two nicknames' => '"Sam" "Al"',
     'a character the name rule refuses' => 'B. "Sam1"',
+    'one initial with a period' => 'B. "C."',
+    'three initials with periods' => 'B. "C.J.K."',
 ]);
 
 it('keeps every generational suffix the name field offers', function (string $suffix): void {

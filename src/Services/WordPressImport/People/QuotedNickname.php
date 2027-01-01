@@ -28,9 +28,10 @@ final class QuotedNickname
     /**
      * A middle name that ends with a nickname in straight or curly quotation marks.
      *
-     * The nickname is one the host's `name` rule accepts, or initials that it accepts without periods.
+     * The nickname is a name of the form the host's `name` rule accepts, or two initials with their
+     * periods, `X.X.` or `X. X.`, which the host accepts in a nickname alone (UAMS-Web/uams-statamic#2915).
      */
-    private const string PATTERN = '/^(?<middle>[^"“”]*)["“”]\s*(?<nickname>(?:[a-zA-Z\x{00C0}-\x{017F}]\.)+|[a-zA-Z\x{00C0}-\x{017F}]+(?:[\s\-\'][a-zA-Z\x{00C0}-\x{017F}]+)*)\s*["“”]$/uD';
+    private const string PATTERN = '/^(?<middle>[^"“”]*)["“”]\s*(?<nickname>[a-zA-Z\x{00C0}-\x{017F}]\.\s?[a-zA-Z\x{00C0}-\x{017F}]\.|[a-zA-Z\x{00C0}-\x{017F}]+(?:[\s\-\'][a-zA-Z\x{00C0}-\x{017F}]+)*)\s*["“”]$/uD';
 
     /**
      * Split a middle name into the name and the nickname after it.
@@ -44,7 +45,7 @@ final class QuotedNickname
             return ['middle' => $middle, 'nickname' => null];
         }
 
-        return ['middle' => \trim($match['middle']), 'nickname' => \str_replace('.', '', $match['nickname'])];
+        return ['middle' => \trim($match['middle']), 'nickname' => $match['nickname']];
     }
 
     /**
