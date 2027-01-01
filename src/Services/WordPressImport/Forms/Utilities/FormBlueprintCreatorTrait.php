@@ -93,9 +93,7 @@ trait FormBlueprintCreatorTrait
             $blueprint = $this->makeBlueprintFromFields([]);
 
             // Configure and save the blueprint
-            $blueprint->setHandle($formHandle);
-            $blueprint->setNamespace('forms');
-            $blueprint->save();
+            $this->saveAs($blueprint, $formHandle);
 
             // Return success
             return true;
@@ -299,9 +297,7 @@ trait FormBlueprintCreatorTrait
             );
 
             // Configure and save the blueprint
-            $blueprint->setHandle($formHandle);
-            $blueprint->setNamespace('forms');
-            $blueprint->save();
+            $this->saveAs($blueprint, $formHandle);
 
             // Return success
             return true;
@@ -319,6 +315,28 @@ trait FormBlueprintCreatorTrait
             // Return failure
             return false;
         }
+    }
+
+    /**
+     * Save a blueprint as a form's, in place of the one the form has.
+     *
+     * Statamic remembers a blueprint's contents by its handle for the rest of the run. Setting
+     * the contents again once the handle is known clears what it remembers of the form's
+     * existing blueprint, which would otherwise be written back in place of the new one.
+     *
+     * @param  Blueprint  $blueprint  The blueprint to save
+     * @param  string  $formHandle  The form handle
+     */
+    private function saveAs(
+        Blueprint $blueprint,
+        string $formHandle
+    ): void {
+        $contents = $blueprint->contents();
+
+        $blueprint->setHandle($formHandle);
+        $blueprint->setNamespace('forms');
+        $blueprint->setContents($contents);
+        $blueprint->save();
     }
 
     /**
