@@ -462,6 +462,14 @@ final class IwriAssets extends AssetImporter
     /**
      * {@inheritDoc}
      */
+    public function setAttachmentSource(Closure $attachments): void
+    {
+        IwriLog::add('assets.attachments', \count($attachments()));
+    }
+
+    /**
+     * {@inheritDoc}
+     */
     public function setAssetOverwriteBehavior(string $behavior): void
     {
         IwriLog::add('assets.overwrite', $behavior);
@@ -730,6 +738,7 @@ it('imports pages into the pages collection, building their tree, then runs the 
             'site.select',
             'site.validate',
             'assets.baseBlogUrl',
+            'assets.attachments',
             'entries.runSite',
             'types.select',
             'sites.isEnabled',
@@ -841,7 +850,7 @@ it('measures the codebase before and after the import when asked to', function (
  * error buffering is off, as it is in a fresh process like the command's, so the test sets
  * that state rather than inheriting whatever an earlier test left.
  */
-it('ends the run with the parse step\'s message for an export it cannot read', function (string $kind, string $reader, string $detail): void {
+it("ends the run with the parse step's message for an export it cannot read", function (string $kind, string $reader, string $detail): void {
     $part = $this->root.'/broken.xml';
 
     if ($kind === 'malformed') {
@@ -953,7 +962,16 @@ it('stops when the selected site is not configured', function (): void {
         ->and($output)->toEndWith("The site 'nowhere' does not exist in the configuration.\n");
 });
 
-it('tells the importers the export\'s base blog URL', function (): void {
+it("lets the asset importer read the export's attachments", function (): void {
+    iwriCollection('pages');
+    [$command, $buffer] = iwriCommand();
+
+    iwriRun($command, $buffer, [iwriPart($this, ['page', 'attachment', 'attachment'])]);
+
+    expect(IwriLog::of('assets.attachments'))->toBe([[2]]);
+});
+
+it("tells the importers the export's base blog URL", function (): void {
     iwriCollection('pages');
     [$command, $buffer] = iwriCommand();
 
@@ -1173,7 +1191,7 @@ it('skips redirect rules when the redirects global set does not exist, and fails
         ->and($output)->toEndWith("Nothing was imported for the following content types, because a destination was missing:\n  - redirect_rule (needs the 'redirects' global set)\nCreate the missing destinations and re-run; the import is incomplete.\n");
 });
 
-it('enables the taxonomies a page\'s blocks need, skipping the pages when one is missing', function (string $block, string $handle, array $asked): void {
+it("enables the taxonomies a page's blocks need, skipping the pages when one is missing", function (string $block, string $handle, array $asked): void {
     iwriCollection('pages');
     [$command, $buffer, $stands] = iwriCommand();
     $stands['siteManager']->missingDestinations = [$handle];
@@ -1746,7 +1764,7 @@ it('lets any other failure of the clear before the navigation pass propagate (#3
     Stache::registerStore(new IwriPagesStore);
     [$command, $buffer] = iwriCommand();
 
-    expect(fn () => iwriRun($command, $buffer, [iwriPart($this, ['page'])]))
+    expect(fn (): array => iwriRun($command, $buffer, [iwriPart($this, ['page'])]))
         ->toThrow(ErrorException::class, 'Undefined array key "pages"');
 });
 
@@ -1760,7 +1778,7 @@ it('localizes the redirects global set for the site it enables', function (): vo
     expect(IwriLog::of('globals.localized'))->toBe([[true]]);
 });
 
-it('asks for the taxonomies a page\'s blocks need only for pages', function (): void {
+it("asks for the taxonomies a page's blocks need only for pages", function (): void {
     iwriCollection('posts');
     [$command, $buffer, $stands] = iwriCommand();
     $stands['siteManager']->missingDestinations = ['logos_item_categories', 'regions', 'location_types'];
@@ -1902,7 +1920,7 @@ it('takes the first option of each overwrite question when its answer is the def
         ->and(IwriLog::of('entries.tableOverwrite'))->toBe([['Overwrite matching files']]);
 });
 
-it('validates the logo list categories a page\'s blocks used', function (bool $termsUsed, string $line): void {
+it("validates the logo list categories a page's blocks used", function (bool $termsUsed, string $line): void {
     iwriCollection('pages');
     IwriEntries::$onCreate = $termsUsed
         ? static function (): void {

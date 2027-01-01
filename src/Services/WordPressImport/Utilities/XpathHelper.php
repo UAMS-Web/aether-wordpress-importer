@@ -621,16 +621,6 @@ class XpathHelper
     public static function extractAttachmentData(
         SimpleXMLElement $attachment
     ): array {
-        // Extract title from attachment XML, stripping HTML tags. The stripper
-        // decodes entities once more, so text encoded twice comes out decoded.
-        $title = HtmlTagStripper::strip(
-            html_entity_decode(
-                (string) $attachment->title,
-                ENT_QUOTES | ENT_HTML5,
-                'UTF-8'
-            )
-        );
-
         return [
             'url' => self::getStringValue(
                 $attachment,
@@ -644,7 +634,7 @@ class XpathHelper
                 $attachment,
                 'excerpt:encoded'
             ),
-            'title' => $title,
+            'title' => self::attachmentTitle($attachment),
             'focus' => AttachmentFocalPointCalculator::computeFromAttachment(
                 $attachment
             ),
@@ -652,6 +642,26 @@ class XpathHelper
                 $attachment
             ),
         ];
+    }
+
+    /**
+     * Read the title of an attachment, without HTML tags.
+     *
+     * The stripper decodes entities once more, so text encoded twice comes out decoded.
+     *
+     * @param  SimpleXMLElement  $attachment  The attachment element
+     * @return string The title, or an empty string when it has none
+     */
+    public static function attachmentTitle(
+        SimpleXMLElement $attachment
+    ): string {
+        return HtmlTagStripper::strip(
+            html_entity_decode(
+                (string) $attachment->title,
+                ENT_QUOTES | ENT_HTML5,
+                'UTF-8'
+            )
+        );
     }
 
     /**

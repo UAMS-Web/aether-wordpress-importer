@@ -104,6 +104,7 @@ final class OverwriteHandlerTestMetadataSetter extends MetadataSetter
      * @param  ?string  $focus  The focal point
      * @param  ?string  $creator  The credit
      * @param  ?string  $attachmentPageUrl  The attachment page URL
+     * @param  ?string  $title  The title
      */
     public function setImageMetadata(
         string $path,
@@ -113,9 +114,10 @@ final class OverwriteHandlerTestMetadataSetter extends MetadataSetter
         ?string $originalUrl = null,
         ?string $focus = null,
         ?string $creator = null,
-        ?string $attachmentPageUrl = null
+        ?string $attachmentPageUrl = null,
+        ?string $title = null
     ): void {
-        $this->calls[] = ['image', [$path, $container, $alt, $caption, $originalUrl, $focus, $creator, $attachmentPageUrl]];
+        $this->calls[] = ['image', [$path, $container, $alt, $caption, $originalUrl, $focus, $creator, $attachmentPageUrl, $title]];
     }
 
     /**
@@ -226,7 +228,8 @@ describe('importing an image', function (): void {
             'https://example.org/page',
             '50-50-1',
             'Credit',
-            'https://example.org/?attachment_id=1'
+            'https://example.org/?attachment_id=1',
+            'Title'
         );
     }
 
@@ -240,7 +243,7 @@ describe('importing an image', function (): void {
             ->and($lookups->ids)->toBe(['images::uploads/photo.jpg'])
             ->and(overwriteHandlerLines($output))->toBe(["  - Importing new asset 'uploads/photo.jpg' in 'images' container."])
             ->and($downloader->calls)->toBe([['https://example.org/photo.jpg', 'uploads/photo.jpg', 'images', 60, 3, false, 'https://example.org/page']])
-            ->and($metadata->calls)->toBe([['image', ['uploads/photo-saved.jpg', 'images', 'Alt', 'Caption', 'https://example.org/photo.jpg', '50-50-1', 'Credit', 'https://example.org/?attachment_id=1']]]);
+            ->and($metadata->calls)->toBe([['image', ['uploads/photo-saved.jpg', 'images', 'Alt', 'Caption', 'https://example.org/photo.jpg', '50-50-1', 'Credit', 'https://example.org/?attachment_id=1', 'Title']]]);
     });
 
     it('skips an image that exists, returning its path under the site', function (): void {
@@ -315,7 +318,7 @@ describe('importing an image', function (): void {
 
         overwriteHandler()->handleImageImport('https://example.org/photo.jpg', 'uploads/photo.jpg', 'news', new BufferedOutput, new OverwriteHandlerTestDownloader(['uploads/photo.jpg']), $metadata);
 
-        expect($metadata->calls)->toBe([['image', ['uploads/photo.jpg', 'images', '', '', 'https://example.org/photo.jpg', null, null, null]]]);
+        expect($metadata->calls)->toBe([['image', ['uploads/photo.jpg', 'images', '', '', 'https://example.org/photo.jpg', null, null, null, null]]]);
     });
 
     it('tries the full-size image before the sized one', function (): void {

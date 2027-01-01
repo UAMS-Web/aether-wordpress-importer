@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets;
 
+use Closure;
 use Illuminate\Support\Facades\Log;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
@@ -60,6 +61,18 @@ class AssetImporter
      * @var OverwriteHandler The overwrite handler instance
      */
     protected OverwriteHandler $overwriteHandler;
+
+    /**
+     * Returns the export's attachment elements.
+     *
+     * @var (Closure(): array<int|string, mixed>)|null
+     */
+    private ?Closure $attachmentSource = null;
+
+    /**
+     * What WordPress has for each file of the export, once it was read.
+     */
+    private ?AttachmentDetails $attachmentDetails = null;
 
     /**
      * Cache of imported file URLs to their Statamic paths.
@@ -212,6 +225,32 @@ class AssetImporter
     ): void {
         // Update the base blog URL for same-site policy checking
         $this->baseBlogUrl = $baseBlogUrl;
+    }
+
+    /**
+     * Set where the export's attachments come from, for a file that is known by its address alone.
+     *
+     * They are read when the first such file is imported.
+     *
+     * @param  Closure(): array<int|string, mixed>  $attachments  Returns the attachment elements
+     */
+    public function setAttachmentSource(
+        Closure $attachments
+    ): void {
+        $this->attachmentSource = $attachments;
+        $this->attachmentDetails = null;
+    }
+
+    /**
+     * Get what WordPress has for each file of the export.
+     *
+     * @return AttachmentDetails The details, which are empty when no source was set
+     */
+    private function attachmentDetails(): AttachmentDetails
+    {
+        return $this->attachmentDetails ??= new AttachmentDetails(
+            $this->attachmentSource instanceof Closure ? ($this->attachmentSource)() : []
+        );
     }
 
     /**
@@ -446,7 +485,8 @@ class AssetImporter
             $pageUrl,
             $focus,
             $creator,
-            $attachmentPageUrl === '' ? null : $attachmentPageUrl
+            $attachmentPageUrl === '' ? null : $attachmentPageUrl,
+            $attachmentData['title']
         );
 
         // Check if the image was imported successfully
@@ -738,7 +778,8 @@ class AssetImporter
                 $pageUrl,
                 $focus,
                 $creator,
-                $attachmentPageUrl === '' ? null : $attachmentPageUrl
+                $attachmentPageUrl === '' ? null : $attachmentPageUrl,
+                $attachmentData['title']
             );
 
             // Check if the thumbnail was imported successfully
@@ -941,6 +982,11 @@ class AssetImporter
         // Construct the target path for the file
         $path = $folder !== '' ? "{$folder}/{$originalFilename}" : $originalFilename;
 
+        // A link names a file by its address alone, so look up what WordPress has for it (#1362)
+        if ($title === null || $title === '') {
+            $title = $this->attachmentDetails()->title($url);
+        }
+
         // Import the file using the overwrite handler
         $importedPath = $this->overwriteHandler->handleFileImport(
             $url,
@@ -953,7 +999,7 @@ class AssetImporter
             $pageUrl,
             $title,
             $additionalFileMetadata,
-            $attachmentPageUrl
+            $attachmentPageUrl ?? $this->attachmentDetails()->pageUrl($url)
         );
 
         // Check if the file was imported successfully
@@ -1118,7 +1164,7 @@ class AssetImporter
      * Normalize mixed attachment field values from XPath extraction.
      *
      * @param  array<int|string, mixed>  $attachmentData  Raw attachment data from XPath
-     * @return array{url: string, alt: string, caption: string, focus: string|null, creator: string}
+     * @return array{url: string, alt: string, caption: string, focus: string|null, creator: string, title: string}
      */
     private static function normalizeAttachmentData(
         array $attachmentData
@@ -1129,6 +1175,7 @@ class AssetImporter
         $caption = $attachmentData['caption'] ?? '';
         $focus = $attachmentData['focus'] ?? null;
         $creator = $attachmentData['creator'] ?? '';
+        $title = $attachmentData['title'] ?? '';
 
         return [
             'url' => is_string($url) ? $url : '',
@@ -1136,6 +1183,7 @@ class AssetImporter
             'caption' => is_string($caption) ? $caption : '',
             'focus' => is_string($focus) ? $focus : null,
             'creator' => is_string($creator) ? $creator : '',
+            'title' => is_string($title) ? $title : '',
         ];
     }
 }

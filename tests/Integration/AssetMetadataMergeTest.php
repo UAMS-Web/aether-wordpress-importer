@@ -375,7 +375,7 @@ it('writes nothing through the file sink when it resolved no values', function (
     expect($asset->saves)->toBe(0);
 })->group('asset-metadata');
 
-it('forwards the attachment page URL from the image overwrite handler to the sink', function (): void {
+it('forwards the attachment page URL and title from the image overwrite handler to the sink', function (): void {
     // Guards the wiring the sink tests above cannot see: `handleImageImport()` is
     // the only caller on the inline-image path, so a dropped argument there would
     // leave every inline attachment unstamped while the sink tests stayed green.
@@ -397,7 +397,8 @@ it('forwards the attachment page URL from the image overwrite handler to the sin
             'https://old.uams.edu/wp-content/uploads/photo.jpg',
             '50-50-1',
             'Jane Doe',
-            'https://old.uams.edu/a-post/photo/'
+            'https://old.uams.edu/a-post/photo/',
+            'Photo title'
         );
 
     (new OverwriteHandler)->handleImageImport(
@@ -412,6 +413,7 @@ it('forwards the attachment page URL from the image overwrite handler to the sin
         null,
         '50-50-1',
         'Jane Doe',
-        'https://old.uams.edu/a-post/photo/'
+        'https://old.uams.edu/a-post/photo/',
+        'Photo title'
     );
 })->group('asset-metadata');
