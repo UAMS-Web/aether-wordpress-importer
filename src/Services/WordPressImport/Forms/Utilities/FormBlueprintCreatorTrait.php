@@ -639,10 +639,10 @@ trait FormBlueprintCreatorTrait
             ));
         } else {
             // For regular fields, filter normally
-            $fieldConfig = $this->allowAbsentField(\array_filter(
+            $fieldConfig = $this->enforceCharacterLimit($this->allowAbsentField(\array_filter(
                 $fieldConfig,
                 fn ($value): bool => $value !== null
-            ));
+            )), $field);
         }
 
         // Clean up variables to free up memory
@@ -1052,6 +1052,44 @@ trait FormBlueprintCreatorTrait
         }
 
         return $config;
+    }
+
+    /**
+     * Add the `max` rule that refuses an answer longer than the field's character limit.
+     *
+     * Statamic shows `character_limit` and does not check it, while the source form refuses
+     * the longer answer (#1373). Only a plain text value has a length to compare: the value of
+     * a rich text field or a date is not the text that the visitor typed.
+     *
+     * @param  array<int|string, mixed>  $config  The finished field config
+     * @param  array<int|string, mixed>  $field  The WordPress field data
+     * @return array<int|string, mixed> The config, with the rule where the field has a limit
+     */
+    protected function enforceCharacterLimit(
+        array $config,
+        array $field
+    ): array {
+        $limit = $config['character_limit'] ?? null;
+        $isPlainText = \in_array($config['type'] ?? null, ['text', 'textarea'], true);
+
+        if (! $isPlainText || ! \is_int($limit) || $limit < 1 || $this->isCharacterLimitEstimated($field)) {
+            return $config;
+        }
+
+        $config['validate'] = [...Arr::wrap($config['validate'] ?? []), 'max:'.$limit];
+
+        return $config;
+    }
+
+    /**
+     * Whether the character limit is an estimate, and so not a length to refuse an answer by.
+     *
+     * @param  array<int|string, mixed>  $field  The WordPress field data
+     * @return bool True when the source form does not count characters
+     */
+    protected function isCharacterLimitEstimated(array $field): bool
+    {
+        return false;
     }
 
     /**

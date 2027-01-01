@@ -766,6 +766,22 @@ class FormBlueprintCreator
     }
 
     /**
+     * Whether the character limit stands in for a limit that Formidable Forms counts in words.
+     *
+     * @param  array<int|string, mixed>  $field  The WordPress field data
+     * @return bool True for a paragraph field limited in words
+     */
+    protected function isCharacterLimitEstimated(array $field): bool
+    {
+        $options = $field['field_options'] ?? null;
+        $options = \is_string($options) ? \json_decode($options, true) : $options;
+
+        return ($field['type'] ?? null) === 'textarea'
+            && \is_array($options)
+            && ($options['max_limit_type'] ?? null) === 'word';
+    }
+
+    /**
      * Get the name of the attribute that indicates if a field is required.
      * Formidable Forms uses 'required' attribute.
      *
