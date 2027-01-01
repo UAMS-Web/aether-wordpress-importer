@@ -7,6 +7,7 @@ namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Bloc
 use Statamic\Fieldtypes\RowId;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\PageBuilder\BlockHeading;
 
 /**
  * Parses WordPress wp:rss blocks into Statamic page_builder replicator sets.
@@ -163,11 +164,8 @@ class RssBlockParser
             }
         }
 
-        // Set default block_heading
-        $result['block_heading'] = 'Placeholder Block Heading — Please Replace';
-
-        // Set default hide_block_heading
-        $result['hide_block_heading'] = false;
+        // WordPress's RSS block has no heading of its own
+        $result += BlockHeading::fields('');
 
         // Set default background_color
         $result['background_color'] = 'bg-auto';

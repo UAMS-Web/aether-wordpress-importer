@@ -195,7 +195,8 @@ it('maps the block and each counted section with a link onto the set', function 
     $logSpy->shouldNotHaveReceived('warning');
 })->with('linkListEntries');
 
-it('puts placeholders in for a missing heading and defaults the color', function (string $entry, mixed $color): void {
+it('hides the title of the entry as a missing heading, puts a placeholder in for an item, and defaults the color', function (string $entry, mixed $color): void {
+    ProcessingContext::setEntryData(['title' => 'Resources']);
     $set = linkListSet($entry, [
         'link_list_heading' => '<b></b>',
         'link_list_background_color' => $color,
@@ -203,7 +204,8 @@ it('puts placeholders in for a missing heading and defaults the color', function
         ...linkListSection(0, ['url' => 'https://example.com/a']),
     ]);
 
-    expect($set['block_heading'])->toBe("Placeholder Block Heading \u{2014} Please Replace")
+    expect($set['block_heading'])->toBe('Resources')
+        ->and($set['hide_block_heading'])->toBeTrue()
         ->and($set['background_color'])->toBe('bg-auto')
         ->and(array_key_exists('block_description', $set))->toBeFalse()
         ->and(linkListSetItems($set)[0]['heading'] ?? null)->toBe("Placeholder Item Heading \u{2014} Please Replace");
@@ -213,11 +215,13 @@ it('puts placeholders in for a missing heading and defaults the color', function
     'not text' => [['bg-red']],
 ]);
 
-it('puts the placeholder in for a block with no heading at all', function (string $entry): void {
+it('hides the title of the entry for a block with no heading at all', function (string $entry): void {
+    ProcessingContext::setEntryData(['title' => 'Resources']);
+
     expect(linkListSet($entry, [
         'link_list_section' => 1,
         ...linkListSection(0, ['title' => 'Item', 'url' => 'https://example.com/a']),
-    ])['block_heading'])->toBe("Placeholder Block Heading \u{2014} Please Replace");
+    ]))->toMatchArray(['block_heading' => 'Resources', 'hide_block_heading' => true]);
 })->with('linkListEntries');
 
 it('reads the section count as an integer, a numeric string, or nothing', function (string $entry, mixed $count, int $expected): void {

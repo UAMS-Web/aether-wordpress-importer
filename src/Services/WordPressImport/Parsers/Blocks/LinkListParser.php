@@ -9,6 +9,7 @@ use Statamic\Fieldtypes\RowId;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetUtils;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\PageBuilder\BlockHeading;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlStreamParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\AcfFieldNormalizer;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\FileReference;
@@ -178,7 +179,9 @@ class LinkListParser
                 )
             );
 
-            // Add placeholder if heading is missing
+            // Add placeholder if heading is missing. An item has no setting that hides its heading,
+            // the heading is the text of its link, and the host's template leaves out the whole
+            // block when an item has none, so somebody has to write one (#1364).
             if ($heading === '') {
                 $heading = 'Placeholder Item Heading — Please Replace';
             }
@@ -376,11 +379,6 @@ class LinkListParser
             $backgroundColor = 'bg-auto';
         }
 
-        // Add placeholder if heading is empty
-        if ($heading === '') {
-            $heading = 'Placeholder Block Heading — Please Replace';
-        }
-
         // Normalize and process items repeater
         $items = [];
         $sections = $this->normalizeSections($normalizedData);
@@ -416,8 +414,7 @@ class LinkListParser
         $result = [
             'id' => (new RowId)->generate(), // Unique ID for replicator set
             'type' => 'uamsweb_block_link_list', // Statamic fieldset handle
-            'block_heading' => $heading, // Required text
-            'hide_block_heading' => false, // Hidden field, default value
+            ...BlockHeading::fields($heading), // Required text, and whether it is hidden
             'background_color' => $backgroundColor, // Required select
             'items' => $items, // Required replicator
             'enabled' => true, // Standard for replicator sets
@@ -485,11 +482,6 @@ class LinkListParser
             $backgroundColor = 'bg-auto';
         }
 
-        // Add placeholder if heading is empty
-        if ($heading === '') {
-            $heading = 'Placeholder Block Heading — Please Replace';
-        }
-
         // Process sections
         $sections = [];
         $sectionCount = $this->normalizeSectionCount(
@@ -548,8 +540,7 @@ class LinkListParser
         $result = [
             'id' => (new RowId)->generate(),
             'type' => 'uamsweb_block_link_list',
-            'block_heading' => $heading,
-            'hide_block_heading' => false,
+            ...BlockHeading::fields($heading),
             'background_color' => $backgroundColor,
             'items' => $items,
             'enabled' => true,

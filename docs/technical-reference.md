@@ -753,7 +753,7 @@ The following classes in `src/Services/WordPressImport/Parsers/Blocks` handle sp
   - Maps block attributes (heading, hide_heading, background) to `uamsweb_block_content` set.
   - Processes InnerBlocks into Bard format using TextProcessor.
   - Handles shortcodes, links, and images in content.
-  - **Empty block prevention**: Returns null instead of creating a block if both the heading is empty (or the default placeholder) and the body is empty, preventing erroneous empty blocks in imported content.
+  - **Empty block prevention**: Returns null instead of creating a block if the body is empty, whatever the heading, preventing erroneous empty blocks in imported content.
   - **Normalizes ACF field names using `AcfFieldNormalizer` utility** for consistent field mapping across different WordPress ACF data structures.
   - **Enhanced field mapping**: Properly maps `section_hide_heading` field to `hide_block_heading` for correct visibility control.
   - **Modules Template Support**: Processes modules template data via `parseModule()` method.
@@ -1816,7 +1816,7 @@ The following classes in `src/Services/WordPressImport/Utilities/Processors` han
   - When a wp:shortcode block contains exactly one [blogroll] shortcode, ShortcodeBlockProcessor returns a page_builder set; NonAcfBlockParser and PageBuilderParser add it as a direct set to orderedSets.
 - **Methods**:
   - `parse()`: Returns minimal set for Bard placeholder (primary output is toPageBuilderBlock).
-  - `toPageBuilderBlock()`: Builds uamsweb_block_news replicator set with block_heading placeholder, local=true, offset=0, background_color=bg-auto, and mapped hide_* and category fields.
+  - `toPageBuilderBlock()`: Builds uamsweb_block_news replicator set headed by the entry's title, hidden (`BlockHeading`, #1364), local=true, offset=0, background_color=bg-auto, and mapped hide_* and category fields.
 
 #### PeopleShortcodeProcessor
 
