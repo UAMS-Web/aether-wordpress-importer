@@ -4,11 +4,16 @@ declare(strict_types=1);
 
 use Symfony\Component\Console\Output\BufferedOutput;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\PageContentImporter;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\PostAudioProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\TextProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\VideoIframes;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
+use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
 
 uses(StatamicTestCase::class);
 
@@ -207,6 +212,17 @@ it('names a video that a field without sets leaves out', function (): void {
         ->toBe(['youtube https://www.youtube.com/watch?v=dQw4w9WgXcQ']);
 });
 
+it('names a video in an audio post, whose intro and transcript take none', function (string $content): void {
+    $result = (new PostAudioProcessor)->processAudioFormatContent(str_replace('VIDEO', '<iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ"></iframe>', $content), 'default', new AssetImporter, new BufferedOutput, 'episode', 'Episode');
+
+    expect(json_encode($result))->not->toContain('youtube')
+        ->and(array_column(videoIframesWarnings(), 'reason'))->toBe(['The field takes no video.']);
+})->with([
+    'the intro' => ['<p>A</p>VIDEO'],
+    'the intro of a segment' => ['<h3>One</h3><a href="#">Download this episode</a> A VIDEO [accordion][section title="Transcript"]B[/section][/accordion]'],
+    'the transcript' => ['<h3>One</h3><a href="#">Download this episode</a> A [accordion][section title="Transcript"]B VIDEO[/section][/accordion]'],
+]);
+
 it('names the form whose message holds the iframe', function (): void {
     ProcessingContext::setFormConfigContext(['form_id' => 7, 'source' => 'confirmation', 'source_name' => 'Thanks']);
 
@@ -228,3 +244,57 @@ it('leaves the content around a video as written', function (): void {
     expect($converted)->toStartWith($around.'<div data-set-type="youtube"')
         ->toEndWith('></div>'.$around);
 });
+
+/**
+ * The page builder rows of a page's content.
+ *
+ * @param  string  $html  The content
+ * @return list<array<array-key, mixed>> The rows
+ */
+function videoIframesRows(string $html): array
+{
+    $parser = new XmlParser;
+    $parser->parse(MigrationApiFixtures::wxr(['expertise' => [], 'attachment' => []], []));
+
+    return array_values(array_filter((new PageContentImporter)->import($html, new ContentProcessor, 'default', new AssetImporter, new BufferedOutput, $parser, 'Title', '5', 'https://example.test/videos/', [], 'clinical_conditions', 'title', 'id')['data']['page_builder'] ?? [], is_array(...)));
+}
+
+/**
+ * A call to action block.
+ *
+ * @param  string  $body  The text in it
+ * @return string The block
+ */
+function videoIframesCta(string $body): string
+{
+    return '<!-- wp:acf/cta '.json_encode(['name' => 'acf/cta', 'data' => ['cta_bar_heading' => 'H', 'cta_bar_body' => $body, 'cta_bar_action_type' => 'url', 'cta_bar_button_text' => 'T', 'cta_bar_button_url' => ['title' => '', 'url' => 'https://example.test/form', 'target' => '']]], JSON_HEX_TAG | JSON_HEX_QUOT).' /-->';
+}
+
+it('imports the videos in the text beside a page builder block', function (string $html, array $outline): void {
+    $rows = videoIframesRows(preg_replace('~VIDEO(\d)~', '<iframe src="https://player.vimeo.com/video/$1"></iframe>', $html).videoIframesCta('B'));
+    $body = $rows[0]['body'] ?? [];
+
+    $body = is_array($body) ? $body : [];
+
+    // A set carries no marks of the text it was in
+    expect(videoIframesOutline($body))->toBe($outline)
+        ->and(array_column(array_filter($body, static fn (mixed $node): bool => data_get($node, 'type') === 'set'), 'marks'))->toBe([])
+        ->and(videoIframesWarnings())->toBe([]);
+})->with([
+    'a Custom HTML block' => ["<!-- wp:html -->One\nVIDEO1\nTwo\nVIDEO2\nEnd<!-- /wp:html -->", ['paragraph: One', 'vimeo https://vimeo.com/1', 'paragraph: Two', 'vimeo https://vimeo.com/2', 'paragraph: End']],
+    'a paragraph' => ['<p>A VIDEO1 B</p>', ['paragraph: A', 'vimeo https://vimeo.com/1', 'paragraph: B']],
+    'bold text' => ['<p><strong>A VIDEO1</strong></p><p>C</p>', ['paragraph: A', 'vimeo https://vimeo.com/1', 'paragraph: C']],
+    'a list' => ['<ul><li>A VIDEO1</li><li>B VIDEO2</li></ul><p>C</p>', ['bulletList: AB', 'vimeo https://vimeo.com/1', 'vimeo https://vimeo.com/2', 'paragraph: C']],
+    'a list of videos' => ['<ul><li>VIDEO1</li><li>VIDEO2</li></ul><p>C</p>', ['vimeo https://vimeo.com/1', 'vimeo https://vimeo.com/2', 'paragraph: C']],
+    'a heading' => ['<h2>A VIDEO1</h2><p>C</p>', ['heading: A', 'vimeo https://vimeo.com/1', 'paragraph: C']],
+]);
+
+it('names an iframe beside a page builder block, or in the text of one that takes no video', function (string $html, string $address, string $reason): void {
+    videoIframesRows($html);
+
+    expect(videoIframesWarnings())->toBe([['page_link' => 'https://example.test/videos/', 'iframe_address' => $address, 'reason' => $reason]]);
+})->with([
+    'another site beside a block' => ['<p>A</p><iframe src="https://maps.example.test/"></iframe>'.videoIframesCta('B'), 'https://maps.example.test/', 'Only a YouTube or Vimeo video is imported from an iframe.'],
+    'a video in a call to action' => [videoIframesCta('B <iframe src="https://vimeo.com/7"></iframe>'), 'https://vimeo.com/7', 'The field takes no video.'],
+    'a video in a gallery' => ['<!-- wp:acf/uams-gallery '.json_encode(['name' => 'acf/uams-gallery', 'data' => ['gallery_heading' => 'H', 'gallery_description' => 'B <iframe src="https://vimeo.com/7"></iframe>']], JSON_HEX_TAG | JSON_HEX_QUOT).' /-->', 'https://vimeo.com/7', 'The field takes no video.'],
+]);

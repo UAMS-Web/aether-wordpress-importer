@@ -175,6 +175,75 @@ final class VideoIframes
     }
 
     /**
+     * Moves each video set nested in a node of Bard content to right after that node.
+     *
+     * A set is valid only at the top of the document. For content that is parsed in one
+     * piece; {@see BardContentAccumulator::liftVideoSets()} does this for the rest.
+     *
+     * @param  array<int|string, mixed>  $content  The Bard content
+     * @return list<mixed> The content, without a node that held nothing else
+     */
+    public static function liftFromBard(
+        array $content
+    ): array {
+        $lifted = [];
+
+        foreach ($content as $node) {
+            $sets = [];
+            $node = self::withoutNestedSets($node, $sets);
+
+            if ($node !== null) {
+                $lifted[] = $node;
+            }
+
+            $lifted = [...$lifted, ...$sets];
+        }
+
+        return $lifted;
+    }
+
+    /**
+     * A Bard node without the video sets nested in it.
+     *
+     * @param  mixed  $node  The node
+     * @param  list<array<array-key, mixed>>  $sets  Takes each set, in order
+     * @return mixed The node, or null when it held only sets
+     */
+    private static function withoutNestedSets(
+        mixed $node,
+        array &$sets
+    ): mixed {
+        if (! \is_array($node) || ! \is_array($node['content'] ?? null)) {
+            return $node;
+        }
+
+        $found = \count($sets);
+        $kept = [];
+
+        foreach ($node['content'] as $child) {
+            if (\is_array($child) && \in_array(\data_get($child, 'attrs.values.type'), [VideoSetType::YOUTUBE, VideoSetType::VIMEO], true)) {
+                // A set takes no marks
+                unset($child['marks']);
+                $sets[] = $child;
+
+                continue;
+            }
+
+            $child = self::withoutNestedSets($child, $sets);
+
+            if ($child !== null) {
+                $kept[] = $child;
+            }
+        }
+
+        if (\count($sets) === $found) {
+            return $node;
+        }
+
+        return $kept === [] ? null : [...$node, 'content' => $kept];
+    }
+
+    /**
      * The video an `<iframe>` address plays.
      *
      * @param  string  $address  The address

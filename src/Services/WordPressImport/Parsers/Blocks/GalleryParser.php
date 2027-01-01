@@ -19,6 +19,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProc
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogContextHelper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\ShortcodeProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\VideoIframes;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WpAutoP;
 
 /**
@@ -213,6 +214,9 @@ class GalleryParser
 
         // Parse with Tiptap into Bard format
         $bardContent = $this->bardParser->parse($formattedContent);
+
+        // Name each iframe the text leaves out, since it takes no video (#1371)
+        VideoIframes::withoutSets(static fn () => VideoIframes::report($formattedContent, $bardContent));
 
         // Prepare result, returning null if Bard content is empty
         $result = $bardContent === [] ? null : $bardContent;

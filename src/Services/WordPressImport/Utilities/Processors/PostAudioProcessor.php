@@ -757,13 +757,13 @@ class PostAudioProcessor
         $segment = $this->removeImageElements($segment);
 
         // Use AccordionShortcodeProcessor to find and parse accordion content from the segment
-        $sections = $this->getAccordionProcessor()->parseFromSegment(
+        $sections = VideoIframes::withoutSets(fn (): array => $this->getAccordionProcessor()->parseFromSegment(
             $segment,
             $site,
             $assetImporter,
             $output,
             $pageSlug
-        );
+        ));
 
         // Find the "Transcript" section from the accordion sections
         foreach ($sections as $section) {
