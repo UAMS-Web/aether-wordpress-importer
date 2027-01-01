@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers;
 
-use Illuminate\Support\Str;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\People\PersonInitials;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\People\QuotedNickname;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\People\WorkdayIds;
 
 /**
@@ -33,11 +34,6 @@ class ProviderFieldMapper
      * @var list<string>
      */
     public const array GENERATIONAL_SUFFIXES = ['Jr.', 'Sr.', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'X'];
-
-    /**
-     * A name part that holds only initials, in the letters the host's `name` rule accepts.
-     */
-    private const string INITIALS_PATTERN = '/^[a-zA-Z\x{00C0}-\x{017F}](?:[.\s]+[a-zA-Z\x{00C0}-\x{017F}])*\.?$/uD';
 
     /**
      * The `gender` options, by WordPress value.
@@ -98,7 +94,7 @@ class ProviderFieldMapper
      * Map a provider's postmeta.
      *
      * @param  array<string, string>  $meta  The provider's postmeta, one value per key
-     * @return array{data: array<string, mixed>, richText: array<string, string>, unreadable: list<string>, notes: list<string>} The entry data, the rich text by handle, each value left out, and each value to check
+     * @return array{data: array<string, mixed>, richText: array<string, string>, nickname: ?string, unreadable: list<string>, notes: list<string>} The entry data, the rich text by handle, the nickname, each value left out, and each value to check
      */
     public function map(array $meta): array
     {
@@ -109,7 +105,14 @@ class ProviderFieldMapper
         $value = static fn (string $key): string => trim($meta[$key] ?? '');
 
         // The name parts
-        $name = $this->personName($value('physician_first_name'), $value('physician_middle_name'), $value('physician_last_name'), $value('physician_pedigree'), $unreadable);
+        // WordPress has no nickname field, so some middle names hold one in quotation marks (#1390)
+        ['middle' => $middle, 'nickname' => $nickname] = QuotedNickname::split($value('physician_middle_name'));
+
+        if (QuotedNickname::isQuoted($middle)) {
+            $notes[] = "physician_middle_name: '{$middle}' holds a quotation mark and no nickname that can be read, and is imported as it is";
+        }
+
+        $name = $this->personName($value('physician_first_name'), $middle, $value('physician_last_name'), $value('physician_pedigree'), $unreadable);
 
         if ($name !== null) {
             $data['person_name'] = $name;
@@ -260,7 +263,7 @@ class ProviderFieldMapper
             $notes[] = "clinical focus is {$length} characters, over the ".self::CLINICAL_FOCUS_LIMIT.'-character limit';
         }
 
-        return ['data' => $data, 'richText' => $richText, 'unreadable' => $unreadable, 'notes' => $notes];
+        return ['data' => $data, 'richText' => $richText, 'nickname' => $nickname, 'unreadable' => $unreadable, 'notes' => $notes];
     }
 
     /**
@@ -288,33 +291,15 @@ class ProviderFieldMapper
         }
 
         return [
-            'first_name' => ['text' => self::initialsWithoutPeriods($first), 'phonetic_text' => ''],
+            'first_name' => ['text' => PersonInitials::withoutPeriods($first), 'phonetic_text' => ''],
             'no_middle_name' => $middle === '',
-            'middle_name' => ['text' => self::initialsWithoutPeriods($middle), 'phonetic_text' => ''],
+            'middle_name' => ['text' => PersonInitials::withoutPeriods($middle), 'phonetic_text' => ''],
             'no_nickname' => true,
             'nickname' => ['text' => '', 'phonetic_text' => ''],
-            'last_name' => ['text' => self::initialsWithoutPeriods($last), 'phonetic_text' => ''],
+            'last_name' => ['text' => PersonInitials::withoutPeriods($last), 'phonetic_text' => ''],
             'no_generational_suffix' => $suffix === '',
             'generational_suffix' => $suffix === '' ? null : $suffix,
         ];
-    }
-
-    /**
-     * Write a name part that holds only initials without its periods, one space between them.
-     *
-     * The host's `name` rule refuses an initial with a period and no name after it, and the
-     * display adds the period. A part that only opens with initials is left as it is.
-     *
-     * @param  string  $part  The name part
-     * @return string The part to store
-     */
-    private static function initialsWithoutPeriods(string $part): string
-    {
-        if (\preg_match(self::INITIALS_PATTERN, $part) !== 1) {
-            return $part;
-        }
-
-        return Str::squish(\str_replace('.', ' ', $part));
     }
 
     /**

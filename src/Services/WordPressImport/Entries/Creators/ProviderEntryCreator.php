@@ -16,6 +16,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\ContentStr
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\People\ExistingPeople;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\People\HandMadePerson;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\People\QuotedNickname;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\People\WorkdayIds;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderAttachedTerms;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers\ProviderCertificationMapper;
@@ -591,6 +592,9 @@ class ProviderEntryCreator extends BaseEntryCreator
             $data = HandMadePerson::merge($this->handMade, $data);
             $output->writeln("Filling in the entry '{$entrySlug}', which was made by hand for this provider.");
         }
+
+        // Add the nickname a middle name held, unless the entry has its own (#1390)
+        $data = QuotedNickname::add($data, $fields['nickname'], $existing);
 
         // Register the provider's URL for internal link resolution
         LinkProcessor::registerUrlMapping($link, $postId);
