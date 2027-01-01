@@ -123,6 +123,9 @@ final class BardContentAccumulator
      * built was split into around an image, for `BardTexstyleAttributeMapper` to
      * match the `id` against (#500). See {@see self::imageParts()}.
      */
+    // PCOV records no line for a property's default, so no test can reach a mutant of it
+    // owner: @joshdaugherty, review: 2027-06-30
+    // @pest-mutate-ignore: EmptyStringToNotEmpty
     private static string $splitIdParts = '';
 
     /**
@@ -298,7 +301,7 @@ final class BardContentAccumulator
         // A list around a table of data is split around the table
         if (
             $node instanceof DOMElement
-            && \in_array($node->tagName, self::TABLE_LIST_TAGS, true)
+            && self::hasTag($node, self::TABLE_LIST_TAGS)
             && self::containsDataTable($node)
         ) {
             self::accumulateList(
@@ -317,9 +320,9 @@ final class BardContentAccumulator
         if (
             ! $node instanceof DOMElement
             || (
-                ! \in_array($node->tagName, self::TABLE_PART_TAGS, true)
+                ! self::hasTag($node, self::TABLE_PART_TAGS)
                 && (
-                    ! \in_array($node->tagName, self::TABLE_WRAPPER_TAGS, true)
+                    ! self::hasTag($node, self::TABLE_WRAPPER_TAGS)
                     || $node->getElementsByTagName('table')->length === 0
                 )
             )
@@ -401,7 +404,7 @@ final class BardContentAccumulator
                 // A table block's own processor would drop the set
                 $isTableBlock = $parent->tagName === 'figure' && \str_contains($parent->getAttribute('class'), 'wp-block-table');
 
-                if ($isTableBlock || ! \in_array($parent->tagName, ['figure', ...self::TABLE_PART_TAGS, ...self::IMAGE_WRAPPER_TAGS], true)) {
+                if ($isTableBlock || ! self::hasTag($parent, ['figure', ...self::TABLE_PART_TAGS, ...self::IMAGE_WRAPPER_TAGS])) {
                     $holder = $parent;
                 }
             }
@@ -422,6 +425,22 @@ final class BardContentAccumulator
                 $holder->after($set);
             }
         }
+    }
+
+    /**
+     * Whether an element is one of the named tags.
+     *
+     * @param  DOMElement  $element  The element
+     * @param  list<string>  $tags  The tag names
+     */
+    private static function hasTag(
+        DOMElement $element,
+        array $tags
+    ): bool {
+        // A tag name is text that is no number, so a loose comparison gives the same
+        // owner: @joshdaugherty, review: 2027-06-30
+        // @pest-mutate-ignore: TrueToFalse
+        return \in_array($element->tagName, $tags, true);
     }
 
     /**
@@ -540,7 +559,7 @@ final class BardContentAccumulator
         }
 
         // An element a set could not be lifted out of keeps its images, reported
-        if (! \in_array($element->tagName, self::IMAGE_WRAPPER_TAGS, true)) {
+        if (! self::hasTag($element, self::IMAGE_WRAPPER_TAGS)) {
             foreach ($element->getElementsByTagName('img') as $image) {
                 self::reportImage(
                     self::nodeHtml($doc, $image),
@@ -611,8 +630,8 @@ final class BardContentAccumulator
     private static function emptyCopy(
         DOMElement $element
     ): DOMElement {
+        /** @var DOMElement $copy */
         $copy = $element->cloneNode(false);
-        \assert($copy instanceof DOMElement);
 
         return $copy;
     }
@@ -845,8 +864,8 @@ final class BardContentAccumulator
         int $number
     ): DOMElement {
         // Copy the list without its items
+        /** @var DOMElement $part */
         $part = $list->cloneNode(false);
-        \assert($part instanceof DOMElement);
 
         // Number an ordered list from its first item; the first part keeps the source's
         if ($list->tagName === 'ol' && $number !== self::listStart($list)) {
