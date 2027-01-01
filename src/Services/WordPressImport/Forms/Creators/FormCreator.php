@@ -7,6 +7,7 @@ namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Creato
 use Illuminate\Support\Str;
 use Statamic\Facades\Form as FormFacade;
 use Statamic\Forms\Form;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\FormFieldChanges;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\FormidableForms\FormBlueprintCreator as FormidableFormBlueprintCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\FormidableForms\FormidableFormsCoordinator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\GravityForms\FormBlueprintCreator as GravityFormBlueprintCreator;
@@ -16,6 +17,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\Gr
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\NinjaForms\FormBlueprintCreator as NinjaFormBlueprintCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\NinjaForms\NinjaFormsCoordinator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagStripper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 
 /**
  * Creates Statamic forms from WordPress form plugin JSON data.
@@ -23,7 +25,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagS
  * This class is responsible for:
  *   - Creating Statamic forms from any WordPress form plugin data
  *   - Mapping form data to Statamic form handles and titles
- *   - Creating basic blueprints for imported forms
+ *   - Writing the blueprint of an imported form, and reporting what a repeated import replaced
  *   - Providing a consistent interface for form creation across different plugins
  */
 class FormCreator
@@ -117,46 +119,111 @@ class FormCreator
         // Save the new form to the Statamic forms repository
         $form->save();
 
-        // Create a blueprint for the form if it doesn't already exist
-        if ($this->blueprintCreator !== null) {
-            // Check if blueprint already exists to avoid recreation
-            if (! $this->blueprintCreator->blueprintExists($handle)) {
-                // Get the form fields if available
-                $formFields = $formData['fields'] ?? [];
-
-                if (! \is_array($formFields)) {
-                    $formFields = [];
-                }
-
-                $formId = $formData['id'] ?? null;
-                $formId = \is_scalar($formId) ? (string) $formId : null;
-
-                // Create blueprint with fields if available, otherwise create basic blueprint
-                if ($formFields !== []) {
-                    $this->blueprintCreator->createBlueprintWithFields(
-                        $handle,
-                        $name,
-                        $formFields,
-                        $pluginName,
-                        $formId,
-                        $siteHandle,
-                        $sourceForms,
-                        // Gravity Forms attaches uploads per notification, so a form with one
-                        // that attaches flags its file upload fields; Formidable flags per field
-                        $this->blueprintCreator instanceof GravityFormBlueprintCreator
-                            && GravityFormConfigurationManager::uploadsAttachToEmail($formData)
-                    );
-                } else {
-                    $this->blueprintCreator->createBasicBlueprint(
-                        $handle,
-                        $name
-                    );
-                }
-            }
-        }
+        // Give the form the fields WordPress has now, on a repeated import too
+        $this->writeFields($handle, $name, $siteHandle, $pluginName, $formData, $sourceForms);
 
         // Return the created Statamic form instance
         return $form;
+    }
+
+    /**
+     * Write the form's blueprint from its WordPress fields, and report what that replaced.
+     *
+     * WordPress is where a form is maintained until a site's last import, so the blueprint an
+     * earlier import wrote is replaced (#1361). The run's summary names each form whose fields
+     * that changed. A form that has no fields in the source keeps the ones it has, since an
+     * incomplete read looks the same as a form somebody emptied.
+     *
+     * @param  string  $handle  The form handle
+     * @param  string  $name  The form's display title
+     * @param  string  $siteHandle  The Statamic site handle
+     * @param  string  $pluginName  The form plugin name
+     * @param  array<int|string, mixed>  $formData  The WordPress form
+     * @param  array<int|string, mixed>|null  $sourceForms  Every form in the export
+     */
+    private function writeFields(
+        string $handle,
+        string $name,
+        string $siteHandle,
+        string $pluginName,
+        array $formData,
+        ?array $sourceForms
+    ): void {
+        if ($this->blueprintCreator === null) {
+            return;
+        }
+
+        // Read what an earlier import or an editor left, before it is replaced
+        $existing = $this->blueprintCreator->getBlueprint($handle)?->contents();
+
+        // Get the form fields if available
+        $formFields = $formData['fields'] ?? [];
+
+        if (! \is_array($formFields)) {
+            $formFields = [];
+        }
+
+        $formId = $formData['id'] ?? null;
+        $formId = \is_scalar($formId) ? (string) $formId : null;
+
+        $form = [
+            'plugin' => $pluginName,
+            'form_id' => $formId,
+            'form_handle' => $handle,
+            'form_title' => $name,
+        ];
+
+        if ($formFields === []) {
+            if ($existing === null) {
+                $this->blueprintCreator->createBasicBlueprint($handle, $name);
+            } elseif ((FormFieldChanges::between([], $existing)->added ?? []) !== []) {
+                // Nothing to replace the fields with, so keep them and say so
+                ImportWarningManager::addWarning('forms', 'form_fields_kept', $form + [
+                    'reason' => 'The form has no fields in the source, so the site keeps the fields it has.',
+                ]);
+            }
+
+            return;
+        }
+
+        $written = $this->blueprintCreator->createBlueprintWithFields(
+            $handle,
+            $name,
+            $formFields,
+            $pluginName,
+            $formId,
+            $siteHandle,
+            $sourceForms,
+            // Gravity Forms attaches uploads per notification, so a form with one
+            // that attaches flags its file upload fields; Formidable flags per field
+            $this->blueprintCreator instanceof GravityFormBlueprintCreator
+                && GravityFormConfigurationManager::uploadsAttachToEmail($formData)
+        );
+
+        // A form's first import replaces nothing
+        if ($existing === null) {
+            return;
+        }
+
+        if (! $written) {
+            ImportWarningManager::addWarning('forms', 'form_fields_kept', $form + [
+                'reason' => 'The new fields could not be written, so the site keeps the fields it has. The log has the error.',
+            ]);
+
+            return;
+        }
+
+        // Compare what is stored now, so both sides went through the same file format
+        $changes = FormFieldChanges::between($existing, $this->blueprintCreator->getBlueprint($handle)->contents());
+
+        if ($changes instanceof FormFieldChanges) {
+            ImportWarningManager::addWarning('forms', 'form_fields_replaced', $form + [
+                'added' => $changes->added,
+                'removed' => $changes->removed,
+                'changed' => $changes->changed,
+                'rearranged' => $changes->rearranged,
+            ]);
+        }
     }
 
     /**
