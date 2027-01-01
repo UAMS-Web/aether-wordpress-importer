@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Log;
 use Statamic\Fieldtypes\RowId;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\PageBuilder\BlockHeading;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Utilities\Alignment;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Utilities\VideoSetType;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlStreamParser;
@@ -33,11 +34,6 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\TextProc
  */
 class ContentParser
 {
-    /**
-     * The heading a block with body content but no heading receives.
-     */
-    private const string DEFAULT_HEADING = 'Content Block Title - Please Replace';
-
     /**
      * Defines the mapping between field-based ACF field names and standard field
      * names.
@@ -73,8 +69,8 @@ class ContentParser
      * sourced from attributes. Generates a unique ID for the replicator set using
      * RowId. Uses AcfFieldNormalizer for consistent field mapping across different
      * WordPress ACF data structures. Skips the block (returns null) if the body
-     * content is empty, regardless of heading. If body has content but heading is
-     * empty, sets heading to the default placeholder.
+     * content is empty, regardless of heading. A block whose heading is empty gets
+     * the entry's title, hidden.
      *
      * @param  array<int|string, mixed>  $attributes  The block attributes from the wp:acf/uams-content comment
      * @param  array<int|string, mixed>  $innerContent  The parsed inner content (unused)
@@ -113,7 +109,7 @@ class ContentParser
             $logData = LogContextHelper::enhanceWithEntryContext(
                 [
                     'block_heading' => $set['block_heading'],
-                    'heading_is_default' => $set['block_heading'] === self::DEFAULT_HEADING,
+                    'heading_is_default' => self::heading($normalizedData) === '',
                     'body_content_empty' => true,
                     'content_content_empty' => self::contentString($normalizedData) === '',
                     'normalized_data_keys' => \array_keys($normalizedData),
@@ -134,11 +130,6 @@ class ContentParser
             );
 
             return null;
-        }
-
-        // Give a block with body content but no heading the placeholder
-        if ($set['block_heading'] === '') {
-            $set['block_heading'] = self::DEFAULT_HEADING;
         }
 
         return $set;
@@ -206,7 +197,6 @@ class ContentParser
         array $attachments,
         array $terms
     ): array {
-        $heading = $normalizedData['content_heading'] ?? null;
         $backgroundColor = $normalizedData['content_background_color'] ?? null;
         $contentContent = self::contentString($normalizedData);
 
@@ -237,14 +227,28 @@ class ContentParser
         return [
             'id' => (new RowId)->generate(),
             'type' => 'uamsweb_block_content',
-            'block_heading' => HtmlTagStripper::strip(
-                \is_string($heading) ? $heading : self::DEFAULT_HEADING
+            ...BlockHeading::fields(
+                self::heading($normalizedData),
+                ($normalizedData['content_hide_heading'] ?? null) === '1'
             ),
-            'hide_block_heading' => ($normalizedData['content_hide_heading'] ?? null) === '1',
             'background_color' => \is_string($backgroundColor) ? $backgroundColor : 'bg-auto',
             'body' => $bodyContent,
             'enabled' => true,
         ];
+    }
+
+    /**
+     * Reads the heading without its tags, or an empty string when there is none.
+     *
+     * @param  array<int|string, mixed>  $normalizedData  The normalized block or module data
+     * @return string The heading
+     */
+    private static function heading(
+        array $normalizedData
+    ): string {
+        $heading = $normalizedData['content_heading'] ?? null;
+
+        return \is_string($heading) ? HtmlTagStripper::strip($heading) : '';
     }
 
     /**

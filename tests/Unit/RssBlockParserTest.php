@@ -13,6 +13,7 @@ declare(strict_types=1);
 use Symfony\Component\Console\Output\NullOutput;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\RssBlockParser;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 
 /**
  * Parse a block's attributes.
@@ -28,7 +29,9 @@ function rssBlockParse(array $attributes): array
 }
 
 it('fills every default when the block sets nothing', function (): void {
+    ProcessingContext::setEntryData(['title' => 'News and events']);
     $set = rssBlockParse([]);
+    ProcessingContext::clearEntryData();
 
     expect($set['id'] ?? null)->toBeString()->toMatch('/^[A-Za-z0-9]{8}$/');
 
@@ -41,8 +44,9 @@ it('fills every default when the block sets nothing', function (): void {
         'author_query' => false,
         'date_query' => false,
         'excerpt_query' => false,
-        'block_heading' => "Placeholder Block Heading \u{2014} Please Replace",
-        'hide_block_heading' => false,
+        // The block has no heading, so it has the entry's title, hidden
+        'block_heading' => 'News and events',
+        'hide_block_heading' => true,
         'background_color' => 'bg-auto',
     ]);
 });

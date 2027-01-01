@@ -39,11 +39,6 @@ afterEach(function (): void {
 });
 
 /**
- * The placeholder heading a block with content but no heading receives.
- */
-const CONTENT_PARSER_DEFAULT_HEADING = 'Content Block Title - Please Replace';
-
-/**
  * An `AssetImporter` that imports nothing.
  */
 function contentAssetImporter(): AssetImporter
@@ -100,8 +95,8 @@ function contentExpected(array $fields): array
 {
     return array_merge([
         'type' => 'uamsweb_block_content',
-        'block_heading' => CONTENT_PARSER_DEFAULT_HEADING,
-        'hide_block_heading' => false,
+        'block_heading' => 'Untitled',
+        'hide_block_heading' => true,
         'background_color' => 'bg-auto',
         'body' => contentParagraph('Body'),
         'enabled' => true,
@@ -181,7 +176,7 @@ it('takes the description key over the content key', function (string $entry): v
 })->with('contentEntries');
 
 it('shows the heading unless the hide flag is exactly 1', function (string $entry, mixed $hide): void {
-    expect(contentSet($entry, ['content_hide_heading' => $hide, 'content_content' => '<p>Body</p>'])['hide_block_heading'] ?? null)
+    expect(contentSet($entry, ['content_heading' => 'Mission', 'content_hide_heading' => $hide, 'content_content' => '<p>Body</p>'])['hide_block_heading'] ?? null)
         ->toBeFalse();
 })->with('contentEntries')->with([
     'zero' => ['0'],
@@ -204,15 +199,12 @@ it('defaults a heading and background that are missing or not strings', function
     'an array' => [['x']],
 ]);
 
-it('gives a block with content but an empty heading the placeholder', function (): void {
-    expect(contentSet('block', ['content_heading' => '<b></b>', 'content_content' => '<p>Body</p>']))
-        ->toBe(contentExpected([]));
-});
+it('hides the title of the entry as an empty heading', function (string $entry): void {
+    ProcessingContext::setEntryData(['title' => 'About us']);
 
-it('leaves a module heading empty', function (): void {
-    expect(contentSet('module', ['content_heading' => '<b></b>', 'content_content' => '<p>Body</p>']))
-        ->toBe(contentExpected(['block_heading' => '']));
-});
+    expect(contentSet($entry, ['content_heading' => '<b></b>', 'content_content' => '<p>Body</p>']))
+        ->toBe(contentExpected(['block_heading' => 'About us']));
+})->with('contentEntries');
 
 it('decodes JSON Unicode escapes in the content', function (string $entry): void {
     expect(contentSet($entry, ['content_content' => 'a'.'\\u00e9'.'b "q"'])['body'] ?? null)
@@ -278,7 +270,7 @@ it('reports a default heading and missing context in the empty-body warning', fu
     $logSpy->shouldHaveReceived('warning', [
         'ContentParser::parse: Returning null - empty body',
         [
-            'block_heading' => CONTENT_PARSER_DEFAULT_HEADING,
+            'block_heading' => 'Untitled',
             'heading_is_default' => true,
             'body_content_empty' => true,
             'content_content_empty' => true,

@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Log;
 use Statamic\Fieldtypes\RowId;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\PageBuilder\BlockHeading;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlStreamParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\AcfFieldNormalizer;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagStripper;
@@ -129,7 +130,7 @@ class LiveWhaleParser
             : '';
 
         // Validate required fields
-        if ($heading === '' || $widgetId < 1) {
+        if ($widgetId < 1) {
             // Enhance log context with entry information
             $logData = LogContextHelper::enhanceWithEntryContext(
                 [
@@ -155,8 +156,7 @@ class LiveWhaleParser
         $result = [
             'id' => (new RowId)->generate(), // Unique ID for replicator set
             'type' => 'uamsweb_block_livewhale', // Statamic fieldset handle
-            'block_heading' => $heading, // Required text
-            'hide_block_heading' => false, // Hidden field, default value
+            ...BlockHeading::fields($heading), // Required text, and whether it is hidden
             'livewhale_id' => $widgetId, // Required integer
             'background_color' => $backgroundColor, // Required select
             'enabled' => true, // Standard for replicator sets
@@ -219,7 +219,7 @@ class LiveWhaleParser
             : '';
 
         // Validate required fields
-        if ($heading === '' || $widgetId < 1) {
+        if ($widgetId < 1) {
             // Enhance log context with entry information
             $logData = LogContextHelper::enhanceWithEntryContext(
                 [
@@ -245,8 +245,7 @@ class LiveWhaleParser
         $result = [
             'id' => (new RowId)->generate(),
             'type' => 'uamsweb_block_livewhale',
-            'block_heading' => $heading,
-            'hide_block_heading' => false,
+            ...BlockHeading::fields($heading),
             'livewhale_id' => $widgetId,
             'background_color' => $backgroundColor,
             'enabled' => true,
