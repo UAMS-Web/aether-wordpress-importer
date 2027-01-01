@@ -110,11 +110,11 @@ final class FileReference
             return $html;
         }
 
-        $url = AssetContainer::find(self::CONTAINER)?->url();
+        $base = self::base();
 
-        return \is_string($url)
-            ? \str_replace(['href="'.self::TEXT, "href='".self::TEXT], ['href="'.\rtrim($url, '/').'/', "href='".\rtrim($url, '/').'/'], $html)
-            : $html;
+        return $base === null
+            ? $html
+            : \str_replace(['href="'.self::TEXT, "href='".self::TEXT], ['href="'.$base, "href='".$base], $html);
     }
 
     /**
@@ -143,15 +143,27 @@ final class FileReference
     public static function address(
         string $reference
     ): ?string {
-        $url = AssetContainer::find(self::CONTAINER)?->url();
+        $base = self::base();
 
-        if (! \is_string($url)) {
+        if ($base === null) {
             return null;
         }
 
         [$file, $ending] = self::split(self::decode($reference));
         $path = \implode('/', \array_map(\rawurlencode(...), \explode('/', \substr($file, \strlen(self::TEXT)))));
 
-        return \rtrim($url, '/').'/'.$path.$ending;
+        return $base.$path.$ending;
+    }
+
+    /**
+     * The address of the container, with the slash the path of a file goes after.
+     *
+     * @return ?string The address, or null when the container is missing or not public
+     */
+    private static function base(): ?string
+    {
+        $url = AssetContainer::find(self::CONTAINER)?->url();
+
+        return \is_string($url) ? \rtrim($url, '/').'/' : null;
     }
 }

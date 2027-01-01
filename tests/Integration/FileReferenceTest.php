@@ -105,8 +105,10 @@ it('finds a file whose name holds a space, an accent or an escape, however the l
 it('decodes the links of nested text and leaves every other address', function (): void {
     $link = static fn (string $href): array => ['type' => 'bulletList', 'content' => [['type' => 'text', 'marks' => [['type' => 'bold'], ['type' => 'link', 'attrs' => ['href' => $href]]]]]];
 
-    expect(FileReference::decodeLinks(['x', $link('statamic://asset::files::a%20b.pdf?q=%20'), $link('https://example.org/a%20b.pdf')]))
-        ->toBe(['x', $link('statamic://asset::files::a b.pdf?q=%20'), $link('https://example.org/a%20b.pdf')]);
+    $other = ['type' => 'set', 'attrs' => ['href' => 'statamic://asset::files::a%20b.pdf']];
+
+    expect(FileReference::decodeLinks(['x', $other, $link('statamic://asset::files::a%20b.pdf?q=%20'), $link('https://example.org/a%20b.pdf')]))
+        ->toBe(['x', $other, $link('statamic://asset::files::a b.pdf?q=%20'), $link('https://example.org/a%20b.pdf')]);
 });
 
 it('points a link in a table cell at the address the site serves the file at', function (bool $served, string $start): void {
@@ -122,6 +124,13 @@ it('points a link in a table cell at the address the site serves the file at', f
     'served' => [true, '/assets/files/'],
     'no container' => [false, 'statamic://asset::files::'],
 ]);
+
+it('writes one slash between the address of a container and the path', function (): void {
+    Storage::fake('files', ['url' => '/']);
+
+    expect(AssetContainer::find('files')?->url())->toBe('/')
+        ->and(FileReference::address('statamic://asset::files::a.pdf'))->toBe('/a.pdf');
+});
 
 it('writes the served address in the cells of an imported table and of a deferred link', function (): void {
     $doc = new DOMDocument;
