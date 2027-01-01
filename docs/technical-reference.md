@@ -756,10 +756,10 @@ The following classes in `src/Services/WordPressImport/Parsers/Blocks` handle sp
   - **Empty block prevention**: Returns null instead of creating a block if the body is empty, whatever the heading, preventing erroneous empty blocks in imported content.
   - **Normalizes ACF field names using `AcfFieldNormalizer` utility** for consistent field mapping across different WordPress ACF data structures.
   - **Enhanced field mapping**: Properly maps `section_hide_heading` field to `hide_block_heading` for correct visibility control.
-  - **Modules Template Support**: Processes modules template data via `parseModule()` method.
+  - **Modules Template Support**: Processes modules template data via `parseModule()` method. The body comes from the module's rows, in order (#1381): a text row as WYSIWYG content, and a video row as the video set a raw `iframe` gives. An address that is no YouTube or Vimeo video is named under `iframes_not_imported`. The theme prints no other kind of row.
 - **Methods**:
   - `__construct()`: Initializes the parser with dependencies for Bard, link, shortcode, text, and image processing.
-  - `getFieldMappings()`: Defines the mapping between field-based ACF field names and standard field names for section blocks.
+  - `getFieldMappings()`: Defines the mapping between field-based ACF field names and standard field names for section blocks, with the `modules_uams_section_` names the modules template stores.
   - `getNestedStructures()`: Defines which nested structures should be processed for section blocks.
   - `parse()`: Parses a section block into a Statamic replicator set, mapping fields and processing InnerBlocks. Returns null for empty blocks. Includes enhanced logging for debugging field mappings.
   - `parseModule()`: Parses modules template uams_section data into Statamic page_builder format with consistent field normalization.

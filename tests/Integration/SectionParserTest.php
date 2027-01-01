@@ -7,14 +7,15 @@ use Mockery\MockInterface;
 use Symfony\Component\Console\Output\NullOutput;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\SectionParser;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 
 /**
  * Tests that `SectionParser` maps a `uams-section` block, with its InnerBlocks
  * rendered to Bard, onto the content replicator set; skips a section whose body
- * comes out empty with a warning; and maps a modules-template section to an
- * empty content set.
+ * comes out empty with a warning; and maps a modules-template section, with its
+ * text and video rows, onto the same set.
  *
  * @command  php vendor/bin/pest tests/Integration/SectionParserTest.php
  */
@@ -30,7 +31,7 @@ afterEach(function (): void {
 });
 
 /**
- * Clear every `ProcessingContext` value the parser reads.
+ * Clear every `ProcessingContext` value the parser reads, and the warnings it gives.
  */
 function sectionParserClearContext(): void
 {
@@ -39,6 +40,7 @@ function sectionParserClearContext(): void
     ProcessingContext::clearWordPressPostId();
     ProcessingContext::clearStatamicEntryId();
     ProcessingContext::clearCollectionHandle();
+    ImportWarningManager::clearWarnings();
 }
 
 /**
@@ -298,7 +300,7 @@ it('reads block attributes without a data key, and ignores a data key that is no
         ->and($scalar['block_heading'] ?? null)->toBe('Untitled');
 });
 
-it('maps a modules-template section to a content set with an empty body', function (array $data, array $expected): void {
+it('maps a modules-template section without rows to a content set with an empty body', function (array $data, array $expected): void {
     $set = new SectionParser()->parseModule($data, 'default', sectionParserAssetImporter(), new NullOutput);
 
     expect($set['id'] ?? null)->toBeString()->toMatch('/^[A-Za-z0-9]{8}$/');
@@ -312,6 +314,23 @@ it('maps a modules-template section to a content set with an empty body', functi
         [
             'type' => 'uamsweb_block_content',
             'block_heading' => 'Team News',
+            'hide_block_heading' => true,
+            'background_color' => 'bg-gray',
+            'body' => [],
+            'enabled' => true,
+        ],
+    ],
+    // The names the modules template stores
+    'complete, by the names of the modules template' => [
+        [
+            'modules_uams_section_heading' => 'Program ',
+            'modules_uams_section_hide_heading' => '1',
+            'modules_uams_section_background_color' => 'bg-gray',
+            'modules_uams_section_flexible_layout' => '',
+        ],
+        [
+            'type' => 'uamsweb_block_content',
+            'block_heading' => 'Program',
             'hide_block_heading' => true,
             'background_color' => 'bg-gray',
             'body' => [],
@@ -341,6 +360,85 @@ it('maps a modules-template section to a content set with an empty body', functi
         ],
     ],
 ]);
+
+/**
+ * The body of a modules-template section.
+ *
+ * @param  list<array<mixed>>  $rows  The fields of each row, its layout under `layout`
+ * @return list<mixed> The Bard content
+ */
+function sectionModuleBody(array $rows): array
+{
+    $data = ['modules_uams_section_flexible_layout' => serialize(array_column($rows, 'layout'))];
+
+    foreach ($rows as $index => $row) {
+        foreach ($row as $field => $value) {
+            $data["modules_uams_section_flexible_layout_{$index}_{$field}"] = $value;
+        }
+    }
+
+    $body = new SectionParser()->parseModule($data, 'default', sectionParserAssetImporter(), new NullOutput)['body'] ?? null;
+
+    return is_array($body) ? array_values($body) : [];
+}
+
+it('imports the text and video rows of a modules-template section in order', function (): void {
+    $body = sectionModuleBody([
+        ['layout' => 'uams_section_wysiwyg', 'section_wysiwyg_html' => "First\n\nSecond"],
+        ['layout' => 'modules_uams_section_youtube', 'section_youtube_url' => ' https://player.vimeo.com/video/123?a=1&h=abc ', 'section_youtube_width' => 'alignwide'],
+        ['layout' => 'uams_section_wysiwyg', 'section_wysiwyg_html' => '<p>Third</p>'],
+        ['layout' => 'modules_uams_section_youtube', 'section_youtube_url' => 'https://youtu.be/abcdefghijk'],
+    ]);
+
+    expect(array_map(static fn (mixed $node): mixed => data_get($node, 'attrs.values.url') ?? data_get($node, 'content.0.text'), $body))->toBe([
+        'First',
+        'Second',
+        'https://vimeo.com/123/abc',
+        'Third',
+        'https://www.youtube.com/watch?v=abcdefghijk',
+    ])
+        ->and(data_get($body, '2.attrs.values.type'))->toBe('vimeo')
+        ->and(data_get($body, '2.attrs.values.align'))->toBe('alignwide')
+        ->and(data_get($body, '4.attrs.values.align'))->toBe('aligncenter');
+});
+
+it('escapes the width of a video row', function (): void {
+    $body = sectionModuleBody([
+        ['layout' => 'modules_uams_section_youtube', 'section_youtube_url' => 'https://vimeo.com/123', 'section_youtube_width' => '" alignfull'],
+    ]);
+
+    expect(data_get($body, '0.attrs.values.align'))->toBe('alignwide');
+});
+
+it('passes over a row that shows nothing, and keeps the row after it', function (array $row): void {
+    $body = sectionModuleBody([$row, ['layout' => 'uams_section_wysiwyg', 'section_wysiwyg_html' => 'After']]);
+
+    expect($body)->toHaveCount(1)
+        ->and(data_get($body, '0.content.0.text'))->toBe('After')
+        ->and(ImportWarningManager::getAllWarnings())->toBe([]);
+})->with([
+    'text without content' => [['layout' => 'uams_section_wysiwyg']],
+    'text of spaces' => [['layout' => 'uams_section_wysiwyg', 'section_wysiwyg_html' => ' ']],
+    'a video without an address' => [['layout' => 'modules_uams_section_youtube', 'section_youtube_url' => ' ']],
+    'a layout the theme does not print' => [['layout' => 'other', 'section_wysiwyg_html' => 'Not shown']],
+]);
+
+it('names the address of a video row that is no YouTube or Vimeo video', function (): void {
+    $body = sectionModuleBody([['layout' => 'modules_uams_section_youtube', 'section_youtube_url' => 'https://example.test/embed?a=1&b="2']]);
+
+    expect($body)->toBe([])
+        ->and(ImportWarningManager::getWarnings('content', 'iframes_not_imported'))->toHaveCount(1)
+        ->and(print_r(ImportWarningManager::getAllWarnings(), true))->toContain('https://example.test/embed?a=1&b="2');
+});
+
+it('gives an empty body for a damaged list of rows', function (): void {
+    expect(new SectionParser()->parseModule(
+        ['modules_uams_section_flexible_layout' => 'a:1:{broken'],
+        'default',
+        sectionParserAssetImporter(),
+        new NullOutput
+    )['body'] ?? null)->toBe([]);
+});
 
 it('gives each set its own row id', function (): void {
     $inner = [['html' => '<p>Body</p>']];
