@@ -47,9 +47,9 @@ final class EntryReference
     /**
      * What a Link field holds for a converted address.
      *
-     * An entry link with a query or a fragment that the field cannot hold leaves the WordPress address, which is reported.
+     * A link with a query or a fragment that the field cannot hold leaves the WordPress address, which is reported.
      *
-     * @param  string  $converted  The converted address, which may be an entry link in the form for text
+     * @param  string  $converted  The converted address, which may be an entry or file link in the form for text
      * @param  string  $address  The WordPress address it was converted from
      * @return string The value for the field
      */
@@ -57,18 +57,20 @@ final class EntryReference
         string $converted,
         string $address
     ): string {
-        if (! \str_starts_with($converted, self::TEXT)) {
+        if (\str_starts_with($converted, FileReference::TEXT)) {
+            $held = FileReference::inLinkField($converted);
+        } elseif (\str_starts_with($converted, self::TEXT)) {
+            $end = \strcspn($converted, '?#');
+            $held = self::inLinkField(\substr($converted, \strlen(self::TEXT), $end - \strlen(self::TEXT)), \substr($converted, $end));
+        } else {
             return $converted;
         }
-
-        $end = \strcspn($converted, '?#');
-        $held = self::inLinkField(\substr($converted, \strlen(self::TEXT), $end - \strlen(self::TEXT)), \substr($converted, $end));
 
         if ($held === null) {
             ImportWarningManager::addWarning('content', 'link_field_address_kept', [
                 'page_url' => ProcessingContext::getWordPressPageLink(),
                 'url' => $address,
-                'consequence' => 'the page is imported, but a button cannot link to an entry with a query or fragment, so it keeps the WordPress address',
+                'consequence' => 'the page is imported, but a button cannot link to an entry or file with a query or fragment, so it keeps the WordPress address',
             ]);
 
             return $address;

@@ -576,15 +576,15 @@ it('points a deferred link to an attachment at its imported file', function (): 
 
     expect($processed['result'])->toBe([
         'updated_fields' => [
-            'content' => 'see https://statamic.test/files/default/brochure.pdf',
-            'page_builder' => [['id' => 's', 'url' => 'https://statamic.test/files/default/brochure.pdf']],
+            'content' => 'see statamic://asset::files::default/brochure.pdf',
+            'page_builder' => [['id' => 's', 'url' => 'asset::files::default/brochure.pdf']],
         ],
         'processed_link_urls' => ['http://93.184.216.34/site/brochure/'],
         'processed_link_indices' => [2],
         'unresolved_links' => [],
     ])
         ->and($importer->imports)->toBe(['http://93.184.216.34/site/wp-content/uploads/brochure.pdf'])
-        ->and($processed['output'])->toBe('  - Processed attachment link: http://93.184.216.34/site/brochure/ -> https://statamic.test/files/default/brochure.pdf'.PHP_EOL);
+        ->and($processed['output'])->toBe('  - Processed attachment link: http://93.184.216.34/site/brochure/ -> statamic://asset::files::default/brochure.pdf'.PHP_EOL);
 });
 
 it('points a deferred link to an attachment at its file URL when it imports none', function (string $kind, string $attachmentUrl, string $output): void {
@@ -610,14 +610,13 @@ it('points a deferred link to an attachment at its file URL when it imports none
     'an import with an empty path' => ['empty path', 'http://93.184.216.34/site/wp-content/uploads/brochure.pdf', ''],
 ]);
 
-it('points a deferred attachment link at a path on the site when no app URL is set', function (): void {
-    config(['app.url' => null]);
+it('keeps the fragment, not the query, of a deferred link to an attachment', function (): void {
     ProcessingContext::setXmlPath(deferredExport($this, deferredAttachment()));
-    $source = deferredEntry('pages', 'home', 'home-1-abc', ['content' => 'see http://93.184.216.34/site/brochure/']);
+    $source = deferredEntry('pages', 'home', 'home-1-abc', ['content' => 'see http://93.184.216.34/site/?attachment_id=30#page=3']);
 
-    $processed = deferredProcess($source, [deferredLink(['url' => 'http://93.184.216.34/site/brochure/', 'post_type' => 'attachment', 'post_id' => '30'])], importer: new LinkProcessorDeferredImporter);
+    $processed = deferredProcess($source, [deferredLink(['url' => 'http://93.184.216.34/site/?attachment_id=30#page=3', 'post_type' => 'attachment', 'post_id' => '30', 'query' => '?attachment_id=30', 'fragment' => '#page=3'])], importer: new LinkProcessorDeferredImporter);
 
-    expect($processed['result']['updated_fields']['content'] ?? null)->toBe('see /files/default/brochure.pdf');
+    expect($processed['result']['updated_fields']['content'] ?? null)->toBe('see statamic://asset::files::default/brochure.pdf#page=3');
 });
 
 it('skips a deferred attachment link, with a warning, when its file URL cannot be read', function (?string $export): void {

@@ -31,7 +31,7 @@ it('keeps the address of a link whose query or fragment the field cannot hold, a
         ->and(ImportWarningManager::getWarnings('content', 'link_field_address_kept'))->toBe([[
             'page_url' => 'https://example.com/page/',
             'url' => 'https://example.com/clinic/'.$suffix,
-            'consequence' => 'the page is imported, but a button cannot link to an entry with a query or fragment, so it keeps the WordPress address',
+            'consequence' => 'the page is imported, but a button cannot link to an entry or file with a query or fragment, so it keeps the WordPress address',
         ]]);
 })->with(['#map', '?a=1', '?a=1#map']);
 

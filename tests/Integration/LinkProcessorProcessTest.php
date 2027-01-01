@@ -270,16 +270,39 @@ it('points a file link at its imported asset', function (): void {
 
     $result = processHtml('<a href="https://example.com/site/wp-content/uploads/report.pdf">r</a>', $importer);
 
-    expect($result['html'])->toBe('<a href="https://statamic.test/files/site_a/report.pdf">r</a>')
+    expect($result['html'])->toBe('<a href="statamic://asset::files::site_a/report.pdf">r</a>')
         ->and($importer->imports)->toBe([['https://example.com/site/wp-content/uploads/report.pdf', 'site_a', 'files', SameSitePolicy::LINK_DIFFERENT_SITE]]);
 });
 
-it('points a file link at a path on the site when no app URL is set', function (): void {
-    config(['app.url' => null]);
+it('keeps the query and fragment of a link to an imported file', function (string $ending): void {
+    $importer = processImporter(importedPath: 'site_a/report.pdf');
 
-    $result = processHtml('<a href="https://example.com/site/wp-content/uploads/report.pdf">r</a>', processImporter(importedPath: 'site_a/report.pdf'));
+    $result = processHtml('<a href="https://example.com/site/wp-content/uploads/report.pdf'.$ending.'">r</a>', $importer);
 
-    expect($result['html'])->toBe('<a href="/files/site_a/report.pdf">r</a>');
+    expect($result['html'])->toBe('<a href="statamic://asset::files::site_a/report.pdf'.$ending.'">r</a>')
+        ->and(\array_column($importer->imports, 0))->toBe(['https://example.com/site/wp-content/uploads/report.pdf']);
+})->with(['#page=3', '?v=1', '?v=1#page=3']);
+
+it('keeps a link with a fragment to a file whose import fails', function (?string $importedPath): void {
+    $html = '<a href="https://example.com/site/wp-content/uploads/report.pdf#page=3">r</a>';
+
+    expect(processHtml($html, processImporter(importedPath: $importedPath))['html'])->toBe($html);
+})->with(['none' => [null], 'empty' => [''], 'its own address' => ['https://example.com/site/wp-content/uploads/report.pdf']]);
+
+it('reads a script with a query as a page, not a file', function (): void {
+    $importer = processImporter(importedPath: 'site_a/index.php');
+    $html = '<a href="https://example.com/site/tools/Index.PHP?id=4">r</a>';
+
+    expect(processHtml($html, $importer)['html'])->toBe($html)
+        ->and($importer->imports)->toBe([]);
+});
+
+it('leaves a link that already names an imported file', function (): void {
+    $html = '<a href="statamic://asset::files::site_a/report.pdf#page=3">r</a>';
+    $importer = processImporter(importedPath: 'other.pdf');
+
+    expect(processHtml($html, $importer)['html'])->toBe($html)
+        ->and($importer->imports)->toBe([]);
 });
 
 it('keeps a file link whose import fails', function (?string $importedPath): void {

@@ -488,8 +488,14 @@ it('points a link to an attachment at its imported file', function (): void {
 
     $converted = internalConvert('http://93.184.216.34/site/brochure/', 'source-1');
 
-    expect($converted['result'])->toBe('https://statamic.test/files/default/brochure.pdf')
-        ->and($converted['output'])->toBe('  - Converted attachment link to file: http://93.184.216.34/site/wp-content/uploads/brochure.pdf -> https://statamic.test/files/default/brochure.pdf'.PHP_EOL);
+    expect($converted['result'])->toBe('statamic://asset::files::default/brochure.pdf')
+        ->and($converted['output'])->toBe('  - Converted attachment link to file: http://93.184.216.34/site/wp-content/uploads/brochure.pdf -> statamic://asset::files::default/brochure.pdf'.PHP_EOL);
+});
+
+it('keeps the fragment of a link to an attachment', function (): void {
+    ProcessingContext::setXmlPath(internalExport($this, internalItem('30', 'brochure', 'http://93.184.216.34/site/brochure/', 'attachment', '<wp:attachment_url>http://93.184.216.34/site/wp-content/uploads/brochure.pdf</wp:attachment_url>')));
+
+    expect(internalConvert('http://93.184.216.34/site/brochure/#page=3', 'source-1')['result'])->toBe('statamic://asset::files::default/brochure.pdf#page=3');
 });
 
 it('keeps an attachment\'s file URL when it imports no file', function (string $kind, string $attachmentUrl, string $output): void {

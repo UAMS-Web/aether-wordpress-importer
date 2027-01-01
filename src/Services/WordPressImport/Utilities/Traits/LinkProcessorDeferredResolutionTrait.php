@@ -15,6 +15,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\DefaultSiteCollections;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryFinder;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryReference;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\FileReference;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogContextHelper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
@@ -482,6 +483,11 @@ trait LinkProcessorDeferredResolutionTrait
                                 // Use attachment URL as fallback when file processing fails
                                 // (it never gives an empty URL)
                                 $processedUrl ??= $attachmentUrl;
+
+                                // Keep the fragment of the link after the file (its query names the attachment's page)
+                                if (\str_starts_with($processedUrl, FileReference::TEXT)) {
+                                    $processedUrl .= $fragment ?? '';
+                                }
                             }
 
                             // Replace the WordPress URL with the processed one where the entry holds it
@@ -959,7 +965,7 @@ trait LinkProcessorDeferredResolutionTrait
      * @param  string  $statamicSiteHandle  The Statamic site handle
      * @param  AssetImporter  $assetImporter  Instance for importing files
      * @param  OutputInterface  $output  Console output for logging
-     * @return ?string The processed file URL if successful, original URL if uploads disabled, null otherwise
+     * @return ?string A reference to the file if successful, original URL if uploads disabled, null otherwise
      */
     private static function processAttachmentUrlAsFileForDeferred(
         string $attachmentUrl,
@@ -1003,11 +1009,8 @@ trait LinkProcessorDeferredResolutionTrait
 
         // Check if the file was successfully imported
         if ($newPath !== null && $newPath !== '') {
-            // Generate the new Statamic URL for the imported file
-            $newUrl = self::getAppUrl().'/files/'.$newPath;
-
-            // Return the new Statamic file URL
-            return $newUrl;
+            // Link to the imported file by name, so no host is saved (#1356)
+            return FileReference::TEXT.$newPath;
         }
 
         // Return null if import failed
