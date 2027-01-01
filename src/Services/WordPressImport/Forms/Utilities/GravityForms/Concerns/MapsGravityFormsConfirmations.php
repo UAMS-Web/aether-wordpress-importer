@@ -329,7 +329,7 @@ trait MapsGravityFormsConfirmations
                     $conditionalLogic = FieldtypeMapping::mapConditionalLogic(
                         $confirmation['conditionalLogic'],
                         $formFields,
-                        self::QUIZ_RESULT_HANDLES
+                        $this->confirmationConditionHandles($confirmation['conditionalLogic'], $formFields)
                     );
 
                     // Leave out a confirmation that lost a condition: it would show to visitors
@@ -384,6 +384,37 @@ trait MapsGravityFormsConfirmations
             $confirmation,
             $replicatorSet,
         );
+    }
+
+    /**
+     * The handles for the rule ids that are not a whole field: the quiz results, and a part
+     * of a field, such as the first name in a name field (`1.3`).
+     *
+     * @param  array<int|string, mixed>  $conditionalLogic  The Gravity Forms conditional logic
+     * @param  array<int|string, mixed>  $formFields  The form's fields
+     * @return array<string, string> The handles, by the id a rule carries
+     */
+    private function confirmationConditionHandles(
+        array $conditionalLogic,
+        array $formFields
+    ): array {
+        $handles = self::QUIZ_RESULT_HANDLES;
+        $rules = \is_array($conditionalLogic['rules'] ?? null) ? $conditionalLogic['rules'] : [];
+
+        foreach (Arr::pluck($rules, 'fieldId') as $fieldId) {
+            // Only the id of a part holds a period, and it comes as text or as a number
+            if (! \is_scalar($fieldId) || ! \str_contains((string) $fieldId, '.')) {
+                continue;
+            }
+
+            $handle = $this->getSubfieldHandleById((string) $fieldId, $formFields);
+
+            if ($handle !== null) {
+                $handles[(string) $fieldId] = $handle;
+            }
+        }
+
+        return $handles;
     }
 
     /**

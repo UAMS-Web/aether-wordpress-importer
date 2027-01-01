@@ -232,7 +232,7 @@ class FieldtypeMapping
      *
      * @param  array<int|string, mixed>|null  $conditionalLogic  The Gravity Forms conditional logic object
      * @param  array<int|string, mixed>  $allFields  Array of all form fields for field handle lookup
-     * @param  array<string, string>  $resultHandles  Handles for the ids that name a quiz result, not a field
+     * @param  array<string, string>  $resultHandles  Handles for the ids that name no whole field
      * @return array<int|string, mixed> Statamic conditional logic attributes
      */
     public static function mapConditionalLogic(
@@ -296,7 +296,7 @@ class FieldtypeMapping
             $valueRaw = $rule['value'] ?? '';
             $value = \is_scalar($valueRaw) ? (string) $valueRaw : '';
 
-            // Find the handle by field ID for cross-reference; a quiz result is no field
+            // Find the handle by field ID for cross-reference, unless the caller gave one
             $fieldHandle = $resultHandles[$fieldId] ?? static::getFieldHandleById(
                 $fieldId,
                 $allFields

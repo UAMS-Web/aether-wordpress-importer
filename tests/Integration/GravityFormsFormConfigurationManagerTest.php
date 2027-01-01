@@ -671,6 +671,21 @@ it('imports a confirmation with its quiz results and every condition on the scor
         ->and(ImportWarningManager::getWarnings('forms', 'confirmations_left_out'))->toBeEmpty();
 });
 
+it('keeps a condition on one part of a name', function (): void {
+    $form = gfcmForm('contact');
+
+    gfcmCall($this->manager, 'mapConfirmationFields', $form, [
+        'fields' => [['id' => 1, 'type' => 'name', 'label' => 'Name', 'inputs' => [['id' => '1.3', 'label' => 'First'], ['id' => '1.6', 'label' => 'Last']]]],
+        'confirmations' => [['type' => 'message', 'conditionalLogic' => ['actionType' => 'show', 'logicType' => 'all', 'rules' => [
+            ['fieldId' => '1.3', 'operator' => 'is', 'value' => 'Ann'],
+            ['fieldId' => '1.6', 'operator' => 'is', 'value' => 'Lee'],
+        ]]]],
+    ], 'default');
+
+    expect(\data_get(gfcmFormData($form), 'confirmation_additional.0.conditional_logic'))
+        ->toBe(['if' => ['name_1.first_name' => 'equals Ann', 'name_1.last_name' => 'equals Lee']]);
+});
+
 it('leaves out a confirmation that lost a condition, and says so', function (array $rule): void {
     ImportWarningManager::clearWarnings();
     $form = gfcmForm('contact');
@@ -695,6 +710,7 @@ it('leaves out a confirmation that lost a condition, and says so', function (arr
         ->and(ProcessingContext::getFormConfigContext())->toBeNull();
 })->with([
     'a field the form does not hold' => [['fieldId' => '99', 'operator' => 'is', 'value' => 'x']],
+    'a part of a field the form does not hold' => [['fieldId' => '99.3', 'operator' => 'is', 'value' => 'x']],
     'a comparison Statamic does not have' => [['fieldId' => '1', 'operator' => 'ends_with', 'value' => 'x']],
 ]);
 
