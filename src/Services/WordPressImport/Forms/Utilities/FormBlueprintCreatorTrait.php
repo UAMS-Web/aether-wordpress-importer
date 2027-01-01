@@ -1070,6 +1070,9 @@ trait FormBlueprintCreatorTrait
         array $field
     ): array {
         $limit = $config['character_limit'] ?? null;
+        // A field type is a name or missing, so a loose comparison finds the same two.
+        // owner: @joshdaugherty, review: 2027-06-30
+        // @pest-mutate-ignore: TrueToFalse
         $isPlainText = \in_array($config['type'] ?? null, ['text', 'textarea'], true);
 
         if (! $isPlainText || ! \is_int($limit) || $limit < 1 || $this->isCharacterLimitEstimated($field)) {
