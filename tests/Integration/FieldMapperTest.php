@@ -19,8 +19,10 @@ declare(strict_types=1);
 
 use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
+use Statamic\Entries\Entry;
 use Symfony\Component\Console\Output\BufferedOutput;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\EntryOverwriter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\FieldMapper;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
@@ -453,21 +455,50 @@ it('maps the page description and cover image into the header graphic, keeping w
         ->and($empty['header_graphic'] ?? null)->toBe(['body' => null]);
 });
 
-it('switches to the landing page blueprint for the landing templates only', function (string $template, bool $landing): void {
+it('switches to the landing page blueprint for the landing templates only', function (string $template, bool $landing, bool $hidesMenus = false): void {
     [$data] = fieldMapperRun($this, ['_wp_page_template' => $template]);
+    $header = ['heading' => null, 'body' => null, 'image' => null, 'image_mobile' => null];
 
     expect($data['blueprint'] ?? null)->toBe($landing ? 'landing_page' : null)
         ->and($data['template'] ?? null)->toBe($landing ? 'pages/page_landing' : null)
         ->and($data['header_marketing_landing_page'] ?? null)->toBe(
-            $landing ? ['heading' => null, 'body' => null, 'image' => null, 'image_mobile' => null] : null
-        );
+            $landing ? ($hidesMenus ? [...$header, 'hide_primary_nav' => true] : $header) : null
+        )
+        ->and($data['hide_child_menu'])->toBe($hidesMenus ? true : null);
 })->with([
     'modules' => ['templates/modules.php', true],
     'landing' => ['templates/page_landing.php', true],
-    'marketing' => ['templates/marketing.php', true],
+    'marketing' => ['templates/marketing.php', true, true],
     'default' => ['default', false],
     'empty' => ['', false],
     'another template' => ['templates/other.php', false],
+]);
+
+it('hides the menus of a marketing page over its own option, in either field order', function (array $meta): void {
+    [$data] = fieldMapperRun($this, [...$meta, 'page_landing_page_heading' => 'Welcome']);
+
+    expect($data['hide_child_menu'])->toBeTrue()
+        ->and($data['header_marketing_landing_page'])->toBe(['heading' => 'Welcome', 'hide_primary_nav' => true]);
+})->with([
+    'template first' => [['_wp_page_template' => 'templates/marketing.php', 'page_hide_child_menu' => '0']],
+    'option first' => [['page_hide_child_menu' => '0', '_wp_page_template' => 'templates/marketing.php']],
+]);
+
+it('clears what the marketing template hid when an overwritten page left it', function (string $template, ?array $header): void {
+    $options = ['page_hide_child_menu' => '0', 'page_landing_page_heading' => 'Welcome'];
+    [$before] = fieldMapperRun($this, ['_wp_page_template' => 'templates/marketing.php', ...$options]);
+    [$after] = fieldMapperRun($this, ['_wp_page_template' => $template, ...($header === null ? ['page_hide_child_menu' => '0'] : $options)]);
+
+    $entry = new Entry;
+    $entry->data($before);
+    $merged = EntryOverwriter::merge($entry, $after);
+
+    expect($before['hide_child_menu'])->toBeTrue()
+        ->and($merged['hide_child_menu'])->toBeFalse()
+        ->and($merged['header_marketing_landing_page'])->toBe($header);
+})->with([
+    'for the landing template' => ['templates/page_landing.php', ['heading' => 'Welcome']],
+    'for the default template' => ['default', null],
 ]);
 
 it('keeps a landing header already mapped instead of the default', function (): void {
