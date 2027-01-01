@@ -1,0 +1,298 @@
+<?php
+
+declare(strict_types=1);
+
+namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities;
+
+use Closure;
+use DOMElement;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Utilities\Alignment;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Utilities\VideoSetType;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Tiptap\SetMarkupNonce;
+
+/**
+ * Turns a raw YouTube or Vimeo `<iframe>` in content into the video set an embed
+ * block gives, and reports every other `<iframe>` (#1371).
+ *
+ * Bard has no `<iframe>` node, so one left in the content is dropped. The markup is
+ * replaced in the text, not through a parsed document, so content around it keeps
+ * every character for the steps that read shortcodes and block comments.
+ */
+final class VideoIframes
+{
+    /**
+     * The warning that names an `<iframe>` left out of the content.
+     */
+    public const string WARNING_TYPE = 'iframes_not_imported';
+
+    /**
+     * The attributes of an opening tag, a quoted `>` included.
+     */
+    private const string ATTRIBUTES = '((?:[^>"\']|"[^"]*"|\'[^\']*\')*+)';
+
+    /**
+     * The titles the players give their own embed code, which say nothing about a video.
+     */
+    private const array PLAYER_TITLES = [
+        'youtube video player',
+        'vimeo video player',
+        'vimeo-player',
+    ];
+
+    /**
+     * Whether the field being written takes no video set.
+     */
+    private static bool $withoutSets = false;
+
+    /**
+     * Converts content for a field that takes no video set, so each `<iframe>` in it is reported.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $convert  Converts the content
+     * @return T What the conversion gives
+     */
+    public static function withoutSets(
+        Closure $convert
+    ): mixed {
+        $outer = self::$withoutSets;
+        self::$withoutSets = true;
+
+        try {
+            return $convert();
+        } finally {
+            self::$withoutSets = $outer;
+        }
+    }
+
+    /**
+     * Replaces each YouTube and Vimeo `<iframe>` with the markup of its video set.
+     *
+     * @param  string  $html  The content
+     * @return string The content, with any other `<iframe>` as it was
+     */
+    public static function convert(
+        string $html
+    ): string {
+        if (self::$withoutSets) {
+            return $html;
+        }
+
+        // Pass over comments, where a block's attributes can hold an `<iframe>`, and
+        // read the classes of a `<div>` right around one, which align the video
+        return \preg_replace_callback(
+            '~<!--.*?-->(*SKIP)(*FAIL)|(<div\b'.self::ATTRIBUTES.'>\s*)?<iframe\b'.self::ATTRIBUTES.'>.*?</iframe\s*>~is',
+            static function (array $match): string {
+                $video = self::video(self::attribute($match[3], 'src'));
+
+                return $video === null
+                    ? $match[0]
+                    : $match[1].self::setMarkup(
+                        $video,
+                        self::attribute($match[3], 'title'),
+                        self::attribute($match[2], 'class')
+                    );
+            },
+            $html
+        ) ?? $html;
+    }
+
+    /**
+     * Reports each `<iframe>` of the content that its Bard content does not hold.
+     *
+     * @param  string  $html  The content as it was before {@see self::convert()}
+     * @param  array<int|string, mixed>  $bardContent  The Bard content it gave
+     */
+    public static function report(
+        string $html,
+        array $bardContent
+    ): void {
+        \preg_match_all(
+            '~<!--.*?-->(*SKIP)(*FAIL)|<iframe\b'.self::ATTRIBUTES.'>~is',
+            $html,
+            $iframes
+        );
+
+        if ($iframes[1] === []) {
+            return;
+        }
+
+        $videos = self::videoAddresses($bardContent);
+        $output = \json_encode($bardContent, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+
+        foreach ($iframes[1] as $attributes) {
+            $address = self::attribute($attributes, 'src');
+            $video = self::video($address);
+
+            // Pass over a video that became a set, and an `<iframe>` a table cell keeps as HTML
+            if (
+                ($video !== null && \in_array($video['url'], $videos, true))
+                || ($address !== '' && \is_string($output) && \str_contains($output, '<iframe') && \str_contains($output, $address))
+            ) {
+                continue;
+            }
+
+            self::addWarning($address, match (true) {
+                $video === null => 'Only a YouTube or Vimeo video is imported from an iframe.',
+                self::$withoutSets => 'The field takes no video.',
+                default => 'The video is in markup that takes no video.',
+            });
+        }
+    }
+
+    /**
+     * Whether an element is a video set's markup.
+     *
+     * @param  DOMElement  $element  The element
+     * @return bool True for the markup of a YouTube or Vimeo set
+     */
+    public static function isSet(
+        DOMElement $element
+    ): bool {
+        return \in_array($element->getAttribute('data-set-type'), [VideoSetType::YOUTUBE, VideoSetType::VIMEO], true);
+    }
+
+    /**
+     * Whether an element is a video set's markup or holds one at any depth.
+     *
+     * @param  DOMElement  $element  The element
+     * @return bool True when it is or holds one
+     */
+    public static function holdsSet(
+        DOMElement $element
+    ): bool {
+        if (self::isSet($element)) {
+            return true;
+        }
+
+        foreach ($element->getElementsByTagName('div') as $div) {
+            if (self::isSet($div)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * The video an `<iframe>` address plays.
+     *
+     * @param  string  $address  The address
+     * @return ?array{type: string, url: string} The set and its address, or null for anything but one YouTube or Vimeo video
+     */
+    private static function video(
+        string $address
+    ): ?array {
+        $video = VideoSetType::resolve($address);
+
+        // `VideoSetType` reads the first word of any YouTube path as an id. An id has 11
+        // characters, and so does the `videoseries` of a playlist
+        return match ($video['type'] ?? null) {
+            VideoSetType::VIMEO => $video,
+            VideoSetType::YOUTUBE => \preg_match('~\?v=(?!videoseries$)[A-Za-z0-9_-]{11}$~D', $video['url']) === 1 ? $video : null,
+            default => null,
+        };
+    }
+
+    /**
+     * The markup Bard reads a video set from, as an embed block's is.
+     *
+     * @param  array{type: string, url: string}  $video  The video
+     * @param  string  $title  The `<iframe>`'s title
+     * @param  string  $classes  The classes of the `<div>` around it
+     * @return string The markup
+     */
+    private static function setMarkup(
+        array $video,
+        string $title,
+        string $classes
+    ): string {
+        // The set has no title field, so the title is its caption
+        $caption = \trim(\str_starts_with($title, 'Video: ') ? \substr($title, 7) : $title);
+
+        $values = [
+            'embed_mode' => VideoSetType::EMBED_MODE_SIMPLE,
+            'url' => $video['url'],
+            'aspect_ratio' => '16by9',
+            'align' => Alignment::translate($classes, false),
+        ];
+
+        if ($caption !== '' && ! \in_array(\strtolower($caption), self::PLAYER_TITLES, true)) {
+            $values['caption'] = $caption;
+        }
+
+        $markup = '<div data-set-type="'.$video['type'].'" '.SetMarkupNonce::ATTRIBUTE.'="'.SetMarkupNonce::value().'"';
+
+        foreach ($values as $handle => $value) {
+            $markup .= " data-set-attr-{$handle}=\"".\htmlspecialchars($value, ENT_QUOTES | ENT_HTML5, 'UTF-8').'"';
+        }
+
+        return $markup.'></div>';
+    }
+
+    /**
+     * The value of an attribute, decoded and trimmed.
+     *
+     * @param  string  $attributes  The attributes of an opening tag
+     * @param  string  $name  The attribute's name
+     * @return string The value, empty when the tag does not have it
+     */
+    private static function attribute(
+        string $attributes,
+        string $name
+    ): string {
+        \preg_match('~(?<![^\s"\'])'.$name.'\s*=\s*(?|"([^"]*)"|\'([^\']*)\'|([^\s"\'>]+))~i', $attributes, $match);
+
+        return \trim(\html_entity_decode($match[1] ?? '', ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+    }
+
+    /**
+     * The address of each video set in Bard content, at any depth.
+     *
+     * @param  array<array-key, mixed>  $content  The Bard content
+     * @return list<string> The addresses
+     */
+    private static function videoAddresses(
+        array $content
+    ): array {
+        $addresses = [];
+
+        \array_walk_recursive($content, static function (mixed $value, int|string $key) use (&$addresses): void {
+            if ($key === 'url' && \is_string($value)) {
+                $addresses[] = $value;
+            }
+        });
+
+        return $addresses;
+    }
+
+    /**
+     * Names an `<iframe>` in the run's summary, once per page and address.
+     *
+     * Content in a group or an accordion is converted on its own and again as part of
+     * the page, so the same `<iframe>` comes here twice.
+     *
+     * @param  string  $address  The address
+     * @param  string  $reason  Why it was not imported
+     */
+    private static function addWarning(
+        string $address,
+        string $reason
+    ): void {
+        $form = ProcessingContext::getFormConfigContext();
+        $warning = [
+            'page_link' => $form === null
+                ? ProcessingContext::getWordPressPageLink() ?? ''
+                : "form {$form['form_id']}, {$form['source']} \"{$form['source_name']}\"",
+            'iframe_address' => $address,
+        ];
+
+        foreach (ImportWarningManager::getWarnings('content', self::WARNING_TYPE) as $recorded) {
+            if (\is_array($recorded) && \array_intersect_key($recorded, $warning) === $warning) {
+                return;
+            }
+        }
+
+        ImportWarningManager::addWarning('content', self::WARNING_TYPE, [...$warning, 'reason' => $reason]);
+    }
+}

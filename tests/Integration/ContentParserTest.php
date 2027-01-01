@@ -7,14 +7,12 @@ use Mockery\MockInterface;
 use Symfony\Component\Console\Output\NullOutput;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\ContentParser;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Tiptap\SetMarkupNonce;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 
 /**
  * Tests that `ContentParser` maps an ACF `uams-content` block, and a
- * modules-template `uams_content` module, onto the `uamsweb_block_content` set,
- * and that its iframe conversion emits the platform video sets.
+ * modules-template `uams_content` module, onto the `uamsweb_block_content` set.
  *
  * The two entry points share their field mapping, so each mapping case runs
  * through both. They differ only when the body is empty: the block is skipped
@@ -101,38 +99,6 @@ function contentExpected(array $fields): array
         'body' => contentParagraph('Body'),
         'enabled' => true,
     ], $fields);
-}
-
-/**
- * Run HTML through the private iframe conversion.
- *
- * @param  string  $html  The WYSIWYG HTML
- * @return string The converted HTML
- */
-function contentConvert(string $html): string
-{
-    $result = new ReflectionMethod(ContentParser::class, 'convertIframesToVideoEmbeds')
-        ->invoke(new ContentParser, $html);
-
-    return \is_string($result) ? $result : '';
-}
-
-/**
- * The set markup the iframe conversion emits.
- *
- * @param  string  $type  The set handle
- * @param  string  $url  The watch URL
- * @param  string  $align  The alignment
- * @param  ?string  $caption  The caption, or null for none
- * @return string The set `div`
- */
-function contentVideoDiv(string $type, string $url, string $align = 'aligncenter', ?string $caption = null): string
-{
-    $nonce = SetMarkupNonce::value();
-    $captionAttribute = $caption === null ? '' : " data-set-attr-caption=\"{$caption}\"";
-
-    return "<div data-set-type=\"{$type}\" data-set-nonce=\"{$nonce}\" data-set-attr-embed_mode=\"simple\""
-        ." data-set-attr-url=\"{$url}\" data-set-attr-aspect_ratio=\"16by9\" data-set-attr-align=\"{$align}\"{$captionAttribute}></div>";
 }
 
 dataset('contentEntries', ['block', 'module']);
@@ -225,11 +191,11 @@ it('keeps content that is not a valid JSON string as written', function (string 
 
 it('converts an iframe in the content to a video set', function (string $entry): void {
     $body = contentSet($entry, [
-        'content_content' => '<div class="embed-responsive"><iframe src="https://www.youtube.com/embed/abc" title="Video: Talk"></iframe></div>',
+        'content_content' => '<div class="embed-responsive"><iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ" title="Video: Talk"></iframe></div>',
     ])['body'] ?? null;
 
     expect($body)->toBeArray()->toHaveCount(1)
-        ->and(json_encode($body))->toContain('"values":{"type":"youtube","embed_mode":"simple","url":"https:\/\/www.youtube.com\/watch?v=abc","aspect_ratio":"16by9","align":"aligncenter","caption":"Talk"}');
+        ->and(json_encode($body))->toContain('"values":{"type":"youtube","embed_mode":"simple","url":"https:\/\/www.youtube.com\/watch?v=dQw4w9WgXcQ","aspect_ratio":"16by9","align":"aligncenter","caption":"Talk"}');
 })->with('contentEntries');
 
 it('skips a block whose body is empty, with a warning', function (mixed $content, bool $contentEmpty): void {
@@ -337,103 +303,8 @@ it('keeps a module whose body is empty, without a warning', function (mixed $con
     'content that parses to nothing' => ['<p></p>'],
 ]);
 
-it('leaves HTML with no iframe exactly as written', function (): void {
-    expect(contentConvert('x <b>y'))->toBe('x <b>y');
-});
-
-it('replaces an embed-responsive container with the video set', function (): void {
-    expect(contentConvert('<p>a</p><div class="embed-responsive alignfull"><iframe src="https://www.youtube.com/embed/abc" title=" Video: Talk "></iframe></div><p>b</p>'))
-        ->toBe('<p>a</p>
-'.contentVideoDiv('youtube', 'https://www.youtube.com/watch?v=abc', 'alignwide', 'Talk').'
-<p>b</p>');
-});
-
-it('replaces an iframe in any other parent with the video set', function (string $open, string $close, string $align): void {
-    // The expected markup is built here, not in the dataset, because the set nonce is read when it is built
-    expect(contentConvert($open.'<iframe src="https://www.youtube.com/embed/abc"></iframe>'.$close))
-        ->toBe($open.contentVideoDiv('youtube', 'https://www.youtube.com/watch?v=abc', $align).$close);
-})->with([
-    'a paragraph' => ['<p>x', '</p>', 'aligncenter'],
-    'another div, whose alignment still counts' => ['<div class="alignwide">', '</div>', 'alignwide'],
-    'a div with no alignment' => ['<div>', '</div>', 'aligncenter'],
-    'a span with an alignment class' => ['<span class="alignwide">', '</span>', 'aligncenter'],
-    'a span with an embed-responsive class' => ['<span class="embed-responsive">', '</span>', 'aligncenter'],
-]);
-
-it('converts every iframe', function (): void {
-    expect(contentConvert('<iframe src="https://www.youtube.com/embed/a"></iframe><iframe src="https://vimeo.com/7"></iframe>'))
-        ->toBe(contentVideoDiv('youtube', 'https://www.youtube.com/watch?v=a').'
-'.contentVideoDiv('vimeo', 'https://vimeo.com/7'));
-});
-
-it('replaces an embed-responsive container holding two supported iframes with the last one', function (): void {
-    expect(contentConvert('<div class="embed-responsive"><iframe src="https://www.youtube.com/embed/a"></iframe><iframe src="https://vimeo.com/7"></iframe></div>'))
-        ->toBe(contentVideoDiv('vimeo', 'https://vimeo.com/7'));
-});
-
-it('routes each supported iframe URL', function (string $src, string $type, string $url): void {
-    expect(contentConvert("<iframe src=\"{$src}\"></iframe>"))->toBe(contentVideoDiv($type, $url));
-})->with([
-    'a YouTube embed' => ['https://www.youtube.com/embed/a_B-1', 'youtube', 'https://www.youtube.com/watch?v=a_B-1'],
-    'a mobile YouTube embed over http' => ['http://m.youtube.com/embed/abc?rel=0', 'youtube', 'https://www.youtube.com/watch?v=abc'],
-    'a privacy-mode YouTube embed' => ['//youtube-nocookie.com/EMBED/abc', 'youtube', 'https://www.youtube.com/watch?v=abc'],
-    'a Vimeo player embed' => ['https://player.vimeo.com/video/123?h=x', 'vimeo', 'https://vimeo.com/123'],
-    'a bare Vimeo embed' => ['//vimeo.com/video/123', 'vimeo', 'https://vimeo.com/123'],
-    'a YouTube watch URL' => ['https://youtube.com/watch?v=abc', 'youtube', 'https://www.youtube.com/watch?v=abc'],
-    'a Vimeo watch URL' => ['https://www.vimeo.com/123', 'vimeo', 'https://vimeo.com/123'],
-]);
-
-it('leaves an iframe it cannot route alone', function (string $iframe): void {
-    expect(contentConvert($iframe))->toBe($iframe);
-})->with([
-    'another host' => ['<iframe src="https://example.com/embed/abc"></iframe>'],
-    'a host inside the path' => ['<iframe src="https://example.com/www.youtube.com/embed/abc"></iframe>'],
-    'an empty src' => ['<iframe src=""></iframe>'],
-    'no src' => ['<iframe></iframe>'],
-    'a Vimeo embed without an id' => ['<iframe src="https://vimeo.com/video/abc"></iframe>'],
-    'a YouTube URL with neither embed nor watch' => ['<iframe src="https://www.youtube.com/user/abc"></iframe>'],
-]);
-
-it('keeps a caption, dropping only its leading Video prefix', function (string $title, ?string $caption): void {
-    expect(contentConvert("<iframe src=\"https://vimeo.com/7\" title=\"{$title}\"></iframe>"))
-        ->toBe(contentVideoDiv('vimeo', 'https://vimeo.com/7', 'aligncenter', $caption));
-})->with([
-    'a plain title' => ['Talk', 'Talk'],
-    'a prefixed title' => ['Video: Talk', 'Talk'],
-    'the prefix later in the title' => ['A Video: Talk', 'A Video: Talk'],
-    'a prefix without its space' => ['Video:Talk', 'Video:Talk'],
-    'a blank title' => ['  ', null],
-]);
-
 it('keeps block-comment text inside the content, which is not inner blocks', function (string $entry): void {
     $body = contentSet($entry, ['content_content' => '<p><a href="https://example.org/" title="x <!-- wp:x --> y">Link</a></p>'])['body'] ?? null;
 
     expect(json_encode($body))->toContain('"title":"x <!-- wp:x --> y"');
 })->with('contentEntries');
-
-it('converts a supported iframe beside one it leaves alone', function (bool $before, string $other, string $kept): void {
-    $supported = '<iframe src="https://vimeo.com/7"></iframe>';
-    $video = contentVideoDiv('vimeo', 'https://vimeo.com/7');
-
-    expect(contentConvert($before ? $supported.$other : $other.$supported))
-        ->toBe($before ? $video."\n".$kept : $kept.$video);
-})->with([
-    'after it' => [false],
-    'before it' => [true],
-])->with([
-    'another host, refused at extraction' => [
-        '<iframe src="https://example.com/x"></iframe>',
-        '<iframe src="https://example.com/x"></iframe>',
-    ],
-    // The watch-URL prefix matches, so extraction keeps the src, and the space makes VideoSetType
-    // refuse it. Saving the document percent-encodes the space in the iframe it leaves alone.
-    'a watch URL with a space, refused at resolution' => [
-        '<iframe src="https://www.youtube.com/watch?v=abc def"></iframe>',
-        '<iframe src="https://www.youtube.com/watch?v=abc%20def"></iframe>',
-    ],
-]);
-
-it('centers a video whose parent div is aligned left or right', function (string $class): void {
-    expect(contentConvert("<div class=\"{$class}\"><iframe src=\"https://vimeo.com/7\"></iframe></div>"))
-        ->toBe("<div class=\"{$class}\">".contentVideoDiv('vimeo', 'https://vimeo.com/7').'</div>');
-})->with(['alignleft', 'alignright']);

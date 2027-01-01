@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities;
 
 use Closure;
+use DOMComment;
 use DOMDocument;
 use DOMElement;
 use DOMNode;
+use DOMText;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\TableProcessor;
 
 /**
@@ -375,16 +377,65 @@ final class BardContentAccumulator
     }
 
     /**
-     * Whether an element is an image or holds one at any depth.
+     * Moves each video set out of an element that cannot hold one, to right after it (#1371).
+     *
+     * A paragraph, a link or a wrapper is split around the set instead, see
+     * {@see self::imageParts()}, and a table with one in a cell is read as content, see
+     * {@see TableProcessor::isDataTable()}.
+     *
+     * @param  DOMElement  $root  The element around the content
+     */
+    public static function liftVideoSets(
+        DOMElement $root
+    ): void {
+        // Copy the live list, and walk it from the last, so that sets moved after the
+        // same element keep their order
+        foreach (\array_reverse(\iterator_to_array($root->getElementsByTagName('div'))) as $set) {
+            if (! VideoIframes::isSet($set)) {
+                continue;
+            }
+
+            // Find the outermost element the set cannot stay in
+            $holder = null;
+            for ($parent = $set->parentNode; $parent instanceof DOMElement && ! $parent->isSameNode($root); $parent = $parent->parentNode) {
+                // A table block's own processor would drop the set
+                $isTableBlock = $parent->tagName === 'figure' && \str_contains($parent->getAttribute('class'), 'wp-block-table');
+
+                if ($isTableBlock || ! \in_array($parent->tagName, ['figure', ...self::TABLE_PART_TAGS, ...self::IMAGE_WRAPPER_TAGS], true)) {
+                    $holder = $parent;
+                }
+            }
+
+            if (! $holder instanceof DOMElement) {
+                continue;
+            }
+
+            // Pass the block's closing comment, since its processor reads up to there
+            $next = $holder->nextSibling;
+            while ($next instanceof DOMText && \trim($next->data) === '') {
+                $next = $next->nextSibling;
+            }
+
+            if ($next instanceof DOMComment && \str_starts_with(\trim($next->data), '/wp:')) {
+                $next->after($set);
+            } else {
+                $holder->after($set);
+            }
+        }
+    }
+
+    /**
+     * Whether an element is an image or a video set, or holds one at any depth.
      *
      * @param  DOMElement  $element  The element
-     * @return bool True for an `<img>`, or an element with an `<img>` in it
+     * @return bool True for an `<img>` or a video set, or an element with one in it
      */
     private static function holdsImage(
         DOMElement $element
     ): bool {
         return $element->tagName === 'img'
-            || $element->getElementsByTagName('img')->length > 0;
+            || $element->getElementsByTagName('img')->length > 0
+            || VideoIframes::holdsSet($element);
     }
 
     /**
@@ -479,8 +530,12 @@ final class BardContentAccumulator
         DOMDocument $doc,
         DOMElement $element
     ): array {
-        // An image or a figure is imported whole
-        if ($element->tagName === 'img' || $element->tagName === 'figure') {
+        // An image, the figure around one or a video set is imported whole
+        if (
+            $element->tagName === 'img'
+            || VideoIframes::isSet($element)
+            || ($element->tagName === 'figure' && $element->getElementsByTagName('img')->length > 0)
+        ) {
             return [[true, $element]];
         }
 

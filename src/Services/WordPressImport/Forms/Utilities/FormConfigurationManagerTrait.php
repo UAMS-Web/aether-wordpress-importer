@@ -14,6 +14,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagS
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogContextHelper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\TextProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\VideoIframes;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WpAutoP;
 
 /**
@@ -160,7 +161,8 @@ trait FormConfigurationManagerTrait
                     $formFields
                 );
 
-                $value = TextProcessor::processForBard(
+                // A form's message takes no sets
+                $value = VideoIframes::withoutSets(static fn (): array => TextProcessor::processForBard(
                     $value, // The input HTML content
                     $siteHandle, // The Statamic site handle
                     $assetImporter, // Instance for importing files
@@ -173,7 +175,7 @@ trait FormConfigurationManagerTrait
                     false,
                     [],
                     []
-                );
+                ));
             }
         }
 

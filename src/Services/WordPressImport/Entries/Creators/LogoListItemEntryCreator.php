@@ -27,6 +27,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processi
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\SiteManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\TaxonomySlugProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\TermLookupHelper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\VideoIframes;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressSource;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHelper;
 
@@ -879,8 +880,8 @@ class LogoListItemEntryCreator extends BaseEntryCreator
 
         // Check if the long description is not empty
         if ($longDescr !== '') {
-            // Convert to Bard format if needed
-            $processedContent = $contentProcessor->process(
+            // Convert to Bard format if needed, for a field without sets
+            $processedContent = VideoIframes::withoutSets(fn (): array => $contentProcessor->process(
                 $longDescr,
                 'default', // site
                 $assetImporter,
@@ -896,7 +897,7 @@ class LogoListItemEntryCreator extends BaseEntryCreator
                 $collectionHandle,
                 $entrySlug,
                 $entryId
-            );
+            ));
 
             // Check if the processed content is not empty
             if (
