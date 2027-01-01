@@ -66,12 +66,10 @@ final class FormerPageRows
     private static function kind(
         mixed $row
     ): ?array {
-        if (! \is_array($row)) {
-            return null;
-        }
+        $heading = \data_get($row, 'block_heading') ?? '';
 
-        $heading = $row['block_heading'] ?? '';
-
-        return $heading === '' ? null : [$row['type'] ?? null, $heading, $row['hide_block_heading'] ?? false];
+        return $heading === ''
+            ? null
+            : [\data_get($row, 'type'), $heading, \data_get($row, 'hide_block_heading') ?? false];
     }
 }
