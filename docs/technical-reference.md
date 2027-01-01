@@ -631,7 +631,7 @@ The following classes in `src/Services/WordPressImport/Parsers/Blocks` handle sp
   - Converts ACF gallery block attributes into Statamic replicator sets.
   - Maps block attributes (heading, description, images, columns, background) to `uamsweb_block_gallery` set.
   - Processes WYSIWYG content into Bard format, handling shortcodes and wpautop formatting.
-  - Imports and validates gallery images (min 2, max 6). A gallery left with none keeps its text (#1304) and is reported as `unrenderable_gallery_blocks`.
+  - Imports gallery images. A gallery left with none keeps its text (#1304). One whose image count is outside the block's 2 to 6 is imported and reported as `unrenderable_gallery_blocks`; one without a description is not reported (#1269).
   - Handles conditional "more" link fields.
   - **Normalizes ACF field names using `AcfFieldNormalizer` utility** for consistent field mapping across different WordPress ACF data structures.
   - **Enhanced field mapping**: Properly maps gallery field names for consistent data handling.

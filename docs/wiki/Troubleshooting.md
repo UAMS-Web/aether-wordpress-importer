@@ -117,7 +117,7 @@ Warnings of type `section_kept_without_image` each name a page with its WordPres
 
 **Fix:** open the page in the Control Panel and add an image. A Side-by-Side block shows nothing on the front end until then. A stacked item is switched off, so that the other items of its block still show: turn on **Included in output** for the item after adding the image. A section with no image and no text is left out and not reported.
 
-A gallery left without images is kept the same way, with its text, and is reported under `unrenderable_gallery_blocks` with the fields it still needs.
+A gallery left without images is kept the same way, with its text, and is reported under `unrenderable_gallery_blocks`. So is a gallery with one image or more than 6, since the block shows only with 2 to 6. A gallery without a description shows without it and is not reported.
 
 ## The summary reports a side-by-side button without an address
 
