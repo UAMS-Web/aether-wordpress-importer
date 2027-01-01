@@ -72,10 +72,7 @@ final readonly class FormFieldChanges
      * Separate a blueprint's fields from how it arranges them.
      *
      * @param  array<array-key, mixed>  $contents  The blueprint's contents
-     * @return array{array<array-key, array<array-key, mixed>>, list<array{array<array-key, mixed>, list<string>}>}
-     *                                                                                                              The settings of each field by its name, and
-     *                                                                                                              each section's own settings with the names
-     *                                                                                                              of its fields
+     * @return array{array<array-key, array<array-key, mixed>>, list<array{array<array-key, mixed>, list<string>}>} The settings of each field by its name, and each section's own settings with the names of its fields
      */
     private static function read(
         array $contents
@@ -114,7 +111,7 @@ final readonly class FormFieldChanges
      *
      * @param  array<array-key, mixed>  $old  The field's settings before the import
      * @param  array<array-key, mixed>  $new  Its settings after it
-     * @return list<string> The names
+     * @return list<array-key> The names
      */
     private static function differingSettings(
         array $old,
@@ -124,7 +121,7 @@ final readonly class FormFieldChanges
 
         foreach (\array_keys($old + $new) as $setting) {
             if (($old[$setting] ?? null) !== ($new[$setting] ?? null)) {
-                $differing[] = (string) $setting;
+                $differing[] = $setting;
             }
         }
 
@@ -164,11 +161,11 @@ final readonly class FormFieldChanges
      * The arrays in a value, which is none when it is not an array itself.
      *
      * @param  mixed  $value  The value
-     * @return list<array<array-key, mixed>> The arrays
+     * @return array<array-key, array<array-key, mixed>> The arrays
      */
     private static function arrays(
         mixed $value
     ): array {
-        return \is_array($value) ? \array_values(\array_filter($value, \is_array(...))) : [];
+        return \is_array($value) ? \array_filter($value, \is_array(...)) : [];
     }
 }
