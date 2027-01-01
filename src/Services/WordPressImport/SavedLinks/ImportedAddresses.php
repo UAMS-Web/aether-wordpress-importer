@@ -146,13 +146,11 @@ final readonly class ImportedAddresses
     public function retired(
         string $link
     ): ?string {
-        $address = \preg_replace_callback(
-            '~\A(?:statamic://)?entry::([^?#]+)~',
-            fn (array $matches): string => $this->retired[$matches[1]] ?? $matches[0],
-            $link
-        ) ?? $link;
+        if (\preg_match('~\A(?:statamic://)?entry::([^?#]+)(.*)\z~s', $link, $matches) === 1 && isset($this->retired[$matches[1]])) {
+            $link = $this->retired[$matches[1]].$matches[2];
+        }
 
-        return RetiredClinicalAddress::stored($address);
+        return RetiredClinicalAddress::stored($link);
     }
 
     /**
