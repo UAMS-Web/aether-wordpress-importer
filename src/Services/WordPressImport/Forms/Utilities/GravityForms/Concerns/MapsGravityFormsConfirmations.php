@@ -80,14 +80,14 @@ trait MapsGravityFormsConfirmations
                 continue;
             }
 
-            // Skip a Save and Continue confirmation, the only kind that names another event.
+            // Skip a Save and Continue confirmation, the only kind that names an event.
             // Gravity Forms leaves the event of an ordinary one out, or empty (#630).
-            if (! \in_array($confirmation['event'] ?? '', ['', 'form_submission'], true)) {
+            if (($confirmation['event'] ?? '') !== '') {
                 continue;
             }
 
             // Check if this is the default confirmation, which older forms mark with text ("1")
-            if (\in_array($confirmation['isDefault'] ?? false, [true, 1, '1'], true)) {
+            if (\in_array($confirmation['isDefault'] ?? false, [true, '1'], true)) {
                 $defaultConfirmation = $confirmation;
             } else { // Otherwise
                 // This is an additional confirmation
@@ -402,15 +402,12 @@ trait MapsGravityFormsConfirmations
         $rules = \is_array($conditionalLogic['rules'] ?? null) ? $conditionalLogic['rules'] : [];
 
         foreach (Arr::pluck($rules, 'fieldId') as $fieldId) {
-            // Only the id of a part holds a period, and it comes as text or as a number
-            if (! \is_scalar($fieldId) || ! \str_contains((string) $fieldId, '.')) {
-                continue;
-            }
-
-            $handle = $this->getSubfieldHandleById((string) $fieldId, $formFields);
+            // An id comes as text or as a number, and only the id of a part has a handle here
+            $id = \is_scalar($fieldId) ? (string) $fieldId : '';
+            $handle = $this->getSubfieldHandleById($id, $formFields);
 
             if ($handle !== null) {
-                $handles[(string) $fieldId] = $handle;
+                $handles[$id] = $handle;
             }
         }
 
