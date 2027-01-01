@@ -132,6 +132,41 @@ it('reads the authors of every export part, and keeps the first of two with one 
         ->and($credits->credit('sam', []))->toBe(['creator' => ['writer' => ['sam']]]);
 });
 
+it('reads no author from a part that cannot be opened', function (): void {
+    authorCreditsPerson('jane', 'jane@example.test');
+    $missing = TemporaryFileRegistry::create('author-credits');
+    \unlink($missing);
+    \set_error_handler(static fn (): bool => true);
+
+    try {
+        $credits = PostAuthorCredits::forExport([
+            $missing,
+            authorCreditsPart([['7', 'jdoe', 'jane@example.test', 'Jane']]),
+        ], 'default');
+    } finally {
+        \restore_error_handler();
+    }
+
+    expect($credits->credit('jdoe', []))->toBe(['creator' => ['writer' => ['jane']]]);
+});
+
+it('keeps the authors ahead of the place where a part breaks off', function (): void {
+    authorCreditsPerson('jane', 'jane@example.test');
+    $part = authorCreditsPart([['7', 'jdoe', 'jane@example.test', 'Jane'], ['8', 'sam', 'sam@example.test', 'Sam']]);
+    $xml = (string) \file_get_contents($part);
+    \file_put_contents($part, \substr($xml, 0, (int) \strrpos($xml, '<wp:author_email>')));
+    \set_error_handler(static fn (): bool => true);
+
+    try {
+        $credits = PostAuthorCredits::forExport([$part], 'default');
+    } finally {
+        \restore_error_handler();
+    }
+
+    expect($credits->credit('jdoe', []))->toBe(['creator' => ['writer' => ['jane']]])
+        ->and($credits->credit('sam', []))->toBe([]);
+});
+
 it('stops at the first item', function (): void {
     authorCreditsPerson('jane', 'jane@example.test');
     $late = '<item><title>One</title></item><wp:author><wp:author_login>late</wp:author_login><wp:author_email>jane@example.test</wp:author_email></wp:author>';
@@ -246,4 +281,4 @@ it('credits the author of a stored post whose creator roles are empty', function
     $credits = PostAuthorCredits::forExport([authorCreditsPart([['7', 'jdoe', 'jane@example.test', 'Jane']])], 'default');
 
     expect($credits->credit('jdoe', [], authorCreditsPost($creator)))->toBe(['creator' => ['writer' => ['jane']]]);
-})->with(['no creator' => [null], 'empty roles' => [['host' => null, 'writer' => []]]]);
+})->with(['no creator' => [null], 'empty roles' => [['host' => null, 'writer' => [], 'editor' => '']]]);

@@ -45,7 +45,7 @@ final class PostAuthorCredits
      *
      * @param  array<array-key, array{id: string, name: string, email: string}>  $authors  The export's authors, by login
      * @param  array<string, list<string>>  $people  The ids of the `people` entries holding each address
-     * @param  list<string>  $shared  The addresses of the shared accounts
+     * @param  array<array-key, int>  $shared  The addresses of the shared accounts, as keys
      */
     private function __construct(
         private readonly array $authors,
@@ -108,7 +108,7 @@ final class PostAuthorCredits
 
         $email = $this->authors[$login]['email'] ?? '';
 
-        if (\in_array($email, $this->shared, true)) {
+        if (isset($this->shared[$email])) {
             $data['hide_creator_query'] = true;
 
             return $data;
@@ -178,7 +178,7 @@ final class PostAuthorCredits
     {
         $creator = $entry->get('creator');
 
-        return \is_array($creator) && \array_filter($creator, static fn (mixed $people): bool => ! \in_array($people, [null, [], ''], true)) !== [];
+        return \is_array($creator) && \array_filter($creator, filled(...)) !== [];
     }
 
     /**
@@ -204,14 +204,16 @@ final class PostAuthorCredits
 
         // The authors come before the first item, so a large part is not read whole
         while ($reader->read() && $reader->name !== 'item') {
-            if ($reader->nodeType !== XMLReader::ELEMENT || $reader->name !== 'wp:author') {
+            // A closing tag reads as an author without a login, which no post names
+            if ($reader->name !== 'wp:author') {
                 continue;
             }
 
             $author = \simplexml_load_string($reader->readOuterXml(), SimpleXMLElement::class, LIBXML_NOCDATA);
 
+            // The part breaks off inside this author, so nothing follows
             if ($author === false) {
-                continue;
+                return $authors;
             }
 
             $fields = $author->children('wp', true);
@@ -240,19 +242,12 @@ final class PostAuthorCredits
         $found = $query->get();
         $people = [];
 
-        // An entry query answers with a collection of entries; the checks only narrow the types
+        // An entry query answers with a collection; the check only narrows the type
         // owner: @joshdaugherty, review: 2027-06-30
         // @pest-mutate-ignore: InstanceOfToTrue
-        $entries = $found instanceof Collection ? $found->all() : [];
+        $entries = $found instanceof Collection ? $found->whereInstanceOf(Entry::class) : [];
 
         foreach ($entries as $entry) {
-            // Every result of an entry query is an entry; the check only narrows the type
-            // owner: @joshdaugherty, review: 2027-06-30
-            // @pest-mutate-ignore: InstanceOfToTrue
-            if (! $entry instanceof Entry) {
-                continue;
-            }
-
             $id = $entry->id();
             $email = $entry->get('uams_email');
 
@@ -267,7 +262,7 @@ final class PostAuthorCredits
     /**
      * The shared accounts' addresses from the host's configuration.
      *
-     * @return list<string> The addresses, from a list or a comma-separated string
+     * @return array<array-key, int> The addresses as keys, from a list or a comma-separated string
      */
     private static function sharedAddresses(): array
     {
@@ -281,7 +276,7 @@ final class PostAuthorCredits
         $normalized = \array_map(self::normalize(...), \array_filter($addresses, \is_string(...)));
 
         // A blank would match every author the export has no address for
-        return \array_values(\array_unique(\array_filter($normalized, static fn (string $address): bool => $address !== '')));
+        return \array_flip(\array_filter($normalized, static fn (string $address): bool => $address !== ''));
     }
 
     /**
