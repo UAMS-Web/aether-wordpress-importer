@@ -368,11 +368,9 @@ it('processes a single [blogroll] shortcode as a uamsweb_block_news page builder
     // Assert block type is uamsweb_block_news
     expect($block['type'] ?? null)->toBe('uamsweb_block_news');
 
-    // Assert placeholder block heading
-    expect($block['block_heading'] ?? null)->toBe('Placeholder Block Heading — Please Replace');
-
-    // Assert hide_block_heading is false
-    expect($block['hide_block_heading'] ?? true)->toBeFalse();
+    // The shortcode has no heading, so the block has the page's title, hidden
+    expect($block['block_heading'] ?? null)->toBe('Test Page');
+    expect($block['hide_block_heading'] ?? false)->toBeTrue();
 
     // Assert background_color is bg-auto
     expect($block['background_color'] ?? null)->toBe('bg-auto');

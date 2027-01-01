@@ -532,7 +532,9 @@ class StackedParser
             // Track if heading was originally empty
             $isHeadingEmpty = $heading === '';
 
-            // Add placeholder if heading is missing
+            // Add placeholder if heading is missing. An item has no setting that hides its heading,
+            // and the host's template leaves out the whole block when an item has none, so somebody
+            // has to write one (#1364).
             if ($isHeadingEmpty) {
                 $heading = 'Placeholder Item Heading — Please Replace';
             }

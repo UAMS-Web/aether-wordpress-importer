@@ -145,7 +145,7 @@ it('reads a numeric widget id as an integer', function (string $entry, mixed $wi
     'a float' => [1.9, 1],
 ]);
 
-it('skips with a warning when the heading or widget id is missing', function (string $entry, array $data, string $heading, int $widgetId): void {
+it('skips with a warning when the widget id is missing', function (string $entry, array $data, string $heading, int $widgetId): void {
     /** @var MockInterface $logSpy */
     $logSpy = Log::spy();
 
@@ -159,12 +159,26 @@ it('skips with a warning when the heading or widget id is missing', function (st
     ]);
 })->with('liveWhaleEntries')->with([
     'no fields' => [[], '', 0],
-    'a heading of only markup' => [['livewhale_heading' => '<p></p>', 'livewhale_id' => 4], '', 4],
-    'a heading that is not a string' => [['livewhale_heading' => ['Calendar'], 'livewhale_id' => 4], '', 4],
     'a widget id of zero' => [['livewhale_heading' => 'Calendar', 'livewhale_id' => '0'], 'Calendar', 0],
     'a negative widget id' => [['livewhale_heading' => 'Calendar', 'livewhale_id' => -2], 'Calendar', -2],
     'a widget id that is not numeric' => [['livewhale_heading' => 'Calendar', 'livewhale_id' => '4a'], 'Calendar', 0],
     'a widget id below one' => [['livewhale_heading' => 'Calendar', 'livewhale_id' => '0.9'], 'Calendar', 0],
+]);
+
+it('hides the title of the entry as the heading of a block without one', function (string $entry, array $heading): void {
+    ProcessingContext::setEntryData(['title' => 'Cancer conversations']);
+
+    expect(liveWhaleSet($entry, [...$heading, 'livewhale_id' => 4]))->toMatchArray([
+        'block_heading' => 'Cancer conversations',
+        'hide_block_heading' => true,
+        'livewhale_id' => 4,
+    ]);
+
+    ProcessingContext::clearEntryData();
+})->with('liveWhaleEntries')->with([
+    'no heading' => [[]],
+    'a heading of only markup' => [['livewhale_heading' => '<p></p>']],
+    'a heading that is not a string' => [['livewhale_heading' => ['Calendar']]],
 ]);
 
 it('names the entry in a skip warning when the page link is known', function (string $entry, string $message): void {
@@ -173,11 +187,11 @@ it('names the entry in a skip warning when the page link is known', function (st
     /** @var MockInterface $logSpy */
     $logSpy = Log::spy();
 
-    expect(liveWhaleParse($entry, ['livewhale_id' => 4]))->toBeNull();
+    expect(liveWhaleParse($entry, ['livewhale_heading' => 'Calendar']))->toBeNull();
 
     $logSpy->shouldHaveReceived('warning', [
         $message.' (from entry: https://example.org/events/)',
-        ['site' => 'default', 'heading' => '', 'widget_id' => 4, 'entry_url' => 'https://example.org/events/'],
+        ['site' => 'default', 'heading' => 'Calendar', 'widget_id' => 0, 'entry_url' => 'https://example.org/events/'],
     ]);
 })->with([
     'block' => ['block', 'LiveWhaleParser::parse: Skipping wp:acf/livewhale-calendar block due to missing required fields'],

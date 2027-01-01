@@ -1102,7 +1102,6 @@ describe('a LiveWhale widget div', function (): void {
             ->and($calls->calls)->toBe([[
                 'liveWhale',
                 $context->arguments(['attributes', 'site', 'importer', 'output', 'attachments'], ['data' => [
-                    'livewhale_heading' => "Placeholder Block Heading \u{2014} Please Replace",
                     'livewhale_id' => $id,
                     'livewhale_background_color' => 'bg-auto',
                 ]]),
@@ -1114,6 +1113,21 @@ describe('a LiveWhale widget div', function (): void {
         'an id of one' => ['lwcw', 'id=1', '1'],
         'an id after an escaped ampersand' => ['lwcw', 'format=html&amp;amp;id=34', '34'],
     ]);
+
+    it('has the title of the entry, hidden, since the widget has no heading', function (): void {
+        ProcessingContext::setEntryData(['title' => 'Cancer conversations']);
+
+        $result = acfBlockParse(new AcfBlockParser, new AcfBlockContext, '<div class="lwcw" data-options="id=106&format=html"></div>');
+
+        ProcessingContext::clearEntryData();
+
+        expect($result['set'])->toMatchArray([
+            'type' => 'uamsweb_block_livewhale',
+            'block_heading' => 'Cancer conversations',
+            'hide_block_heading' => true,
+            'livewhale_id' => 106,
+        ]);
+    });
 
     it('is left alone when it is not a usable widget', function (string $html): void {
         $calls = new AcfBlockCalls;
