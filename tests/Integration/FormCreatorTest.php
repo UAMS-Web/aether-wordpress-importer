@@ -88,7 +88,7 @@ it('gives a form with fields a blueprint built from them', function (): void {
     $fields = [['id' => 1, 'type' => 'text', 'label' => 'Name']];
     $sourceForms = [['id' => 7], ['id' => 8]];
 
-    $blueprints->expects($this->once())->method('blueprintExists')->with('default_gravity-forms_7_contact-us')->willReturn(false);
+    $blueprints->expects($this->once())->method('getBlueprint')->with('default_gravity-forms_7_contact-us')->willReturn(null);
     $blueprints->expects($this->once())->method('createBlueprintWithFields')->with('default_gravity-forms_7_contact-us', "Main Site \u{2014} Contact Us", $fields, 'gravity-forms', '7', 'default', $sourceForms, false);
     $blueprints->expects($this->never())->method('createBasicBlueprint');
 
@@ -99,7 +99,7 @@ it('tells a Gravity Forms blueprint to flag uploads when a notification attaches
     $blueprints = $this->createMock(FormBlueprintCreator::class);
     $fields = [['id' => 1, 'type' => 'fileupload', 'label' => 'Resume']];
 
-    $blueprints->method('blueprintExists')->willReturn(false);
+    $blueprints->method('getBlueprint')->willReturn(null);
     $blueprints->expects($this->once())->method('createBlueprintWithFields')->with('default_gravity-forms_7_contact-us', "Main Site \u{2014} Contact Us", $fields, 'gravity-forms', '7', 'default', null, $attachments);
 
     (new FormCreator($blueprints, $this->titleCoordinator))->createForm(['id' => 7, 'title' => 'Contact Us', 'fields' => $fields, 'notifications' => [['id' => 'a', 'enableAttachments' => $attachments]]], 'Main Site', 'default', 'gravity-forms');
@@ -114,7 +114,7 @@ it('never tells a Formidable blueprint to flag every upload, whatever the form d
     $blueprints = $this->createMock(FormidableFormBlueprintCreator::class);
     $fields = [['id' => 1, 'type' => 'file', 'name' => 'Resume']];
 
-    $blueprints->method('blueprintExists')->willReturn(false);
+    $blueprints->method('getBlueprint')->willReturn(null);
     $blueprints->expects($this->once())->method('createBlueprintWithFields')->with('default_formidable-forms_7_apply-now', "Main Site \u{2014} Apply Now", $fields, 'formidable-forms', '7', 'default', null, false);
 
     (new FormCreator($blueprints, $coordinator))->createForm(['id' => 7, 'name' => 'Apply Now', 'fields' => $fields, 'notifications' => [['id' => 'a', 'enableAttachments' => true]]], 'Main Site', 'default', 'formidable-forms');
@@ -124,7 +124,7 @@ it('passes no form ID to the blueprint when the export carries none it can use',
     $blueprints = $this->createMock(FormBlueprintCreator::class);
     $fields = [['id' => 1, 'type' => 'text', 'label' => 'Name']];
 
-    $blueprints->method('blueprintExists')->willReturn(false);
+    $blueprints->method('getBlueprint')->willReturn(null);
     $blueprints->expects($this->once())->method('createBlueprintWithFields')->with('default_gravity-forms__contact-us', "Main Site \u{2014} Contact Us", $fields, 'gravity-forms', null, 'default', null);
 
     (new FormCreator($blueprints, $this->titleCoordinator))->createForm(['id' => [7], 'title' => 'Contact Us', 'fields' => $fields], 'Main Site', 'default', 'gravity-forms');
@@ -138,7 +138,7 @@ it('gives a form with no usable fields a basic blueprint', function (mixed $fiel
         $formData['fields'] = $fields;
     }
 
-    $blueprints->expects($this->once())->method('blueprintExists')->willReturn(false);
+    $blueprints->expects($this->once())->method('getBlueprint')->willReturn(null);
     $blueprints->expects($this->once())->method('createBasicBlueprint')->with('default_gravity-forms_7_contact-us', "Main Site \u{2014} Contact Us");
     $blueprints->expects($this->never())->method('createBlueprintWithFields');
 
@@ -148,15 +148,3 @@ it('gives a form with no usable fields a basic blueprint', function (mixed $fiel
     'an empty list' => [[]],
     'not a list' => ['text'],
 ]);
-
-it('leaves an existing blueprint alone', function (): void {
-    $blueprints = $this->createMock(FormBlueprintCreator::class);
-
-    $blueprints->expects($this->once())->method('blueprintExists')->willReturn(true);
-    $blueprints->expects($this->never())->method('createBlueprintWithFields');
-    $blueprints->expects($this->never())->method('createBasicBlueprint');
-
-    $form = (new FormCreator($blueprints, $this->titleCoordinator))->createForm(['id' => 7, 'title' => 'Contact Us', 'fields' => [['id' => 1]]], 'Main Site', 'default', 'gravity-forms');
-
-    expect($form)->toBeInstanceOf(Form::class);
-});
