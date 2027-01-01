@@ -160,7 +160,10 @@ it('keeps the title as the caption, unless it only names the player', function (
     'a title with a prefix' => [' Video: Match Day ', 'Match Day'],
     'the prefix later in the title' => ['A Video: Match Day', 'A Video: Match Day'],
     'a prefix without its space' => ['Video:Match Day', 'Video:Match Day'],
-    'the player' => ['YouTube video player', null],
+    'a prefix with more space' => ['Video:  Match Day', 'Match Day'],
+    'the YouTube player' => ['YouTube video player', null],
+    'the Vimeo player' => ['Vimeo Video Player', null],
+    'the older Vimeo player' => ['vimeo-player', null],
     'an empty title' => ['', null],
 ]);
 
@@ -298,3 +301,83 @@ it('names an iframe beside a page builder block, or in the text of one that take
     'a video in a call to action' => [videoIframesCta('B <iframe src="https://vimeo.com/7"></iframe>'), 'https://vimeo.com/7', 'The field takes no video.'],
     'a video in a gallery' => ['<!-- wp:acf/uams-gallery '.json_encode(['name' => 'acf/uams-gallery', 'data' => ['gallery_heading' => 'H', 'gallery_description' => 'B <iframe src="https://vimeo.com/7"></iframe>']], JSON_HEX_TAG | JSON_HEX_QUOT).' /-->', 'https://vimeo.com/7', 'The field takes no video.'],
 ]);
+
+it('keeps the wrapper of a video, and the quotes of its title', function (): void {
+    $converted = VideoIframes::convert('<div class="embed"><iframe title="A &quot;B&quot; &apos;C&apos;" src="https://vimeo.com/7"></iframe></div>');
+
+    expect($converted)->toStartWith('<div class="embed"><div data-set-type="vimeo"')
+        ->toContain(' data-set-attr-caption="A &quot;B&quot; &apos;C&apos;"')
+        ->toEndWith('></div></div>');
+});
+
+it('names an iframe only when the content it gave does not hold it', function (string $html, array $content, array $addresses): void {
+    VideoIframes::report($html, $content);
+
+    expect(array_column(videoIframesWarnings(), 'iframe_address'))->toBe($addresses);
+})->with([
+    'kept as HTML, beside text that is no valid UTF-8' => [
+        '<iframe src="https://maps.example.test/é"></iframe>',
+        [['html' => '<iframe src="https://maps.example.test/é"></iframe>', 'text' => "\xB1"]],
+        [],
+    ],
+    'its address is only a link' => [
+        '<iframe src="https://maps.example.test/"></iframe>',
+        [['href' => 'https://maps.example.test/']],
+        ['https://maps.example.test/'],
+    ],
+    'no address, beside one kept as HTML' => ['<iframe></iframe>', [['html' => '<iframe src="https://maps.example.test/"></iframe>']], ['']],
+    'a video whose address is only text' => [
+        '<iframe src="https://vimeo.com/7"></iframe>',
+        [['text' => 'https://vimeo.com/7']],
+        ['https://vimeo.com/7'],
+    ],
+    'two of them, after a video that became a set' => [
+        '<iframe src="https://vimeo.com/7"></iframe><iframe src="https://a.example.test/"></iframe><iframe src="https://b.example.test/"></iframe>',
+        [['attrs' => ['values' => ['type' => 'vimeo', 'url' => 'https://vimeo.com/7']]]],
+        ['https://a.example.test/', 'https://b.example.test/'],
+    ],
+]);
+
+it('names an iframe with no page when the page is not known', function (): void {
+    ProcessingContext::clearWordPressPageLink();
+
+    VideoIframes::report('<iframe src="https://maps.example.test/"></iframe>', []);
+
+    expect(data_get(videoIframesWarnings(), '0.page_link'))->toBe('');
+});
+
+it('tells markup that is or holds a video set', function (string $html, bool $holds): void {
+    assert($html !== '');
+    $document = new DOMDocument;
+    $document->loadHTML($html, LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD);
+    $element = $document->documentElement;
+    assert($element instanceof DOMElement);
+
+    expect(VideoIframes::holdsSet($element))->toBe($holds);
+})->with([
+    'a set' => ['<div data-set-type="youtube"></div>', true],
+    'a set at some depth' => ['<section><div><p>A</p><div data-set-type="vimeo"></div></div></section>', true],
+    'a set of another type' => ['<section><div data-set-type="table"></div></section>', false],
+    'no set' => ['<section><div>A</div></section>', false],
+]);
+
+it('moves the sets nested in a node to right after it, and changes no other node', function (): void {
+    $set = static fn (string|bool $type): array => ['type' => 'set', 'attrs' => ['values' => ['type' => $type]]];
+    $text = static fn (string $text): array => ['type' => 'text', 'text' => $text];
+    $empty = ['type' => 'paragraph', 'content' => []];
+    $other = ['type' => 'paragraph', 'content' => [$set(true)]];
+
+    expect(VideoIframes::liftFromBard([
+        $empty,
+        $other,
+        ['type' => 'paragraph', 'content' => [$text('A'), [...$set('youtube'), 'marks' => [['type' => 'bold']]], $text('B'), $set('vimeo'), $text('C')]],
+        ['type' => 'paragraph', 'content' => [$set('youtube')]],
+    ]))->toBe([
+        $empty,
+        $other,
+        ['type' => 'paragraph', 'content' => [$text('A'), $text('B'), $text('C')]],
+        $set('youtube'),
+        $set('vimeo'),
+        $set('youtube'),
+    ]);
+});

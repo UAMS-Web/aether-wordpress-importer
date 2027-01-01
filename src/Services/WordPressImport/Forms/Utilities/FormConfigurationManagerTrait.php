@@ -604,6 +604,9 @@ trait FormConfigurationManagerTrait
         array $formData,
         string $siteHandle,
         $assetImporter = null,
+        // An abstract method's default is never read; each class that implements it sets its own
+        // owner: @joshdaugherty, review: 2027-06-30
+        // @pest-mutate-ignore: FalseToTrue
         bool $isAdditional = false
     ): ?array;
 
