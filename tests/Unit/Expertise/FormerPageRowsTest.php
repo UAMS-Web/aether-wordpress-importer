@@ -31,6 +31,10 @@ it('keeps any other row', function (mixed $row): void {
     'a value that is no row' => ['text'],
 ]);
 
+it('leaves out loose text with no heading for an area whose title is empty', function (): void {
+    expect(FormerPageRows::without([['type' => 'uamsweb_block_content', 'hide_block_heading' => true]], [''], []))->toBe([]);
+});
+
 it('has no rows to keep without a list', function (): void {
     expect(FormerPageRows::without(null, ['Allergy'], []))->toBe([]);
 });
