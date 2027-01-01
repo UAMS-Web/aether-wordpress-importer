@@ -30,6 +30,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWa
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\VideoIframes;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\SlugsByPostId;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\TemporaryFileRegistry;
@@ -218,6 +219,17 @@ it('maps every populated listing field to its blueprint handle', function (): vo
     // And nothing was reported: every value converted
     expect(ImportWarningManager::getWarnings('content', 'unconverted_advert_prices'))->toBe([])
         ->and(ImportWarningManager::getWarnings('content', 'unconverted_advert_expiration_dates'))->toBe([]);
+});
+
+it('names a video in a listing, whose description takes none (#1371)', function (): void {
+    $export = advertExport();
+    $xml = (string) file_get_contents($export);
+    $filmed = preg_replace('~(<content:encoded><!\[CDATA\[)~', '$1<iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ"></iframe>', $xml, 1);
+    file_put_contents($export, $filmed);
+    advertImportRun($export);
+
+    expect($filmed)->not->toBe($xml)
+        ->and(array_column(ImportWarningManager::getWarnings('content', VideoIframes::WARNING_TYPE), 'reason'))->toBe(['The field takes no video.']);
 });
 
 it('writes optional fields a listing never filled as null', function (): void {
@@ -486,7 +498,7 @@ it('finishes a category after one it has no record of', function (): void {
     expect(advertTerm('40')->get('title'))->toBe('Wanted');
 });
 
-it('finishes a category from its file on disk, not the term store\'s cached copy', function (): void {
+it("finishes a category from its file on disk, not the term store's cached copy", function (): void {
     advertImportRun();
 
     // Blank the title in the term's file behind the store's back, as a save the store
@@ -1043,6 +1055,9 @@ final class AdvertBodyConverter extends ContentProcessor
         ?string $statamicEntryId = null
     ): array {
         $this->titles[] = $pageTitle;
+
+        // As the real converter names an iframe that gave no set
+        VideoIframes::report($content, []);
 
         return ['content' => $this->body, 'page_builder' => []];
     }

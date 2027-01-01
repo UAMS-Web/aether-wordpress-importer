@@ -24,6 +24,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Metadata
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\TaxonomySlugProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\TermLookupHelper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\VideoIframes;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressSource;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHelper;
 
@@ -922,8 +923,8 @@ class PeopleEntryCreator extends BaseEntryCreator
             // Report a short bio the Control Panel will not save as it stands (#1172)
             $this->reportLongShortBio($data['bio_short'], $site, $postId, $title, $output);
 
-            // Parse <content:encoded> for bio
-            $parsedBio = $contentProcessor->process(
+            // Parse <content:encoded> for bio, a field without sets
+            $parsedBio = VideoIframes::withoutSets(fn (): array => $contentProcessor->process(
                 $contentEncoded,
                 $site,
                 $assetImporter,
@@ -939,7 +940,7 @@ class PeopleEntryCreator extends BaseEntryCreator
                 $collectionHandle,
                 $entrySlug,
                 $entryId
-            );
+            ));
 
             // Check the converted bio itself, not the whole converter result, which is
             // never empty; an empty bio leaves the field at its null default (#257)

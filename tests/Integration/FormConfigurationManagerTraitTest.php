@@ -21,7 +21,9 @@ use Statamic\Facades\Form as FormFacade;
 use Statamic\Forms\Form;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\FormConfigurationManagerTrait;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\VideoIframes;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 
 uses(StatamicTestCase::class);
@@ -588,6 +590,15 @@ it('turns text into Bard content, and blank text into none', function (): void {
         ->and(fcmCall($this->probe, 'processMappingConfiguration', 'Hello', ['as_bard' => true], [], 'default'))->toBe('Hello')
         ->and(fcmCall($this->probe, 'processMappingConfiguration', 'Hello', ['as_bard' => 1], [], 'default', $this->importer))->toBe('Hello')
         ->and(fcmCall($this->probe, 'processMappingConfiguration', 3, ['as_bard' => true], [], 'default', $this->importer))->toBe(3);
+});
+
+it('names a video in a message, which takes none (#1371)', function (): void {
+    ImportWarningManager::clearWarnings();
+    fcmCall($this->probe, 'processMappingConfiguration', '<iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ"></iframe>', ['as_bard' => true], [], 'default', $this->importer);
+
+    expect(array_column(ImportWarningManager::getWarnings('content', VideoIframes::WARNING_TYPE), 'reason'))->toBe(['The field takes no video.']);
+
+    ImportWarningManager::clearWarnings();
 });
 
 it('maps a page reference to its entry, and to a placeholder it warns about otherwise', function (): void {

@@ -42,6 +42,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWa
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\VideoIframes;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressTime;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\CompilesCleanly;
@@ -195,6 +196,9 @@ final class PeopleEntryTestConverter extends ContentProcessor
             'entry' => $statamicEntryId,
             'portrait' => $data['portrait'] ?? null,
         ];
+
+        // As the real converter names an iframe that gave no set
+        VideoIframes::report($content, []);
 
         return $this->result;
     }
@@ -942,7 +946,7 @@ describe('importing a person', function (): void {
             ->and($rerun->get('unpublish_at'))->toBe('2027-01-01 09:00');
     });
 
-    it('drops a scheduled person\'s publish date when WordPress moves the post to draft, and reports it (#1173)', function (): void {
+    it("drops a scheduled person's publish date when WordPress moves the post to draft, and reports it (#1173)", function (): void {
         peopleEntryProtectedBlueprint();
 
         peopleEntryRun(peopleEntryExport([['id' => '508', 'slug' => 'withdrawn-person', 'status' => 'future', 'date' => '2030-01-02 03:04:05']]), PeopleEntryTestConverter::returning(peopleEntryBody()));
@@ -1122,6 +1126,12 @@ describe('creating flat terms', function (): void {
 });
 
 describe('what else reaches the entry', function (): void {
+    it('names a video in a bio, which takes none (#1371)', function (): void {
+        peopleEntryRun(peopleEntryExport([['slug' => 'filmed', 'content' => '<iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ"></iframe>']]), PeopleEntryTestConverter::returning(peopleEntryBody()));
+
+        expect(array_column(ImportWarningManager::getWarnings('content', VideoIframes::WARNING_TYPE), 'reason'))->toBe(['The field takes no video.']);
+    });
+
     it('decodes the title twice, so a double-encoded entity comes out as its character', function (): void {
         peopleEntryRun(peopleEntryExport([['slug' => 'quoted', 'title' => 'Say &AMP;quot;hi&AMP;quot;']]), PeopleEntryTestConverter::returning(peopleEntryBody()));
 
@@ -1336,7 +1346,7 @@ describe('the Workday ids (#78)', function (): void {
             ->toBe(["workday_universal_id: 'G-1' is already the Workday id of entry held-by-earlier-run"]);
     });
 
-    it('keeps a person\'s own Workday ids when the same record is imported again', function (): void {
+    it("keeps a person's own Workday ids when the same record is imported again", function (): void {
         $export = peopleEntryExport([['slug' => 'again', 'meta' => ['_psworkdayemployeeid' => '31']]]);
 
         peopleEntryRun($export, PeopleEntryTestConverter::returning(peopleEntryBody()));
@@ -1364,7 +1374,7 @@ describe('the Workday ids under "Skip matching files" (#78)', function (): void 
             ->and(ImportWarningManager::getWarnings('content', 'person_values_not_imported'))->toBe([]);
     });
 
-    it('does not report a skipped person\'s Workday id as held by that same person', function (): void {
+    it("does not report a skipped person's Workday id as held by that same person", function (): void {
         peopleEntryRun(peopleEntryExport([['id' => '711', 'slug' => 'holder', 'meta' => ['_psworkdayemployeeid' => '556']]]), PeopleEntryTestConverter::returning(peopleEntryBody()));
 
         $skipping = peopleEntryTestCreator();
@@ -1493,7 +1503,7 @@ describe('a person exported without a slug', function (): void {
         expect(SlugsByPostId::in('people'))->toBe($slugs);
     })->with(['uamspeople', 'tshowcase']);
 
-    it('keeps people and providers off each other\'s slugs, whichever is imported first (#987)', function (bool $providersFirst): void {
+    it("keeps people and providers off each other's slugs, whichever is imported first (#987)", function (bool $providersFirst): void {
         $item = static fn (string $type, int $id, string $slug, string $title): array => MigrationApiFixtures::post($type, ['id' => $id, 'slug' => $slug, 'title' => $title, 'status' => $slug === '' ? 'draft' : 'publish', 'content' => '', 'excerpt' => '', 'meta' => [], 'terms' => []]);
         $export = MigrationApiFixtures::wxr([
             'uamspeople' => [$item('uamspeople', 501, '', 'Jamie Fox'), $item('uamspeople', 502, 'robin-lane', 'Robin Lane')],

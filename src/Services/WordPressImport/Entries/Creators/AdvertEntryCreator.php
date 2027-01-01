@@ -23,6 +23,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWa
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\VideoIframes;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressSource;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHelper;
 
@@ -366,7 +367,7 @@ class AdvertEntryCreator extends BaseEntryCreator
         );
 
         // Convert the listing body to Bard for the set-less `description` field
-        $parsedContent = $contentProcessor->process(
+        $parsedContent = VideoIframes::withoutSets(fn (): array => $contentProcessor->process(
             XpathHelper::getStringValue($advert, 'content:encoded'),
             $site,
             $assetImporter,
@@ -382,7 +383,7 @@ class AdvertEntryCreator extends BaseEntryCreator
             $collectionHandle,
             $entrySlug,
             $entryId
-        );
+        ));
         $description = $parsedContent['content'] ?? [];
 
         // A body that converts to nothing is written empty, so an overwrite clears the old one

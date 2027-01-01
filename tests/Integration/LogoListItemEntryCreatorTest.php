@@ -40,6 +40,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProc
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\SiteManager;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\VideoIframes;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressTime;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\SlugsByPostId;
@@ -131,6 +132,9 @@ final class LogoItemEntryTestConverter extends ContentProcessor
             'entry' => $statamicEntryId,
             'logo_image' => $data['logo_image'] ?? null,
         ];
+
+        // As the real converter names an iframe that gave no set
+        VideoIframes::report($content, []);
 
         return $this->result;
     }
@@ -680,6 +684,12 @@ describe('importing a logo list item', function (): void {
         }
     });
 
+    it('names a video in a long description, which takes none (#1371)', function (): void {
+        logoItemRun(logoItemExport([['slug' => 'filmed', 'meta' => ['logo_longdescr' => '<iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ"></iframe>']]]), LogoItemEntryTestConverter::returning(logoItemBody()));
+
+        expect(array_column(ImportWarningManager::getWarnings('content', VideoIframes::WARNING_TYPE), 'reason'))->toBe(['The field takes no video.']);
+    });
+
     it('stores no long description that converts to nothing', function (mixed $content): void {
         logoItemRun(logoItemExport([['slug' => 'no-long', 'meta' => ['logo_longdescr' => '<p></p>']]]), LogoItemEntryTestConverter::returning(['content' => $content, 'page_builder' => []]));
 
@@ -790,7 +800,7 @@ describe('skipping a logo list item', function (): void {
     });
 });
 
-describe('the content type\'s other answers', function (): void {
+describe("the content type's other answers", function (): void {
     it('needs the label and category taxonomies first, and has no people, classic block or tags', function (): void {
         $creator = logoItemCreator();
 

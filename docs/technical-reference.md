@@ -1949,6 +1949,17 @@ The following classes in `src/Services/WordPressImport/Utilities/Processors` han
 
 The following classes in `src/Services/WordPressImport/Utilities/Processors/ImageProcessor` handle image processing tasks:
 
+#### VideoIframes
+
+- **Purpose**: Turns a raw YouTube or Vimeo `<iframe>` into the video set an embed block gives, and reports every other `<iframe>` (#1371). Bard has no `<iframe>` node, so one left in the content is dropped.
+- **File Path**: `src/Services/WordPressImport/Utilities/VideoIframes.php`
+- **Used by**: `TextProcessor::processForBard()` and `NonAcfBlockParser::finalizeNonAcfContent()`, which convert and report. `CtaParser` and `GalleryParser` only report, since their text takes no video.
+- **Key Methods**:
+  - `convert()`: Replaces each video's `<iframe>` with set markup in the text, leaving comments alone. `VideoSetType::resolve()` reads the address.
+  - `report()`: Writes an `iframes_not_imported` warning for each `<iframe>` that the Bard content does not hold, once per page and address.
+  - `withoutSets()`: Runs a conversion for a field that declares no video set, so that each `<iframe>` in it is reported and none becomes a set. A caller that writes to such a field wraps its conversion in it.
+  - `liftFromBard()`: Moves a set out of a node that cannot hold one, in content parsed in one piece. `BardContentAccumulator::liftVideoSets()` does the same on the document for `processForBard()`.
+
 #### AlignmentExtractor
 
 - **Purpose**: Extracts and translates image alignment for Statamic.

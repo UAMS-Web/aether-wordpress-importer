@@ -18,6 +18,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProc
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogContextHelper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\ShortcodeProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\VideoIframes;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WpAutoP;
 
 /**
@@ -437,7 +438,12 @@ class CtaParser
         );
 
         // Parse with Tiptap into Bard format
-        return $this->bardParser->parse($processedContent);
+        $body = $this->bardParser->parse($processedContent);
+
+        // Name each iframe the body leaves out, since it takes no video (#1371)
+        VideoIframes::withoutSets(static fn () => VideoIframes::report($bodyContent, $body));
+
+        return $body;
     }
 
     /**
