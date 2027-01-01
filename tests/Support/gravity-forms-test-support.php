@@ -3284,7 +3284,6 @@ function gravityAttributeMappingProvider(): array
                         'display' => 'Test Field',
                         'validate' => [
                             'required',
-                            'sometimes',
                         ],
                     ],
                 ],
@@ -3304,7 +3303,6 @@ function gravityAttributeMappingProvider(): array
                         'display' => 'Test Field',
                         'validate' => [
                             'required',
-                            'sometimes',
                         ],
                     ],
                 ],
