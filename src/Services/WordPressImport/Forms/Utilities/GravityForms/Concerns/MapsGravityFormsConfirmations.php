@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\GravityForms\Concerns;
 
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Statamic\Forms\Form;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\GravityForms\FieldtypeMapping;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\GravityForms\FormConfigurationManager;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 
 /**
  * Maps Gravity Forms confirmations: the default confirmation, the additional ones, and a
@@ -21,6 +23,21 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\Gr
  */
 trait MapsGravityFormsConfirmations
 {
+    /**
+     * The quiz results a confirmation's condition can name instead of a field, and the
+     * handle each is stored under.
+     *
+     * The form settings add-on reads the condition when a visitor submits the form. A
+     * form field's handle ends in its number, so no imported field can have one of these.
+     *
+     * @var array<string, string>
+     */
+    private const array QUIZ_RESULT_HANDLES = [
+        'gquiz_score' => 'quiz_score',
+        'gquiz_percent' => 'quiz_percent',
+        'gquiz_grade' => 'quiz_grade',
+    ];
+
     /**
      * Map confirmation fields from Gravity Forms data to Statamic form settings.
      *
@@ -63,13 +80,14 @@ trait MapsGravityFormsConfirmations
                 continue;
             }
 
-            // Skip confirmations that don't have event equal to 'form_submission'
-            if (! isset($confirmation['event']) || $confirmation['event'] !== 'form_submission') {
+            // Skip a Save and Continue confirmation, the only kind that names another event.
+            // Gravity Forms leaves the event of an ordinary one out, or empty (#630).
+            if (! \in_array($confirmation['event'] ?? '', ['', 'form_submission'], true)) {
                 continue;
             }
 
-            // Check if this is the default confirmation
-            if (isset($confirmation['isDefault']) && $confirmation['isDefault'] === true) {
+            // Check if this is the default confirmation, which older forms mark with text ("1")
+            if (\in_array($confirmation['isDefault'] ?? false, [true, 1, '1'], true)) {
                 $defaultConfirmation = $confirmation;
             } else { // Otherwise
                 // This is an additional confirmation
@@ -310,8 +328,28 @@ trait MapsGravityFormsConfirmations
                     // Convert conditional logic to Statamic format
                     $conditionalLogic = FieldtypeMapping::mapConditionalLogic(
                         $confirmation['conditionalLogic'],
-                        $formFields
+                        $formFields,
+                        self::QUIZ_RESULT_HANDLES
                     );
+
+                    // Leave out a confirmation that lost a condition: it would show to visitors
+                    // WordPress does not show it to
+                    if ($this->lostConfirmationCondition($confirmation['conditionalLogic'], $conditionalLogic)) {
+                        ImportWarningManager::addWarning(
+                            'forms',
+                            'confirmations_left_out',
+                            [
+                                'plugin' => 'Gravity Forms',
+                                'form_id' => $formIdForContext,
+                                'confirmation' => $sourceNameForContext,
+                                'reason' => 'A condition of this confirmation names a field the form does not hold, '
+                                    .'or a comparison Statamic does not have, so the confirmation was not imported. '
+                                    .'Add it by hand if the form still needs it.',
+                            ]
+                        );
+
+                        continue;
+                    }
 
                     // ---
                     // Store conditional logic at root level if not empty
@@ -346,6 +384,27 @@ trait MapsGravityFormsConfirmations
             $confirmation,
             $replicatorSet,
         );
+    }
+
+    /**
+     * Whether a confirmation's conditions were not all mapped.
+     *
+     * @param  array<int|string, mixed>  $source  The Gravity Forms conditional logic
+     * @param  array<int|string, mixed>  $mapped  The same conditions in Statamic's format
+     */
+    private function lostConfirmationCondition(
+        array $source,
+        array $mapped
+    ): bool {
+        // Logic that is switched off holds no condition
+        if (($source['enabled'] ?? true) === false) {
+            return false;
+        }
+
+        $rules = \is_array($source['rules'] ?? null) ? $source['rules'] : [];
+
+        // The mapped conditions sit under one key (`if`, `if_any`), each field with one or a list
+        return \count($rules) !== \count(Arr::flatten($mapped));
     }
 
     /**

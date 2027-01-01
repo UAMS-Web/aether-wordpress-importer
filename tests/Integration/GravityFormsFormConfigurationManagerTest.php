@@ -25,6 +25,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\Gr
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
+use UAMSWeb\Aether\WordPressImporter\Tests\Support\ExportsCorpus;
 
 uses(StatamicTestCase::class, PreventsSavingStacheItemsToDisk::class);
 
@@ -596,10 +597,10 @@ it('maps the default confirmation and each active additional one onto the form',
         'confirmations' => [
             'not a confirmation',
             ['id' => 'skip', 'event' => 'form_saved', 'isDefault' => false, 'type' => 'message'],
-            ['id' => 'none', 'isDefault' => false, 'type' => 'message'],
-            ['id' => 'default', 'name' => 'Default Confirmation', 'event' => 'form_submission', 'isDefault' => true, 'type' => 'redirect', 'url' => 'https:\/\/www.uams.edu\/thanks', 'queryString' => ' who={Full Name:1} '],
-            ['id' => 'extra', 'name' => 'Extra', 'event' => 'form_submission', 'isDefault' => '1', 'isActive' => false, 'type' => 'page', 'pageId' => '', 'conditionalLogic' => ['actionType' => 'show', 'logicType' => 'all', 'rules' => [['fieldId' => '2', 'operator' => 'is', 'value' => 'a@uams.edu']]]],
-            ['event' => 'form_submission', 'type' => 'redirect', 'url' => '/next', 'conditionalLogic' => ['rules' => []]],
+            ['id' => 'email', 'event' => 'form_save_email_sent', 'type' => 'message'],
+            ['id' => 'default', 'name' => 'Default Confirmation', 'isDefault' => true, 'type' => 'redirect', 'url' => 'https:\/\/www.uams.edu\/thanks', 'queryString' => ' who={Full Name:1} '],
+            ['id' => 'extra', 'name' => 'Extra', 'event' => '', 'isDefault' => '', 'isActive' => false, 'type' => 'page', 'pageId' => '', 'conditionalLogic' => ['actionType' => 'show', 'logicType' => 'all', 'rules' => [['fieldId' => '2', 'operator' => 'is', 'value' => 'a@uams.edu']]]],
+            ['type' => 'redirect', 'url' => '/next', 'conditionalLogic' => ['rules' => []]],
         ],
     ], 'default', $this->importer);
 
@@ -628,13 +629,114 @@ it('maps the default confirmation and each active additional one onto the form',
     ])->and(ProcessingContext::getFormConfigContext())->toBeNull();
 });
 
+it('reads a default confirmation marked with text, as older forms mark it', function (): void {
+    $form = gfcmForm('contact');
+
+    gfcmCall($this->manager, 'mapConfirmationFields', $form, ['confirmations' => [
+        ['event' => '', 'isDefault' => '1', 'type' => 'message'],
+    ]], 'default');
+
+    expect(gfcmFormData($form))->toBe(['confirmation_settings_default' => ['confirmation_type' => 'message']]);
+});
+
+it('imports a confirmation with its quiz results and every condition on the score', function (): void {
+    $form = gfcmForm('screener');
+
+    gfcmCall($this->manager, 'mapConfirmationFields', $form, [
+        'id' => 30,
+        'fields' => [['id' => 1, 'type' => 'quiz', 'label' => 'Feeling nervous']],
+        'confirmations' => [
+            'aaa' => ['id' => 'aaa', 'name' => 'Default Confirmation', 'isDefault' => true, 'type' => 'message', 'message' => 'Thanks for contacting us!', 'url' => '', 'pageId' => '', 'queryString' => ''],
+            'bbb' => ['id' => 'bbb', 'name' => 'Mild', 'type' => 'message', 'message' => 'You scored {quiz_score}, or {quiz_percent}%.', 'conditionalLogic' => ['actionType' => 'show', 'logicType' => 'any', 'rules' => [
+                ['fieldId' => 'gquiz_score', 'operator' => 'is', 'value' => '0'],
+                ['fieldId' => 'gquiz_score', 'operator' => 'is', 'value' => '1'],
+            ]]],
+            'ccc' => ['id' => 'ccc', 'name' => 'Severe', 'type' => 'message', 'message' => 'Talk with your doctor.', 'conditionalLogic' => ['actionType' => 'show', 'logicType' => 'all', 'rules' => [
+                ['fieldId' => 'gquiz_score', 'operator' => '>', 'value' => '14'],
+                ['fieldId' => 'gquiz_percent', 'operator' => '<', 'value' => '90'],
+                ['fieldId' => 'gquiz_grade', 'operator' => 'is', 'value' => 'A'],
+            ]]],
+        ],
+    ], 'default', $this->importer);
+
+    $additional = gfcmFormData($form)['confirmation_additional'];
+
+    expect(\data_get($additional, '*.confirmation_name'))->toBe(['Mild', 'Severe'])
+        ->and(\data_get($additional, '*.conditional_logic'))->toBe([
+            ['if_any' => ['quiz_score' => ['equals 0', 'equals 1']]],
+            ['if' => ['quiz_score' => '> 14', 'quiz_percent' => '< 90', 'quiz_grade' => 'equals A']],
+        ])
+        ->and(\json_encode(\data_get($additional, '0.confirmation_settings.confirmation_message')))
+        ->toContain('You scored {{ quiz:score }}, or {{ quiz:percent }}%.')
+        ->and(ImportWarningManager::getWarnings('forms', 'confirmations_left_out'))->toBeEmpty();
+});
+
+it('leaves out a confirmation that lost a condition, and says so', function (array $rule): void {
+    ImportWarningManager::clearWarnings();
+    $form = gfcmForm('contact');
+
+    gfcmCall($this->manager, 'mapConfirmationFields', $form, ['id' => 12, 'fields' => gfcmFields(), 'confirmations' => [
+        ['name' => 'Lost', 'type' => 'message', 'conditionalLogic' => ['actionType' => 'show', 'logicType' => 'all', 'rules' => [
+            ['fieldId' => '2', 'operator' => 'is', 'value' => 'a@uams.edu'],
+            $rule,
+        ]]],
+        ['name' => 'Kept', 'type' => 'message'],
+    ]], 'default');
+
+    $warnings = ImportWarningManager::getWarnings('forms', 'confirmations_left_out');
+
+    expect(\data_get(gfcmFormData($form), 'confirmation_additional.*.confirmation_name'))->toBe(['Kept'])
+        ->and($warnings)->toHaveCount(1)
+        ->and(\data_get($warnings, '0'))->toMatchArray(['plugin' => 'Gravity Forms', 'form_id' => 12, 'confirmation' => 'Lost'])
+        ->and(\data_get($warnings, '0.reason'))->toBe(
+            'A condition of this confirmation names a field the form does not hold, or a comparison Statamic does not have, '
+            .'so the confirmation was not imported. Add it by hand if the form still needs it.'
+        )
+        ->and(ProcessingContext::getFormConfigContext())->toBeNull();
+})->with([
+    'a field the form does not hold' => [['fieldId' => '99', 'operator' => 'is', 'value' => 'x']],
+    'a comparison Statamic does not have' => [['fieldId' => '1', 'operator' => 'ends_with', 'value' => 'x']],
+]);
+
+it('imports a confirmation whose conditions are switched off without them', function (): void {
+    $form = gfcmForm('contact');
+
+    gfcmCall($this->manager, 'mapConfirmationFields', $form, ['fields' => gfcmFields(), 'confirmations' => [
+        ['type' => 'message', 'conditionalLogic' => ['enabled' => false, 'rules' => [['fieldId' => '99', 'operator' => 'is', 'value' => 'x']]]],
+    ]], 'default');
+
+    expect(gfcmFormData($form))->toBe(['confirmation_additional' => [
+        ['type' => 'confirmation', 'enabled' => true, 'confirmation_settings' => ['confirmation_type' => 'message']],
+    ]]);
+});
+
+it('imports every confirmation of a real screener form', function (): void {
+    $path = ExportsCorpus::path('GravityForms/gravityforms-export_uamshealth-dev.json');
+
+    if ($path === null) {
+        $this::markTestSkipped(ExportsCorpus::SKIP_MESSAGE);
+    }
+
+    $forms = \json_decode((string) \file_get_contents($path), true);
+    $screener = \is_array($forms) ? \array_find($forms, static fn (mixed $form): bool => \is_array($form) && \in_array($form['id'] ?? null, [37, '37'], true)) : null;
+    $form = gfcmForm('screener');
+
+    gfcmCall($this->manager, 'mapConfirmationFields', $form, $screener, 'default', $this->importer);
+
+    expect(gfcmFormData($form))->toHaveKey('confirmation_settings_default.confirmation_message')
+        ->and(\data_get(gfcmFormData($form), 'confirmation_additional.*.conditional_logic'))->toBe([
+            ['if' => ['quiz_score' => '< 16']],
+            ['if' => ['quiz_score' => '> 14']],
+        ]);
+});
+
 it('keeps the confirmation settings and additional confirmations the form already holds', function (): void {
     $form = gfcmForm('contact');
     $form->merge(['confirmation_settings_default' => ['kept' => 1], 'confirmation_additional' => [['type' => 'confirmation', 'id' => 'earlier']]]);
 
     gfcmCall($this->manager, 'mapConfirmationFields', $form, ['confirmations' => [
-        ['event' => 'form_submission', 'isDefault' => true, 'type' => 'message'],
-        ['event' => 'form_submission', 'isActive' => '0', 'type' => 'redirect'],
+        ['isDefault' => true, 'type' => 'message'],
+        ['isActive' => '0', 'type' => 'redirect'],
     ]], 'default');
 
     expect(gfcmFormData($form))->toBe([
@@ -647,7 +749,7 @@ it('keeps the confirmation settings and additional confirmations the form alread
 });
 
 it('clears the confirmation context after mapping only a default confirmation', function (): void {
-    gfcmCall($this->manager, 'mapConfirmationFields', gfcmForm('contact'), ['confirmations' => [['event' => 'form_submission', 'isDefault' => true]]], 'default');
+    gfcmCall($this->manager, 'mapConfirmationFields', gfcmForm('contact'), ['confirmations' => [['isDefault' => true]]], 'default');
 
     expect(ProcessingContext::getFormConfigContext())->toBeNull();
 });
@@ -657,8 +759,8 @@ it('replaces a confirmation group the form holds as something other than a table
     $form->merge(['confirmation_settings_default' => 'not a table', 'confirmation_additional' => 'not a list']);
 
     gfcmCall($this->manager, 'mapConfirmationFields', $form, ['confirmations' => [
-        ['event' => 'form_submission', 'isDefault' => true, 'type' => 'message'],
-        ['event' => 'form_submission', 'type' => 'redirect'],
+        ['isDefault' => true, 'type' => 'message'],
+        ['type' => 'redirect'],
     ]], 'default');
 
     expect(gfcmFormData($form))->toBe([
@@ -711,12 +813,12 @@ it('identifies each confirmation being mapped while it is mapped', function (): 
     };
 
     gfcmCall($manager, 'mapConfirmationFields', gfcmForm('contact'), ['confirmations' => [
-        ['event' => 'form_submission', 'isDefault' => true],
-        ['event' => 'form_submission'],
-        ['event' => 'form_submission', 'name' => 'Named'],
+        ['isDefault' => true],
+        [],
+        ['name' => 'Named'],
     ]], 'default');
-    gfcmCall($manager, 'mapConfirmationFields', gfcmForm('contact'), ['id' => 'f', 'confirmations' => [['event' => 'form_submission', 'isDefault' => true, 'name' => 'Main'], ['event' => 'form_submission', 'name' => 7]]], 'default');
-    gfcmCall($manager, 'mapConfirmationFields', gfcmForm('contact'), ['confirmations' => [['event' => 'form_submission', 'isDefault' => true, 'name' => 8]]], 'default');
+    gfcmCall($manager, 'mapConfirmationFields', gfcmForm('contact'), ['id' => 'f', 'confirmations' => [['isDefault' => true, 'name' => 'Main'], ['name' => 7]]], 'default');
+    gfcmCall($manager, 'mapConfirmationFields', gfcmForm('contact'), ['confirmations' => [['isDefault' => true, 'name' => 8]]], 'default');
 
     expect($manager->seen)->toBe([
         ['form_id' => '?', 'source' => 'confirmation', 'source_name' => 'Default', 'plugin' => 'Gravity Forms'],
@@ -749,7 +851,7 @@ it('configures and saves a form from its settings, confirmations and notificatio
         'requireLogin' => 'true',
         'gravityformsquiz' => ['grading' => 'letter', 'passPercent' => '70', 'grades' => [['text' => 'A', 'value' => 90]]],
         'fields' => gfcmFields(),
-        'confirmations' => [['event' => 'form_submission', 'isDefault' => true, 'type' => 'message']],
+        'confirmations' => [['isDefault' => true, 'type' => 'message']],
         'notifications' => [['id' => 'admin', 'toType' => 'email', 'to' => 'office@uams.edu']],
     ], 'default', $this->importer);
 

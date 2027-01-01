@@ -232,11 +232,13 @@ class FieldtypeMapping
      *
      * @param  array<int|string, mixed>|null  $conditionalLogic  The Gravity Forms conditional logic object
      * @param  array<int|string, mixed>  $allFields  Array of all form fields for field handle lookup
+     * @param  array<string, string>  $resultHandles  Handles for the ids that name a quiz result, not a field
      * @return array<int|string, mixed> Statamic conditional logic attributes
      */
     public static function mapConditionalLogic(
         $conditionalLogic,
-        array $allFields = []
+        array $allFields = [],
+        array $resultHandles = []
     ): array {
         // If no conditional logic, return empty array. Past this guard, a value that is
         // not a table reads no key and an empty table has no rules, so the rules check
@@ -267,8 +269,8 @@ class FieldtypeMapping
             return [];
         }
 
-        // Initialize array to store Statamic conditional logic
-        $statamicConditions = [];
+        // Initialize array to store the conditions of each field
+        $conditionsByField = [];
 
         // Process each rule in the conditional logic
         foreach ($rules as $rule) {
@@ -294,8 +296,8 @@ class FieldtypeMapping
             $valueRaw = $rule['value'] ?? '';
             $value = \is_scalar($valueRaw) ? (string) $valueRaw : '';
 
-            // Find the field handle by field ID for cross-reference
-            $fieldHandle = static::getFieldHandleById(
+            // Find the handle by field ID for cross-reference; a quiz result is no field
+            $fieldHandle = $resultHandles[$fieldId] ?? static::getFieldHandleById(
                 $fieldId,
                 $allFields
             );
@@ -323,9 +325,15 @@ class FieldtypeMapping
                 continue;
             }
 
-            // Add the condition to the Statamic conditions array
-            $statamicConditions[$fieldHandle] = $conditionString;
+            // Add the condition to the field's list, because a field can carry several
+            $conditionsByField[$fieldHandle][] = $conditionString;
         }
+
+        // Statamic stores a single condition as text and several as a list
+        $statamicConditions = \array_map(
+            static fn (array $conditions): array|string => \count($conditions) === 1 ? $conditions[0] : $conditions,
+            $conditionsByField
+        );
 
         // Determine the appropriate Statamic conditional attribute based on action and logic type
         $statamicAttribute = static::getStatamicConditionalAttribute(
