@@ -56,7 +56,7 @@ final class RetiredClinicalAddress
 
         /** @var SupportCollection<int, string> $sites */
         $sites = $collection->sites();
-        $prefix = SiteLinks::sitePath((string) $sites->first());
+        $prefix = SiteLinks::sitePath($sites->firstOrFail());
 
         // Without a host, only the path of the site says that this is not a link typed on some other WordPress site
         $isOldAddress = $before === '' ? $host !== '' : $before === $prefix;
