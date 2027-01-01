@@ -753,7 +753,7 @@ The following classes in `src/Services/WordPressImport/Parsers/Blocks` handle sp
   - Maps block attributes (heading, hide_heading, background) to `uamsweb_block_content` set.
   - Processes InnerBlocks into Bard format using TextProcessor.
   - Handles shortcodes, links, and images in content.
-  - **Empty block prevention**: Returns null instead of creating a block if both the heading is empty (or the default placeholder) and the body is empty, preventing erroneous empty blocks in imported content.
+  - **Empty block prevention**: Returns null instead of creating a block if the body is empty, whatever the heading, preventing erroneous empty blocks in imported content.
   - **Normalizes ACF field names using `AcfFieldNormalizer` utility** for consistent field mapping across different WordPress ACF data structures.
   - **Enhanced field mapping**: Properly maps `section_hide_heading` field to `hide_block_heading` for correct visibility control.
   - **Modules Template Support**: Processes modules template data via `parseModule()` method.
@@ -1168,9 +1168,10 @@ The following classes in `src/Services/WordPressImport/Entries/Creators` extend 
 
 #### PageContentImporter
 
-- **Purpose**: Converts the post body of an area of expertise, a condition or a treatment into its entry's page builder (wordpress-importer#1035, #1332).
+- **Purpose**: Converts the post body of a condition or a treatment into its entry's page builder (wordpress-importer#1035, #1332), and that of an area of expertise into plain rich text (#1366).
 - **File Path**: `src/Services/WordPressImport/Entries/PageContentImporter.php`
 - **Key Functionality**:
+  - `importText()` converts a body with `ContentProcessor::process()` and returns the Bard value, with the headings at their WordPress level. It names each block only a page builder holds (an ACF block, the RSS block, a LiveWhale widget) with the page's address; text inside such a block is kept. The points below describe `import()`.
   - Converts a body with no ACF block with `ContentProcessor::process()` and writes one `uamsweb_block_content` row of `page_builder`, built by `ContentRow::build()`, with the body's headings demoted.
   - A body with no text and no image or embedded media adds no row.
   - Converts a body with an ACF block with `ContentProcessor::processPageBuilder()`, which builds the rows a page would get whatever the collection: each block in a row of its own, and the content before, between and after the blocks in content rows. `process()` keeps building rows only for the `pages` and `reusable_content` collections, since these entries' other fields hold Bard.
@@ -1188,8 +1189,8 @@ The following classes in `src/Services/WordPressImport/Entries/Creators` extend 
   - Imports `_thumbnail_id` into `featured_image_16_9` and each section's feature-page image into its `fpage_featured_image` field; an attachment id that is not digits, or one that does not import, is reported.
   - Sets `featured_image_credit_query` to `true` when the imported featured image carries a photo credit, through `FeaturedImageCreditResolver`, only where the blueprint has the field. The host `clinical_expertise` blueprint takes only the three image fields from `uamsweb_post_cover_image`, so it does not, and an area of expertise is saved without the toggle until that blueprint gains it (#789).
   - Matches the area's `region` term to an existing `regions` term through `LocationTermMatcher`, by slug and then by title, and creates none. ACF saves `expertise_region` as the post's terms (`save_terms`), so the terms are read rather than the postmeta; a term with no match is reported.
-  - Writes the page content through `PageContentImporter` (see below).
-  - Reports, as `expertise_values_not_imported`, each value this version does not write yet (the two sub-menu options), any medical code (not imported, as decided on #6), each linked post no entry carries yet, and each value it cannot read, and any ACF block in the page content that gave no row; an excerpt or intro past its field's limit is reported as `expertise_values_to_check`.
+  - Writes the page content to `content` through `PageContentImporter::importText()` (see above), and notes it where the blueprint has no such field. On an overwrite, `FormerPageRows` takes out of `page_builder` the rows an earlier import wrote: loose text under the area's hidden title, and a row with the type, heading and hide setting of one the same WordPress content gives. Any other row is kept and counted as `expertise_values_to_check`.
+  - Reports, as `expertise_values_not_imported`, each value this version does not write yet (the two sub-menu options), any medical code (not imported, as decided on #6), each linked post no entry carries yet, and each value it cannot read, and any page builder block in the page content; an excerpt or intro past its field's limit is reported as `expertise_values_to_check`.
   - Resolves the links (`physician_expertise`, `location_expertise`, `expertise_associated`, `expertise_clinical_resources`, `expertise_conditions_cpt`, `expertise_treatments_cpt`) with `ClinicalRelationshipMapper` to the entries those posts were imported as, writing `clinical_providers` (from `people`), `clinical_locations`, `clinical_expertise_related`, `clinical_resources`, `clinical_conditions` and `clinical_services`.
   - Composes the medical specialty and medicine system selections (listed in `ExpertiseFieldMapper::MEMBERS`) into the member lists `schema_medical_specialty` and `schema_medicine_system` with `FindADocSchemaTypeComposer::members()`; an explicit "None" writes null.
   - Resolves the clinical titles in the NUCC field to `clinical_specializations` entries by the taxonomy code each `clinical_title` term stores, through `ProviderTermMapper::specializations()`, the step that resolves a provider's `physician_title`. A term with no code, a code no entry carries, or a code more than one entry carries, is reported, and no entry is chosen for it.
@@ -1816,7 +1817,7 @@ The following classes in `src/Services/WordPressImport/Utilities/Processors` han
   - When a wp:shortcode block contains exactly one [blogroll] shortcode, ShortcodeBlockProcessor returns a page_builder set; NonAcfBlockParser and PageBuilderParser add it as a direct set to orderedSets.
 - **Methods**:
   - `parse()`: Returns minimal set for Bard placeholder (primary output is toPageBuilderBlock).
-  - `toPageBuilderBlock()`: Builds uamsweb_block_news replicator set with block_heading placeholder, local=true, offset=0, background_color=bg-auto, and mapped hide_* and category fields.
+  - `toPageBuilderBlock()`: Builds uamsweb_block_news replicator set headed by the entry's title, hidden (`BlockHeading`, #1364), local=true, offset=0, background_color=bg-auto, and mapped hide_* and category fields.
 
 #### PeopleShortcodeProcessor
 
@@ -1947,6 +1948,17 @@ The following classes in `src/Services/WordPressImport/Utilities/Processors` han
 ### Image Processor Classes
 
 The following classes in `src/Services/WordPressImport/Utilities/Processors/ImageProcessor` handle image processing tasks:
+
+#### VideoIframes
+
+- **Purpose**: Turns a raw YouTube or Vimeo `<iframe>` into the video set an embed block gives, and reports every other `<iframe>` (#1371). Bard has no `<iframe>` node, so one left in the content is dropped.
+- **File Path**: `src/Services/WordPressImport/Utilities/VideoIframes.php`
+- **Used by**: `TextProcessor::processForBard()` and `NonAcfBlockParser::finalizeNonAcfContent()`, which convert and report. `CtaParser` and `GalleryParser` only report, since their text takes no video.
+- **Key Methods**:
+  - `convert()`: Replaces each video's `<iframe>` with set markup in the text, leaving comments alone. `VideoSetType::resolve()` reads the address.
+  - `report()`: Writes an `iframes_not_imported` warning for each `<iframe>` that the Bard content does not hold, once per page and address.
+  - `withoutSets()`: Runs a conversion for a field that declares no video set, so that each `<iframe>` in it is reported and none becomes a set. A caller that writes to such a field wraps its conversion in it.
+  - `liftFromBard()`: Moves a set out of a node that cannot hold one, in content parsed in one piece. `BardContentAccumulator::liftVideoSets()` does the same on the document for `processForBard()`.
 
 #### AlignmentExtractor
 

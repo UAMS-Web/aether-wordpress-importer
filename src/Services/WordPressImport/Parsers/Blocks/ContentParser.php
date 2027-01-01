@@ -4,15 +4,12 @@ declare(strict_types=1);
 
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks;
 
-use DOMElement;
 use Illuminate\Support\Facades\Log;
 use Statamic\Fieldtypes\RowId;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Utilities\Alignment;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Utilities\VideoSetType;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\PageBuilder\BlockHeading;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlStreamParser;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Tiptap\SetMarkupNonce;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\AcfFieldNormalizer;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagStripper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogContextHelper;
@@ -33,11 +30,6 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\TextProc
  */
 class ContentParser
 {
-    /**
-     * The heading a block with body content but no heading receives.
-     */
-    private const string DEFAULT_HEADING = 'Content Block Title - Please Replace';
-
     /**
      * Defines the mapping between field-based ACF field names and standard field
      * names.
@@ -73,8 +65,8 @@ class ContentParser
      * sourced from attributes. Generates a unique ID for the replicator set using
      * RowId. Uses AcfFieldNormalizer for consistent field mapping across different
      * WordPress ACF data structures. Skips the block (returns null) if the body
-     * content is empty, regardless of heading. If body has content but heading is
-     * empty, sets heading to the default placeholder.
+     * content is empty, regardless of heading. A block whose heading is empty gets
+     * the entry's title, hidden.
      *
      * @param  array<int|string, mixed>  $attributes  The block attributes from the wp:acf/uams-content comment
      * @param  array<int|string, mixed>  $innerContent  The parsed inner content (unused)
@@ -113,7 +105,7 @@ class ContentParser
             $logData = LogContextHelper::enhanceWithEntryContext(
                 [
                     'block_heading' => $set['block_heading'],
-                    'heading_is_default' => $set['block_heading'] === self::DEFAULT_HEADING,
+                    'heading_is_default' => self::heading($normalizedData) === '',
                     'body_content_empty' => true,
                     'content_content_empty' => self::contentString($normalizedData) === '',
                     'normalized_data_keys' => \array_keys($normalizedData),
@@ -134,11 +126,6 @@ class ContentParser
             );
 
             return null;
-        }
-
-        // Give a block with body content but no heading the placeholder
-        if ($set['block_heading'] === '') {
-            $set['block_heading'] = self::DEFAULT_HEADING;
         }
 
         return $set;
@@ -188,7 +175,7 @@ class ContentParser
      *
      * Strips tags from the heading, reads the hide flag and background color, and
      * runs the content_content WYSIWYG through TextProcessor with WpAutoP after
-     * decoding its Unicode escapes and converting its iframes to video sets.
+     * decoding its Unicode escapes.
      *
      * @param  array<int|string, mixed>  $normalizedData  The normalized block or module data
      * @param  string  $site  The Statamic site handle
@@ -206,21 +193,15 @@ class ContentParser
         array $attachments,
         array $terms
     ): array {
-        $heading = $normalizedData['content_heading'] ?? null;
         $backgroundColor = $normalizedData['content_background_color'] ?? null;
         $contentContent = self::contentString($normalizedData);
 
         // Process content_content (WYSIWYG) into Bard format
         $bodyContent = [];
         if ($contentContent !== '') {
-            // Convert iframes to video embed sets before processing
-            $decodedContent = $this->convertIframesToVideoEmbeds(
-                self::decodeContentString($contentContent)
-            );
-
             // Process content using TextProcessor with WpAutoP enabled
             $bodyContent = TextProcessor::processForBard(
-                $decodedContent,
+                self::decodeContentString($contentContent),
                 $site,
                 $assetImporter,
                 $output,
@@ -237,14 +218,28 @@ class ContentParser
         return [
             'id' => (new RowId)->generate(),
             'type' => 'uamsweb_block_content',
-            'block_heading' => HtmlTagStripper::strip(
-                \is_string($heading) ? $heading : self::DEFAULT_HEADING
+            ...BlockHeading::fields(
+                self::heading($normalizedData),
+                ($normalizedData['content_hide_heading'] ?? null) === '1'
             ),
-            'hide_block_heading' => ($normalizedData['content_hide_heading'] ?? null) === '1',
             'background_color' => \is_string($backgroundColor) ? $backgroundColor : 'bg-auto',
             'body' => $bodyContent,
             'enabled' => true,
         ];
+    }
+
+    /**
+     * Reads the heading without its tags, or an empty string when there is none.
+     *
+     * @param  array<int|string, mixed>  $normalizedData  The normalized block or module data
+     * @return string The heading
+     */
+    private static function heading(
+        array $normalizedData
+    ): string {
+        $heading = $normalizedData['content_heading'] ?? null;
+
+        return \is_string($heading) ? HtmlTagStripper::strip($heading) : '';
     }
 
     /**
@@ -259,156 +254,6 @@ class ContentParser
         $content = $normalizedData['content_content'] ?? null;
 
         return \is_string($content) ? $content : '';
-    }
-
-    /**
-     * Converts iframe elements to video embed sets in HTML content.
-     *
-     * Detects YouTube and Vimeo iframes in the content and converts them to
-     * Statamic video embed set HTML (`data-set-type="youtube"` / `"vimeo"` /
-     * `"box"`, routed by `VideoSetType`, wordpress-importer-archive#298) that can be
-     * processed by TextProcessor. Extracts video URL, alignment, and caption from
-     * the iframe and its parent container. An iframe whose URL routes to no
-     * platform-specific set is left alone rather than emitting a set type the Bard
-     * field does not define.
-     *
-     * @param  string  $html  The HTML content containing iframes
-     * @return string The HTML content with iframes converted to video embed sets
-     */
-    private function convertIframesToVideoEmbeds(
-        string $html
-    ): string {
-        // Return content unchanged if no iframes found
-        if (! str_contains($html, '<iframe')) {
-            return $html;
-        }
-
-        // Load HTML into DOMDocument for parsing
-        $doc = TextProcessor::loadHtml($html);
-
-        // Copy the live list, since replacing an iframe removes it from the document,
-        // and walk it from the last iframe, so that of two iframes sharing an
-        // embed-responsive container the last is the one that replaces it
-        foreach (\array_reverse(\iterator_to_array($doc->getElementsByTagName('iframe'))) as $iframe) {
-            // Extract the watch URL, skipping an iframe from an unsupported provider
-            $videoUrl = $this->extractVideoUrlFromIframeSrc($iframe->getAttribute('src'));
-            if ($videoUrl === null) {
-                continue;
-            }
-
-            // Leave an unsupported iframe alone rather than emitting a set type the
-            // Bard field does not define, or a URL its validation rejects
-            $resolved = VideoSetType::resolve($videoUrl);
-            if ($resolved === null) {
-                continue;
-            }
-
-            // The alignment comes from a parent div's classes, centered otherwise
-            $parent = $iframe->parentNode;
-            // A loaded iframe always has an element parent, at least the body; PHPStan needs the check.
-            // @pest-mutate-ignore: InstanceOfToTrue
-            $parentDiv = $parent instanceof DOMElement && $parent->nodeName === 'div' ? $parent : null;
-            $align = $parentDiv instanceof DOMElement
-                ? Alignment::translate($parentDiv->getAttribute('class'), false)
-                : 'aligncenter';
-
-            // The caption is the iframe title, without a leading "Video: " prefix
-            $caption = \trim($iframe->getAttribute('title'));
-            if (str_starts_with($caption, 'Video: ')) {
-                $caption = \substr($caption, 7);
-            }
-
-            // ---
-            // Build video set values. The URL handle is `url`, not `video_url`, and
-            // `embed_mode` is written explicitly: a WordPress iframe carries no
-            // transcript, creators, or transparency metadata, so the `full` segment
-            // mode is never justified by the source data (wordpress-importer-archive#298).
-            // ---
-            $values = [
-                'embed_mode' => VideoSetType::EMBED_MODE_SIMPLE,
-                'url' => $resolved['url'],
-                'aspect_ratio' => '16by9', // Default per uamsweb_common_video.yaml
-                'align' => $align,
-            ];
-
-            if ($caption !== '') {
-                $values['caption'] = $caption;
-            }
-
-            // Create the set div with the platform-specific set handle
-            $videoSetDiv = $doc->createElement('div');
-            $videoSetDiv->setAttribute('data-set-type', $resolved['type']);
-
-            // Stamp the run nonce so Set::parseHTML() trusts this as our own markup
-            $videoSetDiv->setAttribute(SetMarkupNonce::ATTRIBUTE, SetMarkupNonce::value());
-
-            foreach ($values as $key => $value) {
-                $videoSetDiv->setAttribute("data-set-attr-{$key}", $value);
-            }
-
-            // Replace an embed-responsive container whole, and the iframe otherwise
-            $replaced = $parentDiv instanceof DOMElement && str_contains($parentDiv->getAttribute('class'), 'embed-responsive')
-                ? $parentDiv
-                : $iframe;
-            $replaced->replaceWith($videoSetDiv);
-
-            // Clean up variables to free up memory
-            unset($iframe, $parent, $parentDiv, $values, $videoSetDiv, $replaced);
-        }
-
-        // Extract inner HTML from DOMDocument
-        $convertedHtml = TextProcessor::getInnerHtml($doc);
-
-        // Clean up variables to free up memory
-        unset($doc);
-
-        return $convertedHtml;
-    }
-
-    /**
-     * Extracts the video watch URL from an iframe src attribute.
-     *
-     * Converts YouTube embed URLs (e.g., youtube.com/embed/VIDEO_ID) to watch URLs
-     * (e.g., youtube.com/watch?v=VIDEO_ID) and Vimeo player URLs to vimeo.com/ID.
-     * A src that is already a YouTube or Vimeo watch URL is returned as written.
-     *
-     * @param  string  $iframeSrc  The iframe src attribute value
-     * @return ?string The watch URL, or null for an unsupported provider
-     */
-    private function extractVideoUrlFromIframeSrc(
-        string $iframeSrc
-    ): ?string {
-        // Convert a YouTube embed URL to a watch URL
-        if (
-            \preg_match(
-                '#^(?:https?:)?//(?:www\.|m\.)?(?:youtube\.com|youtube-nocookie\.com)/embed/([a-zA-Z0-9_-]+)#i',
-                $iframeSrc,
-                $matches
-            ) === 1
-        ) {
-            return "https://www.youtube.com/watch?v={$matches[1]}";
-        }
-
-        // Convert a Vimeo embed URL to a watch URL
-        if (
-            \preg_match(
-                '#^(?:https?:)?//(?:www\.|player\.)?vimeo\.com/video/(\d+)#i',
-                $iframeSrc,
-                $matches
-            ) === 1
-        ) {
-            return "https://vimeo.com/{$matches[1]}";
-        }
-
-        // Keep a src that is already a YouTube or Vimeo watch URL
-        if (
-            \preg_match('#^(?:https?:)?//(?:www\.|m\.)?youtube\.com/watch\?v=[a-zA-Z0-9_-]+#i', $iframeSrc) === 1
-            || \preg_match('#^(?:https?:)?//(?:www\.)?vimeo\.com/\d+#i', $iframeSrc) === 1
-        ) {
-            return $iframeSrc;
-        }
-
-        return null;
     }
 
     /**

@@ -173,7 +173,9 @@ it('reports no term id unless the category is numeric', function (): void {
 });
 
 it('writes the fixed block fields', function (): void {
+    ProcessingContext::setEntryData(['title' => 'News and events']);
     $block = blogrollBlock([]);
+    ProcessingContext::clearEntryData();
 
     expect($block['id'])->toBeString()->not->toBe('');
 
@@ -182,8 +184,9 @@ it('writes the fixed block fields', function (): void {
     expect($block)->toBe([
         'type' => 'uamsweb_block_news',
         'format' => 'grid',
-        'block_heading' => "Placeholder Block Heading \u{2014} Please Replace",
-        'hide_block_heading' => false,
+        // The shortcode has no heading, so the block has the entry's title, hidden
+        'block_heading' => 'News and events',
+        'hide_block_heading' => true,
         'block_description' => null,
         'source_sites' => ['news', 'current'],
         'offset' => 0,

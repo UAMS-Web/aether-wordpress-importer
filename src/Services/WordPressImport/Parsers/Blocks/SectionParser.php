@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Log;
 use Statamic\Fieldtypes\RowId;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\PageBuilder\BlockHeading;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlStreamParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\AcfFieldNormalizer;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagStripper;
@@ -66,7 +67,19 @@ class SectionParser
     {
         $data = $attributes['data'] ?? $attributes;
         $normalized = AcfFieldNormalizer::normalize(\is_array($data) ? $data : [], $this->getFieldMappings(), $this->getNestedStructures());
-        $heading = $normalized['section_heading'] ?? '';
+
+        return self::heading($normalized);
+    }
+
+    /**
+     * Reads the heading without its tags, or an empty string when there is none.
+     *
+     * @param  array<int|string, mixed>  $normalizedData  The normalized block or module data
+     * @return string The heading
+     */
+    private static function heading(array $normalizedData): string
+    {
+        $heading = $normalizedData['section_heading'] ?? null;
 
         return \is_string($heading) ? HtmlTagStripper::strip($heading) : '';
     }
@@ -75,12 +88,10 @@ class SectionParser
      * Parses a WordPress ACF uams-section block into a Statamic replicator set.
      *
      * Processes block attributes and InnerBlocks, mapping section_heading or
-     * field_section_heading_b to block_heading with a fallback to
-     * 'Section Title - Please Replace'. Uses TextProcessor to process InnerBlocks
+     * field_section_heading_b to block_heading. Uses TextProcessor to process InnerBlocks
      * into Bard content, ensuring consistent handling with non-ACF content.
      * Skips the block (returns null) if the body content is empty, regardless of
-     * heading. If body has content but heading is empty or default, sets heading
-     * to the default placeholder.
+     * heading. A section whose heading is empty gets the entry's title, hidden.
      *
      * @param  array<int|string, mixed>  $attributes  The block attributes from wp:acf/uams-section
      * @param  array<int|string, mixed>  $innerContent  The parsed InnerBlock HTML fragments
@@ -116,15 +127,12 @@ class SectionParser
             $this->getNestedStructures()
         );
 
-        $sectionHeading = $normalizedData['section_heading'] ?? 'Section Title - Please Replace';
-
         // Map WordPress ACF fields to Statamic fields (now simplified with normalized data)
-        $blockHeading = HtmlTagStripper::strip(
-            \is_string($sectionHeading)
-                ? $sectionHeading
-                : 'Section Title - Please Replace'
+        $blockHeading = self::heading($normalizedData);
+        $headingFields = BlockHeading::fields(
+            $blockHeading,
+            isset($normalizedData['section_hide_heading']) && $normalizedData['section_hide_heading'] === '1'
         );
-        $hideBlockHeading = isset($normalizedData['section_hide_heading']) && $normalizedData['section_hide_heading'] === '1';
         $backgroundColor = $normalizedData['section_background_color'] ?? 'bg-auto';
 
         // Process InnerBlocks into Bard format
@@ -182,9 +190,6 @@ class SectionParser
             );
         }
 
-        // Determine if heading is empty or default placeholder
-        $headingIsEmpty = $blockHeading === '' || $blockHeading === 'Section Title - Please Replace';
-
         // Check if body content is empty
         $bodyIsEmpty = $bodyContent === [];
 
@@ -200,8 +205,8 @@ class SectionParser
             // Enhance log context with entry information
             $logData = LogContextHelper::enhanceWithEntryContext(
                 [
-                    'block_heading' => $blockHeading,
-                    'heading_is_default' => $blockHeading === 'Section Title - Please Replace',
+                    'block_heading' => $headingFields['block_heading'],
+                    'heading_is_default' => $blockHeading === '',
                     'body_content_empty' => true,
                     'has_inner_content' => $innerContent !== [],
                     'normalized_data_keys' => \array_keys($normalizedData),
@@ -225,18 +230,11 @@ class SectionParser
             return null;
         }
 
-        // Check if heading is empty to set default placeholder
-        if ($headingIsEmpty) {
-            // Set heading to default placeholder when body has content but heading is empty
-            $blockHeading = 'Section Title - Please Replace';
-        }
-
         // Return replicator set with processed content
         return [
             'id' => (new RowId)->generate(), // Unique ID for replicator set
             'type' => 'uamsweb_block_content',
-            'block_heading' => $blockHeading,
-            'hide_block_heading' => $hideBlockHeading,
+            ...$headingFields,
             'background_color' => $backgroundColor,
             'body' => $bodyContent,
             'enabled' => true,
@@ -279,13 +277,11 @@ class SectionParser
         );
 
         // Map WordPress ACF fields to Statamic fields (now simplified with normalized data)
-        $sectionHeading = $normalizedData['section_heading'] ?? 'Section Title - Please Replace';
-        $blockHeading = HtmlTagStripper::strip(
-            \is_string($sectionHeading)
-                ? $sectionHeading
-                : 'Section Title - Please Replace'
+        $blockHeading = self::heading($normalizedData);
+        $headingFields = BlockHeading::fields(
+            $blockHeading,
+            isset($normalizedData['section_hide_heading']) && $normalizedData['section_hide_heading'] === '1'
         );
-        $hideBlockHeading = isset($normalizedData['section_hide_heading']) && $normalizedData['section_hide_heading'] === '1';
         $backgroundColor = $normalizedData['section_background_color'] ?? 'bg-auto';
 
         // For modules template, we don't have InnerBlocks, so we'll create empty body content
@@ -295,8 +291,7 @@ class SectionParser
         return [
             'id' => (new RowId)->generate(),
             'type' => 'uamsweb_block_content',
-            'block_heading' => $blockHeading,
-            'hide_block_heading' => $hideBlockHeading,
+            ...$headingFields,
             'background_color' => $backgroundColor,
             'body' => $bodyContent,
             'enabled' => true,

@@ -500,7 +500,7 @@ class TextProcessor
 
         try {
             $bardContent = self::buildBardContent(
-                $html,
+                VideoIframes::convert($html),
                 $site,
                 $assetImporter,
                 $output,
@@ -521,6 +521,9 @@ class TextProcessor
         // Record the ids this content dropped and the fragment links it holds, so the
         // run can report a link that lands on a dropped id (#502)
         DroppedAnchorTracker::record($html, $bardContent);
+
+        // Name each iframe the Bard content does not hold (#1371)
+        VideoIframes::report($html, $bardContent);
 
         return $bardContent;
     }
@@ -1006,11 +1009,15 @@ class TextProcessor
             return [];
         }
 
+        // A video set is valid only at the top of the document, so move one out of a
+        // heading, a list, a quote or a table of data (#1371)
+        BardContentAccumulator::liftVideoSets($rootDiv);
+
         $nodes = $rootDiv->childNodes;
 
         // A photo in a table of photos (#489), and an image nested in content (#492),
-        // is imported as a figure outside a block is
-        $importImage = static fn (string $figureHtml): ?array => $imageProcessor->processImage(
+        // is imported as a figure outside a block is. Any other part is a video set (#1371)
+        $importImage = static fn (string $figureHtml): ?array => ! \str_contains($figureHtml, '<img') ? self::videoSet($bardParser, $figureHtml) : $imageProcessor->processImage(
             $figureHtml,
             $site,
             $assetImporter,
@@ -1607,6 +1614,22 @@ class TextProcessor
 
         // Return mapped content as indexed array
         return $mappedContent;
+    }
+
+    /**
+     * Parses the markup of a video set.
+     *
+     * @param  BardParser  $bardParser  The parser
+     * @param  string  $markup  The markup
+     * @return ?array<int|string, mixed> The set, or null when the markup gives none
+     */
+    private static function videoSet(
+        BardParser $bardParser,
+        string $markup
+    ): ?array {
+        $set = $bardParser->parse($markup)[0] ?? null;
+
+        return \is_array($set) ? $set : null;
     }
 
     /**

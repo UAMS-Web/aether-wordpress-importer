@@ -13,6 +13,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagS
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogContextHelper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\TextProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\VideoIframes;
 
 /**
  * Processes WordPress audio format content for post collection entries.
@@ -721,7 +722,7 @@ class PostAudioProcessor
         }
 
         // Process the intro text using TextProcessor with wpautop enabled
-        return TextProcessor::processForBard(
+        return VideoIframes::withoutSets(static fn (): array => TextProcessor::processForBard(
             $introText,
             $site,
             $assetImporter,
@@ -731,7 +732,7 @@ class PostAudioProcessor
             [], // No attachments for intro content
             [], // Empty terms array for audio intro processing
             $pageSlug
-        );
+        ));
     }
 
     /**
@@ -756,13 +757,13 @@ class PostAudioProcessor
         $segment = $this->removeImageElements($segment);
 
         // Use AccordionShortcodeProcessor to find and parse accordion content from the segment
-        $sections = $this->getAccordionProcessor()->parseFromSegment(
+        $sections = VideoIframes::withoutSets(fn (): array => $this->getAccordionProcessor()->parseFromSegment(
             $segment,
             $site,
             $assetImporter,
             $output,
             $pageSlug
-        );
+        ));
 
         // Find the "Transcript" section from the accordion sections
         foreach ($sections as $section) {
@@ -813,7 +814,7 @@ class PostAudioProcessor
         $intro = $this->removeImageElements($intro);
 
         // Use TextProcessor with wpautop enabled, following the same pattern as ContentProcessor
-        return TextProcessor::processForBard(
+        return VideoIframes::withoutSets(static fn (): array => TextProcessor::processForBard(
             $intro,
             $site,
             $assetImporter,
@@ -823,7 +824,7 @@ class PostAudioProcessor
             [], // No attachments for intro content
             [], // Empty terms array for audio intro processing
             $pageSlug
-        );
+        ));
     }
 
     /**

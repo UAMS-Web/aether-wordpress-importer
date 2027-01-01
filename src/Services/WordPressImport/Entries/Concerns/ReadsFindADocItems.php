@@ -9,10 +9,12 @@ use SimpleXMLElement;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\UnresolvedFindADocLinks;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Utilities\VideoSetType;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\RichTextFieldSets;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\VideoIframes;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHelper;
 
 /**
@@ -238,7 +240,7 @@ trait ReadsFindADocItems
         // @pest-mutate-ignore: DecrementInteger
         $tables = $holdsTables ? 0 : RichTextFieldSets::countTables($html);
 
-        $parsed = $contentProcessor->process(
+        $convert = fn (): array => $contentProcessor->process(
             $tables > 0 ? RichTextFieldSets::withoutTables($html) : $html,
             $site,
             $assetImporter,
@@ -255,6 +257,9 @@ trait ReadsFindADocItems
             $entrySlug,
             $entryId
         );
+        $parsed = \array_intersect([VideoSetType::YOUTUBE, VideoSetType::VIMEO], $declared) === []
+            ? VideoIframes::withoutSets($convert)
+            : $convert();
         $content = $parsed['content'] ?? [];
 
         if (! \is_array($content) || $this->isEmptyContent($content)) {

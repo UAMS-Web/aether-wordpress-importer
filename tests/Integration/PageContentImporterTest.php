@@ -8,6 +8,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImport
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\PageContentImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 
 uses(StatamicTestCase::class);
@@ -96,3 +97,30 @@ it('names once each block with fewer rows than places in the body (#1332)', func
     'one of two placed' => [['acf/cta', 'acf/hero'], ['content: ACF blocks not imported (acf/cta)']],
     'none placed' => [[], ['content: ACF blocks not imported (acf/cta, acf/hero)']],
 ]);
+
+it('reports nothing for a body whose text and block both gave a row (#1366)', function (): void {
+    expect(pageContentImport([['type' => 'uamsweb_block_cta']], ['acf/cta'], '<p>Text.</p><!-- wp:acf/cta {} /-->')['unreadable'])->toBe([]);
+});
+
+it('converts a body for the entry being imported (#1366)', function (): void {
+    ProcessingContext::clearStatamicEntryId();
+    ProcessingContext::clearCollectionHandle();
+
+    pageContentImport([]);
+
+    expect(ProcessingContext::getStatamicEntryId())->toBe('entry-id')
+        ->and(ProcessingContext::getCollectionHandle())->toBe('clinical_expertise');
+
+    ProcessingContext::clearStatamicEntryId();
+    ProcessingContext::clearCollectionHandle();
+});
+
+it('names a block left out of text that converts to nothing, beside the text (#1366)', function (): void {
+    // Rich text holds no frame of another site
+    $text = (new PageContentImporter)->importText('<!-- wp:acf/cta {} /--><iframe src="https://example.test/"></iframe>', new ContentProcessor, 'default', app(AssetImporter::class), new BufferedOutput, new XmlParser, 'Title', '42', 'https://example.test/title/', [], 'clinical_expertise', 'title', 'entry-id');
+
+    expect($text)->toBe(['content' => null, 'unreadable' => [
+        'content: page builder blocks not imported (acf/cta), on https://example.test/title/',
+        'content: the page content converted to nothing',
+    ]]);
+});

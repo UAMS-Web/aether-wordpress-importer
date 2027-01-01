@@ -16,11 +16,6 @@ use Statamic\Fieldtypes\RowId;
 final class ContentRow
 {
     /**
-     * The heading of a row whose entry has neither a title nor a slug.
-     */
-    private const string UNTITLED = 'Untitled';
-
-    /**
      * Build the row.
      *
      * @param  array<int|string, mixed>  $body  The converted text, with its headings already demoted below the row's own
@@ -31,21 +26,11 @@ final class ContentRow
         array $body,
         string ...$names
     ): array {
-        $heading = self::UNTITLED;
-
-        // A blank heading would drop the text from the page, so pass over a blank name
-        foreach ($names as $name) {
-            if (trim($name) !== '') {
-                $heading = $name;
-
-                break;
-            }
-        }
-
         return [
             'id' => (new RowId)->generate(),
             'type' => 'uamsweb_block_content',
-            'block_heading' => $heading,
+            // A blank heading would drop the text from the page
+            'block_heading' => BlockHeading::firstOf(...$names),
             'hide_block_heading' => true,
             'background_color' => 'bg-auto',
             'body' => $body,
