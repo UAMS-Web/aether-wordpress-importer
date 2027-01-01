@@ -125,6 +125,8 @@ With `--source=api` the `file` argument is the directory the run writes the WXR 
 
 **A repeated import replaces a form's fields with the ones WordPress has.** A question added, removed, reordered or made required in WordPress since the last import changes on the form too. The warnings at the end name each form that changed, under `form_fields_replaced`, with the fields that were added, removed and changed. Until the last import of a site, edit its forms in WordPress: a change made to a form's fields in Statamic is replaced by the next import, so it also has to be made in WordPress. A form that has no fields in the source keeps the ones it has and is listed under `form_fields_kept`. Versions up to v0.61.0 kept the fields of a form they had imported before and did not say so.
 
+**A field that Gravity Forms does not show stays off the page.** A field whose visibility is Hidden or Administrative is imported with `visibility: hidden`, and so is one with the older `adminOnly` setting. It keeps its label, description and default value in the form's fields, and a form with such a field can be sent even when the field is required. A Visible field is imported without the setting. Whether the page leaves a hidden field out is up to the application's form template.
+
 A Gravity Forms confirmation comes across with its conditions, a condition on a quiz score included. The run leaves out a confirmation when it cannot carry over every condition, because that confirmation would otherwise show to everyone, and lists it in the warnings at the end. The Save and Continue confirmations are not imported.
 
 ### The Find-a-Doc removal rules

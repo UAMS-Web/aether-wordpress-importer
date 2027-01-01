@@ -72,6 +72,15 @@ class FormBlueprintCreator
         ?string $formId = null,
         ?string $siteHandle = null
     ): array {
+        // Read `adminOnly`, which Gravity Forms wrote before it had `visibility`, as the
+        // value that replaced it. A field that holds both follows `visibility` (#1372).
+        if (
+            ($field['visibility'] ?? '') === ''
+            && \filter_var($field['adminOnly'] ?? false, \FILTER_VALIDATE_BOOLEAN)
+        ) {
+            $field['visibility'] = 'administrative';
+        }
+
         // Get mapped attributes from Gravity Forms mapping class
         $mappedAttributes = FieldtypeMapping::mapFieldAttributes(
             $field,
