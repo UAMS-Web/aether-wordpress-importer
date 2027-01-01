@@ -20,6 +20,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processo
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\ShortcodeBlockProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\ShortcodeProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\TablePressBlockProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\VideoIframes;
 
 /**
  * Parses WordPress non-ACF blocks into Statamic uamsweb_block_content replicator
@@ -553,7 +554,7 @@ class NonAcfBlockParser
 
         // Preprocess links for file imports
         $processedHtml = $this->linkProcessor->process(
-            $html,
+            VideoIframes::convert($html),
             $site,
             $assetImporter,
             $output,
@@ -563,7 +564,10 @@ class NonAcfBlockParser
         );
 
         // Parse with Tiptap into Bard format
-        $bardContent = $this->bardParser->parse($processedHtml);
+        $bardContent = VideoIframes::liftFromBard($this->bardParser->parse($processedHtml));
+
+        // Name each iframe the Bard content does not hold (#1371)
+        VideoIframes::report($html, $bardContent);
 
         // Check if the Bard content is empty after parsing
         if ($bardContent === []) {

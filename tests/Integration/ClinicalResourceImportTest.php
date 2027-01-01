@@ -29,6 +29,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWa
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\VideoIframes;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressTime;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
@@ -491,6 +492,9 @@ final class ResourceBodyConverter extends ContentProcessor
     ): array {
         $this->converted[] = $content;
 
+        // As the real converter names an iframe that gave no set
+        VideoIframes::report($content, []);
+
         // An image becomes a set, as the real converter makes it
         $image = str_contains($content, '<img') ? self::IMAGE : [];
 
@@ -521,6 +525,25 @@ it('keeps in an article the sets its field declares, and names each one it leave
     'no sets' => [null, false, false],
     'an image set' => [['media' => ['sets' => ['image' => ['fields' => []]]]], true, false],
     'an image and a table set' => [['media' => ['sets' => ['image' => ['fields' => []], 'table' => ['fields' => []]]]], true, true],
+]);
+
+it('converts an article for a field that takes a video, or for one that takes none (#1371)', function (array $sets, string $reason): void {
+    $blueprint = BlueprintFacade::find('collections.clinical_resources.article');
+
+    if (! $blueprint instanceof Blueprint) {
+        throw new RuntimeException('The article blueprint is missing.');
+    }
+
+    $blueprint->setContents(['fields' => [['handle' => 'article', 'field' => ['type' => 'bard', 'sets' => ['media' => ['sets' => $sets]]]]]]);
+    $blueprint->save();
+
+    resourceImportRun([resourcePost(641, 'filmed', ['clinical_resource_type' => 'text', 'clinical_resource_text' => '<iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ"></iframe>'])]);
+
+    expect(array_column(ImportWarningManager::getWarnings('content', VideoIframes::WARNING_TYPE), 'reason'))->toBe([$reason]);
+})->with([
+    'no video set' => [['image' => ['fields' => []]], 'The field takes no video.'],
+    'a YouTube set' => [['youtube' => ['fields' => []]], 'The video is in markup that takes no video.'],
+    'a Vimeo set' => [['vimeo' => ['fields' => []]], 'The video is in markup that takes no video.'],
 ]);
 
 it('links each related post to the entry it was imported as, and reports a post with no entry', function (): void {

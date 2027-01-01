@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 use Symfony\Component\Console\Output\BufferedOutput;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
-use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\ContentParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\EmbedProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\VideoIframes;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 
 /**
@@ -21,7 +21,7 @@ use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
  * Two independent paths emit video sets and both had to change:
  *   - `EmbedProcessor` — Gutenberg `wp:embed` / `wp:core-embed` blocks (1,966
  *     `is-provider-youtube` and 242 `is-provider-vimeo` occurrences in the corpus)
- *   - `ContentParser::convertIframesToVideoEmbeds()` — raw iframes in WYSIWYG HTML
+ *   - `VideoIframes::convert()` — raw iframes in any content
  *
  * `embed_mode` is always `simple`: a WordPress embed carries a URL and an optional
  * caption, never the transcript / creators / transparency metadata the `full`
@@ -100,22 +100,17 @@ function embedProcessorVideoHtml(
 }
 
 /**
- * Run an iframe through `ContentParser::convertIframesToVideoEmbeds()`.
+ * Run an iframe through `VideoIframes::convert()`.
  *
  * @param  string  $iframeSrc  The iframe `src`
  */
-function contentParserVideoHtml(string $iframeSrc): string
+function iframeVideoHtml(string $iframeSrc): string
 {
-    $method = new ReflectionMethod(ContentParser::class, 'convertIframesToVideoEmbeds');
-
-    $result = $method->invoke(
-        new ContentParser,
+    return VideoIframes::convert(
         '<div class="embed-responsive aligncenter">'
             ."<iframe src=\"{$iframeSrc}\" title=\"Video: A talk\"></iframe>"
             .'</div>'
     );
-
-    return \is_string($result) ? $result : '';
 }
 
 it('emits a platform set type from a Gutenberg embed, never the retired video set', function (
@@ -174,7 +169,7 @@ it('emits a platform set type from a raw iframe, never the retired video set', f
     string $iframeSrc,
     string $expectedSet
 ): void {
-    $html = contentParserVideoHtml($iframeSrc);
+    $html = iframeVideoHtml($iframeSrc);
 
     expect($html)->toContain("data-set-type=\"{$expectedSet}\"");
     expect($html)->not->toContain('data-set-type="video"');
@@ -184,7 +179,7 @@ it('emits a platform set type from a raw iframe, never the retired video set', f
 ])->group('video-sets');
 
 it('emits the url handle and embed_mode from a raw iframe', function (): void {
-    $html = contentParserVideoHtml('https://www.youtube.com/embed/dQw4w9WgXcQ');
+    $html = iframeVideoHtml('https://www.youtube.com/embed/dQw4w9WgXcQ');
 
     expect($html)->toContain('data-set-attr-url="https://www.youtube.com/watch?v=dQw4w9WgXcQ"');
     expect($html)->toContain('data-set-attr-embed_mode="simple"');
@@ -193,19 +188,19 @@ it('emits the url handle and embed_mode from a raw iframe', function (): void {
 
 it('leaves an iframe alone when its URL routes to no platform set', function (): void {
     // Better an untouched iframe than a set type the Bard field cannot render
-    $html = contentParserVideoHtml('https://www.dropbox.com/s/abc/clip.mp4');
+    $html = iframeVideoHtml('https://www.dropbox.com/s/abc/clip.mp4');
 
     expect($html)->not->toContain('data-set-type=');
     expect($html)->toContain('<iframe');
 })->group('video-sets');
 
 it('never embeds a hostile host that merely mentions a platform', function (string $iframeSrc): void {
-    // The WXR is attacker-influenced. `extractVideoDataFromIframeSrc()` used to match
+    // The WXR is attacker-influenced. The iframe conversion used to match
     // `youtube.com/watch?v=` ANYWHERE in the src, so a tracker URL carrying that text
     // in its query reported `provider: youtube` while keeping the attacker's host —
     // and a provider-first router would have emitted it inside a trusted `youtube`
     // embed. The patterns are host-anchored and the URL is authoritative. wordpress-importer-archive#298
-    $html = contentParserVideoHtml($iframeSrc);
+    $html = iframeVideoHtml($iframeSrc);
 
     expect($html)->not->toContain('data-set-type=');
     expect($html)->not->toContain('evil.example"');
@@ -219,16 +214,15 @@ it('never embeds a hostile host that merely mentions a platform', function (stri
 ])->group('video-sets');
 
 it('drops an iframe whose host is right but whose URL is unsafe', function (): void {
-    // The case that makes `ContentParser`'s unroutable guard load-bearing rather
-    // than dead code: `extractVideoDataFromIframeSrc()` matches the host and returns
-    // the FULL src, and `VideoSetType` then refuses it for the unsafe character.
-    // Without the guard that src would be emitted into `data-set-attr-url`.
+    // The host and the start of the address are a YouTube video's, and `VideoSetType`
+    // refuses it for the unsafe character, so it is never emitted into
+    // `data-set-attr-url`.
     //
     // A space rather than a quote, because a raw `"` inside `src="…"` is truncated
     // by HTML parsing before the importer ever sees it — the quote-bearing vector
     // arrives through the Gutenberg `wp:embed` JSON instead, which is covered in
     // `tests/Unit/VideoSetTypeRoutingTest.php`.
-    $html = contentParserVideoHtml('https://www.youtube.com/watch?v=abc onload=alert(1)');
+    $html = iframeVideoHtml('https://www.youtube.com/watch?v=abc onload=alert(1)');
 
     expect($html)->not->toContain('data-set-type=');
     expect($html)->not->toContain('data-set-attr-url');
@@ -241,7 +235,7 @@ it('still routes the legitimate iframe shapes after anchoring', function (
 ): void {
     // Host-anchoring must not cost any real embed: 1,966 YouTube and 242 Vimeo
     // embeds in the corpus depend on these shapes.
-    $html = contentParserVideoHtml($iframeSrc);
+    $html = iframeVideoHtml($iframeSrc);
 
     expect($html)->toContain("data-set-type=\"{$expectedSet}\"");
     expect($html)->toContain("data-set-attr-url=\"{$expectedUrl}\"");
