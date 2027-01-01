@@ -155,10 +155,12 @@ it('reads the field-keyed ACF names', function (): void {
         ->and($set['background_color'])->toBe('bg-white');
 });
 
-it('uses the placeholder heading when the heading is missing, blank or not a string', function (array $data): void {
+it('hides the title of the entry as a heading that is missing, blank or not a string', function (array $data): void {
+    ProcessingContext::setEntryData(['title' => 'About us']);
     $set = sectionSet($data, [['html' => '<p>Body</p>']]);
 
-    expect($set['block_heading'])->toBe('Section Title - Please Replace')
+    expect($set['block_heading'])->toBe('About us')
+        ->and($set['hide_block_heading'])->toBeTrue()
         ->and($set['background_color'])->toBe('bg-auto');
 })->with([
     'missing' => [[]],
@@ -168,7 +170,7 @@ it('uses the placeholder heading when the heading is missing, blank or not a str
 ]);
 
 it('shows the heading unless the hide flag is exactly the string one', function (mixed $hide, bool $expected): void {
-    expect(sectionSet(['section_hide_heading' => $hide], [['html' => '<p>Body</p>']])['hide_block_heading'])
+    expect(sectionSet(['section_heading' => 'Mission', 'section_hide_heading' => $hide], [['html' => '<p>Body</p>']])['hide_block_heading'])
         ->toBe($expected);
 })->with([
     'the string one' => ['1', true],
@@ -272,7 +274,7 @@ it('records a default heading and a missing entry in the skip warning', function
     $logSpy->shouldHaveReceived('warning', [
         'SectionParser::parse: Returning null - empty body',
         [
-            'block_heading' => 'Section Title - Please Replace',
+            'block_heading' => 'Untitled',
             'heading_is_default' => true,
             'body_content_empty' => true,
             'has_inner_content' => false,
@@ -293,7 +295,7 @@ it('reads block attributes without a data key, and ignores a data key that is no
     $scalar = $parser->parse(['data' => 'x', 'section_heading' => 'Ignored'], $inner, 'default', sectionParserAssetImporter(), new NullOutput);
 
     expect($bare['block_heading'] ?? null)->toBe('Bare')
-        ->and($scalar['block_heading'] ?? null)->toBe('Section Title - Please Replace');
+        ->and($scalar['block_heading'] ?? null)->toBe('Untitled');
 });
 
 it('maps a modules-template section to a content set with an empty body', function (array $data, array $expected): void {
@@ -320,8 +322,8 @@ it('maps a modules-template section to a content set with an empty body', functi
         [],
         [
             'type' => 'uamsweb_block_content',
-            'block_heading' => 'Section Title - Please Replace',
-            'hide_block_heading' => false,
+            'block_heading' => 'Untitled',
+            'hide_block_heading' => true,
             'background_color' => 'bg-auto',
             'body' => [],
             'enabled' => true,
@@ -331,8 +333,8 @@ it('maps a modules-template section to a content set with an empty body', functi
         ['section_heading' => 5, 'section_hide_heading' => 1],
         [
             'type' => 'uamsweb_block_content',
-            'block_heading' => 'Section Title - Please Replace',
-            'hide_block_heading' => false,
+            'block_heading' => 'Untitled',
+            'hide_block_heading' => true,
             'background_color' => 'bg-auto',
             'body' => [],
             'enabled' => true,

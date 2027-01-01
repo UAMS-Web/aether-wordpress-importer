@@ -7,6 +7,7 @@ namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Pr
 use Statamic\Fieldtypes\RowId;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\PageBuilder\BlockHeading;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Taxonomies\PostCategoryEntryResolver;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\NewsBlockSourceSites;
@@ -117,8 +118,8 @@ class BlogrollShortcodeProcessor implements ShortcodeProcessorInterface
             'id' => (new RowId)->generate(),
             'type' => 'uamsweb_block_news',
             'format' => $format,
-            'block_heading' => 'Placeholder Block Heading — Please Replace',
-            'hide_block_heading' => false,
+            // The shortcode has no heading of its own
+            ...BlockHeading::fields(''),
             'block_description' => null,
             // A blogroll is always the placement's own posts, so it selects both
             // the news site and the current one.

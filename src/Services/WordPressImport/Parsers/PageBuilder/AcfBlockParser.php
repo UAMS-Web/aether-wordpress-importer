@@ -847,7 +847,6 @@ class AcfBlockParser
         $set = $this->liveWhaleParser->parse(
             [
                 'data' => [
-                    'livewhale_heading' => "Placeholder Block Heading \u{2014} Please Replace",
                     'livewhale_id' => (string) $widgetId,
                     'livewhale_background_color' => 'bg-auto',
                 ],
