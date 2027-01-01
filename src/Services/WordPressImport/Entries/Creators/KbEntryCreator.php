@@ -41,6 +41,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\FieldDef
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagStripper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImageProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportProgress;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\KbLinkRegistry;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogContextHelper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
@@ -76,6 +77,11 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  */
 class KbEntryCreator extends BaseEntryCreator
 {
+    /**
+     * The text earlier imports wrote into a published article without content (#1376).
+     */
+    private const string EARLIER_PLACEHOLDER = "Placeholder Article Content \u{2014} Please Replace";
+
     /**
      * Include the BuildsKbTree trait (#553).
      */
@@ -940,15 +946,6 @@ class KbEntryCreator extends BaseEntryCreator
             'publish'
         );
 
-        // Check if this is a published kb post with empty content
-        if (
-            $postStatus === 'publish'
-            && $content === ''
-        ) {
-            // Set placeholder content for published kb posts with empty content
-            $content = '<p>Placeholder Article Content — Please Replace</p>';
-        }
-
         // Get the original WordPress permalink URL
         $originalWordPressUrl = (string) $item->link;
 
@@ -1364,6 +1361,17 @@ class KbEntryCreator extends BaseEntryCreator
             'original_wordpress_url' => $originalWordPressUrl, // Set the original WordPress URL for reference
         ];
 
+        // An article without content prints its page without text, as in WordPress (#1376)
+        if (\trim($content) === '') {
+            if ($this->hasWrittenContent($collectionHandle, $site, $entryId, $entrySlug)) {
+                // Leave the field out of the import, so the overwrite keeps the text an editor wrote
+                unset($entryData['content']);
+            } elseif ($postStatus === 'publish') {
+                // The Control Panel asks for the content, so name the page for an editor
+                $this->reportArticleWithoutContent($site, $title);
+            }
+        }
+
         // Check if there are any secondary topics to set
         if ($secondaryTopicIds !== []) {
             // Set the secondary topics for the entry
@@ -1582,6 +1590,63 @@ class KbEntryCreator extends BaseEntryCreator
         // Clean up variables to free up memory
         unset(
             $restrictionRoles
+        );
+    }
+
+    /**
+     * Whether this run overwrites an article that holds text somebody wrote.
+     *
+     * The text an earlier import wrote into an article without content is not
+     * such text, so the next import removes it (#1376).
+     *
+     * @param  string  $collectionHandle  The collection handle
+     * @param  string  $site  The site handle
+     * @param  string  $entryId  The entry ID this run made for the article
+     * @param  string  $entrySlug  The article's slug
+     * @return bool True when the stored text is to be kept
+     */
+    private function hasWrittenContent(
+        string $collectionHandle,
+        string $site,
+        string $entryId,
+        string $entrySlug
+    ): bool {
+        // Any other behavior leaves the stored article alone
+        if ($this->entryOverwriteBehavior !== 'Overwrite matching files') {
+            return false;
+        }
+
+        $stored = $this->findExistingEntry($collectionHandle, $site, $entryId, $entrySlug)?->get('content');
+
+        if (\in_array($stored, [null, '', []], true)) {
+            return false;
+        }
+
+        return ! \is_array($stored)
+            || \count($stored) !== 1
+            || data_get($stored, '0.content.0.text') !== self::EARLIER_PLACEHOLDER;
+    }
+
+    /**
+     * Name a published article that WordPress has no content for, in the run's summary.
+     *
+     * @param  string  $site  The site the article is imported into
+     * @param  string  $title  The article's title
+     */
+    private function reportArticleWithoutContent(
+        string $site,
+        string $title
+    ): void {
+        ImportWarningManager::addWarning(
+            'content',
+            'article_without_content',
+            [
+                'site' => $site,
+                'page_url' => ProcessingContext::getWordPressPageLink(),
+                'title' => $title,
+                'reason' => 'WordPress has no content for this article. It was imported without any, '
+                    .'for an editor to write.',
+            ]
         );
     }
 
