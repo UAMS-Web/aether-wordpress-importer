@@ -656,20 +656,33 @@ it('imports a confirmation with its quiz results and every condition on the scor
                 ['fieldId' => 'gquiz_percent', 'operator' => '<', 'value' => '90'],
                 ['fieldId' => 'gquiz_grade', 'operator' => 'is', 'value' => 'A'],
             ]]],
+            'ddd' => ['id' => 'ddd', 'name' => 'Moderate', 'type' => 'message', 'message' => 'Watch your symptoms.', 'conditionalLogic' => ['actionType' => 'show', 'logicType' => 'all', 'rules' => [
+                ['fieldId' => 'gquiz_score', 'operator' => '>', 'value' => '9'],
+                ['fieldId' => 'gquiz_score', 'operator' => '<', 'value' => '15'],
+            ]]],
         ],
     ], 'default', $this->importer);
 
     $additional = gfcmFormData($form)['confirmation_additional'];
 
-    expect(\data_get($additional, '*.confirmation_name'))->toBe(['Mild', 'Severe'])
+    expect(\data_get($additional, '*.confirmation_name'))->toBe(['Mild', 'Severe', 'Moderate'])
         ->and(\data_get($additional, '*.conditional_logic'))->toBe([
             ['if_any' => ['quiz_score' => ['equals 0', 'equals 1']]],
             ['if' => ['quiz_score' => '> 14', 'quiz_percent' => '< 90', 'quiz_grade' => 'equals A']],
+            ['if' => ['quiz_score' => ['> 9', '< 15']]],
         ])
         ->and(\json_encode(\data_get($additional, '0.confirmation_settings.confirmation_message')))
         ->toContain('You scored {{ quiz:score }}, or {{ quiz:percent }}%.')
         ->and(ImportWarningManager::getWarnings('forms', 'confirmations_left_out'))->toBeEmpty();
 });
+
+it('reads no other value as the mark of a default confirmation', function (mixed $mark): void {
+    $form = gfcmForm('contact');
+
+    gfcmCall($this->manager, 'mapConfirmationFields', $form, ['confirmations' => [['isDefault' => $mark, 'type' => 'message']]], 'default');
+
+    expect(gfcmFormData($form))->toHaveKey('confirmation_additional')->not->toHaveKey('confirmation_settings_default');
+})->with(['off' => [false], 'empty' => [''], 'zero' => ['0'], 'other text' => ['no']]);
 
 it('keeps a condition on one part of a name', function (): void {
     $form = gfcmForm('contact');
@@ -677,13 +690,14 @@ it('keeps a condition on one part of a name', function (): void {
     gfcmCall($this->manager, 'mapConfirmationFields', $form, [
         'fields' => [['id' => 1, 'type' => 'name', 'label' => 'Name', 'inputs' => [['id' => '1.3', 'label' => 'First'], ['id' => '1.6', 'label' => 'Last']]]],
         'confirmations' => [['type' => 'message', 'conditionalLogic' => ['actionType' => 'show', 'logicType' => 'all', 'rules' => [
-            ['fieldId' => '1.3', 'operator' => 'is', 'value' => 'Ann'],
+            ['fieldId' => 1, 'operator' => 'isnot', 'value' => ''],
+            ['fieldId' => 1.3, 'operator' => 'is', 'value' => 'Ann'],
             ['fieldId' => '1.6', 'operator' => 'is', 'value' => 'Lee'],
         ]]]],
     ], 'default');
 
     expect(\data_get(gfcmFormData($form), 'confirmation_additional.0.conditional_logic'))
-        ->toBe(['if' => ['name_1.first_name' => 'equals Ann', 'name_1.last_name' => 'equals Lee']]);
+        ->toBe(['if' => ['name_1' => 'not empty', 'name_1.first_name' => 'equals Ann', 'name_1.last_name' => 'equals Lee']]);
 });
 
 it('leaves out a confirmation that lost a condition, and says so', function (array $rule): void {
@@ -710,6 +724,7 @@ it('leaves out a confirmation that lost a condition, and says so', function (arr
         ->and(ProcessingContext::getFormConfigContext())->toBeNull();
 })->with([
     'a field the form does not hold' => [['fieldId' => '99', 'operator' => 'is', 'value' => 'x']],
+    'an id that is not a name or number' => [['fieldId' => ['1'], 'operator' => 'is', 'value' => 'x']],
     'a part of a field the form does not hold' => [['fieldId' => '99.3', 'operator' => 'is', 'value' => 'x']],
     'a comparison Statamic does not have' => [['fieldId' => '1', 'operator' => 'ends_with', 'value' => 'x']],
 ]);
