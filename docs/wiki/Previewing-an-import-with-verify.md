@@ -19,6 +19,7 @@ At the start of the run the Stache stores, the blueprints, fieldsets and forms, 
 ## What it covers, and what it does not
 
 - **The guarantee covers the content and asset directories, and the host's asset metadata directory (`asset_metadata.yaml_directory`).** They are not written to, even if the run fails or is killed. A killed run leaves its copy behind under the temporary directory (`wordpress-import-verify-*`), which is safe to delete.
+- **A list of blueprint directories is supported.** When `statamic.system.blueprints_path` gives one kind of blueprint, such as `forms`, a directory of its own beside the `default` one, each directory is copied and the import reads and writes the copy. An import without `--verify` saves a form's blueprint to the directory the setting names.
 - **The search index rebuild and the Laravel cache clear are skipped**, since both act on the application rather than on the copy. The dataless entry sweep runs against the copy.
 - **`--source=api` still writes its WXR parts** into the directory the `file` argument names.
 - **Automatic Git commits and preset image generation are off for the run, and jobs run synchronously**, so a save queues no commit of the application's repository and leaves nothing for a worker to do later.

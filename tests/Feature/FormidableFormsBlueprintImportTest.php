@@ -116,6 +116,8 @@ afterEach(function (): void {
         'resources/forms/*formidable*.yaml',
         'resources/blueprints/forms/*test*.yaml',
         'resources/blueprints/forms/*formidable*.yaml',
+        'resources/forms/blueprints/*test*.yaml',
+        'resources/forms/blueprints/*formidable*.yaml',
     ];
     $this::cleanupItemsWithNormalizedVersions(
         $customGlobPatterns,

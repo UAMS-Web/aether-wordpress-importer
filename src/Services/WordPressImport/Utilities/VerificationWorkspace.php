@@ -17,11 +17,11 @@ use RuntimeException;
 use Statamic\Assets\AssetContainer as StatamicAssetContainer;
 use Statamic\Facades\AssetContainer;
 use Statamic\Facades\Blink;
-use Statamic\Facades\Blueprint;
 use Statamic\Facades\Fieldset;
 use Statamic\Facades\Glide;
 use Statamic\Facades\Path;
 use Statamic\Facades\Stache;
+use Statamic\Fields\BlueprintRepository;
 use Statamic\Stache\Stores\AggregateStore;
 use Statamic\Stache\Stores\Keys;
 use Statamic\Stache\Stores\Store;
@@ -127,9 +127,11 @@ class VerificationWorkspace
     private array $heldConnections = [];
 
     /**
-     * The blueprint directory to restore, or null while it has not moved.
+     * The blueprint directories to restore, keyed by namespace, empty while none has moved.
+     *
+     * @var array<array-key, string>
      */
-    private ?string $savedBlueprintDirectory = null;
+    private array $savedBlueprintDirectories = [];
 
     /**
      * The fieldset directory to restore, or null while it has not moved.
@@ -173,6 +175,9 @@ class VerificationWorkspace
 
         // The command's `terminate()` calls `exit`, which runs no `finally` block. A second
         // leave() finds nothing saved and no directory, so a normal run's hook does nothing.
+        // The hook runs as the process ends, after every test in it has reported.
+        // owner: @joshdaugherty, review: 2027-06-30
+        // @pest-mutate-ignore: RemoveFunctionCall
         \register_shutdown_function($workspace->leave(...));
 
         return $workspace;
@@ -221,7 +226,7 @@ class VerificationWorkspace
         // Read while the Stache still answers from the host's directories
         $diskRoots = $this->localAssetDiskRoots();
 
-        if (! File::makeDirectory($this->root, 0o775, true)) {
+        if (! File::makeDirectory($this->root, recursive: true)) {
             throw new RuntimeException("The directory '{$this->root}' could not be created.");
         }
 
@@ -329,7 +334,7 @@ class VerificationWorkspace
     /**
      * The default connection, and each one behind an Eloquent Statamic repository.
      *
-     * @return list<string|null>
+     * @return array<int, string|null>
      */
     private function writableConnections(): array
     {
@@ -350,7 +355,7 @@ class VerificationWorkspace
             }
         }
 
-        return \array_values(\array_unique($names));
+        return \array_unique($names);
     }
 
     /**
@@ -361,16 +366,15 @@ class VerificationWorkspace
         foreach (Stache::stores() as $store) {
             $this->reloadStore($store);
 
-            $children = $store instanceof AggregateStore ? $store->stores() : null;
-
-            if (! $children instanceof Collection) {
+            if (! $store instanceof AggregateStore) {
                 continue;
             }
 
+            /** @var Collection<array-key, Store> $children */
+            $children = $store->stores();
+
             foreach ($children as $child) {
-                if ($child instanceof Store) {
-                    $this->reloadStore($child);
-                }
+                $this->reloadStore($child);
             }
         }
     }
@@ -382,11 +386,9 @@ class VerificationWorkspace
      */
     private function reloadStore(Store $store): void
     {
+        /** @var Keys $keys */
         $keys = $store->keys();
-
-        if ($keys instanceof Keys) {
-            $keys->load();
-        }
+        $keys->load();
 
         $store->resetMemoizedState();
     }
@@ -403,7 +405,7 @@ class VerificationWorkspace
      */
     private function copyDirectories(array $diskRoots): void
     {
-        $sources = \array_merge($diskRoots, $this->templateDirectories());
+        $sources = [...$diskRoots, ...$this->templateDirectories()];
 
         $metadata = $this->assetMetadataDirectory();
 
@@ -415,7 +417,7 @@ class VerificationWorkspace
             $sources[] = $this->storeDirectory($store);
         }
 
-        $sources = \array_map(self::normalize(...), \array_values($sources));
+        $sources = \array_map(self::normalize(...), $sources);
 
         \usort($sources, static fn (string $a, string $b): int => \strlen($a) <=> \strlen($b));
 
@@ -424,11 +426,14 @@ class VerificationWorkspace
                 continue;
             }
 
-            $copy = $this->root.'/'.\count($this->copies);
+            // Statamic tells a blueprint's namespace by the directory its path starts with, so no
+            // copy's name may begin another's, as `1` begins `10` (#1375)
+            $number = \count($this->copies);
+            $copy = "{$this->root}/{$number}-copy";
 
             $copied = \is_dir($source)
                 ? File::copyDirectory($source, $copy)
-                : File::makeDirectory($copy, 0o775, true);
+                : File::makeDirectory($copy);
 
             if (! $copied) {
                 throw new RuntimeException("The directory '{$source}' could not be copied to '{$copy}'.");
@@ -461,15 +466,18 @@ class VerificationWorkspace
      */
     private function moveTemplates(): void
     {
-        $directories = $this->templateDirectories();
+        $blueprints = $this->blueprintDirectories();
+        $copies = \array_map($this->requireCopyOf(...), $blueprints);
 
-        $this->savedBlueprintDirectory = $directories['blueprints'];
-        Blueprint::setDirectory($this->requireCopyOf($directories['blueprints']));
+        $this->savedBlueprintDirectories = $blueprints;
+        resolve(BlueprintRepository::class)->setDirectories($copies);
 
-        $this->savedFieldsetDirectory = $directories['fieldsets'];
-        Fieldset::setDirectory($this->requireCopyOf($directories['fieldsets']));
+        $fieldsets = Fieldset::directory();
 
-        config(['statamic.forms.forms' => $this->requireCopyOf($directories['forms'])]);
+        $this->savedFieldsetDirectory = $fieldsets;
+        Fieldset::setDirectory($this->requireCopyOf($fieldsets));
+
+        config(['statamic.forms.forms' => $this->requireCopyOf($this->formDirectory())]);
 
         $metadata = $this->assetMetadataDirectory();
 
@@ -514,7 +522,7 @@ class VerificationWorkspace
      */
     private function assertContained(): void
     {
-        $directories = \array_values($this->templateDirectories());
+        $directories = $this->templateDirectories();
 
         foreach ($this->stores() as $store) {
             $directories[] = $this->storeDirectory($store);
@@ -533,7 +541,7 @@ class VerificationWorkspace
         }
 
         foreach ($directories as $directory) {
-            if (! str_starts_with(self::normalize($directory).'/', $this->root.'/')) {
+            if (! str_starts_with(self::normalize($directory), $this->root.'/')) {
                 throw new RuntimeException("'{$directory}' is outside the verification workspace.");
             }
         }
@@ -559,8 +567,8 @@ class VerificationWorkspace
             $saved['store']->directory($saved['directory']);
         }
 
-        if ($this->savedBlueprintDirectory !== null) {
-            Blueprint::setDirectory($this->savedBlueprintDirectory);
+        if ($this->savedBlueprintDirectories !== []) {
+            resolve(BlueprintRepository::class)->setDirectories($this->savedBlueprintDirectories);
         }
 
         if ($this->savedFieldsetDirectory !== null) {
@@ -587,7 +595,7 @@ class VerificationWorkspace
         Blink::flush();
 
         $this->savedStores = [];
-        $this->savedBlueprintDirectory = null;
+        $this->savedBlueprintDirectories = [];
         $this->savedFieldsetDirectory = null;
         $this->savedDiskRoots = [];
         $this->savedConfig = [];
@@ -626,17 +634,58 @@ class VerificationWorkspace
     /**
      * Where the blueprints, the fieldsets and the forms are stored now.
      *
-     * @return array{blueprints: string, fieldsets: string, forms: string}
+     * The list has no keys of its own, since a namespace may share its name with an asset disk.
+     *
+     * @return list<string>
+     *
+     * @throws RuntimeException When the host names no forms directory
      */
     private function templateDirectories(): array
     {
+        return [...\array_values($this->blueprintDirectories()), Fieldset::directory(), $this->formDirectory()];
+    }
+
+    /**
+     * Where the forms are stored now.
+     *
+     * An empty path would count as holding every absolute one, so nothing would be copied.
+     *
+     * @return string The directory
+     *
+     * @throws RuntimeException When the host names none
+     */
+    private function formDirectory(): string
+    {
         $forms = config('statamic.forms.forms');
 
-        return [
-            'blueprints' => Blueprint::directory(),
-            'fieldsets' => Fieldset::directory(),
-            'forms' => \is_string($forms) ? $forms : '',
-        ];
+        if (! \is_string($forms) || $forms === '') {
+            throw new RuntimeException("The setting 'statamic.forms.forms' names no directory, so the forms cannot be copied.");
+        }
+
+        return $forms;
+    }
+
+    /**
+     * Where each kind of blueprint is stored now, by namespace (#1375).
+     *
+     * A host may give a namespace, such as `forms`, a directory of its own beside the
+     * `default` one. The setting names them, and the repository says where each one is.
+     *
+     * @return array<array-key, string> The directories, in the host's order
+     */
+    private function blueprintDirectories(): array
+    {
+        $repository = resolve(BlueprintRepository::class);
+        $configured = config('statamic.system.blueprints_path');
+        $directories = [];
+
+        foreach (\is_array($configured) ? \array_keys($configured) : ['default'] as $namespace) {
+            /** @var string $directory */
+            $directory = $repository->namespaceDirectory($namespace);
+            $directories[$namespace] = $directory;
+        }
+
+        return $directories;
     }
 
     /**

@@ -42,7 +42,7 @@ afterEach(function (): void {
             $existing->delete();
         }
 
-        // `Form::delete()` leaves `resources/blueprints/forms/<handle>.yaml` behind, which
+        // `Form::delete()` leaves the form's blueprint file behind, which
         // the host slot's release then refuses on (wordpress-importer-archive#1137). Scoped to this test's own
         // handles, so a blueprint another suite is mid-way through is never touched.
         $blueprintCreator->deleteBlueprint($handle);
