@@ -297,6 +297,13 @@ it('reads a script with a query as a page, not a file', function (): void {
         ->and($importer->imports)->toBe([]);
 });
 
+it('reads a script with no query as a file', function (): void {
+    $importer = processImporter(importedPath: 'site_a/index.php');
+
+    expect(processHtml('<a href="https://example.com/site/tools/index.php">r</a>', $importer)['html'])
+        ->toBe('<a href="statamic://asset::files::site_a/index.php">r</a>');
+});
+
 it('leaves a link that already names an imported file', function (): void {
     $html = '<a href="statamic://asset::files::site_a/report.pdf#page=3">r</a>';
     $importer = processImporter(importedPath: 'other.pdf');
