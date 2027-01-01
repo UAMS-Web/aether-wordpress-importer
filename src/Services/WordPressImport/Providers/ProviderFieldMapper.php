@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Providers;
 
+use Illuminate\Support\Str;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\People\WorkdayIds;
 
 /**
@@ -32,6 +33,11 @@ class ProviderFieldMapper
      * @var list<string>
      */
     public const array GENERATIONAL_SUFFIXES = ['Jr.', 'Sr.', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'X'];
+
+    /**
+     * A name part that holds only initials, in the letters the host's `name` rule accepts.
+     */
+    private const string INITIALS_PATTERN = '/^[a-zA-Z\x{00C0}-\x{017F}](?:[.\s]+[a-zA-Z\x{00C0}-\x{017F}])*\.?$/uD';
 
     /**
      * The `gender` options, by WordPress value.
@@ -282,15 +288,33 @@ class ProviderFieldMapper
         }
 
         return [
-            'first_name' => ['text' => $first, 'phonetic_text' => ''],
+            'first_name' => ['text' => self::initialsWithoutPeriods($first), 'phonetic_text' => ''],
             'no_middle_name' => $middle === '',
-            'middle_name' => ['text' => $middle, 'phonetic_text' => ''],
+            'middle_name' => ['text' => self::initialsWithoutPeriods($middle), 'phonetic_text' => ''],
             'no_nickname' => true,
             'nickname' => ['text' => '', 'phonetic_text' => ''],
-            'last_name' => ['text' => $last, 'phonetic_text' => ''],
+            'last_name' => ['text' => self::initialsWithoutPeriods($last), 'phonetic_text' => ''],
             'no_generational_suffix' => $suffix === '',
             'generational_suffix' => $suffix === '' ? null : $suffix,
         ];
+    }
+
+    /**
+     * Write a name part that holds only initials without its periods, one space between them.
+     *
+     * The host's `name` rule refuses an initial with a period and no name after it, and the
+     * display adds the period. A part that only opens with initials is left as it is.
+     *
+     * @param  string  $part  The name part
+     * @return string The part to store
+     */
+    private static function initialsWithoutPeriods(string $part): string
+    {
+        if (\preg_match(self::INITIALS_PATTERN, $part) !== 1) {
+            return $part;
+        }
+
+        return Str::squish(\str_replace('.', ' ', $part));
     }
 
     /**

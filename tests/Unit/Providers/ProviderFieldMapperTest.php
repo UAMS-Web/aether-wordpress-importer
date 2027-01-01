@@ -46,7 +46,7 @@ it('maps a provider who takes appointments, turning on every switch that gates t
         'person_name' => [
             'first_name' => ['text' => 'Leonard', 'phonetic_text' => ''],
             'no_middle_name' => false,
-            'middle_name' => ['text' => 'H.', 'phonetic_text' => ''],
+            'middle_name' => ['text' => 'H', 'phonetic_text' => ''],
             'no_nickname' => true,
             'nickname' => ['text' => '', 'phonetic_text' => ''],
             'last_name' => ['text' => 'McCoy', 'phonetic_text' => ''],
@@ -212,6 +212,42 @@ it('writes no name for a provider with no name parts', function (): void {
 
     expect($data)->toBe(['gender' => 'Female', 'clinical_profile_disable_query' => false, 'treatment_team_query' => false, 'npi_query' => false, 'epic_ser_id_query' => false]);
 });
+
+it('stores a name part that holds only initials without periods', function (string $part, string $stored): void {
+    foreach (['first', 'middle', 'last'] as $which) {
+        $mapped = (new ProviderFieldMapper)->map(providerMeta(["physician_{$which}_name" => $part]));
+
+        expect(data_get($mapped['data'], "person_name.{$which}_name.text"))->toBe($stored)
+            ->and($mapped['unreadable'])->toBe([]);
+    }
+
+    // The pattern of the host's `App\Rules\Name`, which the host-app test runs itself
+    expect($stored)->toMatch('/^((?:[a-zA-Z\x{00C0}-\x{017F}]\.\s?){0,2}[a-zA-Z\x{00C0}-\x{017F}]+(?:[\s\-\'][a-zA-Z\x{00C0}-\x{017F}]+)*)$/uD');
+})->with([
+    'one initial' => ['L.', 'L'],
+    'lower case' => ['l.', 'l'],
+    'an accented initial' => ['É.', 'É'],
+    'without a period' => ['L', 'L'],
+    'two with a space' => ['A. B.', 'A B'],
+    'two without a space' => ['J.R.', 'J R'],
+    'the last one without a period' => ['J.R', 'J R'],
+    'only the last one with a period' => ['A B.', 'A B'],
+    'three, more than the rule takes with periods' => ['A. B.  C.', 'A B C'],
+]);
+
+it('leaves a name part that holds more than initials as it is', function (string $part): void {
+    $mapped = (new ProviderFieldMapper)->map(providerMeta(['physician_middle_name' => $part]));
+
+    expect(data_get($mapped['data'], 'person_name.middle_name.text'))->toBe($part);
+})->with([
+    'opens with initials' => 'J.R. Smith',
+    'opens with one initial' => 'J. Smith',
+    'ends with an initial' => 'Smith J.',
+    'a name' => 'Ann',
+    'an abbreviation' => 'St.',
+    'an initial and a quoted name' => 'A. "Bo"',
+    'a letter the rule refuses' => 'Ж.',
+]);
 
 it('keeps every generational suffix the name field offers', function (string $suffix): void {
     $mapped = (new ProviderFieldMapper)->map(providerMeta(['physician_pedigree' => $suffix]));
