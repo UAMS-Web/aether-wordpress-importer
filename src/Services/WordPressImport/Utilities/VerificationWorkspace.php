@@ -428,7 +428,8 @@ class VerificationWorkspace
 
             // Statamic tells a blueprint's namespace by the directory its path starts with, so no
             // copy's name may begin another's, as `1` begins `10` (#1375)
-            $copy = $this->root.'/'.\count($this->copies).'-copy';
+            $number = \count($this->copies);
+            $copy = "{$this->root}/{$number}-copy";
 
             $copied = \is_dir($source)
                 ? File::copyDirectory($source, $copy)

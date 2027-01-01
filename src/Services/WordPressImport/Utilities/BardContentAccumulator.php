@@ -400,6 +400,10 @@ final class BardContentAccumulator
 
             // Find the outermost element the set cannot stay in
             $holder = null;
+
+            // The root holds the set, so the walk ends there and only meets elements
+            // owner: @joshdaugherty, review: 2027-06-30
+            // @pest-mutate-ignore: InstanceOfToTrue
             for ($parent = $set->parentNode; $parent instanceof DOMElement && ! $parent->isSameNode($root); $parent = $parent->parentNode) {
                 // A table block's own processor would drop the set
                 $isTableBlock = $parent->tagName === 'figure' && \str_contains($parent->getAttribute('class'), 'wp-block-table');
