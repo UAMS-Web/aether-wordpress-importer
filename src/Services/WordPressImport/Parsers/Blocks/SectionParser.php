@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Log;
 use Statamic\Fieldtypes\RowId;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\StoredValue;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\PageBuilder\BlockHeading;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlStreamParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\AcfFieldNormalizer;
@@ -32,7 +33,8 @@ class SectionParser
      * Gets the field mappings for section blocks.
      *
      * Defines the mapping between field-based ACF field names and standard
-     * field names for section blocks.
+     * field names for section blocks. A section of the modules template stores
+     * the same fields under `modules_uams_section_` names (#1381).
      *
      * @return array<int|string, mixed> Array of field name mappings
      */
@@ -42,6 +44,9 @@ class SectionParser
             'field_section_heading_b' => 'section_heading',
             'field_section_hide_heading_b' => 'section_hide_heading',
             'field_section_background_color_b' => 'section_background_color',
+            'modules_uams_section_heading' => 'section_heading',
+            'modules_uams_section_hide_heading' => 'section_hide_heading',
+            'modules_uams_section_background_color' => 'section_background_color',
         ];
     }
 
@@ -248,8 +253,8 @@ class SectionParser
      * This method handles the conversion of modules template data (from
      * uamswp_modules) to Statamic page_builder format, as opposed to the parse()
      * method which handles ACF block data. The modules template uses a different data
-     * structure with prefixed field names. For modules template, body content is
-     * empty as the section serves as a container for other modules.
+     * structure with prefixed field names, and its body is a list of rows instead
+     * of InnerBlocks.
      *
      * @param  array<int|string, mixed>  $moduleData  The module data from uamswp_modules
      * @param  string  $site  The site handle for asset processing
@@ -258,7 +263,7 @@ class SectionParser
      * @param  array<int|string, mixed>  $attachments  Array of attachment data for image processing
      * @param  ?XmlStreamParser  $xmlParser  The XML stream parser for additional data access
      * @param  array<int|string, mixed>  $terms  Array of terms data
-     * @return array<int|string, mixed> The page_builder block with empty body content
+     * @return array<int|string, mixed> The page_builder block
      */
     public function parseModule(
         array $moduleData,
@@ -284,17 +289,94 @@ class SectionParser
         );
         $backgroundColor = $normalizedData['section_background_color'] ?? 'bg-auto';
 
-        // For modules template, we don't have InnerBlocks, so we'll create empty body content
-        // The section will be a container for other modules
-        $bodyContent = [];
-
         return [
             'id' => (new RowId)->generate(),
             'type' => 'uamsweb_block_content',
             ...$headingFields,
             'background_color' => $backgroundColor,
-            'body' => $bodyContent,
+            'body' => self::moduleBody($moduleData, $site, $assetImporter, $output, $attachments, $terms),
             'enabled' => true,
         ];
+    }
+
+    /**
+     * Builds the body of a modules template section from its rows, in order.
+     *
+     * The theme prints two kinds of row, text and video, and nothing for any other
+     * (#1381). A video row goes through the import of a raw `<iframe>`, which names an
+     * address that is no YouTube or Vimeo video in the run's summary.
+     *
+     * @param  array<int|string, mixed>  $moduleData  The module data from uamswp_modules
+     * @param  string  $site  The site handle
+     * @param  AssetImporter  $assetImporter  The asset importer instance
+     * @param  OutputInterface  $output  The console output interface
+     * @param  array<int|string, mixed>  $attachments  Array of attachment data
+     * @param  array<int|string, mixed>  $terms  Array of terms data
+     * @return array<int|string, mixed> The Bard content
+     */
+    private static function moduleBody(
+        array $moduleData,
+        string $site,
+        AssetImporter $assetImporter,
+        OutputInterface $output,
+        array $attachments,
+        array $terms
+    ): array {
+        $prefix = 'modules_uams_section_flexible_layout';
+        $stored = $moduleData[$prefix] ?? null;
+        $layouts = \is_string($stored) ? StoredValue::unserialize($stored) : null;
+        $body = [];
+
+        foreach (\is_array($layouts) ? $layouts : [] as $row => $layout) {
+            // Find the one field that holds what the row shows
+            $field = match ($layout) {
+                'uams_section_wysiwyg' => 'section_wysiwyg_html',
+                'modules_uams_section_youtube' => 'section_youtube_url',
+                default => null,
+            };
+
+            if ($field === null) {
+                continue;
+            }
+
+            $value = $moduleData["{$prefix}_{$row}_{$field}"] ?? null;
+
+            if (! \is_string($value) || \trim($value) === '') {
+                continue;
+            }
+
+            $isVideo = $field === 'section_youtube_url';
+
+            if ($isVideo) {
+                $width = $moduleData["{$prefix}_{$row}_section_youtube_width"] ?? null;
+
+                // The classes of the `<div>` right around an `<iframe>` align its video
+                $value = \sprintf(
+                    '<div class="%s"><iframe src="%s"></iframe></div>',
+                    // Any text that names no alignment centers the video, as none does
+                    // owner: @joshdaugherty, review: 2027-06-30
+                    // @pest-mutate-ignore: EmptyStringToNotEmpty
+                    \is_string($width) ? \htmlspecialchars($width) : '',
+                    \htmlspecialchars($value)
+                );
+            }
+
+            $body = [
+                ...$body,
+                ...TextProcessor::processForBard(
+                    $value,
+                    $site,
+                    $assetImporter,
+                    $output,
+                    applyWpAutoP: ! $isVideo, // WordPress applies `wpautop` to a WYSIWYG field
+                    attachments: $attachments,
+                    terms: $terms,
+                    statamicEntryId: ProcessingContext::getStatamicEntryId(),
+                    collectionHandle: ProcessingContext::getCollectionHandle()
+                ),
+            ];
+        }
+
+        return $body;
     }
 }
