@@ -133,38 +133,47 @@ it('stamps the nonce on every literal set-markup emission', function (): void {
     expect($unstamped)->toBe([]);
 });
 
+/**
+ * Whether code builds set markup through the DOM and does not stamp it.
+ *
+ * Only a write makes a DOM emitter; reading the attribute back (`hasAttribute()`,
+ * `getAttribute()`) builds no set markup.
+ *
+ * @param  string  $source  PHP source without comments
+ * @return bool True for an emitter without the nonce
+ */
+function setMarkupIsUnstampedDomEmitter(string $source): bool
+{
+    return \preg_match("/->setAttribute\(\s*'data-set-type'/", $source) === 1
+        && ! \str_contains($source, 'SetMarkupNonce::ATTRIBUTE');
+}
+
 it('stamps the nonce on the dom-built set markup', function (): void {
     $missing = [];
-    $emitters = 0;
 
     foreach (setMarkupSourceFiles() as $path) {
         $raw = \file_get_contents($path);
 
-        if (! \is_string($raw)) {
-            continue;
-        }
-
-        $source = setMarkupCodeOnly($raw);
-
-        // Only a write makes a DOM emitter; reading the attribute back
-        // (`hasAttribute()`, `getAttribute()`) builds no set markup
-        if (\preg_match("/->setAttribute\(\s*'data-set-type'/", $source) !== 1) {
-            continue;
-        }
-
-        $emitters++;
-
-        // A DOM emitter must also call setAttribute() with the nonce
-        if (! \str_contains($source, 'SetMarkupNonce::ATTRIBUTE')) {
+        if (\is_string($raw) && setMarkupIsUnstampedDomEmitter(setMarkupCodeOnly($raw))) {
             $missing[] = \basename($path);
         }
     }
 
-    // A pattern change that stops matching would otherwise pass vacuously
-    expect($emitters)->toBeGreaterThanOrEqual(1);
-
     expect($missing)->toBe([]);
 });
+
+// Nothing under `src/` builds set markup through the DOM now (#1371), so the test above would
+// pass with a pattern that matches nothing. These samples show that it can tell them apart.
+it('recognizes dom-built set markup without the nonce', function (string $code, bool $unstamped): void {
+    expect(setMarkupIsUnstampedDomEmitter($code))->toBe($unstamped);
+})->with([
+    'an emitter without the nonce' => ["\$div->setAttribute('data-set-type', \$type);", true],
+    'an emitter over two lines' => ["\$div->setAttribute(\n    'data-set-type',\n    \$type\n);", true],
+    'an emitter with the nonce' => [
+        "\$div->setAttribute('data-set-type', \$type); \$div->setAttribute(SetMarkupNonce::ATTRIBUTE, SetMarkupNonce::value());", false,
+    ],
+    'a reader' => ["\$div->getAttribute('data-set-type');", false],
+]);
 
 it('never leaks the nonce attribute into parsed set values', function (): void {
     // The attribute name must not collide with the prefixes getAttrs copies
