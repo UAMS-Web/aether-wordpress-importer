@@ -129,7 +129,7 @@ class VerificationWorkspace
     /**
      * The blueprint directories to restore, keyed by namespace, empty while none has moved.
      *
-     * @var array<string, string>
+     * @var array<array-key, string>
      */
     private array $savedBlueprintDirectories = [];
 
@@ -175,6 +175,9 @@ class VerificationWorkspace
 
         // The command's `terminate()` calls `exit`, which runs no `finally` block. A second
         // leave() finds nothing saved and no directory, so a normal run's hook does nothing.
+        // The hook runs as the process ends, after every test in it has reported.
+        // owner: @joshdaugherty, review: 2027-06-30
+        // @pest-mutate-ignore: RemoveFunctionCall
         \register_shutdown_function($workspace->leave(...));
 
         return $workspace;
@@ -223,7 +226,7 @@ class VerificationWorkspace
         // Read while the Stache still answers from the host's directories
         $diskRoots = $this->localAssetDiskRoots();
 
-        if (! File::makeDirectory($this->root, 0o775, true)) {
+        if (! File::makeDirectory($this->root, recursive: true)) {
             throw new RuntimeException("The directory '{$this->root}' could not be created.");
         }
 
@@ -331,7 +334,7 @@ class VerificationWorkspace
     /**
      * The default connection, and each one behind an Eloquent Statamic repository.
      *
-     * @return list<string|null>
+     * @return array<int, string|null>
      */
     private function writableConnections(): array
     {
@@ -352,7 +355,7 @@ class VerificationWorkspace
             }
         }
 
-        return \array_values(\array_unique($names));
+        return \array_unique($names);
     }
 
     /**
@@ -363,16 +366,15 @@ class VerificationWorkspace
         foreach (Stache::stores() as $store) {
             $this->reloadStore($store);
 
-            $children = $store instanceof AggregateStore ? $store->stores() : null;
-
-            if (! $children instanceof Collection) {
+            if (! $store instanceof AggregateStore) {
                 continue;
             }
 
+            /** @var Collection<array-key, Store> $children */
+            $children = $store->stores();
+
             foreach ($children as $child) {
-                if ($child instanceof Store) {
-                    $this->reloadStore($child);
-                }
+                $this->reloadStore($child);
             }
         }
     }
@@ -384,11 +386,9 @@ class VerificationWorkspace
      */
     private function reloadStore(Store $store): void
     {
+        /** @var Keys $keys */
         $keys = $store->keys();
-
-        if ($keys instanceof Keys) {
-            $keys->load();
-        }
+        $keys->load();
 
         $store->resetMemoizedState();
     }
@@ -405,7 +405,7 @@ class VerificationWorkspace
      */
     private function copyDirectories(array $diskRoots): void
     {
-        $sources = [...\array_values($diskRoots), ...$this->templateDirectories()];
+        $sources = [...$diskRoots, ...$this->templateDirectories()];
 
         $metadata = $this->assetMetadataDirectory();
 
@@ -432,7 +432,7 @@ class VerificationWorkspace
 
             $copied = \is_dir($source)
                 ? File::copyDirectory($source, $copy)
-                : File::makeDirectory($copy, 0o775, true);
+                : File::makeDirectory($copy);
 
             if (! $copied) {
                 throw new RuntimeException("The directory '{$source}' could not be copied to '{$copy}'.");
@@ -540,7 +540,7 @@ class VerificationWorkspace
         }
 
         foreach ($directories as $directory) {
-            if (! str_starts_with(self::normalize($directory).'/', $this->root.'/')) {
+            if (! str_starts_with(self::normalize($directory), $this->root.'/')) {
                 throw new RuntimeException("'{$directory}' is outside the verification workspace.");
             }
         }
@@ -633,7 +633,11 @@ class VerificationWorkspace
     /**
      * Where the blueprints, the fieldsets and the forms are stored now.
      *
+     * The list has no keys of its own, since a namespace may share its name with an asset disk.
+     *
      * @return list<string>
+     *
+     * @throws RuntimeException When the host names no forms directory
      */
     private function templateDirectories(): array
     {
@@ -643,13 +647,21 @@ class VerificationWorkspace
     /**
      * Where the forms are stored now.
      *
-     * @return string The directory, or an empty string when the host names none
+     * An empty path would count as holding every absolute one, so nothing would be copied.
+     *
+     * @return string The directory
+     *
+     * @throws RuntimeException When the host names none
      */
     private function formDirectory(): string
     {
         $forms = config('statamic.forms.forms');
 
-        return \is_string($forms) ? $forms : '';
+        if (! \is_string($forms) || $forms === '') {
+            throw new RuntimeException("The setting 'statamic.forms.forms' names no directory, so the forms cannot be copied.");
+        }
+
+        return $forms;
     }
 
     /**
@@ -658,7 +670,7 @@ class VerificationWorkspace
      * A host may give a namespace, such as `forms`, a directory of its own beside the
      * `default` one. The setting names them, and the repository says where each one is.
      *
-     * @return array<string, string> The directories, in the host's order
+     * @return array<array-key, string> The directories, in the host's order
      */
     private function blueprintDirectories(): array
     {
@@ -669,7 +681,7 @@ class VerificationWorkspace
         foreach (\is_array($configured) ? \array_keys($configured) : ['default'] as $namespace) {
             /** @var string $directory */
             $directory = $repository->namespaceDirectory($namespace);
-            $directories[(string) $namespace] = $directory;
+            $directories[$namespace] = $directory;
         }
 
         return $directories;
