@@ -105,9 +105,19 @@ A relationship field of a provider, location, area of expertise, condition, trea
 
 Warnings of type `block_kept_incomplete` each name a page, a block, its heading and the fields that are empty.
 
-**Cause:** the Find-a-Doc or logo list block has no usable value for those fields in WordPress. The block is imported with them empty.
+**Cause:** the Find-a-Doc, logo list, call-to-action or stacked block has no usable value for those fields in WordPress. The block is imported with them empty.
 
 **Fix:** open the page in the Control Panel and fill in the fields. A block without a heading shows nothing on the front end until then, and a logo list without a category is switched off: choose a category, then turn on **Included in output** for the block. A Find-a-Doc block's description is optional, so an empty one is imported empty and not reported.
+
+A call to action without a body, and a stacked item without one (`items.body`), show on the site without the text, as they do in WordPress. Nothing needs to be fixed for visitors, but the Control Panel asks for the text the next time somebody saves the page. **This needs `uams-web/aether-page-builder` v0.12.2 or later**: an earlier version leaves out the whole block. Earlier versions of the importer wrote "Placeholder Body" or "Placeholder Item Body" there. Importing the page again and overwriting it removes that text.
+
+## The summary reports articles without content
+
+Warnings of type `article_without_content` each name a published knowledge base article, with its title and its WordPress address.
+
+**Cause:** the article has no content in WordPress. It is imported without any, and its page shows no text, as in WordPress.
+
+**Fix:** write the content in the Control Panel, or unpublish the article. A later import that overwrites the article keeps that text for as long as WordPress has none. Earlier versions of the importer wrote "Placeholder Article Content" there, and importing the article again and overwriting it removes that text.
 
 ## The summary reports sections kept without an image
 
