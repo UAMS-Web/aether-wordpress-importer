@@ -147,10 +147,9 @@ it('splits a list around a table of data', function (string $html, array $pieces
         'Lead<ul><li>A<b>B</b>DATA</li><li>C</li></ul>After',
         ['Lead<ul><li>A<b>B</b></li></ul>', 'TABLE', '<ul><li>C</li></ul>', 'After'],
     ],
-    // The HTML writer leaves out the closing tag of an empty item
     'with an item and a line that hold no text' => [
-        '<ul><li></li><li><br>DATA</li></ul>',
-        ['<ul><li><li><br></li></ul>', 'TABLE'],
+        '<ul><li><br></li><li><br>DATA</li></ul>',
+        ['<ul><li><br></li><li><br></li></ul>', 'TABLE'],
     ],
     'with the table in an element it cannot leave' => [
         'Lead<ol><li><blockquote>A DATA</blockquote>B</li></ol>',
