@@ -333,7 +333,7 @@ it('keeps a link a url item when it is not an imported same-site file', function
         'https://other.example.net/report.pdf',
         'docs/report.pdf',
         'https://wp.example.org',
-        'https://statamic.test/files/docs/report.pdf',
+        'asset::files::docs/report.pdf',
     ],
     'a file that was not imported' => [
         'https://wp.example.org/wp-content/uploads/report.pdf',

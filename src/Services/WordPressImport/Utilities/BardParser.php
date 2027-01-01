@@ -143,7 +143,7 @@ class BardParser
         $document = $editor->setContent($html)->getDocument();
         $content = \is_array($document) ? ($document['content'] ?? []) : [];
 
-        return \is_array($content) ? self::wrapRootText(self::dropUntrustedSets($content)) : [];
+        return \is_array($content) ? FileReference::decodeLinks(self::wrapRootText(self::dropUntrustedSets($content))) : [];
     }
 
     /**

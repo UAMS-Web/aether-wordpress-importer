@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Traits;
 
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryReference;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\FileReference;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\TextProcessor;
 
 /**
@@ -369,7 +370,7 @@ trait LinkProcessorUrlReplacementTrait
 
         return EntryReference::isLinkField($handle)
             ? EntryReference::forLinkField($replaced, $value)
-            : $replaced;
+            : FileReference::inMarkup($replaced);
     }
 
     /**

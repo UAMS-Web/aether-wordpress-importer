@@ -11,6 +11,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImport
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetUtils;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlStreamParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\AcfFieldNormalizer;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\FileReference;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagStripper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkHelper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
@@ -242,13 +243,13 @@ class LinkListParser
             );
 
             // Determine if this should be an asset_file type
-            // Check if the processed URL is a Statamic file URL (indicating it was imported)
+            // Check if the processed URL names an imported file (one with a query or fragment stays a link)
             // and the original URL is on the same site as the base blog URL
             $isAssetFile = (
                 LinkProcessor::isFileUrl($originalUrl)
                 && \str_starts_with(
                     $processedUrl,
-                    $this->normalizeTextValue(config('app.url')).'/files/'
+                    FileReference::LINK_FIELD
                 )
                 && AssetUtils::isUrlOnSameSite(
                     $originalUrl,
@@ -258,12 +259,8 @@ class LinkListParser
 
             // Check if this should be an asset_file type (file was imported)
             if ($isAssetFile) {
-                // Extract the asset path from the Statamic URL
-                $assetPath = \str_replace(
-                    $this->normalizeTextValue(config('app.url')).'/files/',
-                    '',
-                    $processedUrl
-                );
+                // Take the asset path from the reference to the file
+                $assetPath = \substr($processedUrl, \strlen(FileReference::LINK_FIELD));
 
                 // Create asset_file type item with imported asset path
                 $item = [

@@ -354,8 +354,11 @@ class LinkProcessor
                 self::$rootLinks[$href] = true;
             }
 
-            // Check if the link points to a supported file type
-            if (self::isFileUrl($href)) {
+            // A query or a fragment, such as `#page=3`, is no part of the file's own address (#1356)
+            [$fileUrl, $ending] = FileReference::split($href);
+
+            // Check if the link points to a supported file type. A script with a query is a page.
+            if (self::isFileUrl($fileUrl) && ($ending === '' || ! \str_ends_with(\strtolower($fileUrl), '.php'))) {
                 // Check if file uploads are disabled
                 if (
                     self::checkUploadsDisabled(
@@ -371,7 +374,7 @@ class LinkProcessor
 
                 // Import the file and get the new path
                 $newPath = $assetImporter->importFile(
-                    $href,
+                    $fileUrl,
                     $statamicSiteHandle,
                     $output,
                     'files',
@@ -381,10 +384,10 @@ class LinkProcessor
                 // Check if the file was successfully imported, rather than
                 // returned as its own URL to link to (#408)
                 if (
-                    ! in_array($newPath, [null, '', $href], true)
+                    ! in_array($newPath, [null, '', $fileUrl], true)
                 ) {
-                    // Generate the new Statamic URL for the imported file
-                    $newUrl = self::getAppUrl().'/files/'.$newPath;
+                    // Link to the imported file by name, so no host is saved
+                    $newUrl = FileReference::TEXT.$newPath.$ending;
 
                     // Update the link's href attribute with the new URL
                     $link->setAttribute(
@@ -463,14 +466,14 @@ class LinkProcessor
         string $wordPressUrl,
         string $wordPressBaseBlogUrl
     ): bool {
-        // Check if the URL is already a Statamic entry reference
+        // Check if the URL is already a Statamic reference, to an entry or to a file
         if (
             \str_starts_with(
                 $wordPressUrl,
-                'statamic://entry::'
+                'statamic://'
             )
         ) {
-            // Return false if the URL is already a Statamic entry reference
+            // Return false if the URL is already a Statamic reference
             return false;
         }
 
@@ -521,14 +524,14 @@ class LinkProcessor
         string $wordPressUrl,
         string $wordPressBaseBlogUrl
     ): bool {
-        // Check if the URL is already a Statamic entry reference
+        // Check if the URL is already a Statamic reference, to an entry or to a file
         if (
             \str_starts_with(
                 $wordPressUrl,
-                'statamic://entry::'
+                'statamic://'
             )
         ) {
-            // Return false if the URL is already a Statamic entry reference
+            // Return false if the URL is already a Statamic reference
             return false;
         }
 
@@ -1282,7 +1285,8 @@ class LinkProcessor
                 $attachmentUrl,
                 $statamicSiteHandle,
                 $assetImporter,
-                $output
+                $output,
+                $fragment ?? ''
             );
         }
 
@@ -1704,13 +1708,15 @@ class LinkProcessor
      * @param  string  $statamicSiteHandle  The Statamic site handle
      * @param  AssetImporter  $assetImporter  Instance for importing files
      * @param  OutputInterface  $output  Console output for logging
-     * @return string The processed file URL if successful, otherwise the original attachment URL
+     * @param  string  $fragment  The fragment of the link, kept after the file (its query names the attachment's page)
+     * @return string A reference to the file if successful, otherwise the original attachment URL
      */
     private function processAttachmentUrlAsFile(
         string $attachmentUrl,
         string $statamicSiteHandle,
         AssetImporter $assetImporter,
-        OutputInterface $output
+        OutputInterface $output,
+        string $fragment = ''
     ): string {
         // Check if file uploads are disabled
         if (
@@ -1748,30 +1754,18 @@ class LinkProcessor
 
         // Check if the file was successfully imported
         if ($newPath !== null && $newPath !== '') {
-            // Generate the new Statamic URL for the imported file
-            $newUrl = self::getAppUrl().'/files/'.$newPath;
+            // Link to the imported file by name, so no host is saved (#1356)
+            $newUrl = FileReference::TEXT.$newPath.$fragment;
 
             // Inform user of successful attachment URL conversion
             $output->writeln("  - <info>Converted attachment link to file: {$attachmentUrl} -> {$newUrl}</info>");
 
-            // Return the new Statamic file URL
+            // Return the reference to the file
             return $newUrl;
         }
 
         // Return the original URL if import failed
         return $attachmentUrl;
-    }
-
-    /**
-     * Gets the application base URL as a string.
-     *
-     * @return string The configured app URL or empty string
-     */
-    private static function getAppUrl(): string
-    {
-        $appUrl = config('app.url');
-
-        return \is_string($appUrl) ? $appUrl : '';
     }
 
     /**

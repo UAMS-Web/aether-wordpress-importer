@@ -14,6 +14,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Utilities\Alignment;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Tiptap\SetMarkupNonce;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\FileReference;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogContextHelper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
@@ -761,7 +762,7 @@ class TableProcessor implements BlockProcessorInterface
                     break;
                 }
 
-                $line[] = $this->getInnerHTML($cell);
+                $line[] = FileReference::inMarkup($this->getInnerHTML($cell));
 
                 // Hold the rest of the cell's span
                 $rowspan = self::rowspanOf($cell);

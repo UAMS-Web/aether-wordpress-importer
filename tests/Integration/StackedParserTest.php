@@ -819,6 +819,6 @@ it('processes the item and footer button URLs through the link processor', funct
     ], $assetImporter);
     $items = is_array($set) && is_array($set['items'] ?? null) ? $set['items'] : [];
 
-    expect([array_column($items, 'button_url'), $set['more_button_url'] ?? null])->toBe([['http://localhost/files/docs/report.pdf'], 'http://localhost/files/docs/report.pdf'])
+    expect([array_column($items, 'button_url'), $set['more_button_url'] ?? null])->toBe([['asset::files::docs/report.pdf'], 'asset::files::docs/report.pdf'])
         ->and($assetImporter->importedFiles)->toBe([[$url, 'default', 'files'], [$url, 'default', 'files']]);
 })->with('stkEntries');

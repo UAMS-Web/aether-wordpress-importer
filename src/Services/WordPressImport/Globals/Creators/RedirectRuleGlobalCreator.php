@@ -18,6 +18,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Globals\BaseGlobal
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryQueryHelper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\FileReference;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagStripper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportProgress;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
@@ -974,6 +975,11 @@ class RedirectRuleGlobalCreator extends BaseGlobalCreator
         unset(
             $entryId
         );
+
+        // A redirect sends the browser to an address, so a file is written as the one it is served at (#1356)
+        if (\str_starts_with($processed, FileReference::TEXT)) {
+            $processed = FileReference::address($processed) ?? $rawTarget;
+        }
 
         // Fall back to a plain URL target with the (possibly rewritten) value
         return [

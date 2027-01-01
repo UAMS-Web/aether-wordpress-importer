@@ -43,7 +43,7 @@ const ONSITE_FILE_URL = 'https://example.org/wp-content/uploads/report.pdf';
 beforeEach(function (): void {
     Http::preventStrayRequests();
     AssetImporter::clearFileCache();
-    config(['app.url' => 'https://statamic.test', 'wordpress-import.upload_files' => true]);
+    config(['wordpress-import.upload_files' => true]);
 
     // Put this site's file in the cache, as an earlier import would leave it
     $key = (new ReflectionMethod(AssetImporter::class, 'generateFileCacheKey'))->invoke(null, ONSITE_FILE_URL, 'files');
@@ -65,7 +65,8 @@ it('keeps a link to a file on another site and points one on this site at its as
     expect($html)->toBe('<a href="'.$expected.'">r</a>');
 })->with([
     'another site' => [OFFSITE_FILE_URL, OFFSITE_FILE_URL],
-    'this site' => [ONSITE_FILE_URL, 'https://statamic.test/files/site_a/report.pdf'],
+    'another site, with a query and a fragment' => [OFFSITE_FILE_URL.'?v=1#page=3', OFFSITE_FILE_URL.'?v=1#page=3'],
+    'this site' => [ONSITE_FILE_URL, 'statamic://asset::files::site_a/report.pdf'],
 ]);
 
 it('keeps an attachment URL to a file on another site and converts one on this site', function (string $method, string $url, string $expected): void {
@@ -75,7 +76,7 @@ it('keeps an attachment URL to a file on another site and converts one on this s
     expect($helper->invoke($target, $url, 'site_a', new AssetImporter(OFFSITE_FILE_BLOG), new BufferedOutput))->toBe($expected);
 })->with([
     'deferred, another site' => ['processAttachmentUrlAsFileForDeferred', OFFSITE_FILE_URL, OFFSITE_FILE_URL],
-    'deferred, this site' => ['processAttachmentUrlAsFileForDeferred', ONSITE_FILE_URL, 'https://statamic.test/files/site_a/report.pdf'],
+    'deferred, this site' => ['processAttachmentUrlAsFileForDeferred', ONSITE_FILE_URL, 'statamic://asset::files::site_a/report.pdf'],
     'immediate, another site' => ['processAttachmentUrlAsFile', OFFSITE_FILE_URL, OFFSITE_FILE_URL],
-    'immediate, this site' => ['processAttachmentUrlAsFile', ONSITE_FILE_URL, 'https://statamic.test/files/site_a/report.pdf'],
+    'immediate, this site' => ['processAttachmentUrlAsFile', ONSITE_FILE_URL, 'statamic://asset::files::site_a/report.pdf'],
 ]);
