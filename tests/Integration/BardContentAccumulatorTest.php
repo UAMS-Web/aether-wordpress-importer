@@ -126,6 +126,10 @@ it('lifts a table out of a figure whose markup has line breaks', function (): vo
     expect(accumulatedPieces("<figure>\n<table><tr><td>1</td></tr></table>\n<figcaption>A</figcaption></figure>"))->toBe(['TABLE']);
 });
 
+it('lifts a table out of a figure whose caption is ahead of it', function (): void {
+    expect(accumulatedPieces('<figure><figcaption>A</figcaption><table><tr><td>1</td></tr></table></figure>'))->toBe(['TABLE']);
+});
+
 it('keeps content of only whitespace to join what follows', function (): void {
     $current = " \n";
     $content = [];
@@ -163,12 +167,12 @@ it('splits a list around a table of data', function (string $html, array $pieces
 
 it('moves each video set out of a list, past the closing comment of its block', function (): void {
     $set = static fn (string $type): string => '<div data-set-type="'.$type.'"></div>';
-    $root = accumulatorRoot("<ul><li>A{$set('youtube')}</li></ul>\n<!-- /wp:list -->{$set('vimeo')}");
+    $root = accumulatorRoot("<ul><li>A{$set('youtube')}</li></ul>\n<!-- /wp:list -->{$set('vimeo')}<div>B</div>");
 
     BardContentAccumulator::liftVideoSets($root);
 
     expect($root->ownerDocument?->saveHTML($root))
-        ->toBe("<div><ul><li>A</li></ul>\n<!-- /wp:list -->{$set('youtube')}{$set('vimeo')}</div>");
+        ->toBe("<div><ul><li>A</li></ul>\n<!-- /wp:list -->{$set('youtube')}{$set('vimeo')}<div>B</div></div>");
 });
 
 it('leaves no empty part beside an image, and keeps the first part of each element with an id', function (): void {
