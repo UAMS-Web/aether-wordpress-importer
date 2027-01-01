@@ -264,8 +264,38 @@ it('refuses a submission without a required field, unless the page may leave the
     'always on the page' => [[], false],
     'hidden' => [['visibility' => 'hidden'], true],
     'administrative' => [['visibility' => 'administrative'], true],
+    'staff-only in the older setting' => [['adminOnly' => true], true],
     'with a display condition' => [['conditionalLogic' => ['actionType' => 'show', 'logicType' => 'all', 'rules' => [
         ['fieldId' => '2', 'operator' => 'is', 'value' => 'Staff'],
     ]]], true],
     'optional' => [['isRequired' => false], true],
 ]);
+
+it('keeps a field that Gravity Forms does not show off the page', function (array $extra, ?string $visibility): void {
+    $field = gfbcCall('createBlueprintField', null, [
+        'id' => 1, 'type' => 'text', 'label' => 'Ticket number', 'defaultValue' => 'None', ...$extra,
+    ], 'contact');
+
+    expect(\data_get($field, 'visibility'))->toBe($visibility)
+        ->and(\data_get($field, 'default'))->toBe('None');
+})->with([
+    'no setting' => [[], null],
+    'an empty setting' => [['visibility' => ''], null],
+    'visible' => [['visibility' => 'visible'], null],
+    'hidden' => [['visibility' => 'hidden'], 'hidden'],
+    'administrative' => [['visibility' => 'administrative'], 'hidden'],
+    'adminOnly' => [['adminOnly' => true], 'hidden'],
+    'adminOnly as text, with an empty setting' => [['adminOnly' => '1', 'visibility' => ''], 'hidden'],
+    'adminOnly turned off' => [['adminOnly' => false], null],
+    'adminOnly as empty text' => [['adminOnly' => ''], null],
+    'adminOnly on a field set to visible since' => [['adminOnly' => true, 'visibility' => 'visible'], null],
+]);
+
+it('marks a hidden section, so that neither its heading nor its instruction is on the page', function (string $visibility): void {
+    $field = gfbcCall('createBlueprintField', null, [
+        'id' => 1, 'type' => 'section', 'label' => 'Office use', 'description' => 'Filled in by staff.', 'visibility' => $visibility,
+    ], 'contact');
+
+    expect(\data_get($field, 'type'))->toBe('subsection')
+        ->and(\data_get($field, 'visibility'))->toBe('hidden');
+})->with(['hidden', 'administrative']);
