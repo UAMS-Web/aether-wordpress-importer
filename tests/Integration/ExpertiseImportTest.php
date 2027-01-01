@@ -517,6 +517,17 @@ it('takes out every row of an area only an earlier import wrote, also under the 
         ->and(expertiseDetails('expertise_values_to_check'))->toBe([]);
 });
 
+it('takes out the rows under the title, the former title and the slug of an area, and no other (#1366)', function (): void {
+    expertiseImportRun([expertisePost(526, 'genes', [], ['title' => 'Genes Clinic', 'content' => '<p>Text.</p>'])]);
+    expertiseSaveRows('genes', array_map(
+        static fn (string $heading): array => ['type' => 'uamsweb_block_content', 'block_heading' => $heading, 'hide_block_heading' => true],
+        ['Genes Clinic', 'genes', 'Genetics', 'Other']
+    ));
+    expertiseImportRun([expertisePost(526, 'genes', [], ['title' => 'Genetics', 'content' => '<p>Text.</p>'])]);
+
+    expect(array_column((array) expertiseData('genes')['page_builder'], 'block_heading'))->toBe(['Other']);
+});
+
 it("takes out the rows an earlier import built, also for a bar that has moved to the area's own bars (#1366)", function (): void {
     $parser = new XmlParser;
     $parser->parse(MigrationApiFixtures::wxr(['expertise' => [], 'attachment' => []], []));
@@ -545,10 +556,10 @@ it('notes text that the blueprint has no field for (#1366)', function (): void {
     $blueprint->setContents(['fields' => [['handle' => 'title', 'field' => ['type' => 'text']]]]);
     $blueprint->save();
 
-    expertiseImportRun([expertisePost(525, 'neurology', [], ['content' => '<p>Text.</p>']), expertisePost(529, 'bare')]);
+    expertiseImportRun([expertisePost(525, 'neurology', [], ['content' => '<p>Text.</p>']), expertisePost(531, 'neurosurgery', [], ['content' => '<p>Text.</p>']), expertisePost(529, 'bare')]);
 
     expect(expertiseDetails('expertise_values_to_check'))
-        ->toBe(['content: the clinical_expertise blueprint has no content field, so the text does not show']);
+        ->toBe(array_fill(0, 2, 'content: the clinical_expertise blueprint has no content field, so the text does not show'));
 });
 
 it('links each related post to the entry it was imported as, and reports a post with no entry', function (): void {

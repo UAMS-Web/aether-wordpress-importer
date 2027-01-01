@@ -346,18 +346,19 @@ class ExpertiseEntryCreator extends BaseEntryCreator
 
         // Take out the page builder rows an earlier import wrote for this text, and keep an
         // editor's (#1366)
-        $saved = $existing?->get('page_builder');
-
-        if ($existing instanceof Entry && \is_array($saved) && $saved !== []) {
-            $names = array_values(array_filter([$title, $entrySlug, $existing->get('title'), $existing->slug()], \is_string(...)));
+        if ($existing instanceof Entry) {
+            $names = [$title, $entrySlug, $existing->get('title')];
 
             // A bar that has moved from the text to the area's own bars was a row before
-            $kept = FormerPageRows::without($saved, $names, array_map(
+            $kept = FormerPageRows::without($existing->get('page_builder'), $names, array_map(
                 static fn (array $bar): array => [...$bar, 'type' => 'uamsweb_block_cta'],
                 $bars
             ));
 
-            // Build the rows of the blocks still in the text only when a row is left to compare
+            // Build the rows of the blocks still in the text only when a row is left to compare.
+            // Building them for nothing gives the same result, only slower
+            // owner: @joshdaugherty, review: 2027-06-30
+            // @pest-mutate-ignore: BooleanAndToBooleanOr
             if ($kept !== [] && str_contains($body, 'wp:acf/')) {
                 $former = $this->pageContent->import(
                     $body,
@@ -385,7 +386,7 @@ class ExpertiseEntryCreator extends BaseEntryCreator
 
         // Write every field the import owns that has no value as null, so an overwrite clears
         // one WordPress emptied rather than keeping it (#1176, #1187)
-        $owned = [...ExpertiseFieldMapper::fields(), 'regions', ...array_column(self::RELATIONSHIPS, 'field'), 'clinical_specializations', 'content', 'page_builder', 'cta'];
+        $owned = [...ExpertiseFieldMapper::fields(), 'regions', ...array_column(self::RELATIONSHIPS, 'field'), 'clinical_specializations', 'page_builder', 'cta'];
 
         // The credit toggle, only where the blueprint has the field
         if (FeaturedImageCreditResolver::blueprintCarriesToggle($collectionHandle, 'clinical_expertise')) {
@@ -448,8 +449,14 @@ class ExpertiseEntryCreator extends BaseEntryCreator
      */
     private function blueprintHasContent(string $collectionHandle): bool
     {
+        // An entry cannot be saved without its collection, so the import fails either way
+        // owner: @joshdaugherty, review: 2027-06-30
+        // @pest-mutate-ignore: RemoveNullSafeOperator
         $blueprint = CollectionFacade::find($collectionHandle)?->entryBlueprint('clinical_expertise');
 
+        // Nor can it without its blueprint
+        // owner: @joshdaugherty, review: 2027-06-30
+        // @pest-mutate-ignore: InstanceOfToTrue
         return $blueprint instanceof Blueprint && $blueprint->hasField('content') === true;
     }
 

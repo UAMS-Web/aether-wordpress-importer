@@ -16,7 +16,7 @@ it('leaves out loose text under a hidden title, and a row like an imported one',
 ]);
 
 it('keeps any other row', function (mixed $row): void {
-    expect(FormerPageRows::without([$row], ['Allergy'], [['type' => 'uamsweb_block_cta', 'block_heading' => 'Refer'], ['type' => 'uamsweb_block_rss'], 'no row']))
+    expect(FormerPageRows::without([$row], ['Allergy', '7', null], [['type' => 'uamsweb_block_cta', 'block_heading' => '8'], ['type' => 'uamsweb_block_cta', 'block_heading' => 'Refer'], ['type' => 'uamsweb_block_rss'], 'no row']))
         ->toBe([$row]);
 })->with([
     'the title, shown' => [['type' => 'uamsweb_block_content', 'block_heading' => 'Allergy', 'hide_block_heading' => false]],
@@ -25,6 +25,9 @@ it('keeps any other row', function (mixed $row): void {
     'the heading of an imported row on another type' => [['type' => 'uamsweb_block_content', 'block_heading' => 'Refer']],
     'the heading of an imported row, hidden' => [['type' => 'uamsweb_block_cta', 'block_heading' => 'Refer', 'hide_block_heading' => true]],
     'the type of an imported row with no heading' => [['type' => 'uamsweb_block_rss']],
+    'a heading that only equals the title as a number' => [['type' => 'uamsweb_block_content', 'block_heading' => '07', 'hide_block_heading' => true]],
+    'a heading that only equals an imported one as a number' => [['type' => 'uamsweb_block_cta', 'block_heading' => '08']],
+    'no heading, hidden, for an area saved without a title' => [['type' => 'uamsweb_block_content', 'hide_block_heading' => true]],
     'a value that is no row' => ['text'],
 ]);
 
