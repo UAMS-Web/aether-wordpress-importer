@@ -13,6 +13,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\AcfField
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\BardParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagStripper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImageProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\IncompleteBlockReporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkHelper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogContextHelper;
@@ -35,11 +36,6 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WpAutoP;
  */
 class CtaParser
 {
-    /**
-     * The body set when the heading and an action are set but the body is empty.
-     */
-    private const string PLACEHOLDER_BODY = "<p>Placeholder Body \u{2014} Please Replace</p>";
-
     /**
      * Instance of BardParser for processing WYSIWYG content into Bard format.
      */
@@ -210,27 +206,24 @@ class CtaParser
         // Normalize field names using AcfFieldNormalizer
         $normalizedData = AcfFieldNormalizer::normalize($data, $this->getFieldMappings());
 
-        // Set a placeholder body when the heading has a value, the body is empty, and an action is set
-        $bodyValue = $this->stringFromValue($normalizedData['cta_bar_body'] ?? '');
-        if (
-            $this->hasValue($normalizedData['cta_bar_heading'] ?? '')
-            && ! $this->hasValue($bodyValue)
-            && $this->shouldSetPlaceholderBody($normalizedData)
-        ) {
-            $bodyValue = self::PLACEHOLDER_BODY;
-        }
-
         // Map basic fields using normalized data
         $heading = HtmlTagStripper::strip(
             $this->stringFromValue($normalizedData['cta_bar_heading'] ?? '')
         );
+        $bodyValue = $this->stringFromValue($normalizedData['cta_bar_body'] ?? '');
         $bodyContent = $this->processBody(
-            $bodyValue,
+            \trim($bodyValue) !== '' ? $bodyValue : '',
             $site,
             $assetImporter,
             $output,
             $terms
         );
+
+        // A block with a heading and no body prints without it, as in WordPress. The Control Panel
+        // asks for the body, so name the page for an editor (#1376)
+        if ($heading !== '') {
+            IncompleteBlockReporter::report('acf/cta', $site, null, $heading, ['body' => $bodyContent]);
+        }
 
         // Action type handling: anything but a URL or a phone is no action
         $actionType = $normalizedData['cta_bar_action_type'] ?? 'url';
@@ -444,79 +437,6 @@ class CtaParser
         VideoIframes::withoutSets(static fn () => VideoIframes::report($bodyContent, $body));
 
         return $body;
-    }
-
-    /**
-     * Checks if a value has content (is not empty after trimming).
-     *
-     * For arrays, checks if the array is not empty. For scalars, checks if the
-     * trimmed string form is not empty. Anything else has no content.
-     *
-     * @param  mixed  $value  The value to check
-     * @return bool True if the value has content, false otherwise
-     */
-    private function hasValue(
-        mixed $value
-    ): bool {
-        // Return whether array is not empty
-        if (\is_array($value)) {
-            return $value !== [];
-        }
-
-        // Return whether a scalar converted to a trimmed string has content
-        if (\is_scalar($value)) {
-            return \trim((string) $value) !== '';
-        }
-
-        // Return false for unsupported types
-        return false;
-    }
-
-    /**
-     * Determines if placeholder body should be set based on action type scenarios.
-     *
-     * Checks if one of three scenarios is met:
-     *   - Scenario 1: action_type is empty, button_text has value, button_url has
-     *     value
-     *   - Scenario 2: action_type is 'url', button_text has value, button_url has
-     *     value
-     *   - Scenario 3: action_type is 'phone', phone has value
-     *
-     * @param  array<int|string, mixed>  $normalizedData  The normalized ACF field data
-     * @return bool True if placeholder body should be set, false otherwise
-     */
-    private function shouldSetPlaceholderBody(
-        array $normalizedData
-    ): bool {
-        $actionType = $normalizedData['cta_bar_action_type'] ?? '';
-
-        // Scenarios 1 and 2: no action type or a URL action, with button text and a URL
-        if (
-            (! $this->hasValue($actionType) || $actionType === 'url')
-            && $this->hasValue($normalizedData['cta_bar_button_text'] ?? '')
-            && $this->hasButtonUrl($normalizedData['cta_bar_button_url'] ?? '')
-        ) {
-            return true;
-        }
-
-        // Scenario 3: a phone action with a phone
-        return $actionType === 'phone'
-            && $this->hasValue($normalizedData['cta_bar_phone'] ?? '');
-    }
-
-    /**
-     * Checks if a button URL value has content.
-     *
-     * Handles both array structures (with 'url' key) and string values.
-     *
-     * @param  mixed  $buttonUrl  The button URL value (array or string)
-     * @return bool True if the button URL has content, false otherwise
-     */
-    private function hasButtonUrl(
-        mixed $buttonUrl
-    ): bool {
-        // Check the URL inside an array, and the value itself otherwise
-        return $this->hasValue(\is_array($buttonUrl) ? ($buttonUrl['url'] ?? null) : $buttonUrl);
     }
 
     /**

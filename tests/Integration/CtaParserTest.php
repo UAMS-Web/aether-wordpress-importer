@@ -11,6 +11,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\CtaParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\BardParser;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\ShortcodeProcessor;
@@ -20,7 +21,7 @@ use UAMSWeb\Aether\WordPressImporter\Tests\Support\FakeAssetImporter;
 
 /**
  * Tests that `CtaParser` maps an ACF CTA Bar block, through either entry point,
- * onto the `uamsweb_block_cta` set: the body pipeline, the placeholder body,
+ * onto the `uamsweb_block_cta` set: the body pipeline, a missing body,
  * the action type and its fields, the layout fields, and the background image
  * with the warning a failed import logs.
  *
@@ -34,10 +35,12 @@ uses(StatamicTestCase::class);
 beforeEach(function (): void {
     Http::fake(['*' => Http::response('', 404)]);
     ProcessingContext::clearWordPressPageLink();
+    ImportWarningManager::clearWarnings();
 });
 
 afterEach(function (): void {
     ProcessingContext::clearWordPressPageLink();
+    ImportWarningManager::clearWarnings();
     ProcessingContext::setStatamicEntryId(null);
     ProcessingContext::setCollectionHandle(null);
     ProcessingContext::clearXmlPath();
@@ -412,9 +415,22 @@ it('runs the body through shortcodes, wpautop, links and Bard, in order', functi
         ->and($calls->calls[5][1])->toBe(['L(A(x <sc>a</sc> y <sc>b</sc> <sc>a</sc>))']);
 })->with('ctaEntries');
 
-it('fills an empty body with a placeholder when the heading and an action are set', function (string $entry, array $data): void {
-    expect(ctaParse($entry, array_merge(['cta_bar_heading' => 'Heading'], $data))['body'] ?? null)
-        ->toBe([['html' => "L(A(<p>Placeholder Body \u{2014} Please Replace</p>))"]]);
+it('keeps an empty body empty and names the block, whatever its action', function (string $entry, array $data): void {
+    ProcessingContext::setWordPressPageLink('https://example.test/page/');
+    $calls = new CtaCalls;
+
+    expect(ctaParse($entry, array_merge(['cta_bar_heading' => 'Heading'], $data), null, $calls)['body'] ?? null)->toBe([])
+        ->and($calls->calls)->toBe([]);
+
+    $warnings = ImportWarningManager::getWarnings('content', 'block_kept_incomplete');
+    expect($warnings)->toHaveCount(1)
+        ->and($warnings[0])->toMatchArray([
+            'site' => 'default',
+            'page_url' => 'https://example.test/page/',
+            'block' => 'acf/cta',
+            'heading' => 'Heading',
+            'empty_fields' => 'body',
+        ]);
 })->with('ctaEntries')->with([
     'no action type, with button text and a URL' => [['cta_bar_button_text' => 'Go', 'cta_bar_button_url' => ['url' => 'https://example.org/']]],
     'an empty action type, with a string URL' => [['cta_bar_action_type' => '', 'cta_bar_button_text' => 'Go', 'cta_bar_button_url' => 'https://example.org/']],
@@ -424,28 +440,29 @@ it('fills an empty body with a placeholder when the heading and an action are se
     'a URL action with array text' => [['cta_bar_action_type' => 'url', 'cta_bar_button_text' => ['x'], 'cta_bar_button_url' => 'https://example.org/']],
     'a phone action' => [['cta_bar_action_type' => 'phone', 'cta_bar_phone' => '555-0100']],
     'an object action type, which reads as none' => [['cta_bar_action_type' => new stdClass, 'cta_bar_button_text' => 'Go', 'cta_bar_button_url' => 'https://example.org/']],
+    'no action and no button text' => [['cta_bar_button_url' => 'https://example.org/']],
+    'no action and no button URL' => [['cta_bar_button_text' => 'Go']],
+    'no action and a URL array without a URL' => [['cta_bar_button_text' => 'Go', 'cta_bar_button_url' => ['url' => ' ']]],
+    'no action and a URL array without a url key' => [['cta_bar_button_text' => 'Go', 'cta_bar_button_url' => ['target' => '_self']]],
+    'a URL action without button text' => [['cta_bar_action_type' => 'url', 'cta_bar_button_url' => 'https://example.org/']],
+    'a URL action without a URL' => [['cta_bar_action_type' => 'url', 'cta_bar_button_text' => 'Go']],
+    'a phone action without a phone' => [['cta_bar_action_type' => 'phone', 'cta_bar_phone' => '']],
+    'a phone action with a URL' => [['cta_bar_action_type' => 'phone', 'cta_bar_button_text' => 'Go', 'cta_bar_button_url' => 'https://example.org/']],
+    'a none action' => [['cta_bar_action_type' => 'none', 'cta_bar_button_text' => 'Go', 'cta_bar_button_url' => 'https://example.org/', 'cta_bar_phone' => '1']],
     'a body of whitespace' => [['cta_bar_body' => '  ', 'cta_bar_action_type' => 'phone', 'cta_bar_phone' => '555-0100']],
 ]);
 
-it('leaves an empty body empty when the placeholder conditions are not met', function (string $entry, array $data): void {
+it('names no block that has no heading, because it prints nothing either way', function (string $entry, array $data): void {
     $calls = new CtaCalls;
 
     expect(ctaParse($entry, $data, null, $calls)['body'] ?? null)->toBe([])
-        ->and($calls->calls)->toBe([]);
+        ->and($calls->calls)->toBe([])
+        ->and(ImportWarningManager::getWarnings('content', 'block_kept_incomplete'))->toBe([]);
 })->with('ctaEntries')->with([
     'no heading' => [['cta_bar_action_type' => 'phone', 'cta_bar_phone' => '555-0100']],
     'a heading of whitespace' => [['cta_bar_heading' => ' ', 'cta_bar_action_type' => 'phone', 'cta_bar_phone' => '555-0100']],
     'a heading that is not scalar' => [['cta_bar_heading' => null, 'cta_bar_action_type' => 'phone', 'cta_bar_phone' => '555-0100']],
-    'no action and no button text' => [['cta_bar_heading' => 'H', 'cta_bar_button_url' => 'https://example.org/']],
-    'no action and no button URL' => [['cta_bar_heading' => 'H', 'cta_bar_button_text' => 'Go']],
-    'no action and a URL array without a URL' => [['cta_bar_heading' => 'H', 'cta_bar_button_text' => 'Go', 'cta_bar_button_url' => ['url' => ' ']]],
-    'no action and a URL array without a url key' => [['cta_bar_heading' => 'H', 'cta_bar_button_text' => 'Go', 'cta_bar_button_url' => ['target' => '_self']]],
     'a heading of false' => [['cta_bar_heading' => false, 'cta_bar_action_type' => 'phone', 'cta_bar_phone' => '555-0100']],
-    'a URL action without button text' => [['cta_bar_heading' => 'H', 'cta_bar_action_type' => 'url', 'cta_bar_button_url' => 'https://example.org/']],
-    'a URL action without a URL' => [['cta_bar_heading' => 'H', 'cta_bar_action_type' => 'url', 'cta_bar_button_text' => 'Go']],
-    'a phone action without a phone' => [['cta_bar_heading' => 'H', 'cta_bar_action_type' => 'phone', 'cta_bar_phone' => '']],
-    'a phone action with a URL' => [['cta_bar_heading' => 'H', 'cta_bar_action_type' => 'phone', 'cta_bar_button_text' => 'Go', 'cta_bar_button_url' => 'https://example.org/']],
-    'a none action' => [['cta_bar_heading' => 'H', 'cta_bar_action_type' => 'none', 'cta_bar_button_text' => 'Go', 'cta_bar_button_url' => 'https://example.org/', 'cta_bar_phone' => '1']],
 ]);
 
 it('keeps a body that has content', function (string $entry): void {
@@ -454,7 +471,8 @@ it('keeps a body that has content', function (string $entry): void {
         'cta_bar_body' => 'Real',
         'cta_bar_action_type' => 'phone',
         'cta_bar_phone' => '555-0100',
-    ])['body'] ?? null)->toBe([['html' => 'L(A(Real))']]);
+    ])['body'] ?? null)->toBe([['html' => 'L(A(Real))']])
+        ->and(ImportWarningManager::getWarnings('content', 'block_kept_incomplete'))->toBe([]);
 })->with('ctaEntries');
 
 it('falls back to no action for an action type it does not know', function (string $entry, mixed $actionType): void {

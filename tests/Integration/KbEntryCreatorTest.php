@@ -1320,21 +1320,101 @@ describe('articles', function (): void {
         expect(kbEntry('blank')->get('title'))->toBe('Untitled');
     });
 
-    it('gives a published article with no content placeholder text, and a draft none', function (string $status, mixed $content, bool $published): void {
-        kbEntryRun(kbEntryExport([kbEntryTopic('5', 'billing')], [kbEntryArticle('901', ['billing'], ['slug' => 'empty', 'content' => '', 'status' => $status])]));
+    it('imports an article with no content without any, and names a published one', function (string $status, string $content, int $named): void {
+        kbEntryRun(kbEntryExport([kbEntryTopic('5', 'billing')], [kbEntryArticle('901', ['billing'], ['slug' => 'empty', 'title' => 'Empty', 'content' => $content, 'status' => $status])]));
 
-        expect(kbEntry('empty')->get('content'))->toBe($content)
-            ->and(kbEntry('empty')->published())->toBe($published);
+        $warnings = ImportWarningManager::getWarnings('content', 'article_without_content');
+        expect(kbEntry('empty')->get('content'))->toBeIn([null, []])
+            ->and(kbEntry('empty')->published())->toBe($status === 'publish')
+            ->and($warnings)->toHaveCount($named);
+
+        if ($named === 1) {
+            expect($warnings[0])->toBe([
+                'site' => 'default',
+                'page_url' => 'https://example.test/kb/901/',
+                'title' => 'Empty',
+                'reason' => 'WordPress has no content for this article. It was imported without any, for an editor to write.',
+            ]);
+        }
     })->with([
-        'published' => ['publish', [['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => "Placeholder Article Content \u{2014} Please Replace"]], 'attrs' => []]], true],
-        'a draft' => ['draft', null, false],
+        'published' => ['publish', '', 1],
+        'published, with spaces only' => ['publish', " \n ", 1],
+        'a draft' => ['draft', '', 0],
     ]);
+
+    it('names no article that has content', function (): void {
+        kbEntryRun(kbEntryExport([kbEntryTopic('5', 'billing')], [kbEntryArticle('901', ['billing'], ['slug' => 'full'])]));
+
+        expect(kbEntry('full')->get('content'))->not->toBeEmpty()
+            ->and(ImportWarningManager::getWarnings('content', 'article_without_content'))->toBe([]);
+    });
+
+    it('treats the stored text of an article with no content, on a second import, by who wrote it', function (string $behavior, array $texts, bool $kept): void {
+        $export = kbEntryExport([kbEntryTopic('5', 'billing')], [kbEntryArticle('901', ['billing'], ['slug' => 'empty', 'content' => ''])]);
+        kbEntryRun($export);
+        $stored = array_map(static fn (mixed $text): array => ['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => $text]]], $texts);
+        $article = kbEntry('empty');
+        $article->set('content', $stored);
+        $article->save();
+        ImportWarningManager::clearWarnings();
+
+        $creator = new KbEntryTestCreator;
+        $creator->setEntryOverwriteBehavior($behavior);
+        kbEntryRun($export, creator: $creator);
+
+        expect(kbEntry('empty')->get('content') ?? [])->toBe($kept ? $stored : []);
+
+        // An article that holds an editor's text needs nobody's attention
+        $written = $kept && $texts !== ["Placeholder Article Content \u{2014} Please Replace"];
+        expect(ImportWarningManager::getWarnings('content', 'article_without_content'))->toHaveCount($written ? 0 : 1);
+    })->with([
+        'the text an earlier import wrote is removed' => ['Overwrite matching files', ["Placeholder Article Content \u{2014} Please Replace"], false],
+        'an editor wrote it' => ['Overwrite matching files', ['Written by an editor.'], true],
+        'an editor wrote below the earlier text' => ['Overwrite matching files', ["Placeholder Article Content \u{2014} Please Replace", 'More.'], true],
+        'the stored article has no text either' => ['Overwrite matching files', [], false],
+        'a skipped article that an editor wrote' => ['Skip matching files', ['Written by an editor.'], true],
+        'a skipped article keeps what it has' => ['Skip matching files', ["Placeholder Article Content \u{2014} Please Replace"], true],
+    ]);
+
+    it('names an additional article without content, beside one an editor wrote', function (): void {
+        $export = kbEntryExport([kbEntryTopic('5', 'billing')], [kbEntryArticle('901', ['billing'], ['slug' => 'empty', 'content' => ''])]);
+        kbEntryRun($export);
+        $stored = [['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'Written by an editor.']]]];
+        $article = kbEntry('empty');
+        $article->set('content', $stored);
+        $article->save();
+        ImportWarningManager::clearWarnings();
+
+        $creator = new KbEntryTestCreator;
+        $creator->setEntryOverwriteBehavior('Create an additional file');
+        $storedId = kbEntryId('empty');
+        kbEntryRun($export, creator: $creator);
+        $written = EntryFacade::find($storedId);
+
+        expect(ImportWarningManager::getWarnings('content', 'article_without_content'))->toHaveCount(1)
+            ->and($written instanceof Entry ? $written->get('content') : null)->toBe($stored);
+    });
+
+    it('replaces the stored text of an article that has content', function (): void {
+        $export = kbEntryExport([kbEntryTopic('5', 'billing')], [kbEntryArticle('901', ['billing'], ['slug' => 'full'])]);
+        kbEntryRun($export);
+        $article = kbEntry('full');
+        $imported = $article->get('content');
+        $article->set('content', [['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'Written by an editor.']]]]);
+        $article->save();
+
+        $creator = new KbEntryTestCreator;
+        $creator->setEntryOverwriteBehavior('Overwrite matching files');
+        kbEntryRun($export, creator: $creator);
+
+        expect(kbEntry('full')->get('content'))->toBe($imported);
+    });
 
     it('reads a missing status as published', function (): void {
         kbEntryRun(kbEntryExport([kbEntryTopic('5', 'billing')], [kbEntryArticle('901', ['billing'], ['slug' => 'nostatus', 'status' => null, 'content' => ''])]));
 
         expect(kbEntry('nostatus')->published())->toBeTrue()
-            ->and(kbEntry('nostatus')->get('content'))->not->toBe([]);
+            ->and(ImportWarningManager::getWarnings('content', 'article_without_content'))->toHaveCount(1);
     });
 
     it('leaves a gated article unpublished', function (): void {
