@@ -160,6 +160,10 @@ Once the import has finished, run these in the host application you imported int
    - `Worker STOPPED Memory limit exceeded`: jobs are still waiting. Run the command again, with a higher `--memory` value if it stops the same way.
 3. `php artisan content:backfill-location-regions --dry-run` lists the locations still without a region and queues nothing. Each one left has one of three reasons: the worker in step 2 stopped before the queue was empty, the coordinate falls in no region, or the job failed, which the application log records as `BackfillLocationRegion: failed to backfill region`.
 
+## A page on the marketing template
+
+A page on one of three WordPress templates, `templates/modules.php`, `templates/page_landing.php` and `templates/marketing.php`, becomes a `landing_page` entry. The marketing template removes the primary menu and the list of child pages in WordPress, so its pages import with **Hide Primary Navigation** (`hide_primary_nav` in `header_marketing_landing_page`) and **Hide Related Page Menu (Children)** (`hide_child_menu`) switched on, whatever the page's own child menu option says. Overwriting a page that has left the template clears both.
+
 ## Values that name their organization
 
 Matching a location's or provider's organizations reads the entry's role, slug and title. Some WordPress values cannot be matched that way, so each names one `organizations` entry by its ID:

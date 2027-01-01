@@ -790,6 +790,16 @@ class FieldMapper
             ];
         }
 
+        // The marketing template removes the primary menu and the child page list, whatever the
+        // page's own options say. This follows the loop, so the postmeta order does not matter (#1349).
+        if (($metaData['_wp_page_template'] ?? null) === 'templates/marketing.php') {
+            $landingHeader = \is_array($data['header_marketing_landing_page'] ?? null)
+                ? $data['header_marketing_landing_page']
+                : [];
+            $data['header_marketing_landing_page'] = [...$landingHeader, 'hide_primary_nav' => true];
+            $data['hide_child_menu'] = true;
+        }
+
         // Write each owned field with no value as null, so an overwrite clears it (#1215).
         // This follows the landing-page default, which fills a field that is not set.
         foreach ($this->ownedFields() as $field) {
