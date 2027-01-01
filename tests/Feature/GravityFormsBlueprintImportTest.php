@@ -111,6 +111,8 @@ afterEach(function (): void {
         'resources/forms/*gravity*.yaml',
         'resources/blueprints/forms/*test*.yaml',
         'resources/blueprints/forms/*gravity*.yaml',
+        'resources/forms/blueprints/*test*.yaml',
+        'resources/forms/blueprints/*gravity*.yaml',
     ];
     $this::cleanupItemsWithNormalizedVersions(
         $customGlobPatterns,

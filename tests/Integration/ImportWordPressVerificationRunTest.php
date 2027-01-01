@@ -24,11 +24,13 @@ use Statamic\Facades\Fieldset;
 use Statamic\Facades\Glide;
 use Statamic\Facades\Path;
 use Statamic\Facades\Stache;
+use Statamic\Fields\BlueprintRepository;
 use Statamic\Filesystem\FlysystemAdapter;
 use Statamic\Globals\GlobalSet as ConcreteGlobalSet;
 use Statamic\Stache\Stores\Store;
 use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
 use Symfony\Component\Console\Output\BufferedOutput;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\GravityForms\FormBlueprintCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentRoot;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\VerificationWorkspace;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
@@ -288,7 +290,7 @@ it('leaves the directories unchanged when the run fails partway', function (): v
         }
     });
 
-    expect(fn () => verifyRun(true))->toThrow(RuntimeException::class, 'the source failed mid-run')
+    expect(fn (): array => verifyRun(true))->toThrow(RuntimeException::class, 'the source failed mid-run')
         ->and($savedTo)->toHaveCount(2)
         ->and($savedTo[0])->toContain('wordpress-import-verify-')
         ->and(\is_dir(\dirname($savedTo[0])))->toBeFalse()
@@ -416,10 +418,13 @@ it('does nothing the second time it is left', function (): void {
     $workspace->leave();
 
     config(['statamic.stache.cache_store' => 'set-after-leaving']);
+    $blueprints = Blueprint::directory().'-set-after-leaving';
+    Blueprint::setDirectory($blueprints);
     $second = $workspace->leave();
 
     expect($second)->toBeTrue()
-        ->and(config('statamic.stache.cache_store'))->toBe('set-after-leaving');
+        ->and(config('statamic.stache.cache_store'))->toBe('set-after-leaving')
+        ->and(Blueprint::directory())->toBe($blueprints);
 
     config(['statamic.stache.cache_store' => 'verify_file']);
 });
@@ -512,7 +517,7 @@ it('reports a copy that fails with a PHP warning as a refusal', function (): voi
         }
     });
 
-    expect(fn () => VerificationWorkspace::enter())->toThrow(RuntimeException::class, 'copy(): Permission denied');
+    expect(fn (): VerificationWorkspace => VerificationWorkspace::enter())->toThrow(RuntimeException::class, 'copy(): Permission denied');
 });
 
 it('puts everything back when the setup fails partway', function (): void {
@@ -525,7 +530,7 @@ it('puts everything back when the setup fails partway', function (): void {
         }
     });
 
-    expect(fn () => VerificationWorkspace::enter())->toThrow(RuntimeException::class, 'the disk would not move')
+    expect(fn (): VerificationWorkspace => VerificationWorkspace::enter())->toThrow(RuntimeException::class, 'the disk would not move')
         ->and(Stache::stores()->map(fn ($store) => $store->directory())->all())->toBe($directories)
         ->and(config('statamic.stache.cache_store'))->toBe('verify_file')
         ->and(DB::connection()->transactionLevel())->toBe(0);
@@ -590,3 +595,148 @@ it('names the workspace with one separator when the temporary directory ends in 
     'a trailing separator' => ['/'],
     'two trailing separators' => ['//'],
 ]);
+
+/**
+ * Give the host a list of blueprint directories, as `statamic.system.blueprints_path` allows.
+ *
+ * @param  array<string, string>  $directories  The directories, keyed by namespace
+ */
+function verifyBlueprintDirectories(array $directories): void
+{
+    config(['statamic.system.blueprints_path' => $directories]);
+    resolve(BlueprintRepository::class)->setDirectories($directories);
+}
+
+/**
+ * Where a blueprint namespace is stored now.
+ *
+ * @param  string  $namespace  The namespace
+ * @return string The directory
+ */
+function verifyBlueprintDirectory(string $namespace): string
+{
+    /** @var string $directory */
+    $directory = resolve(BlueprintRepository::class)->namespaceDirectory($namespace);
+
+    return $directory;
+}
+
+describe('a host with a directory of its own for form blueprints (#1375)', function (): void {
+    dataset('form blueprint directories', [
+        'inside the forms directory' => ['forms/blueprints'],
+        'beside the other blueprints' => ['form-blueprints'],
+        'inside the blueprints directory' => ['blueprints/of-forms'],
+    ]);
+
+    it('reads and writes the copy of that directory, and puts it back', function (string $path): void {
+        $default = Blueprint::directory();
+        $forms = Path::tidy(\dirname($default).'/'.$path);
+        $creator = new FormBlueprintCreator;
+
+        // The form directory first, or Statamic takes one inside the default directory for part of that
+        verifyBlueprintDirectories(['forms' => $forms, 'default' => $default]);
+        $creator->createBasicBlueprint('kept_form', 'Kept');
+        $saved = (string) \file_get_contents($forms.'/kept_form.yaml');
+
+        $workspace = VerificationWorkspace::enter();
+
+        try {
+            $copy = verifyBlueprintDirectory('forms');
+            $found = $creator->blueprintExists('kept_form');
+            \file_put_contents($copy.'/kept_form.yaml', 'title: Changed');
+            $creator->createBasicBlueprint('new_form', 'New');
+
+            expect($copy)->toStartWith($workspace->root().'/')
+                ->and(Blueprint::directory())->toStartWith($workspace->root().'/')
+                ->and($found)->toBeTrue()
+                ->and(\is_file($copy.'/new_form.yaml'))->toBeTrue();
+        } finally {
+            $workspace->leave();
+        }
+
+        expect(verifyBlueprintDirectory('forms'))->toBe($forms)
+            ->and(Blueprint::directory())->toBe($default)
+            ->and(\file_get_contents($forms.'/kept_form.yaml'))->toBe($saved)
+            ->and(\is_file($forms.'/new_form.yaml'))->toBeFalse();
+    })->with('form blueprint directories');
+
+    it('keeps one copy of a directory inside the forms directory', function (): void {
+        $default = Blueprint::directory();
+        verifyBlueprintDirectories(['default' => $default, 'forms' => \dirname($default).'/forms/blueprints']);
+
+        $workspace = VerificationWorkspace::enter();
+        $nested = verifyBlueprintDirectory('forms');
+        $forms = config()->string('statamic.forms.forms');
+        $workspace->leave();
+
+        expect($nested)->toBe($forms.'/blueprints');
+    });
+
+    it('puts every directory back when the setup fails partway', function (): void {
+        $default = Blueprint::directory();
+        $forms = Path::tidy(\dirname($default).'/form-blueprints');
+        verifyBlueprintDirectories(['default' => $default, 'forms' => $forms]);
+
+        // The disks move after the blueprints
+        $calls = 0;
+        $moved = '';
+        Storage::shouldReceive('forgetDisk')->andReturnUsing(function () use (&$calls, &$moved): void {
+            if (++$calls === 1) {
+                $moved = verifyBlueprintDirectory('forms');
+
+                throw new RuntimeException('the disk would not move');
+            }
+        });
+
+        expect(fn (): VerificationWorkspace => VerificationWorkspace::enter())->toThrow(RuntimeException::class, 'the disk would not move')
+            ->and($moved)->not->toBe($forms)
+            ->and(verifyBlueprintDirectory('forms'))->toBe($forms)
+            ->and(Blueprint::directory())->toBe($default);
+    });
+
+    it('names no copy so that it begins the name of another', function (): void {
+        // Statamic takes the first blueprint directory a file's path begins with, so a copy named
+        // `1` would claim the files of a copy named `10`
+        $default = Blueprint::directory();
+        $directories = ['default' => $default];
+
+        foreach (\range('a', 'n') as $name) {
+            $directories[$name] = \dirname($default).'/only-'.$name;
+        }
+
+        verifyBlueprintDirectories($directories);
+
+        $workspace = VerificationWorkspace::enter();
+        $copies = \glob($workspace->root().'/*');
+        \assert($copies !== false);
+        $workspace->leave();
+
+        $claimed = [];
+
+        foreach ($copies as $copy) {
+            foreach ($copies as $other) {
+                if ($other !== $copy && str_starts_with($other, $copy)) {
+                    $claimed[] = $other;
+                }
+            }
+        }
+
+        expect(\count($copies))->toBeGreaterThan(14)
+            ->and($claimed)->toBe([]);
+    });
+
+    it('saves the blueprint of an imported form there, and finds it on the next import', function (string $path): void {
+        $default = Blueprint::directory();
+        $forms = Path::tidy(\dirname($default).'/'.$path);
+        verifyBlueprintDirectories(['forms' => $forms, 'default' => $default]);
+
+        $creator = new FormBlueprintCreator;
+        $before = $creator->blueprintExists('new_form');
+        $creator->createBasicBlueprint('new_form', 'New');
+
+        expect($before)->toBeFalse()
+            ->and(\is_file($forms.'/new_form.yaml'))->toBeTrue()
+            ->and(\is_file($default.'/forms/new_form.yaml'))->toBeFalse()
+            ->and((new FormBlueprintCreator)->blueprintExists('new_form'))->toBeTrue();
+    })->with('form blueprint directories');
+});

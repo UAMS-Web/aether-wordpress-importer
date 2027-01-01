@@ -17,11 +17,11 @@ use RuntimeException;
 use Statamic\Assets\AssetContainer as StatamicAssetContainer;
 use Statamic\Facades\AssetContainer;
 use Statamic\Facades\Blink;
-use Statamic\Facades\Blueprint;
 use Statamic\Facades\Fieldset;
 use Statamic\Facades\Glide;
 use Statamic\Facades\Path;
 use Statamic\Facades\Stache;
+use Statamic\Fields\BlueprintRepository;
 use Statamic\Stache\Stores\AggregateStore;
 use Statamic\Stache\Stores\Keys;
 use Statamic\Stache\Stores\Store;
@@ -127,9 +127,11 @@ class VerificationWorkspace
     private array $heldConnections = [];
 
     /**
-     * The blueprint directory to restore, or null while it has not moved.
+     * The blueprint directories to restore, keyed by namespace, empty while none has moved.
+     *
+     * @var array<string, string>
      */
-    private ?string $savedBlueprintDirectory = null;
+    private array $savedBlueprintDirectories = [];
 
     /**
      * The fieldset directory to restore, or null while it has not moved.
@@ -403,7 +405,7 @@ class VerificationWorkspace
      */
     private function copyDirectories(array $diskRoots): void
     {
-        $sources = \array_merge($diskRoots, $this->templateDirectories());
+        $sources = [...\array_values($diskRoots), ...$this->templateDirectories()];
 
         $metadata = $this->assetMetadataDirectory();
 
@@ -415,7 +417,7 @@ class VerificationWorkspace
             $sources[] = $this->storeDirectory($store);
         }
 
-        $sources = \array_map(self::normalize(...), \array_values($sources));
+        $sources = \array_map(self::normalize(...), $sources);
 
         \usort($sources, static fn (string $a, string $b): int => \strlen($a) <=> \strlen($b));
 
@@ -424,7 +426,9 @@ class VerificationWorkspace
                 continue;
             }
 
-            $copy = $this->root.'/'.\count($this->copies);
+            // Statamic tells a blueprint's namespace by the directory its path starts with, so no
+            // copy's name may begin another's, as `1` begins `10` (#1375)
+            $copy = $this->root.'/'.\count($this->copies).'-copy';
 
             $copied = \is_dir($source)
                 ? File::copyDirectory($source, $copy)
@@ -461,15 +465,18 @@ class VerificationWorkspace
      */
     private function moveTemplates(): void
     {
-        $directories = $this->templateDirectories();
+        $blueprints = $this->blueprintDirectories();
+        $copies = \array_map($this->requireCopyOf(...), $blueprints);
 
-        $this->savedBlueprintDirectory = $directories['blueprints'];
-        Blueprint::setDirectory($this->requireCopyOf($directories['blueprints']));
+        $this->savedBlueprintDirectories = $blueprints;
+        resolve(BlueprintRepository::class)->setDirectories($copies);
 
-        $this->savedFieldsetDirectory = $directories['fieldsets'];
-        Fieldset::setDirectory($this->requireCopyOf($directories['fieldsets']));
+        $fieldsets = Fieldset::directory();
 
-        config(['statamic.forms.forms' => $this->requireCopyOf($directories['forms'])]);
+        $this->savedFieldsetDirectory = $fieldsets;
+        Fieldset::setDirectory($this->requireCopyOf($fieldsets));
+
+        config(['statamic.forms.forms' => $this->requireCopyOf($this->formDirectory())]);
 
         $metadata = $this->assetMetadataDirectory();
 
@@ -514,7 +521,7 @@ class VerificationWorkspace
      */
     private function assertContained(): void
     {
-        $directories = \array_values($this->templateDirectories());
+        $directories = $this->templateDirectories();
 
         foreach ($this->stores() as $store) {
             $directories[] = $this->storeDirectory($store);
@@ -559,8 +566,8 @@ class VerificationWorkspace
             $saved['store']->directory($saved['directory']);
         }
 
-        if ($this->savedBlueprintDirectory !== null) {
-            Blueprint::setDirectory($this->savedBlueprintDirectory);
+        if ($this->savedBlueprintDirectories !== []) {
+            resolve(BlueprintRepository::class)->setDirectories($this->savedBlueprintDirectories);
         }
 
         if ($this->savedFieldsetDirectory !== null) {
@@ -587,7 +594,7 @@ class VerificationWorkspace
         Blink::flush();
 
         $this->savedStores = [];
-        $this->savedBlueprintDirectory = null;
+        $this->savedBlueprintDirectories = [];
         $this->savedFieldsetDirectory = null;
         $this->savedDiskRoots = [];
         $this->savedConfig = [];
@@ -626,17 +633,46 @@ class VerificationWorkspace
     /**
      * Where the blueprints, the fieldsets and the forms are stored now.
      *
-     * @return array{blueprints: string, fieldsets: string, forms: string}
+     * @return list<string>
      */
     private function templateDirectories(): array
     {
+        return [...\array_values($this->blueprintDirectories()), Fieldset::directory(), $this->formDirectory()];
+    }
+
+    /**
+     * Where the forms are stored now.
+     *
+     * @return string The directory, or an empty string when the host names none
+     */
+    private function formDirectory(): string
+    {
         $forms = config('statamic.forms.forms');
 
-        return [
-            'blueprints' => Blueprint::directory(),
-            'fieldsets' => Fieldset::directory(),
-            'forms' => \is_string($forms) ? $forms : '',
-        ];
+        return \is_string($forms) ? $forms : '';
+    }
+
+    /**
+     * Where each kind of blueprint is stored now, by namespace (#1375).
+     *
+     * A host may give a namespace, such as `forms`, a directory of its own beside the
+     * `default` one. The setting names them, and the repository says where each one is.
+     *
+     * @return array<string, string> The directories, in the host's order
+     */
+    private function blueprintDirectories(): array
+    {
+        $repository = resolve(BlueprintRepository::class);
+        $configured = config('statamic.system.blueprints_path');
+        $directories = [];
+
+        foreach (\is_array($configured) ? \array_keys($configured) : ['default'] as $namespace) {
+            /** @var string $directory */
+            $directory = $repository->namespaceDirectory($namespace);
+            $directories[(string) $namespace] = $directory;
+        }
+
+        return $directories;
     }
 
     /**
