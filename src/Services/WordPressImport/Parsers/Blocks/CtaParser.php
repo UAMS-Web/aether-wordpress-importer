@@ -212,7 +212,7 @@ class CtaParser
         );
         $bodyValue = $this->stringFromValue($normalizedData['cta_bar_body'] ?? '');
         $bodyContent = $this->processBody(
-            $this->hasValue($bodyValue) ? $bodyValue : '',
+            \trim($bodyValue) !== '' ? $bodyValue : '',
             $site,
             $assetImporter,
             $output,
@@ -437,32 +437,6 @@ class CtaParser
         VideoIframes::withoutSets(static fn () => VideoIframes::report($bodyContent, $body));
 
         return $body;
-    }
-
-    /**
-     * Checks if a value has content (is not empty after trimming).
-     *
-     * For arrays, checks if the array is not empty. For scalars, checks if the
-     * trimmed string form is not empty. Anything else has no content.
-     *
-     * @param  mixed  $value  The value to check
-     * @return bool True if the value has content, false otherwise
-     */
-    private function hasValue(
-        mixed $value
-    ): bool {
-        // Return whether array is not empty
-        if (\is_array($value)) {
-            return $value !== [];
-        }
-
-        // Return whether a scalar converted to a trimmed string has content
-        if (\is_scalar($value)) {
-            return \trim((string) $value) !== '';
-        }
-
-        // Return false for unsupported types
-        return false;
     }
 
     /**
