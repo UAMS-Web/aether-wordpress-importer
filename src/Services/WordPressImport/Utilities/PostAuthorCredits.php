@@ -246,6 +246,8 @@ final class PostAuthorCredits
         $entries = $found instanceof Collection ? $found->all() : [];
 
         foreach ($entries as $entry) {
+            // Every result of an entry query is an entry; the check only narrows the type
+            // owner: @joshdaugherty, review: 2027-06-30
             // @pest-mutate-ignore: InstanceOfToTrue
             if (! $entry instanceof Entry) {
                 continue;
