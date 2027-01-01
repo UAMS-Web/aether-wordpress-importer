@@ -4,19 +4,25 @@ declare(strict_types=1);
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Events\TransactionBeginning;
+use Illuminate\Database\Events\TransactionRolledBack;
 use Illuminate\Database\Schema\Blueprint as SchemaBlueprint;
 use Illuminate\Filesystem\Filesystem;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Statamic\Assets\AssetContainer as ConcreteAssetContainer;
+use Statamic\Contracts\Assets\AssetContainer as AssetContainerContract;
 use Statamic\Entries\Entry as ConcreteEntry;
 use Statamic\Events\EntrySaved;
 use Statamic\Events\StacheCleared;
 use Statamic\Facades\AssetContainer;
+use Statamic\Facades\Blink;
 use Statamic\Facades\Blueprint;
 use Statamic\Facades\Collection;
 use Statamic\Facades\Entry;
@@ -27,6 +33,7 @@ use Statamic\Facades\Stache;
 use Statamic\Fields\BlueprintRepository;
 use Statamic\Filesystem\FlysystemAdapter;
 use Statamic\Globals\GlobalSet as ConcreteGlobalSet;
+use Statamic\Stache\Stores\BasicStore;
 use Statamic\Stache\Stores\Store;
 use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
 use Symfony\Component\Console\Output\BufferedOutput;
@@ -94,6 +101,99 @@ class VerifyRow extends Model
      * @var string|UnitEnum|null The connection
      */
     protected $connection = 'verify_assets';
+}
+
+/**
+ * A store that can misreport its directory or fail to clear, as an add-on's store could.
+ */
+class VerifyProbeStore extends BasicStore
+{
+    /**
+     * @var ?Closure(string): string What the store says its directory is, given the true one
+     */
+    public ?Closure $reports = null;
+
+    /**
+     * @var bool Whether the next clear fails
+     */
+    public bool $failsToClear = false;
+
+    /**
+     * The store's key.
+     */
+    public function key(): string
+    {
+        return 'verify-probe';
+    }
+
+    /**
+     * Build an item, which this store never holds.
+     *
+     * @param  mixed  $path  The file's path
+     * @param  mixed  $contents  The file's contents
+     */
+    public function makeItemFromFile($path, $contents): null
+    {
+        return null;
+    }
+
+    /**
+     * Read or set the directory.
+     *
+     * @param  ?string  $directory  The new directory
+     * @return ($directory is null ? string : static) The directory, or the store when one was given
+     */
+    public function directory($directory = null)
+    {
+        if (\func_num_args() > 0) {
+            parent::directory($directory);
+
+            return $this;
+        }
+
+        /** @var string $held */
+        $held = $this->directory;
+
+        return $this->reports instanceof Closure ? ($this->reports)($held) : $held;
+    }
+
+    /**
+     * Clear the store, unless it is set to fail.
+     */
+    public function clear(): void
+    {
+        if ($this->failsToClear) {
+            throw new RuntimeException('the probe would not clear');
+        }
+
+        parent::clear();
+    }
+}
+
+/**
+ * The path of the first file a store holds.
+ *
+ * @param  Store  $store  The store
+ */
+function verifyFirstPath(Store $store): string
+{
+    $paths = $store->paths();
+    \assert($paths instanceof Illuminate\Support\Collection);
+    $path = $paths->first();
+
+    return \is_string($path) ? $path : '';
+}
+
+/**
+ * Register a probe store in a directory of its own.
+ */
+function verifyProbeStore(): VerifyProbeStore
+{
+    $store = new VerifyProbeStore;
+    $store->directory(verifyDiskRoot().'/probe');
+    Stache::registerStore($store);
+
+    return $store;
 }
 
 /**
@@ -465,6 +565,7 @@ it('holds the connection behind an Eloquent repository, and releases it', functi
     config([
         'database.connections.verify_assets' => ['driver' => 'sqlite', 'database' => ':memory:'],
         'statamic.eloquent-driver.assets' => ['driver' => 'eloquent', 'model' => VerifyRow::class],
+        'statamic.eloquent-driver.terms' => ['driver' => 'eloquent', 'model' => VerifyRow::class],
         'statamic.eloquent-driver.entries' => ['driver' => 'file', 'model' => 'Not\A\Model'],
     ]);
 
@@ -517,7 +618,36 @@ it('reports a copy that fails with a PHP warning as a refusal', function (): voi
         }
     });
 
-    expect(fn (): VerificationWorkspace => VerificationWorkspace::enter())->toThrow(RuntimeException::class, 'copy(): Permission denied');
+    try {
+        VerificationWorkspace::enter();
+        $thrown = null;
+    } catch (RuntimeException $runtimeException) {
+        $thrown = $runtimeException;
+    }
+
+    expect($thrown?->getMessage())->toBe('copy(): Permission denied')
+        ->and($thrown?->getCode())->toBe(0)
+        ->and($thrown?->getPrevious())->toBeInstanceOf(ErrorException::class);
+});
+
+it('passes any other failure of the setup on as it is', function (): void {
+    $failure = new LogicException('a mistake in the code');
+    $calls = 0;
+
+    Storage::shouldReceive('forgetDisk')->andReturnUsing(function () use (&$calls, $failure): void {
+        if (++$calls === 1) {
+            throw $failure;
+        }
+    });
+
+    try {
+        VerificationWorkspace::enter();
+        $thrown = null;
+    } catch (Throwable $throwable) {
+        $thrown = $throwable;
+    }
+
+    expect($thrown)->toBe($failure);
 });
 
 it('puts everything back when the setup fails partway', function (): void {
@@ -542,6 +672,7 @@ it('still deletes the copy and restores when the final clear fails', function ()
     Event::listen(StacheCleared::class, function (): void {
         throw new RuntimeException('the clear failed');
     });
+    Log::shouldReceive('warning')->once()->with('Verification workspace: the Stache could not be cleared: the clear failed');
 
     expect($workspace->leave())->toBeTrue()
         ->and(\is_dir($workspace->root()))->toBeFalse()
@@ -739,4 +870,198 @@ describe('a host with a directory of its own for form blueprints (#1375)', funct
             ->and(\is_file($default.'/forms/new_form.yaml'))->toBeFalse()
             ->and((new FormBlueprintCreator)->blueprintExists('new_form'))->toBeTrue();
     })->with('form blueprint directories');
+});
+
+describe('what the setup refuses', function (): void {
+    it('refuses an asset disk without a local directory', function (array $disk): void {
+        config(['filesystems.disks.verify_assets' => $disk]);
+
+        expect(fn (): VerificationWorkspace => VerificationWorkspace::enter())
+            ->toThrow(RuntimeException::class, "The asset disk 'verify_assets' is not a local disk, so it cannot be copied.");
+    })->with([
+        'a remote disk with a prefix' => [['driver' => 's3', 'bucket' => 'b', 'root' => 'prefix']],
+        'a local disk with no root' => [['driver' => 'local']],
+        'a local disk with an empty root' => [['driver' => 'local', 'root' => '']],
+    ]);
+
+    it('refuses an asset container of a class it does not know', function (): void {
+        AssetContainer::shouldReceive('all')->andReturn(collect([Mockery::mock(AssetContainerContract::class)]));
+
+        expect(fn (): VerificationWorkspace => VerificationWorkspace::enter())
+            ->toThrow(RuntimeException::class, 'An asset container of an unknown class cannot be copied.');
+    });
+
+    it('refuses a host that names no forms directory', function (?string $forms): void {
+        config(['statamic.forms.forms' => $forms]);
+
+        expect(fn (): VerificationWorkspace => VerificationWorkspace::enter())
+            ->toThrow(RuntimeException::class, "The setting 'statamic.forms.forms' names no directory, so the forms cannot be copied.")
+            ->and(config('statamic.stache.cache_store'))->toBe('verify_file');
+    })->with(['none' => [null], 'an empty one' => ['']]);
+
+    it('refuses a store that stays outside the copy', function (string $reported): void {
+        $store = verifyProbeStore();
+        $reported = \str_replace('{temporary}', \rtrim(Path::tidy(\sys_get_temp_dir()), '/'), $reported);
+        // Only once the store has moved, so the copy itself is made as usual
+        $store->reports = static fn (string $held): string => (string) \preg_replace('~^.*/(wordpress-import-verify-[^/]+)/.*$~', $reported, $held);
+
+        expect(fn (): VerificationWorkspace => VerificationWorkspace::enter())
+            ->toThrow(RuntimeException::class, 'is outside the verification workspace.');
+    })->with([
+        'in the host' => ['/host/$1/probe'],
+        'beside the copy, with a name that begins as its own' => ['{temporary}/$1-other'],
+    ]);
+
+    it('refuses an asset disk that does not stay where it was moved', function (bool $inHost): void {
+        $root = $inHost ? verifyDiskRoot() : null;
+        $calls = 0;
+
+        Storage::shouldReceive('forgetDisk')->andReturnUsing(function () use (&$calls, $root): void {
+            if (++$calls === 1) {
+                config(['filesystems.disks.verify_assets.root' => $root]);
+            }
+        });
+
+        expect(fn (): VerificationWorkspace => VerificationWorkspace::enter())
+            ->toThrow(RuntimeException::class, "'{$root}' is outside the verification workspace.");
+    })->with(['back in the host' => [true], 'with no root' => [false]]);
+});
+
+describe('what the setup passes over', function (): void {
+    it('copies the disks after a container that names none', function (?string $disk): void {
+        // A name before and after the first container's, whichever order they are read in
+        foreach (['a_none', 'w_none'] as $handle) {
+            $container = AssetContainer::make($handle);
+            \assert($container instanceof ConcreteAssetContainer);
+
+            if ($disk !== null) {
+                $container->disk($disk);
+            }
+
+            $container->save();
+        }
+
+        config(['filesystems.disks.verify_second' => ['driver' => 'local', 'root' => verifyDiskRoot().'/second']]);
+        verifyContainer('zz_second', 'verify_second');
+
+        $workspace = VerificationWorkspace::enter();
+        $roots = [config()->string('filesystems.disks.verify_assets.root'), config()->string('filesystems.disks.verify_second.root')];
+        $root = $workspace->root();
+        $workspace->leave();
+
+        expect($roots)->each->toStartWith($root.'/');
+    })->with(['no disk' => [null], 'an empty disk name' => ['']]);
+
+    it('leaves the connection of a repository that is not Eloquent alone', function (): void {
+        config([
+            'database.connections.verify_assets' => ['driver' => 'sqlite', 'database' => ':memory:'],
+            'statamic.eloquent-driver.assets' => ['driver' => 'file', 'model' => VerifyRow::class],
+        ]);
+
+        $workspace = VerificationWorkspace::enter();
+        $during = DB::connection('verify_assets')->transactionLevel();
+        $workspace->leave();
+
+        expect($during)->toBe(0);
+    });
+
+    it('takes an empty asset metadata setting for none', function (): void {
+        config(['asset_metadata.yaml_directory' => '']);
+
+        $workspace = VerificationWorkspace::enter();
+        $during = config('asset_metadata.yaml_directory');
+        $workspace->leave();
+
+        expect($during)->toBe('');
+    });
+
+    it('copies a disk that shares its name with a blueprint namespace', function (): void {
+        config(['filesystems.disks.default' => ['driver' => 'local', 'root' => verifyDiskRoot().'-default']]);
+        verifyContainer('verify_default', 'default');
+
+        $workspace = VerificationWorkspace::enter();
+        $root = config()->string('filesystems.disks.default.root');
+        $workspace->leave();
+
+        expect($root)->toStartWith($workspace->root().'/');
+    });
+});
+
+it('creates the temporary directory when it is not there yet', function (): void {
+    $parent = verifyDiskRoot().'-not';
+    $workspace = VerificationWorkspace::enter($parent.'/yet');
+    $made = \is_dir($workspace->root());
+    $removed = $workspace->leave();
+    File::deleteDirectory($parent);
+
+    expect($made)->toBeTrue()
+        ->and($removed)->toBeTrue();
+});
+
+it('keeps what the host held in memory out of the run, and what the run held out of the host', function (): void {
+    config(['cache.default' => 'verify_file']);
+    Cache::store('array')->put('host-key', 'host');
+    Blink::put('host-key', 'host');
+    $cleared = 0;
+    Event::listen(StacheCleared::class, function () use (&$cleared): void {
+        $cleared++;
+    });
+
+    $workspace = VerificationWorkspace::enter();
+    $during = [config('cache.default'), Cache::store('array')->get('host-key'), Blink::get('host-key'), $cleared];
+    Cache::store('array')->put('run-key', 'run');
+    Blink::put('run-key', 'run');
+    $moved = Storage::disk('verify_assets')->path('kept.txt');
+    Storage::disk('wordpress_import_verification_images')->put('derivative.jpg', 'written during the run');
+    $workspace->leave();
+
+    expect($during)->toBe(['array', null, null, 1])
+        ->and(Path::tidy($moved))->toStartWith($workspace->root().'/')
+        ->and(config('cache.default'))->toBe('verify_file')
+        ->and(Cache::store('array')->get('run-key'))->toBeNull()
+        ->and(Blink::get('run-key'))->toBeNull()
+        ->and($cleared)->toBe(2)
+        ->and(Path::tidy(Storage::disk('verify_assets')->path('kept.txt')))->toBe(verifyDiskRoot().'/kept.txt')
+        ->and(config('filesystems.disks.wordpress_import_verification_images'))->toBeNull()
+        ->and(fn (): mixed => Storage::disk('wordpress_import_verification_images'))->toThrow(InvalidArgumentException::class);
+});
+
+it('leaves the image cache as Statamic sets it up, when nothing had used it before the run', function (): void {
+    config(['cache.stores' => Arr::except(config()->array('cache.stores'), 'glide')]);
+
+    $workspace = VerificationWorkspace::enter();
+    $workspace->leave();
+
+    expect(config('cache.stores.glide.driver'))->toBe('file');
+});
+
+it('reads the host again when a store could not be cleared', function (): void {
+    $store = verifyProbeStore();
+    $containers = Stache::store('asset-containers');
+    \assert($containers instanceof Store);
+
+    $workspace = VerificationWorkspace::enter();
+    $during = verifyFirstPath($containers);
+    $store->failsToClear = true;
+    Log::shouldReceive('warning')->once()->with('Verification workspace: the Stache could not be cleared: the probe would not clear');
+    $workspace->leave();
+    $store->failsToClear = false;
+
+    expect($during)->toStartWith($workspace->root().'/')
+        ->and(verifyFirstPath($containers))->toStartWith(\dirname(ContentRoot::collections()).'/');
+});
+
+it('goes on putting the host back when a transaction cannot be rolled back', function (): void {
+    $workspace = VerificationWorkspace::enter();
+    $name = DB::connection()->getName();
+
+    Event::listen(TransactionRolledBack::class, function (): void {
+        throw new RuntimeException('the connection was lost');
+    });
+    Log::shouldReceive('warning')->once()
+        ->with("Verification workspace: the transaction on '{$name}' could not be rolled back: the connection was lost");
+
+    expect($workspace->leave())->toBeTrue()
+        ->and(config('statamic.stache.cache_store'))->toBe('verify_file')
+        ->and(config('filesystems.disks.verify_assets.root'))->toBe(verifyDiskRoot());
 });
