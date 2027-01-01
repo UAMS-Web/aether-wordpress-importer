@@ -59,6 +59,7 @@ it('finds nothing for an address the export does not hold', function (string $ur
     'another file' => ['https://example.org/2020/b.pdf'],
     'another host' => ['https://example.net/2020/a.pdf'],
     'another case of the path' => ['https://example.org/2020/A.pdf'],
+    'a letter moved from the host to the path' => ['https://xample.org/2020/a.pdfe'],
     'no host' => ['/2020/a.pdf'],
     'no address' => [''],
 ]);

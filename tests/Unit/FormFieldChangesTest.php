@@ -130,6 +130,19 @@ it('names a field whose handle is a number as text', function (): void {
     expect($changes?->added)->toBe(['12']);
 });
 
+it('takes a handle written as a number and as text as the same field', function (): void {
+    expect(FormFieldChanges::between(
+        formFieldChangesContents(['fields' => [['handle' => 12, 'field' => ['type' => 'text']]]]),
+        formFieldChangesContents(['fields' => [formFieldChangesField('12')]])
+    ))->toBeNull();
+});
+
+it('names a field that has no handle with nothing, and passes over what is no field', function (): void {
+    $changes = FormFieldChanges::between([], formFieldChangesContents(['fields' => ['name_1', ['field' => ['type' => 'text']]]]));
+
+    expect($changes?->added)->toBe(['']);
+});
+
 it('reads contents that are not a blueprint as having no fields', function (array $contents): void {
     expect(FormFieldChanges::between($contents, []))->toBeNull();
 })->with([
