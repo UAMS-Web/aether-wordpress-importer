@@ -149,7 +149,7 @@ function fadExpected(array $fields = []): array
         'block_description' => 'Description',
         'background_color' => 'bg-white',
         'more_query' => false,
-        'enable_filtering' => true,
+        'enable_filtering' => false,
         'enabled' => true,
         'providers' => ['dr-smith-7-aaaa'],
     ], $fields);
@@ -180,7 +180,7 @@ it('maps every field of a full block', function (): void {
         'block_description' => 'Find one',
         'background_color' => 'bg-gray',
         'more_query' => true,
-        'enable_filtering' => true,
+        'enable_filtering' => false,
         'enabled' => true,
         'expertise' => ['cardiology-1-bbbb'],
         'clinical_locations' => ['main-clinic-2-cccc'],

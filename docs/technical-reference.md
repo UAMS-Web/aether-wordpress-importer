@@ -606,6 +606,7 @@ The following classes in `src/Services/WordPressImport/Parsers/Blocks` handle sp
 - **Key Functionality**:
   - Converts ACF Find-a-Doc Providers block attributes into Statamic replicator sets.
   - Maps block attributes (heading, description, filters, background color) to `uamsweb_block_fad_providers` set, the chosen locations to `clinical_locations` (#1001).
+  - Writes `enable_filtering` as `false`: the WordPress block prints no filter for visitors, and its filter fields only choose which providers it lists (#1355).
   - Keeps a block that lacks a required field, with the field empty, and reports it as `block_kept_incomplete` (`IncompleteBlockReporter`, #919). The description is optional, so an empty one is imported empty and not reported (#1066).
   - Resolves post IDs for expertise, locations and providers to the entries those posts were imported as, by `wordpress_source` (#929), through `FindADocEntryResolver` (#914), whether or not the post is in the page export. A post no entry carries is reported once per page as `find_a_doc_unresolved_post`, and the block is kept. Region term IDs resolve to the term stamped with that `wordpress_source` before the export's own slug is used (`FindADocTermResolver`, #914, #931); one neither carries is reported once per page as `find_a_doc_unresolved_term`, keeps its `term-<id>` placeholder, and the block is kept. An ID nothing carries yet is kept for a later run, as for the locations block (#998).
   - Handles region taxonomy terms with full hierarchical slugs.

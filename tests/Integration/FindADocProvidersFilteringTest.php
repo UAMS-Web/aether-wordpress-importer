@@ -8,15 +8,11 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\Fin
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 
 /**
- * Tests that an imported Find-a-Doc Providers block preserves the WordPress
- * theme's always-on facet filtering (issue wordpress-importer-archive#421).
+ * Tests that an imported Find-a-Doc Providers block shows visitors no filter (#1355).
  *
- * `UAMS-Web/uams-statamic-archive#1242` gates reader-facing facet filtering behind an
- * `enable_filtering` toggle on the `uamsweb_block_fad_providers` fieldset that
- * defaults to `false` (a static list). The WordPress theme filtered facets over
- * `admin-ajax.php` unconditionally, so without an explicit flag every imported
- * block would arrive with filtering off — a behavior regression versus the source
- * site.
+ * The block's `filter_*` fields choose which providers it lists. Its WordPress template
+ * (`templates/blocks/providers.php` in `UAMS-Web/UAMSWP-Find-a-Doc`) prints no filter
+ * form, so the set's `enable_filtering` toggle stays off, even when those fields are set.
  *
  * The block attributes are the ones a real Find-a-Doc providers block carries,
  * so this doubles as that shape's expectation for the flag.
@@ -73,7 +69,7 @@ function parseFadProvidersFixtureBlock(AssetImporter $assetImporter): array
     );
 }
 
-it('enables filtering on an imported Find-a-Doc Providers block', function (): void {
+it('leaves visitor filtering off on an imported Find-a-Doc Providers block', function (): void {
     // A typed PHPUnit mock satisfies the AssetImporter parameter. The more-link
     // passes through LinkProcessor, which asks the importer for the source blog URL
     // to tell internal links from external ones.
@@ -84,8 +80,7 @@ it('enables filtering on an imported Find-a-Doc Providers block', function (): v
 
     expect($set['type'] ?? null)->toBe('uamsweb_block_fad_providers');
 
-    // The WordPress block filtered unconditionally, so the imported block must not
-    // fall back to the fieldset's static-list default.
+    // Written, not left out, so an overwrite import turns it off on a page that has it on
     expect($set)->toHaveKey('enable_filtering');
-    expect($set['enable_filtering'] ?? null)->toBeTrue();
+    expect($set['enable_filtering'] ?? null)->toBeFalse();
 })->group('blocks', 'find-a-doc');
