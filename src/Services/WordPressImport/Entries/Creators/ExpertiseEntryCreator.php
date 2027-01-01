@@ -6,6 +6,8 @@ namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Crea
 
 use SimpleXMLElement;
 use Statamic\Entries\Entry;
+use Statamic\Facades\Collection as CollectionFacade;
+use Statamic\Fields\Blueprint;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\ClinicalRelationshipMapper;
@@ -14,6 +16,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryC
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Concerns\ReadsFindADocItems;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\PageContentImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Expertise\ExpertiseFieldMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Expertise\FormerPageRows;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Locations\LocationTermMatcher;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\CtaParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\ContentStreamFactory;
@@ -39,8 +42,9 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  * collection's structure tree. Each CTA bar row is built by `CtaParser`, the builder
  * the CTA block uses, into a `cta` row, and each image is imported from its
  * attachment. Its `region` term is matched to an existing `regions` term through
- * `LocationTermMatcher`, which creates none. Its page content becomes one
- * `uamsweb_block_content` row of `page_builder`. Its links to providers, locations,
+ * `LocationTermMatcher`, which creates none. Its page content becomes its
+ * `content`, with the headings at their WordPress level, and `page_builder` is left to
+ * editors (#1366). Its links to providers, locations,
  * related areas, clinical resources, conditions and treatments are resolved by
  * `ClinicalRelationshipMapper` to the entries those posts were imported as; a linked
  * post no entry carries yet is reported, not written. Its medical specialties and
@@ -297,10 +301,11 @@ class ExpertiseEntryCreator extends BaseEntryCreator
             $data['featured_image_credit_query'] = true;
         }
 
-        // Convert the page content into one content row of the page builder. The CTA bars
-        // resolve their links against this entry too, which the conversion sets
-        $content = $this->pageContent->import(
-            XpathHelper::getStringValue($expertise, 'content:encoded'),
+        // Convert the page content to the area's text. The CTA bars resolve their links
+        // against this entry too, which the conversion sets
+        $body = XpathHelper::getStringValue($expertise, 'content:encoded');
+        $text = $this->pageContent->importText(
+            $body,
             $contentProcessor,
             $site,
             $assetImporter,
@@ -314,26 +319,73 @@ class ExpertiseEntryCreator extends BaseEntryCreator
             $entrySlug,
             $entryId
         );
-        $data = [...$data, ...$content['data']];
-        $unreadable = [...$unreadable, ...$content['unreadable']];
+        $data['content'] = $text['content'];
+        $unreadable = [...$unreadable, ...$text['unreadable']];
 
         // Build each CTA bar the way the CTA block does, as a row of the `cta` replicator
         $notes = $fields['notes'];
 
+        // Without the field the text is saved and shown nowhere, which nothing else would say
+        if ($text['content'] !== null && ! $this->blueprintHasContent($collectionHandle)) {
+            $notes[] = 'content: the clinical_expertise blueprint has no content field, so the text does not show';
+        }
+
+        $bars = [];
+
         if ($fields['ctas'] !== []) {
-            $data['cta'] = array_map(
+            $bars = array_map(
                 fn (array $values): array => [...($this->ctaParser->parseModule($values, $site, $assetImporter, $output) ?? []), 'type' => 'new_set'],
                 $fields['ctas']
             );
+            $data['cta'] = $bars;
 
-            if (\count($data['cta']) > self::CTA_LIMIT) {
-                $notes[] = 'cta: '.\count($data['cta']).' CTA bars, more than the field allows ('.self::CTA_LIMIT.')';
+            if (\count($bars) > self::CTA_LIMIT) {
+                $notes[] = 'cta: '.\count($bars).' CTA bars, more than the field allows ('.self::CTA_LIMIT.')';
+            }
+        }
+
+        // Take out the page builder rows an earlier import wrote for this text, and keep an
+        // editor's (#1366)
+        $saved = $existing?->get('page_builder');
+
+        if ($existing instanceof Entry && \is_array($saved) && $saved !== []) {
+            $names = array_values(array_filter([$title, $entrySlug, $existing->get('title'), $existing->slug()], \is_string(...)));
+
+            // A bar that has moved from the text to the area's own bars was a row before
+            $kept = FormerPageRows::without($saved, $names, array_map(
+                static fn (array $bar): array => [...$bar, 'type' => 'uamsweb_block_cta'],
+                $bars
+            ));
+
+            // Build the rows of the blocks still in the text only when a row is left to compare
+            if ($kept !== [] && str_contains($body, 'wp:acf/')) {
+                $former = $this->pageContent->import(
+                    $body,
+                    $contentProcessor,
+                    $site,
+                    $assetImporter,
+                    $output,
+                    $xmlParser,
+                    $title,
+                    $postId,
+                    $link,
+                    $data,
+                    $collectionHandle,
+                    $entrySlug,
+                    $entryId
+                );
+                $kept = FormerPageRows::without($kept, $names, $former['data']['page_builder'] ?? []);
+            }
+
+            if ($kept !== []) {
+                $data['page_builder'] = $kept;
+                $notes[] = 'page_builder: kept what this import did not write ('.\count($kept).')';
             }
         }
 
         // Write every field the import owns that has no value as null, so an overwrite clears
         // one WordPress emptied rather than keeping it (#1176, #1187)
-        $owned = [...ExpertiseFieldMapper::fields(), 'regions', ...array_column(self::RELATIONSHIPS, 'field'), 'clinical_specializations', 'page_builder', 'cta'];
+        $owned = [...ExpertiseFieldMapper::fields(), 'regions', ...array_column(self::RELATIONSHIPS, 'field'), 'clinical_specializations', 'content', 'page_builder', 'cta'];
 
         // The credit toggle, only where the blueprint has the field
         if (FeaturedImageCreditResolver::blueprintCarriesToggle($collectionHandle, 'clinical_expertise')) {
@@ -386,6 +438,19 @@ class ExpertiseEntryCreator extends BaseEntryCreator
                 $entry
             );
         }
+    }
+
+    /**
+     * Determine whether the area blueprint has the field its text goes in.
+     *
+     * @param  string  $collectionHandle  The collection handle
+     * @return bool Whether it has
+     */
+    private function blueprintHasContent(string $collectionHandle): bool
+    {
+        $blueprint = CollectionFacade::find($collectionHandle)?->entryBlueprint('clinical_expertise');
+
+        return $blueprint instanceof Blueprint && $blueprint->hasField('content') === true;
     }
 
     /**
