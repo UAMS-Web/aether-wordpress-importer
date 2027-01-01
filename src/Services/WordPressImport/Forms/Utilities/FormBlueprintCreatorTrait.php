@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities;
 
 use Exception;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Statamic\Facades\Blueprint as BlueprintFacade;
@@ -614,16 +615,16 @@ trait FormBlueprintCreatorTrait
         if ($linkedField !== null) {
             // A linked field holds only `field` and `config` at the top level, and every
             // attribute is merged into `config`, so only that is filtered.
-            $fieldConfig['config'] = \array_filter(
+            $fieldConfig['config'] = $this->allowAbsentField(\array_filter(
                 $this->normalizeBlueprintConfigSection($fieldConfig['config']),
                 fn ($value): bool => $value !== null
-            );
+            ));
         } else {
             // For regular fields, filter normally
-            $fieldConfig = \array_filter(
+            $fieldConfig = $this->allowAbsentField(\array_filter(
                 $fieldConfig,
                 fn ($value): bool => $value !== null
-            );
+            ));
         }
 
         // Clean up variables to free up memory
@@ -925,7 +926,7 @@ trait FormBlueprintCreatorTrait
     ): array {
         // Check if the attribute exists and is truthy
         if (isset($field[$attributeName]) && $this->isAttributeTruthy($field[$attributeName])) {
-            $validation = ['required', 'sometimes'];
+            $validation = ['required'];
 
             // Clean up variables to free up memory
             unset(
@@ -1010,6 +1011,29 @@ trait FormBlueprintCreatorTrait
 
         // Return the set_attributes from the mapping
         return $setAttributes;
+    }
+
+    /**
+     * Add `sometimes` to a required field that the page may leave out.
+     *
+     * The page leaves out a hidden field, and one whose display condition is not met, so
+     * `required` alone would refuse the form. On any other field `sometimes` would let a
+     * submission without the field through (#1354).
+     *
+     * @param  array<int|string, mixed>  $config  The finished field config
+     * @return array<int|string, mixed> The config, with the rule where the field needs it
+     */
+    protected function allowAbsentField(
+        array $config
+    ): array {
+        $hasCondition = Arr::hasAny($config, ['if', 'if_any', 'unless', 'unless_any']);
+        $mayBeAbsent = $hasCondition || ($config['visibility'] ?? null) === 'hidden';
+
+        if ($mayBeAbsent && ($config['validate'] ?? null) === ['required']) {
+            $config['validate'] = ['required', 'sometimes'];
+        }
+
+        return $config;
     }
 
     /**

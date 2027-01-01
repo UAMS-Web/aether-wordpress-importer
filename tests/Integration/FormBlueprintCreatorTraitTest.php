@@ -533,7 +533,7 @@ it('merges validation and every attribute source into a regular field, dropping 
     expect(bctCall($probe, 'createBlueprintField', ['id' => 1, 'type' => 'text', 'label' => 'Name', 'isRequired' => 1], 'probe'))->toBe([
         'type' => 'text',
         'display' => 'Name',
-        'validate' => ['required', 'sometimes'],
+        'validate' => ['required'],
         'placeholder' => 'Your name',
         'input_type' => 'text',
         'first_label' => 'First',
@@ -552,12 +552,45 @@ it('puts a linked field\'s validation and attributes under its config, dropping 
         'field' => 'shared_email',
         'config' => [
             'display' => 'Email',
-            'validate' => ['required', 'sometimes'],
+            'validate' => ['required'],
             'placeholder' => 'you@example.com',
             'input_type' => 'email',
             'confirm' => true,
         ],
     ]);
+});
+
+it('lets a required field be absent only when the page may leave it out', function (array $mapped, array $rules): void {
+    $probe = new BlueprintTraitProbe;
+    $probe->required = 'isRequired';
+    $probe->mapped = $mapped;
+
+    // A regular field
+    expect(bctCall($probe, 'createBlueprintField', ['id' => 1, 'type' => 'text', 'label' => 'Name', 'isRequired' => true], 'probe'))
+        ->toMatchArray(['validate' => $rules]);
+
+    // A linked field
+    BlueprintTraitMapping::$linkedType = 'email';
+
+    expect(\data_get(bctCall($probe, 'createBlueprintField', ['id' => 2, 'type' => 'email', 'label' => 'Email', 'isRequired' => true], 'probe'), 'config.validate'))
+        ->toBe($rules);
+})->with([
+    'always on the page' => [[], ['required']],
+    'read only' => [['visibility' => 'read_only'], ['required']],
+    'hidden' => [['visibility' => 'hidden'], ['required', 'sometimes']],
+    'shown if' => [['if' => ['a' => 'equals b']], ['required', 'sometimes']],
+    'shown if any' => [['if_any' => ['a' => 'equals b']], ['required', 'sometimes']],
+    'hidden if' => [['unless' => ['a' => 'equals b']], ['required', 'sometimes']],
+    'hidden if any' => [['unless_any' => ['a' => 'equals b']], ['required', 'sometimes']],
+    'a rule of its own' => [['if' => ['a' => 'equals b'], 'validate' => ['required', 'email']], ['required', 'email']],
+]);
+
+it('adds no rule to an optional field with a condition', function (): void {
+    $probe = new BlueprintTraitProbe;
+    $probe->required = 'isRequired';
+    $probe->mapped = ['if' => ['a' => 'equals b']];
+
+    expect(bctCall($probe, 'createBlueprintField', ['id' => 1, 'type' => 'text', 'label' => 'Name'], 'probe'))->not->toHaveKey('validate');
 });
 
 it('requires nothing by default, and reads the required flag for truthiness', function (): void {
@@ -570,7 +603,7 @@ it('requires nothing by default, and reads the required flag for truthiness', fu
 
     expect(bctCall($probe, 'getFieldValidation', ['id' => 1, 'required' => '0']))->toBe([])
         ->and(bctCall($probe, 'getFieldValidation', ['id' => 1]))->toBe([])
-        ->and(bctCall($probe, 'getFieldValidation', ['id' => 1, 'required' => 'yes']))->toBe(['required', 'sometimes']);
+        ->and(bctCall($probe, 'getFieldValidation', ['id' => 1, 'required' => 'yes']))->toBe(['required']);
 });
 
 it('reads a config section that is not an array as empty', function (): void {

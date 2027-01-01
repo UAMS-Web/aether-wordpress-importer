@@ -322,3 +322,9 @@ it('counts a missing position as exactly 0 on either divider', function (mixed $
     'divider at 0, end divider unpositioned' => ['0', null, null],
     'divider at -1, end divider unpositioned' => ['-1', null, 'Matched'],
 ]);
+
+it('requires a required field even when a submission leaves it out', function (): void {
+    $field = ffbcCall('createBlueprintField', null, ['id' => '1', 'type' => 'text', 'name' => 'Name', 'required' => '1'], 'contact');
+
+    expect(\data_get($field, 'validate'))->toBe(['required']);
+});
