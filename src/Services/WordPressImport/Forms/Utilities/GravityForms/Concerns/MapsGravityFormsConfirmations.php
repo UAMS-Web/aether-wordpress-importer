@@ -401,9 +401,9 @@ trait MapsGravityFormsConfirmations
         $handles = self::QUIZ_RESULT_HANDLES;
         $rules = \is_array($conditionalLogic['rules'] ?? null) ? $conditionalLogic['rules'] : [];
 
-        foreach (Arr::pluck($rules, 'fieldId') as $fieldId) {
-            // An id comes as text or as a number, and only the id of a part has a handle here
-            $id = \is_scalar($fieldId) ? (string) $fieldId : '';
+        // An id comes as text or as a number, and only the id of a part has a handle here
+        foreach (\array_filter(Arr::pluck($rules, 'fieldId'), \is_scalar(...)) as $fieldId) {
+            $id = (string) $fieldId;
             $handle = $this->getSubfieldHandleById($id, $formFields);
 
             if ($handle !== null) {
