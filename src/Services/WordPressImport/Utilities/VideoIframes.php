@@ -290,7 +290,7 @@ final class VideoIframes
             $values['caption'] = $caption;
         }
 
-        $markup = '<div data-set-type="'.$video['type'].'" '.SetMarkupNonce::ATTRIBUTE.'="'.SetMarkupNonce::value().'"';
+        $markup = '<div data-set-type="'.$video['type'].'"'.SetMarkupNonce::attribute();
 
         foreach ($values as $handle => $value) {
             $markup .= " data-set-attr-{$handle}=\"".\htmlspecialchars($value, ENT_QUOTES | ENT_HTML5, 'UTF-8').'"';
