@@ -241,3 +241,9 @@ it('looks up a repeater with no usable type under the empty fieldtype', function
     'no type' => [[]],
     'a type that is not a string' => [['type' => 5]],
 ]);
+
+it('requires a required field even when a submission leaves it out', function (): void {
+    $field = nfCreator('createBlueprintField', ['id' => 1, 'type' => 'textbox', 'label' => 'Name', 'required' => 1], 'contact');
+
+    expect(\data_get($field, 'validate'))->toBe(['required']);
+});

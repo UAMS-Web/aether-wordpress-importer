@@ -14,6 +14,9 @@ declare(strict_types=1);
  * @command  php vendor/bin/pest tests/Integration/GravityFormsBlueprintCreatorTest.php
  */
 
+use Illuminate\Validation\ValidationException;
+use Statamic\Facades\Blueprint as BlueprintFacade;
+use Statamic\Fields\Fields;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\GravityForms\FieldtypeMapping;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Forms\Utilities\GravityForms\FormBlueprintCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
@@ -227,6 +230,42 @@ it('keeps a quiz question required', function (mixed $required, ?array $validate
     expect(\data_get($field, 'validate'))->toBe($validate)
         ->and(\data_get($field, 'type'))->toBe('quiz');
 })->with([
-    'required' => [true, ['required', 'sometimes']],
+    'required' => [true, ['required']],
     'not required' => [false, null],
+]);
+
+/**
+ * Whether Statamic accepts a submission that holds no value for an imported, required field.
+ *
+ * @param  array<array-key, mixed>  $extra  The Gravity Forms settings beyond a required text field
+ * @return bool True when the submission is accepted
+ */
+function gfbcAcceptsAbsent(array $extra): bool
+{
+    $field = gfbcCall('createBlueprintField', null, ['id' => 1, 'type' => 'text', 'label' => 'Name', 'isRequired' => true, ...$extra], 'contact', [
+        ['id' => 1, 'type' => 'text', 'label' => 'Name'],
+        ['id' => 2, 'type' => 'text', 'label' => 'Role'],
+    ]);
+
+    try {
+        $fields = BlueprintFacade::makeFromFields(['name_1' => $field])->fields()->addValues(['role_2' => 'Visitor']);
+        \assert($fields instanceof Fields);
+        $fields->validate();
+    } catch (ValidationException) {
+        return false;
+    }
+
+    return true;
+}
+
+it('refuses a submission without a required field, unless the page may leave the field out', function (array $extra, bool $accepted): void {
+    expect(gfbcAcceptsAbsent($extra))->toBe($accepted);
+})->with([
+    'always on the page' => [[], false],
+    'hidden' => [['visibility' => 'hidden'], true],
+    'administrative' => [['visibility' => 'administrative'], true],
+    'with a display condition' => [['conditionalLogic' => ['actionType' => 'show', 'logicType' => 'all', 'rules' => [
+        ['fieldId' => '2', 'operator' => 'is', 'value' => 'Staff'],
+    ]]], true],
+    'optional' => [['isRequired' => false], true],
 ]);

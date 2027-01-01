@@ -6435,7 +6435,6 @@ function formidableAttributeMappingProvider(): array
                         'display' => 'Test Field',
                         'validate' => [
                             'required',
-                            'sometimes',
                         ],
                     ],
                 ],
