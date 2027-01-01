@@ -2184,3 +2184,11 @@ The standalone test bases now refuse stray HTTP: `StatamicTestCase` for `tests/I
 **Rejected: keep the three fields only on an entry that has a link.** An answer or floor corrected by hand on a location without a facility would still be lost.
 
 **Accepted cost.** A building removed from a location in WordPress has to be removed on the site as well.
+
+## 2027-01-01 A gallery without a description is not reported (#1269)
+
+**Decided on #1269. This amends the 2026-08-03 entry "Galleries that cannot satisfy the block contract".** The gallery block shows without a description from `aether-page-builder` v0.13.0 (UAMS-Web/aether-page-builder#238), as it does in WordPress, so `GalleryParser` no longer lists `block_description` as missing. Of the 307 galleries in the corpus, 198 have none, and their warnings asked an editor for something the page does not need.
+
+**Unchanged.** A gallery with fewer than 2 or more than 6 images is still imported and reported, and no description is written for a gallery that has none.
+
+**Accepted cost.** On a site with an older `aether-page-builder`, a gallery without a description shows nothing and the import does not say so.

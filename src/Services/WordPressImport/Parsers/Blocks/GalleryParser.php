@@ -829,25 +829,24 @@ class GalleryParser
     /**
      * Reports a gallery that cannot satisfy the block's required-field contract.
      *
-     * `uamsweb_block_gallery` renders only when every required field has a value —
-     * `UAMS-Web/uams-statamic-archive@df1ab6049` applied that guard to 17 blocks
-     * deliberately. For gallery the contract is `block_heading`,
-     * `block_description`, `background_color`, `columns`, 2-6 `images`, `crop`,
-     * `modal` and `more_query`; a block that misses any of them outputs nothing.
+     * `uamsweb_block_gallery` outputs nothing unless each required field has a
+     * value. The importer fills in every one but `images`, which the block takes in
+     * a count of 2 to 6. The description is optional in the block
+     * (aether-page-builder#238), as in WordPress, so a gallery without one is not
+     * reported (#1269).
      *
      * The importer does not enforce that contract, and deliberately so: the
-     * gallery is imported anyway and reported here, rather than skipped (which
-     * would silently delete content the source site displayed) or completed with
-     * synthesized copy (which would invent editorial text). The block then waits
-     * for an editor to supply what is missing, and the report is what makes that
+     * gallery is imported anyway and reported here, rather than skipped, which
+     * would silently delete content the source site displayed. The block then waits
+     * for an editor to correct its images, and the report is what makes that
      * visible instead of a blank space nobody was told about (wordpress-importer-archive#512).
      *
      * The image floor stays at 1. `wordpress-importer-archive#291` lowered the post-import minimum from 2 to
      * 1 on purpose, so the two rules genuinely disagree and this reports the
      * disagreement rather than resolving it by dropping galleries.
      *
-     * Measured over the 307 `wp:acf/uams-gallery` blocks in the export corpus: 198
-     * (64%) carry no description and 15 carry exactly one image.
+     * Measured over the 307 `wp:acf/uams-gallery` blocks in the export corpus: 15
+     * carry exactly one image.
      *
      * @param  array<int|string, mixed>  $result  The assembled replicator set
      * @param  string  $site  The Statamic site handle, for reporting context
@@ -858,20 +857,6 @@ class GalleryParser
         string $site,
         ?string $sourceUrl
     ): void {
-        $missing = [];
-
-        // ---
-        // A description the block requires but WordPress never carried. `isset()`
-        // covers both the absent key and a null payload, since buildReplicatorSet()
-        // omits the key entirely when processWysiwyg() returned null.
-        // ---
-        if (
-            ! isset($result['block_description'])
-            || $result['block_description'] === []
-        ) {
-            $missing[] = 'block_description';
-        }
-
         // An image count the block's 2-6 rule rejects. The only caller builds
         // images from its array parameter, so the fallback is unreachable.
         // @pest-mutate-ignore:DecrementInteger,IncrementInteger
@@ -879,15 +864,11 @@ class GalleryParser
             ? \count($result['images'])
             : 0;
 
-        if (
-            $imageCount < self::BLOCK_MINIMUM_IMAGES
-            || $imageCount > self::BLOCK_MAXIMUM_IMAGES
-        ) {
-            $missing[] = 'images';
-        }
-
         // A gallery that satisfies the contract needs no report
-        if ($missing === []) {
+        if (
+            $imageCount >= self::BLOCK_MINIMUM_IMAGES
+            && $imageCount <= self::BLOCK_MAXIMUM_IMAGES
+        ) {
             return;
         }
 
@@ -911,7 +892,7 @@ class GalleryParser
                 'block_type' => 'uamsweb_block_gallery',
                 'page_url' => $pageUrl,
                 'heading' => $result['block_heading'],
-                'missing_fields' => $missing,
+                'missing_fields' => ['images'],
                 'image_count' => $imageCount,
                 'reason' => 'The gallery block renders only when every required field '
                     .'has a value, so this block imports but displays nothing until an '
@@ -922,9 +903,8 @@ class GalleryParser
         // Keep the detail in the log alongside the import report
         $this->logWarning(
             \sprintf(
-                'GalleryParser::reportUnrenderableGallery: Imported a %s that cannot render — missing %s',
-                'wp:acf/uams-gallery block',
-                \implode(', ', $missing)
+                'GalleryParser::reportUnrenderableGallery: Imported a %s that cannot render — missing images',
+                'wp:acf/uams-gallery block'
             ),
             $logData['context'],
             $pageUrl
