@@ -402,13 +402,9 @@ class FindADocProvidersParser
             'block_description' => \substr($description, 0, 290), // Optional textarea, truncate to 290 chars
             'background_color' => $backgroundColor, // Required select
             'more_query' => $moreQuery, // Required TrueFalse
-            // The WordPress theme's provider block filtered facets over
-            // admin-ajax.php unconditionally, so filtering was effectively always
-            // on. The Statamic toggle defaults to false (a static list), which would
-            // silently turn filtering off for every imported block — set it to
-            // preserve the source behavior. The ACF payload carries no per-block
-            // toggle to map through. wordpress-importer-archive#421
-            'enable_filtering' => true,
+            // The WordPress block prints no filter for visitors: its filter fields only
+            // choose which providers it lists (#1355)
+            'enable_filtering' => false,
             'enabled' => true, // Standard for replicator sets
         ];
 
