@@ -728,7 +728,7 @@ describe('crediting the author (#1382)', function (): void {
         $mapper = new PostEntryTestMapper;
         $mapper->sets = ['hide_creator_query' => false];
 
-        postEntryRun(
+        $run = postEntryRun(
             postEntryExport([['slug' => 'shared', 'author' => 'office']], ['office' => 'office@example.test']),
             PostEntryTestConverter::returning(postEntryBody()),
             null,
@@ -736,6 +736,7 @@ describe('crediting the author (#1382)', function (): void {
         );
 
         expect(postEntry('shared')->get('hide_creator_query'))->toBeTrue()
+            ->and($run['output'])->toContain('Shared author accounts configured: 1.'.PHP_EOL)
             ->and(postEntry('shared')->get('creator'))->toBeNull();
     });
 

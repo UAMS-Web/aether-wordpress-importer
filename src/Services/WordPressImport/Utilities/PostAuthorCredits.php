@@ -77,6 +77,16 @@ final class PostAuthorCredits
     }
 
     /**
+     * How many shared accounts the host's configuration names.
+     *
+     * @return int The number of different addresses
+     */
+    public function sharedAccountCount(): int
+    {
+        return \count($this->shared);
+    }
+
+    /**
      * Add the author's credit to a post's data.
      *
      * A creator the stored entry already holds is left alone, and so is its visibility: an
@@ -269,7 +279,7 @@ final class PostAuthorCredits
         $normalized = \array_map(self::normalize(...), \array_filter($addresses, \is_string(...)));
 
         // A blank would match every author the export has no address for
-        return \array_values(\array_filter($normalized, static fn (string $address): bool => $address !== ''));
+        return \array_values(\array_unique(\array_filter($normalized, static fn (string $address): bool => $address !== '')));
     }
 
     /**

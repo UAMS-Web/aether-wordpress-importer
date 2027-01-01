@@ -210,17 +210,19 @@ it('hides the creators of a post by a shared account, and credits no one', funct
     expect($credits->credit('office', ['hide_creator_query' => false]))->toBe(['hide_creator_query' => true]);
 
     $credits->report();
-    expect(ImportWarningManager::getAllWarnings())->toBe([]);
+    expect(ImportWarningManager::getAllWarnings())->toBe([])
+        ->and($credits->sharedAccountCount())->toBe(2);
 })->with([
-    'a list' => [[7, 'other@example.test', ' OFFICE@example.test ']],
-    'a comma-separated string' => ['other@example.test, OFFICE@example.test'],
+    'a list' => [[7, 'other@example.test', ' OFFICE@example.test ', 'office@example.test']],
+    'a comma-separated string' => ['other@example.test, OFFICE@example.test,'],
 ]);
 
 it('hides no creators where the configuration names no account', function (mixed $configured): void {
     config([PostAuthorCredits::SHARED_KEY => $configured]);
     $credits = PostAuthorCredits::forExport([authorCreditsPart([['7', 'jdoe', '', 'Jane']])], 'default');
 
-    expect($credits->credit('jdoe', ['hide_creator_query' => false]))->toBe(['hide_creator_query' => false]);
+    expect($credits->credit('jdoe', ['hide_creator_query' => false]))->toBe(['hide_creator_query' => false])
+        ->and($credits->sharedAccountCount())->toBe(0);
 })->with(['not set' => [null], 'an empty string' => [''], 'blank entries' => [[' ', '']], 'not a list' => [true]]);
 
 it('leaves a creator the stored post holds, and its visibility, as they are', function (string $login): void {

@@ -385,6 +385,9 @@ class PostEntryCreator extends BaseEntryCreator
             $site
         );
 
+        // Say how many shared accounts are set, so a run with an unset list is noticed
+        $output->writeln("Shared author accounts configured: {$authorCredits->sharedAccountCount()}.");
+
         // Loop through all post items to process each post entry
         $audioSeriesConfig = null;
 
