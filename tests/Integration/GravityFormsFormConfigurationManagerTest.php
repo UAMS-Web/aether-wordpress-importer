@@ -656,15 +656,20 @@ it('imports a confirmation with its quiz results and every condition on the scor
                 ['fieldId' => 'gquiz_percent', 'operator' => '<', 'value' => '90'],
                 ['fieldId' => 'gquiz_grade', 'operator' => 'is', 'value' => 'A'],
             ]]],
+            'ddd' => ['id' => 'ddd', 'name' => 'Moderate', 'type' => 'message', 'message' => 'Watch your symptoms.', 'conditionalLogic' => ['actionType' => 'show', 'logicType' => 'all', 'rules' => [
+                ['fieldId' => 'gquiz_score', 'operator' => '>', 'value' => '9'],
+                ['fieldId' => 'gquiz_score', 'operator' => '<', 'value' => '15'],
+            ]]],
         ],
     ], 'default', $this->importer);
 
     $additional = gfcmFormData($form)['confirmation_additional'];
 
-    expect(\data_get($additional, '*.confirmation_name'))->toBe(['Mild', 'Severe'])
+    expect(\data_get($additional, '*.confirmation_name'))->toBe(['Mild', 'Severe', 'Moderate'])
         ->and(\data_get($additional, '*.conditional_logic'))->toBe([
             ['if_any' => ['quiz_score' => ['equals 0', 'equals 1']]],
             ['if' => ['quiz_score' => '> 14', 'quiz_percent' => '< 90', 'quiz_grade' => 'equals A']],
+            ['if' => ['quiz_score' => ['> 9', '< 15']]],
         ])
         ->and(\json_encode(\data_get($additional, '0.confirmation_settings.confirmation_message')))
         ->toContain('You scored {{ quiz:score }}, or {{ quiz:percent }}%.')
