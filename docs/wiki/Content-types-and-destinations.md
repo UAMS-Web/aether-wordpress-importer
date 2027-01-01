@@ -120,6 +120,13 @@ The page builder of an area of expertise is left to editors. Earlier versions pu
 
 **The page content of a condition or a treatment goes into the entry's page builder.** Block and classic content both convert, into one row. An ACF block in the content, such as a call-to-action bar or a side-by-side image and text, becomes a row of its own, as it does on a page, and the content before and after it keeps its place in rows of its own. The heading of a row of content is the entry's title, hidden on the page and read by screen readers, and headings inside the content move down a level. An empty body adds no row. The run names an ACF block that could not be imported, and reports content that converts to nothing. Both need `aether-clinical` v0.15.0 or later, which added their page builder field.
 
+**A post's author becomes its writer when one person has the same email address.** The importer takes the author's email address from the export and looks for it in the UAMS email address (`uams_email`) of the `people` entries, whatever its case. So create the people who write a site's posts before importing its posts.
+
+- One match goes in the post's **Writer** field. No other creator field is filled. A post that hides its author in WordPress (`post_hide_author`) still hides its creator information.
+- With no match, or with more than one, the post credits no one. The run's summary names each such author once under `post_authors_not_credited`, with the WordPress user ID, the reason and the number of posts. It never shows an email address. Add or correct the person, then import the posts again with **Overwrite matching files**.
+- A post by a shared account, such as an office mailbox, credits no one and has **Hide Creator Information** on, whatever WordPress says. The site lists those accounts in its own configuration: see [Configuration](Command-reference.md#configuration).
+- A post that already credits someone, in any creator field, keeps its creators on a later import. This includes a writer an earlier import filled in: to have the importer match the author again, empty the post's creator fields first.
+
 **A side-by-side block with a paragraph and a button becomes Paragraph and button.** WordPress uses one layout, body only, for a paragraph with or without a button; Statamic has two, and **Paragraph only** shows no button. The import chooses **Paragraph and button** when the button has text and an address, and **Paragraph only** otherwise. A paragraph beside a button has a 359-character limit in Statamic, against 449 without one: longer text is imported whole and reported (`side_by_side_over_character_limit`).
 
 ## What a run does, in order

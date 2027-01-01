@@ -151,6 +151,13 @@ final class PostEntryTestMapper extends MetadataMapper
     public array $mapped = [];
 
     /**
+     * Fields to write into each post's data.
+     *
+     * @var array<string, mixed>
+     */
+    public array $sets = [];
+
+    /**
      * Record the post and mark the data.
      *
      * @param  SimpleXMLElement  $page  The post
@@ -170,6 +177,7 @@ final class PostEntryTestMapper extends MetadataMapper
     ): void {
         $this->mapped[] = (string) $page->children('wp', true)->post_id;
         $data['mapped'] = true;
+        $data = [...$data, ...$this->sets];
     }
 }
 
@@ -206,11 +214,17 @@ function postEntryFields(array $post, string $key): array
  * Write an export of categories, tags, attachments and the given posts.
  *
  * @param  list<array<mixed>>  $posts  Each post's fields
+ * @param  array<string, string>  $authors  Each author's email, by login
  * @return string The export path
  */
-function postEntryExport(array $posts): string
+function postEntryExport(array $posts, array $authors = []): string
 {
     $items = '';
+    $authorXml = '';
+
+    foreach ($authors as $login => $email) {
+        $authorXml .= "<wp:author><wp:author_id>7</wp:author_id><wp:author_login><![CDATA[{$login}]]></wp:author_login><wp:author_email><![CDATA[{$email}]]></wp:author_email><wp:author_display_name><![CDATA[Author {$login}]]></wp:author_display_name></wp:author>";
+    }
 
     foreach ($posts as $index => $post) {
         $postId = postEntryField($post, 'id', (string) (300 + $index));
@@ -273,6 +287,7 @@ XML;
 <title>News</title>
 <link>https://example.test</link>
 <wp:base_blog_url>https://example.test</wp:base_blog_url>
+{$authorXml}
 <wp:category><wp:term_id>11</wp:term_id><wp:category_nicename>research</wp:category_nicename><wp:category_parent></wp:category_parent><wp:cat_name><![CDATA[Research]]></wp:cat_name></wp:category>
 <wp:category><wp:term_id>12</wp:term_id><wp:category_nicename>awards</wp:category_nicename><wp:category_parent></wp:category_parent><wp:cat_name><![CDATA[Awards]]></wp:cat_name></wp:category>
 <wp:category><wp:term_id>13</wp:term_id><wp:category_nicename>news-release</wp:category_nicename><wp:category_parent></wp:category_parent><wp:cat_name><![CDATA[News Release]]></wp:cat_name></wp:category>
@@ -648,7 +663,7 @@ describe('importing a post that already exists', function (): void {
     });
 });
 
-describe('the content type\'s other answers', function (): void {
+describe("the content type's other answers", function (): void {
     it('has no people, post categories or post tags, and nothing to validate', function (): void {
         $creator = new PostEntryCreator;
         $output = new BufferedOutput;
@@ -658,6 +673,84 @@ describe('the content type\'s other answers', function (): void {
             ->and($creator->getPostCategories())->toBe([])
             ->and($creator->getPostTags())->toBe([])
             ->and($output->fetch())->toBe('');
+    });
+});
+
+describe('crediting the author (#1382)', function (): void {
+    beforeEach(function (): void {
+        $people = CollectionFacade::make('people');
+        $people->sites(['default']);
+        $people->save();
+
+        $person = EntryFacade::make();
+        \assert($person instanceof Entry);
+        $person->collection('people');
+        $person->locale('default');
+        $person->id('jane');
+        $person->slug('jane');
+        $person->data(['title' => 'Jane', 'uams_email' => 'jane@example.test']);
+        $person->save();
+    });
+
+    it('writes the matching person as the writer, and keeps who an editor credits instead', function (): void {
+        $export = postEntryExport([['id' => '301', 'slug' => 'credited', 'author' => 'jane']], ['jane' => 'Jane@Example.test']);
+        postEntryRun($export, PostEntryTestConverter::returning(postEntryBody()));
+        $entry = postEntry('credited');
+
+        expect($entry->get('creator'))->toBe(['writer' => ['jane']])
+            ->and($entry->get('hide_creator_query'))->toBeFalse();
+
+        $entry->set('creator', ['editor' => ['someone-else']]);
+        $entry->save();
+        BaseEntryCreator::clearTaxonomyCaches();
+        postEntryRun($export, PostEntryTestConverter::returning(postEntryBody()));
+
+        expect(postEntry('credited')->get('creator'))->toBe(['editor' => ['someone-else']]);
+    });
+
+    it('credits an additional copy of a post whose first entry an editor changed', function (): void {
+        $export = postEntryExport([['id' => '301', 'slug' => 'copied', 'author' => 'jane']], ['jane' => 'jane@example.test']);
+        postEntryRun($export, PostEntryTestConverter::returning(postEntryBody()));
+        $entry = postEntry('copied');
+        $entry->set('creator', ['editor' => ['someone-else']]);
+        $entry->save();
+        BaseEntryCreator::clearTaxonomyCaches();
+
+        $creator = new PostEntryCreator;
+        $creator->setEntryOverwriteBehavior('Create an additional file');
+        postEntryRun($export, PostEntryTestConverter::returning(postEntryBody()), $creator);
+
+        expect(postEntry('copied_copy-1')->get('creator'))->toBe(['writer' => ['jane']]);
+    });
+
+    it('hides a shared account after the metadata has set the field', function (): void {
+        config(['wordpress-import.shared_author_emails' => ['office@example.test']]);
+        $mapper = new PostEntryTestMapper;
+        $mapper->sets = ['hide_creator_query' => false];
+
+        postEntryRun(
+            postEntryExport([['slug' => 'shared', 'author' => 'office']], ['office' => 'office@example.test']),
+            PostEntryTestConverter::returning(postEntryBody()),
+            null,
+            $mapper
+        );
+
+        expect(postEntry('shared')->get('hide_creator_query'))->toBeTrue()
+            ->and(postEntry('shared')->get('creator'))->toBeNull();
+    });
+
+    it('names an author with no match once in the summary, with the number of posts', function (): void {
+        postEntryRun(
+            postEntryExport([['author' => 'sam'], ['author' => 'sam']], ['sam' => 'sam@example.test']),
+            PostEntryTestConverter::returning(postEntryBody())
+        );
+
+        expect(ImportWarningManager::getWarnings('content', 'post_authors_not_credited'))->toBe([[
+            'author' => 'Author sam',
+            'wordpress_user_id' => '7',
+            'reason' => "No people entry has this author's email address",
+            'posts' => 2,
+        ]]);
     });
 });
 
@@ -729,7 +822,7 @@ describe('the entry data', function (): void {
             ->and(\array_values(\array_diff(\array_keys(postEntryData(postEntry('full'))), \array_keys($bare))))->toBe([]);
     });
 
-    it('stores the fields in a fixed order, so a re-import does not reorder an entry\'s file', function (): void {
+    it("stores the fields in a fixed order, so a re-import does not reorder an entry's file", function (): void {
         postEntryRun(postEntryExport([['slug' => 'ordered', 'excerpt' => 'Words']]), PostEntryTestConverter::returning(postEntryBody()));
 
         expect(\array_keys(postEntryData(postEntry('ordered'))))->toBe([
@@ -752,7 +845,7 @@ describe('the entry data', function (): void {
         expect(postEntry('quoted')->get('title'))->toBe('Say "hi"');
     });
 
-    it('leaves the last post\'s link in the processing context', function (): void {
+    it("leaves the last post's link in the processing context", function (): void {
         postEntryRun(postEntryExport([['id' => '301'], ['id' => '302']]), PostEntryTestConverter::returning(postEntryBody()));
 
         expect(ProcessingContext::getWordPressPageLink())->toBe('https://example.test/news/302/');
@@ -852,7 +945,7 @@ describe('an audio post', function (): void {
             ->and($run['mapper']->mapped)->toHaveCount(1);
     });
 
-    it('gives no template to a post that is not audio, so it keeps the collection\'s own', function (array $post): void {
+    it("gives no template to a post that is not audio, so it keeps the collection's own", function (array $post): void {
         postEntryRun(postEntryExport([['slug' => 'not-audio', ...$post]]), PostEntryTestConverter::returning(postEntryBody()));
 
         expect(postEntryData(postEntry('not-audio')))->toMatchArray(['template' => null]);
@@ -927,7 +1020,7 @@ describe('ordering categories primary first', function (): void {
         expect((new PostEntryCreator)->orderCategoriesPrimaryFirst(['a', ''], '9', ['a' => '1']))->toBe(['a', '']);
     });
 
-    it('keeps document order when the post carries only a nicename equal to the primary\'s as a number', function (): void {
+    it("keeps document order when the post carries only a nicename equal to the primary's as a number", function (): void {
         expect((new PostEntryCreator)->orderCategoriesPrimaryFirst(['01'], '6', ['01' => '5', '1.0' => '6']))->toBe(['01']);
     });
 
@@ -1073,7 +1166,7 @@ describe('what reaches the entry from the export', function (): void {
             ->and($data['featured_image_credit_query'])->toBeNull();
     });
 
-    it('registers the post\'s URL for link resolution', function (): void {
+    it("registers the post's URL for link resolution", function (): void {
         postEntryRun(postEntryExport([['id' => '301', 'slug' => 'linked']]), PostEntryTestConverter::returning(postEntryBody()));
         $map = (new ReflectionProperty(LinkProcessor::class, 'urlToPostIdMap'))->getValue();
 

@@ -25,6 +25,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagS
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportProgress;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\PostAuthorCredits;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\PostAudioProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressSource;
@@ -377,6 +378,12 @@ class PostEntryCreator extends BaseEntryCreator
                 'wp:post_id'
             );
         }
+
+        // Match the export's authors to the people entries that hold their email (#1382)
+        $authorCredits = PostAuthorCredits::forExport(
+            $xmlParser->getFilePaths(),
+            $site
+        );
 
         // Loop through all post items to process each post entry
         $audioSeriesConfig = null;
@@ -936,6 +943,16 @@ class PostEntryCreator extends BaseEntryCreator
                 $output
             );
 
+            // Credit the post's author, after the metadata has set whether creators show (#1382)
+            $data = $authorCredits->credit(
+                XpathHelper::getStringValue(
+                    $post,
+                    'dc:creator'
+                ),
+                $data,
+                $this->entryOverwriteBehavior === 'Overwrite matching files' ? $existingEntry : null
+            );
+
             // Write each owned field with no value as null, so an overwrite clears it (#1194)
             foreach (self::OWNED_FIELDS as $field) {
                 $data[$field] ??= null;
@@ -1024,6 +1041,9 @@ class PostEntryCreator extends BaseEntryCreator
             // @pest-mutate-ignore: RemoveFunctionCall
             gc_collect_cycles();
         }
+
+        // Name the authors whose posts credit no one
+        $authorCredits->report();
 
         // Create audio series taxonomy terms if audio series content was detected
         if ($audioSeriesConfig instanceof AudioSeriesConfig) {

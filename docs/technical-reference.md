@@ -1252,6 +1252,7 @@ The following classes in `src/Services/WordPressImport/Entries/Creators` extend 
   - Manages post categories and tags.
   - Processes post content and shortcodes.
   - Uses streaming parser for memory-efficient processing of attachments and terms.
+  - Credits the post's author through `PostAuthorCredits` (`src/Services/WordPressImport/Utilities/PostAuthorCredits.php`): the one `people` entry whose `uams_email` is the author's `wp:author_email` goes in `creator.writer`. An author with no single match is reported under `post_authors_not_credited`, and a stored creator is never replaced (#1382).
   - Switches the blueprint to `news_release` when a post carries a non-empty `news_release_pdf_url`. It does **not** download the PDF: the host app regenerates it from its own template on save, owns the `news_release_pdf` field, and deletes any other asset tagged for the entry (wordpress-importer-archive#620).
 - **Methods**:
   - `createEntries()`: Creates Statamic entries from WordPress posts, handling categories and metadata using streaming parser.
@@ -2200,6 +2201,7 @@ The command uses a dedicated configuration file at `config/wordpress-import.php`
 - `upload_images`: Controls whether to import image assets (default: `true`)
 - `upload_files`: Controls whether to import file assets (default: `true`)
 - `import_tags`: Controls whether to import tags (default: `true` when not set). When `true`, WordPress `post_tag` and `kbtag` terms are imported as entries in the site-scoped `post_tags` and `knowledge_base_tags` collections (wordpress-importer-archive#1220). When `false`, neither is imported. The logo list groupings (`logos_item_categories`, `logos_item_labels`) are not affected by this setting.
+- `shared_author_emails`: The email addresses of WordPress accounts that several people share, as a list or a comma-separated string (default: none). `PostAuthorCredits` sets `hide_creator_query` on their posts and credits no one (#1382).
 - `measure_filesize`: Controls whether to measure directory filesize at start and end of import (default: `true`). Set to `false` via `WORDPRESS_IMPORT_MEASURE_FILESIZE=false` to skip measurement.
 
 These settings can be configured via environment variables in `.env`:
