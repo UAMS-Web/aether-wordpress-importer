@@ -181,9 +181,9 @@ class PageContentImporter
         ProcessingContext::setCollectionHandle($collectionHandle);
 
         $blocks = self::pageBuilderBlocks($content);
-        $unreadable = $blocks === []
+        $unreadable = $blocks === ''
             ? []
-            : ['content: page builder blocks not imported ('.implode(', ', $blocks).'), on '.$link];
+            : ["content: page builder blocks not imported ({$blocks}), on {$link}"];
 
         if (self::isEmpty($content)) {
             return ['content' => null, 'unreadable' => $unreadable];
@@ -230,9 +230,9 @@ class PageContentImporter
      * block, and a LiveWhale widget.
      *
      * @param  string  $content  The post body
-     * @return list<string> The names, each once
+     * @return string The names, each once, or an empty string for none
      */
-    private static function pageBuilderBlocks(string $content): array
+    private static function pageBuilderBlocks(string $content): string
     {
         preg_match_all('/<!--\s*wp:(acf\/[a-z0-9-]+|(?:core\/)?rss\b)/', $content, $matches);
         $blocks = $matches[1];
@@ -241,7 +241,7 @@ class PageContentImporter
             $blocks[] = 'LiveWhale widget';
         }
 
-        return array_values(array_unique($blocks));
+        return implode(', ', array_unique($blocks));
     }
 
     /**
