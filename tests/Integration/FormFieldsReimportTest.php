@@ -182,7 +182,8 @@ it('keeps the fields of a form that has none in the source, and says so', functi
 
     expect(formFieldsReimportStored())->toBe(['name_1' => null])
         ->and(\array_keys(formFieldsReimportWarnings()))->toBe(['form_fields_kept'])
-        ->and(data_get(formFieldsReimportWarnings(), 'form_fields_kept.0.form_handle'))->toBe(FORM_FIELDS_REIMPORT_HANDLE);
+        ->and(data_get(formFieldsReimportWarnings(), 'form_fields_kept.0.form_handle'))->toBe(FORM_FIELDS_REIMPORT_HANDLE)
+        ->and(data_get(formFieldsReimportWarnings(), 'form_fields_kept.0.reason'))->toContain('no fields in the source');
 });
 
 it('says nothing of a form that never had fields', function (): void {
