@@ -639,6 +639,22 @@ it('reads a default confirmation marked with text, as older forms mark it', func
     expect(gfcmFormData($form))->toBe(['confirmation_settings_default' => ['confirmation_type' => 'message']]);
 });
 
+it('imports an ordinary confirmation, and skips one shown on another event', function (array $event, array $expected): void {
+    $form = gfcmForm('contact');
+
+    gfcmCall($this->manager, 'mapConfirmationFields', $form, ['confirmations' => [
+        [...$event, 'isDefault' => true, 'type' => 'message'],
+    ]], 'default');
+
+    expect(gfcmFormData($form))->toBe($expected);
+})->with([
+    'no event' => [[], ['confirmation_settings_default' => ['confirmation_type' => 'message']]],
+    'an empty event' => [['event' => ''], ['confirmation_settings_default' => ['confirmation_type' => 'message']]],
+    'the submission' => [['event' => 'form_submission'], ['confirmation_settings_default' => ['confirmation_type' => 'message']]],
+    'save and continue' => [['event' => 'form_saved'], []],
+    'not text' => [['event' => true], []],
+]);
+
 it('imports a confirmation with its quiz results and every condition on the score', function (): void {
     $form = gfcmForm('screener');
 

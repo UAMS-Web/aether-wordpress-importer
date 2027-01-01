@@ -80,9 +80,9 @@ trait MapsGravityFormsConfirmations
                 continue;
             }
 
-            // Skip a Save and Continue confirmation, the only kind that names an event.
-            // Gravity Forms leaves the event of an ordinary one out, or empty (#630).
-            if (($confirmation['event'] ?? '') !== '') {
+            // Skip a Save and Continue confirmation, the only kind that names another event.
+            // An ordinary one has no event, an empty one, or the submission itself (#630).
+            if (! \in_array($confirmation['event'] ?? '', ['', 'form_submission'], true)) {
                 continue;
             }
 
