@@ -123,6 +123,8 @@ With `--source=api` the `file` argument is the directory the run writes the WXR 
 
 **This is the only run that imports forms.** The Gravity Forms, Formidable Forms and Ninja Forms definitions the content references are read through the API, with no question asked. A `--source=wxr` run imports no form definitions.
 
+A Gravity Forms confirmation comes across with its conditions, a condition on a quiz score included. The run leaves out a confirmation when it cannot carry over every condition, because that confirmation would otherwise show to everyone, and lists it in the warnings at the end. The Save and Continue confirmations are not imported.
+
 ### The Find-a-Doc removal rules
 
 A WXR export carries no WordPress options, so the Find-a-Doc rules that remove the medical ontology from provider and location pages (**Find-a-Doc > Remove Medical Ontology** in WordPress) reach the `uams_fad_settings` global only from an API run. Every API run reads them after its content, whatever content types it imported. WordPress serves that options page on every site where Find-a-Doc is active, so a site that never saved it leaves the global as it is. A site that saved it with no rules clears the global, and the run warns that it did.
