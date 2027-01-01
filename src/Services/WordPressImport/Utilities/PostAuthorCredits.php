@@ -202,8 +202,12 @@ final class PostAuthorCredits
 
         $authors = [];
 
-        // The authors come before the first item, so a large part is not read whole
-        while ($reader->read() && $reader->name !== 'item') {
+        while ($reader->read()) {
+            // The authors come before the first item, so a large part is not read whole
+            if ($reader->name === 'item') {
+                break;
+            }
+
             // A closing tag reads as an author without a login, which no post names
             if ($reader->name !== 'wp:author') {
                 continue;
