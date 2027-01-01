@@ -12,6 +12,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlStreamP
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\AcfFieldNormalizer;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HtmlTagStripper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImageProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\IncompleteBlockReporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkHelper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogContextHelper;
@@ -544,13 +545,8 @@ class StackedParser
                 $section['stacked_section_body']
             );
 
-            // Track if body was originally empty
+            // An item without a body keeps it empty, and prints without it as in WordPress (#1376)
             $isBodyEmpty = $body === '';
-
-            // Add placeholder if body is missing
-            if ($isBodyEmpty) {
-                $body = 'Placeholder Item Body — Please Replace';
-            }
 
             // Import image with disabled upload handling; a section without one gives null
             $image = ImageProcessor::importImageWithDisabledUploadHandling(
@@ -593,7 +589,7 @@ class StackedParser
             }
 
             // Skip an item with nothing to keep. A button alone is kept only on an item without an
-            // image, which stays hidden, because its placeholder heading and body would show (#1304)
+            // image, which stays hidden, because its placeholder heading would show (#1304)
             if (
                 $isHeadingEmpty
                 && $isBodyEmpty
@@ -620,6 +616,9 @@ class StackedParser
                 // Skip to next item in the loop
                 continue;
             }
+
+            // Name the item whose body is missing, because the Control Panel asks for one (#1376)
+            IncompleteBlockReporter::report('acf/text-stacked', $site, null, $heading, ['items.body' => $body]);
 
             // Name the item whose image is missing
             if (! $hasImage) {

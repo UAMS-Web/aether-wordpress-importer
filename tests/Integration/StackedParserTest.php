@@ -187,13 +187,11 @@ function stkAttachment(string $postId, string $url): SimpleXMLElement
 }
 
 /**
- * The placeholder a missing item field is given.
- *
- * @param  string  $field  'Heading' or 'Body'
+ * The placeholder an item without a heading is given.
  */
-function stkPlaceholder(string $field): string
+function stkPlaceholder(): string
 {
-    return "Placeholder Item {$field} \u{2014} Please Replace";
+    return "Placeholder Item Heading \u{2014} Please Replace";
 }
 
 dataset('stkEntries', ['block', 'module']);
@@ -541,7 +539,7 @@ it('skips a module with no valid items', function (array $sections): void {
     }))->toBe([
         ...(($sections['stacked_section'] ?? 0) === 1 ? [[
             'StackedParser::processItems: Skipping invalid stacked_section item',
-            ['heading' => stkPlaceholder('Heading'), 'has_body' => false, 'has_image' => false],
+            ['heading' => stkPlaceholder(), 'has_body' => false, 'has_image' => false],
         ]] : []),
         [
             'StackedParser::parseModule: No valid items for modules template text_stacked; skipping',
@@ -583,7 +581,7 @@ it('omits a description that is missing', function (string $entry): void {
     expect(stkEntry($entry, []))->not->toHaveKey('block_description');
 })->with('stkEntries');
 
-it('gives an item without a heading or body a placeholder for it', function (string $entry, array $section, string $heading, string $body): void {
+it('gives an item without a heading a placeholder, and keeps a missing body empty', function (string $entry, array $section, string $heading, string $body): void {
     expect(stkItems($entry, $section))->toBe([[
         'type' => 'new_set',
         'heading' => $heading,
@@ -592,11 +590,33 @@ it('gives an item without a heading or body a placeholder for it', function (str
         'enabled' => false,
     ]]);
 })->with('stkEntries')->with([
-    'no body' => [['heading' => 'One'], 'One', stkPlaceholder('Body')],
-    'no heading' => [['body' => 'Text'], stkPlaceholder('Heading'), 'Text'],
-    'a heading of tags only' => [['heading' => '<b> </b>', 'body' => '<p>Text</p>'], stkPlaceholder('Heading'), 'Text'],
-    'an array body' => [['heading' => 'One', 'body' => ['x']], 'One', stkPlaceholder('Body')],
+    'no body' => [['heading' => 'One'], 'One', ''],
+    'no heading' => [['body' => 'Text'], stkPlaceholder(), 'Text'],
+    'a heading of tags only' => [['heading' => '<b> </b>', 'body' => '<p>Text</p>'], stkPlaceholder(), 'Text'],
+    'an array body' => [['heading' => 'One', 'body' => ['x']], 'One', ''],
 ]);
+
+it('names each item kept without a body, and no other', function (string $entry): void {
+    ProcessingContext::setWordPressPageLink('https://example.test/page/');
+    $set = stkEntry($entry, [
+        'stacked_section' => 3,
+        'stacked_section_0_stacked_section_heading' => 'One',
+        'stacked_section_0_stacked_section_body' => 'Text',
+        'stacked_section_1_stacked_section_heading' => 'Two',
+        'stacked_section_2_stacked_section_heading' => '',
+    ]);
+
+    $warnings = ImportWarningManager::getWarnings('content', 'block_kept_incomplete');
+    expect(array_column(is_array($set['items'] ?? null) ? $set['items'] : [], 'body'))->toBe(['Text', ''])
+        ->and($warnings)->toHaveCount(1)
+        ->and($warnings[0])->toMatchArray([
+            'site' => 'default',
+            'page_url' => 'https://example.test/page/',
+            'block' => 'acf/text-stacked',
+            'heading' => 'Two',
+            'empty_fields' => 'items.body',
+        ]);
+})->with('stkEntries');
 
 it('skips an item with neither a heading nor a body, with a warning', function (string $entry): void {
     $warnings = stkWarnings(function () use ($entry): void {
@@ -605,7 +625,7 @@ it('skips an item with neither a heading nor a body, with a warning', function (
 
     expect($warnings[0] ?? null)->toBe([
         'StackedParser::processItems: Skipping invalid stacked_section item',
-        ['heading' => stkPlaceholder('Heading'), 'has_body' => false, 'has_image' => false],
+        ['heading' => stkPlaceholder(), 'has_body' => false, 'has_image' => false],
     ]);
 })->with('stkEntries');
 
@@ -692,7 +712,7 @@ it('keeps an item with an imported image, and logs nothing', function (string $e
         expect(stkItems($entry, ['heading' => 'One', 'image' => '5'], new FakeAssetImporter(true, 'images/one.jpg')))->toBe([[
             'type' => 'new_set',
             'heading' => 'One',
-            'body' => stkPlaceholder('Body'),
+            'body' => '',
             'image' => 'images/one.jpg',
             'enabled' => true,
         ]]);
