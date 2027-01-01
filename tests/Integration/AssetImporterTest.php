@@ -97,6 +97,7 @@ final class AssetImporterTestHandler extends OverwriteHandler
      * @param  ?string  $focus  The focal point
      * @param  ?string  $creator  The credit
      * @param  ?string  $attachmentPageUrl  The attachment page URL
+     * @param  ?string  $title  The title
      * @return ?string The next result
      */
     public function handleImageImport(
@@ -111,9 +112,10 @@ final class AssetImporterTestHandler extends OverwriteHandler
         ?string $pageUrl = null,
         ?string $focus = null,
         ?string $creator = null,
-        ?string $attachmentPageUrl = null
+        ?string $attachmentPageUrl = null,
+        ?string $title = null
     ): ?string {
-        $this->images[] = [$url, $path, $site, $alt, $caption, $pageUrl, $focus, $creator, $attachmentPageUrl];
+        $this->images[] = [$url, $path, $site, $alt, $caption, $pageUrl, $focus, $creator, $attachmentPageUrl, $title];
         $this->collaborators[] = [$downloader, $metadataSetter];
 
         return \array_shift($this->results);
@@ -350,6 +352,7 @@ describe('importing an image', function (): void {
                 null,
                 '',
                 'https://uams.edu/photo/',
+                'Photo',
             ]]);
 
         // A second import of the same attachment into the same container reads the cache
@@ -373,7 +376,7 @@ describe('importing an image', function (): void {
 
         new AssetImporterTestImporter($handler)->importImage('6', 'news', assetImporterTestAttachments(), new BufferedOutput);
 
-        expect(\array_slice($handler->images[0] ?? [], 8))->toBe([null]);
+        expect(\array_slice($handler->images[0] ?? [], 8))->toBe([null, 'Photo']);
     });
 
     it('warns and imports nothing without an attachment ID', function (?string $pageUrl, array $entry, string $suffix): void {
@@ -488,6 +491,7 @@ describe('importing a thumbnail', function (): void {
                 null,
                 '',
                 'https://uams.edu/photo/',
+                'Photo',
             ]]);
 
         expect($importer->importThumbnail('5', assetImporterTestAttachments(), 'news', $output))->toBe('news/2020-01-Photo.jpg')
@@ -510,7 +514,7 @@ describe('importing a thumbnail', function (): void {
 
         new AssetImporterTestImporter($handler)->importThumbnail('6', assetImporterTestAttachments(), 'news', new BufferedOutput);
 
-        expect(\array_slice($handler->images[0] ?? [], 8))->toBe([null]);
+        expect(\array_slice($handler->images[0] ?? [], 8))->toBe([null, 'Photo']);
     });
 
     it('warns and imports nothing without a thumbnail ID', function (bool $uploads): void {
@@ -612,6 +616,43 @@ describe('importing a file', function (): void {
         expect($importer->importFile('https://uams.edu/wp-content/uploads/2020/01/Report.pdf', 'news', $output, 'documents'))->toBe('news/2020-01-Report.pdf')
             ->and($handler->files)->toHaveCount(1)
             ->and($output->fetch())->toBe("  - Using cached file path for 'https://uams.edu/wp-content/uploads/2020/01/Report.pdf' in container 'documents': news/2020-01-Report.pdf".PHP_EOL);
+    });
+
+    it('looks up the title and page of a file by its address, unless it is given them (#1362)', function (?string $title, ?string $page, array $expected): void {
+        $handler = new AssetImporterTestHandler(['news/2020-01-Photo.jpg']);
+        $importer = new AssetImporterTestImporter($handler);
+        $importer->setAttachmentSource(assetImporterTestAttachments(...));
+
+        $importer->importFile('https://uams.edu/wp-content/uploads/2020/01/Photo.jpg', 'news', new BufferedOutput, sameSitePolicy: SameSitePolicy::ALWAYS_IMPORT, title: $title, attachmentPageUrl: $page);
+
+        expect([$handler->files[0][5] ?? null, $handler->files[0][7] ?? null])->toBe($expected);
+    })->with([
+        'neither' => [null, null, ['Photo', 'https://uams.edu/photo/']],
+        'an empty title' => ['', null, ['Photo', 'https://uams.edu/photo/']],
+        'both' => ['Given', 'https://uams.edu/given/', ['Given', 'https://uams.edu/given/']],
+    ]);
+
+    it('reads the attachments once, and again from a new source', function (): void {
+        $handler = new AssetImporterTestHandler(['a', 'b', 'c']);
+        $importer = new AssetImporterTestImporter($handler);
+        $reads = new ArrayObject;
+        $source = static function () use ($reads): array {
+            $reads->append(true);
+
+            return assetImporterTestAttachments();
+        };
+        $import = static fn (string $name): ?string => $importer->importFile("https://uams.edu/wp-content/uploads/2020/0{$name}", 'news', new BufferedOutput, sameSitePolicy: SameSitePolicy::ALWAYS_IMPORT);
+
+        $importer->setAttachmentSource($source);
+        expect($reads)->toHaveCount(0);
+
+        $import('1/Photo.jpg');
+        $import('2/Plain.jpg');
+        expect($reads)->toHaveCount(1);
+
+        $importer->setAttachmentSource(static fn (): array => []);
+        $import('3/Photo.jpg');
+        expect($handler->files[2][5] ?? null)->toBeNull();
     });
 
     it('imports into the files container, without a site, when given neither', function (): void {
@@ -854,11 +895,11 @@ describe('normalizing attachment data', function (): void {
     it('keeps string values and replaces anything else', function (): void {
         $normalize = new ReflectionMethod(AssetImporter::class, 'normalizeAttachmentData');
 
-        expect($normalize->invoke(null, ['url' => 'u', 'alt' => 'a', 'caption' => 'c', 'focus' => 'f', 'creator' => 'r']))
-            ->toBe(['url' => 'u', 'alt' => 'a', 'caption' => 'c', 'focus' => 'f', 'creator' => 'r'])
-            ->and($normalize->invoke(null, ['url' => 1, 'alt' => 2, 'caption' => 3, 'focus' => 4, 'creator' => 5]))
-            ->toBe(['url' => '', 'alt' => '', 'caption' => '', 'focus' => null, 'creator' => ''])
+        expect($normalize->invoke(null, ['url' => 'u', 'alt' => 'a', 'caption' => 'c', 'focus' => 'f', 'creator' => 'r', 'title' => 't']))
+            ->toBe(['url' => 'u', 'alt' => 'a', 'caption' => 'c', 'focus' => 'f', 'creator' => 'r', 'title' => 't'])
+            ->and($normalize->invoke(null, ['url' => 1, 'alt' => 2, 'caption' => 3, 'focus' => 4, 'creator' => 5, 'title' => 6]))
+            ->toBe(['url' => '', 'alt' => '', 'caption' => '', 'focus' => null, 'creator' => '', 'title' => ''])
             ->and($normalize->invoke(null, []))
-            ->toBe(['url' => '', 'alt' => '', 'caption' => '', 'focus' => null, 'creator' => '']);
+            ->toBe(['url' => '', 'alt' => '', 'caption' => '', 'focus' => null, 'creator' => '', 'title' => '']);
     });
 });

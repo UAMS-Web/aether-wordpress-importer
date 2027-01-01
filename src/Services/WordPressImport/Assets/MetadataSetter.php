@@ -19,9 +19,8 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogConte
  * `Statamic\Assets\Asset::data()` is a full replace — it records every key absent
  * from the argument in `$removedData` — so one attachment reached by both sinks
  * (a featured image that also appears inline) used to lose whatever the other sink
- * had written. `title` is written only by `setFileMetadata()` and
- * `wordpress_attachment_page_url` by both, so a second import through the image
- * sink erased them. wordpress-importer-archive#489
+ * had written. Both write `title` and `wordpress_attachment_page_url`, so the result does
+ * not depend on which one an import used last (wordpress-importer-archive#489, #1362).
  */
 class MetadataSetter
 {
@@ -37,6 +36,7 @@ class MetadataSetter
      * @param  ?string  $focus  Statamic focal string `{x}-{y}-1` from attachment meta, or null without a hotspot
      * @param  ?string  $creator  Photo credit from WordPress `_media_credit`/EXIF meta
      * @param  ?string  $attachmentPageUrl  The WordPress attachment-page URL, stamped unfiltered
+     * @param  ?string  $title  The attachment's title, which replaces one the site read from the file
      */
     public function setImageMetadata(
         string $path,
@@ -46,7 +46,8 @@ class MetadataSetter
         ?string $originalUrl = null,
         ?string $focus = null,
         ?string $creator = null,
-        ?string $attachmentPageUrl = null
+        ?string $attachmentPageUrl = null,
+        ?string $title = null
     ): void {
         // Find asset by container and path
         $asset = $this->findWritableAsset("{$container}::{$path}");
@@ -116,8 +117,16 @@ class MetadataSetter
                 $data['wordpress_attachment_page_url'] = $normalizedPageUrl;
             }
 
+            // Without a title in WordPress, the one the site gave the image stays (#1362)
+            if (
+                $title !== null
+                && $title !== ''
+            ) {
+                $data['title'] = $title;
+            }
+
             // Merge over the asset's existing data so a second import through this sink
-            // cannot drop what the file sink wrote (`title`, and the page URL when this
+            // cannot drop what the file sink wrote (the title and the page URL, when this
             // import did not resolve one)
             $this->writeMergedAssetData(
                 $asset,

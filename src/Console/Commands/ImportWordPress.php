@@ -1028,6 +1028,9 @@ class ImportWordPress extends Command
         // Set the base blog URL on the AssetImporter for site-specific asset filtering
         $this->assetImporter->setBaseBlogUrl($baseBlogUrl);
 
+        // Let a linked file find its WordPress title and page
+        $this->assetImporter->setAttachmentSource($this->xmlParser->getAttachments(...));
+
         // Track content types already handled this run. In non-interactive mode the
         // selector deterministically returns the first option every iteration, so a
         // content type skipped at a gate (or at any other `continue` in the loop body)

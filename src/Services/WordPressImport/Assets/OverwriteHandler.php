@@ -82,6 +82,7 @@ class OverwriteHandler
      * @param  ?string  $focus  Statamic focal string from WXR attachment meta
      * @param  ?string  $creator  Photo credit from WXR attachment meta
      * @param  ?string  $attachmentPageUrl  The WordPress attachment-page URL for migration redirects
+     * @param  ?string  $title  The attachment's title
      * @return ?string The imported image path or null if import failed
      */
     public function handleImageImport(
@@ -96,7 +97,8 @@ class OverwriteHandler
         ?string $pageUrl = null,
         ?string $focus = null,
         ?string $creator = null,
-        ?string $attachmentPageUrl = null
+        ?string $attachmentPageUrl = null,
+        ?string $title = null
     ): ?string {
         // An earlier import may have stored it under another name (#1306)
         $path = StoredAssetPath::find($url, 'images', $path, $pageUrl);
@@ -225,7 +227,8 @@ class OverwriteHandler
             $url,
             $focus,
             $creator,
-            $attachmentPageUrl
+            $attachmentPageUrl,
+            $title
         );
 
         // ---

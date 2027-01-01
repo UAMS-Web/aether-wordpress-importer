@@ -185,7 +185,8 @@ describe('setting image metadata', function (): void {
             'https://example.org/photo.jpg',
             '40-60-1',
             '<span>Credit</span>',
-            ' https://example.org/?attachment_id=1 '
+            ' https://example.org/?attachment_id=1 ',
+            'Title'
         );
 
         expect($lookups->getArrayCopy())->toBe(['images::news/photo.jpg'])
@@ -197,6 +198,7 @@ describe('setting image metadata', function (): void {
                 'focus' => '40-60-1',
                 'creator' => 'Credit',
                 'wordpress_attachment_page_url' => 'https://example.org/?attachment_id=1',
+                'title' => 'Title',
             ])
             ->and($asset->saves)->toBe(1);
     });
@@ -205,7 +207,7 @@ describe('setting image metadata', function (): void {
         $asset = new MetadataSetterTestAsset;
         metadataSetterFind($asset);
 
-        (new MetadataSetter)->setImageMetadata('news/photo.jpg', 'images', $value, $value, $value, $value, $value, $value);
+        (new MetadataSetter)->setImageMetadata('news/photo.jpg', 'images', $value, $value, $value, $value, $value, $value, $value);
 
         expect($asset->stored())->toBe(['exempt_from_alt' => false])
             ->and($asset->saves)->toBe(1);
@@ -214,7 +216,7 @@ describe('setting image metadata', function (): void {
         'empty' => [''],
     ]);
 
-    it('keeps the asset\'s other data', function (): void {
+    it("keeps the asset's other data", function (): void {
         $asset = new MetadataSetterTestAsset(['title' => 'Kept', 'alt' => 'Old']);
         metadataSetterFind($asset);
 
@@ -364,7 +366,7 @@ describe('gating the extras on the blueprint', function (): void {
             ->and($asset->stored())->toBe($extras);
     })->with([
         'other handles' => [['size' => 5]],
-        'a gated handle\'s name as a value' => [['label' => 'alt']],
+        "a gated handle's name as a value" => [['label' => 'alt']],
     ]);
 });
 
@@ -393,8 +395,8 @@ describe('checking the attachment page URL', function (): void {
     ]);
 });
 
-describe('reading the asset\'s existing data', function (): void {
-    it('writes over nothing when the asset\'s data cannot be read', function (mixed $read): void {
+describe("reading the asset's existing data", function (): void {
+    it("writes over nothing when the asset's data cannot be read", function (mixed $read): void {
         $asset = new MetadataSetterTestAsset(['title' => 'Lost']);
         $asset->dataRead = $read;
         metadataSetterFind($asset);
