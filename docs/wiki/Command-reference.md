@@ -67,6 +67,8 @@ After the content types are imported, the command resolves the links and clinica
 
 The host application can set `migration_api.per_page` (environment variable `UAMSWP_MIGRATION_API_PER_PAGE`, default 100, clamped by the API to 200). The other environment flags, such as `WORDPRESS_IMPORT_MEASURE_FILESIZE`, are listed under Configuration in the [technical reference](https://github.com/UAMS-Web/aether-wordpress-importer/blob/main/docs/technical-reference.md). The package has no configuration file to publish.
 
+`shared_author_emails`, in the host's `config/wordpress-import.php`, lists the email addresses of WordPress accounts that several people share. It takes a list, or one string with commas between the addresses. A post by one of these accounts hides its creator information and credits no one ([Content types and destinations](Content-types-and-destinations.md)). Without it, no account counts as shared. An import of posts prints how many addresses it was given (`Shared author accounts configured: 0.`), so check that line first. Keep the addresses out of a public repository, for example by reading them from an environment variable.
+
 ## Starting from a clean log
 
 To clear Laravel's cache and truncate the log before a run:
