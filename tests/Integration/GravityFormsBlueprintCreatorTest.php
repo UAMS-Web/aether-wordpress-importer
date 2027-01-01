@@ -209,3 +209,24 @@ it('looks up a composite field with no usable type under the empty fieldtype', f
     'no type' => [[]],
     'a type that is not a string' => [['type' => 5]],
 ]);
+
+it('keeps a quiz question required', function (mixed $required, ?array $validate): void {
+    $field = gfbcCall('createBlueprintField', null, [
+        'id' => 1,
+        'type' => 'quiz',
+        'inputType' => 'radio',
+        'gquizFieldType' => 'radio',
+        'label' => 'Feeling nervous',
+        'isRequired' => $required,
+        'choices' => [
+            ['text' => 'Not at all', 'value' => 'gquiz1a', 'gquizWeight' => '0'],
+            ['text' => 'Nearly every day', 'value' => 'gquiz1b', 'gquizWeight' => '3'],
+        ],
+    ], 'screener');
+
+    expect(\data_get($field, 'validate'))->toBe($validate)
+        ->and(\data_get($field, 'type'))->toBe('quiz');
+})->with([
+    'required' => [true, ['required', 'sometimes']],
+    'not required' => [false, null],
+]);
