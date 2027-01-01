@@ -175,6 +175,13 @@ it('takes the description key over the content key', function (string $entry): v
     ]))->toBe(contentExpected([]));
 })->with('contentEntries');
 
+it('makes a paragraph of each part of a body WordPress stores without tags', function (string $entry): void {
+    $body = contentSet($entry, ['content_heading' => 'Mission', 'content_content' => "First part.\n\nSecond part."])['body'] ?? null;
+
+    expect(is_array($body) ? array_column($body, 'type') : null)->toBe(['paragraph', 'paragraph'])
+        ->and(json_encode($body))->toContain('"First part."')->toContain('"Second part."');
+})->with('contentEntries');
+
 it('shows the heading unless the hide flag is exactly 1', function (string $entry, mixed $hide): void {
     expect(contentSet($entry, ['content_heading' => 'Mission', 'content_hide_heading' => $hide, 'content_content' => '<p>Body</p>'])['hide_block_heading'] ?? null)
         ->toBeFalse();
