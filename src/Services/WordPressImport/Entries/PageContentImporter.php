@@ -72,8 +72,7 @@ class PageContentImporter
         ProcessingContext::setStatamicEntryId($entryId);
         ProcessingContext::setCollectionHandle($collectionHandle);
 
-        // A body with no text and no media is empty, however much other markup it holds
-        $isEmpty = HtmlTagStripper::strip($content) === '' && preg_match('/<(img|iframe|video|audio|embed|object)\b/i', $content) !== 1;
+        $isEmpty = self::isEmpty($content);
 
         // An ACF block has no Bard form, and may be all the body holds, so it is read first
         preg_match_all('/<!--\s*wp:(acf\/[a-z0-9-]+)/', $content, $matches);
@@ -139,6 +138,110 @@ class PageContentImporter
 
         // Demoting keeps every node, so content that is not empty stays not empty
         return ['data' => ['page_builder' => [ContentRow::build($this->headingDemoter->demote($bard), $title, $entrySlug)]], 'unreadable' => []];
+    }
+
+    /**
+     * Convert a post body to plain rich text, for an entry whose text has a field of its
+     * own (#1366).
+     *
+     * Rich text holds no page builder block, so each one is named with the page's address.
+     * Text an editor wrote inside a block stays.
+     *
+     * @param  string  $content  The post body
+     * @param  ContentProcessor  $contentProcessor  Converts the body to Bard
+     * @param  string  $site  The Statamic site handle
+     * @param  AssetImporter  $assetImporter  Imports the body's images and files
+     * @param  OutputInterface  $output  Console output
+     * @param  XmlParser  $xmlParser  Parser instance, for the attachments
+     * @param  string  $title  The entry's title
+     * @param  string  $postId  The WordPress post id
+     * @param  string  $link  The post's WordPress address
+     * @param  array<string, mixed>  $data  The entry's values so far
+     * @param  string  $collectionHandle  The collection handle
+     * @param  string  $entrySlug  The entry's slug
+     * @param  string  $entryId  The entry's id
+     * @return array{content: ?array<array-key, mixed>, unreadable: list<string>} The text, null when there is none, and what was left out
+     */
+    public function importText(
+        string $content,
+        ContentProcessor $contentProcessor,
+        string $site,
+        AssetImporter $assetImporter,
+        OutputInterface $output,
+        XmlParser $xmlParser,
+        string $title,
+        string $postId,
+        string $link,
+        array $data,
+        string $collectionHandle,
+        string $entrySlug,
+        string $entryId
+    ): array {
+        ProcessingContext::setStatamicEntryId($entryId);
+        ProcessingContext::setCollectionHandle($collectionHandle);
+
+        $blocks = self::pageBuilderBlocks($content);
+        $unreadable = $blocks === ''
+            ? []
+            : ["content: page builder blocks not imported ({$blocks}), on {$link}"];
+
+        if (self::isEmpty($content)) {
+            return ['content' => null, 'unreadable' => $unreadable];
+        }
+
+        $bard = $contentProcessor->process(
+            $content,
+            $site,
+            $assetImporter,
+            $output,
+            $xmlParser,
+            $title,
+            $postId,
+            $link,
+            $xmlParser->getAttachments(),
+            [],
+            [],
+            $data,
+            $collectionHandle,
+            $entrySlug,
+            $entryId
+        )['content'];
+
+        if (! \is_array($bard) || $bard === []) {
+            return ['content' => null, 'unreadable' => [...$unreadable, 'content: the page content converted to nothing']];
+        }
+
+        return ['content' => $bard, 'unreadable' => $unreadable];
+    }
+
+    /**
+     * Determine whether a body has no text and no media, however much other markup it holds.
+     *
+     * @param  string  $content  The post body
+     * @return bool Whether it is empty
+     */
+    private static function isEmpty(string $content): bool
+    {
+        return HtmlTagStripper::strip($content) === '' && preg_match('/<(img|iframe|video|audio|embed|object)\b/i', $content) !== 1;
+    }
+
+    /**
+     * Name the blocks in a body that only a page builder holds: each ACF block, the RSS
+     * block, and a LiveWhale widget.
+     *
+     * @param  string  $content  The post body
+     * @return string The names, each once, or an empty string for none
+     */
+    private static function pageBuilderBlocks(string $content): string
+    {
+        preg_match_all('/<!--\s*wp:(acf\/[a-z0-9-]+|(?:core\/)?rss\b)/', $content, $matches);
+        $blocks = $matches[1];
+
+        if (preg_match('/\bclass=["\'][^"\']*\blwcw\b/', $content) === 1) {
+            $blocks[] = 'LiveWhale widget';
+        }
+
+        return implode(', ', array_unique($blocks));
     }
 
     /**

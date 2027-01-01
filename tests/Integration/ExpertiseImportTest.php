@@ -28,6 +28,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\UnresolvedFindADocLinks;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Creators\ExpertiseEntryCreator;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\PageContentImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Structures\TreeBuilder;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
@@ -76,7 +77,10 @@ beforeEach(function (): void {
     foreach (EXPERTISE_BLUEPRINTS as $handle) {
         $blueprint = BlueprintFacade::make($handle);
         $blueprint->setNamespace('collections.clinical_expertise');
-        $blueprint->setContents(['fields' => [['handle' => 'title', 'field' => ['type' => 'text']]]]);
+        $blueprint->setContents(['fields' => [
+            ['handle' => 'title', 'field' => ['type' => 'text']],
+            ['handle' => 'content', 'field' => ['type' => 'bard']],
+        ]]);
         $blueprint->save();
     }
 
@@ -409,87 +413,153 @@ it('matches the region to the host term with its title, and reports one the host
         ->and(TermFacade::whereTaxonomy('regions')->count())->toBe(1);
 });
 
-it('imports the page content as one content row of the page builder, with its headings demoted', function (): void {
+/**
+ * A call to action block in an area's text.
+ *
+ * @return string The block
+ */
+function expertiseCtaBlock(): string
+{
+    return '<!-- wp:acf/cta {"name":"acf/cta","data":{"cta_bar_heading":"Make a Referral","cta_bar_body":"Fax the form.","cta_bar_action_type":"url","cta_bar_button_text":"Get the form","cta_bar_button_url":{"title":"","url":"https://example.test/form","target":""}}} /-->';
+}
+
+/**
+ * Save page builder rows on an area imported before, as an earlier import or an editor did.
+ *
+ * @param  string  $slug  The area's slug
+ * @param  list<array<array-key, mixed>>  $rows  The rows
+ */
+function expertiseSaveRows(string $slug, array $rows): void
+{
+    $entry = expertiseEntry($slug);
+    $entry->set('page_builder', $rows);
+    $entry->save();
+}
+
+/**
+ * The details of the content warnings of a type.
+ *
+ * @param  string  $type  The warning type
+ * @return list<mixed> The details
+ */
+function expertiseDetails(string $type): array
+{
+    return array_column(ImportWarningManager::getWarnings('content', $type), 'detail');
+}
+
+it('imports the page content into the content field at its own heading levels, with no page builder rows (#1366)', function (): void {
     expertiseImportRun([
         expertisePost(516, 'oncology', [], ['content' => "<!-- wp:heading -->\n<h2>About us</h2>\n<!-- /wp:heading -->\n\n<!-- wp:paragraph -->\n<p>We treat cancer.</p>\n<!-- /wp:paragraph -->"]),
         expertisePost(517, 'blank', [], ['content' => "<p> </p>\n<!-- wp:spacer /-->"]),
     ]);
 
-    $rows = expertiseEntry('oncology')->get('page_builder');
-    $row = is_array($rows) && count($rows) === 1 && is_array($rows[0]) ? $rows[0] : [];
-    $body = json_encode($row['body'] ?? null);
+    $content = expertiseData('oncology')['content'] ?? null;
 
-    expect($row['type'] ?? null)->toBe('uamsweb_block_content')
-        ->and($row['enabled'] ?? null)->toBeTrue()
-        ->and($body)->toContain('"level":3')
-        ->and($body)->not->toContain('"level":2')
-        ->and($body)->toContain('About us')
-        ->and($body)->toContain('We treat cancer.')
-        ->and(expertiseData('blank'))->toHaveKey('page_builder')->and(expertiseData('blank')['page_builder'])->toBeNull()
-        ->and(ImportWarningManager::getWarnings('content', 'expertise_values_not_imported'))->toBe([]);
+    expect(is_array($content) ? array_column($content, 'type') : null)->toBe(['heading', 'paragraph'])
+        ->and(json_encode($content))->toContain('"level":2')->toContain('About us')->toContain('We treat cancer.')
+        ->and(expertiseData('oncology'))->toHaveKey('page_builder')->and(expertiseData('oncology')['page_builder'])->toBeNull()
+        ->and(expertiseData('blank'))->toHaveKey('content')->and(expertiseData('blank')['content'])->toBeNull()
+        ->and(expertiseDetails('expertise_values_not_imported'))->toBe([])
+        ->and(expertiseDetails('expertise_values_to_check'))->toBe([]);
 });
 
-it("imports an ACF block between two parts of an area's page content as its own row, in order (#1332)", function (): void {
-    expertiseImportRun([expertisePost(518, 'urology', [], ['content' => "<!-- wp:heading -->\n<h2>Before</h2>\n<!-- /wp:heading -->\n<!-- wp:acf/cta {\"name\":\"acf/cta\",\"data\":{\"cta_bar_heading\":\"Make a Referral\",\"cta_bar_body\":\"Fax the form.\",\"cta_bar_action_type\":\"url\",\"cta_bar_button_text\":\"Get the form\",\"cta_bar_button_url\":{\"title\":\"\",\"url\":\"https://example.test/form\",\"target\":\"\"}}} /-->\n<!-- wp:paragraph -->\n<p>After.</p>\n<!-- /wp:paragraph -->"])]);
+it('keeps the image, table and video of the page content (#1366)', function (): void {
+    expertiseImportRun([expertisePost(523, 'neurofibromatosis', [], ['content' => '<p>Intro.</p><figure class="wp-block-image"><img src="https://example.test/wp-content/uploads/clinic.jpg" class="wp-image-9010" alt="The clinic"/></figure><table><tr><td>Monday</td></tr></table><!-- wp:embed {"url":"https://www.youtube.com/watch?v=dQw4w9WgXcQ","type":"video","providerNameSlug":"youtube"} --><figure class="wp-block-embed"><div class="wp-block-embed__wrapper">https://www.youtube.com/watch?v=dQw4w9WgXcQ</div></figure><!-- /wp:embed -->'])], attachments: [expertiseImage(9010, 'https://example.test/wp-content/uploads/clinic.jpg')]);
 
-    $rows = expertiseEntry('urology')->get('page_builder');
-    $rows = is_array($rows) ? array_values(array_filter($rows, is_array(...))) : [];
-    $cta = $rows[1] ?? [];
-
-    expect(array_column($rows, 'type'))->toBe(['uamsweb_block_content', 'uamsweb_block_cta', 'uamsweb_block_content'])
-        ->and(json_encode($rows[0]))->toContain('Before')->toContain('"level":3')->not->toContain('After.')
-        ->and($rows[0]['block_heading'] ?? null)->toBe('Urology')
-        ->and(json_encode($rows[2]))->toContain('After.')->not->toContain('Before')
-        ->and($cta['block_heading'] ?? null)->toBe('Make a Referral')
-        ->and(json_encode($cta['body'] ?? null))->toContain('Fax the form.')
-        ->and($cta['button_text'] ?? null)->toBe('Get the form')
-        ->and($cta['button_url'] ?? null)->toBe('https://example.test/form')
-        ->and(ImportWarningManager::getWarnings('content', 'expertise_values_not_imported'))->toBe([]);
+    expect(json_encode(expertiseData('neurofibromatosis')['content'] ?? null, JSON_UNESCAPED_SLASHES))
+        ->toContain('clinic.jpg')->toContain('"type":"table"')->toContain('Monday')->toContain('"type":"youtube"');
 });
 
-it("keeps the image, text and link of a side-by-side block in an area's page content (#1332)", function (): void {
-    expertiseImportRun([expertisePost(523, 'neurofibromatosis', [], ['content' => '<p>Intro.</p><!-- wp:acf/image-side {"name":"acf/image-side","data":{"side_text_layout":"body-only","side_heading":"New Clinic","side_layout_body_text":"It is open.","side_cta_side_cta_text":"Read More","side_cta_side_cta_url":{"title":"","url":"https://example.test/news","target":""},"side_image_side_image_image":9010}} /-->'])], attachments: [expertiseImage(9010, 'https://example.test/wp-content/uploads/clinic.jpg')]);
-
-    $rows = expertiseEntry('neurofibromatosis')->get('page_builder');
-    $block = is_array($rows) ? json_encode($rows[1] ?? null, JSON_UNESCAPED_SLASHES) : '';
-
-    expect($block)->toContain('uamsweb_block_image_side_by_side')
-        ->toContain('New Clinic')
-        ->toContain('It is open.')
-        ->toContain('Read More')
-        ->toContain('https://example.test/news')
-        ->toContain('clinic.jpg');
-});
-
-it('imports a page content that is only an ACF block as that one row (#1332)', function (string $around): void {
-    expertiseImportRun([expertisePost(519, 'surgery', [], ['content' => $around.'<!-- wp:acf/cta {"name":"acf/cta","data":{"cta_bar_heading":"Make a Referral","cta_bar_body":"Fax the form.","cta_bar_action_type":"url","cta_bar_button_text":"Get the form","cta_bar_button_url":{"title":"","url":"https://example.test/form","target":""}}} /-->'.$around])]);
-
-    $rows = expertiseEntry('surgery')->get('page_builder');
-
-    expect(is_array($rows) ? array_column($rows, 'type') : null)->toBe(['uamsweb_block_cta'])
-        ->and(ImportWarningManager::getWarnings('content', 'expertise_values_not_imported'))->toBe([]);
-})->with(['nothing else' => [''], 'an empty paragraph' => ["\n<!-- wp:paragraph -->\n<p></p>\n<!-- /wp:paragraph -->\n"]]);
-
-it('names each ACF block that gave no row once, and keeps the rest of the page content (#1332)', function (): void {
-    expertiseImportRun([expertisePost(520, 'neurology', [], ['content' => "<p>Intro.</p>\n<!-- wp:acf/unknown {\"name\":\"acf/unknown\"} /-->\n<!-- wp:acf/cta {\"name\":\"acf/cta\",\"data\":{\"cta_bar_heading\":\"Make a Referral\",\"cta_bar_body\":\"Fax the form.\",\"cta_bar_action_type\":\"url\",\"cta_bar_button_text\":\"Get the form\",\"cta_bar_button_url\":{\"title\":\"\",\"url\":\"https://example.test/form\",\"target\":\"\"}}} /-->\n<!-- wp:acf/unknown {\"name\":\"acf/unknown\"} /-->\n<!-- wp:acf/uams-section {\"name\":\"acf/uams-section\"} /-->"])]);
-
-    $rows = expertiseEntry('neurology')->get('page_builder');
-
-    expect(array_column(ImportWarningManager::getWarnings('content', 'expertise_values_not_imported'), 'detail'))
-        ->toBe(['content: ACF blocks not imported (acf/unknown, acf/uams-section)'])
-        ->and(is_array($rows) ? array_column($rows, 'type') : null)->toBe(['uamsweb_block_content', 'uamsweb_block_cta']);
-});
-
-it('names an ACF block that gave a row in one place and none in another (#1332)', function (): void {
+it('names each page builder block in the page content with the address of the page, and keeps the text (#1366)', function (): void {
     expertiseImportRun([
-        expertisePost(521, 'allergy', [], ['content' => "<!-- wp:acf/uams-section {\"name\":\"acf/uams-section\",\"data\":{\"section_heading\":\"Visit\"}} -->\n<p>Come in.</p>\n<!-- /wp:acf/uams-section -->\n<!-- wp:acf/uams-section {\"name\":\"acf/uams-section\"} /-->"]),
-        expertisePost(522, 'genetics', [], ['content' => '<!-- wp:acf/cta {"name":"acf/cta","data":{"cta_bar_heading":"Make a Referral","cta_bar_body":"Fax the form.","cta_bar_action_type":"url","cta_bar_button_text":"Get the form","cta_bar_button_url":{"title":"","url":"https://example.test/form","target":""}}} /-->']),
+        expertisePost(518, 'urology', [], ['content' => '<p>Before.</p>'.expertiseCtaBlock().'<!-- wp:rss {"feedURL":"https://example.test/feed"} /-->'.expertiseCtaBlock().'<div class="lwcw" data-options="id=106&format=html"></div><!-- wp:acf/uams-section {"name":"acf/uams-section"} --><p>Inside.</p><!-- /wp:acf/uams-section -->', 'link' => 'https://example.test/expertise/urology/']),
+        expertisePost(519, 'surgery', [], ['content' => expertiseCtaBlock(), 'link' => 'https://example.test/expertise/surgery/']),
     ]);
 
-    $missing = ImportWarningManager::getWarnings('content', 'expertise_values_not_imported');
+    expect(expertiseDetails('expertise_values_not_imported'))->toBe([
+        'content: page builder blocks not imported (acf/cta, rss, acf/uams-section, LiveWhale widget), on https://example.test/expertise/urology/',
+        'content: page builder blocks not imported (acf/cta), on https://example.test/expertise/surgery/',
+    ])
+        ->and(json_encode(expertiseData('urology')['content'] ?? null))->toContain('Before.')->toContain('Inside.')
+        ->and(expertiseData('urology')['page_builder'])->toBeNull()
+        ->and(expertiseData('surgery')['content'])->toBeNull()
+        ->and(expertiseData('surgery')['page_builder'])->toBeNull();
+});
 
-    expect(array_column($missing, 'detail'))->toBe(['content: ACF blocks not imported (acf/uams-section)'])
-        ->and(array_column($missing, 'post_id'))->toBe(['521']);
+it('moves an area imported the old way to the content field, and keeps the rows an editor added in order (#1366)', function (): void {
+    $post = expertisePost(521, 'allergy', ['expertise_cta' => ''], ['content' => '<h2>Visit</h2>'.expertiseCtaBlock().'<p>Come in.</p>']);
+    expertiseImportRun([$post]);
+
+    $loose = ['type' => 'uamsweb_block_content', 'block_heading' => 'Allergy', 'hide_block_heading' => true, 'body' => [['type' => 'paragraph']]];
+    $added = ['id' => 'one', 'type' => 'uamsweb_block_cta', 'block_heading' => 'Give Today', 'hide_block_heading' => false];
+    $shown = ['id' => 'two', 'type' => 'uamsweb_block_content', 'block_heading' => 'Allergy', 'hide_block_heading' => false];
+    expertiseSaveRows('allergy', [
+        ['id' => 'a', ...$loose],
+        $added,
+        ['id' => 'b', 'type' => 'uamsweb_block_cta', 'block_heading' => 'Make a Referral', 'hide_block_heading' => false],
+        ['id' => 'c', ...$loose, 'block_heading' => 'allergy'],
+        $shown,
+    ]);
+    ImportWarningManager::clearWarnings();
+    expertiseImportRun([$post]);
+
+    expect(expertiseData('allergy')['page_builder'])->toBe([$added, $shown])
+        ->and(json_encode(expertiseData('allergy')['content'] ?? null))->toContain('Visit')->toContain('"level":2')->toContain('Come in.')
+        ->and(expertiseDetails('expertise_values_to_check'))->toBe(['page_builder: kept what this import did not write (2)']);
+});
+
+it('takes out every row of an area only an earlier import wrote, also under the title it had then (#1366)', function (): void {
+    expertiseImportRun([expertisePost(522, 'genetics', [], ['title' => 'Genes', 'content' => '<p>Text.</p>'])]);
+    expertiseSaveRows('genetics', [['id' => 'a', 'type' => 'uamsweb_block_content', 'block_heading' => 'Genes', 'hide_block_heading' => true]]);
+    expertiseImportRun([expertisePost(522, 'genetics', [], ['title' => 'Genetics', 'content' => '<p>Text.</p>'])]);
+
+    expect(expertiseData('genetics')['page_builder'])->toBeNull()
+        ->and(expertiseDetails('expertise_values_to_check'))->toBe([]);
+});
+
+it('takes out the rows under the title, the former title and the slug of an area, and no other (#1366)', function (): void {
+    expertiseImportRun([expertisePost(526, 'genes', [], ['title' => 'Genes Clinic', 'content' => '<p>Text.</p>'])]);
+    expertiseSaveRows('genes', array_map(
+        static fn (string $heading): array => ['type' => 'uamsweb_block_content', 'block_heading' => $heading, 'hide_block_heading' => true],
+        ['Genes Clinic', 'genes', 'Genetics', 'Other']
+    ));
+    expertiseImportRun([expertisePost(526, 'genes', [], ['title' => 'Genetics', 'content' => '<p>Text.</p>'])]);
+
+    expect(array_column((array) expertiseData('genes')['page_builder'], 'block_heading'))->toBe(['Other']);
+});
+
+it("takes out the rows an earlier import built, also for a bar that has moved to the area's own bars (#1366)", function (): void {
+    $parser = new XmlParser;
+    $parser->parse(MigrationApiFixtures::wxr(['expertise' => [], 'attachment' => []], []));
+    $former = (new PageContentImporter)->import('<p>Before.</p>'.expertiseCtaBlock().'<p>After.</p>', new ContentProcessor, 'default', new AssetImporter, new BufferedOutput, $parser, 'Surgery', '530', '', [], 'clinical_expertise', 'surgery', 'id')['data']['page_builder'] ?? [];
+
+    expect(array_column($former, 'type'))->toBe(['uamsweb_block_content', 'uamsweb_block_cta', 'uamsweb_block_content']);
+
+    $post = expertisePost(530, 'surgery', [
+        'expertise_cta' => '1',
+        'expertise_cta_0_cta_bar_heading' => 'Make a Referral',
+        'expertise_cta_0_cta_bar_action_type' => 'phone',
+        'expertise_cta_0_cta_bar_phone' => '501-686-8000',
+    ], ['content' => '<p>Before.</p><p>After.</p>']);
+    expertiseImportRun([$post]);
+    expertiseSaveRows('surgery', $former);
+    expertiseImportRun([$post]);
+
+    expect(expertiseData('surgery')['page_builder'])->toBeNull()
+        ->and(expertiseEntry('surgery')->get('cta'))->toHaveCount(1)
+        ->and(expertiseDetails('expertise_values_to_check'))->toBe([]);
+});
+
+it('notes text that the blueprint has no field for (#1366)', function (): void {
+    $blueprint = BlueprintFacade::find('collections.clinical_expertise.clinical_expertise');
+    \assert($blueprint instanceof Blueprint);
+    $blueprint->setContents(['fields' => [['handle' => 'title', 'field' => ['type' => 'text']]]]);
+    $blueprint->save();
+
+    expertiseImportRun([expertisePost(525, 'neurology', [], ['content' => '<p>Text.</p>']), expertisePost(531, 'neurosurgery', [], ['content' => '<p>Text.</p>']), expertisePost(529, 'bare')]);
+
+    expect(expertiseDetails('expertise_values_to_check'))
+        ->toBe(array_fill(0, 2, 'content: the clinical_expertise blueprint has no content field, so the text does not show'));
 });
 
 it('links each related post to the entry it was imported as, and reports a post with no entry', function (): void {
@@ -670,35 +740,12 @@ it('resolves the page content and CTA bars against the entry being imported', fu
         ->and(ProcessingContext::getCollectionHandle())->toBe('clinical_expertise');
 });
 
-it('reports page content that converts to nothing, and writes no page builder for it', function (): void {
+it('reports page content that converts to nothing, and writes none', function (): void {
     expertiseImportRun([expertisePost(526, 'scripted', [], ['content' => '<script>alert(1)</script>'])]);
 
     expect(array_column(ImportWarningManager::getWarnings('content', 'expertise_values_not_imported'), 'detail'))
         ->toBe(['content: the page content converted to nothing'])
-        ->and(expertiseData('scripted'))->toHaveKey('page_builder')->and(expertiseData('scripted')['page_builder'])->toBeNull();
-});
-
-it('builds the content row with the values the page builder block carries', function (): void {
-    expertiseImportRun([expertisePost(527, 'radiology', [], ['content' => '<p>We read scans.</p>'])]);
-
-    $rows = expertiseEntry('radiology')->get('page_builder');
-    $row = is_array($rows) && count($rows) === 1 && is_array($rows[0]) ? $rows[0] : [];
-
-    expect(array_keys($row))->toBe(['id', 'type', 'block_heading', 'hide_block_heading', 'background_color', 'body', 'enabled'])
-        ->and($row['id'] ?? null)->toBeString()->not->toBe('')
-        ->and($row['block_heading'] ?? null)->toBe('Radiology')
-        ->and($row['hide_block_heading'] ?? null)->toBeTrue()
-        ->and($row['background_color'] ?? null)->toBe('bg-auto');
-});
-
-it('heads the content row of an area with no title with its slug', function (): void {
-    expertiseImportRun([expertisePost(528, 'nuclear-medicine', [], ['title' => '', 'content' => '<p>We image organs.</p>'])]);
-
-    $entry = expertiseEntry('nuclear-medicine');
-    $rows = $entry->get('page_builder');
-    $row = is_array($rows) && is_array($rows[0] ?? null) ? $rows[0] : [];
-
-    expect($row['block_heading'] ?? null)->toBe($entry->slug());
+        ->and(expertiseData('scripted'))->toHaveKey('content')->and(expertiseData('scripted')['content'])->toBeNull();
 });
 
 it('carries no ShowPeople shortcodes, categories or tags', function (): void {
@@ -733,6 +780,7 @@ function expertiseCreditToggle(): void
     if ($blueprint instanceof Blueprint) {
         $blueprint->setContents(['fields' => [
             ['handle' => 'title', 'field' => ['type' => 'text']],
+            ['handle' => 'content', 'field' => ['type' => 'bard']],
             ['handle' => 'featured_image_credit_query', 'field' => ['type' => 'toggle']],
         ]]);
         $blueprint->save();
@@ -946,7 +994,7 @@ it('writes every field it owns as null for an area with no values, so an overwri
         'clinical_conditions_services_fpage_intro', 'clinical_conditions_fpage_intro', 'clinical_services_fpage_intro',
         'schema_medical_specialty', 'schema_medicine_system', 'regions',
         'clinical_providers', 'clinical_locations', 'clinical_expertise_related', 'clinical_resources', 'clinical_conditions', 'clinical_services',
-        'clinical_specializations', 'page_builder', 'cta', 'wordpress_author_login',
+        'clinical_specializations', 'content', 'page_builder', 'cta', 'wordpress_author_login',
     ];
 
     foreach ($sections as $section) {
