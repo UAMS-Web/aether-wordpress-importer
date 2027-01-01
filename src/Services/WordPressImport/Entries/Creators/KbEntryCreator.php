@@ -1594,7 +1594,7 @@ class KbEntryCreator extends BaseEntryCreator
     }
 
     /**
-     * Whether this run overwrites an article that holds text somebody wrote.
+     * Whether the article this run finds on the site holds text somebody wrote.
      *
      * The text an earlier import wrote into an article without content is not
      * such text, so the next import removes it (#1376).
@@ -1603,7 +1603,7 @@ class KbEntryCreator extends BaseEntryCreator
      * @param  string  $site  The site handle
      * @param  string  $entryId  The entry ID this run made for the article
      * @param  string  $entrySlug  The article's slug
-     * @return bool True when the stored text is to be kept
+     * @return bool True when the article keeps the stored text
      */
     private function hasWrittenContent(
         string $collectionHandle,
@@ -1611,14 +1611,14 @@ class KbEntryCreator extends BaseEntryCreator
         string $entryId,
         string $entrySlug
     ): bool {
-        // Any other behavior leaves the stored article alone
-        if ($this->entryOverwriteBehavior !== 'Overwrite matching files') {
+        // An additional article starts without the stored one's text
+        if ($this->entryOverwriteBehavior === 'Create an additional file') {
             return false;
         }
 
         $stored = $this->findExistingEntry($collectionHandle, $site, $entryId, $entrySlug)?->get('content');
 
-        if (\in_array($stored, [null, '', []], true)) {
+        if (blank($stored)) {
             return false;
         }
 
@@ -1644,8 +1644,7 @@ class KbEntryCreator extends BaseEntryCreator
                 'site' => $site,
                 'page_url' => ProcessingContext::getWordPressPageLink(),
                 'title' => $title,
-                'reason' => 'WordPress has no content for this article. It was imported without any, '
-                    .'for an editor to write.',
+                'reason' => 'WordPress has no content for this article. It was imported without any, for an editor to write.',
             ]
         );
     }

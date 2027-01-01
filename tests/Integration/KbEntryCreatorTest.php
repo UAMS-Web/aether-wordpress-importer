@@ -1329,7 +1329,12 @@ describe('articles', function (): void {
             ->and($warnings)->toHaveCount($named);
 
         if ($named === 1) {
-            expect($warnings[0])->toMatchArray(['site' => 'default', 'page_url' => 'https://example.test/kb/901/', 'title' => 'Empty']);
+            expect($warnings[0])->toBe([
+                'site' => 'default',
+                'page_url' => 'https://example.test/kb/901/',
+                'title' => 'Empty',
+                'reason' => 'WordPress has no content for this article. It was imported without any, for an editor to write.',
+            ]);
         }
     })->with([
         'published' => ['publish', '', 1],
@@ -1360,15 +1365,35 @@ describe('articles', function (): void {
         expect(kbEntry('empty')->get('content') ?? [])->toBe($kept ? $stored : []);
 
         // An article that holds an editor's text needs nobody's attention
-        if ($behavior === 'Overwrite matching files') {
-            expect(ImportWarningManager::getWarnings('content', 'article_without_content'))->toHaveCount($kept ? 0 : 1);
-        }
+        $written = $kept && $texts !== ["Placeholder Article Content \u{2014} Please Replace"];
+        expect(ImportWarningManager::getWarnings('content', 'article_without_content'))->toHaveCount($written ? 0 : 1);
     })->with([
         'the text an earlier import wrote is removed' => ['Overwrite matching files', ["Placeholder Article Content \u{2014} Please Replace"], false],
         'an editor wrote it' => ['Overwrite matching files', ['Written by an editor.'], true],
         'an editor wrote below the earlier text' => ['Overwrite matching files', ["Placeholder Article Content \u{2014} Please Replace", 'More.'], true],
+        'the stored article has no text either' => ['Overwrite matching files', [], false],
+        'a skipped article that an editor wrote' => ['Skip matching files', ['Written by an editor.'], true],
         'a skipped article keeps what it has' => ['Skip matching files', ["Placeholder Article Content \u{2014} Please Replace"], true],
     ]);
+
+    it('names an additional article without content, beside one an editor wrote', function (): void {
+        $export = kbEntryExport([kbEntryTopic('5', 'billing')], [kbEntryArticle('901', ['billing'], ['slug' => 'empty', 'content' => ''])]);
+        kbEntryRun($export);
+        $stored = [['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'Written by an editor.']]]];
+        $article = kbEntry('empty');
+        $article->set('content', $stored);
+        $article->save();
+        ImportWarningManager::clearWarnings();
+
+        $creator = new KbEntryTestCreator;
+        $creator->setEntryOverwriteBehavior('Create an additional file');
+        $storedId = kbEntryId('empty');
+        kbEntryRun($export, creator: $creator);
+        $written = EntryFacade::find($storedId);
+
+        expect(ImportWarningManager::getWarnings('content', 'article_without_content'))->toHaveCount(1)
+            ->and($written instanceof Entry ? $written->get('content') : null)->toBe($stored);
+    });
 
     it('replaces the stored text of an article that has content', function (): void {
         $export = kbEntryExport([kbEntryTopic('5', 'billing')], [kbEntryArticle('901', ['billing'], ['slug' => 'full'])]);
