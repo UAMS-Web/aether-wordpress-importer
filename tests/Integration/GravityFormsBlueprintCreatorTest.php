@@ -299,3 +299,34 @@ it('marks a hidden section, so that neither its heading nor its instruction is o
     expect(\data_get($field, 'type'))->toBe('subsection')
         ->and(\data_get($field, 'visibility'))->toBe('hidden');
 })->with(['hidden', 'administrative']);
+
+it('refuses an answer longer than the character limit', function (array $extra, ?int $limit, ?array $validate): void {
+    $field = gfbcCall('createBlueprintField', null, ['id' => 1, 'type' => 'textarea', 'label' => 'Comments', ...$extra], 'contact');
+
+    expect(\data_get($field, 'character_limit'))->toBe($limit)
+        ->and(\data_get($field, 'validate'))->toBe($validate);
+})->with([
+    'a limit' => [['maxLength' => 200], 200, ['max:200']],
+    'a limit as text, on a text field' => [['type' => 'text', 'maxLength' => '40'], 40, ['max:40']],
+    'a limit, required' => [['maxLength' => 200, 'isRequired' => true], 200, ['required', 'max:200']],
+    'a limit, required and hidden' => [
+        ['maxLength' => 200, 'isRequired' => true, 'visibility' => 'hidden'], 200, ['required', 'sometimes', 'max:200'],
+    ],
+    'the smallest limit' => [['maxLength' => 1], 1, ['max:1']],
+    'no limit' => [[], null, null],
+]);
+
+it('adds no rule for a limit that is not one', function (mixed $limit): void {
+    $field = gfbcCall('createBlueprintField', null, ['id' => 1, 'type' => 'text', 'label' => 'Name', 'isRequired' => true, 'maxLength' => $limit], 'contact');
+
+    expect(\data_get($field, 'validate'))->toBe(['required']);
+})->with(['empty' => '', 'a space' => ' ', 'zero' => 0, 'a word' => 'none']);
+
+it('adds no rule to a rich text field, whose value is not the typed text', function (): void {
+    $field = gfbcCall('createBlueprintField', null, [
+        'id' => 1, 'type' => 'textarea', 'label' => 'Biography', 'useRichTextEditor' => true, 'maxLength' => 200,
+    ], 'contact');
+
+    expect(\data_get($field, 'config.character_limit'))->toBe(200)
+        ->and(\data_get($field, 'config.validate'))->toBeNull();
+});

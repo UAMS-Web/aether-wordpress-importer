@@ -328,3 +328,16 @@ it('requires a required field even when a submission leaves it out', function ()
 
     expect(\data_get($field, 'validate'))->toBe(['required']);
 });
+
+it('refuses an answer longer than a limit that Formidable counts in characters', function (string $type, array $options, int $limit, ?array $validate): void {
+    $field = ffbcCall('createBlueprintField', null, ['id' => 1, 'type' => $type, 'name' => 'Answer', 'field_options' => \json_encode($options)], 'formidable-forms');
+
+    expect(\data_get($field, 'character_limit'))->toBe($limit)
+        ->and(\data_get($field, 'validate'))->toBe($validate);
+})->with([
+    'a text field' => ['text', ['max' => '42'], 42, ['max:42']],
+    'a paragraph field limited in characters' => ['textarea', ['max_limit' => 42, 'max_limit_type' => 'char'], 42, ['max:42']],
+    'a paragraph field limited in words, where the limit is an estimate' => ['textarea', ['max_limit' => 42, 'max_limit_type' => 'word'], 201, null],
+    'a text field with a word setting that it does not use' => ['text', ['max' => '42', 'max_limit_type' => 'word'], 42, ['max:42']],
+    'a date field' => ['date', ['max' => '10'], 10, null],
+]);
