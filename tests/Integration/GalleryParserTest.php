@@ -746,20 +746,24 @@ it('reports a gallery the block cannot render, naming what it lacks', function (
         'block_type' => 'uamsweb_block_gallery',
         'page_url' => 'https://wp.test/gallery-page/',
         'heading' => 'Gallery',
-        'missing_fields' => ['block_description', 'images'],
+        'missing_fields' => ['images'],
         'image_count' => 1,
         'reason' => 'The gallery block renders only when every required field has a value, so this block imports but displays nothing until an editor supplies the missing fields.',
     ]])->and($warnings)->toBe([[
-        "GalleryParser::reportUnrenderableGallery: Imported a wp:acf/uams-gallery block that cannot render \u{2014} missing block_description, images (from entry: https://wp.test/gallery-page/)",
+        "GalleryParser::reportUnrenderableGallery: Imported a wp:acf/uams-gallery block that cannot render \u{2014} missing images (from entry: https://wp.test/gallery-page/)",
         ['site' => 'default', 'source_url' => 'https://src.test/page/', 'entry_url' => 'https://wp.test/gallery-page/'],
     ]]);
 })->with('glEntries');
 
-it('reports nothing for a gallery the block can render', function (string $entry): void {
-    $warnings = glWarnings(function () use ($entry): void {
-        glRaw($entry, glMinimal() + ['gallery_description' => 'About it.']);
+it('reports nothing for a gallery the block can render', function (string $entry, array $description): void {
+    $warnings = glWarnings(function () use ($entry, $description): void {
+        glRaw($entry, glMinimal() + $description);
     });
 
     expect(ImportWarningManager::getWarnings('content', 'unrenderable_gallery_blocks'))->toBe([])
         ->and($warnings)->toBe([]);
-})->with('glEntries');
+})->with('glEntries')->with([
+    'a description' => [['gallery_description' => 'About it.']],
+    'no description' => [[]],
+    'an empty description' => [['gallery_description' => '']],
+]);

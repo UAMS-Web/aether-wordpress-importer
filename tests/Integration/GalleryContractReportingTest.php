@@ -7,10 +7,10 @@ declare(strict_types=1);
  * is reported at import time rather than failing silently at render.
  *
  * `uamsweb_block_gallery` renders only when every required field has a value, so
- * a gallery missing `block_description` or carrying a count outside 2-6 imports
- * "successfully" and then displays nothing. The decision on wordpress-importer-archive#512 is to import it
- * anyway and report it — skipping would delete content the source site
- * displayed, and synthesizing a description would invent editorial copy.
+ * a gallery carrying an image count outside 2-6 imports "successfully" and then
+ * displays nothing. The decision on wordpress-importer-archive#512 is to import it anyway and report it:
+ * skipping would delete content the source site displayed. The block shows without
+ * a description, so a gallery that has none is not reported (#1269).
  *
  * @command  php vendor/bin/pest tests/Integration/GalleryContractReportingTest.php
  */
@@ -134,17 +134,18 @@ it('stays silent for a gallery that satisfies the contract', function (int $imag
     'six images' => [6],
 ]);
 
-it('reports a gallery carrying no description', function (): void {
-    // 198 of the 307 corpus galleries (64%) have no `gallery_description`, so they
-    // import and then render nothing. wordpress-importer-archive#512
-    $warnings = galleryContractWarnings(null, 3);
+it('stays silent for a gallery without a description, and writes none', function (?array $description): void {
+    // 198 of the 307 corpus galleries (64%) have no `gallery_description`, and the
+    // block shows without one (#1269)
+    $result = galleryContractSet($description, 3);
 
-    expect($warnings)->toHaveCount(1);
-    expect($warnings[0]['missing_fields'] ?? null)->toBe(['block_description']);
-    expect($warnings[0]['block_type'] ?? null)->toBe('uamsweb_block_gallery');
-    expect($warnings[0]['heading'] ?? null)->toBe('A Gallery');
-    expect($warnings[0]['image_count'] ?? null)->toBe(3);
-});
+    expect(ImportWarningManager::getWarnings('content', 'unrenderable_gallery_blocks'))->toBe([]);
+    expect($result['block_description'] ?? [])->toBe([]);
+    expect($result['images'] ?? null)->toHaveCount(3);
+})->with([
+    'none' => [null],
+    'an empty payload' => [[]],
+]);
 
 it('reports a single-image gallery without dropping it', function (): void {
     // wordpress-importer-archive#291 keeps the importer's one-image floor; the block still wants 2-6, so the
@@ -153,14 +154,17 @@ it('reports a single-image gallery without dropping it', function (): void {
 
     expect($warnings)->toHaveCount(1);
     expect($warnings[0]['missing_fields'] ?? null)->toBe(['images']);
+    expect($warnings[0]['block_type'] ?? null)->toBe('uamsweb_block_gallery');
+    expect($warnings[0]['heading'] ?? null)->toBe('A Gallery');
     expect($warnings[0]['image_count'] ?? null)->toBe(1);
+    expect($warnings[0]['reason'] ?? null)->toContain('imports but displays nothing');
 });
 
-it('reports both problems on one gallery in a single warning', function (): void {
+it('leaves a missing description out of the report of another problem', function (): void {
     $warnings = galleryContractWarnings(null, 1);
 
     expect($warnings)->toHaveCount(1);
-    expect($warnings[0]['missing_fields'] ?? null)->toBe(['block_description', 'images']);
+    expect($warnings[0]['missing_fields'] ?? null)->toBe(['images']);
 });
 
 it('reports a gallery carrying more images than the block renders', function (): void {
@@ -169,15 +173,6 @@ it('reports a gallery carrying more images than the block renders', function ():
     expect($warnings)->toHaveCount(1);
     expect($warnings[0]['missing_fields'] ?? null)->toBe(['images']);
     expect($warnings[0]['image_count'] ?? null)->toBe(7);
-});
-
-it('reports an empty description payload as missing', function (): void {
-    // processWysiwyg() returns null for empty content, but an empty array would
-    // equally fail the block's required-field guard.
-    $warnings = galleryContractWarnings([], 3);
-
-    expect($warnings)->toHaveCount(1);
-    expect($warnings[0]['missing_fields'] ?? null)->toBe(['block_description']);
 });
 
 it('still builds the gallery it reports', function (): void {
@@ -193,15 +188,4 @@ it('still builds the gallery it reports', function (): void {
     // The warning is the signal; the block is not silently completed
     expect($result)->not->toHaveKey('block_description');
     expect(ImportWarningManager::getWarnings('content', 'unrenderable_gallery_blocks'))->toHaveCount(1);
-});
-
-it('does not invent a description for the gallery it reports', function (): void {
-    // Synthesizing editorial copy across 198 entries was rejected. wordpress-importer-archive#512
-    $warnings = galleryContractWarnings(null, 3);
-
-    expect($warnings)->toHaveCount(1);
-
-    $reason = $warnings[0]['reason'] ?? '';
-    expect($reason)->toBeString();
-    expect($reason)->toContain('imports but displays nothing');
 });
