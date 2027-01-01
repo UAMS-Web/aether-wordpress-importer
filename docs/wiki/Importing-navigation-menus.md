@@ -39,6 +39,7 @@ A custom link is one typed by hand in WordPress. The root of the WordPress site 
 | Another site, `#section`, `mailto:` or `tel:` | As typed |
 | A file under `wp-content`, or a WordPress sign-in or dashboard address | As typed |
 
+- **A link to a condition or a service** holds its old address, such as `/health/condition/stroke/`. See [Links to conditions and services](Command-reference.md#links-to-conditions-and-services).
 - **On a Statamic site at the root of its domain**, a link that has no imported entry stays as typed.
 - **A link to an imported page with a query or a fragment** keeps an address, because a menu item that links to an entry cannot hold them.
 - **On a network, a link typed from the root can lead to another site**, such as `/patients/`. It becomes `/health/patients/` too, and opens once that site is imported there.

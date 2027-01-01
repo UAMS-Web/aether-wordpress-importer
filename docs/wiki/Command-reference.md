@@ -122,10 +122,11 @@ php artisan statamic:import:link-imported-entries
 | --- | --- |
 | `--dry-run` | Reports the same counts and writes nothing. |
 
-It changes four kinds of link:
+It changes five kinds of link:
 
 - **A link to a WordPress address that an imported entry came from** now points to that entry. It covers links in text, in table cells, and in buttons and link items.
 - **A link typed from the root**, such as `/provider/`, in text, in a table cell, or in a button or link item. [Links typed from the root](#links-typed-from-the-root) says what it becomes.
+- **A link to a condition or a service, or to the list of either**, gets its old address, as [Links to conditions and services](#links-to-conditions-and-services) says. That includes a link an earlier version saved as a link to the entry.
 - **A button saved with an entry link the site cannot resolve**, as versions before v0.59.0 wrote it, is saved in the form it can.
 - **A custom link in `primary_navigation`** gets the value an import gives it now, as [Custom links](Importing-navigation-menus.md#custom-links) says. Only the menu of a site with imported pages is read, and hand edits to it are kept.
 
@@ -150,6 +151,22 @@ A link such as `/provider/` is relative to the WordPress site it was typed on. A
 - A redirect target stays as typed, because `uams-web/aether-redirects` puts the path in front when it serves the redirect.
 
 The path is that of the Statamic site the pages of the WordPress site were imported to, also for a person or a location saved on another site.
+
+### Links to conditions and services
+
+Conditions and services have no page in Statamic, so a link to one keeps the address it had on `uamshealth.com`. The site redirects that address to an area of expertise (`uams-web/aether-clinical` does this), so the redirect alone decides where a visitor goes.
+
+| Link in WordPress | Saved as, with the entries on a site at `/health/` |
+| --- | --- |
+| `https://uamshealth.com/condition/stroke/` | `/health/condition/stroke/` |
+| `https://uamshealth.com/treatment/mri/#prepare` | `/health/treatment/mri/#prepare` |
+| `https://uamshealth.com/condition/` or `https://uamshealth.com/treatment/` | `/health/condition/` or `/health/treatment/` |
+
+- The path in front is that of the first site of the `clinical_conditions` or `clinical_services` collection, whichever site the link is on, because the redirect answers only there.
+- It applies to links in text and table cells, to buttons and link items, and to custom links in a menu. Fields that name conditions and services, such as those of a location, still name the entries.
+- A redirect rule's target on that same site is saved without the path, `/condition/stroke/`, because `uams-web/aether-redirects` puts it in front.
+- An address such as `https://cancer.uams.edu/treatment/surgery/` is an ordinary page and is treated like any other link.
+- On a site without those collections nothing changes.
 
 ### When to run it
 

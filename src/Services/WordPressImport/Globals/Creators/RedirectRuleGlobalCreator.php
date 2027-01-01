@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Globals\Creators;
 
+use Illuminate\Support\Str;
 use SimpleXMLElement;
 use Statamic\Entries\Collection as StatamicCollection;
 use Statamic\Entries\Entry as StatamicEntry;
@@ -16,6 +17,8 @@ use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Globals\BaseGlobalCreator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\SavedLinks\RetiredClinicalAddress;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\SavedLinks\SiteLinks;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryQueryHelper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\FileReference;
@@ -943,6 +946,16 @@ class RedirectRuleGlobalCreator extends BaseGlobalCreator
             return [
                 'target_type' => 'url',
                 'target_url' => $rawTarget,
+            ];
+        }
+
+        $retired = RetiredClinicalAddress::stored($rawTarget);
+
+        // The redirect engine puts the path of the rule's site in front of a target from the root, so it is left out (#1386)
+        if ($retired !== null) {
+            return [
+                'target_type' => 'url',
+                'target_url' => Str::chopStart($retired, SiteLinks::sitePath($site)),
             ];
         }
 

@@ -20,11 +20,13 @@ final readonly class ImportedAddresses
      * @param  array<string, string>  $addresses  Each imported entry's address, by its id
      * @param  array<string, string>  $entries  The one entry at each address, by the address as {@see self::split()} gives it
      * @param  array<string, string>  $hosts  The hosts the addresses are on
+     * @param  array<int|string, string>  $retired  The old address of each condition and service, by the entry's id
      */
     private function __construct(
         private array $addresses,
         private array $entries,
-        private array $hosts
+        private array $hosts,
+        private array $retired
     ) {}
 
     /**
@@ -37,6 +39,7 @@ final readonly class ImportedAddresses
         $addresses = [];
         $found = [];
         $hosts = [];
+        $retired = self::retiredAddresses();
 
         /** @var Collection<int|string, mixed> $saved */
         $saved = EntryQueryHelper::query()->pluck('original_wordpress_url', 'id');
@@ -57,8 +60,8 @@ final readonly class ImportedAddresses
             [$key, $host, $suffix] = $parts;
             $hosts[$host] = $host;
 
-            // The root of a site, and an address such as `/?p=12`, belong to no one entry
-            if ($key !== $host && $suffix === '') {
+            // The root of a site, and an address such as `/?p=12`, belong to no one entry. A condition or a service has no page to link to
+            if ($key !== $host && $suffix === '' && ! isset($retired[$id])) {
                 $found[$key][] = $id;
             }
         }
@@ -74,7 +77,7 @@ final readonly class ImportedAddresses
             }
         }
 
-        return new self($addresses, $entries, $hosts);
+        return new self($addresses, $entries, $hosts, $retired);
     }
 
     /**
@@ -135,6 +138,24 @@ final readonly class ImportedAddresses
     }
 
     /**
+     * What a link to a condition or a service, or to the list of either, holds in place of the entry (#1386).
+     *
+     * @param  string  $link  The link: an address in full, or a link to an entry in the form for text or for a Link field
+     * @return ?string The old address on the Statamic site, or null for any other link
+     */
+    public function retired(
+        string $link
+    ): ?string {
+        $address = \preg_replace_callback(
+            '~\A(?:statamic://)?entry::([^?#]+)~',
+            fn (array $matches): string => $this->retired[$matches[1]] ?? $matches[0],
+            $link
+        ) ?? $link;
+
+        return RetiredClinicalAddress::stored($address);
+    }
+
+    /**
      * The WordPress address an entry came from.
      *
      * @param  string  $id  The entry's id
@@ -158,6 +179,36 @@ final readonly class ImportedAddresses
         $parts = self::split($address);
 
         return $parts !== null && isset($this->hosts[$parts[1]]);
+    }
+
+    /**
+     * Read the old address of each condition and service.
+     *
+     * The slug is the one in the address the entry came from, or the entry's own when that address names none, which
+     * is how the site's redirect finds the entry.
+     *
+     * @return array<int|string, string> The address, by the entry's id
+     */
+    private static function retiredAddresses(): array
+    {
+        $found = [];
+
+        foreach (RetiredClinicalAddress::COLLECTIONS as $type => $collection) {
+            $query = EntryQueryHelper::query();
+            $query->where('collection', $collection);
+            /** @var Collection<int|string, string> $slugs */
+            $slugs = $query->pluck('slug', 'id');
+            /** @var Collection<int|string, mixed> $origins */
+            $origins = $query->pluck('original_wordpress_url', 'id');
+
+            foreach ($slugs as $id => $slug) {
+                $origin = $origins->get($id);
+                $named = \is_string($origin) && \preg_match("~\Ahttps?://[^/]+/{$type}/([^/?#]+)/?\z~", $origin, $matches) === 1;
+                $found[$id] = RetiredClinicalAddress::SITE."/{$type}/".($named ? $matches[1] : $slug).'/';
+            }
+        }
+
+        return $found;
     }
 
     /**
