@@ -496,7 +496,7 @@ it('imports a provider under "Skip matching files" when none exists yet', functi
         ->and($run['converted'])->toBe(['<p>Bio.</p>', '<p>Focus.</p>']);
 });
 
-it('registers each skipped provider\'s URL and page data', function (): void {
+it("registers each skipped provider's URL and page data", function (): void {
     providerImportRun();
     LinkProcessor::clearDeferredData();
 
@@ -585,6 +585,46 @@ it('fills in the entry a person made by hand for a provider, and keeps its value
     'the same NPI' => ['npi', '1234567890', true],
     'the same address' => ['clinical_profile_url', 'http://example.test/provider/leonard-mccoy', true],
     'an entry that is not published' => ['npi', '1234567890', false],
+]);
+
+it('imports a nickname quoted in a middle name into its own field, and keeps one an editor changed (#1390)', function (): void {
+    $export = (string) file_get_contents(providerExport());
+    $quoted = str_replace('<![CDATA[H.]]>', '<![CDATA[H. "Bones"]]>', $export, $count);
+    $path = TemporaryFileRegistry::create('provider-import-nickname');
+    file_put_contents($path, $quoted);
+
+    expect($count)->toBe(1);
+
+    providerImportRun(path: $path);
+    $person = providerEntry('leonard-mccoy');
+
+    expect($person->get('nickname'))->toBe(['text' => 'Bones', 'phonetic_text' => ''])
+        ->and($person->get('name_display_format'))->toBe('full_first_middle_initial_nickname@ws')
+        ->and(data_get($person->get('person_name'), 'middle_name.text'))->toBe('H');
+
+    // An editor's nickname and display format stay when the import runs again
+    $person->merge(['nickname' => ['text' => 'Len', 'phonetic_text' => ''], 'name_display_format' => 'nickname_only@ws']);
+    $person->save();
+    providerImportRun(path: $path);
+
+    expect(providerEntry('leonard-mccoy')->get('nickname'))->toBe(['text' => 'Len', 'phonetic_text' => ''])
+        ->and(providerEntry('leonard-mccoy')->get('name_display_format'))->toBe('nickname_only@ws');
+});
+
+it('gives the entry a person made by hand the quoted nickname, unless it holds one (#1390)', function (?array $held, string $nickname): void {
+    $export = (string) file_get_contents(providerExport());
+    $path = TemporaryFileRegistry::create('provider-import-nickname');
+    file_put_contents($path, str_replace('<![CDATA[H.]]>', '<![CDATA[H. "Bones"]]>', $export));
+    $entry = providerHandMade('dr-mccoy', true);
+    $entry->merge(['npi' => '1234567890', 'nickname' => $held]);
+    $entry->save();
+
+    providerImportRun(path: $path);
+
+    expect(data_get(providerEntry('dr-mccoy')->get('nickname'), 'text'))->toBe($nickname);
+})->with([
+    'none' => [null, 'Bones'],
+    'its own' => [['text' => 'Len', 'phonetic_text' => ''], 'Len'],
 ]);
 
 it('fills in the worker fields an entry made by hand leaves empty, by the answers it gives, and keeps those (#1303)', function (bool $published, array $held, array $expected): void {
@@ -964,7 +1004,7 @@ it('keeps listed on a provider active again after an import as inactive, and rep
         );
 });
 
-it('registers each provider\'s URL and page link, and prints each provider it processes', function (): void {
+it("registers each provider's URL and page link, and prints each provider it processes", function (): void {
     $run = providerImportRun();
 
     expect((new ReflectionProperty(LinkProcessor::class, 'urlToPostIdMap'))->getValue())->toMatchArray([
@@ -999,7 +1039,7 @@ it('answers the credentials question yes for a provider with credentials, and le
         ->and($chapel->get('credentials_query'))->toBeNull();
 });
 
-it('keeps an editor\'s answer of no on a rerun that finds no credentials, and drops a yes (#1165)', function (bool $stored, ?bool $expected): void {
+it("keeps an editor's answer of no on a rerun that finds no credentials, and drops a yes (#1165)", function (bool $stored, ?bool $expected): void {
     providerImportRun();
 
     // An editor answers the question on the provider WordPress gives no credentials
@@ -1037,7 +1077,7 @@ it('sets an internship to the non-medical set only for a provider with an LCSW a
     'without it' => [false, 'medical_internship'],
 ]);
 
-it('titles an untitled provider\'s page, and records when WordPress last modified it', function (): void {
+it("titles an untitled provider's page, and records when WordPress last modified it", function (): void {
     $run = providerImportRun(path: providerEdgeExport());
     $titles = array_map(static fn (mixed $page): mixed => \is_array($page) ? $page['title'] ?? null : null, $run['pageData']);
 
