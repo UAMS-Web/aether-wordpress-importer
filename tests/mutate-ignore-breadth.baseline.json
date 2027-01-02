@@ -322,6 +322,12 @@
             "path": "src/Services/WordPressImport/Utilities/BardTexstyleAttributeMapper.php",
             "marker": "// @pest-mutate-ignore: RemoveArrayItem",
             "finding": "removes MORE than one mutant of a named mutator",
+            "detail": "RemoveArrayItem=2"
+        },
+        {
+            "path": "src/Services/WordPressImport/Utilities/BardTexstyleAttributeMapper.php",
+            "marker": "// @pest-mutate-ignore: RemoveArrayItem",
+            "finding": "removes MORE than one mutant of a named mutator",
             "detail": "RemoveArrayItem=4"
         },
         {

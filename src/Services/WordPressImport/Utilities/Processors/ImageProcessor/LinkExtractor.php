@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\ImageProcessor;
 
 use DOMElement;
+use Illuminate\Support\Str;
 use Statamic\Facades\Fieldset;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
@@ -49,9 +50,14 @@ final class LinkExtractor implements ImageProcessingStepInterface
     ): array {
         $image = $context['img'] ?? null;
         $imagePath = $context['imagePath'] ?? null;
-        $link = $image instanceof DOMElement ? self::linkAround($image) : null;
 
-        if (! $image instanceof DOMElement || ! $link instanceof DOMElement || ! \is_string($imagePath)) {
+        if (! $image instanceof DOMElement || ! \is_string($imagePath)) {
+            return $context;
+        }
+
+        $link = self::linkAround($image);
+
+        if (! $link instanceof DOMElement) {
             return $context;
         }
 
@@ -163,10 +169,12 @@ final class LinkExtractor implements ImageProcessingStepInterface
     private static function fileName(
         string $path
     ): string {
-        $name = \preg_replace('/^\d{4}-\d{2}-|(?:-\d+x\d+|-scaled)?\.\w+$/', '', \basename($path)) ?? '';
-
         // The import writes some characters differently, such as a space or an accented letter
-        return \strtolower(\preg_replace('/[^a-z0-9]+/i', '-', \rawurldecode($name)) ?? $name);
+        return Str::of(\rawurldecode(\basename($path)))
+            ->replaceMatches('/^\d{4}-\d{2}-|(?:-\d+x\d+|-scaled)?\.\w+$/', '')
+            ->replaceMatches('/[^a-z0-9]+/i', '-')
+            ->lower()
+            ->toString();
     }
 
     /**
@@ -199,10 +207,9 @@ final class LinkExtractor implements ImageProcessingStepInterface
         }
 
         [$target, $ending] = FileReference::split($address);
-        $convert = static fn (string $ending): ?string => \str_starts_with($target, FileReference::TEXT)
-            ? FileReference::inLinkField($target.$ending)
+        $value = \str_starts_with($address, FileReference::TEXT)
+            ? FileReference::inLinkField($address)
             : EntryReference::inLinkField(\substr($target, \strlen(EntryReference::TEXT)), $ending);
-        $value = $convert($ending);
 
         if ($value !== null) {
             return $value;
@@ -210,7 +217,7 @@ final class LinkExtractor implements ImageProcessingStepInterface
 
         self::report('picture_links_not_kept', $address, 'a Link field of the site cannot hold an entry or file with a query or fragment, so the picture links to the entry or file without it');
 
-        return (string) $convert('');
+        return \substr(FileReference::decode($target), \strlen('statamic://'));
     }
 
     /**
