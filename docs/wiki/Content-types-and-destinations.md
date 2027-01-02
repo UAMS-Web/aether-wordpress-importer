@@ -197,7 +197,7 @@ Once the import has finished, run these in the host application you imported int
 
 ## A page on the marketing template
 
-A page on one of three WordPress templates, `templates/modules.php`, `templates/page_landing.php` and `templates/marketing.php`, becomes a `landing_page` entry. The marketing template removes the primary menu and the list of child pages in WordPress, so its pages import with **Hide Primary Navigation** (`hide_primary_nav` in `header_marketing_landing_page`) and **Hide Related Page Menu (Children)** (`hide_child_menu`) switched on, whatever the page's own child menu option says. Overwriting a page that has left the template clears both.
+A page on one of three WordPress templates, `templates/modules.php`, `templates/page_landing.php` and `templates/marketing.php`, becomes a `landing_page` entry. The marketing template removes the primary menu, the links and the emergency icon at the top of the header, and the list of child pages in WordPress. Its pages therefore import with **Hide Primary Navigation** and **Hide Resource Navigation** (`hide_primary_nav` and `hide_resource_nav` in `header_marketing_landing_page`) and **Hide Related Page Menu (Children)** (`hide_child_menu`) switched on, whatever the page's own child menu option says. Overwriting a page that has left the template clears all three.
 
 ## Values that name their organization
 

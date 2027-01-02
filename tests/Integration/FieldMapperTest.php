@@ -462,7 +462,7 @@ it('switches to the landing page blueprint for the landing templates only', func
     expect($data['blueprint'] ?? null)->toBe($landing ? 'landing_page' : null)
         ->and($data['template'] ?? null)->toBe($landing ? 'pages/page_landing' : null)
         ->and($data['header_marketing_landing_page'] ?? null)->toBe(
-            $landing ? ($hidesMenus ? [...$header, 'hide_primary_nav' => true] : $header) : null
+            $landing ? ($hidesMenus ? [...$header, 'hide_primary_nav' => true, 'hide_resource_nav' => true] : $header) : null
         )
         ->and($data['hide_child_menu'])->toBe($hidesMenus ? true : null);
 })->with([
@@ -478,7 +478,7 @@ it('hides the menus of a marketing page over its own option, in either field ord
     [$data] = fieldMapperRun($this, [...$meta, 'page_landing_page_heading' => 'Welcome']);
 
     expect($data['hide_child_menu'])->toBeTrue()
-        ->and($data['header_marketing_landing_page'])->toBe(['heading' => 'Welcome', 'hide_primary_nav' => true]);
+        ->and($data['header_marketing_landing_page'])->toBe(['heading' => 'Welcome', 'hide_primary_nav' => true, 'hide_resource_nav' => true]);
 })->with([
     'template first' => [['_wp_page_template' => 'templates/marketing.php', 'page_hide_child_menu' => '0']],
     'option first' => [['page_hide_child_menu' => '0', '_wp_page_template' => 'templates/marketing.php']],
@@ -494,6 +494,7 @@ it('clears what the marketing template hid when an overwritten page left it', fu
     $merged = EntryOverwriter::merge($entry, $after);
 
     expect($before['hide_child_menu'])->toBeTrue()
+        ->and($before['header_marketing_landing_page'])->toHaveKey('hide_resource_nav', true)
         ->and($merged['hide_child_menu'])->toBeFalse()
         ->and($merged['header_marketing_landing_page'])->toBe($header);
 })->with([
