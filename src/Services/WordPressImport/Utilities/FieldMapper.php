@@ -790,13 +790,18 @@ class FieldMapper
             ];
         }
 
-        // The marketing template removes the primary menu and the child page list, whatever the
-        // page's own options say. This follows the loop, so the postmeta order does not matter (#1349).
+        // The marketing template removes the primary menu, the child page list and the header's
+        // resource links, whatever the page's own options say. This follows the loop, so the
+        // postmeta order does not matter (#1349, #1434).
         if (($metaData['_wp_page_template'] ?? null) === 'templates/marketing.php') {
             $landingHeader = \is_array($data['header_marketing_landing_page'] ?? null)
                 ? $data['header_marketing_landing_page']
                 : [];
-            $data['header_marketing_landing_page'] = [...$landingHeader, 'hide_primary_nav' => true];
+            $data['header_marketing_landing_page'] = [
+                ...$landingHeader,
+                'hide_primary_nav' => true,
+                'hide_resource_nav' => true,
+            ];
             $data['hide_child_menu'] = true;
         }
 
