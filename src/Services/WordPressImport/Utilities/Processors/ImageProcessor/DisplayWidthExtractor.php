@@ -46,10 +46,15 @@ class DisplayWidthExtractor implements ImageProcessingStepInterface
             return $context;
         }
 
-        $width = self::statedWidth($img);
+        $width = (int) \round((float) self::statedWidth($img));
 
-        // Write only to a set that has the field
-        if ($width > 0 && Fieldset::find(self::IMAGE_SET)?->hasField('width') === true) {
+        // Write only to a set that has the field. Looking for a set of an add-on the site
+        // lacks throws, so ask first whether it is there
+        if (
+            $width > 0
+            && Fieldset::exists(self::IMAGE_SET)
+            && Fieldset::find(self::IMAGE_SET)?->hasField('width') === true
+        ) {
             $context['width'] = $width;
         }
 
@@ -62,11 +67,11 @@ class DisplayWidthExtractor implements ImageProcessingStepInterface
      * `photo-300x200.jpg`. Each one outranks the next, as in a browser.
      *
      * @param  DOMElement  $img  The <img> element
-     * @return int The width, or 0 where none is stated in pixels
+     * @return ?string The width, or null where none is stated in pixels
      */
     private static function statedWidth(
         DOMElement $img
-    ): int {
+    ): ?string {
         // A width in the style counts even when it is not in pixels, such as `100%`
         if (\preg_match('/(?:^|;)\s*width\s*:\s*([^;]*)/i', $img->getAttribute('style'), $style) === 1) {
             return self::pixels($style[1]);
@@ -77,21 +82,21 @@ class DisplayWidthExtractor implements ImageProcessingStepInterface
         }
 
         return \preg_match('/-(\d+)x\d+\.\w+$/', $img->getAttribute('src'), $copy) === 1
-            ? (int) $copy[1]
-            : 0;
+            ? $copy[1]
+            : null;
     }
 
     /**
-     * The whole number of pixels in a width such as `417px` or `300`.
+     * The number of pixels in a width such as `417px` or `300`.
      *
      * @param  string  $width  The width
-     * @return int The pixels, or 0 for another unit
+     * @return ?string The pixels, or null for another unit
      */
     private static function pixels(
         string $width
-    ): int {
+    ): ?string {
         return \preg_match('/^\s*(\d+(?:\.\d+)?)\s*(?:px)?\s*(?:!important\s*)?$/i', $width, $number) === 1
-            ? (int) \round((float) $number[1])
-            : 0;
+            ? $number[1]
+            : null;
     }
 }

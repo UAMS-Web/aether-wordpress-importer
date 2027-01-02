@@ -24,23 +24,20 @@ uses(StatamicTestCase::class);
 covers(DisplayWidthExtractor::class, BardSetBuilder::class, ImageProcessor::class);
 
 /**
- * Give the site's image set these fields, or no image set at all.
+ * Give the site's image set these fields.
  *
- * @param  ?list<string>  $handles  The handles of its fields
+ * @param  list<string>  $handles  The handles of its fields
  */
-function displayWidthImageSet(?array $handles): void
+function displayWidthImageSet(array $handles): void
 {
-    $fieldset = null;
+    $fieldset = new FieldsetContents;
+    $fieldset->setHandle('aether-page-builder::uamsweb_set_image');
+    $fieldset->setContents(['fields' => array_map(
+        static fn (string $handle): array => ['handle' => $handle, 'field' => ['type' => 'text']],
+        $handles
+    )]);
 
-    if ($handles !== null) {
-        $fieldset = new FieldsetContents;
-        $fieldset->setHandle('aether-page-builder::uamsweb_set_image');
-        $fieldset->setContents(['fields' => array_map(
-            static fn (string $handle): array => ['handle' => $handle, 'field' => ['type' => 'text']],
-            $handles
-        )]);
-    }
-
+    Fieldset::shouldReceive('exists')->with('aether-page-builder::uamsweb_set_image')->andReturn(true);
     Fieldset::shouldReceive('find')->with('aether-page-builder::uamsweb_set_image')->andReturn($fieldset);
 }
 
@@ -84,8 +81,11 @@ it('keeps the width WordPress states for an image', function (string $attributes
     'a single pixel' => ['width="1"', 1],
 ]);
 
-it('stores no width where the site\'s image set has no field for it', function (string ...$handles): void {
-    displayWidthImageSet($handles === [] ? null : array_values($handles));
+it("stores no width where the site's image set has no field for it", function (string ...$handles): void {
+    // Without a set of its own, the test reads the site as it is, which lacks the add-on
+    if ($handles !== []) {
+        displayWidthImageSet(array_values($handles));
+    }
 
     expect(displayWidthValues('<img src="https://example.edu/wp-content/uploads/a.jpg" width="300" class="wp-image-42">', $this::createStub(AssetImporter::class)))
         ->toBe(['type' => 'image', 'image' => 'images/a.jpg', 'align' => 'aligncenter']);
