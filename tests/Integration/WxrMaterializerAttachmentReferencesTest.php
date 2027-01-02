@@ -566,6 +566,14 @@ it('reads what an unscoped run looks items up in whole as well', function (): vo
     ]);
 });
 
+it('reads the pages a knowledge base run looks its home page up in whole', function (): void {
+    fakeReferenceSite([], [], null, ['kb' => [], 'page' => []]);
+
+    materializeReferences($this->workingDirectory, 'kb', 100, '2026-01-01');
+
+    expect(cutoffByType())->toMatchArray(['kb' => '2026-01-01', 'page' => null, 'post' => '2026-01-01']);
+});
+
 it('applies the cutoff to a companion type when that type is what the run imports', function (): void {
     fakeReferenceSite([], [], null, ['tablepress_table' => []]);
 
