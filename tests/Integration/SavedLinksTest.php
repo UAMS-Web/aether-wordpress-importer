@@ -228,7 +228,7 @@ it('rewrites what the site resolves as a link, and nothing else', function (): v
         'header_hero' => [['id' => 'h', 'button_url' => $address]],
         'content' => [['type' => 'set', 'attrs' => ['values' => ['type' => 'list', 'items' => [['url' => $address, 'text' => $address]]]]]],
         'page_builder' => [
-            ['id' => 'a', 'button_url' => $address, 'more_button_url' => 'http://example.com/clinic', 'logo_link' => $address, 'count' => 3],
+            ['id' => 'a', 'button_url' => $address, 'more_button_url' => 'http://example.com/clinic', 'logo_link' => $address, 'link_url' => $address, 'count' => 3],
             ['id' => 'b', 'url' => ['images/a.jpg'], 'link' => 'none', 'body' => savedLinkText($address)],
             ['id' => 'c', 'type' => 'link', 'attrs' => 'none', 'button_url' => $address],
             ['id' => 'd', 'type' => 'image', 'attrs' => ['href' => $address], 'url' => $address],
@@ -246,14 +246,14 @@ it('rewrites what the site resolves as a link, and nothing else', function (): v
             'header_hero' => [['id' => 'h', 'button_url' => 'entry::clinic']],
             'content' => [['type' => 'set', 'attrs' => ['values' => ['type' => 'list', 'items' => [['url' => 'entry::clinic', 'text' => $address]]]]]],
             'page_builder' => [
-                ['id' => 'a', 'button_url' => 'entry::clinic', 'more_button_url' => 'entry::clinic', 'logo_link' => 'entry::clinic', 'count' => 3],
+                ['id' => 'a', 'button_url' => 'entry::clinic', 'more_button_url' => 'entry::clinic', 'logo_link' => 'entry::clinic', 'link_url' => 'entry::clinic', 'count' => 3],
                 ['id' => 'b', 'url' => ['images/a.jpg'], 'link' => 'none', 'body' => savedLinkMoved($address, 'statamic://entry::clinic')],
                 ['id' => 'c', 'type' => 'link', 'attrs' => 'none', 'button_url' => 'entry::clinic'],
                 ['id' => 'd', 'type' => 'image', 'attrs' => ['href' => $address], 'url' => 'entry::clinic'],
             ],
             'table' => ['table_data' => [['cells' => ['<a class="x" href="statamic://entry::clinic?a=1&amp;b=it&apos;s">x</a> '.$address, 4]]]],
         ],
-        'changed' => 10,
+        'changed' => 11,
         'left' => [],
         'rootPages' => [],
     ]);

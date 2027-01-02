@@ -28,7 +28,7 @@ class AltTextProcessor implements ImageProcessingStepInterface
      * @param  OutputInterface  $output  Console output for logging
      * @param  array<int|string, mixed>  $attachments  Array of SimpleXMLElement attachment objects
      * @param  ?string  $pageSlug  The page slug for logging
-     * @return array<int|string, mixed> The updated context with 'altOverride'
+     * @return array<int|string, mixed> The updated context with 'altOverride' and 'attachmentAlt'
      */
     public function process(
         array $context,
@@ -73,6 +73,7 @@ class AltTextProcessor implements ImageProcessingStepInterface
         }
 
         $context['altOverride'] = $altOverride;
+        $context['attachmentAlt'] = $attachmentAlt;
 
         return $context;
     }
