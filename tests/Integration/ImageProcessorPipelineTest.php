@@ -29,6 +29,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processo
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\ImageProcessor\DisplayWidthExtractor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\ImageProcessor\HtmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\ImageProcessor\ImageProcessingStepInterface;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\ImageProcessor\LinkExtractor;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 
 uses(StatamicTestCase::class);
@@ -100,6 +101,7 @@ it('builds the default pipeline in order', function (): void {
         CaptionExtractor::class,
         AltTextProcessor::class,
         DisplayWidthExtractor::class,
+        LinkExtractor::class,
         BardSetBuilder::class,
     ]);
 });

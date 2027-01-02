@@ -27,6 +27,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processo
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\QuoteProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\TableProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\WpDetailsBlockProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\WpGalleryBlockProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\WpGroupBlockProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\WpSpacerBlockProcessor;
 
@@ -256,6 +257,7 @@ it('builds the common processors once, in order', function (): void {
         EmbedProcessor::class,
         WpImageBlockProcessor::class,
         WpPostFeaturedImageBlockProcessor::class,
+        WpGalleryBlockProcessor::class,
         TableProcessor::class,
         QuoteProcessor::class,
         FileBlockProcessor::class,

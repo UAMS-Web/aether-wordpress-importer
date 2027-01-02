@@ -18,6 +18,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\FileRefe
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogContextHelper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\ImageProcessor\LinkExtractor;
 
 /**
  * Processes WordPress wp:table blocks into Tiptap-compatible HTML for Statamic
@@ -530,9 +531,7 @@ class TableProcessor implements BlockProcessorInterface
 
         foreach ($photos as $photo) {
             $figure = $document->createElement('figure');
-            // An image is a void element with no children, so a deep copy is the same
-            // @pest-mutate-ignore: FalseToTrue
-            $figure->appendChild($photo['image']->cloneNode(false));
+            $figure->appendChild(LinkExtractor::withLink($photo['image'])->cloneNode(true));
 
             if ($photo['caption'] !== '') {
                 $figcaption = $document->createElement('figcaption');
