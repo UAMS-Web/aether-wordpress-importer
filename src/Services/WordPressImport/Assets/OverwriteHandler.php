@@ -49,6 +49,19 @@ class OverwriteHandler
     }
 
     /**
+     * Gives back the details of an image the export says nothing about (#1357).
+     */
+    private readonly UnreadImageDetails $unread;
+
+    /**
+     * Constructs a new OverwriteHandler instance.
+     */
+    public function __construct()
+    {
+        $this->unread = new UnreadImageDetails;
+    }
+
+    /**
      * The overwrite behavior setting for asset imports.
      *
      * @var string The overwrite behavior setting
@@ -217,6 +230,9 @@ class OverwriteHandler
             return null;
         }
 
+        // What WordPress has for the image replaces what an earlier import wrote (#1357)
+        $this->unread->drop("images::{$finalPath}");
+
         // Set image metadata including alt text, caption, focal point, credit, and the
         // attachment-page URL the migration redirect generator needs
         $metadataSetter->setImageMetadata(
@@ -297,6 +313,14 @@ class OverwriteHandler
 
         // Determine if asset exists based on the result
         $exists = $existingAsset instanceof Asset;
+
+        // An image found by its address alone keeps the details nobody read for it (#1357)
+        $details = $container === 'images' && $additionalFileMetadata === null
+            ? \array_diff_key(
+                UnreadImageDetails::of($existingAsset),
+                \array_filter(['title' => $title, 'wordpress_attachment_page_url' => $attachmentPageUrl], filled(...))
+            )
+            : [];
 
         // Switch on the configured overwrite behavior
         switch ($this->behavior) {
@@ -411,6 +435,11 @@ class OverwriteHandler
                 $additionalFileMetadata,
                 $attachmentPageUrl
             );
+        }
+
+        // Nothing changes for an image left as it was, such as one an additional file now stands beside
+        if ($details !== []) {
+            $this->unread->keep($assetId, $details);
         }
 
         // ---
