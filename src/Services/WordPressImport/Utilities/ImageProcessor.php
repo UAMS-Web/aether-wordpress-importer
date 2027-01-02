@@ -15,6 +15,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processo
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\ImageProcessor\CaptionExtractor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\ImageProcessor\HtmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\ImageProcessor\ImageProcessingStepInterface;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\ImageProcessor\LinkExtractor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Traits\DisabledUploadHandlingTrait;
 
 /**
@@ -57,6 +58,7 @@ class ImageProcessor
             new AlignmentExtractor,
             new CaptionExtractor,
             new AltTextProcessor,
+            new LinkExtractor,
             new BardSetBuilder,
         ];
     }
