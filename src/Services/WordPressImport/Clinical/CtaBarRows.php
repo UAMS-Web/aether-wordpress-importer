@@ -42,7 +42,7 @@ final class CtaBarRows
         $rows = [];
         $unreadable = [];
 
-        foreach (self::indexes($meta[$repeater] ?? '') as $row) {
+        foreach (self::indexes($meta[$repeater] ?? null) as $row) {
             $values = [];
 
             foreach (self::FIELDS as $field) {
@@ -70,14 +70,14 @@ final class CtaBarRows
     /**
      * The row indexes a repeater stores, from its row count.
      *
-     * @param  string  $count  The stored count
+     * @param  ?string  $count  The stored count, or null without one
      * @return list<int> The indexes, from 0; none when the count is not digits
      */
     private static function indexes(
-        string $count
+        ?string $count
     ): array {
         // A count that is not digits, a blank one included, reads no rows
-        if (! ctype_digit($count)) {
+        if ($count === null || ! ctype_digit($count)) {
             return [];
         }
 
