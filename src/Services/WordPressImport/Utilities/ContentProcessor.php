@@ -1010,6 +1010,9 @@ class ContentProcessor
             // block to the top, where the walk below converts them (#1405)
             ContainerBlocks::unwrap($body);
 
+            // Read a quote typed in the Classic editor as a Quote block
+            ClassicQuotes::mark($body);
+
             // Track unaddressed blocks for shortcode suppression
             $unaddressedBlocks = [];
             // Process nodes for page_builder content

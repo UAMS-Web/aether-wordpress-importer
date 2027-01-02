@@ -1845,7 +1845,7 @@ The following classes in `src/Services/WordPressImport/Utilities/Processors` han
 - **Key Functionality**:
   - Handles quote formatting.
   - Manages quote attributes.
-  - Processes blockquote content and citations.
+  - Processes blockquote content and citations. A line break in a `<cite>` becomes a space.
   - Handles alignment and styling.
 - **Methods**:
   - `canProcess()`: Determines if the processor can handle the given DOM node by checking for wp:quote comments.
@@ -1925,7 +1925,7 @@ The following classes in `src/Services/WordPressImport/Utilities/Processors` han
   - Handles table formatting.
   - Manages table structure.
   - Processes table sections (thead, tbody, tfoot).
-  - Handles table attributes and styling.
+  - Handles table attributes and styling. `is-style-stripes` and the theme's `table-striped` both set `striped` (#1411).
   - Manages table captions and alignment.
   - Converts table data into Tiptap-compatible HTML.
 - **Methods**:
@@ -1952,6 +1952,15 @@ The following classes in `src/Services/WordPressImport/Utilities/Processors` han
 ### Image Processor Classes
 
 The following classes in `src/Services/WordPressImport/Utilities/Processors/ImageProcessor` handle image processing tasks:
+
+#### ClassicQuotes
+
+- **Purpose**: Marks a `<blockquote>` typed outside a Quote block as one, so that `QuoteProcessor` makes a `pull_quote` set of it (#1410). One that holds a heading, list, picture, table or second `<cite>` stays text. A Quote block that holds a heading, list, picture or table is read as text as well, since the set would leave that out.
+- **File Path**: `src/Services/WordPressImport/Utilities/ClassicQuotes.php`
+- **Used by**: `TextProcessor::processForBard()` and `ContentProcessor::process()`, before they walk the nodes.
+- **Key Methods**:
+  - `mark()`: Puts the block's comments around each bare `<blockquote>` an element holds, outside any open block.
+  - `withoutSets()`: Runs a conversion for a field that declares no quote set, so that each quote stays text. `VideoIframes::withoutSets()` has the same effect.
 
 #### VideoIframes
 

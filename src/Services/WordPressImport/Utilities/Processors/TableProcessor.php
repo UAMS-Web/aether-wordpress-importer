@@ -295,10 +295,10 @@ class TableProcessor implements BlockProcessorInterface
             false
         );
 
-        // Striped style
+        // Striped style, WordPress's own or the theme's
         $striped = \preg_match(
-            '/\bis-style-stripes\b/',
-            $figureClass
+            '/(?<![\w-])(?:is-style-stripes|table-striped)(?![\w-])/',
+            $figureClass.' '.$table->getAttribute('class')
         ) === 1;
 
         // Caption

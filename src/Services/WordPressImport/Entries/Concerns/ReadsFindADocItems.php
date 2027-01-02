@@ -11,6 +11,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImport
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\DeferredProcessing\UnresolvedFindADocLinks;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Utilities\VideoSetType;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ClassicQuotes;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\RichTextFieldSets;
@@ -257,9 +258,12 @@ trait ReadsFindADocItems
             $entrySlug,
             $entryId
         );
-        $parsed = \array_intersect([VideoSetType::YOUTUBE, VideoSetType::VIMEO], $declared) === []
-            ? VideoIframes::withoutSets($convert)
+        $convertQuotes = fn (): array => \array_intersect(['pull_quote'], $declared) === []
+            ? ClassicQuotes::withoutSets($convert)
             : $convert();
+        $parsed = \array_intersect([VideoSetType::YOUTUBE, VideoSetType::VIMEO], $declared) === []
+            ? VideoIframes::withoutSets($convertQuotes)
+            : $convertQuotes();
         $content = $parsed['content'] ?? [];
 
         if (! \is_array($content) || $this->isEmptyContent($content)) {

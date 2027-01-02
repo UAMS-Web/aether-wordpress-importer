@@ -11,11 +11,15 @@ declare(strict_types=1);
  */
 
 use Statamic\Facades\Collection;
+use Statamic\Fields\Blueprint;
+use Statamic\Fields\Field;
+use Statamic\Fieldtypes\Bard;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\Concerns\ReadsFindADocItems;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ClassicQuotes;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 
@@ -238,6 +242,13 @@ final class ReadsFadConverter extends ContentProcessor
     public array $titles = [];
 
     /**
+     * Whether a bare quote became a Quote block in each conversion.
+     *
+     * @var list<bool>
+     */
+    public array $quotes = [];
+
+    /**
      * What each conversion answers.
      *
      * @var array<array-key, mixed>
@@ -271,6 +282,17 @@ final class ReadsFadConverter extends ContentProcessor
         ?string $statamicEntryId = null
     ): array {
         $this->titles[] = $pageTitle;
+
+        // Read a bare quote, to see which sets the field is said to take
+        $root = new DOMDocument;
+        $root->loadXML('<div><blockquote>One</blockquote></div>');
+        $element = $root->documentElement;
+
+        if ($element instanceof DOMElement) {
+            ClassicQuotes::mark($element);
+        }
+
+        $this->quotes[] = str_contains((string) $root->saveXML(), 'wp:quote');
 
         return ['content' => $this->answer, 'page_builder' => []];
     }
@@ -391,6 +413,54 @@ it("converts text under the item's title, or an untitled label", function (strin
 })->with([
     'titled' => ['Example Clinic', 'Example Clinic'],
     'untitled' => ['', 'Untitled Location'],
+]);
+
+it('reads a quote as a set only for a field that declares one', function (array $sets, bool $quote): void {
+    $fieldtype = Mockery::mock(Bard::class);
+    $fieldtype->shouldReceive('flattenedSetsConfig')->andReturn(collect($sets));
+    $field = Mockery::mock(Field::class);
+    $field->shouldReceive('fieldtype')->andReturn($fieldtype);
+    $blueprint = Mockery::mock(Blueprint::class);
+    $blueprint->shouldReceive('field')->andReturn($field);
+    Collection::swap(new readonly class($blueprint)
+    {
+        /**
+         * Hold the blueprint.
+         *
+         * @param  mixed  $blueprint  The blueprint
+         */
+        public function __construct(private mixed $blueprint) {}
+
+        /**
+         * Find the collection.
+         *
+         * @param  string  $handle  The handle
+         * @return self The collection
+         */
+        public function findByHandle(string $handle): self
+        {
+            return $this;
+        }
+
+        /**
+         * Answer the blueprint.
+         *
+         * @param  string  $blueprint  The handle
+         * @return mixed The blueprint
+         */
+        public function entryBlueprint(string $blueprint): mixed
+        {
+            return $this->blueprint;
+        }
+    });
+    $converter = readsFadConverter([['type' => 'paragraph']]);
+
+    new ReadsFindADocItemsHost()->bard('<p>Open late</p>', 'Example Clinic', $converter);
+
+    expect($converter->quotes)->toBe([$quote]);
+})->with([
+    'a quote and a video' => [['pull_quote' => [], 'youtube' => []], true],
+    'a video only' => [['youtube' => []], false],
 ]);
 
 it('answers null when the conversion is empty', function (array $content): void {

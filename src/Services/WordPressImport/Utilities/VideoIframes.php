@@ -69,6 +69,14 @@ final class VideoIframes
     }
 
     /**
+     * Whether the field being written takes no set.
+     */
+    public static function isWithoutSets(): bool
+    {
+        return self::$withoutSets;
+    }
+
+    /**
      * Replaces each YouTube and Vimeo `<iframe>` with the markup of its video set.
      *
      * @param  string  $html  The content

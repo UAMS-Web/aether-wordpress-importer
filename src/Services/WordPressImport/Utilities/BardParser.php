@@ -83,7 +83,8 @@ class BardParser
         $html = \preg_replace(
             '/<!--\s*wp:[^\s]+(?:\s*{[^}]*})?\s*-->|<!--\s*\/wp:[^\s]+\s*-->/',
             '',
-            $html
+            // Leave out a rule that WordPress draws as an invisible spacer
+            self::withoutTransparentRules($html)
         );
 
         // ---
@@ -147,6 +148,28 @@ class BardParser
         $content = \is_array($document) ? ($document['content'] ?? []) : [];
 
         return \is_array($content) ? FileReference::decodeLinks(self::wrapRootText(self::dropUntrustedSets($content))) : [];
+    }
+
+    /**
+     * Removes each `<hr>` whose border is transparent, which shows no line (#1412).
+     *
+     * @param  string  $html  The HTML
+     * @return string The HTML with only the rules that show
+     */
+    private static function withoutTransparentRules(
+        string $html
+    ): string {
+        return \preg_replace_callback(
+            '~<hr\b[^>]*\bstyle\s*=\s*(["\'])(.*?)\1[^>]*>~is',
+            static function (array $rule): string {
+                // A border or background set after the color, or beside it, draws a line again
+                $shows = \preg_match('~border-color\s*:\s*transparent\b(?!.*\bborder)~is', $rule[2]) !== 1
+                    || \stripos($rule[2], 'background') !== false;
+
+                return $shows ? $rule[0] : '';
+            },
+            $html
+        ) ?? $html;
     }
 
     /**

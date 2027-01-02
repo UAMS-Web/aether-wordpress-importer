@@ -1013,6 +1013,9 @@ class TextProcessor
         // heading, a list, a quote or a table of data (#1371)
         BardContentAccumulator::liftVideoSets($rootDiv);
 
+        // Read a quote typed in the Classic editor as a Quote block
+        ClassicQuotes::mark($rootDiv);
+
         $nodes = $rootDiv->childNodes;
 
         // A photo in a table of photos (#489), and an image nested in content (#492),

@@ -445,6 +445,24 @@ it('escapes the author in the set markup', function (): void {
     expect($outputHtml)->toContain('data-set-attr-author="A &quot;named&quot; person"');
 });
 
+it('reads an author on several lines as one line', function (): void {
+    $html = '<!-- wp:quote --><blockquote class="wp-block-quote"><p>Words.</p><cite>Jane'."\n   ".'Doe<br><em>Nurse<br>at</em> a clinic</cite></blockquote><!-- /wp:quote -->';
+
+    $outputHtml = quoteProcessorRequireHtml($this->processor, $this->doc, $this->assetImporter, quoteProcessorNullOutput(), $html);
+
+    expect($outputHtml)->toContain('data-set-attr-author="Jane Doe Nurse at a clinic"');
+});
+
+it('counts the nodes of a Quote block', function (string $html, int $nodes): void {
+    $result = quoteProcessorProcess($this->processor, $this->doc, $this->assetImporter, quoteProcessorNullOutput(), "<div><p>Before</p>{$html}</div>");
+
+    expect(data_get($result, 'skipCount'))->toBe($nodes);
+})->with([
+    'closed, with space between' => ["<!-- wp:quote -->\n<blockquote class=\"wp-block-quote\"><p>One</p></blockquote>\n<!-- /wp:quote --><p>After</p>", 5],
+    'never closed' => ["<!-- wp:quote -->\n<blockquote class=\"wp-block-quote\"><p>One</p></blockquote><p>After</p>", 3],
+    'never closed, with another comment after it' => ['<!-- wp:quote --><blockquote class="wp-block-quote"><p>One</p></blockquote><!-- wp:paragraph --><p>/wp:quote</p>', 2],
+]);
+
 it('takes the alignment from the attribute, then from the class', function (array $attributes, string $class, string $expected): void {
     /** @var array<string, mixed> $attributes */
     $html = '<!-- wp:quote --><blockquote class="wp-block-quote '.$class.'"><p>Words.</p></blockquote><!-- /wp:quote -->';
@@ -498,8 +516,8 @@ it('reads a citation from the siblings when the paragraphs are siblings too', fu
     expect($outputHtml)->toContain('A sibling paragraph.');
     expect($outputHtml)->not->toContain('ignored');
 
-    // The blockquote, three siblings and the closing comment
-    expect($result['skipCount'])->toBe(5);
+    // The opening comment, the blockquote, three siblings and the closing comment
+    expect($result['skipCount'])->toBe(6);
 });
 
 it('stops collecting sibling paragraphs at the closing comment', function (): void {

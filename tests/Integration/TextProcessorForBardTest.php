@@ -1200,7 +1200,7 @@ it('keeps a later node identical to one a block processor processed', function (
     // The quote outside any block shares the block's markup but is a node of its own (#152)
     $content = textProcessorForBard("<!-- wp:quote -->\n<blockquote class=\"wp-block-quote\"><p>Q</p></blockquote>\n<!-- /wp:quote -->\n\n<p>Between</p>\n<blockquote class=\"wp-block-quote\"><p>Q</p></blockquote>\n<p>After</p>");
 
-    expect(array_map(textProcessorForBardSummary(...), $content))->toBe(['set:pull_quote', 'paragraph:Between', 'paragraph:Q', 'paragraph:After']);
+    expect(array_map(textProcessorForBardSummary(...), $content))->toBe(['set:pull_quote', 'paragraph:Between', 'set:pull_quote', 'paragraph:After']);
 });
 
 it('skips a table block through its closing comment, and keeps what follows it', function (string $html, array $summary): void {
