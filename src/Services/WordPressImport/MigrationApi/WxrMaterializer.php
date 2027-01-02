@@ -341,6 +341,7 @@ class WxrMaterializer
             // whole: an unchanged image, menu item, table or reusable block left out of the export
             // reads as one that does not exist, and the changed page that uses it loses it.
             // Post types are strings, so strict and loose comparison agree.
+            // owner: @joshdaugherty, review: 2027-06-30
             // @pest-mutate-ignore: TrueToFalse
             $lookedUp = $postType !== $contentType && \in_array($postType, $companions ?? ContentTypeReads::BODY_COMPANIONS, true);
             $query = $modifiedAfter === null || $lookedUp ? [] : ['modified_after' => $modifiedAfter];

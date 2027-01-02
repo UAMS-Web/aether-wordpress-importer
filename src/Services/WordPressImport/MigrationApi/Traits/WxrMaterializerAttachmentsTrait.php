@@ -276,9 +276,11 @@ trait WxrMaterializerAttachmentsTrait
         foreach ($records as $record) {
             // A value that is not an array answers null for its id, which is not a number either
             // way; and a numeric string key is stored as that integer.
+            // owner: @joshdaugherty, review: 2027-06-30
             // @pest-mutate-ignore: BooleanAndToBooleanOr, RemoveIntegerCast
             if (\is_array($record) && \is_numeric($record['id'] ?? null)) {
                 // Only the key is read, and array_diff_key() compares keys alone.
+                // owner: @joshdaugherty, review: 2027-06-30
                 // @pest-mutate-ignore: TrueToFalse
                 $served[(int) $record['id']] = true;
             }
