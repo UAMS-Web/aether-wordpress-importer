@@ -122,6 +122,10 @@ class Set extends Node
                             'limit',
                         ];
                     } elseif ($setType === 'image') {
+                        // Whether its credit prints (#1428)
+                        $booleanFields = [
+                            'display_media_credit',
+                        ];
                         // The width an image prints at, in pixels (#1420)
                         $integerFields = [
                             'width',

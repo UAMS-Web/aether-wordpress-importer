@@ -11,6 +11,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImport
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImageProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogContextHelper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\ImageProcessor\MediaCreditSwitch;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\Traits\DefaultTiptapHtmlTrait;
 
 /**
@@ -214,6 +215,11 @@ class GalleryShortcodeProcessor implements ShortcodeProcessorInterface
             'modal' => true,
             'more_query' => $set['more_query'],
         ];
+
+        // Keep the credit off, as on WordPress, when an editor saves the page (#1428)
+        if (MediaCreditSwitch::isIn(MediaCreditSwitch::GALLERY_BLOCK)) {
+            $block[MediaCreditSwitch::FIELD] = false;
+        }
 
         unset($set);
 
