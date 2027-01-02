@@ -121,7 +121,7 @@ final class LinkExtractor implements ImageProcessingStepInterface
     ): ?DOMElement {
         $parent = $element->parentNode;
 
-        while ($parent instanceof DOMElement && ! ($parent->tagName === 'a' && $parent->hasAttribute('href'))) {
+        while ($parent instanceof DOMElement && ($parent->tagName !== 'a' || ! $parent->hasAttribute('href'))) {
             $parent = $parent->parentNode;
         }
 
