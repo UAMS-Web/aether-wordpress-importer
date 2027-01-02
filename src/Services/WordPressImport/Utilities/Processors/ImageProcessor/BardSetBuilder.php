@@ -23,7 +23,7 @@ class BardSetBuilder implements ImageProcessingStepInterface
      * width, and the credit switch using context data. Includes the caption field even if empty to align with
      * Statamic's behavior. Logging is omitted to minimize verbosity.
      *
-     * @param  array<int|string, mixed>  $context  Processing context with 'imagePath', 'align', 'caption', 'altOverride', 'width', 'hasCreditSwitch'
+     * @param  array<int|string, mixed>  $context  Processing context with 'imagePath', 'align', 'caption', 'altOverride', 'width', 'display_media_credit'
      * @param  string  $site  Statamic site handle
      * @param  AssetImporter  $assetImporter  Instance for importing images
      * @param  OutputInterface  $output  Console output
@@ -74,8 +74,8 @@ class BardSetBuilder implements ImageProcessingStepInterface
         }
 
         // Keep the credit off, as on WordPress, when an editor saves the page (#1428)
-        if (isset($context['hasCreditSwitch'])) {
-            $values[MediaCreditSwitch::FIELD] = false;
+        if (isset($context[MediaCreditSwitch::FIELD])) {
+            $values[MediaCreditSwitch::FIELD] = $context[MediaCreditSwitch::FIELD];
         }
 
         $set = [

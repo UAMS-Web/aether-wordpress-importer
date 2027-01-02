@@ -34,7 +34,7 @@ class MediaCreditSwitch implements ImageProcessingStepInterface
     private const string IMAGE_SET = 'aether-page-builder::uamsweb_set_image';
 
     /**
-     * Notes in the context that the site's image set has the switch.
+     * Turns the credit off in the context, where the site's image set has the switch.
      *
      * @param  array<int|string, mixed>  $context  Processing context
      * @param  string  $site  Statamic site handle
@@ -42,7 +42,7 @@ class MediaCreditSwitch implements ImageProcessingStepInterface
      * @param  OutputInterface  $output  Console output
      * @param  array<int|string, mixed>  $attachments  Array of SimpleXMLElement attachment objects
      * @param  ?string  $pageSlug  Page slug for context (optional)
-     * @return array<int|string, mixed> The context, with 'hasCreditSwitch' where the set has it
+     * @return array<int|string, mixed> The context, with the switch off where the set has it
      */
     public function process(
         array $context,
@@ -53,7 +53,7 @@ class MediaCreditSwitch implements ImageProcessingStepInterface
         ?string $pageSlug = null
     ): array {
         if (self::isIn(self::IMAGE_SET)) {
-            $context['hasCreditSwitch'] = true;
+            $context[self::FIELD] = false;
         }
 
         return $context;
