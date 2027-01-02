@@ -498,8 +498,8 @@ it('reads a citation from the siblings when the paragraphs are siblings too', fu
     expect($outputHtml)->toContain('A sibling paragraph.');
     expect($outputHtml)->not->toContain('ignored');
 
-    // The blockquote, three siblings and the closing comment
-    expect($result['skipCount'])->toBe(5);
+    // The opening comment, the blockquote, three siblings and the closing comment
+    expect($result['skipCount'])->toBe(6);
 });
 
 it('stops collecting sibling paragraphs at the closing comment', function (): void {

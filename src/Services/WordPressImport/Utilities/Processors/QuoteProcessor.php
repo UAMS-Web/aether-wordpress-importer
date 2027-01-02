@@ -123,9 +123,6 @@ class QuoteProcessor implements BlockProcessorInterface
         // Initialize citation variable
         $cite = null;
 
-        // Start node count with the blockquote node itself
-        $nodeCount = 1;
-
         // First, check for paragraphs as children of the blockquote
         $childNodes = $xpath->query(
             './/p',
@@ -192,9 +189,6 @@ class QuoteProcessor implements BlockProcessorInterface
                     '/wp:quote'
                 ))
             ) {
-                // Increment node count for each processed node
-                $nodeCount++;
-
                 // Only process element nodes
                 if ($currentNode->nodeType === XML_ELEMENT_NODE) {
                     // Check if current node is a paragraph
@@ -217,8 +211,6 @@ class QuoteProcessor implements BlockProcessorInterface
                 $currentNode = $currentNode->nextSibling;
             }
         }
-
-        $nodeCount++; // Add 1 for the closing comment
 
         if ($paragraphs === []) {
             // Enhance log context with entry information
@@ -305,7 +297,7 @@ class QuoteProcessor implements BlockProcessorInterface
         ];
 
         $author = $cite instanceof DOMElement
-            ? self::extractNullableString($cite->textContent)
+            ? self::extractNullableString(self::citeText($cite))
             : null;
         if ($author !== null) {
             $values['author'] = $author;
@@ -355,8 +347,59 @@ class QuoteProcessor implements BlockProcessorInterface
         return [
             'html' => $html,
             'processedNode' => $blockquoteNode,
-            'skipCount' => $nodeCount, // Skip all nodes we processed
+            'skipCount' => self::blockLength($node, $blockquoteNode),
         ];
+    }
+
+    /**
+     * The number of nodes a block spans, its comments and the whitespace between them included.
+     *
+     * A section and a page go on after that many nodes, so one missed is read again (#1410).
+     *
+     * @param  DOMNode  $comment  The block's opening comment
+     * @param  DOMElement  $quote  Its `<blockquote>`, which ends a block without a closing comment
+     */
+    private static function blockLength(
+        DOMNode $comment,
+        DOMElement $quote
+    ): int {
+        $length = 1;
+        $toQuote = 1;
+
+        for ($node = $comment->nextSibling; $node instanceof DOMNode; $node = $node->nextSibling) {
+            $length++;
+
+            if ($node->isSameNode($quote)) {
+                $toQuote = $length;
+            }
+
+            if ($node->nodeType === XML_COMMENT_NODE && \trim($node->textContent) === '/wp:quote') {
+                return $length;
+            }
+        }
+
+        return $toQuote;
+    }
+
+    /**
+     * The text of a `<cite>`, with a space where a line breaks.
+     *
+     * @param  DOMElement  $cite  The `<cite>`
+     */
+    private static function citeText(
+        DOMElement $cite
+    ): string {
+        $text = '';
+
+        foreach ($cite->childNodes as $node) {
+            $text .= match (true) {
+                $node->nodeName === 'br' => ' ',
+                $node instanceof DOMElement => self::citeText($node),
+                default => $node->textContent,
+            };
+        }
+
+        return \preg_replace('/\s+/u', ' ', $text) ?? $text;
     }
 
     /**

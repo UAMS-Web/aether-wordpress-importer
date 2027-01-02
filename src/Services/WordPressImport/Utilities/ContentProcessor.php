@@ -1006,6 +1006,9 @@ class ContentProcessor
                 )
             )
         ) {
+            // Read a quote typed in the Classic editor as a Quote block
+            ClassicQuotes::mark($body);
+
             // Track unaddressed blocks for shortcode suppression
             $unaddressedBlocks = [];
             // Process nodes for page_builder content

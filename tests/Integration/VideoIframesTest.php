@@ -139,7 +139,7 @@ it('puts a video beside, or right after, the markup it sits in', function (strin
     'a heading' => ['<h2>A VIDEO</h2><p>B</p>', ['heading: A', 'VIDEO', 'paragraph: B']],
     'a list block' => ['<!-- wp:list --><ul><li>A VIDEO</li><li>B</li></ul><!-- /wp:list --><p>C</p>', ['bulletList: AB', 'VIDEO', 'paragraph: C']],
     'a quote block' => ['<!-- wp:quote --><blockquote class="wp-block-quote"><p>A</p>VIDEO</blockquote><!-- /wp:quote --><p>B</p>', ['pull_quote ', 'VIDEO', 'paragraph: B']],
-    'a quote' => ['<blockquote><p>A</p>VIDEO</blockquote><p>B</p>', ['paragraph: A', 'VIDEO', 'paragraph: B']],
+    'a quote' => ['<blockquote><p>A</p>VIDEO</blockquote><p>B</p>', ['pull_quote ', 'VIDEO', 'paragraph: B']],
     'a figure' => ['<figure>VIDEO<figcaption>A</figcaption></figure>', ['VIDEO', 'paragraph: A']],
     'a table' => ['<table><tr><th>A</th><th>B</th></tr><tr><td>C VIDEO</td><td>D</td></tr></table><p>E</p>', ['paragraph: A', 'paragraph: B', 'paragraph: C', 'VIDEO', 'paragraph: D', 'paragraph: E']],
     'a table block' => ['<!-- wp:table --><figure class="wp-block-table"><table><tbody><tr><td>A VIDEO</td><td>B</td></tr></tbody></table></figure><!-- /wp:table --><p>C</p>', ['table ', 'VIDEO', 'paragraph: C']],
