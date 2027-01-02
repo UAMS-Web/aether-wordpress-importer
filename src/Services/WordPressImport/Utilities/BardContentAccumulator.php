@@ -740,7 +740,7 @@ final class BardContentAccumulator
         foreach ([$image, ...\array_slice(self::imageTags($image), 1)] as $html) {
             // Keep the address whole: it finds the image, and a warning that reads like an
             // earlier one is dropped. An image written into the page has none to keep
-            $length = \preg_match('~^.*?<img\b[^>]*?\ssrc=(["\'])(?!data:).*?\1~isu', $html, $start) === 1
+            $length = \preg_match('~^.*?<img\b(?:[^>"\']|"[^"]*"|\'[^\']*\')*?\ssrc=(["\'])(?!data:).*?\1~isu', $html, $start) === 1
                 ? \max(100, \mb_strlen($start[0]))
                 : 100;
 

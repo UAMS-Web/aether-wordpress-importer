@@ -71,7 +71,8 @@ it('shows "Part of {parent}" on an imported child location\'s card and nothing o
     $child = locationCardRender(LOCATION_CARD_CHILD);
 
     preg_match('#<p class="card-parent">.*?</p>#s', $child, $match);
-    $subtitle = $match[0] ?? '';
+    // The link names the card's own location in an attribute, so read the visible text
+    $subtitle = strip_tags($match[0] ?? '');
 
     expect($parent)->toContain('Probe Parent Clinic 60')
         ->and($parent)->not->toContain('card-parent')

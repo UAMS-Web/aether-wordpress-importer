@@ -75,7 +75,7 @@ final class ContainerBlocks
         $blocks = [];
         $section = null;
 
-        foreach (\iterator_to_array($parent->childNodes, false) as $node) {
+        foreach ([...$parent->childNodes] as $node) {
             // Leave all of an ACF block as it is, since its own parser reads its blocks
             if ($section instanceof DOMComment) {
                 $blocks[] = $node;
@@ -151,16 +151,15 @@ final class ContainerBlocks
     private static function picture(
         DOMElement $picture
     ): array {
-        $document = $picture->ownerDocument;
-
         // A Cover block can show its picture as a background, and a Media & Text block can
         // hold a video file in place of a picture
-        if (! $document instanceof DOMDocument || ($picture->nodeName !== 'img' && $picture->getElementsByTagName('img')->length === 0)) {
+        if ($picture->nodeName !== 'img' && $picture->getElementsByTagName('img')->length === 0) {
             $background = self::background($picture);
 
             return $background === [] ? [$picture] : $background;
         }
 
+        $document = self::documentOf($picture);
         $figure = $picture;
 
         if ($picture->nodeName === 'img') {
@@ -180,12 +179,11 @@ final class ContainerBlocks
     private static function background(
         DOMElement $element
     ): array {
-        $image = $element->ownerDocument?->createElement('img');
-
-        if (! $image instanceof DOMElement || \preg_match('~background-image:\s*url\(([^)]+)\)~', $element->getAttribute('style'), $address) !== 1) {
+        if (\preg_match('~background-image:\s*url\(([^)]+)\)~', $element->getAttribute('style'), $address) !== 1) {
             return [];
         }
 
+        $image = self::documentOf($element)->createElement('img');
         $image->setAttribute('src', $address[1]);
         $image->setAttribute('alt', $element->getAttribute('aria-label'));
 
@@ -205,18 +203,29 @@ final class ContainerBlocks
     private static function convertSummary(
         DOMElement $container
     ): void {
-        foreach (\iterator_to_array($container->childNodes, false) as $summary) {
+        foreach ([...$container->childNodes] as $summary) {
             if ($summary->nodeName !== 'summary') {
                 continue;
             }
 
-            $heading = $container->ownerDocument?->createElement('h'.(new WpDetailsBlockProcessor)->summaryHeadingLevel($container));
-
-            if ($heading instanceof DOMElement) {
-                $heading->append(...\iterator_to_array($summary->childNodes, false));
-                $container->replaceChild($heading, $summary);
-            }
+            $heading = self::documentOf($container)->createElement('h'.(new WpDetailsBlockProcessor)->summaryHeadingLevel($container));
+            $heading->append(...$summary->childNodes);
+            $container->replaceChild($heading, $summary);
         }
+    }
+
+    /**
+     * The document an element is in.
+     *
+     * @param  DOMElement  $element  The element
+     */
+    private static function documentOf(
+        DOMElement $element
+    ): DOMDocument {
+        /** @var DOMDocument $document Only an element made on its own has none, and these are read from a page */
+        $document = $element->ownerDocument;
+
+        return $document;
     }
 
     /**

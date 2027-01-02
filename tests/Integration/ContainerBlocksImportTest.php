@@ -19,13 +19,14 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ContentP
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\WpDetailsBlockProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\VideoIframes;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\FakeAssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
 
 uses(StatamicTestCase::class);
 
-covers(ContainerBlocks::class, ContentProcessor::class, NonAcfBlockParser::class, WpDetailsBlockProcessor::class);
+covers(ContainerBlocks::class, ContentProcessor::class, NonAcfBlockParser::class, VideoIframes::class, WpDetailsBlockProcessor::class);
 
 beforeEach(function (): void {
     ImportWarningManager::clearWarnings();
@@ -245,15 +246,51 @@ it('makes the summary in a container a heading below the last one on the page', 
     ];
 });
 
-it('makes the summary after a level 6 heading a level 6 heading too', function (): void {
+it('replaces each container with what it holds, and leaves the rest as it is', function (string $html, string $unwrapped): void {
     $document = new DOMDocument;
-    $document->loadXML('<body><h6>Title</h6><details class="wp-block-details"><summary>More</summary><p>Text</p></details></body>');
+    $document->loadXML("<body>{$html}</body>");
     $body = $document->documentElement;
     assert($body instanceof DOMElement);
 
     ContainerBlocks::unwrap($body);
 
-    expect($document->saveXML($body))->toBe('<body><h6>Title</h6><h6>More</h6><p>Text</p></body>');
+    expect($document->saveXML($body))->toBe("<body>{$unwrapped}</body>");
+})->with([
+    'a summary after a level 6 heading' => [
+        '<h6>Title</h6><details class="wp-block-details"><summary>More</summary><p>Text</p></details>',
+        '<h6>Title</h6><h6>More</h6><p>Text</p>',
+    ],
+    'a summary after a line break' => [
+        "<h3>Title</h3><details class=\"wp-block-details\">\n<summary>More</summary><p>Text</p></details>",
+        '<h3>Title</h3><h4>More</h4><p>Text</p>',
+    ],
+    'an ACF block, and a group after it' => [
+        "<!-- wp:acf/uams-section {\"a\":1} -->\n<div class=\"wp-block-group\"><p>A</p></div><!-- /wp:acf/other --><div class=\"wp-block-group\"><p>B</p></div><!-- /wp:acf/uams-section -->\n<div class=\"wp-block-group\"><p>C</p></div>",
+        "<!-- wp:acf/uams-section {\"a\":1} -->\n<div class=\"wp-block-group\"><p>A</p></div><!-- /wp:acf/other --><div class=\"wp-block-group\"><p>B</p></div><!-- /wp:acf/uams-section --><p>C</p>",
+    ],
+    'an ACF block that is never closed' => [
+        '<!-- wp:acf/uams-section --><div class="wp-block-group"><p>A</p></div>',
+        '<!-- wp:acf/uams-section --><p>A</p>',
+    ],
+    'an ACF block without content' => [
+        '<!-- wp:acf/uams-map {"a":1} /--><div class="wp-block-group"><p>A</p></div>',
+        '<!-- wp:acf/uams-map {"a":1} /--><p>A</p>',
+    ],
+    'a picture of a cover' => [
+        '<div class="wp-block-cover"><img src="a.png" class="wp-block-cover__image-background"/></div>',
+        '<!-- wp:image {} --><figure><img src="a.png" class="wp-block-cover__image-background"/></figure><!-- /wp:image -->',
+    ],
+    'a video file beside text' => [
+        '<div class="wp-block-media-text"><figure class="wp-block-media-text__media"><video src="a.mp4"/></figure></div>',
+        '<figure class="wp-block-media-text__media"><video src="a.mp4"/></figure>',
+    ],
+]);
+
+it('names a video file without an address or a known page', function (): void {
+    VideoIframes::report('<video></video><video controls>', []);
+
+    expect(array_values(ImportWarningManager::getWarnings('content', 'videos_not_imported')))
+        ->toBe([['page_link' => '', 'video_address' => '', 'reason' => 'A video file is not imported.']]);
 });
 
 it('names a picture it leaves out, with the page', function (string $html): void {
