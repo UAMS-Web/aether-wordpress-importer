@@ -109,6 +109,7 @@ class BardTexstyleAttributeMapper
     // A constant initializer is never reported as an executed line; removing an
     // entry by hand fails its row of the centered tests in
     // BardTexstyleAttributeMapperTest.
+    // owner: @joshdaugherty, review: 2027-06-30
     // @pest-mutate-ignore: RemoveArrayItem
     private const array CENTERED_CLASSES = [
         'has-text-align-center',
