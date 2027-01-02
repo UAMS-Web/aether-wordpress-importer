@@ -324,9 +324,16 @@ class TableProcessor implements BlockProcessorInterface
             $values['caption'] = $caption;
         }
 
+        // Center every cell, where WordPress does (#1426)
+        $centers = TableCentering::applies($table);
+
+        if ($centers) {
+            $values[TableCentering::FIELD] = true;
+        }
+
         // Convert to Tiptap HTML
         $attrs = '';
-        $booleanFields = ['first_row_headers', 'first_column_headers', 'last_row_footers', 'striped', 'fixed_width_table_cells'];
+        $booleanFields = ['first_row_headers', 'first_column_headers', 'last_row_footers', 'striped', 'fixed_width_table_cells', ...($centers ? [TableCentering::FIELD] : [])];
         foreach ($values as $key => $value) {
             if ($key === 'table_data') {
                 // Use single quotes for table_data to avoid conflicts with JSON double quotes
@@ -829,7 +836,7 @@ class TableProcessor implements BlockProcessorInterface
      * @param  list<string>  $names  The tag names to keep
      * @return list<DOMElement> The child elements, in order
      */
-    private static function childElements(
+    public static function childElements(
         DOMElement $element,
         array $names
     ): array {
@@ -837,7 +844,7 @@ class TableProcessor implements BlockProcessorInterface
         $children = [];
 
         foreach ($element->childNodes as $child) {
-            // Every private caller supplies only nonnumeric tag-name strings;
+            // Every caller supplies only nonnumeric tag-name strings;
             // strict and loose membership therefore select the same elements.
             // @pest-mutate-ignore: TrueToFalse
             if ($child instanceof DOMElement && \in_array($child->tagName, $names, true)) {
