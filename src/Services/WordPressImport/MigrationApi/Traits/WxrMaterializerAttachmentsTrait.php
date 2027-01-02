@@ -263,8 +263,7 @@ trait WxrMaterializerAttachmentsTrait
         // empty every image the import saves, so the run stops before it writes anything.
         if ($records === [] && $inventory > 0) {
             throw new MigrationApiException(\sprintf(
-                'The migration API served none of the %d attachments the site holds. Refusing to '
-                .'import items whose images would be emptied.',
+                'The migration API served none of the %d attachments the site holds. Refusing to import items whose images would be emptied.',
                 $inventory
             ));
         }

@@ -574,11 +574,23 @@ it('applies the cutoff to a companion type when that type is what the run import
     expect(cutoffByType()['tablepress_table'] ?? null)->toBe('2026-01-01');
 });
 
-it('stops when the site holds attachments and serves none of those the run uses', function (): void {
-    fakeReferenceSite([referencingPost(['meta' => ['_thumbnail_id' => ['901']]])], [], 5000);
+it('stops when the site holds attachments and serves none of those the run uses', function (int $inventory): void {
+    fakeReferenceSite([referencingPost(['meta' => ['_thumbnail_id' => ['901']]])], [], $inventory);
 
-    expect(fn (): WxrMaterializer => materializeReferences($this->workingDirectory))
-        ->toThrow(MigrationApiException::class, 'served none of the 5000 attachments the site holds');
+    expect(fn (): WxrMaterializer => materializeReferences($this->workingDirectory))->toThrow(
+        MigrationApiException::class,
+        'The migration API served none of the '.$inventory.' attachments the site holds. Refusing to import items whose images would be emptied.'
+    );
+})->with([1, 5000]);
+
+it('reads every attachment when the one request for unnamed candidates is served nothing', function (): void {
+    fakeReferenceSite([referencingPost(['meta' => ['gallery_ids' => ['901']]])], []);
+
+    $resolution = materializeReferences($this->workingDirectory)->attachmentResolution();
+
+    expect($resolution['resolution'] ?? null)->toBe('full')
+        ->and($resolution['reason'] ?? null)->toBe('unserved_references')
+        ->and($resolution['unserved_ids'] ?? null)->toBe([]);
 });
 
 it('goes on without attachments where the site holds none or does not say', function (?int $inventory): void {
