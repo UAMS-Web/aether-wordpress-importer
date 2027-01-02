@@ -7,6 +7,7 @@ namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi
 use SimpleXMLElement;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\AttachmentReferenceCollector;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\Client;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\MigrationApiException;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHelper;
 
@@ -47,16 +48,19 @@ trait WxrMaterializerAttachmentsTrait
      *           page's, and cannot be picked out without the attachment items
      *
      * A read is also widened when the references would cost as many requests as reading
-     * every attachment, which is correct by construction and no dearer.
+     * every attachment, which is correct by construction and no dearer, and when a named
+     * reference is not served, or none is.
      *
-     * A reference in a named shape whose attachment the site does not serve is reported,
-     * because narrowing is what would otherwise make it silent.
+     * No `--modified-after` cutoff reaches these reads: an unchanged image is still the image
+     * a changed item shows.
+     *
+     * A reference in a named shape that the whole collection lacks too is reported, since
+     * WordPress no longer has that attachment.
      *
      * @param  Client  $client  A client addressed to the site's own REST root
      * @param  AttachmentReferenceCollector  $collector  The references the run's items carry
      * @param  array<string, true>  $itemLinks  Normalized permalinks of every item read so far
      * @param  array<string, true>  $itemSlugs  Lowercased slugs of every item read so far
-     * @param  array<string, scalar>  $query  The query every post read carries
      * @param  array<array-key, mixed>  $channel  The site's discovery payload
      * @return list<mixed> The attachment records to write
      */
@@ -65,7 +69,6 @@ trait WxrMaterializerAttachmentsTrait
         AttachmentReferenceCollector $collector,
         array $itemLinks,
         array $itemSlugs,
-        array $query,
         array $channel
     ): array {
         $ids = $collector->ids();
@@ -91,7 +94,7 @@ trait WxrMaterializerAttachmentsTrait
         // keeps the type.
         // @pest-mutate-ignore: RemoveIntegerCast
         if ($total !== null && $narrowRequests > 0 && $narrowRequests >= (int) \ceil($total / $client->recordsPerPage())) {
-            return $this->allAttachments($client, $query, 'cheaper', \count($ids), \count($paths), [], []);
+            return $this->allAttachments($client, 'cheaper', $collector, $total, [], []);
         }
 
         // Read what the items reference, by id and by file. A record both select is kept once.
@@ -99,7 +102,7 @@ trait WxrMaterializerAttachmentsTrait
 
         foreach ($requests as [$parameter, $chunks]) {
             foreach ($chunks as $chunk) {
-                foreach ($client->paginate('posts/attachment', null, \array_merge($query, [$parameter => $chunk])) as $record) {
+                foreach ($client->paginate('posts/attachment', null, [$parameter => $chunk]) as $record) {
                     // A value that is not an array answers null for its id, which is not a
                     // number either way; and a numeric string key is stored as that integer.
                     // @pest-mutate-ignore: BooleanAndToBooleanOr, RemoveIntegerCast
@@ -147,28 +150,23 @@ trait WxrMaterializerAttachmentsTrait
         if ($unresolvedImages !== [] || $unresolvedLinks !== []) {
             return $this->allAttachments(
                 $client,
-                $query,
                 'unresolved_references',
-                \count($ids),
-                \count($paths),
+                $collector,
+                $total,
                 $unresolvedImages,
                 $unresolvedLinks
             );
         }
 
-        // A named reference the site does not serve is reported, never dropped in silence.
-        $unserved = \array_diff_key($collector->namedIds(), $records);
-
-        foreach ($unserved as $id => $reference) {
-            ImportWarningManager::addWarning('migration_api', 'unserved_attachment_reference', [
-                'attachment_id' => $id,
-                'shape' => $reference['shape'],
-                'item' => $reference['item'],
-            ]);
+        // A reference the site does not serve is not believed on a narrow read, since the image
+        // would be emptied on a page that still shows it. Only the whole collection, which the
+        // client checks against the total the API states, shows that WordPress has none.
+        if (
+            \array_diff_key($collector->namedIds(), $records) !== []
+            || ($records === [] && $narrowRequests > 0)
+        ) {
+            return $this->allAttachments($client, 'unserved_references', $collector, $total, [], []);
         }
-
-        $unservedIds = \array_keys($unserved);
-        \sort($unservedIds);
 
         $this->attachmentResolution = [
             'resolution' => 'by_reference',
@@ -180,7 +178,8 @@ trait WxrMaterializerAttachmentsTrait
             'unresolved_images' => [],
             'unresolved_link_count' => 0,
             'unresolved_links' => [],
-            'unserved_ids' => $unservedIds,
+            // Every named reference was served, or the read would have widened above
+            'unserved_ids' => [],
         ];
 
         // The caller only iterates the records, so their keys are never read.
@@ -239,38 +238,77 @@ trait WxrMaterializerAttachmentsTrait
      * Read every attachment, recording why a scoped run widened to it.
      *
      * @param  Client  $client  A client addressed to the site's own REST root
-     * @param  array<string, scalar>  $query  The query every post read carries
-     * @param  string  $reason  `cheaper` or `unresolved_references`
-     * @param  int  $idsRequested  The ids the references named
-     * @param  int  $pathsRequested  The files the references named
+     * @param  string  $reason  `cheaper`, `unserved_references` or `unresolved_references`
+     * @param  AttachmentReferenceCollector  $collector  The references the run's items carry
+     * @param  ?int  $inventory  The attachments the site's database holds, when the API says
      * @param  list<string>  $unresolvedImages  Image URLs no referenced record resolved
      * @param  list<string>  $unresolvedLinks  Permalinks no item read matched
      * @return list<mixed> Every attachment record
+     *
+     * @throws MigrationApiException When the site holds attachments and serves none of them
      */
     private function allAttachments(
         Client $client,
-        array $query,
         string $reason,
-        int $idsRequested,
-        int $pathsRequested,
+        AttachmentReferenceCollector $collector,
+        ?int $inventory,
         array $unresolvedImages,
         array $unresolvedLinks
     ): array {
         // A paginated read already answers a list.
         // @pest-mutate-ignore: UnwrapArrayValues
-        $records = \array_values($client->paginate('posts/attachment', null, $query));
+        $records = \array_values($client->paginate('posts/attachment'));
+
+        // The run's items use attachments the site holds and did not serve. Going on would
+        // empty every image the import saves, so the run stops before it writes anything.
+        if ($records === [] && $inventory > 0) {
+            throw new MigrationApiException(\sprintf(
+                'The migration API served none of the %d attachments the site holds. Refusing to import items whose images would be emptied.',
+                $inventory
+            ));
+        }
+
+        // A named reference the whole collection lacks is one WordPress no longer has. It is
+        // reported, never dropped in silence.
+        $served = [];
+
+        foreach ($records as $record) {
+            // A value that is not an array answers null for its id, which is not a number either
+            // way; and a numeric string key is stored as that integer.
+            // owner: @joshdaugherty, review: 2027-06-30
+            // @pest-mutate-ignore: BooleanAndToBooleanOr, RemoveIntegerCast
+            if (\is_array($record) && \is_numeric($record['id'] ?? null)) {
+                // Only the key is read, and array_diff_key() compares keys alone.
+                // owner: @joshdaugherty, review: 2027-06-30
+                // @pest-mutate-ignore: TrueToFalse
+                $served[(int) $record['id']] = true;
+            }
+        }
+
+        $unserved = \array_diff_key($collector->namedIds(), $served);
+
+        foreach ($unserved as $id => $reference) {
+            ImportWarningManager::addWarning('migration_api', 'unserved_attachment_reference', [
+                'attachment_id' => $id,
+                'shape' => $reference['shape'],
+                'item' => $reference['item'],
+            ]);
+        }
+
+        $unservedIds = \array_keys($unserved);
+        \sort($unservedIds);
 
         $this->attachmentResolution = [
             'resolution' => 'full',
             'reason' => $reason,
-            'ids_requested' => $idsRequested,
-            'paths_requested' => $pathsRequested,
+            'ids_requested' => \count($collector->ids()),
+            'paths_requested' => \count($collector->paths()),
             'records' => \count($records),
             'unresolved_image_count' => \count($unresolvedImages),
             'unresolved_images' => \array_slice($unresolvedImages, 0, self::REPORTED_EXAMPLES),
             'unresolved_link_count' => \count($unresolvedLinks),
             'unresolved_links' => \array_slice($unresolvedLinks, 0, self::REPORTED_EXAMPLES),
-            'unserved_ids' => [],
+            'unserved_ids' => $unservedIds,
         ];
 
         // Widening for cost is a choice with nothing to explain; widening because a reference

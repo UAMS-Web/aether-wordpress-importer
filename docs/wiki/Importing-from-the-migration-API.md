@@ -119,7 +119,7 @@ Expect **200**, **401**, **401** in that order. The wrong-key line is the import
 php artisan statamic:import:wordpress storage/app/imports/example-site --source=api
 ```
 
-With `--source=api` the `file` argument is the directory the run writes the WXR it reads into. `--site` picks a site within the network and `--modified-after` reads only recently changed posts; both are on [Command reference](Command-reference.md#options). From here the run asks the same questions as [Your first import](Your-first-import.md).
+With `--source=api` the `file` argument is the directory the run writes the WXR it reads into. `--site` picks a site within the network and `--modified-after` imports only recently changed posts; both are on [Command reference](Command-reference.md#options). From here the run asks the same questions as [Your first import](Your-first-import.md).
 
 **This is the only run that imports forms.** The Gravity Forms, Formidable Forms and Ninja Forms definitions the content references are read through the API, with no question asked. A `--source=wxr` run imports no form definitions.
 

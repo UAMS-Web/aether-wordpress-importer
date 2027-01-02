@@ -6,6 +6,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\Client;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\MaterializationScope;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\MigrationApiException;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\WxrMaterializer;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
@@ -191,6 +192,29 @@ function materializeReferences(
     $materializer->materialize(null, $modifiedAfter, [], $contentType);
 
     return $materializer;
+}
+
+/**
+ * The `modified_after` cutoff each post type was read with, null where it was read whole.
+ *
+ * @return array<string, mixed>
+ */
+function cutoffByType(): array
+{
+    $cutoffs = [];
+
+    Http::assertSent(function (Request $request) use (&$cutoffs): bool {
+        if (\preg_match('#/posts/([a-z_]+)$#', (string) \parse_url($request->url(), \PHP_URL_PATH), $matches) === 1) {
+            \parse_str((string) \parse_url($request->url(), \PHP_URL_QUERY), $query);
+            $cutoffs[$matches[1]] = $query['modified_after'] ?? null;
+        }
+
+        return true;
+    });
+
+    \ksort($cutoffs);
+
+    return $cutoffs;
 }
 
 /**
@@ -498,22 +522,92 @@ it('collects references from the companions whose content is imported with the i
     'a knowledge base\'s pages' => ['kb', 'page'],
 ]);
 
-it('carries modified_after into every reference request', function (): void {
+it('reads an unchanged image, table, reusable block and menu item for a page changed since the cutoff', function (): void {
+    $unchanged = static fn (int $id, string $type): array => referencingPost([
+        'id' => $id, 'type' => $type, 'slug' => $type.'-'.$id, 'link' => 'https://example.test/'.$type.'-'.$id.'/',
+    ]);
+
     fakeReferenceSite(
         [referencingPost([
             'content' => '<img src="https://example.test/wp-content/uploads/2020/09/a.jpg">',
             'meta' => ['_thumbnail_id' => ['901']],
         ])],
-        [referencedAttachment(900, '2020/09/a.jpg'), referencedAttachment(901, '2020/09/b.jpg')]
+        [referencedAttachment(900, '2020/09/a.jpg'), referencedAttachment(901, '2020/09/b.jpg')],
+        null,
+        [
+            'wp_block' => [$unchanged(301, 'wp_block')],
+            'tablepress_table' => [$unchanged(302, 'tablepress_table')],
+            'nav_menu_item' => [$unchanged(303, 'nav_menu_item')],
+        ]
     );
 
     materializeReferences($this->workingDirectory, 'post', 100, '2026-01-01');
 
-    $queries = attachmentQueries();
-
-    expect($queries)->toHaveCount(2)
-        ->and(\array_column($queries, 'modified_after'))->toBe(['2026-01-01', '2026-01-01']);
+    expect(cutoffByType())->toBe([
+        'attachment' => null,
+        'nav_menu_item' => null,
+        'page' => '2026-01-01',
+        'post' => '2026-01-01',
+        'tablepress_table' => null,
+        'wp_block' => null,
+    ])->and(writtenAttachmentIds($this->workingDirectory))->toBe([900, 901]);
 });
+
+it('reads what an unscoped run looks items up in whole as well', function (): void {
+    fakeReferenceSite([referencingPost([])], [referencedAttachment(900, '2020/09/a.jpg')], null, ['wp_block' => []]);
+
+    materializeReferences($this->workingDirectory, null, 100, '2026-01-01');
+
+    expect(cutoffByType())->toBe([
+        'attachment' => null,
+        'page' => '2026-01-01',
+        'post' => '2026-01-01',
+        'wp_block' => null,
+    ]);
+});
+
+it('reads the pages a knowledge base run looks its home page up in whole', function (): void {
+    fakeReferenceSite([], [], null, ['kb' => [], 'page' => []]);
+
+    materializeReferences($this->workingDirectory, 'kb', 100, '2026-01-01');
+
+    expect(cutoffByType())->toMatchArray(['kb' => '2026-01-01', 'page' => null, 'post' => '2026-01-01']);
+});
+
+it('applies the cutoff to a companion type when that type is what the run imports', function (): void {
+    fakeReferenceSite([], [], null, ['tablepress_table' => []]);
+
+    materializeReferences($this->workingDirectory, 'tablepress_table', 100, '2026-01-01');
+
+    expect(cutoffByType()['tablepress_table'] ?? null)->toBe('2026-01-01');
+});
+
+it('stops when the site holds attachments and serves none of those the run uses', function (int $inventory): void {
+    fakeReferenceSite([referencingPost(['meta' => ['_thumbnail_id' => ['901']]])], [], $inventory);
+
+    expect(fn (): WxrMaterializer => materializeReferences($this->workingDirectory))->toThrow(
+        MigrationApiException::class,
+        'The migration API served none of the '.$inventory.' attachments the site holds. Refusing to import items whose images would be emptied.'
+    );
+})->with([1, 5000]);
+
+it('reads every attachment when the one request for unnamed candidates is served nothing', function (): void {
+    fakeReferenceSite([referencingPost(['meta' => ['gallery_ids' => ['901']]])], []);
+
+    $resolution = materializeReferences($this->workingDirectory)->attachmentResolution();
+
+    expect($resolution['resolution'] ?? null)->toBe('full')
+        ->and($resolution['reason'] ?? null)->toBe('unserved_references')
+        ->and($resolution['unserved_ids'] ?? null)->toBe([]);
+});
+
+it('goes on without attachments where the site holds none or does not say', function (?int $inventory): void {
+    fakeReferenceSite([referencingPost(['meta' => ['_thumbnail_id' => ['901']]])], [], $inventory);
+
+    $materializer = materializeReferences($this->workingDirectory);
+
+    expect($materializer->attachmentResolution()['unserved_ids'] ?? null)->toBe([901]);
+})->with(['none' => [0], 'not stated' => [null]]);
 
 it('reads every attachment when the references cost exactly as many requests, and not one fewer', function (int $inventory, string $resolution): void {
     // 250 ids is three requests of 100; 300 attachments is three pages of 100, 301 is four.
@@ -555,7 +649,32 @@ it('keeps each file request under the query-string budget', function (): void {
         ->and(\array_sum(\array_map(static fn (array $query): int => \count((array) ($query['file'] ?? [])), attachmentQueries())))->toBe(100);
 });
 
-it('records a narrow read in full, with the unserved named ids sorted', function (): void {
+it('records a narrow read in full', function (): void {
+    fakeReferenceSite(
+        [referencingPost([
+            'content' => '<img class="wp-image-900" src="https://example.test/wp-content/uploads/2020/09/a.jpg">',
+            'meta' => ['phone_extension' => ['4242']],
+        ])],
+        [referencedAttachment(900, '2020/09/a.jpg')]
+    );
+
+    materializeReferences($this->workingDirectory);
+
+    expect(manifestAttachments($this->workingDirectory))->toBe([
+        'resolution' => 'by_reference',
+        'reason' => 'all_references_resolved',
+        'ids_requested' => 2,
+        'paths_requested' => 1,
+        'records' => 1,
+        'unresolved_image_count' => 0,
+        'unresolved_images' => [],
+        'unresolved_link_count' => 0,
+        'unresolved_links' => [],
+        'unserved_ids' => [],
+    ]);
+});
+
+it('reads every attachment when a named one is not served, and lists those the site lacks in order', function (): void {
     fakeReferenceSite(
         [referencingPost([
             'content' => '<img class="wp-image-900" src="https://example.test/wp-content/uploads/2020/09/a.jpg">',
@@ -567,8 +686,8 @@ it('records a narrow read in full, with the unserved named ids sorted', function
     materializeReferences($this->workingDirectory);
 
     expect(manifestAttachments($this->workingDirectory))->toBe([
-        'resolution' => 'by_reference',
-        'reason' => 'all_references_resolved',
+        'resolution' => 'full',
+        'reason' => 'unserved_references',
         'ids_requested' => 3,
         'paths_requested' => 1,
         'records' => 1,

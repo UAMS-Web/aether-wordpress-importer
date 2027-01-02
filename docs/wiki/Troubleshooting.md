@@ -120,6 +120,22 @@ Warnings of type `article_without_content` each name a published knowledge base 
 
 **Fix:** write the content in the Control Panel, or unpublish the article. A later import that overwrites the article keeps that text for as long as WordPress has none. Earlier versions of the importer wrote "Placeholder Article Content" there, and importing the article again and overwriting it removes that text.
 
+## The run stops because the site served no attachments
+
+The run ends with "The migration API served none of the … attachments the site holds" and imports nothing.
+
+**Cause:** the items of the run use images or files, the site's database holds attachments, and the API sent none. Importing anyway would empty every image on the items.
+
+**Fix:** check that the plugin on the WordPress site is active and current, then run the import again.
+
+## The summary reports an attachment the site does not serve
+
+Warnings of type `unserved_attachment_reference` each name an attachment id, the field or block that uses it, and the WordPress post id of the item.
+
+**Cause:** WordPress no longer has that image or file. The run read every attachment of the site to be sure. The item is imported without it, as WordPress shows it.
+
+**Fix:** nothing, or choose another image in the Control Panel.
+
 ## The summary reports sections kept without an image
 
 Warnings of type `section_kept_without_image` each name a page with its WordPress post id, a block, the section's heading, and the image as an attachment id and an address.
