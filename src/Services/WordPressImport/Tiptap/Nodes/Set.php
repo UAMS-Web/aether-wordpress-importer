@@ -121,6 +121,15 @@ class Set extends Node
                         $integerFields = [
                             'limit',
                         ];
+                    } elseif ($setType === 'image') {
+                        // Whether its link opens in a new tab (#1406)
+                        $booleanFields = [
+                            'link_target',
+                        ];
+                        // The width an image prints at, in pixels (#1420)
+                        $integerFields = [
+                            'width',
+                        ];
                     } elseif ($setType === 'table') {
                         // Get boolean fields from data-set-boolean-fields attribute
                         $booleanFieldsAttr = $DOMElement->getAttribute('data-set-boolean-fields');
@@ -182,10 +191,6 @@ class Set extends Node
                         $booleanFields = [
                             'more_query',
                             'more_button_target',
-                        ];
-                    } elseif ($setType === 'image') {
-                        $booleanFields = [
-                            'link_target',
                         ];
                     }
 

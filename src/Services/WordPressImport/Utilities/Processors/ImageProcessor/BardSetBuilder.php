@@ -19,11 +19,11 @@ class BardSetBuilder implements ImageProcessingStepInterface
     /**
      * Builds the final Bard image set.
      *
-     * Creates a Bard set with fields for image, align, caption, and alt_override
-     * using context data. Includes the caption field even if empty to align with
+     * Creates a Bard set with fields for image, align, caption, alt_override,
+     * width, and the link using context data. Includes the caption field even if empty to align with
      * Statamic's behavior. Logging is omitted to minimize verbosity.
      *
-     * @param  array<int|string, mixed>  $context  Processing context with 'imagePath', 'align', 'caption', 'altOverride', 'link'
+     * @param  array<int|string, mixed>  $context  Processing context with 'imagePath', 'align', 'caption', 'altOverride', 'width', 'link'
      * @param  string  $site  Statamic site handle
      * @param  AssetImporter  $assetImporter  Instance for importing images
      * @param  OutputInterface  $output  Console output
@@ -66,6 +66,11 @@ class BardSetBuilder implements ImageProcessingStepInterface
             && $context['altOverride'] !== ''
         ) {
             $values['alt_override'] = $context['altOverride'];
+        }
+
+        // Add the width WordPress prints the image at, where the host image set declares it (#1420)
+        if (isset($context['width'])) {
+            $values['width'] = $context['width'];
         }
 
         // Add the link around the image, which LinkExtractor leaves out when there is none to keep (#1406)
