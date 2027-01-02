@@ -458,6 +458,23 @@ it('writes a resolved link to every field that holds it as a link, and to no oth
     ])->and($result['processed_link_indices'])->toBe([0]);
 });
 
+it('writes a resolved link to the set of a linked picture, in every field that holds pictures (#1406)', function (): void {
+    $url = 'http://93.184.216.34/site/about/';
+    $picture = static fn (string $address): array => [['type' => 'set', 'attrs' => ['id' => 'p', 'values' => ['type' => 'image', 'image' => 'a.png', 'link_url' => $address]]]];
+    deferredEntry('pages', 'about', 'about-12-abc');
+    $source = deferredEntry('pages', 'home', 'home-1-abc', [
+        'content' => $picture($url),
+        'article' => $picture($url),
+        'page_builder' => [['id' => 's', 'body' => $picture($url)]],
+    ]);
+
+    expect(deferredProcess($source, [deferredLink()])['result']['updated_fields'])->toBe([
+        'content' => $picture('entry::about-12-abc'),
+        'article' => $picture('entry::about-12-abc'),
+        'page_builder' => [['id' => 's', 'body' => $picture('entry::about-12-abc')]],
+    ]);
+});
+
 it('keeps the query and fragment of a link in any field (#1281)', function (): void {
     deferredEntry('pages', 'about', 'about-12-abc');
     $source = deferredEntry('pages', 'home', 'home-1-abc', ['about' => deferredBard('http://93.184.216.34/site/about/')]);

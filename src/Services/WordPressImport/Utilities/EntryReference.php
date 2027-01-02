@@ -39,7 +39,7 @@ final class EntryReference
         int|string $handle
     ): bool {
         return match ($handle) {
-            'button_url', 'more_button_url', 'url', 'logo_link' => true,
+            'button_url', 'more_button_url', 'url', 'logo_link', 'link_url' => true,
             default => false,
         };
     }
