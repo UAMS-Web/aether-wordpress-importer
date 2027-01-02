@@ -113,6 +113,8 @@ final class VideoIframes
         string $html,
         array $bardContent
     ): void {
+        self::reportFiles($html, $bardContent);
+
         \preg_match_all(
             '~<!--.*?-->(*SKIP)(*FAIL)|<iframe\b'.self::ATTRIBUTES.'>~is',
             $html,
@@ -358,6 +360,42 @@ final class VideoIframes
         });
 
         return $addresses;
+    }
+
+    /**
+     * Reports each `<video>` file that the Bard content does not hold (#1405).
+     *
+     * @param  string  $html  The content
+     * @param  array<int|string, mixed>  $bardContent  The Bard content it gave
+     */
+    private static function reportFiles(
+        string $html,
+        array $bardContent
+    ): void {
+        \preg_match_all('~<!--.*?-->(*SKIP)(*FAIL)|<video\b'.self::ATTRIBUTES.'>(.*?)(?:</video>|$)~is', $html, $videos, PREG_SET_ORDER);
+
+        foreach ($videos as $video) {
+            $address = self::attribute($video[1], 'src');
+
+            // The file can be named by an element in the video
+            if ($address === '' && \preg_match('~<source\b'.self::ATTRIBUTES.'>~is', $video[2], $source) === 1) {
+                $address = self::attribute($source[1], 'src');
+            }
+
+            $output = \json_encode($bardContent, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+            $warning = [
+                'page_link' => ProcessingContext::getWordPressPageLink() ?? '',
+                'video_address' => $address,
+                'reason' => 'A video file is not imported.',
+            ];
+
+            if (
+                ($address === '' || ! \str_contains((string) $output, $address))
+                && ! \in_array($warning, ImportWarningManager::getWarnings('content', 'videos_not_imported'), true)
+            ) {
+                ImportWarningManager::addWarning('content', 'videos_not_imported', $warning);
+            }
+        }
     }
 
     /**
