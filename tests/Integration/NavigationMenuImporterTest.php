@@ -635,7 +635,8 @@ it('reads the imported addresses once for all the custom links of a menu (#1307)
         ['id' => '3', 'url' => 'https://3.test/'],
     ]);
 
-    expect($queries)->toBe(1)
+    // One read of the addresses and one of each clinical collection (#1386). Reading them for each link would make nine
+    expect($queries)->toBe(3)
         ->and(navTestTree())->toHaveCount(3);
 });
 
