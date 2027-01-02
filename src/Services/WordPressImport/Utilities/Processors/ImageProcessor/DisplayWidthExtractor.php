@@ -53,7 +53,7 @@ class DisplayWidthExtractor implements ImageProcessingStepInterface
         if (
             $width > 0
             && Fieldset::exists(self::IMAGE_SET)
-            && Fieldset::findOrFail(self::IMAGE_SET)->hasField('width')
+            && Fieldset::findOrFail(self::IMAGE_SET)->hasField('width') === true
         ) {
             $context['width'] = $width;
         }
