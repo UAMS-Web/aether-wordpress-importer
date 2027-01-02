@@ -310,7 +310,7 @@ describe('process with an image', function (): void {
             ]);
     });
 
-    it('unwraps an image linked by an anchor before processing', function (): void {
+    it('hands over a linked image in its link (#1406)', function (): void {
         $calls = new ArrayObject;
         [, $comment] = wpImageCommentNode('<!-- wp:image {} --><figure><a href="https://example.org/big.jpg"><img src="https://example.org/a.jpg"></a><figcaption>c</figcaption></figure>');
 
@@ -322,7 +322,7 @@ describe('process with an image', function (): void {
             new BufferedOutput
         );
 
-        expect(data_get($calls, '0.0'))->toBe('<figure><img src="https://example.org/a.jpg"><figcaption>c</figcaption></figure>');
+        expect(data_get($calls, '0.0'))->toBe('<figure><a href="https://example.org/big.jpg"><img src="https://example.org/a.jpg"></a><figcaption>c</figcaption></figure>');
     });
 
     it('leaves an image inside another element in place', function (): void {

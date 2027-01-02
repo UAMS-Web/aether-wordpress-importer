@@ -178,6 +178,16 @@ it('takes the width of the wrapper around the video', function (string $wrapper,
     'an attribute whose name only ends in class' => ['div data-class="alignwide"', 'aligncenter'],
 ]);
 
+it('keeps a video inside a link a video (#1406)', function (): void {
+    $html = '<p><a href="https://pods.example/">Before <iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ"></iframe> after</a></p>';
+
+    expect(videoIframesOutline(videoIframesContent($html)))->toBe([
+        'paragraph: Before',
+        'youtube https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+        'paragraph: after',
+    ]);
+});
+
 it('imports both videos of one wrapper', function (): void {
     expect(videoIframesOutline(videoIframesContent('<div class="embed-responsive"><iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ"></iframe><iframe src="https://vimeo.com/7"></iframe></div>')))
         ->toBe(['youtube https://www.youtube.com/watch?v=dQw4w9WgXcQ', 'vimeo https://vimeo.com/7']);
