@@ -587,7 +587,7 @@ it('fills in the entry a person made by hand for a provider, and keeps its value
     'an entry that is not published' => ['npi', '1234567890', false],
 ]);
 
-it('imports a nickname quoted in a middle name into its own field, and keeps one an editor changed (#1390)', function (): void {
+it('imports a nickname quoted in a middle name into the name, and keeps one an editor changed (#1390)', function (): void {
     $export = (string) file_get_contents(providerExport());
     $quoted = str_replace('<![CDATA[H.]]>', '<![CDATA[H. "Bones"]]>', $export, $count);
     $path = TemporaryFileRegistry::create('provider-import-nickname');
@@ -598,17 +598,36 @@ it('imports a nickname quoted in a middle name into its own field, and keeps one
     providerImportRun(path: $path);
     $person = providerEntry('leonard-mccoy');
 
-    expect($person->get('nickname'))->toBe(['text' => 'Bones', 'phonetic_text' => ''])
-        ->and($person->get('name_display_format'))->toBe('full_first_middle_initial_nickname@ws')
+    expect(data_get($person->get('person_name'), 'nickname'))->toBe(['text' => 'Bones', 'phonetic_text' => ''])
+        ->and(data_get($person->get('person_name'), 'no_nickname'))->toBeFalse()
+        ->and(data_get($person->get('person_name'), 'display_format'))->toBe('full_first_middle_initial_nickname@ws')
+        ->and($person->get('nickname'))->toBeNull()
+        ->and($person->get('name_display_format'))->toBeNull()
         ->and(data_get($person->get('person_name'), 'middle_name.text'))->toBe('H');
 
     // An editor's nickname and display format stay when the import runs again
-    $person->merge(['nickname' => ['text' => 'Len', 'phonetic_text' => ''], 'name_display_format' => 'nickname_only@ws']);
+    $name = $person->get('person_name');
+    \assert(\is_array($name));
+    $person->merge(['person_name' => [...$name, 'nickname' => ['text' => 'Len', 'phonetic_text' => ''], 'display_format' => 'nickname_only@ws']]);
     $person->save();
     providerImportRun(path: $path);
 
-    expect(providerEntry('leonard-mccoy')->get('nickname'))->toBe(['text' => 'Len', 'phonetic_text' => ''])
-        ->and(providerEntry('leonard-mccoy')->get('name_display_format'))->toBe('nickname_only@ws');
+    expect(data_get(providerEntry('leonard-mccoy')->get('person_name'), 'nickname'))->toBe(['text' => 'Len', 'phonetic_text' => ''])
+        ->and(data_get(providerEntry('leonard-mccoy')->get('person_name'), 'display_format'))->toBe('nickname_only@ws');
+});
+
+it('keeps the pronunciation an editor gave a provider whose name has no nickname (#1424)', function (): void {
+    providerImportRun();
+    $person = providerEntry('leonard-mccoy');
+    $name = $person->get('person_name');
+    \assert(\is_array($name));
+    $person->merge(['person_name' => [...$name, 'last_name' => ['text' => 'McCoy', 'phonetic_text' => 'muh-KOY'], 'display_format' => 'full_first_only@ws']]);
+    $person->save();
+
+    providerImportRun();
+
+    expect(data_get(providerEntry('leonard-mccoy')->get('person_name'), 'last_name'))->toBe(['text' => 'McCoy', 'phonetic_text' => 'muh-KOY'])
+        ->and(data_get(providerEntry('leonard-mccoy')->get('person_name'), 'display_format'))->toBe('full_first_only@ws');
 });
 
 it('gives the entry a person made by hand the quoted nickname, unless it holds one (#1390)', function (?array $held, string $nickname): void {
@@ -621,7 +640,8 @@ it('gives the entry a person made by hand the quoted nickname, unless it holds o
 
     providerImportRun(path: $path);
 
-    expect(data_get(providerEntry('dr-mccoy')->get('nickname'), 'text'))->toBe($nickname);
+    expect(data_get(providerEntry('dr-mccoy')->get('person_name'), 'nickname.text'))->toBe($nickname)
+        ->and(providerEntry('dr-mccoy')->get('nickname'))->toBeNull();
 })->with([
     'none' => [null, 'Bones'],
     'its own' => [['text' => 'Len', 'phonetic_text' => ''], 'Len'],

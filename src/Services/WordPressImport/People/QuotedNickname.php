@@ -4,27 +4,15 @@ declare(strict_types=1);
 
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\People;
 
-use Statamic\Entries\Entry;
-
 /**
  * Moves a nickname out of a middle name that holds it in quotation marks (#1390).
  *
  * WordPress has no nickname field for a provider, so some middle names hold one, such as
- * `B. "Sam"`. The `people` collection keeps it in a field of its own, and prints it only when
- * the entry names a display format that has it.
+ * `B. "Sam"`. The `person_name` field keeps it beside the other parts, and prints it only when
+ * the name's display format has it (#1424).
  */
 final class QuotedNickname
 {
-    /**
-     * The field holding the nickname.
-     */
-    public const string FIELD = 'nickname';
-
-    /**
-     * The field holding the key of the format the name is displayed in.
-     */
-    public const string FORMAT = 'name_display_format';
-
     /**
      * A middle name that ends with a nickname in straight or curly quotation marks.
      *
@@ -59,36 +47,42 @@ final class QuotedNickname
     }
 
     /**
-     * Add a nickname to an entry's data, with the display format that prints it.
+     * Add a nickname to the name in an entry's data, with the display format that prints it.
      *
      * A nickname with periods that is the person's own initials, such as `J.D.`, is not stored: the
-     * name is displayed by its initials instead. A nickname or a format the stored entry holds is
+     * name is displayed by its initials instead. A nickname or a format the name already holds is
      * kept, since an editor may have set it.
      *
      * @param  array<int|string, mixed>  $data  The entry's data, its name included
      * @param  ?string  $nickname  The nickname, or null when WordPress has none
-     * @param  ?Entry  $stored  The entry the import writes over, or null for a new one
      * @return array<int|string, mixed> The data
      */
-    public static function add(array $data, ?string $nickname, ?Entry $stored): array
+    public static function add(array $data, ?string $nickname): array
     {
-        if ($nickname === null) {
+        $name = $data['person_name'] ?? null;
+
+        // Without a name there is nothing to hold a nickname
+        if ($nickname === null || ! \is_array($name)) {
             return $data;
         }
 
-        $name = $data['person_name'] ?? null;
         $initials = self::initials($name);
 
         if (\str_contains($nickname, '.') && \str_replace(['.', ' '], '', $nickname) === $initials) {
             $pattern = 'first_initial_middle_initial';
         } else {
-            $held = $stored?->get(self::FIELD);
-            $data[self::FIELD] = filled(data_get($held, 'text')) ? $held : ['text' => $nickname, 'phonetic_text' => ''];
-            $pattern = data_get($data[self::FIELD], 'text') === $initials ? 'nickname_only' : self::pattern($name);
+            if (self::part($name, 'nickname.text') === '') {
+                $name = [...$name, 'no_nickname' => false, 'nickname' => ['text' => $nickname, 'phonetic_text' => '']];
+            }
+
+            $pattern = self::part($name, 'nickname.text') === $initials ? 'nickname_only' : self::pattern($name);
         }
 
-        $format = $stored?->get(self::FORMAT);
-        $data[self::FORMAT] = filled($format) ? $format : $pattern.'@'.(self::part($name, 'generational_suffix') === '' ? 'ns' : 'ws');
+        if (self::part($name, 'display_format') === '') {
+            $name['display_format'] = $pattern.'@'.(self::part($name, 'generational_suffix') === '' ? 'ns' : 'ws');
+        }
+
+        $data['person_name'] = $name;
 
         return $data;
     }

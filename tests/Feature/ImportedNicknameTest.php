@@ -24,12 +24,12 @@ it('prints the name as WordPress does, in parts the host accepts', function (str
         'physician_last_name' => 'McCoy',
         'physician_pedigree' => $suffix,
     ]);
-    $data = QuotedNickname::add($mapped['data'], $mapped['nickname'], null);
+    $data = QuotedNickname::add($mapped['data'], $mapped['nickname']);
 
     // The rule is the host's, so its class is named by a string
     $rule = app('App\Rules\Name');
     \assert($rule instanceof ValidationRule);
-    $nickname = data_get($data, 'nickname.text');
+    $nickname = data_get($data, 'person_name.nickname.text');
     $parts = ['middle' => data_get($data, 'person_name.middle_name.text'), 'nickname' => $nickname];
     $rules = ['middle' => ['nullable', $rule], 'nickname' => ['required', $rule]];
 
