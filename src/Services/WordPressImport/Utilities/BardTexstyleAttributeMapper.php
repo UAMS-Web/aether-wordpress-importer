@@ -15,7 +15,8 @@ use Illuminate\Support\Str;
  *
  * Extracts HTML attributes (class, style, id, start, reversed) from DOM elements
  * and maps them to corresponding Bard Texstyle attributes (clearboth, id, start,
- * reversed, list_style) for applicable Bard node types.
+ * reversed, list_style) for applicable Bard node types, and WordPress's centered
+ * text and `lead` text to the attributes `centered` and `lead` (#1402).
  *
  * Bard Texstyle also accepts an id on `blockquote` and `image`, and this reads
  * neither: `BardParser` does not register those nodes, so an import never holds
@@ -98,6 +99,21 @@ class BardTexstyleAttributeMapper
         'clear',
         'clear-both',
         'clearboth',
+    ];
+
+    /**
+     * Class names that center an element's text, WordPress's own and Bootstrap's.
+     *
+     * @var list<string>
+     */
+    // A constant initializer is never reported as an executed line; removing an
+    // entry by hand fails its row of the centered tests in
+    // BardTexstyleAttributeMapperTest.
+    // owner: @joshdaugherty, review: 2027-06-30
+    // @pest-mutate-ignore: RemoveArrayItem
+    private const array CENTERED_CLASSES = [
+        'has-text-align-center',
+        'text-center',
     ];
 
     /**
@@ -678,6 +694,11 @@ class BardTexstyleAttributeMapper
         // Get tag name, which the HTML parser has already lowercased
         $tagName = $element->tagName;
 
+        // Bard holds the text of a `<div>` without a paragraph of its own as a paragraph
+        if (self::isParagraph($element)) {
+            $tagName = 'p';
+        }
+
         // Get text content and normalize whitespace
         $textContent = self::normalizeWhitespace($element->textContent);
 
@@ -811,6 +832,40 @@ class BardTexstyleAttributeMapper
         }
 
         // ---
+        // Extract the centered and lead looks for headings and paragraphs (#1402)
+        // ---
+
+        // Check if the element is a paragraph, or will be one
+        $isParagraph = self::isParagraph($element);
+
+        // Check if the text of a heading or paragraph is centered
+        if (
+            (
+                $isParagraph
+                || \preg_match(
+                    '/^h[1-6]$/',
+                    $tagName
+                ) === 1
+            )
+            && self::isCentered($element)
+        ) {
+            // Add the class the site centers text with
+            $attributes['centered'] = 'text-center';
+        }
+
+        // Check if a paragraph has the larger lead text
+        if ($isParagraph && self::isLead($element)) {
+            // Add the class of lead text
+            $attributes['lead'] = 'lead';
+        }
+
+        // Check if a paragraph stands in the red alert box
+        if ($isParagraph && self::isDangerAlert($element)) {
+            // Add the kind of the box; the site prints its classes
+            $attributes['alert'] = 'danger';
+        }
+
+        // ---
         // Extract id attribute for applicable elements
         // ---
 
@@ -912,6 +967,87 @@ class BardTexstyleAttributeMapper
 
         // Return null if no clearboth attribute found
         return null;
+    }
+
+    /**
+     * Whether an element's text becomes a paragraph: a `<p>`, or a `<div>` that
+     * holds no `<p>` itself.
+     *
+     * @param  DOMElement  $element  The DOM element
+     */
+    private static function isParagraph(
+        DOMElement $element
+    ): bool {
+        return $element->tagName === 'p'
+            || ($element->tagName === 'div' && $element->getElementsByTagName('p')->length === 0);
+    }
+
+    /**
+     * Whether an element centers its text, by a class or by an inline style.
+     *
+     * @param  DOMElement  $element  The DOM element
+     */
+    private static function isCentered(
+        DOMElement $element
+    ): bool {
+        // Split class into individual classes
+        $classes = self::splitWhitespaceClasses($element->getAttribute('class'));
+
+        // Check for a class that centers text
+        if (\array_intersect($classes, self::CENTERED_CLASSES) !== []) {
+            return true;
+        }
+
+        // Check for the style, which is not the end of another property's name
+        return \preg_match(
+            '/(?<![\w-])text-align\s*:\s*center\b/i',
+            $element->getAttribute('style')
+        ) === 1;
+    }
+
+    /**
+     * Whether a paragraph has the `lead` class, on itself or on a `<span>` that
+     * holds all of its text. Bard has no such look for a part of a paragraph.
+     *
+     * @param  DOMElement  $element  The DOM element
+     */
+    private static function isLead(
+        DOMElement $element
+    ): bool {
+        // Check the element's own classes
+        if (\array_intersect(['lead'], self::splitWhitespaceClasses($element->getAttribute('class'))) !== []) {
+            return true;
+        }
+
+        // Read the text the span has to hold
+        $text = self::normalizeWhitespace($element->textContent);
+
+        // Loop through the spans at any depth
+        foreach ($element->getElementsByTagName('span') as $span) {
+            if (
+                \array_intersect(['lead'], self::splitWhitespaceClasses($span->getAttribute('class'))) !== []
+                && self::normalizeWhitespace($span->textContent) === $text
+            ) {
+                return true;
+            }
+        }
+
+        // No part of the element gives all of its text the look
+        return false;
+    }
+
+    /**
+     * Whether an element is a red alert box, which needs both of its classes.
+     *
+     * @param  DOMElement  $element  The DOM element
+     */
+    private static function isDangerAlert(
+        DOMElement $element
+    ): bool {
+        return \array_diff(
+            ['alert', 'alert-danger'],
+            self::splitWhitespaceClasses($element->getAttribute('class'))
+        ) === [];
     }
 
     /**
@@ -1139,8 +1275,9 @@ class BardTexstyleAttributeMapper
             // Get applicable attributes for this node type
             $applicableAttributes = self::getApplicableAttributes($nodeType);
 
-            // Initialize all applicable attributes to null
-            foreach ($applicableAttributes as $attrKey) {
+            // Initialize all applicable attributes to null, without the looks: text that
+            // has none is stored as it was before the site offered them (#1402)
+            foreach (\array_diff($applicableAttributes, ['centered', 'lead', 'alert']) as $attrKey) {
                 $node['attrs'][$attrKey] ??= null;
             }
 

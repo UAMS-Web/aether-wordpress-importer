@@ -312,6 +312,23 @@ it('parses paragraphs and maps their Texstyle attributes', function (): void {
         ->toBe([textProcessorForBardParagraph('Hello', 'intro'), textProcessorForBardParagraph('World')]);
 });
 
+it('keeps centered and lead text as WordPress writes it', function (): void {
+    config()->set('statamic.bard_texstyle.attributes', ['paragraph' => ['centered' => [], 'lead' => []], 'heading' => ['centered' => []]]);
+
+    $nodes = textProcessorForBard(
+        '<!-- wp:heading {"textAlign":"center"} --><h2 class="wp-block-heading has-text-align-center">Why us</h2><!-- /wp:heading -->'
+        .'<!-- wp:paragraph --><p>Plain</p><!-- /wp:paragraph -->'
+        .'<p style="text-align: center;">Call <strong>us</strong></p>'
+        .'<p><span class="lead">Best clinic</span></p>'
+        .'<div class="alert text-center" role="alert">In an emergency, call 911.</div>'
+    );
+
+    expect(array_map(fn (mixed $node): mixed => textProcessorForBardPath($node, ['attrs', 'centered']), $nodes))
+        ->toBe(['text-center', null, 'text-center', null, 'text-center'])
+        ->and(array_map(fn (mixed $node): mixed => textProcessorForBardPath($node, ['attrs', 'lead']), $nodes))
+        ->toBe([null, null, null, 'lead', null]);
+});
+
 it('applies neither WpAutoP nor InnerBlocks handling by default', function (): void {
     textProcessorForBardFakes();
 
