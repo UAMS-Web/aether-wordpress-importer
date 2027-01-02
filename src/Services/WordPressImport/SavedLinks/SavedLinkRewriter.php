@@ -16,6 +16,8 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\EntryRef
  * A link typed from the root, such as `/provider/`, is relative to the WordPress site it was typed on (#1308): it
  * becomes a link to the imported entry, or gets the path of the Statamic site in front.
  *
+ * A link to a condition or a service, or to an entry that is one, gets the old address the site redirects (#1386).
+ *
  * A Link field holding `statamic://entry::<id>`, which it cannot resolve, is corrected too (#1284).
  */
 final class SavedLinkRewriter
@@ -131,6 +133,14 @@ final class SavedLinkRewriter
             return $this->fromRoot($address, static fn (string $id, string $suffix): string => EntryReference::TEXT.$id.$suffix);
         }
 
+        $retired = $this->addresses->retired($address);
+
+        if ($retired !== null) {
+            $this->changed++;
+
+            return $retired;
+        }
+
         $id = $this->addresses->find($address);
 
         if ($id === null) {
@@ -155,6 +165,14 @@ final class SavedLinkRewriter
     ): string {
         if (SiteLinks::isFromRoot($value)) {
             return $this->fromRoot($value, EntryReference::inLinkField(...));
+        }
+
+        $retired = $this->addresses->retired($value);
+
+        if ($retired !== null) {
+            $this->changed++;
+
+            return $retired;
         }
 
         $id = $this->addresses->find($value);
@@ -235,7 +253,7 @@ final class SavedLinkRewriter
         string $html
     ): string {
         return \preg_replace_callback(
-            '~(\shref=)(["\'])((?:https?:/)?/.*?)\2~i',
+            '~(\shref=)(["\'])((?:(?:https?|statamic):/)?/.*?)\2~i',
             fn (array $matches): string => $matches[1].$matches[2].\htmlspecialchars(
                 $this->text(\html_entity_decode($matches[3], ENT_QUOTES | ENT_HTML5)),
                 ENT_QUOTES | ENT_HTML5

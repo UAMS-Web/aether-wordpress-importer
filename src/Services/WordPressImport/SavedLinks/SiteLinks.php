@@ -101,6 +101,13 @@ final readonly class SiteLinks
     public function place(
         string $url
     ): string {
+        $retired = RetiredClinicalAddress::stored($url) ?? RetiredClinicalAddress::stored($this->address($url));
+
+        // The redirect of an old address is on the site of the clinical entries, whichever site the link is on
+        if ($retired !== null) {
+            return $retired;
+        }
+
         $source = ImportedAddresses::split($this->source);
         $parts = ImportedAddresses::split($this->address($url));
         $isOnSource = $source !== null && $parts !== null && self::isUnder($parts[0], $source[0]);

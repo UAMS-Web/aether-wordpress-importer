@@ -15,6 +15,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetUtils;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\SameSitePolicy;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\MigrationApi\MaterializationScope;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\SavedLinks\ImportedAddresses;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\SavedLinks\RetiredClinicalAddress;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\SavedLinks\SiteLinks;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Traits\DisabledUploadHandlingTrait;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Traits\LinkProcessorDeferredResolutionTrait;
@@ -352,6 +353,15 @@ class LinkProcessor
 
             if (SiteLinks::isFromRoot($href)) {
                 self::$rootLinks[$href] = true;
+            }
+
+            $retired = RetiredClinicalAddress::stored($href);
+
+            // A condition or a service has no page, so its old address is kept for the site's redirect (#1386)
+            if ($retired !== null) {
+                $link->setAttribute('href', $retired);
+
+                continue;
             }
 
             // A query or a fragment, such as `#page=3`, is no part of the file's own address (#1356)
