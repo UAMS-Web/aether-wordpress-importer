@@ -103,6 +103,7 @@ it('leaves the imported name as it is where the entry holds nothing more', funct
     'no name' => [[]],
     'a name without them' => [['person_name' => ['first_name' => ['text' => 'Ava']]]],
     'empty ones' => [['person_name' => heldNameImported(['display_format' => null])]],
+    'ones stored as null' => [['person_name' => ['first_name' => ['text' => 'Ava', 'phonetic_text' => null], 'no_nickname' => true, 'nickname' => ['text' => null, 'phonetic_text' => null]]]],
     'the pronunciation of a part that is gone' => [['person_name' => ['middle_name' => ['text' => 'Beth', 'phonetic_text' => 'behth']]]],
 ]);
 

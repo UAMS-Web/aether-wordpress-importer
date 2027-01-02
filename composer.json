@@ -69,6 +69,9 @@
         "rector/rector": "^2.6",
         "uams-web/patches-pest-plugin-mutate": "^1.7.1"
     },
+    "conflict": {
+        "uams-web/aether-people": "<0.37.0"
+    },
     "config": {
         "sort-packages": true,
         "allow-plugins": {
