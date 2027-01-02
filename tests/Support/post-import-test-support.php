@@ -603,6 +603,8 @@ https://www.youtube.com/watch?v=dQw4w9WgXcQ
                         'type' => 'image',
                         'image' => 'default/2020-05-fpo_200.jpg',
                         'align' => 'aligncenter',
+                        // Off, as on WordPress (#1428)
+                        'display_media_credit' => false,
                     ],
                 ],
             ],

@@ -76,7 +76,8 @@ function pictureCreditImport(string $from): mixed
 it('writes the credit as off', function (string $from, string $fieldset): void {
     pictureCreditSite($fieldset, 'display_media_credit');
 
-    expect(pictureCreditImport($from))->toBeArray()->toHaveKey('display_media_credit', false);
+    // Read with an identity check: an empty text would also count as false in `toHaveKey()`
+    expect(data_get(pictureCreditImport($from), 'display_media_credit'))->toBeFalse();
 })->with([
     ['a picture', 'uamsweb_set_image'],
     ['a picture in a text', 'uamsweb_set_image'],
