@@ -10,6 +10,7 @@ use DOMDocument;
 use DOMElement;
 use DOMNode;
 use DOMText;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\ImageProcessor\LinkExtractor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\TableProcessor;
 
 /**
@@ -540,10 +541,10 @@ final class BardContentAccumulator
      * The element's first content part keeps its `id`, and no later part, so an anchor
      * to the element lands at its start. `BardTexstyleAttributeMapper` finds an `id` by
      * its element's whole text, which no part holds, so the first part's HTML is kept
-     * in {@see self::$splitIdParts} for it to match (#500). A link around
-     * an image is not kept. A nested image is imported wherever it appears, without
-     * the de-duplication `processForBard()` applies to images at the top of the
-     * content.
+     * in {@see self::$splitIdParts} for it to match (#500). A link around an image
+     * goes with the image, for its set to hold (#1406). A nested image is imported
+     * wherever it appears, without the de-duplication `processForBard()` applies to
+     * images at the top of the content.
      *
      * @param  DOMDocument  $doc  The document the element belongs to
      * @param  DOMElement  $element  The image, or the element that holds one
@@ -600,7 +601,8 @@ final class BardContentAccumulator
                     $part
                 );
                 $part = null;
-                $parts[] = [true, $childPart];
+                // The set of a linked image holds the link, which ends here for the content (#1406)
+                $parts[] = [true, LinkExtractor::withLink($childPart)];
             }
         }
 

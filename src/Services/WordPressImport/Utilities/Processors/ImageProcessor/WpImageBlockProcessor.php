@@ -178,34 +178,6 @@ class WpImageBlockProcessor implements BlockProcessorInterface
             return null;
         }
 
-        // ---
-        // Unwrap any <a> tags that wrap the <img> tag
-        // ---
-
-        // Get the parent node of the <img> tag
-        $parentNode = $img->parentNode;
-
-        // Check if the parent node is an <a> tag
-        if (
-            $parentNode !== null
-            && $parentNode->nodeName === 'a'
-        ) {
-            // Get the <a> tag node
-            $aNode = $parentNode;
-
-            // Get the <figure> node to insert the <img> into
-            $figureParent = $aNode->parentNode;
-
-            // An <a> found inside the <figure> always has a parent
-            if ($figureParent !== null) {
-                // Move the <img> out of the <a> tag and into the <figure>
-                $figureParent->insertBefore($img, $aNode);
-
-                // Remove the now-empty <a> tag
-                $figureParent->removeChild($aNode);
-            }
-        }
-
         // Extract the image source URL from the img element
         $imgSrc = $img->getAttribute('src');
 

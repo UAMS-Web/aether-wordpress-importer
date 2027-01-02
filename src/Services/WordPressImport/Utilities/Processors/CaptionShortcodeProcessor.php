@@ -13,6 +13,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImagePro
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogContextHelper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\ImageProcessor\LinkExtractor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\TextProcessor;
 
 /**
@@ -127,6 +128,9 @@ class CaptionShortcodeProcessor implements ShortcodeProcessorInterface
             return null;
         }
 
+        // Keep a copy in the link around the image, for the image set to hold the link (#1406)
+        $linkedImage = LinkExtractor::withLink($img);
+
         // Get the parent node of the image element
         $parent = $img->parentNode;
 
@@ -224,9 +228,14 @@ class CaptionShortcodeProcessor implements ShortcodeProcessorInterface
             $contextAttachments = [];
         }
 
+        // saveHTML() returns false only for a node of another document, and this one is the image's own
+        // owner: @joshdaugherty, review: 2027-06-30
+        // @pest-mutate-ignore: RemoveStringCast
+        $imageHtml = (string) $doc->saveHTML($linkedImage);
+
         // Delegate to ImageProcessor
         $set = $this->imageProcessor->processImage(
-            $imgHtml,
+            $imageHtml,
             $site,
             $assetImporter,
             $output,
