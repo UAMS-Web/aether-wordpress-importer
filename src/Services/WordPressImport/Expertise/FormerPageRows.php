@@ -41,6 +41,27 @@ final class FormerPageRows
     }
 
     /**
+     * Name each row by its type and heading, so an editor can find it on the page.
+     *
+     * @param  array<array-key, mixed>  $rows  The rows
+     * @return string The rows' names, separated by commas
+     */
+    public static function names(
+        array $rows
+    ): string {
+        return \implode(', ', \array_map(static function (mixed $row): string {
+            $type = \data_get($row, 'type');
+            $heading = \data_get($row, 'block_heading');
+
+            if (! \is_string($type)) {
+                return 'a row with no type';
+            }
+
+            return \is_string($heading) && $heading !== '' ? "{$type} \"{$heading}\"" : "{$type} with no heading";
+        }, $rows));
+    }
+
+    /**
      * Determine whether a row is loose text under the area's hidden title.
      *
      * @param  mixed  $row  The row

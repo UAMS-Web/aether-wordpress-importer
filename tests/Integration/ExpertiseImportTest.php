@@ -505,7 +505,7 @@ it('moves an area imported the old way to the content field, and keeps the rows 
 
     expect(expertiseData('allergy')['page_builder'])->toBe([$added, $shown])
         ->and(json_encode(expertiseData('allergy')['content'] ?? null))->toContain('Visit')->toContain('"level":2')->toContain('Come in.')
-        ->and(expertiseDetails('expertise_values_to_check'))->toBe(['page_builder: kept what this import did not write (2)']);
+        ->and(expertiseDetails('expertise_values_to_check'))->toBe(['page_builder: kept what this import did not write: uamsweb_block_cta "Give Today", uamsweb_block_content "Allergy"']);
 });
 
 it('takes out every row of an area only an earlier import wrote, also under the title it had then (#1366)', function (): void {
