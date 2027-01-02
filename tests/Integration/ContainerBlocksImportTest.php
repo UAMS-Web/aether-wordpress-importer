@@ -181,6 +181,28 @@ it('imports the picture a container has of its own, ahead of its text', function
     'a cover' => fn (): string => '<!-- wp:cover {"id":5} --><div class="wp-block-cover"><img src="https://example.test/wp-content/uploads/2024/07/own.png" alt="Own" class="wp-block-cover__image-background wp-image-5"/><div class="wp-block-cover__inner-container">'.containerBlocksParagraph('Text').'</div></div><!-- /wp:cover -->',
 ]);
 
+it('imports the picture a cover shows as its background', function (string $cover, array $images, array $files): void {
+    $assets = new FakeAssetImporter(imported: 'health/pic.png', importedFile: 'health/pic.png', baseBlogUrl: 'https://example.test');
+
+    expect(containerBlocksOutline('<!-- wp:cover -->'.sprintf($cover, 'https://example.test/wp-content/uploads/2024/07/own.png', containerBlocksParagraph('Text')).'<!-- /wp:cover -->', $assets))
+        ->toBe(['image Own', 'paragraph Text'])
+        ->and(array_column($assets->importedImages, 0))->toBe($images)
+        ->and(array_column($assets->importedFiles, 0))->toBe($files);
+})->with([
+    'fixed' => ['<div class="wp-block-cover"><div role="img" aria-label="Own" class="wp-block-cover__image-background wp-image-5 has-parallax" style="background-position:50%% 50%%;background-image:url(%s)"></div><div class="wp-block-cover__inner-container">%s</div></div>', ['5'], []],
+    'of an older block' => ['<div class="wp-block-cover has-background-dim" aria-label="Own" style="background-image: url(%s)"><div class="wp-block-cover__inner-container">%s</div></div>', [], ['https://example.test/wp-content/uploads/2024/07/own.png']],
+]);
+
+it('names a video file it leaves out once, with the page', function (string $video): void {
+    $warning = ['page_link' => 'https://example.test/our-page/', 'video_address' => 'https://example.test/a.mp4', 'reason' => 'A video file is not imported.'];
+    containerBlocksOutline('<!-- <video src="https://example.test/b.mp4"></video> --><!-- wp:cover --><div class="wp-block-cover">'.$video.$video.'<div class="wp-block-cover__inner-container">'.containerBlocksParagraph('Text').'</div></div><!-- /wp:cover -->');
+
+    expect(array_values(ImportWarningManager::getWarnings('content', 'videos_not_imported')))->toBe([$warning]);
+})->with([
+    'by its address' => ['<video class="wp-block-cover__video-background" autoplay src="https://example.test/a.mp4"></video>'],
+    'by a source' => ['<video><source type="video/mp4" src="https://example.test/a.mp4"></video>'],
+]);
+
 it('keeps the text of a media and text block that holds a video file', function (): void {
     $html = '<!-- wp:media-text --><div class="wp-block-media-text"><figure class="wp-block-media-text__media"><video src="https://example.test/a.mp4"></video></figure><div class="wp-block-media-text__content">'.containerBlocksParagraph('Text').'</div></div><!-- /wp:media-text -->';
 
@@ -206,6 +228,22 @@ it('makes the summary of a Details block a heading below the one before it', fun
     'no heading' => ['', 'heading3 More  facts'],
     'a level 3 heading' => ['<!-- wp:heading {"level":3} --><h3>Title</h3><!-- /wp:heading -->', 'heading5 More  facts'],
 ]);
+
+it('makes the summary in a container a heading below the last one on the page', function (string $html, array $expected): void {
+    expect(containerBlocksOutline($html))->toBe($expected);
+})->with(function (): array {
+    $heading = '<!-- wp:heading {"level":3} --><h3>Title</h3><!-- /wp:heading -->';
+    $details = '<!-- wp:details --><details class="wp-block-details"><summary>More</summary>%s</details><!-- /wp:details -->';
+    $group = '<!-- wp:group --><div class="wp-block-group">%s</div><!-- /wp:group -->';
+    $plain = sprintf($details, '<p>Text</p>');
+
+    return [
+        'the heading before the group' => [$heading.sprintf($group, $plain), ['heading4 Title', 'heading5 More', 'paragraph Text']],
+        'the heading in a group before it' => [sprintf($group, $heading.'<p>Text</p>').$plain, ['heading4 Title', 'paragraph Text', 'heading5 More', 'paragraph Text']],
+        'a block in another one' => [$heading.sprintf($details, $plain), ['heading4 Title', 'heading5 More', 'heading6 More', 'paragraph Text']],
+        'a block after one with a heading' => [$heading.sprintf($details, '<h5>Inside</h5>').$plain, ['heading4 Title', 'heading5 More', 'heading6 Inside', 'heading5 More', 'paragraph Text']],
+    ];
+});
 
 it('makes the summary after a level 6 heading a level 6 heading too', function (): void {
     $document = new DOMDocument;
