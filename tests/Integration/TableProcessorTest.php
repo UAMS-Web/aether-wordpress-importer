@@ -699,9 +699,9 @@ it('gives each photo its caption as text beside its figure', function (): void {
     ]);
 });
 
-it('takes a photo whose link holds only the image', function (): void {
+it('takes a photo whose link holds only the image, in its link (#1406)', function (): void {
     expect(photoFigures('<table><tr><td><a href="big.jpg"><img src="a.jpg"></a> Cap</td></tr></table>'))
-        ->toBe(['<figure><img src="a.jpg"><figcaption>Cap</figcaption></figure>']);
+        ->toBe(['<figure><a href="big.jpg"><img src="a.jpg"></a><figcaption>Cap</figcaption></figure>']);
 });
 
 it('escapes a caption as text in its figure', function (): void {

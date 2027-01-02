@@ -58,7 +58,7 @@ it('records the image alt as an override when it differs from the attachment alt
         [altTextAttachment('7', 'Something else'), altTextAttachment('8', 'A doctor')]
     );
 
-    expect($result)->toBe(['imgAlt' => 'A nurse', 'attachmentId' => $attachmentId, 'keep' => 'me', 'altOverride' => 'A nurse']);
+    expect($result)->toBe(['imgAlt' => 'A nurse', 'attachmentId' => $attachmentId, 'keep' => 'me', 'altOverride' => 'A nurse', 'attachmentAlt' => 'A doctor']);
 })->with([
     'a string id' => ['8'],
     'an integer id' => [8],
@@ -128,6 +128,7 @@ it('preserves arbitrary nonempty image text without attachment metadata', functi
     expect(altTextProcess(['imgAlt' => $text]))->toBe([
         'imgAlt' => $text,
         'altOverride' => $text,
+        'attachmentAlt' => '',
     ]);
 })->with(['0', 'PEST Mutator was here!']);
 
@@ -135,7 +136,7 @@ it('does not invent an attachment id when the context supplies none', function (
     // A textual ID in the supplied XML must not become the missing-ID default.
     $attachments = [altTextAttachment('PEST Mutator was here!', 'A nurse')];
 
-    expect(altTextProcess($context, $attachments))->toBe($context + ['altOverride' => 'A nurse']);
+    expect(altTextProcess($context, $attachments))->toBe($context + ['altOverride' => 'A nurse', 'attachmentAlt' => '']);
 })->with([
     'absent' => [['imgAlt' => 'A nurse']],
     'null' => [['imgAlt' => 'A nurse', 'attachmentId' => null]],
@@ -148,7 +149,7 @@ it('matches a supplied textual or zero attachment id exactly', function (string|
         [altTextAttachment('8', 'Other text'), altTextAttachment($postId, 'A nurse')]
     );
 
-    expect($result)->toBe(['imgAlt' => 'A nurse', 'attachmentId' => $id, 'altOverride' => null]);
+    expect($result)->toBe(['imgAlt' => 'A nurse', 'attachmentId' => $id, 'altOverride' => null, 'attachmentAlt' => 'A nurse']);
 })->with([
     'text' => ['legacy-key', 'legacy-key'],
     'string zero' => ['0', '0'],
