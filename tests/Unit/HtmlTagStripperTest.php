@@ -24,7 +24,7 @@ it('reads every form of a line break as a space', function (): void {
 it('reads each block-level tag as a space', function (string $element): void {
     expect(HtmlTagStripper::strip("z<{$element}>a</{$element}>y"))->toBe('z a y');
 })->with([
-    'p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'div', 'span', 'blockquote', 'ul', 'ol', 'li',
+    'p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'div', 'blockquote', 'ul', 'ol', 'li',
     'table', 'tr', 'td', 'th', 'thead', 'tbody', 'tfoot', 'caption', 'colgroup', 'col', 'dl',
     'dt', 'dd', 'pre', 'address', 'article', 'aside', 'footer', 'header', 'hgroup', 'main',
     'nav', 'section', 'figure', 'figcaption', 'fieldset', 'legend', 'details', 'summary',
@@ -44,6 +44,12 @@ it('matches block-level tags case-insensitively', function (): void {
 
 it('removes an inline tag and keeps its content with no space', function (): void {
     expect(HtmlTagStripper::strip('a<strong>b</strong>c<sup>d</sup>e<em>f</em>'))->toBe('abcdef');
+});
+
+it('adds no space around a span', function (): void {
+    // A span is inline, so the period stays beside the word (#1393)
+    expect(HtmlTagStripper::strip('<p>emotional <span class="x">well-being</span>.</p><p>We'))
+        ->toBe('emotional well-being. We');
 });
 
 it('does not read a tag that only begins with a block-level name as a block', function (): void {
