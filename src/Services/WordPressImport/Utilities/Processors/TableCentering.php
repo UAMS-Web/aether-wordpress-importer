@@ -111,7 +111,11 @@ class TableCentering
         }
 
         // On a table, the attribute places the table itself and not its text
-        $attribute = $element->nodeName === 'table' ? '' : \strtolower(\trim($element->getAttribute('align')));
+        if ($element->nodeName === 'table') {
+            return null;
+        }
+
+        $attribute = \strtolower(\trim($element->getAttribute('align')));
 
         return $attribute === '' ? null : $attribute;
     }
