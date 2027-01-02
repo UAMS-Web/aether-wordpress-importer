@@ -8,6 +8,7 @@ use Exception;
 use Tiptap\Core\DOMParser;
 use Tiptap\Core\Schema;
 use Tiptap\Editor as BaseEditor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Tiptap\Nodes\Division;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Tiptap\Nodes\ListItem;
 
 /**
@@ -54,6 +55,11 @@ class Editor extends BaseEditor
         ) {
             // Parse HTML input using Tiptap's DOMParser
             $this->document = new DOMParser($this->schema)->process($value);
+
+            // Put line breaks where a `<div>` starts or ends beside text (#1393)
+            if (\is_array($this->document['content'] ?? null)) {
+                $this->document['content'] = self::unwrapDivisions($this->document['content']);
+            }
         } elseif (
             $contentType === 'Array'
             && \is_array($value)
@@ -201,13 +207,13 @@ class Editor extends BaseEditor
 
             // Iterate through child nodes
             foreach ($node['content'] as $child) {
-                if (self::isTextNode($child)) {
-                    // The text appended below creates the paragraph's content
+                if (self::isTextNode($child) || self::isHardBreak($child)) {
+                    // The node appended below creates the paragraph's content
                     $currentParagraph ??= [
                         'type' => 'paragraph',
                     ];
 
-                    // Add text node to the current paragraph
+                    // Add the text or line break to the current paragraph (#1394)
                     $currentParagraph['content'][] = $child;
                 } else {
                     // Close any open paragraph and add it to newContent
@@ -253,7 +259,7 @@ class Editor extends BaseEditor
      * @param  mixed  $child  A child of a node's content
      * @return bool True when the child is an array whose type is `text`
      *
-     * @phpstan-assert-if-true array<int|string, mixed> $child
+     * @phpstan-assert-if-true =array<int|string, mixed> $child
      */
     private static function isTextNode(
         mixed $child
@@ -268,6 +274,104 @@ class Editor extends BaseEditor
         }
 
         return isset($child['type']) && $child['type'] === 'text';
+    }
+
+    /**
+     * Report whether a child of a node's content is a line break.
+     *
+     * @param  mixed  $child  A child of a node's content
+     * @return bool True when the child is an array whose type is `hardBreak`
+     *
+     * @phpstan-assert-if-true =array<int|string, mixed> $child
+     */
+    private static function isHardBreak(
+        mixed $child
+    ): bool {
+        return \is_array($child) && ($child['type'] ?? null) === 'hardBreak';
+    }
+
+    /**
+     * Replaces each `division` node with its content, starting a new line where its
+     * edge meets text, as a browser does (#1393).
+     *
+     * A block beside the edge already starts a new line, and so does a line break, so
+     * neither gets another. Plain spaces beside an edge are dropped, as a browser
+     * shows none there.
+     *
+     * @param  array<int|string, mixed>  $content  The content of one node
+     * @return list<mixed> The content with no `division` node in it
+     */
+    private static function unwrapDivisions(
+        array $content
+    ): array {
+        $unwrapped = [];
+        $atEdge = false;
+
+        foreach (self::divisionEdges($content) as $node) {
+            // An edge waits for the next node, which decides whether it needs a break
+            if ($node === null) {
+                $atEdge = true;
+
+                continue;
+            }
+
+            // Unwrap what the node itself holds
+            if (\is_array($node) && \is_array($node['content'] ?? null)) {
+                $node['content'] = self::unwrapDivisions($node['content']);
+            }
+
+            // Drop text that is only spaces after an edge; `trim()` keeps a `&nbsp;`
+            if (
+                $atEdge
+                && self::isTextNode($node)
+                && \is_string($node['text'] ?? null)
+                && \trim($node['text']) === ''
+            ) {
+                continue;
+            }
+
+            // Text or a break after an edge starts a new line when text came before it
+            if (
+                $atEdge
+                && (self::isTextNode($node) || self::isHardBreak($node))
+                && self::isTextNode($unwrapped[\count($unwrapped) - 1] ?? null)
+            ) {
+                $unwrapped[] = ['type' => 'hardBreak'];
+            }
+
+            $unwrapped[] = $node;
+            $atEdge = false;
+        }
+
+        return $unwrapped;
+    }
+
+    /**
+     * Lists a node's content with each `division` node opened, and a null at each of
+     * its two edges.
+     *
+     * @param  array<int|string, mixed>  $content  The content of one node
+     * @return list<mixed> The nodes in order, with a null for each edge
+     */
+    private static function divisionEdges(
+        array $content
+    ): array {
+        $nodes = [];
+
+        foreach ($content as $node) {
+            // Keep any other node as it is
+            if (! \is_array($node) || ($node['type'] ?? null) !== Division::$name) {
+                $nodes[] = $node;
+
+                continue;
+            }
+
+            // Open the division between its two edges
+            $inner = \is_array($node['content'] ?? null) ? $node['content'] : [];
+            $nodes = [...$nodes, null, ...self::divisionEdges($inner), null];
+        }
+
+        return $nodes;
     }
 
     /**

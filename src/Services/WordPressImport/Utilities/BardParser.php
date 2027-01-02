@@ -30,6 +30,7 @@ use Tiptap\Nodes\Text;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Tiptap\Editor;
 // use Tiptap\Nodes\Mention;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Tiptap\Nodes\CodeBlock;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Tiptap\Nodes\Division;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Tiptap\Nodes\ListItem;
 // use Tiptap\Nodes\Table;
 // use Tiptap\Nodes\TableCell;
@@ -61,8 +62,9 @@ class BardParser
      * Processes HTML input using Tiptap to generate ProseMirror JSON, preserving
      * inline marks (e.g., bold, italic, links) and block nodes (e.g., paragraphs,
      * headings, lists). Cleans the input HTML by removing WordPress block comments
-     * and ensuring UTF-8 encoding. Puts text at the root into paragraphs. Returns
-     * an empty array for empty or whitespace-only input.
+     * and ensuring UTF-8 encoding. Starts a new line where a `<div>` starts or ends
+     * beside text (#1393). Puts text at the root into paragraphs. Returns an empty
+     * array for empty or whitespace-only input.
      *
      * @param  string  $html  The raw HTML content to parse
      * @return array<int|string, mixed> The Bard-compatible ProseMirror JSON array
@@ -96,6 +98,7 @@ class BardParser
                 // Nodes
                 new Set,
                 new CodeBlock,
+                new Division,
                 // Vanilla
                 // Marks
                 new Bold,

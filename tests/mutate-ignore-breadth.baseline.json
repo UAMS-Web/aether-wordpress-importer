@@ -364,7 +364,7 @@
             "path": "src/Services/WordPressImport/Utilities/HtmlTagStripper.php",
             "marker": "// @pest-mutate-ignore: RemoveArrayItem",
             "finding": "removes MORE than one mutant of a named mutator",
-            "detail": "RemoveArrayItem=42"
+            "detail": "RemoveArrayItem=41"
         },
         {
             "path": "src/Services/WordPressImport/Utilities/KeyTracker.php",

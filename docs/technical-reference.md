@@ -2085,12 +2085,14 @@ The `src/Services/WordPressImport/Tiptap` directory contains classes that handle
 - **Key Functionality**:
   - Extends base Tiptap Editor for WordPress content processing.
   - Post-processes ProseMirror JSON output.
-  - Wraps text nodes under `listItem` nodes in `paragraph` nodes.
+  - Wraps text nodes and line breaks under `listItem` nodes in `paragraph` nodes.
+  - Starts a new line where a `<div>` starts or ends beside text, and removes the `division` node that marked it (`Tiptap/Nodes/Division.php`).
   - Deduplicates marks (e.g., multiple `strike` marks).
   - Ensures correct JSON structure for Statamic Bard fields.
 - **Methods**:
   - `setContent()`: Processes input and applies post-processing to ensure correct document structure.
-  - `wrapTextNodesInListItems()`: Wraps text nodes directly under listItem nodes in paragraph nodes.
+  - `wrapTextNodesInListItems()`: Wraps text nodes and line breaks directly under listItem nodes in paragraph nodes.
+  - `unwrapDivisions()`: Replaces each `division` node with its content and adds the line breaks its edges need.
   - `deduplicateMarks()`: Removes duplicate marks from text nodes.
   - `processNode()`: Recursively processes nodes to wrap text nodes in paragraphs.
   - `processNodeForMarks()`: Recursively processes nodes to deduplicate marks.
@@ -2112,6 +2114,13 @@ The following classes are located in `src/Services/WordPressImport/Tiptap/Nodes`
   - `parseHTML()`: Defines HTML parsing rules for listItem nodes.
   - `wrapper()`: Prevents automatic wrapping of listItem content.
   - `toProseMirror()`: Converts listItem nodes to ProseMirror JSON format.
+
+#### Division
+
+- **Purpose**: Keeps the edges of a `<div>` while HTML is parsed, so `Editor` can start a new line there. It is never stored.
+- **File Path**: `src/Services/WordPressImport/Tiptap/Nodes/Division.php`
+- **Methods**:
+  - `parseHTML()`: Reads a `<div>` that is not a set and is not in a code block.
 
 #### Set
 
