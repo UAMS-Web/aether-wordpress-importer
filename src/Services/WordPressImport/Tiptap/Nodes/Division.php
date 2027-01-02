@@ -29,8 +29,8 @@ class Division extends Node
     /**
      * Defines the HTML this node is read from.
      *
-     * The priority is below the default, so a set's own `<div data-set-type>` is
-     * still read as a set. A `<div>` in a code block is read through, because code
+     * A set's own `<div>` is still read as a set, because `Set` has the higher
+     * extension priority. A `<div>` in a code block is read through, because code
      * holds its own line breaks.
      *
      * @return array<int, array<string, mixed>> The parsing rules
@@ -40,7 +40,6 @@ class Division extends Node
         return [
             [
                 'tag' => 'div',
-                'priority' => 10,
                 'getAttrs' => static fn (DOMNode $node): ?bool => self::isInCode($node) ? false : null,
             ],
         ];

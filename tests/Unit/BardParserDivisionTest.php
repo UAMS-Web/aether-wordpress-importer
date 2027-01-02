@@ -15,7 +15,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Tiptap\Nodes\Divis
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Tiptap\SetMarkupNonce;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\BardParser;
 
-covers(Division::class, Editor::class);
+covers(BardParser::class, Division::class, Editor::class);
 
 /**
  * Writes parsed nodes as short text: a text node as its text in quotes, a line
@@ -73,6 +73,14 @@ it('adds no line break where a browser starts no new line', function (string $ht
     'divs that hold paragraphs' => ['<div><p>one</p></div><div><p>two</p></div>', 'paragraph["one"] paragraph["two"]'],
     'a div beside a paragraph' => ['<div>one</div><p>two</p><div>three</div>', 'paragraph["one"] paragraph["two"] paragraph["three"]'],
     'a div in code' => ['<pre>one <div>two</div>three</pre>', 'codeBlock["one twothree"]'],
+]);
+
+it('keeps a space that is not beside a div', function (string $html, string $outline): void {
+    expect(divisionTestOutline(new BardParser()->parse($html)))->toBe($outline);
+})->with([
+    'between two formatted words' => ['<p><strong>one</strong> <em>two</em></p>', 'paragraph["one" " " "two"]'],
+    'at the start of a paragraph' => ['<p><strong> </strong>one</p>', 'paragraph[" " "one"]'],
+    'between formatted words in a div' => ['<div><strong>one</strong> <em>two</em></div>', 'paragraph["one" " " "two"]'],
 ]);
 
 it('still reads a set from its own div', function (): void {
