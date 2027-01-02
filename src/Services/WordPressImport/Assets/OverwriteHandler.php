@@ -49,17 +49,9 @@ class OverwriteHandler
     }
 
     /**
-     * Gives back the details of an image the export says nothing about (#1357).
+     * Gives back the details of an image the export says nothing about (#1357), once there is one.
      */
-    private readonly UnreadImageDetails $unread;
-
-    /**
-     * Constructs a new OverwriteHandler instance.
-     */
-    public function __construct()
-    {
-        $this->unread = new UnreadImageDetails;
-    }
+    private ?UnreadImageDetails $unread = null;
 
     /**
      * The overwrite behavior setting for asset imports.
@@ -231,7 +223,7 @@ class OverwriteHandler
         }
 
         // What WordPress has for the image replaces what an earlier import wrote (#1357)
-        $this->unread->drop("images::{$finalPath}");
+        $this->unread?->drop("images::{$finalPath}");
 
         // Set image metadata including alt text, caption, focal point, credit, and the
         // attachment-page URL the migration redirect generator needs
@@ -439,6 +431,7 @@ class OverwriteHandler
 
         // Nothing changes for an image left as it was, such as one an additional file now stands beside
         if ($details !== []) {
+            $this->unread ??= new UnreadImageDetails;
             $this->unread->keep($assetId, $details);
         }
 

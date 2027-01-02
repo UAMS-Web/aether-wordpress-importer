@@ -240,6 +240,23 @@ it('replaces the kept details once the import reads the image itself', function 
     'values WordPress dropped' => ['', '', ['exempt_from_alt' => false, 'title' => '173298436']],
 ]);
 
+it('replaces the kept details of each image, not only of the last one', function (): void {
+    unreadImageKnown('photo.png');
+    AssetImporter::clearFileCache();
+    unreadImageKnown('other.png', 'Side Entrance', 'The side entrance');
+    unreadImageNewRun();
+    $importer = new AssetImporter('https://93.184.216.34');
+    unreadImageInRichText('photo.png', $importer);
+    unreadImageInRichText('other.png', $importer);
+    unreadImageKnown('photo.png', 'Front Door', '', $importer);
+
+    expect(UnreadImageDetails::of(AssetFacade::find('images::news/2020-01-photo.png')))->toBe([
+        'exempt_from_alt' => false,
+        'title' => 'Front Door',
+        'wordpress_attachment_page_url' => 'https://93.184.216.34/main-entrance/',
+    ])->and(UnreadImageDetails::of(AssetFacade::find('images::news/2020-01-other.png')))->toMatchArray(['alt' => 'The side entrance', 'title' => 'Side Entrance']);
+});
+
 it('writes what the import does know of an image found by its address', function (): void {
     unreadImageKnown('photo.png');
     unreadImageNewRun();
