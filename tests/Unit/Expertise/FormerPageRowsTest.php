@@ -38,3 +38,16 @@ it('leaves out loose text with no heading for an area whose title is empty', fun
 it('has no rows to keep without a list', function (): void {
     expect(FormerPageRows::without(null, ['Allergy'], []))->toBe([]);
 });
+
+it('names a kept row by its type and heading', function (array $rows, string $names): void {
+    expect(FormerPageRows::names($rows))->toBe($names);
+})->with([
+    'one row' => [[['type' => 'uamsweb_block_cta', 'block_heading' => 'Give']], 'uamsweb_block_cta "Give"'],
+    'several rows, in order' => [
+        [['type' => 'uamsweb_block_cta', 'block_heading' => 'Give'], ['type' => 'uamsweb_block_content', 'block_heading' => 'About']],
+        'uamsweb_block_cta "Give", uamsweb_block_content "About"',
+    ],
+    'no heading' => [[['type' => 'uamsweb_block_cta']], 'uamsweb_block_cta with no heading'],
+    'an empty heading' => [[['type' => 'uamsweb_block_cta', 'block_heading' => '']], 'uamsweb_block_cta with no heading'],
+    'no type' => [[['id' => 'x'], 'text'], 'a row with no type, a row with no type'],
+]);

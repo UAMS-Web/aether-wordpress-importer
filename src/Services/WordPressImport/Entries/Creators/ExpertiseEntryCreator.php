@@ -380,7 +380,7 @@ class ExpertiseEntryCreator extends BaseEntryCreator
 
             if ($kept !== []) {
                 $data['page_builder'] = $kept;
-                $notes[] = 'page_builder: kept what this import did not write ('.\count($kept).')';
+                $notes[] = 'page_builder: kept what this import did not write: '.FormerPageRows::names($kept);
             }
         }
 
