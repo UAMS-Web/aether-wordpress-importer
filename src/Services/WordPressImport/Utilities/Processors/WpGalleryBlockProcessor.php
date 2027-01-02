@@ -116,7 +116,7 @@ class WpGalleryBlockProcessor implements BlockProcessorInterface
         $figureNode = $figureNodes === false ? null : $figureNodes->item(0);
 
         // Check if no <figure> element is found
-        if (! $figureNode instanceof DOMNode) {
+        if (! $figureNode instanceof DOMElement) {
             // Capture the next sibling's HTML for logging, if it exists
             $nextSibling = $node->nextSibling instanceof DOMNode
                 ? $this->renderNodeHtml($node->nextSibling, $doc)
@@ -187,7 +187,6 @@ class WpGalleryBlockProcessor implements BlockProcessorInterface
 
         // Initialize array to store processed image paths
         $imagePaths = [];
-        $lostImages = [];
 
         // Loop through each image ID to import images
         foreach ($imageIds as $imageId) {
@@ -215,12 +214,10 @@ class WpGalleryBlockProcessor implements BlockProcessorInterface
                 // Add successfully imported image path to results
                 $imagePaths[] = $assetPath;
             } else {
-                $lostImages[] = $this->imageHtml($imageId, $figureNode, $doc);
+                // Name an image that did not import (#1408)
+                BardContentAccumulator::reportDroppedImages($this->imageHtml($imageId, $figureNode, $doc));
             }
         }
-
-        // Name each image that did not import (#1408)
-        BardContentAccumulator::reportDroppedImages(\implode('', $lostImages));
 
         // Check if we have enough valid images for a gallery
         if (\count($imagePaths) < 2) {
@@ -366,19 +363,19 @@ class WpGalleryBlockProcessor implements BlockProcessorInterface
      * The HTML of an image in a gallery, to name it by.
      *
      * @param  string  $imageId  The WordPress attachment ID
-     * @param  DOMNode  $figureNode  The gallery's figure
+     * @param  DOMElement  $figureNode  The gallery's figure
      * @param  DOMDocument  $doc  The document of the figure
      * @return string The `<img>`, or one with the ID alone when only the block's settings name it
      */
     private function imageHtml(
         string $imageId,
-        DOMNode $figureNode,
+        DOMElement $figureNode,
         DOMDocument $doc
     ): string {
         $class = "wp-image-{$imageId}";
 
-        foreach ($figureNode instanceof DOMElement ? $figureNode->getElementsByTagName('img') : [] as $image) {
-            if ($image->getAttribute('data-id') === $imageId || \in_array($class, \explode(' ', $image->getAttribute('class')), true)) {
+        foreach ($figureNode->getElementsByTagName('img') as $image) {
+            if ($image->getAttribute('data-id') === $imageId || \str_contains(" {$image->getAttribute('class')} ", " {$class} ")) {
                 return $this->renderNodeHtml($image, $doc);
             }
         }

@@ -12,6 +12,7 @@ use Symfony\Component\Console\Output\BufferedOutput;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\SameSitePolicy;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Tiptap\SetMarkupNonce;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImportWarningManager;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\WpGalleryBlockProcessor;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
@@ -314,7 +315,28 @@ it('warns and stores no gallery when fewer than two images import', function (ar
 })->with([
     'one of two imports' => [['1' => 'a.jpg', '2' => null], 1, '<div data-set-type="image" data-set-attr-image="a.jpg" data-set-attr-align="aligncenter"></div>'],
     'a single image' => [['1' => 'a.jpg'], 1, '<div data-set-type="image" data-set-attr-image="a.jpg" data-set-attr-align="aligncenter"></div>'],
+    'a path with a reserved character' => [['1' => 'rock & roll.jpg'], 1, '<div data-set-type="image" data-set-attr-image="rock &amp; roll.jpg" data-set-attr-align="aligncenter"></div>'],
     'none import' => [['1' => null, '2' => ''], 0, ''],
+]);
+
+it('names each image that did not import by its own markup', function (string $id, string $figure, string $named): void {
+    galleryWarnings();
+    ImportWarningManager::clearWarnings();
+    $output = new BufferedOutput;
+
+    processGallery(
+        galleryOpeningNode('<!-- wp:gallery {} --><figure>'.$figure.'</figure>'),
+        ['ids' => [$id]],
+        galleryImporter([$id => null], [], $output),
+        $output
+    );
+
+    expect(array_column(ImportWarningManager::getWarnings('content', 'images_not_imported'), 'content_snippet'))->toBe([$named]);
+})->with([
+    'found by its id' => ['7', '<img data-id="17" src="b.jpg"><img data-id="7" src="a.jpg">', '<img data-id="7" src="a.jpg">'],
+    'found by its class among others' => ['7', '<img class="wp-image-71" src="b.jpg"><img class="large wp-image-7 wide" src="a.jpg">', '<img class="large wp-image-7 wide" src="a.jpg">'],
+    'named only in the settings' => ['7', '<img class="wp-image-71" src="b.jpg">', '<img class="wp-image-7">'],
+    'with a quote in the setting' => ['7"8', '', '<img class="wp-image-7&quot;8">'],
 ]);
 
 it('warns and returns null when no image ids can be found', function (): void {
