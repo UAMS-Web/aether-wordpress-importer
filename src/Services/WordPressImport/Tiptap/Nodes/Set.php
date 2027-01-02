@@ -122,9 +122,10 @@ class Set extends Node
                             'limit',
                         ];
                     } elseif ($setType === 'image') {
-                        // Whether its credit prints (#1428)
+                        // Whether its credit prints (#1428), and whether its link opens in a new tab (#1406)
                         $booleanFields = [
                             'display_media_credit',
+                            'link_target',
                         ];
                         // The width an image prints at, in pixels (#1420)
                         $integerFields = [
@@ -191,10 +192,6 @@ class Set extends Node
                         $booleanFields = [
                             'more_query',
                             'more_button_target',
-                        ];
-                    } elseif ($setType === 'image') {
-                        $booleanFields = [
-                            'link_target',
                         ];
                     }
 
