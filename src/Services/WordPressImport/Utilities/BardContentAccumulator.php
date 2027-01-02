@@ -602,9 +602,7 @@ final class BardContentAccumulator
                 );
                 $part = null;
                 // The set of a linked image holds the link, which ends here for the content (#1406)
-                $parts[] = [true, $element->tagName === 'a' && ! VideoIframes::isSet($childPart)
-                    ? LinkExtractor::withLink($childPart)
-                    : $childPart];
+                $parts[] = [true, LinkExtractor::withLink($childPart)];
             }
         }
 

@@ -295,3 +295,10 @@ it('names the link when the site has no image set at all', function (): void {
     expect(pictureLinkContext('<a href="https://pods.example/"><img src="a.png"></a>', ['imagePath' => 'health/a.png']))->toBe(['imagePath' => 'health/a.png'])
         ->and(ImportWarningManager::getWarnings('content', 'picture_links_not_kept'))->toHaveCount(1);
 });
+
+it('reports a link that nothing names once, however many passes read the picture', function (): void {
+    pictureLinkContext('<a href="https://pods.example/"><img src="a.png"></a>', ['imagePath' => 'health/a.png']);
+    pictureLinkContext('<a href="https://pods.example/"><img src="a.png"></a>', ['imagePath' => 'health/a.png']);
+
+    expect(ImportWarningManager::getWarnings('content', 'picture_links_without_name'))->toHaveCount(1);
+});
