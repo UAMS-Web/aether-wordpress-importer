@@ -258,9 +258,9 @@ trait ReadsFindADocItems
             $entrySlug,
             $entryId
         );
-        $convertQuotes = fn (): array => \in_array('pull_quote', $declared, true)
-            ? $convert()
-            : ClassicQuotes::withoutSets($convert);
+        $convertQuotes = fn (): array => \array_intersect(['pull_quote'], $declared) === []
+            ? ClassicQuotes::withoutSets($convert)
+            : $convert();
         $parsed = \array_intersect([VideoSetType::YOUTUBE, VideoSetType::VIMEO], $declared) === []
             ? VideoIframes::withoutSets($convertQuotes)
             : $convertQuotes();

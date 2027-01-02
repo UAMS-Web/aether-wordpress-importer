@@ -363,22 +363,31 @@ class QuoteProcessor implements BlockProcessorInterface
         DOMNode $comment,
         DOMElement $quote
     ): int {
-        $length = 1;
-        $toQuote = 1;
+        $end = self::closingComment($comment) ?? $quote;
+        $length = 2;
 
-        for ($node = $comment->nextSibling; $node instanceof DOMNode; $node = $node->nextSibling) {
+        for ($node = $comment->nextSibling; $node instanceof DOMNode && ! $node->isSameNode($end); $node = $node->nextSibling) {
             $length++;
+        }
 
-            if ($node->isSameNode($quote)) {
-                $toQuote = $length;
-            }
+        return $length;
+    }
 
+    /**
+     * The comment that ends a Quote block, or null where the block is never closed.
+     *
+     * @param  DOMNode  $comment  The block's opening comment
+     */
+    private static function closingComment(
+        DOMNode $comment
+    ): ?DOMNode {
+        for ($node = $comment->nextSibling; $node instanceof DOMNode; $node = $node->nextSibling) {
             if ($node->nodeType === XML_COMMENT_NODE && \trim($node->textContent) === '/wp:quote') {
-                return $length;
+                return $node;
             }
         }
 
-        return $toQuote;
+        return null;
     }
 
     /**
@@ -392,11 +401,11 @@ class QuoteProcessor implements BlockProcessorInterface
         $text = '';
 
         foreach ($cite->childNodes as $node) {
-            $text .= match (true) {
-                $node->nodeName === 'br' => ' ',
-                $node instanceof DOMElement => self::citeText($node),
-                default => $node->textContent,
-            };
+            if ($node->nodeName === 'br') {
+                $text .= ' ';
+            } else {
+                $text .= $node instanceof DOMElement ? self::citeText($node) : $node->textContent;
+            }
         }
 
         return \preg_replace('/\s+/u', ' ', $text) ?? $text;

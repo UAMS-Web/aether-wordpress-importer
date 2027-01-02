@@ -83,11 +83,9 @@ class BardParser
         $html = \preg_replace(
             '/<!--\s*wp:[^\s]+(?:\s*{[^}]*})?\s*-->|<!--\s*\/wp:[^\s]+\s*-->/',
             '',
-            $html
+            // Leave out a rule that WordPress draws as an invisible spacer
+            self::withoutTransparentRules($html)
         );
-
-        // Leave out a rule that WordPress draws as an invisible spacer
-        $html = self::withoutTransparentRules($html ?? '');
 
         // ---
         // Note: UTF-8 normalization is already handled by TextProcessor::processForBard().

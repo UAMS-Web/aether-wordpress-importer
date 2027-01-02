@@ -6,10 +6,8 @@ namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities;
 
 use Closure;
 use DOMComment;
-use DOMDocument;
 use DOMElement;
 use DOMNode;
-use DOMText;
 
 /**
  * Marks each `<blockquote>` typed outside a Quote block as that block.
@@ -42,6 +40,9 @@ class ClassicQuotes
     /**
      * Whether the field being written takes no quote set.
      */
+    // PCOV records no line for a property's default, so no test can reach a mutant of it
+    // owner: @joshdaugherty, review: 2027-06-30
+    // @pest-mutate-ignore: FalseToTrue
     private static bool $withoutSets = false;
 
     /**
@@ -80,21 +81,10 @@ class ClassicQuotes
             return;
         }
 
-        $open = [];
-
-        foreach (\iterator_to_array($parent->childNodes) as $node) {
-            // Follow which blocks are open, since a block reads its own content
-            if ($node instanceof DOMComment) {
-                $open = self::openBlocks($open, \trim($node->data));
-            }
-
-            if (
-                $node instanceof DOMElement
-                && $node->nodeName === 'blockquote'
-                && $open === []
-                && self::fitsSet($node)
-            ) {
-                self::markQuote($node, $parent);
+        foreach (\iterator_to_array($parent->getElementsByTagName('blockquote')) as $quote) {
+            // A block reads its own content, and a quote deeper down is read with its own parent
+            if ($quote->parentNode === $parent && ! self::isInBlock($quote) && self::fitsSet($quote)) {
+                self::markQuote($quote, $parent);
             }
         }
     }
@@ -108,87 +98,96 @@ class ClassicQuotes
         DOMElement $parent
     ): void {
         foreach ($parent->getElementsByTagName('blockquote') as $quote) {
-            $opening = self::blockComment($quote->previousSibling, 'previousSibling');
+            $opening = self::commentBeside($quote, 'previousSibling', '~^\s*wp:quote(?![\w/-])~');
 
-            if (! $opening instanceof DOMComment || \preg_match('~^\s*wp:quote(?![\w/-])~', $opening->data) !== 1) {
+            if ($opening instanceof DOMComment && \array_intersect(self::tagsIn($quote), self::LOST) !== []) {
+                $opening->remove();
+                self::commentBeside($quote, 'nextSibling', '~^\s*/wp:quote\s*$~')?->remove();
+            }
+        }
+    }
+
+    /**
+     * The comment beside a node, past any whitespace, where its text matches.
+     *
+     * @param  DOMNode  $node  The node
+     * @param  'previousSibling'|'nextSibling'  $direction  Which way to look
+     * @param  non-empty-string  $pattern  The pattern its text has to match
+     */
+    private static function commentBeside(
+        DOMNode $node,
+        string $direction,
+        string $pattern
+    ): ?DOMComment {
+        do {
+            $node = $direction === 'nextSibling' ? $node->nextSibling : $node->previousSibling;
+        } while ($node instanceof DOMNode && \trim($node->textContent) === '');
+
+        return $node instanceof DOMComment && \preg_match($pattern, $node->data) === 1 ? $node : null;
+    }
+
+    /**
+     * Whether a block that began ahead of a node is still open there. An HTML block does
+     * not count, since it reads nothing itself.
+     *
+     * @param  DOMNode  $node  The node
+     */
+    private static function isInBlock(
+        DOMNode $node
+    ): bool {
+        $ended = 0;
+
+        // Going back, each block that ended hides the one that began it
+        for ($before = $node->previousSibling; $before instanceof DOMNode; $before = $before->previousSibling) {
+            if (
+                ! $before instanceof DOMComment
+                || \preg_match('~^\s*(/?)wp:(?!html(?![\w/-]))[a-z0-9/_-]+(?!.*/\s*$)~s', $before->data, $block) !== 1
+            ) {
                 continue;
             }
 
-            foreach ($quote->getElementsByTagName('*') as $element) {
-                if (\in_array($element->nodeName, self::LOST, true)) {
-                    $closing = self::blockComment($quote->nextSibling, 'nextSibling');
-                    $opening->remove();
+            $ended += $block[1] === '/' ? 1 : -1;
 
-                    if ($closing instanceof DOMComment && \trim($closing->data) === '/wp:quote') {
-                        $closing->remove();
-                    }
-
-                    break;
-                }
+            if ($ended < 0) {
+                return true;
             }
         }
+
+        return false;
     }
 
     /**
-     * The comment beside a node, past any whitespace.
+     * The names of the elements inside another, at any depth.
      *
-     * @param  ?DOMNode  $node  The node to start at
-     * @param  'previousSibling'|'nextSibling'  $direction  Which way to go on
+     * @param  DOMElement  $element  The element
+     * @return list<string> Their names
      */
-    private static function blockComment(
-        ?DOMNode $node,
-        string $direction
-    ): ?DOMComment {
-        while ($node instanceof DOMText && \trim($node->data) === '') {
-            $node = $direction === 'nextSibling' ? $node->nextSibling : $node->previousSibling;
-        }
-
-        return $node instanceof DOMComment ? $node : null;
-    }
-
-    /**
-     * The blocks open after a comment, without the HTML block, which reads nothing itself.
-     *
-     * @param  list<string>  $open  The blocks open before it
-     * @param  string  $comment  The comment's text
-     * @return list<string> The blocks open after it
-     */
-    private static function openBlocks(
-        array $open,
-        string $comment
+    private static function tagsIn(
+        DOMElement $element
     ): array {
-        if (\preg_match('~^(/?)wp:([a-z0-9/_-]+)~', $comment, $block) !== 1 || $block[2] === 'html') {
-            return $open;
+        $tags = [];
+
+        foreach ($element->getElementsByTagName('*') as $inside) {
+            $tags[] = $inside->nodeName;
         }
 
-        if ($block[1] === '/') {
-            return \array_slice($open, 0, -1);
-        }
-
-        return \str_ends_with($comment, '/') ? $open : [...$open, $block[2]];
+        return $tags;
     }
 
     /**
-     * Whether a quote set can hold all of a `<blockquote>`.
+     * Whether a quote set can hold all of a `<blockquote>`, which has to be more than an author.
      *
      * @param  DOMElement  $quote  The `<blockquote>`
      */
     private static function fitsSet(
         DOMElement $quote
     ): bool {
-        foreach ($quote->getElementsByTagName('*') as $element) {
-            if (! \in_array($element->nodeName, self::CONTENT, true)) {
-                return false;
-            }
-        }
+        $cites = $quote->getElementsByTagName('cite');
 
         // The set names one author
-        $cites = $quote->getElementsByTagName('cite');
-        $author = $cites->item(0);
-
-        return $cites->length < 2
-            && self::hasText($quote->textContent)
-            && \trim($quote->textContent) !== \trim($author->textContent ?? '');
+        return \array_diff(self::tagsIn($quote), self::CONTENT) === []
+            && $cites->length < 2
+            && self::letters($quote->textContent) !== self::letters($cites->item(0)->textContent ?? '');
     }
 
     /**
@@ -201,18 +200,12 @@ class ClassicQuotes
         DOMElement $quote,
         DOMElement $parent
     ): void {
-        $document = $quote->ownerDocument;
-
-        if (! $document instanceof DOMDocument) {
-            return;
-        }
-
         self::moveAuthor($quote);
-        self::wrapText($quote, $document);
+        self::wrapText($quote);
 
         $quote->setAttribute('class', \trim($quote->getAttribute('class').' wp-block-quote'));
-        $parent->insertBefore($document->createComment(' wp:quote '), $quote);
-        $parent->insertBefore($document->createComment(' /wp:quote '), $quote->nextSibling);
+        $parent->insertBefore(new DOMComment(' wp:quote '), $quote);
+        $parent->insertBefore(new DOMComment(' /wp:quote '), $quote->nextSibling);
     }
 
     /**
@@ -225,27 +218,22 @@ class ClassicQuotes
     ): void {
         $cite = $quote->getElementsByTagName('cite')->item(0);
 
-        if (! $cite instanceof DOMElement) {
+        if ($cite === null) {
             return;
         }
 
         // A `<cite>` with text after it names a work inside the sentence
-        if (! \str_ends_with(\rtrim($quote->textContent), \trim($cite->textContent)) || self::hasTextAfter($cite, $quote)) {
-            while ($cite->firstChild instanceof DOMNode) {
-                $cite->parentNode?->insertBefore($cite->firstChild, $cite);
-            }
-
-            $cite->parentNode?->removeChild($cite);
+        if (self::hasTextAfter($cite, $quote)) {
+            $cite->replaceWith(...$cite->childNodes);
 
             return;
         }
 
+        $line = $cite->parentNode ?? $quote;
+
         // Drop the line breaks that set the author apart from the text
-        while (
-            ($before = $cite->previousSibling) instanceof DOMNode
-            && ($before->nodeName === 'br' || ($before instanceof DOMText && ! self::hasText($before->data)))
-        ) {
-            $before->parentNode?->removeChild($before);
+        while (($before = $cite->previousSibling) !== null && self::letters($before->textContent) === '') {
+            $line->removeChild($before);
         }
 
         $quote->appendChild($cite);
@@ -255,32 +243,23 @@ class ClassicQuotes
      * Puts each run of loose text in a `<blockquote>` into a paragraph.
      *
      * @param  DOMElement  $quote  The `<blockquote>`
-     * @param  DOMDocument  $document  Its document
      */
     private static function wrapText(
-        DOMElement $quote,
-        DOMDocument $document
+        DOMElement $quote
     ): void {
         $paragraph = null;
 
         foreach (\iterator_to_array($quote->childNodes) as $node) {
-            if (\in_array($node->nodeName, ['p', 'cite'], true)) {
+            if ($node->nodeName === 'p' || $node->nodeName === 'cite') {
                 $paragraph = null;
-
-                continue;
-            }
-
-            // Start a paragraph at the first text, not at the space around one
-            if ($paragraph === null) {
-                if (! self::hasText($node->textContent)) {
-                    continue;
-                }
-
-                $paragraph = $document->createElement('p');
+            } elseif ($paragraph instanceof DOMElement) {
+                $paragraph->appendChild($node);
+            } elseif (self::letters($node->textContent) !== '') {
+                // Start a paragraph at the first text, not at the space around one
+                $paragraph = new DOMElement('p');
                 $quote->insertBefore($paragraph, $node);
+                $paragraph->appendChild($node);
             }
-
-            $paragraph->appendChild($node);
         }
     }
 
@@ -294,27 +273,25 @@ class ClassicQuotes
         DOMNode $node,
         DOMElement $quote
     ): bool {
-        while ($node instanceof DOMNode && ! $node->isSameNode($quote)) {
-            for ($next = $node->nextSibling; $next instanceof DOMNode; $next = $next->nextSibling) {
-                if (self::hasText($next->textContent)) {
+        for ($holder = $node; $holder instanceof DOMNode && $holder !== $quote; $holder = $holder->parentNode) {
+            for ($next = $holder->nextSibling; $next instanceof DOMNode; $next = $next->nextSibling) {
+                if (self::letters($next->textContent) !== '') {
                     return true;
                 }
             }
-
-            $node = $node->parentNode;
         }
 
         return false;
     }
 
     /**
-     * Whether a text holds more than space.
+     * A text without any space, a non-breaking one included.
      *
-     * @param  ?string  $text  The text
+     * @param  string  $text  The text
      */
-    private static function hasText(
-        ?string $text
-    ): bool {
-        return \preg_match('/[^\s\x{00A0}]/u', $text ?? '') === 1;
+    private static function letters(
+        string $text
+    ): string {
+        return \preg_replace('/[\s\x{00A0}]+/u', '', $text) ?? $text;
     }
 }
