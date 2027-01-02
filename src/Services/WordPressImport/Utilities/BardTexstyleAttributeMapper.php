@@ -1015,7 +1015,7 @@ class BardTexstyleAttributeMapper
         DOMElement $element
     ): bool {
         // Check the element's own classes
-        if (\in_array('lead', self::splitWhitespaceClasses($element->getAttribute('class')), true)) {
+        if (\array_intersect(['lead'], self::splitWhitespaceClasses($element->getAttribute('class'))) !== []) {
             return true;
         }
 
@@ -1025,7 +1025,7 @@ class BardTexstyleAttributeMapper
         // Loop through the spans at any depth
         foreach ($element->getElementsByTagName('span') as $span) {
             if (
-                \in_array('lead', self::splitWhitespaceClasses($span->getAttribute('class')), true)
+                \array_intersect(['lead'], self::splitWhitespaceClasses($span->getAttribute('class'))) !== []
                 && self::normalizeWhitespace($span->textContent) === $text
             ) {
                 return true;
@@ -1275,8 +1275,9 @@ class BardTexstyleAttributeMapper
             // Get applicable attributes for this node type
             $applicableAttributes = self::getApplicableAttributes($nodeType);
 
-            // Initialize all applicable attributes to null
-            foreach ($applicableAttributes as $attrKey) {
+            // Initialize all applicable attributes to null, without the looks: text that
+            // has none is stored as it was before the site offered them (#1402)
+            foreach (\array_diff($applicableAttributes, ['centered', 'lead', 'alert']) as $attrKey) {
                 $node['attrs'][$attrKey] ??= null;
             }
 
