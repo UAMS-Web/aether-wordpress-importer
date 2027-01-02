@@ -53,7 +53,7 @@ class DisplayWidthExtractor implements ImageProcessingStepInterface
         if (
             $width > 0
             && Fieldset::exists(self::IMAGE_SET)
-            && Fieldset::find(self::IMAGE_SET)?->hasField('width') === true
+            && Fieldset::findOrFail(self::IMAGE_SET)->hasField('width')
         ) {
             $context['width'] = $width;
         }
@@ -87,16 +87,16 @@ class DisplayWidthExtractor implements ImageProcessingStepInterface
     }
 
     /**
-     * The number of pixels in a width such as `417px` or `300`.
+     * A width in pixels such as `417px` or `300`, as it is written.
      *
      * @param  string  $width  The width
-     * @return ?string The pixels, or null for another unit
+     * @return ?string The width, or null for another unit
      */
     private static function pixels(
         string $width
     ): ?string {
-        return \preg_match('/^\s*(\d+(?:\.\d+)?)\s*(?:px)?\s*(?:!important\s*)?$/i', $width, $number) === 1
-            ? $number[1]
+        return \preg_match('/^\s*\d+(?:\.\d+)?\s*(?:px)?\s*(?:!important\s*)?$/i', $width) === 1
+            ? $width
             : null;
     }
 }
