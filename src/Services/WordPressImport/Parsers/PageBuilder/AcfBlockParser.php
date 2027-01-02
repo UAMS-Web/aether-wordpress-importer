@@ -1324,11 +1324,7 @@ class AcfBlockParser
                     $used = $result['processedNode'] ?? null;
                     $next = $nodes->item($i);
 
-                    if (
-                        $used instanceof DOMNode
-                        && $next instanceof DOMNode
-                        && ($next->isSameNode($used) || ($used->parentNode instanceof DOMNode && $next->isSameNode($used->parentNode)))
-                    ) {
+                    if ($used instanceof DOMNode && ($next === $used || $next === $used->parentNode)) {
                         $i++;
                     }
                 } else { // Otherwise

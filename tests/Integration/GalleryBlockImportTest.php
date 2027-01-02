@@ -56,6 +56,25 @@ function galleryBlockImporter(): AssetImporter
         ): ?string {
             return $attachmentId === '9' ? null : "health/{$attachmentId}.png";
         }
+
+        /** {@inheritDoc} */
+        #[Override]
+        public function importFile(
+            string $url,
+            string $site,
+            OutputInterface $output,
+            string $container = 'files',
+            SameSitePolicy $sameSitePolicy = SameSitePolicy::SKIP_DIFFERENT_SITE,
+            ?string $pageUrl = null,
+            ?string $title = null,
+            ?array $additionalFileMetadata = null,
+            ?string $attachmentPageUrl = null
+        ): string {
+            // A picture of the gallery is never read as a file
+            expect($url)->toEndWith('.pdf');
+
+            return 'health/'.basename($url);
+        }
     };
 }
 
@@ -175,3 +194,14 @@ it('reads a gallery ahead of a picture that stands on its own', function (string
 
     expect(galleryBlockOutline(galleryBlock('blocks', [5, 7]).$picture, $place))->toBe([['health/5.png', 'health/7.png'], 'image', ...($place === 'post' ? [] : ['End'])]);
 })->with(['page', 'section', 'post']);
+
+it('reads a gallery in a container once', function (string $place): void {
+    $html = str_replace(['<figure class="wp-block-gallery', "</figure>\n<!-- /wp:gallery -->"], ['<div><figure class="wp-block-gallery', "</figure></div>\n<!-- /wp:gallery -->"], galleryBlock('list', [5, 9, 7]));
+
+    expect(galleryBlockOutline($html.'<p>After</p>', $place))->toBe([['health/5.png', 'health/7.png'], 'After', 'End'])
+        ->and(ImportWarningManager::getWarnings('content', 'images_not_imported'))->toHaveCount(1);
+})->with(['page', 'section']);
+
+it('reads on after a block that no element follows', function (): void {
+    expect(galleryBlockOutline('<!-- wp:file {"id":5,"href":"https://example.test/5.pdf"} --><!-- /wp:file --><p>After</p>', 'section'))->toBe(['After', 'End']);
+});
