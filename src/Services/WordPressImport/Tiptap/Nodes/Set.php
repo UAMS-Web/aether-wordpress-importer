@@ -188,6 +188,10 @@ class Set extends Node
                             'more_query',
                             'more_button_target',
                         ];
+                    } elseif ($setType === 'image') {
+                        $booleanFields = [
+                            'link_target',
+                        ];
                     }
 
                     /** @var DOMAttr $attr */

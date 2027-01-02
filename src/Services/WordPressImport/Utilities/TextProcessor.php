@@ -50,7 +50,7 @@ class TextProcessor
      * Matches a `wp:gallery` block, whose image links WpGalleryBlockProcessor
      * resolves from attachment ids.
      */
-    private const string GALLERY_BLOCK_PATTERN = '/<!--\s*wp:gallery\s*{.*?}\s*-->.*?<!--\s*\/wp:gallery\s*-->/is';
+    private const string GALLERY_BLOCK_PATTERN = '/<!--\s*wp:gallery(?:\s+{.*?})?\s*-->.*?<!--\s*\/wp:gallery\s*-->/is';
 
     /**
      * Static cache for processor instances to avoid repeated instantiation.
