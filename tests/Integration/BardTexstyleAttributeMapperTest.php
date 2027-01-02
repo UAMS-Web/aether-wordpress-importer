@@ -633,3 +633,82 @@ it('reads whitespace-only differences as no text when normalizing fails at a PCR
 
     expect($attrs)->toBe(['id' => 'a']);
 });
+
+/**
+ * Adds the two looks of #1402 to the attributes the host app defines.
+ */
+function texstyleConfigureLooks(): void
+{
+    texstyleConfigureAttributes();
+    config()->set('statamic.bard_texstyle.attributes.heading', ['centered' => [], 'id' => []]);
+    config()->set('statamic.bard_texstyle.attributes.paragraph', ['centered' => [], 'lead' => [], 'id' => []]);
+}
+
+it('centers a heading and a paragraph for each way WordPress writes it', function (string $attribute): void {
+    texstyleConfigureLooks();
+
+    expect(texstyleAttrs(texstyleNode('heading', ['level' => 3], [texstyleText('Our team')]), "<h3 {$attribute}>Our team</h3>"))
+        ->toBe(['level' => 3, 'centered' => 'text-center', 'id' => null])
+        ->and(texstyleAttrs(texstyleNode('paragraph', [], [texstyleText('Our team')]), "<p {$attribute}>Our team</p>"))
+        ->toBe(['centered' => 'text-center', 'lead' => null, 'id' => null]);
+})->with([
+    'the class of a block' => ['class="wp-block-heading has-text-align-center"'],
+    'the Bootstrap class' => ['class="text-center"'],
+    'a style' => ['style="text-align: center;"'],
+    'a style after another' => ['style="color: red;TEXT-ALIGN:center"'],
+]);
+
+it('centers nothing for another alignment', function (string $attribute): void {
+    texstyleConfigureLooks();
+
+    expect(texstyleAttrs(texstyleNode('paragraph', [], [texstyleText('Our team')]), "<p {$attribute}>Our team</p>"))
+        ->toBe(['centered' => null, 'lead' => null, 'id' => null]);
+})->with([
+    'none' => [''],
+    'left' => ['class="has-text-align-left" style="text-align: left"'],
+    'another property' => ['style="x-text-align: center; align-items: center"'],
+    'an aligned image class' => ['class="aligncenter"'],
+]);
+
+it('keeps the lead look of a paragraph', function (string $html, ?string $lead): void {
+    texstyleConfigureLooks();
+
+    expect(texstyleAttrs(texstyleNode('paragraph', [], [texstyleText('Best clinic in town')]), $html))
+        ->toBe(['centered' => null, 'lead' => $lead, 'id' => null]);
+})->with([
+    'on the paragraph' => ['<p class="intro lead">Best clinic in town</p>', 'lead'],
+    'on a span around all of its text' => ['<p><strong><span class="lead">Best clinic in town </span></strong></p>', 'lead'],
+    'on a second span' => ['<p><span><span class="lead">Best clinic in town</span></span></p>', 'lead'],
+    'on a part of its text' => ['<p><span class="lead">Best clinic</span> in town</p>', null],
+    'on a span of another class' => ['<p><span class="leading">Best clinic in town</span></p>', null],
+]);
+
+it('keeps both looks of one paragraph', function (): void {
+    texstyleConfigureLooks();
+
+    expect(texstyleAttrs(texstyleNode('paragraph', [], [texstyleText('Welcome')]), '<p id="a" class="text-center lead">Welcome</p>'))
+        ->toBe(['centered' => 'text-center', 'lead' => 'lead', 'id' => 'a']);
+});
+
+it('leaves the lead look off a heading', function (): void {
+    texstyleConfigureLooks();
+
+    expect(texstyleAttrs(texstyleNode('heading', ['level' => 2], [texstyleText('Welcome')]), '<h2 class="lead">Welcome</h2>'))
+        ->toBe(['level' => 2, 'centered' => null, 'id' => null]);
+});
+
+it('centers the paragraph the text of a centered div becomes', function (): void {
+    texstyleConfigureLooks();
+
+    expect(texstyleAttrs(texstyleNode('paragraph', [], [texstyleText('Call 911.')]), '<div class="alert text-center">Call <strong>911</strong>.</div>'))
+        ->toBe(['centered' => 'text-center', 'lead' => null, 'id' => null])
+        ->and(texstyleAttrs(texstyleNode('paragraph', [], [texstyleText('Call 911.')]), '<div class="text-center"><p style="text-align: left">Call 911.</p></div>'))
+        ->toBe(['centered' => null, 'lead' => null, 'id' => null]);
+});
+
+it('adds neither look where the host app does not define it', function (): void {
+    texstyleConfigureAttributes();
+
+    expect(texstyleAttrs(texstyleNode('paragraph', [], [texstyleText('Welcome')]), '<p class="text-center lead">Welcome</p>'))
+        ->toBe(['id' => null]);
+});
