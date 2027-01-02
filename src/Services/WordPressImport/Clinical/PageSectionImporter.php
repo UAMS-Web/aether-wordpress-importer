@@ -169,7 +169,7 @@ final readonly class PageSectionImporter
         $type = $value('medline_code_type');
         $code = $value('medline_code_id');
 
-        if (\in_array($type, self::MEDLINE_TYPES, true)) {
+        if (array_intersect([$type], self::MEDLINE_TYPES) !== []) {
             if ($code !== '') {
                 $values['medline_code_type'] = $type;
                 $values['medline_code_id'] = $code;
