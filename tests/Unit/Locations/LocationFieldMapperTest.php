@@ -171,9 +171,21 @@ it('keeps a bare link URL and refuses to build objects from a serialized link', 
         ->and($mapper->map(['location_url' => 'a:1:{s:3:"url";O:8:"stdClass":0:{}}'])['unreadable'])->toBe(['location_url: the stored link carries no URL']);
 });
 
-it('writes a partial address with its preset', function (): void {
+it('writes a partial address with its preset, and the default state where no state row is stored (#1398)', function (): void {
     expect(new LocationFieldMapper()->map(['location_city' => 'Conway'])['data'])
-        ->toBe(['address' => ['city' => 'Conway', 'preset' => 'american']]);
+        ->toBe(['address' => ['city' => 'Conway', 'state_province_region_american' => 'AR', 'preset' => 'american']]);
+});
+
+it('keeps a stored state row as it is, a blank one included (#1398)', function (string $stored, array $state): void {
+    expect(new LocationFieldMapper()->map(['location_city' => 'Conway', 'location_state' => $stored])['data'])
+        ->toBe(['address' => ['city' => 'Conway', ...$state, 'preset' => 'american']]);
+})->with([
+    'another state' => ['TX', ['state_province_region_american' => 'TX']],
+    'blank' => ['', []],
+]);
+
+it('writes no address when only the default state would be in it (#1398)', function (): void {
+    expect(new LocationFieldMapper()->map(['location_address_1' => '', 'location_city' => ' '])['data'])->toBe([]);
 });
 
 it('reads each parking inherit switch from its override, then from whether the location has its own copy', function (): void {
