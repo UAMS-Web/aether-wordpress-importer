@@ -228,9 +228,14 @@ class CaptionShortcodeProcessor implements ShortcodeProcessorInterface
             $contextAttachments = [];
         }
 
+        // saveHTML() returns false only for a node of another document, and this one is the image's own
+        // owner: @joshdaugherty, review: 2027-06-30
+        // @pest-mutate-ignore: RemoveStringCast
+        $imageHtml = (string) $doc->saveHTML($linkedImage);
+
         // Delegate to ImageProcessor
         $set = $this->imageProcessor->processImage(
-            (string) $doc->saveHTML($linkedImage),
+            $imageHtml,
             $site,
             $assetImporter,
             $output,

@@ -24,8 +24,6 @@ use UAMSWeb\Aether\WordPressImporter\Tests\Support\MigrationApiFixtures;
 
 uses(StatamicTestCase::class);
 
-covers(LinkExtractor::class);
-
 beforeEach(function (): void {
     ImportWarningManager::clearWarnings();
     pictureLinkFields(['image', 'align', 'link_url', 'link_target', 'link_description']);
@@ -179,7 +177,8 @@ it('keeps a link to another file', function (string $href): void {
 })->with(['https://other.example/map.png', 'https://other.example/logo']);
 
 it('stores an entry a link in text was converted to as a Link field holds it', function (): void {
-    expect(pictureLinkValues(pictureLinkSection('<p>'.pictureLink('statamic://entry::abc').'</p>')))->toBe([['link_url' => 'entry::abc']]);
+    expect(pictureLinkValues(pictureLinkSection('<p>'.pictureLink('statamic://entry::abc').'</p>')))->toBe([['link_url' => 'entry::abc']])
+        ->and(ImportWarningManager::getWarnings('content', 'picture_links_not_kept'))->toBe([]);
 });
 
 it('links to the entry when the field cannot hold the fragment, and says so', function (): void {
@@ -205,10 +204,94 @@ it('takes the name of the link from WordPress when the picture has no alternativ
     'the label of the link' => [' aria-label=" Listen " title="Link title"', ' title="Picture title"', 'Listen'],
     'the title of the picture' => [' title="Link title"', ' title="Picture title"', 'Picture title'],
     'the title of the link' => [' title="Link title"', '', 'Link title'],
+    'the title of the link when the label is blank' => [' aria-label=" " title="Link title"', '', 'Link title'],
 ]);
 
 it('keeps a link that nothing names, and reports it', function (): void {
     expect(pictureLinkValues(pictureLinkBlock(pictureLink('https://pods.example/', ''))))->toBe([['link_url' => 'https://pods.example/']])
         ->and(ImportWarningManager::getWarnings('content', 'picture_links_without_name'))->toHaveCount(1)
         ->and(data_get(ImportWarningManager::getWarnings('content', 'picture_links_without_name'), '0.url'))->toBe('https://pods.example/');
+});
+
+/**
+ * Reads the link around an image, as the step between the image's import and its set does.
+ *
+ * @param  string  $html  The image, in its link
+ * @param  array<string, mixed>  $context  What the earlier steps found
+ * @return array<int|string, mixed> The context after the step, without the image
+ */
+function pictureLinkContext(string $html, array $context): array
+{
+    $document = new DOMDocument;
+    $document->loadHTML('<!DOCTYPE html>'.$html, LIBXML_NOERROR);
+    $image = $document->getElementsByTagName('img')->item(0);
+    Http::fake(['*' => Http::response('', 404)]);
+    $read = (new LinkExtractor)->process(
+        [...$context, 'img' => $image],
+        'default',
+        new FakeAssetImporter(baseBlogUrl: 'https://example.test'),
+        new NullOutput
+    );
+    unset($read['img']);
+
+    return $read;
+}
+
+it('leaves the context as it is without an imported image', function (array $context): void {
+    expect((new LinkExtractor)->process($context, 'default', new FakeAssetImporter, new NullOutput))->toBe($context);
+})->with([
+    'no image element' => [['imagePath' => 'health/logo.png']],
+    'nothing' => [[]],
+]);
+
+it('leaves the context as it is when the image was not imported', function (): void {
+    expect(pictureLinkContext('<a href="https://pods.example/"><img src="a.png" title="T"></a>', []))->toBe([]);
+});
+
+it('takes the name from a title only when neither the picture nor its asset has alternative text', function (array $context, array $link): void {
+    /** @var array<string, string> $context */
+    expect(pictureLinkContext('<a href="https://pods.example/"><img src="a.png" title="T"></a>', ['imagePath' => 'health/a.png', ...$context])['link'] ?? null)
+        ->toBe(['link_url' => 'https://pods.example/', ...$link]);
+})->with([
+    'neither known' => [[], ['link_description' => 'T']],
+    'both empty' => [['imgAlt' => '', 'attachmentAlt' => ''], ['link_description' => 'T']],
+    'the picture has one' => [['imgAlt' => 'Logo', 'attachmentAlt' => ''], []],
+    'the asset has one' => [['imgAlt' => '', 'attachmentAlt' => 'Logo'], []],
+]);
+
+it('tells the own file of a picture by either of its names', function (string $href, string $source, string $imported, bool $kept): void {
+    $read = pictureLinkContext("<a href=\"{$href}\"><img src=\"{$source}\" title=\"T\"></a>", ['imagePath' => $imported]);
+
+    expect(isset($read['link']))->toBe($kept);
+})->with([
+    'the name in the text' => ['https://example.test/2024/07/logo.png', 'https://example.test/2024/07/logo-300x200.png?v=1', 'health/renamed.png', false],
+    'the name of the import' => ['https://example.test/2024/07/logo.png', 'https://cdn.example/x.png', 'health/2024-07-logo.png', false],
+    'a name the import writes differently' => ['https://example.test/2024/07/My%20Logo.png', 'https://cdn.example/x.png', 'health/2024-07-my-logo.png', false],
+    'neither name' => ['https://other.example/map.png', 'https://cdn.example/x.png', 'health/2024-07-logo.png', true],
+    'a name that is only the same number' => ['https://other.example/010.png', 'https://cdn.example/x.png', 'health/10.png', true],
+]);
+
+it('stores a file a link in text was converted to as a Link field holds it', function (string $href, string $value, int $warnings): void {
+    $read = pictureLinkContext("<a href=\"{$href}\"><img src=\"a.png\" alt=\"Map\"></a>", ['imagePath' => 'health/a.png', 'imgAlt' => 'Map']);
+
+    expect($read['link'] ?? null)->toBe(['link_url' => $value])
+        ->and(ImportWarningManager::getWarnings('content', 'picture_links_not_kept'))->toHaveCount($warnings);
+})->with([
+    'the file alone' => ['statamic://asset::files::health/map.pdf', 'asset::files::health/map.pdf', 0],
+    'a fragment the field cannot hold' => ['statamic://asset::files::health/map.pdf#page=2', 'asset::files::health/map.pdf', 1],
+    'the same for an encoded name' => ['statamic://asset::files::health/my%20map.pdf#page=2', 'asset::files::health/my map.pdf', 1],
+]);
+
+it('names a link without a page when none is being read', function (): void {
+    ProcessingContext::clearWordPressPageLink();
+    pictureLinkContext('<a href="https://pods.example/"><img src="a.png"></a>', ['imagePath' => 'health/a.png']);
+
+    expect(data_get(ImportWarningManager::getWarnings('content', 'picture_links_without_name'), '0.page_link'))->toBe('');
+});
+
+it('names the link when the site has no image set at all', function (): void {
+    Fieldset::addNamespace('aether-page-builder', storage_path('picture-link-fieldsets/none'));
+
+    expect(pictureLinkContext('<a href="https://pods.example/"><img src="a.png"></a>', ['imagePath' => 'health/a.png']))->toBe(['imagePath' => 'health/a.png'])
+        ->and(ImportWarningManager::getWarnings('content', 'picture_links_not_kept'))->toHaveCount(1);
 });
