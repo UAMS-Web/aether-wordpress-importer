@@ -16,7 +16,8 @@ use Illuminate\Support\Str;
  * Extracts HTML attributes (class, style, id, start, reversed) from DOM elements
  * and maps them to corresponding Bard Texstyle attributes (clearboth, id, start,
  * reversed, list_style) for applicable Bard node types, and WordPress's centered
- * text and `lead` text to the attributes `centered` and `lead` (#1402).
+ * text and `lead` text to the attributes `centered` and `lead` (#1402), and the
+ * class that prints a heading in the size of another level to `size` (#1418).
  *
  * Bard Texstyle also accepts an id on `blockquote` and `image`, and this reads
  * neither: `BardParser` does not register those nodes, so an import never holds
@@ -853,6 +854,14 @@ class BardTexstyleAttributeMapper
             $attributes['centered'] = 'text-center';
         }
 
+        // Check if a heading prints in the size of another level
+        $size = self::headingSize($element);
+
+        if ($size !== null) {
+            // Add the class the site prints that size with
+            $attributes['size'] = $size;
+        }
+
         // Check if a paragraph has the larger lead text
         if ($isParagraph && self::isLead($element)) {
             // Add the class of lead text
@@ -1003,6 +1012,23 @@ class BardTexstyleAttributeMapper
             '/(?<![\w-])text-align\s*:\s*center\b/i',
             $element->getAttribute('style')
         ) === 1;
+    }
+
+    /**
+     * The class that prints a heading in the size of another level, such as `h5` on
+     * an `<h4>`.
+     *
+     * @param  DOMElement  $element  The DOM element
+     * @return ?string The class, or null for another element or a heading in its own size
+     */
+    private static function headingSize(
+        DOMElement $element
+    ): ?string {
+        $isSized = \preg_match('/^h[1-6]$/', $element->tagName) === 1
+            && \preg_match('/(?<!\S)h[1-6](?!\S)/', $element->getAttribute('class'), $size) === 1
+            && $size[0] !== $element->tagName;
+
+        return $isSized ? $size[0] : null;
     }
 
     /**
@@ -1277,7 +1303,7 @@ class BardTexstyleAttributeMapper
 
             // Initialize all applicable attributes to null, without the looks: text that
             // has none is stored as it was before the site offered them (#1402)
-            foreach (\array_diff($applicableAttributes, ['centered', 'lead', 'alert']) as $attrKey) {
+            foreach (\array_diff($applicableAttributes, ['centered', 'lead', 'alert', 'size']) as $attrKey) {
                 $node['attrs'][$attrKey] ??= null;
             }
 
