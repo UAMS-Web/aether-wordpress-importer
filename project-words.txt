@@ -159,6 +159,9 @@ medicaldevice
 # Part of an ACF meta key, schema_medicalentity_subtype_availableservice, that the Find-a-Doc
 # treatment group stores its root schema type under (#4). A name, not a spelling.
 medicalentity
+# Part of the WordPress meta keys medline_code_type and medline_code_id, and of the product name
+# MedlinePlus (#1427). A name, not a spelling.
+medline
 metacharacter
 metacharacters
 methresearch
