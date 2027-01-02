@@ -205,8 +205,7 @@ class ImportWarningManager
             && (
                 $type === 'find_a_doc_unresolved_term'
                 || $type === 'find_a_doc_revision_resolved'
-                || $type === 'picture_links_not_kept'
-                || $type === 'picture_links_without_name'
+                || \str_starts_with($type, 'picture_links_')
             )
         ) {
             // A page's blocks can name the same region or location type, so a term nothing
