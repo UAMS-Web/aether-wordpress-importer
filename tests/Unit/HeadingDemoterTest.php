@@ -86,6 +86,16 @@ it('turns an h6 into a paragraph with bold added to each text node', function (i
     'a level above six' => [7],
 ]);
 
+it('keeps the centered look and the id of an h6, and no other attribute', function (array $attrs, array $kept): void {
+    $heading = ['type' => 'heading', 'attrs' => ['level' => 6, ...$attrs], 'content' => []];
+
+    expect((new HeadingDemoter)->demote([$heading]))->toBe([['type' => 'paragraph', 'content' => [], ...$kept]]);
+})->with([
+    'both' => [['centered' => 'text-center', 'id' => 'team', 'clearboth' => 'clearboth'], ['attrs' => ['centered' => 'text-center', 'id' => 'team']]],
+    'one without a value' => [['centered' => null, 'id' => 'team'], ['attrs' => ['id' => 'team']]],
+    'neither with a value' => [['centered' => null, 'id' => null], []],
+]);
+
 it('leaves non-text inline nodes in an h6 as they were', function (): void {
     $hardBreak = ['type' => 'hardBreak'];
 
