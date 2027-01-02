@@ -38,6 +38,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProc
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\MetadataMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\PeopleShortcodeProcessor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressSource;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WordPressTime;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 use UAMSWeb\Aether\WordPressImporter\Tests\Support\TemporaryFileRegistry;
@@ -970,6 +971,55 @@ describe('the title options', function (): void {
         'a subsection page\'s child' => [['parent' => '840'], 'graphic'],
         'an ordinary page\'s child' => [['parent' => '841'], 'normal'],
         'a page whose parent is not in the export' => [['parent' => '999'], 'normal'],
+    ]);
+
+    it('asks the page an earlier run imported when the parent is not in the export', function (string $site, bool $subsection, string $expected): void {
+        $earlier = new Entry;
+        $earlier->collection('pages');
+        $earlier->locale('default');
+        $earlier->slug('earlier');
+        $earlier->data([
+            'title' => 'Earlier',
+            'subsection' => $subsection,
+            'wordpress_source' => WordPressSource::make($site, 840, WordPressSource::POST),
+        ]);
+        $earlier->save();
+        pageEntryRun(pageEntryExport([['id' => '842', 'slug' => 'subject', 'parent' => '840']]), PageEntryTestConverter::returning(pageEntryBody()));
+
+        expect(pageEntry('subject')->get('title_options'))->toBe($expected);
+    })->with([
+        'a subsection' => ['example.test', true, 'graphic'],
+        'an ordinary page' => ['example.test', false, 'normal'],
+        'another site\'s page with the same id' => ['other.test', true, 'normal'],
+    ]);
+
+    it('asks no imported entry that could be another one with the same id', function (string $collection, string $exportSite): void {
+        if ($collection !== 'pages') {
+            CollectionFacade::make($collection)->save();
+        }
+
+        $earlier = new Entry;
+        $earlier->collection($collection);
+        $earlier->locale('default');
+        $earlier->slug('earlier');
+        $earlier->data([
+            'title' => 'Earlier',
+            'subsection' => true,
+            'wordpress_source' => WordPressSource::make('example.test', 840, WordPressSource::POST),
+        ]);
+        $earlier->save();
+        $export = pageEntryExport([['id' => '842', 'slug' => 'subject', 'parent' => '840']]);
+        \file_put_contents($export, \str_replace(
+            '<wp:base_blog_url>https://example.test</wp:base_blog_url>',
+            "<wp:base_blog_url>{$exportSite}</wp:base_blog_url>",
+            (string) \file_get_contents($export)
+        ));
+        pageEntryRun($export, PageEntryTestConverter::returning(pageEntryBody()));
+
+        expect(pageEntry('subject')->get('title_options'))->toBe('normal');
+    })->with([
+        'an entry of another collection' => ['earlier_posts', 'https://example.test'],
+        'an export that does not name its site' => ['pages', ''],
     ]);
 
     it('gives a landing page whose title option is none the graphic title', function (): void {
