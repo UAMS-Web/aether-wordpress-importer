@@ -9,6 +9,7 @@ use DOMNode;
 use DOMNodeList;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\BardContentAccumulator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\BardParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\BlockProcessorHelper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HeadingDemoter;
@@ -568,6 +569,9 @@ class NonAcfBlockParser
 
         // Name each iframe the Bard content does not hold (#1371)
         VideoIframes::report($html, $bardContent);
+
+        // Name each picture still in the HTML: it became no set, and Bard drops it (#1405)
+        BardContentAccumulator::reportDroppedImages($html);
 
         // Check if the Bard content is empty after parsing
         if ($bardContent === []) {

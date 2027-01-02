@@ -113,6 +113,8 @@ final class VideoIframes
         string $html,
         array $bardContent
     ): void {
+        self::reportFiles($html);
+
         \preg_match_all(
             '~<!--.*?-->(*SKIP)(*FAIL)|<iframe\b'.self::ATTRIBUTES.'>~is',
             $html,
@@ -358,6 +360,34 @@ final class VideoIframes
         });
 
         return $addresses;
+    }
+
+    /**
+     * Reports each `<video>` file, which no import keeps (#1405).
+     *
+     * @param  string  $html  The content
+     */
+    private static function reportFiles(
+        string $html
+    ): void {
+        \preg_match_all('~<!--.*?-->(*SKIP)(*FAIL)|<video\b'.self::ATTRIBUTES.'>.*?(?:</video>|$)~is', $html, $videos);
+
+        foreach ($videos[0] as $video) {
+            // The file is named by the video, or by an element in it
+            $warning = [
+                'page_link' => ProcessingContext::getWordPressPageLink() ?? '',
+                'video_address' => self::attribute($video, 'src'),
+                'reason' => 'A video file is not imported.',
+            ];
+
+            // Content is converted on its own and again as part of the page. Every value is
+            // text that differs in more than its type, so a loose comparison finds the same
+            // owner: @joshdaugherty, review: 2027-06-30
+            // @pest-mutate-ignore: TrueToFalse
+            if (! \in_array($warning, ImportWarningManager::getWarnings('content', 'videos_not_imported'), true)) {
+                ImportWarningManager::addWarning('content', 'videos_not_imported', $warning);
+            }
+        }
     }
 
     /**
