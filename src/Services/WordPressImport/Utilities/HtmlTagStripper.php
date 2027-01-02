@@ -38,7 +38,6 @@ class HtmlTagStripper
         'h5',
         'h6',
         'div',
-        'span',
         'blockquote',
         'ul',
         'ol',
