@@ -344,6 +344,16 @@ The `src/Services/WordPressImport/Parsers` directory contains classes that handl
   - `getContentTypeCounts()`: Counts content types without loading entire file.
   - `streamAllItems()`: Streams all `<item>` nodes without filtering by post type, excluding trashed items, used for dynamic content type detection.
 
+### HiddenBlocks
+
+- **Purpose**: Leaves out the blocks an editor hid in WordPress (#1432).
+- **File Path**: `src/Services/WordPressImport/Utilities/HiddenBlocks.php`
+- **Key Functionality**:
+  - Runs where an item is handed out: `XmlStreamParser::streamItems()`, `XmlParser::getItems()` and `XpathHelper::findItemByPostId()`. Everything that reads `content:encoded` afterwards, the scans and the form lookup included, sees the content without the hidden blocks.
+  - Reads `metadata.blockVisibility` as `wp_render_block_visibility_support()` does in WordPress 7.0 and 7.1: `false` hides a block everywhere, and `viewport.mobile`, `viewport.tablet` and `viewport.desktop` hide it on that size.
+  - Pairs the block comments as WordPress does, so a block that is never closed takes the rest of the content with it.
+  - Reports under `hidden_blocks_not_imported` and `blocks_hidden_on_some_screens`, once for each block. `XmlStreamParser::countItems()` reports nothing.
+
 ### Page Builder Classes
 
 The following classes in `src/Services/WordPressImport/Parsers/PageBuilder` handle the parsing of WordPress page builder content:
