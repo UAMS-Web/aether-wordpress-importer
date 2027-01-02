@@ -54,5 +54,6 @@ it('prints the name as WordPress does, in parts the host accepts', function (str
     'a middle name' => ['Leonard', 'Horatio "Bones"', '', 'Leonard Horatio "Bones" McCoy'],
     'two initials' => ['L.', 'H. “Bones”', '', 'L. H. "Bones" McCoy'],
     'a nickname of initials' => ['Leonard', 'H. "B.J."', '', 'Leonard H. "B.J." McCoy'],
+    'the own initials without periods' => ['James', 'David "JD"', '', 'JD McCoy'],
     'a suffix' => ['Leonard', 'H. "Bones"', 'Jr.', 'Leonard H. "Bones" McCoy Jr.'],
 ]);

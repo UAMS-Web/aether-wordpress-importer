@@ -61,7 +61,9 @@ final class QuotedNickname
     /**
      * Add a nickname to an entry's data, with the display format that prints it.
      *
-     * A nickname or a format the stored entry holds is kept, since an editor may have set it.
+     * A nickname with periods that is the person's own initials, such as `J.D.`, is not stored: the
+     * name is displayed by its initials instead. A nickname or a format the stored entry holds is
+     * kept, since an editor may have set it.
      *
      * @param  array<int|string, mixed>  $data  The entry's data, its name included
      * @param  ?string  $nickname  The nickname, or null when WordPress has none
@@ -74,36 +76,75 @@ final class QuotedNickname
             return $data;
         }
 
-        $held = $stored?->get(self::FIELD);
-        $format = $stored?->get(self::FORMAT);
+        $name = $data['person_name'] ?? null;
+        $initials = self::initials($name);
 
-        $data[self::FIELD] = filled(data_get($held, 'text')) ? $held : ['text' => $nickname, 'phonetic_text' => ''];
-        $data[self::FORMAT] = filled($format) ? $format : self::format($data['person_name'] ?? null);
+        if (\str_contains($nickname, '.') && \str_replace(['.', ' '], '', $nickname) === $initials) {
+            $pattern = 'first_initial_middle_initial';
+        } else {
+            $held = $stored?->get(self::FIELD);
+            $data[self::FIELD] = filled(data_get($held, 'text')) ? $held : ['text' => $nickname, 'phonetic_text' => ''];
+            $pattern = data_get($data[self::FIELD], 'text') === $initials ? 'nickname_only' : self::pattern($name);
+        }
+
+        $format = $stored?->get(self::FORMAT);
+        $data[self::FORMAT] = filled($format) ? $format : $pattern.'@'.(self::part($name, 'generational_suffix') === '' ? 'ns' : 'ws');
 
         return $data;
     }
 
     /**
-     * The key of the display format that prints a name as WordPress does, its nickname before the last name.
+     * The first and middle initials of a name, without periods, such as `JD`.
      *
-     * Of two formats that print the same name the site offers only the one that shortens more, so a
+     * @param  mixed  $name  The `person_name` value
+     * @return ?string The initials, or null for a name without a middle name
+     */
+    private static function initials(mixed $name): ?string
+    {
+        $middle = self::part($name, 'middle_name.text');
+
+        if ($middle === '') {
+            return null;
+        }
+
+        \preg_match_all('/(?<![^\s\-])[^\s\-]/u', self::part($name, 'first_name.text').' '.$middle, $letters);
+
+        return \implode('', $letters[0]);
+    }
+
+    /**
+     * The display pattern that prints a name as WordPress does, its nickname before the last name.
+     *
+     * Of two patterns that print the same name the site offers only the one that shortens more, so a
      * part that is already an initial is named as one.
      *
      * @param  mixed  $name  The `person_name` value
-     * @return string The key
+     * @return string The pattern
      */
-    private static function format(mixed $name): string
+    private static function pattern(mixed $name): string
     {
-        $part = static function (string $key) use ($name): string {
-            $text = data_get($name, $key);
+        $middle = self::part($name, 'middle_name.text');
 
-            return \is_string($text) ? $text : '';
-        };
+        if ($middle === '') {
+            return 'full_first_only_nickname';
+        }
 
-        $first = PersonInitials::only($part('first_name.text')) ? 'first_initial' : 'full_first';
-        $middle = PersonInitials::only($part('middle_name.text')) ? 'middle_initial' : 'full_middle';
-        $parts = $part('middle_name.text') === '' ? 'full_first_only' : "{$first}_{$middle}";
+        $first = PersonInitials::only(self::part($name, 'first_name.text')) ? 'first_initial' : 'full_first';
 
-        return "{$parts}_nickname@".($part('generational_suffix') === '' ? 'ns' : 'ws');
+        return $first.(PersonInitials::only($middle) ? '_middle_initial' : '_full_middle').'_nickname';
+    }
+
+    /**
+     * One part of a name as text.
+     *
+     * @param  mixed  $name  The `person_name` value
+     * @param  string  $key  The part's key
+     * @return string The text, empty when the name has none
+     */
+    private static function part(mixed $name, string $key): string
+    {
+        $text = data_get($name, $key);
+
+        return \is_string($text) ? $text : '';
     }
 }

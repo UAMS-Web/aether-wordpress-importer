@@ -35,6 +35,44 @@ it('names the display format that prints the name as WordPress does', function (
     'a suffix' => ['Ava', 'B', 'Jr.', 'full_first_middle_initial_nickname@ws'],
 ]);
 
+it("reads a nickname that is the person's own initials as the way the name is displayed", function (string $first, string $middle, string $given, ?string $nickname, string $format): void {
+    $data = QuotedNickname::add(['person_name' => ['first_name' => ['text' => $first], 'middle_name' => ['text' => $middle]]], $given, null);
+
+    expect(data_get($data, 'nickname.text'))->toBe($nickname)
+        ->and(\array_key_exists('nickname', $data))->toBe($nickname !== null)
+        ->and($data['name_display_format'])->toBe($format);
+})->with([
+    'periods' => ['James', 'David', 'J.D.', null, 'first_initial_middle_initial@ns'],
+    'periods and a space' => ['James', 'David', 'J. D.', null, 'first_initial_middle_initial@ns'],
+    'periods, and a middle initial' => ['James', 'D', 'J.D.', null, 'first_initial_middle_initial@ns'],
+    'periods, and two initials' => ['J', 'D', 'J.D.', null, 'first_initial_middle_initial@ns'],
+    'no periods' => ['James', 'David', 'JD', 'JD', 'nickname_only@ns'],
+    'no periods, and a middle initial' => ['James', 'D', 'JD', 'JD', 'nickname_only@ns'],
+    'accented letters' => ['Éric', 'Øyvind', 'ÉØ', 'ÉØ', 'nickname_only@ns'],
+    'other initials with periods' => ['James', 'David', 'J.R.', 'J.R.', 'full_first_full_middle_nickname@ns'],
+    'other initials without periods' => ['James', 'D', 'JR', 'JR', 'full_first_middle_initial_nickname@ns'],
+    'initials of a first name in two parts' => ['Mary-Jo', 'Kay', 'M.K.', 'M.K.', 'full_first_full_middle_nickname@ns'],
+    'a name that has the same letters' => ['Anna', 'Lee', 'Al', 'Al', 'full_first_full_middle_nickname@ns'],
+    'no middle name' => ['James', '', 'J', 'J', 'full_first_only_nickname@ns'],
+]);
+
+it("keeps the nickname and display format an editor stored when WordPress has the person's own initials", function (string $given, array $stored, ?string $nickname, string $format): void {
+    Collection::make('people')->save();
+    $entry = EntryFacade::make();
+    \assert($entry instanceof Entry);
+    $entry->collection('people');
+    $entry->data($stored);
+
+    $data = QuotedNickname::add(['person_name' => ['first_name' => ['text' => 'James'], 'middle_name' => ['text' => 'David']]], $given, $entry);
+
+    expect(data_get($data, 'nickname.text'))->toBe($nickname)
+        ->and($data['name_display_format'])->toBe($format);
+})->with([
+    'a format, with periods' => ['J.D.', ['name_display_format' => 'full_first_only@ns'], null, 'full_first_only@ns'],
+    'a format, without periods' => ['JD', ['name_display_format' => 'full_first_only@ns'], 'JD', 'full_first_only@ns'],
+    'another nickname' => ['JD', ['nickname' => ['text' => 'Jim']], 'Jim', 'full_first_full_middle_nickname@ns'],
+]);
+
 it('names a format for an entry without a name', function (): void {
     expect(QuotedNickname::add([], 'Sam', null)['name_display_format'])->toBe('full_first_only_nickname@ns');
 });
