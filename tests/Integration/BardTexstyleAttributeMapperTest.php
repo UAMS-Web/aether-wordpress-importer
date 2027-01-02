@@ -633,3 +633,109 @@ it('reads whitespace-only differences as no text when normalizing fails at a PCR
 
     expect($attrs)->toBe(['id' => 'a']);
 });
+
+/**
+ * Adds the two looks of #1402 to the attributes the host app defines.
+ */
+function texstyleConfigureLooks(): void
+{
+    texstyleConfigureAttributes();
+    config()->set('statamic.bard_texstyle.attributes.heading', ['centered' => [], 'id' => []]);
+    config()->set('statamic.bard_texstyle.attributes.paragraph', ['centered' => [], 'lead' => [], 'id' => []]);
+}
+
+it('centers a heading and a paragraph for each way WordPress writes it', function (string $attribute): void {
+    texstyleConfigureLooks();
+
+    expect(texstyleAttrs(texstyleNode('heading', ['level' => 3], [texstyleText('Our team')]), "<h3 {$attribute}>Our team</h3>"))
+        ->toBe(['level' => 3, 'id' => null, 'centered' => 'text-center'])
+        ->and(texstyleAttrs(texstyleNode('paragraph', [], [texstyleText('Our team')]), "<p {$attribute}>Our team</p>"))
+        ->toBe(['id' => null, 'centered' => 'text-center']);
+})->with([
+    'the class of a block' => ['class="wp-block-heading has-text-align-center"'],
+    'the Bootstrap class' => ['class="text-center"'],
+    'a style' => ['style="text-align: center;"'],
+    'a style after another' => ['style="color: red;TEXT-ALIGN:center"'],
+]);
+
+it('centers nothing for another alignment', function (string $attribute): void {
+    texstyleConfigureLooks();
+
+    expect(texstyleAttrs(texstyleNode('paragraph', [], [texstyleText('Our team')]), "<p {$attribute}>Our team</p>"))
+        ->toBe(['id' => null]);
+})->with([
+    'none' => [''],
+    'left' => ['class="has-text-align-left" style="text-align: left"'],
+    'another property' => ['style="x-text-align: center; align-items: center"'],
+    'an aligned image class' => ['class="aligncenter"'],
+]);
+
+it('keeps the lead look of a paragraph', function (string $html, array $look): void {
+    texstyleConfigureLooks();
+
+    expect(texstyleAttrs(texstyleNode('paragraph', [], [texstyleText('Best clinic in town')]), $html))
+        ->toBe(['id' => null, ...$look]);
+})->with([
+    'on the paragraph' => ['<p class="intro lead">Best clinic in town</p>', ['lead' => 'lead']],
+    'on a span around all of its text' => ['<p><strong><span class="lead">Best clinic in town </span></strong></p>', ['lead' => 'lead']],
+    'on a second span' => ['<p><span><span class="lead">Best clinic in town</span></span></p>', ['lead' => 'lead']],
+    'on a part of its text' => ['<p><span class="lead">Best clinic</span> in town</p>', []],
+    'on a span of another class' => ['<p><span class="leading">Best clinic in town</span></p>', []],
+]);
+
+it('keeps both looks of one paragraph', function (): void {
+    texstyleConfigureLooks();
+
+    expect(texstyleAttrs(texstyleNode('paragraph', [], [texstyleText('Welcome')]), '<p id="a" class="text-center lead">Welcome</p>'))
+        ->toBe(['id' => 'a', 'centered' => 'text-center', 'lead' => 'lead']);
+});
+
+it('leaves the lead look off a heading', function (): void {
+    texstyleConfigureLooks();
+
+    expect(texstyleAttrs(texstyleNode('heading', ['level' => 2], [texstyleText('Welcome')]), '<h2 class="lead">Welcome</h2>'))
+        ->toBe(['level' => 2, 'id' => null]);
+});
+
+it('centers the paragraph the text of a centered div becomes', function (): void {
+    texstyleConfigureLooks();
+
+    expect(texstyleAttrs(texstyleNode('paragraph', [], [texstyleText('Call 911.')]), '<div class="alert text-center">Call <strong>911</strong>.</div>'))
+        ->toBe(['id' => null, 'centered' => 'text-center'])
+        ->and(texstyleAttrs(texstyleNode('paragraph', [], [texstyleText('Call 911.')]), '<div class="text-center"><p style="text-align: left">Call 911.</p></div>'))
+        ->toBe(['id' => null]);
+});
+
+it('adds neither look where the host app does not define it', function (): void {
+    texstyleConfigureAttributes();
+
+    expect(texstyleAttrs(texstyleNode('paragraph', [], [texstyleText('Welcome')]), '<p class="text-center lead">Welcome</p>'))
+        ->toBe(['id' => null]);
+});
+
+it('keeps the red alert box around a paragraph, and no class name of it', function (string $html, array $expected): void {
+    texstyleConfigureLooks();
+    config()->set('statamic.bard_texstyle.attributes.paragraph', ['centered' => [], 'alert' => []]);
+
+    expect(texstyleAttrs(texstyleNode('paragraph', [], [texstyleText('Call 911.')]), $html))->toBe($expected);
+})->with([
+    'a centered div' => ['<div class="alert alert-danger text-center" role="alert">Call 911.</div>', ['centered' => 'text-center', 'alert' => 'danger']],
+    'a paragraph, with another class' => ['<p class="mb-0 alert-danger alert">Call 911.</p>', ['alert' => 'danger']],
+    'only the base class' => ['<div class="alert">Call 911.</div>', []],
+    'only the color class' => ['<div class="alert-danger">Call 911.</div>', []],
+    'another color' => ['<div class="alert alert-info">Call 911.</div>', []],
+    'a longer class name' => ['<div class="alert alert-dangerous">Call 911.</div>', []],
+    'a box around paragraphs' => ['<div class="alert alert-danger"><p>Call 911.</p></div>', []],
+]);
+
+it('adds no alert box to a heading, or where the host app does not define it', function (): void {
+    texstyleConfigureLooks();
+
+    expect(texstyleAttrs(texstyleNode('paragraph', [], [texstyleText('Call 911.')]), '<p class="alert alert-danger">Call 911.</p>'))
+        ->toBe(['id' => null]);
+
+    config()->set('statamic.bard_texstyle.attributes.heading', ['alert' => []]);
+
+    expect(texstyleAttrs(texstyleNode('heading', ['level' => 2], [texstyleText('Call 911.')]), '<h2 class="alert alert-danger">Call 911.</h2>'))
+        ->toBe(['level' => 2]);
+});
