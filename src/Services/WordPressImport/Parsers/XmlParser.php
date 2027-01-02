@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers;
 
 use SimpleXMLElement;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HiddenBlocks;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WxrSanitizedStream;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHelper;
 
@@ -212,6 +213,11 @@ class XmlParser implements ContentSource
         // An invalid query yields false (or null) rather than a list
         if (! \is_array($nodes)) {
             return [];
+        }
+
+        // Leave out the blocks hidden in WordPress
+        foreach ($nodes as $node) {
+            HiddenBlocks::dropFrom($node, true);
         }
 
         // xpath() already returns a list, but its declared type is a plain

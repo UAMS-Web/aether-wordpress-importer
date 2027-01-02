@@ -7,6 +7,7 @@ namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers;
 use Exception;
 use Illuminate\Support\Facades\Log;
 use SimpleXMLElement;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HiddenBlocks;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogContextHelper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\TextProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WxrSanitizedStream;
@@ -211,6 +212,9 @@ class XmlStreamParser
                             $type === $postType
                             && ! XpathHelper::shouldSkipStatus($status)
                         ) {
+                            // Leave out the blocks hidden in WordPress. Counting reports none
+                            HiddenBlocks::dropFrom($item, $logSkipped);
+
                             // Yield the item for processing
                             yield $item;
                         }

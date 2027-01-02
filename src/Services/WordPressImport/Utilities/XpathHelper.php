@@ -817,6 +817,9 @@ class XpathHelper
                 \is_array($items)
                 && isset($items[0])
             ) {
+                // Leave out the blocks hidden in WordPress
+                HiddenBlocks::dropFrom($items[0], true);
+
                 return $items[0];
             }
 
