@@ -273,7 +273,7 @@ class ClassicQuotes
         DOMNode $node,
         DOMElement $quote
     ): bool {
-        for ($holder = $node; $holder instanceof DOMNode && $holder !== $quote; $holder = $holder->parentNode) {
+        for ($holder = $node; $holder !== $quote; $holder = $holder->parentNode ?? $quote) {
             for ($next = $holder->nextSibling; $next instanceof DOMNode; $next = $next->nextSibling) {
                 if (self::letters($next->textContent) !== '') {
                     return true;

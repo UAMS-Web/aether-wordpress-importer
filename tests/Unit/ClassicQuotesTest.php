@@ -58,6 +58,8 @@ it('marks a bare quote as a Quote block', function (string $inside, string $mark
     'an author after line breaks and space' => ["<p>One<br/>\n<br/> <cite> Jane </cite></p>", '<p>One</p><cite> Jane </cite>'],
     'an author with a break after it' => ["<p>One <cite>Jane</cite><br/></p>\n<p>\u{A0}</p>", "<p>One <br/></p>\n<p>\u{A0}</p><cite>Jane</cite>"],
     'a work in the sentence' => ['In <cite>The <i>Book</i></cite> one', '<p>In The <i>Book</i> one</p>'],
+    'a work in an element, with the text after that element' => ['In <em><cite>The Book</cite></em> one', '<p>In <em>The Book</em> one</p>'],
+    'a work two elements deep, with the text in the next paragraph' => ['<p>In <em><cite>The Book</cite></em></p><p>One</p>', '<p>In <em>The Book</em></p><p>One</p>'],
     'a work in the sentence, and named again at its end' => ['<p><cite>It</cite> is</p><p>It</p>', '<p>It is</p><p>It</p>'],
 ]);
 
