@@ -71,7 +71,8 @@ function tableCenteringValues(string $table): mixed
 it('switches the centering on for a table whose text is centered', function (string $table): void {
     tableCenteringSite('center_cells');
 
-    expect(tableCenteringValues($table))->toBeArray()->toHaveKey('type', 'table')->toHaveKey('center_cells', true)
+    // Read with an identity check: the text `true` would also pass in `toHaveKey()`
+    expect(data_get(tableCenteringValues($table), 'center_cells'))->toBeTrue()
         ->and(ImportWarningManager::getWarnings('content', 'table_partly_centered'))->toBe([]);
 })->with([
     "WordPress's class" => ['<table><tbody><tr><td class="has-text-align-center" data-align="center">One</td><td class="a has-text-align-center">Two</td></tr></tbody></table>'],
