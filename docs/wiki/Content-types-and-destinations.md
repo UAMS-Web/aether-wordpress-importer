@@ -136,6 +136,15 @@ An unattended run answers with `--unsupported-content` ([Command reference](Comm
 
 **A picture keeps the width WordPress prints it at.** The importer reads the width in pixels from the picture's style, else from its `width` attribute, else from the file name of a smaller copy (`-300x200`), and writes it to the `width` field of the image set. A width in percent is not kept. Without that field in the site's image set, which comes from `aether-page-builder`, no width is written and a picture takes the space it gets.
 
+**A condition or treatment keeps what its WordPress page prints beside the text.** The fields come from `aether-clinical`:
+
+- The YouTube address goes into `video_url`, and the podcast topic into `podcast_topic_name_uams_health_talk`.
+- The clinical trials switch turns on `clinical_trials`. Where it is off in WordPress, the field stays empty.
+- The MedlinePlus code goes into `medline_code_type` and `medline_code_id`, only where WordPress has both a type and a code.
+- Each call to action bar becomes a bar of `cta`. The field holds two; more than that are imported and named in the run's summary.
+
+A field the site's blueprint does not have is not written. The run's summary names each value that had no field to go to. Embed codes are not imported.
+
 **A table that WordPress centers stays centered.** When every cell with text below the header row is centered, by a class, a style or an `align` attribute on the cell, its row, its section or the table, the importer switches on the table set's `center_cells` field, which comes from `aether-tables`. That field centers all cells, so a table that centers only some of them is imported without it and named in the run's summary with the address of its WordPress page (`table_partly_centered`).
 
 **An imported picture shows no credit, as on WordPress.** Where the site's image set and gallery block have the `display_media_credit` switch, which comes from `aether-page-builder`, the importer writes it as off on every picture and gallery. The switch is on for a new picture, so without a written value the credit would appear once an editor saves the page. To show a credit, turn the switch on for that picture.

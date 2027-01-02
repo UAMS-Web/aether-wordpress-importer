@@ -9,6 +9,7 @@ use Statamic\Entries\Entry;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\ClinicalRelationshipMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\PageSectionImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\SharedRelationships;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Conditions\ConditionFieldMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
@@ -85,11 +86,13 @@ class ConditionEntryCreator extends BaseEntryCreator
      * @param  ConditionFieldMapper  $fieldMapper  Maps the values
      * @param  ClinicalRelationshipMapper  $relationshipMapper  Resolves the links to other Find-a-Doc posts
      * @param  PageContentImporter  $pageContent  Converts the post body into the page builder's row
+     * @param  PageSectionImporter  $pageSections  Imports the fields behind the page's other sections
      */
     public function __construct(
         private readonly ConditionFieldMapper $fieldMapper = new ConditionFieldMapper,
         private readonly ClinicalRelationshipMapper $relationshipMapper = new ClinicalRelationshipMapper(self::RELATIONSHIPS),
-        private readonly PageContentImporter $pageContent = new PageContentImporter
+        private readonly PageContentImporter $pageContent = new PageContentImporter,
+        private readonly PageSectionImporter $pageSections = new PageSectionImporter
     ) {}
 
     /**
@@ -234,6 +237,10 @@ class ConditionEntryCreator extends BaseEntryCreator
         );
         $data = [...$data, ...$content['data']];
 
+        // Import the fields behind the page's other sections, where the site has them (#1427)
+        $sections = $this->pageSections->import($meta, 'condition', $collectionHandle, self::BLUEPRINT, $site, $assetImporter, $output);
+        $data = [...$data, ...$sections['data']];
+
         // Write every field the import owns that has no value as null, so an overwrite clears
         // one WordPress emptied rather than keeping it (#1176, #1186)
         foreach ([...ConditionFieldMapper::FIELDS, ...array_column(self::RELATIONSHIPS, 'field'), 'page_builder'] as $field) {
@@ -243,11 +250,11 @@ class ConditionEntryCreator extends BaseEntryCreator
         }
 
         // Report every value left out, and every value to check
-        $this->report('condition_values_not_imported', '; not imported', [...$fields['unreadable'], ...$links['unreadable'], ...$content['unreadable']], $site, $postId, $title, $output);
+        $this->report('condition_values_not_imported', '; not imported', [...$fields['unreadable'], ...$links['unreadable'], ...$content['unreadable'], ...$sections['unreadable']], $site, $postId, $title, $output);
 
         // Leave each link to a post no entry carries to the final pass, which reports it (#816)
         $this->holdUnresolvedLinks('condition_values_not_imported', $collectionHandle, $site, $postId, $title, $links['missing']);
-        $this->report('condition_values_to_check', '', $fields['notes'], $site, $postId, $title, $output);
+        $this->report('condition_values_to_check', '', [...$fields['notes'], ...$sections['notes']], $site, $postId, $title, $output);
 
         // Record when WordPress last modified the condition
         $this->addUpdatedAtField(

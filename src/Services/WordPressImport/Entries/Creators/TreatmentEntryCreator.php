@@ -9,6 +9,7 @@ use Statamic\Entries\Entry;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\ClinicalRelationshipMapper;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\PageSectionImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\SharedRelationships;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\TreatmentFieldMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Entries\BaseEntryCreator;
@@ -35,11 +36,11 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\XpathHel
  * `ClinicalRelationshipMapper`, which links existing entries and creates none. A link to
  * another treatment resolves only once that treatment is imported, so a first run
  * reports it and a rerun links it. A post body becomes one content row of the
- * page builder (#1035). The fields the #4 field mapping drops
- * (the CTA bar, embed codes, MedlinePlus code, podcast and clinical trials switch) are
- * left alone, as is `treatment_procedure_content`, a custom field separate from the post
- * body, which the WordPress template does not print. The searchable switch, also dropped
- * there, is imported now that the blueprint has a `searchable` field (#61).
+ * page builder (#1035). The video, podcast, clinical trials, MedlinePlus and CTA bar
+ * fields come from a `PageSectionImporter` (#1427). The embed codes, which no published
+ * treatment uses, are left alone, as is `treatment_procedure_content`, a custom field
+ * separate from the post body, which the WordPress template does not print. The
+ * searchable switch is imported into the blueprint's `searchable` field (#61).
  *
  * Every field the import owns is written on every run, `null` where it has no value, so
  * that an overwrite clears one WordPress emptied (#1176, #1198).
@@ -102,11 +103,13 @@ class TreatmentEntryCreator extends BaseEntryCreator
      * @param  TreatmentFieldMapper  $fieldMapper  Maps the plain and schema values
      * @param  ?ClinicalRelationshipMapper  $relationshipMapper  Maps the links; reads Statamic for the RELATIONSHIPS when null
      * @param  PageContentImporter  $pageContent  Converts the post body into the page builder's row
+     * @param  PageSectionImporter  $pageSections  Imports the fields behind the page's other sections
      */
     public function __construct(
         private readonly TreatmentFieldMapper $fieldMapper = new TreatmentFieldMapper,
         ?ClinicalRelationshipMapper $relationshipMapper = null,
-        private readonly PageContentImporter $pageContent = new PageContentImporter
+        private readonly PageContentImporter $pageContent = new PageContentImporter,
+        private readonly PageSectionImporter $pageSections = new PageSectionImporter
     ) {
         $this->relationshipMapper = $relationshipMapper ?? new ClinicalRelationshipMapper(self::RELATIONSHIPS);
     }
@@ -249,17 +252,21 @@ class TreatmentEntryCreator extends BaseEntryCreator
         );
         $data = [...$data, ...$content['data']];
 
+        // Import the fields behind the page's other sections, where the site has them (#1427)
+        $sections = $this->pageSections->import($meta, 'treatment_procedure', $collectionHandle, self::BLUEPRINT, $site, $assetImporter, $output);
+        $data = [...$data, ...$sections['data']];
+
         // Write every owned field that has no value as null, so an overwrite clears one WordPress emptied (#1198)
         foreach ([...TreatmentFieldMapper::OWNED_FIELDS, ...array_column(self::RELATIONSHIPS, 'field'), 'page_builder', 'wordpress_author_login'] as $field) {
             $data[$field] ??= null;
         }
 
         // Report every value left out, and every value to check
-        $this->report('treatment_values_not_imported', '; not imported', [...$fields['unreadable'], ...$relationships['unreadable'], ...$content['unreadable']], $site, $postId, $title, $output);
+        $this->report('treatment_values_not_imported', '; not imported', [...$fields['unreadable'], ...$relationships['unreadable'], ...$content['unreadable'], ...$sections['unreadable']], $site, $postId, $title, $output);
 
         // Leave each link to a post no entry carries to the final pass, which reports it (#816)
         $this->holdUnresolvedLinks('treatment_values_not_imported', $collectionHandle, $site, $postId, $title, $relationships['missing']);
-        $this->report('treatment_values_to_check', '', $fields['notes'], $site, $postId, $title, $output);
+        $this->report('treatment_values_to_check', '', [...$fields['notes'], ...$sections['notes']], $site, $postId, $title, $output);
 
         // Record when WordPress last modified the treatment
         $this->addUpdatedAtField(

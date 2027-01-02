@@ -1300,6 +1300,15 @@ The following classes in `src/Services/WordPressImport/Entries/Creators` extend 
 
 Shared by the Find-a-Doc post types whose entries live in the clinical collections: conditions (#3) and treatments (#4). Each type passes its own meta keys, so neither class names a post type.
 
+#### PageSectionImporter
+
+- **Purpose**: Imports the fields behind the sections a condition or treatment page prints beside its text (#1427).
+- **File Path**: `src/Services/WordPressImport/Clinical/PageSectionImporter.php`
+- **Key Functionality**:
+  - Reads `{prefix}_youtube_link`, `{prefix}_podcast_name`, `{prefix}_clinical_trials` and `{prefix}_cta`, where the prefix is `condition` or `treatment_procedure`, and `medline_code_type` with `medline_code_id`. It writes `video_url`, `podcast_topic_name_uams_health_talk`, `clinical_trials`, `cta` and the two MedlinePlus fields.
+  - Writes only the fields the entry's blueprint has, `null` where WordPress has no value. A value without a field is reported as not imported.
+  - Reads the bars with `CtaBarRows`, which areas of expertise share, and builds each with `CtaParser`.
+
 #### FindADocSchemaTypeComposer
 
 - **Purpose**: Composes `schema_type` field values from a post's schema meta.
