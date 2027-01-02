@@ -437,7 +437,8 @@ it('imports the treatment records of the captured migration API fixture as serve
 
     // The fixture's invented values are not post ids, so each link is reported rather than guessed
     // at, and the drug row the fixture now fills (#776) has an invented RxCUI that is not digits.
-    // Each record's body has text, which the blueprint has no field for (#1021)
+    // Each record's body has text, which the blueprint has no field for (#1021), and neither has it
+    // one for the podcast topic and the CTA bar (#1427)
     $reported = [];
 
     foreach ($missing as $warning) {
@@ -456,6 +457,11 @@ it('imports the treatment records of the captured migration API fixture as serve
         '1001 treatment_procedure_locations',
         '1001 treatment_procedure_physicians',
         '1001 treatment_procedure_clinical_resources',
+        '1001 treatment_procedure_youtube_link',
+        '1001 treatment_procedure_clinical_trials',
+        '1001 treatment_procedure_cta row 0',
+        '1001 podcast_topic_name_uams_health_talk',
+        '1001 cta',
         '1002 schema_drug_0_schema_drug_rxcui',
         '1002 treatment_conditions',
         '1002 treatment_procedure_schema_primaryprevention',
@@ -465,6 +471,11 @@ it('imports the treatment records of the captured migration API fixture as serve
         '1002 treatment_procedure_locations',
         '1002 treatment_procedure_physicians',
         '1002 treatment_procedure_clinical_resources',
+        '1002 treatment_procedure_youtube_link',
+        '1002 treatment_procedure_clinical_trials',
+        '1002 treatment_procedure_cta row 0',
+        '1002 podcast_topic_name_uams_health_talk',
+        '1002 cta',
     ])
         // The rows and choices the fixture now fills (#776) reach the checks behind them
         ->and(array_column(ImportWarningManager::getWarnings('content', 'treatment_values_to_check'), 'detail'))->toBe([
@@ -747,4 +758,28 @@ it('reports the ACF blocks of a body that otherwise converts to nothing (#1035)'
 
     expect($reported)->toContain('content: the page content converted to nothing')
         ->and($reported)->toContain('content: ACF blocks not imported (acf/unknown)');
+});
+
+it("imports the fields behind the page's other sections, and reports what it left out (#1427)", function (): void {
+    $blueprint = BlueprintFacade::find('collections.clinical_services.clinical_service');
+    \assert($blueprint instanceof Blueprint);
+    $blueprint->setContents(['fields' => array_map(
+        static fn (string $handle): array => ['handle' => $handle, 'field' => ['type' => 'text']],
+        ['title', 'video_url', 'clinical_trials', 'cta']
+    )]);
+    $blueprint->save();
+
+    treatmentApiImportRun([MigrationApiFixtures::post('treatment', ['id' => 345, 'slug' => 'example-treatment', 'title' => 'Example', 'content' => '', 'meta' => ['treatment_procedure_podcast_name' => 'Example topic', 'treatment_procedure_youtube_link' => 'https://youtu.be/abcdefghijk', 'treatment_procedure_clinical_trials' => 'yes', 'treatment_procedure_cta' => '3', 'treatment_procedure_cta_0_cta_bar_heading' => 'One', 'treatment_procedure_cta_1_cta_bar_heading' => 'Two', 'treatment_procedure_cta_2_cta_bar_heading' => 'Three']])]);
+
+    $data = treatmentData('example-treatment');
+    $reports = json_encode(ImportWarningManager::getWarningsByCategory('content'));
+
+    expect($data)->toHaveKey('video_url', 'https://youtu.be/abcdefghijk')
+        ->toHaveKey('clinical_trials', null)
+        ->not->toHaveKey('podcast_topic_name_uams_health_talk')
+        ->and($data['cta'] ?? null)->toHaveCount(3)
+        ->and($reports)->toContain("treatment_procedure_clinical_trials: 'yes' is not 0 or 1")
+        ->toContain('podcast_topic_name_uams_health_talk: the clinical_service blueprint has no such field')
+        ->toContain('treatment_values_to_check')
+        ->toContain('cta: 3 CTA bars, more than the field allows (2)');
 });

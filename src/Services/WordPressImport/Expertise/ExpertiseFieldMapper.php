@@ -6,6 +6,7 @@ namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Expertise;
 
 use Closure;
 use Illuminate\Support\Str;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\CtaBarRows;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Clinical\FindADocSchemaTypeComposer;
 
 /**
@@ -101,22 +102,6 @@ final class ExpertiseFieldMapper
     public const array NOT_YET = [
         'hide_sub_areas_of_expertise' => 'the hide sub-areas option, which the field map does not place',
         'hide_from_sub_menu' => 'the hide from sub-menu option, which the field map does not place',
-    ];
-
-    /**
-     * The values each CTA bar row stores, after its `expertise_cta_{row}_` prefix.
-     *
-     * @var list<string>
-     */
-    public const array CTA_FIELDS = [
-        'cta_bar_heading',
-        'cta_bar_body',
-        'cta_bar_action_type',
-        'cta_bar_button_text',
-        'cta_bar_button_url',
-        'cta_bar_button_description',
-        'cta_bar_phone_prepend',
-        'cta_bar_phone',
     ];
 
     /**
@@ -257,29 +242,9 @@ final class ExpertiseFieldMapper
         }
 
         // Each CTA bar row's values, for the creator to build the bar from
-        $ctas = [];
-
-        foreach ($this->rowIndexes($meta, 'expertise_cta') as $row) {
-            $values = [];
-
-            foreach (self::CTA_FIELDS as $field) {
-                $value = $meta["expertise_cta_{$row}_{$field}"] ?? '';
-
-                if (trim($value) !== '') {
-                    $values[$field] = $value;
-                }
-            }
-
-            // A link the CTA builder cannot read is left out and reported
-            if (isset($values['cta_bar_button_url']) && ! $this->readableLink($values['cta_bar_button_url'])) {
-                $unreadable[] = "expertise_cta row {$row}: cta_bar_button_url is not a readable link";
-                unset($values['cta_bar_button_url']);
-            }
-
-            if ($values !== []) {
-                $ctas[] = $values;
-            }
-        }
+        $bars = CtaBarRows::read($meta, 'expertise_cta');
+        $ctas = $bars['rows'];
+        $unreadable = [...$unreadable, ...$bars['unreadable']];
 
         // Each member list; an explicit "None" clears the field, nothing stored leaves it out
         foreach (self::MEMBERS as $key => $field) {
@@ -340,29 +305,6 @@ final class ExpertiseFieldMapper
         }
 
         $images[$field] = $id;
-    }
-
-    /**
-     * Whether a stored button link is an ACF link array with a URL.
-     *
-     * @param  string  $value  The stored value
-     * @return bool True when it unserializes to an array with a non-empty `url`
-     */
-    private function readableLink(
-        string $value
-    ): bool {
-        // ACF stores a link as a serialized array, so anything else is not one
-        if (! str_starts_with(trim($value), 'a:')) {
-            // Only a string starting `a:` unserializes to an array, so without this return the
-            // unserialize below still answers false; it only spares unserializing the value
-            // @pest-mutate-ignore: RemoveEarlyReturn
-            return false;
-        }
-
-        // Objects are never allowed; a malformed array reads as false and is reported
-        $link = @unserialize(trim($value), ['allowed_classes' => false]);
-
-        return \is_array($link) && \is_string($link['url'] ?? null) && trim($link['url']) !== '';
     }
 
     /**

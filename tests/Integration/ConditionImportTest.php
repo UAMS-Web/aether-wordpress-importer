@@ -500,3 +500,27 @@ it('leaves a condition the site refused to save out of the page data, reporting 
         ->and(ImportWarningManager::getWarnings('content', 'save_refused'))->toHaveCount(1)
         ->and($run['output'])->not->toContain("Created entry 'refused'");
 });
+
+it("imports the fields behind the page's other sections, and reports what it left out (#1427)", function (): void {
+    $blueprint = BlueprintFacade::find('collections.clinical_conditions.clinical_condition');
+    \assert($blueprint instanceof Blueprint);
+    $blueprint->setContents(['fields' => array_map(
+        static fn (string $handle): array => ['handle' => $handle, 'field' => ['type' => 'text']],
+        ['title', 'video_url', 'clinical_trials', 'cta']
+    )]);
+    $blueprint->save();
+
+    conditionImportRun([MigrationApiFixtures::post('condition', ['id' => 345, 'slug' => 'example-condition', 'title' => 'Example', 'content' => '', 'meta' => ['condition_podcast_name' => 'Example topic', 'condition_youtube_link' => 'https://youtu.be/abcdefghijk', 'condition_clinical_trials' => 'yes', 'condition_cta' => '3', 'condition_cta_0_cta_bar_heading' => 'One', 'condition_cta_1_cta_bar_heading' => 'Two', 'condition_cta_2_cta_bar_heading' => 'Three']])]);
+
+    $data = conditionData('example-condition');
+    $reports = json_encode(ImportWarningManager::getWarningsByCategory('content'));
+
+    expect($data)->toHaveKey('video_url', 'https://youtu.be/abcdefghijk')
+        ->toHaveKey('clinical_trials', null)
+        ->not->toHaveKey('podcast_topic_name_uams_health_talk')
+        ->and($data['cta'] ?? null)->toHaveCount(3)
+        ->and($reports)->toContain("condition_clinical_trials: 'yes' is not 0 or 1")
+        ->toContain('podcast_topic_name_uams_health_talk: the clinical_condition blueprint has no such field')
+        ->toContain('condition_values_to_check')
+        ->toContain('cta: 3 CTA bars, more than the field allows (2)');
+});
