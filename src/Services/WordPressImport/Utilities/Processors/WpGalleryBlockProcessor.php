@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Log;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Tiptap\SetMarkupNonce;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\BardContentAccumulator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ImageProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogContextHelper;
 
@@ -58,7 +59,7 @@ class WpGalleryBlockProcessor implements BlockProcessorInterface
 
         // Check if this is a wp:gallery comment
         $canProcess = \preg_match(
-            '/^wp:gallery\s*({.*?})\s*$/',
+            '/^wp:gallery(?:\s*{.*})?\s*$/',
             \trim($node->nodeValue)
         ) === 1;
 
@@ -186,6 +187,7 @@ class WpGalleryBlockProcessor implements BlockProcessorInterface
 
         // Initialize array to store processed image paths
         $imagePaths = [];
+        $lostImages = [];
 
         // Loop through each image ID to import images
         foreach ($imageIds as $imageId) {
@@ -212,8 +214,13 @@ class WpGalleryBlockProcessor implements BlockProcessorInterface
             if ($assetPath !== null && $assetPath !== '') {
                 // Add successfully imported image path to results
                 $imagePaths[] = $assetPath;
+            } else {
+                $lostImages[] = $this->imageHtml($imageId, $figureNode, $doc);
             }
         }
+
+        // Name each image that did not import (#1408)
+        BardContentAccumulator::reportDroppedImages(\implode('', $lostImages));
 
         // Check if we have enough valid images for a gallery
         if (\count($imagePaths) < 2) {
@@ -236,8 +243,16 @@ class WpGalleryBlockProcessor implements BlockProcessorInterface
                 $logData['context']
             );
 
-            // Return null for insufficient images
-            return null;
+            // A gallery needs two images, so one alone is stored as an image (#1408)
+            return [
+                'html' => $imagePaths === [] ? '' : \sprintf(
+                    '<div data-set-type="image"%s data-set-attr-image="%s" data-set-attr-align="aligncenter"></div>',
+                    SetMarkupNonce::attribute(),
+                    \htmlspecialchars($imagePaths[0])
+                ),
+                'processedNode' => $figureNode,
+                'skipCount' => 2,
+            ];
         }
 
         // Create the gallery values array
@@ -312,11 +327,11 @@ class WpGalleryBlockProcessor implements BlockProcessorInterface
         // Create XPath instance for querying
         $xpath = new DOMXPath($doc);
 
-        // Find all img elements with data-id attributes. query() returns false
-        // only for a malformed expression or context node, which this constant
-        // expression and in-document node cannot be.
+        // Find all img elements. A gallery made of Image blocks has the ID in the class
+        // alone (#1408). query() returns false only for a malformed expression or
+        // context node, which this constant expression and in-document node cannot be.
         $imgNodes = $xpath->query(
-            './/img[@data-id]',
+            './/img',
             $figureNode
         );
 
@@ -338,11 +353,37 @@ class WpGalleryBlockProcessor implements BlockProcessorInterface
             if (\is_numeric($dataId)) {
                 // Add the image ID to our array
                 $imageIds[] = $dataId;
+            } elseif (\preg_match('/(?:^|\s)wp-image-(\d+)(?:\s|$)/', $imgNode->getAttribute('class'), $class) === 1) {
+                $imageIds[] = $class[1];
             }
         }
 
         // Return the collected image IDs
         return $imageIds;
+    }
+
+    /**
+     * The HTML of an image in a gallery, to name it by.
+     *
+     * @param  string  $imageId  The WordPress attachment ID
+     * @param  DOMNode  $figureNode  The gallery's figure
+     * @param  DOMDocument  $doc  The document of the figure
+     * @return string The `<img>`, or one with the ID alone when only the block's settings name it
+     */
+    private function imageHtml(
+        string $imageId,
+        DOMNode $figureNode,
+        DOMDocument $doc
+    ): string {
+        $class = "wp-image-{$imageId}";
+
+        foreach ($figureNode instanceof DOMElement ? $figureNode->getElementsByTagName('img') : [] as $image) {
+            if ($image->getAttribute('data-id') === $imageId || \in_array($class, \explode(' ', $image->getAttribute('class')), true)) {
+                return $this->renderNodeHtml($image, $doc);
+            }
+        }
+
+        return '<img class="'.\htmlspecialchars($class).'">';
     }
 
     /**

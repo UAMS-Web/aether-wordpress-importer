@@ -172,12 +172,12 @@ function gallerySet(string $images): string
         .' data-set-attr-more_query="false"></div>';
 }
 
-it('accepts only a one-line wp:gallery comment carrying a JSON object', function (string $html, bool $expected): void {
+it('accepts only a one-line wp:gallery comment, with a JSON object or nothing', function (string $html, bool $expected): void {
     expect((new WpGalleryBlockProcessor)->canProcess(galleryOpeningNode($html), 'default', null))->toBe($expected);
 })->with([
     'block with ids' => ['<!-- wp:gallery {"ids":[1,2]} -->', true],
     'empty object' => ['<!-- wp:gallery {} -->', true],
-    'no attributes' => ['<!-- wp:gallery -->', false],
+    'no attributes' => ['<!-- wp:gallery -->', true],
     'attributes over several lines' => ["<!-- wp:gallery {\"ids\":\n[1,2]} -->", false],
     'closing comment' => ['<!-- /wp:gallery -->', false],
     'another block' => ['<!-- wp:image {"id":1} -->', false],
@@ -291,7 +291,7 @@ it('uses the attachment URL when image uploads are off', function (): void {
     ));
 });
 
-it('warns and returns null when fewer than two images import', function (array $paths, int $count): void {
+it('warns and stores no gallery when fewer than two images import', function (array $paths, int $count, string $html): void {
     $warnings = galleryWarnings();
     $output = new BufferedOutput;
 
@@ -304,15 +304,17 @@ it('warns and returns null when fewer than two images import', function (array $
         'about'
     );
 
-    expect($result)->toBeNull()
+    expect(str_replace(SetMarkupNonce::attribute(), '', is_string($result['html'] ?? null) ? $result['html'] : 'none'))->toBe($html)
+        ->and($result['skipCount'] ?? null)->toBe(2)
+        ->and($result['processedNode'] ?? null)->toBeInstanceOf(DOMElement::class)
         ->and($warnings->getArrayCopy())->toBe([[
             'WpGalleryBlockProcessor::process: Insufficient images for gallery block',
             ['site' => 'default', 'pageSlug' => 'about', 'image_count' => $count, 'expected_minimum' => 2],
         ]]);
 })->with([
-    'one of two imports' => [['1' => 'a.jpg', '2' => null], 1],
-    'a single image' => [['1' => 'a.jpg'], 1],
-    'none import' => [['1' => null, '2' => ''], 0],
+    'one of two imports' => [['1' => 'a.jpg', '2' => null], 1, '<div data-set-type="image" data-set-attr-image="a.jpg" data-set-attr-align="aligncenter"></div>'],
+    'a single image' => [['1' => 'a.jpg'], 1, '<div data-set-type="image" data-set-attr-image="a.jpg" data-set-attr-align="aligncenter"></div>'],
+    'none import' => [['1' => null, '2' => ''], 0, ''],
 ]);
 
 it('warns and returns null when no image ids can be found', function (): void {

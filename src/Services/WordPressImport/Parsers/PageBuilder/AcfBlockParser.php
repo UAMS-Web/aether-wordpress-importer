@@ -1315,6 +1315,22 @@ class AcfBlockParser
 
                     // Advance index by skip count to skip processed nodes
                     $i += $skipCount;
+
+                    // ---
+                    // The count leaves out the whitespace between the block's nodes, so the
+                    // node the block was read from can still be ahead. Read again, it would
+                    // import the files it links to (#1408)
+                    // ---
+                    $used = $result['processedNode'] ?? null;
+                    $next = $nodes->item($i);
+
+                    if (
+                        $used instanceof DOMNode
+                        && $next instanceof DOMNode
+                        && ($next->isSameNode($used) || ($used->parentNode instanceof DOMNode && $next->isSameNode($used->parentNode)))
+                    ) {
+                        $i++;
+                    }
                 } else { // Otherwise
                     // Convert unprocessed comment node to HTML fragment
                     $htmlFragment = BlockProcessorHelper::convertNodeToHtmlFragment($node);
