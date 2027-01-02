@@ -121,6 +121,11 @@ class Set extends Node
                         $integerFields = [
                             'limit',
                         ];
+                    } elseif ($setType === 'image') {
+                        // The width an image prints at, in pixels (#1420)
+                        $integerFields = [
+                            'width',
+                        ];
                     } elseif ($setType === 'table') {
                         // Get boolean fields from data-set-boolean-fields attribute
                         $booleanFieldsAttr = $DOMElement->getAttribute('data-set-boolean-fields');

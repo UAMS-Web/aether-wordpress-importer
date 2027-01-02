@@ -739,3 +739,28 @@ it('adds no alert box to a heading, or where the host app does not define it', f
     expect(texstyleAttrs(texstyleNode('heading', ['level' => 2], [texstyleText('Call 911.')]), '<h2 class="alert alert-danger">Call 911.</h2>'))
         ->toBe(['level' => 2]);
 });
+
+it('keeps the size of a heading that prints as another level', function (string $class, array $expected): void {
+    config()->set('statamic.bard_texstyle.attributes.heading', ['centered' => [], 'size' => []]);
+
+    expect(texstyleAttrs(texstyleNode('heading', ['level' => 4], [texstyleText('Parking')]), "<h4 class=\"{$class}\">Parking</h4>"))
+        ->toBe(['level' => 4, ...$expected]);
+})->with([
+    'the largest' => ['h1', ['size' => 'h1']],
+    'a smaller one, beside a block class' => ['wp-block-heading h5', ['size' => 'h5']],
+    'the smallest, centered' => ['h6 text-center', ['centered' => 'text-center', 'size' => 'h6']],
+    'its own level' => ['h4', []],
+    'no level' => ['h7 h0', []],
+    'a longer class name' => ['h5-title my-h5 sh5 h55', []],
+]);
+
+it('adds no size to a paragraph, or where the host app does not define it', function (): void {
+    texstyleConfigureLooks();
+
+    expect(texstyleAttrs(texstyleNode('heading', ['level' => 4], [texstyleText('Parking')]), '<h4 class="h5">Parking</h4>'))
+        ->toBe(['level' => 4, 'id' => null]);
+
+    config()->set('statamic.bard_texstyle.attributes.paragraph', ['size' => []]);
+
+    expect(texstyleAttrs(texstyleNode('paragraph', [], [texstyleText('Parking')]), '<p class="h5">Parking</p>'))->toBe([]);
+});

@@ -177,6 +177,11 @@ describe('reading set values', function (): void {
         ]);
     });
 
+    it('reads the width of an image as an integer (#1420)', function (): void {
+        expect(setNodeValues('image', ['data-set-attr-align' => 'alignleft', 'data-set-attr-width' => '300']))
+            ->toBe(['type' => 'image', 'align' => 'alignleft', 'width' => 300]);
+    });
+
     it('keeps a people limit that is not a number', function (): void {
         expect(setNodeValues('people', ['data-set-attr-limit' => 'all']))->toBe(['type' => 'people', 'limit' => 'all']);
     });
