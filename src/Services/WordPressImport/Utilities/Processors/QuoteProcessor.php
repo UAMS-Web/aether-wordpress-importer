@@ -363,31 +363,22 @@ class QuoteProcessor implements BlockProcessorInterface
         DOMNode $comment,
         DOMElement $quote
     ): int {
-        $end = self::closingComment($comment) ?? $quote;
-        $length = 2;
+        $length = 1;
+        $quoteLength = $length;
 
-        for ($node = $comment->nextSibling; $node instanceof DOMNode && ! $node->isSameNode($end); $node = $node->nextSibling) {
-            $length++;
-        }
-
-        return $length;
-    }
-
-    /**
-     * The comment that ends a Quote block, or null where the block is never closed.
-     *
-     * @param  DOMNode  $comment  The block's opening comment
-     */
-    private static function closingComment(
-        DOMNode $comment
-    ): ?DOMNode {
         for ($node = $comment->nextSibling; $node instanceof DOMNode; $node = $node->nextSibling) {
+            $length++;
+
+            if ($node->isSameNode($quote)) {
+                $quoteLength = $length;
+            }
+
             if ($node->nodeType === XML_COMMENT_NODE && \trim($node->textContent) === '/wp:quote') {
-                return $node;
+                return $length;
             }
         }
 
-        return null;
+        return $quoteLength;
     }
 
     /**
