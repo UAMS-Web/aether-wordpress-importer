@@ -201,6 +201,10 @@ The `service_line` values apply to a location's service lines, a provider's serv
 
 **College of Medicine has the `college` role**, so the import links it but the Control Panel's service-line picker does not offer it. An editor who removes it cannot select it again there.
 
+## A location's state
+
+A WordPress location's state (`location_state`) imports into the state of the location's `address`. Find-a-Doc's field has the default value `AR`, so WordPress prints `AR` for a location that never had a state saved. Such a location gets `AR` too, when some other part of its address is filled. A state that was saved blank stays blank.
+
 ## A location's Press Ganey IDs
 
 A WordPress location's **Press Ganey Location ID(s)** (`location_press_ganey_ids`, a repeater of `location_press_ganey_id_item` values) import into the location entry's `press_ganey_id` list, one row per ID, in WordPress order and as written. This works the same for a WXR file and the migration API. A location with no ID writes nothing to the field.

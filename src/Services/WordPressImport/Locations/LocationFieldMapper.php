@@ -235,6 +235,11 @@ final class LocationFieldMapper
     ];
 
     /**
+     * The state of an address whose export has no `location_state` row: the field's default, which WordPress prints (#1398).
+     */
+    public const string DEFAULT_STATE = 'AR';
+
+    /**
      * Every entry field `map()` can write, its rich-text handles included (#1190).
      *
      * An overwriting import keeps every stored field it does not write (#1176), so the
@@ -385,6 +390,11 @@ final class LocationFieldMapper
         }
 
         if ($address !== []) {
+            // WordPress answers the field's default only when no row is stored: a blank row stays blank
+            if (! \array_key_exists('location_state', $meta)) {
+                $address[self::ADDRESS['location_state']] = self::DEFAULT_STATE;
+            }
+
             $data['address'] = [...$address, 'preset' => 'american'];
         }
 
