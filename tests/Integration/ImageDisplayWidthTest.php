@@ -38,7 +38,7 @@ function displayWidthImageSet(array $handles): void
     )]);
 
     Fieldset::shouldReceive('exists')->with('aether-page-builder::uamsweb_set_image')->andReturn(true);
-    Fieldset::shouldReceive('find')->with('aether-page-builder::uamsweb_set_image')->andReturn($fieldset);
+    Fieldset::shouldReceive('findOrFail')->with('aether-page-builder::uamsweb_set_image')->andReturn($fieldset);
 }
 
 /**
@@ -66,6 +66,7 @@ it('keeps the width WordPress states for an image', function (string $attributes
 })->with([
     'a style' => ['style="width:417px;height:auto"', 417],
     'a style after another property' => ['style="height: auto; WIDTH : 209.5PX !important"', 210],
+    'a style with a small fraction' => ['style="width:417.4px"', 417],
     'a style before the attribute' => ['width="300" style="width:232px"', 232],
     'an attribute' => ['width="300" height="200"', 300],
     'an attribute with its unit' => ['width=" 300px "', 300],
