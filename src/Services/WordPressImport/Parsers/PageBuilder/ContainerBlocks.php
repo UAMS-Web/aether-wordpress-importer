@@ -109,7 +109,7 @@ final class ContainerBlocks
 
             if ($node instanceof DOMElement && self::hasClass($node, self::CLASSES)) {
                 self::convertSummary($node);
-                \array_push($blocks, ...self::blocks($node));
+                \array_push($blocks, ...self::background($node), ...self::blocks($node));
 
                 continue;
             }
@@ -153,9 +153,12 @@ final class ContainerBlocks
     ): array {
         $document = $picture->ownerDocument;
 
-        // A Media & Text block can hold a video file in place of a picture
+        // A Cover block can show its picture as a background, and a Media & Text block can
+        // hold a video file in place of a picture
         if (! $document instanceof DOMDocument || ($picture->nodeName !== 'img' && $picture->getElementsByTagName('img')->length === 0)) {
-            return [$picture];
+            $background = self::background($picture);
+
+            return $background === [] ? [$picture] : $background;
         }
 
         $figure = $picture;
@@ -166,6 +169,32 @@ final class ContainerBlocks
         }
 
         return [$document->createComment(' wp:image {} '), $figure, $document->createComment(' /wp:image ')];
+    }
+
+    /**
+     * The picture an element has as its background, as an Image block.
+     *
+     * @param  DOMElement  $element  The element
+     * @return list<DOMNode> The block's nodes, or none when it has no such picture
+     */
+    private static function background(
+        DOMElement $element
+    ): array {
+        $image = $element->ownerDocument?->createElement('img');
+
+        if (! $image instanceof DOMElement || \preg_match('~background-image:\s*url\(([^)]+)\)~', $element->getAttribute('style'), $address) !== 1) {
+            return [];
+        }
+
+        $image->setAttribute('src', $address[1]);
+        $image->setAttribute('alt', $element->getAttribute('aria-label'));
+
+        // The attachment's id, which finds the file whatever its address
+        if (\preg_match('~\bwp-image-\d+\b~', $element->getAttribute('class'), $id) === 1) {
+            $image->setAttribute('class', $id[0]);
+        }
+
+        return self::picture($image);
     }
 
     /**
