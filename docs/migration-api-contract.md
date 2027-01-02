@@ -159,11 +159,16 @@ Recorded here rather than deleted because the shape recurs: a comparison working
 | --- | --- |
 | A same-site upload image URL resolves to no record read, by `XpathHelper::findAttachmentByUrl()` | The image pipeline prefers a `src` match over the class id, and falls back to a basename search across every attachment. An image the narrowed set cannot resolve could resolve in a full read. |
 | A same-site permalink matches no item read, attachments included, by its link or by the slug its last segment names | An attachment's own page is a permalink like a page's, and cannot be told apart without the attachment items. The slug half follows `LinkProcessor`'s structure match, which is how a link to a draft resolves when the draft's `<link>` is `?p=N`. |
+| A named reference is not served, or no reference is | An image would be emptied on a page that still shows it. Only the whole collection, whose size the API states and the client checks, shows that WordPress has no such attachment (#1400). |
 | The reference requests would cost as many as reading every attachment | Nothing is lost by reading them all, so the full read is chosen. The inventory in `counts.by_post_type` is used for the estimate. |
 
 Each request is bounded by count and by encoded size: a path is encoded into the query string at up to three times its length, and a hundred long paths measure over 8 KB, past Apache's and nginx's default request-line limits, which would answer `414` and abort the run.
 
-A named reference whose attachment the site does not serve is reported as `unserved_attachment_reference`, and a fallback caused by an unresolved reference as `attachment_read_widened`, both under the `migration_api` warnings. An unscoped run reads every attachment, as before, and records no `attachments` block.
+**No `modified_after` cutoff reaches the attachment read, or the read of any other type the run only looks items up in** (reusable blocks, tables and menu items, and a knowledge base's pages): the cutoff limits what the run imports. An unscoped run reads the first four whole too. Before #1400 the cutoff went into every read, so an image that had not itself changed was not served, and the changed page that shows it lost it.
+
+A run whose full read serves no attachment at all stops before it imports anything, when `counts.by_post_type` says the site holds some.
+
+A named reference that the whole collection lacks is an attachment WordPress no longer has. It is reported as `unserved_attachment_reference`, and a fallback caused by an unresolved reference as `attachment_read_widened`, both under the `migration_api` warnings. An unscoped run reads every attachment, as before, and records no `attachments` block.
 
 **The reference shapes.** Enumerated by reading every place in `src/` that selects an `attachment` item: the id, URL and permalink lookups in `XpathHelper`, `DisabledUploadHandlingTrait`, `KbEntryCreator` and `LinkProcessor`, traced back to the field that feeds each one. Measured against the code at `582bddb` on 2026-09-25, not against the exports, with `AdvertEntryCreator` (wordpress-importer-archive#1216) added when the branch was synced after it. **A creator added later that reads an id from a new meta key still has its ids fetched, since every integer in every meta value is a candidate, but it is not reported when unserved until the key is named here.**
 

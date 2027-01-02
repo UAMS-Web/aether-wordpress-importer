@@ -171,7 +171,9 @@ class WxrMaterializer
      * Fetch a site's content and write it as WXR part files.
      *
      * @param  int|null  $site  The network site id to read, when scoping is needed
-     * @param  string|null  $modifiedAfter  Restrict to posts modified after this timestamp
+     * @param  string|null  $modifiedAfter  Restrict what is imported to posts modified after this
+     *                                      timestamp. The types the import only looks items up
+     *                                      in, such as attachments, are still read whole
      * @param  list<string>  $consumedOptions  Option names this run has already read, so a
      *                                         row that was consumed is not reported as stranded
      * @param  string|null  $contentType  The one post type this run imports, which narrows the
@@ -335,10 +337,16 @@ class WxrMaterializer
         }
 
         foreach ($readOrder as $postType) {
-            $query = $modifiedAfter === null ? [] : ['modified_after' => $modifiedAfter];
+            // The cutoff limits what the run imports. A type the import looks items up in is read
+            // whole: an unchanged image, menu item, table or reusable block left out of the export
+            // reads as one that does not exist, and the changed page that uses it loses it.
+            // Post types are strings, so strict and loose comparison agree.
+            // @pest-mutate-ignore: TrueToFalse
+            $lookedUp = $postType !== $contentType && \in_array($postType, $companions ?? ContentTypeReads::BODY_COMPANIONS, true);
+            $query = $modifiedAfter === null || $lookedUp ? [] : ['modified_after' => $modifiedAfter];
 
             $records = $collector instanceof AttachmentReferenceCollector && $postType === 'attachment'
-                ? $this->attachmentsByReference($client, $collector, $itemLinks, $itemSlugs, $query, $channel)
+                ? $this->attachmentsByReference($client, $collector, $itemLinks, $itemSlugs, $channel)
                 : $client->paginate('posts/'.$postType, null, $query);
 
             foreach ($records as $post) {

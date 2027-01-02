@@ -2034,6 +2034,10 @@ class PageEntryCreator extends BaseEntryCreator
                     // Set subsection child flag to true
                     $isSubsectionChild = true;
                 }
+            } else {
+                // A run limited to changed pages does not carry an unchanged parent, so the
+                // page an earlier run imported from it answers instead
+                $isSubsectionChild = $this->importedPageIsSubsection($parentId, $xmlParser->getBaseBlogUrl());
             }
         }
 
@@ -2051,6 +2055,33 @@ class PageEntryCreator extends BaseEntryCreator
             // Set title_options to graphic
             $data['title_options'] = 'graphic';
         }
+    }
+
+    /**
+     * Whether the page an earlier run imported from a WordPress page starts a subsection.
+     *
+     * @param  string  $postId  The WordPress page id
+     * @param  string  $siteUrl  The export's `wp:base_blog_url`
+     * @return bool True when such an entry exists and has `subsection` on
+     */
+    private function importedPageIsSubsection(
+        string $postId,
+        string $siteUrl
+    ): bool {
+        $sourceSite = WordPressSource::siteKey($siteUrl);
+        $id = WordPressSource::id($postId);
+
+        // Without both, the id could name another site's page
+        if ($sourceSite === null || $id === null) {
+            return false;
+        }
+
+        $query = EntryQueryHelper::query();
+        $query->where('collection', 'pages');
+        WordPressSource::constrain($query, $id, WordPressSource::POST, $sourceSite);
+        $parent = $query->first();
+
+        return $parent instanceof Entry && $parent->get('subsection') === true;
     }
 
     /**
