@@ -24,9 +24,9 @@ it('leaves out a hidden block and keeps the blocks around it as they are', funct
     ]);
 })->with([
     'hidden everywhere' => [
-        "<!-- wp:paragraph {\"metadata\":{\"blockVisibility\":false}} -->\n<p>Secret &amp; <em>old</em>\n text</p>\n<!-- /wp:paragraph -->",
+        "<!-- wp:paragraph {\"metadata\":{\"blockVisibility\":false}} -->\n<p>Secret &amp; <em>old</em>\n &quot;text&quot;</p>\n<!-- /wp:paragraph -->",
         'paragraph',
-        'Secret & old text',
+        'Secret & old "text"',
     ],
     'hidden on all three sizes' => [
         '<!-- wp:paragraph {"metadata":{"blockVisibility":{"viewport":{"desktop":false,"tablet":false,"mobile":false}}}} --><p>Secret</p><!-- /wp:paragraph -->',
@@ -60,6 +60,17 @@ it('quotes no more than the first 100 characters of a block', function (): void 
 
     expect(data_get(HiddenBlocks::split('<!-- wp:paragraph {"metadata":{"blockVisibility":false}} --><p>'.$text.'</p><!-- /wp:paragraph -->'), 'hidden.0.text'))
         ->toBe(str_repeat('é', 100));
+});
+
+it('quotes nothing from a text that is not UTF-8', function (): void {
+    expect(HiddenBlocks::split("<!-- wp:paragraph {\"metadata\":{\"blockVisibility\":false}} --><p>caf\xE9</p><!-- /wp:paragraph -->")['hidden'])
+        ->toBe([['block' => 'paragraph', 'text' => '', 'hidden_on' => 'mobile, tablet, desktop']]);
+});
+
+it('leaves out nothing for a closing comment that says hidden', function (): void {
+    $content = '<!-- wp:paragraph --><p>Text</p><!-- /wp:paragraph {"metadata":{"blockVisibility":false}} --><p>After</p>';
+
+    expect(HiddenBlocks::split($content))->toBe(['content' => $content, 'hidden' => [], 'partly_hidden' => []]);
 });
 
 it('leaves out only the hidden blocks inside a visible container', function (): void {

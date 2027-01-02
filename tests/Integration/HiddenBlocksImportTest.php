@@ -115,6 +115,14 @@ it('reads an item without its hidden blocks, and names each once', function (Clo
     'found by its post id' => [static fn (string $path, string $type): mixed => XpathHelper::findItemByPostId($path, '7', $type)],
 ])->with(['page', 'post', 'wp_block']);
 
+it('names two blocks whose texts are equal only as numbers', function (): void {
+    $block = '<!-- wp:paragraph {"metadata":{"blockVisibility":false}} --><p>%s</p><!-- /wp:paragraph -->';
+
+    XpathHelper::findItemByPostId(hiddenBlocksExport(sprintf($block, '10').sprintf($block, '10.0')), '7', 'page');
+
+    expect(array_column(ImportWarningManager::getWarnings('content', 'hidden_blocks_not_imported'), 'text'))->toBe(['10', '10.0']);
+});
+
 it('names no block of an item it only counts', function (): void {
     $path = hiddenBlocksExport('<!-- wp:spacer {"metadata":{"blockVisibility":false}} /-->');
 

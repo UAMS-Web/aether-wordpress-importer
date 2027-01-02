@@ -48,6 +48,9 @@ class HiddenBlocks
 
         // Nearly every item holds no such setting, and is left as it was read
         if (! \str_contains($content, 'blockVisibility')) {
+            // Splitting such an item gives back the same content, so this only saves time
+            // owner: @joshdaugherty, review: 2027-06-30
+            // @pest-mutate-ignore: RemoveEarlyReturn
             return;
         }
 
@@ -185,7 +188,7 @@ class HiddenBlocks
      * Names the screen sizes a block is hidden on.
      *
      * @param  mixed  $attributes  The block's attributes
-     * @return list<string> Every size for a block hidden everywhere, and none for a visible one
+     * @return array<int, string> Every size for a block hidden everywhere, and none for a visible one
      */
     private static function hiddenSizes(
         mixed $attributes
@@ -197,10 +200,10 @@ class HiddenBlocks
             return self::SIZES;
         }
 
-        return \array_values(\array_filter(
+        return \array_filter(
             self::SIZES,
             static fn (string $size): bool => data_get($visibility, 'viewport.'.$size) === false
-        ));
+        );
     }
 
     /**
