@@ -30,6 +30,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processo
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\ImageProcessor\HtmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\ImageProcessor\ImageProcessingStepInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\ImageProcessor\LinkExtractor;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\ImageProcessor\MediaCreditSwitch;
 use UAMSWeb\Aether\WordPressImporter\Tests\StatamicTestCase;
 
 uses(StatamicTestCase::class);
@@ -94,7 +95,7 @@ afterEach(function (): void {
 it('builds the default pipeline in order', function (): void {
     $steps = (new ReflectionProperty(ImageProcessor::class, 'processors'))->getValue(new ImageProcessor);
 
-    expect(\is_array($steps) ? \array_map(static fn (mixed $step): string => \is_object($step) ? $step::class : \gettype($step), $steps) : null)->toBe([
+    expect(\is_array($steps) ? \array_map(get_debug_type(...), $steps) : null)->toBe([
         HtmlParser::class,
         AssetImporterProcessor::class,
         AlignmentExtractor::class,
@@ -102,11 +103,12 @@ it('builds the default pipeline in order', function (): void {
         AltTextProcessor::class,
         DisplayWidthExtractor::class,
         LinkExtractor::class,
+        MediaCreditSwitch::class,
         BardSetBuilder::class,
     ]);
 });
 
-it('hands each step the context the previous one returned, with the call\'s inputs', function (): void {
+it("hands each step the context the previous one returned, with the call's inputs", function (): void {
     $first = new ImageProcessorPipelineRecordingStep(['parsed' => true]);
     $last = new ImageProcessorPipelineRecordingStep(['imageSet' => ['type' => 'set']]);
 
@@ -244,7 +246,7 @@ it('imports through the importer, with no fallback url, when uploads are enabled
         ->and($output->fetch())->toBe('');
 });
 
-it('carries neither the image\'s nor its figure\'s id into the image set (#374)', function (): void {
+it("carries neither the image's nor its figure's id into the image set (#374)", function (): void {
     $importer = $this::createStub(AssetImporter::class);
     $importer->method('getUploadImages')->willReturn(true);
     $importer->method('importImage')->willReturn('images/a.jpg');

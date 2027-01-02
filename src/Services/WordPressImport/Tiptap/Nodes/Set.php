@@ -122,8 +122,9 @@ class Set extends Node
                             'limit',
                         ];
                     } elseif ($setType === 'image') {
-                        // Whether its link opens in a new tab (#1406)
+                        // Whether its credit prints (#1428), and whether its link opens in a new tab (#1406)
                         $booleanFields = [
+                            'display_media_credit',
                             'link_target',
                         ];
                         // The width an image prints at, in pixels (#1420)

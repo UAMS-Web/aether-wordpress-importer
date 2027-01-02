@@ -18,6 +18,7 @@ use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkHelp
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LogContextHelper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\ProcessingContext;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\ImageProcessor\MediaCreditSwitch;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\ShortcodeProcessor;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\VideoIframes;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\WpAutoP;
@@ -783,6 +784,11 @@ class GalleryParser
             'more_query' => $fields['moreQuery'],
             'enabled' => true,
         ];
+
+        // Keep the credit off, as on WordPress, when an editor saves the page (#1428)
+        if (MediaCreditSwitch::isIn(MediaCreditSwitch::GALLERY_BLOCK)) {
+            $result[MediaCreditSwitch::FIELD] = false;
+        }
 
         // ---
         // Add optional description field if present
