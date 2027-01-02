@@ -128,27 +128,30 @@ class WpDetailsBlockProcessor implements BlockProcessorInterface
         string $innerContent,
         DOMNode $node
     ): string {
+        // Convert summary tags to headings in inner content
+        return $this->convertSummaryToHeading(
+            $innerContent,
+            $this->summaryHeadingLevel($node)
+        );
+    }
+
+    /**
+     * The heading level the summary of a Details block takes.
+     *
+     * @param  DOMNode  $node  The block's comment or element
+     * @return int One level below the heading before the block, at most 6, or 2 when none precedes it
+     */
+    public function summaryHeadingLevel(
+        DOMNode $node
+    ): int {
         // Find the first preceding heading level
         $precedingHeadingLevel = $this->findFirstPrecedingHeadingLevel(
             $node
         );
 
-        // Determine heading level for summary tags
-        $summaryHeadingLevel = $precedingHeadingLevel === null
-            ? 2 // Default to H2 if no preceding heading
-            : \min(
-                // convertSummaryToHeading() clamps to h6 again, so raising this
-                // cap does not change the result
-                // @pest-mutate-ignore: IncrementInteger
-                6,
-                $precedingHeadingLevel + 1
-            ); // One level lower than preceding heading, max H6
-
-        // Convert summary tags to headings in inner content
-        return $this->convertSummaryToHeading(
-            $innerContent,
-            $summaryHeadingLevel
-        );
+        return $precedingHeadingLevel === null
+            ? 2
+            : \min(6, $precedingHeadingLevel + 1);
     }
 
     /**
@@ -214,21 +217,10 @@ class WpDetailsBlockProcessor implements BlockProcessorInterface
             // ---
             // @pest-mutate-ignore: InstanceOfToTrue
             if ($currentNode instanceof DOMElement) {
-                // Check if this is a heading element (h1-h6)
-                // Check if element is a heading tag
-                if (
-                    \preg_match(
-                        '/^h[1-6]$/i',
-                        $currentNode->nodeName
-                    ) === 1
-                ) {
-                    // Extract heading level from tag name (h1 = 1, h2 = 2, etc.)
-                    $level = (int) \substr(
-                        $currentNode->nodeName,
-                        1
-                    );
+                // Check the element, and the headings a container before the block holds
+                $level = self::lastHeadingLevel($currentNode);
 
-                    // Return the heading level
+                if ($level !== null) {
                     return $level;
                 }
             }
@@ -237,7 +229,38 @@ class WpDetailsBlockProcessor implements BlockProcessorInterface
             $currentNode = $currentNode->previousSibling;
         }
 
-        // Return null if no heading found
+        // Look before the container that holds the block (#1405), up to the document
+        return $node->parentNode instanceof DOMElement
+            ? $this->findFirstPrecedingHeadingLevel($node->parentNode)
+            : null;
+    }
+
+    /**
+     * The level of an element, or of the last heading it holds. The headings of a Details
+     * block are passed over, since the block after it is not one of its parts.
+     *
+     * @param  DOMElement  $element  The element
+     * @return ?int The level, 1 to 6, or null when it holds no heading
+     */
+    private static function lastHeadingLevel(
+        DOMElement $element
+    ): ?int {
+        if (\preg_match('/^h([1-6])$/i', $element->nodeName, $heading) === 1) {
+            return (int) $heading[1];
+        }
+
+        if ($element->nodeName === 'details') {
+            return null;
+        }
+
+        for ($child = $element->lastElementChild; $child instanceof DOMElement; $child = $child->previousElementSibling) {
+            $level = self::lastHeadingLevel($child);
+
+            if ($level !== null) {
+                return $level;
+            }
+        }
+
         return null;
     }
 

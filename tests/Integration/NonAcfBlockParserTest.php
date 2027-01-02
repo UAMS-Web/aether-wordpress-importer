@@ -401,7 +401,7 @@ it('hands an unclaimed block to the common processors', function (): void {
     $result = nonAcfParseAt(nonAcfParser(), nonAcfNodes('<!-- wp:quote --><blockquote class="wp-block-quote"><p>Said.</p></blockquote><!-- /wp:quote --><p>After</p>'), 0, $accumulator);
 
     expect($result['processed'] ?? null)->toBeTrue()
-        ->and($result['skipCount'] ?? null)->toBe(2)
+        ->and($result['skipCount'] ?? null)->toBe(3)
         ->and($accumulator)->toHaveCount(1)
         ->and((string) json_encode($accumulator))->toContain('Said.');
 });

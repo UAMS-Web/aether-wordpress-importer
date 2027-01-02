@@ -186,6 +186,12 @@ it('imports a quote inside an HTML block and inside a section', function (): voi
         ->and(classicLooksLines(classicLooksPage('', '<blockquote>One</blockquote>')))->toBe(['pull_quote One', 'paragraph End']);
 });
 
+it('imports a quote typed inside a Group block as a quote', function (): void {
+    $group = '<!-- wp:group --><div class="wp-block-group"><p>Before</p><blockquote>One</blockquote></div><!-- /wp:group -->';
+
+    expect(classicLooksLines(classicLooksPage($group)))->toBe(['paragraph Before', 'pull_quote One', 'paragraph End']);
+});
+
 it('keeps the text of a quote after blocks that close themselves or end', function (): void {
     $blocks = '<!-- wp:spacer /--><!-- wp:paragraph --><p>Before</p><!-- /wp:paragraph -->';
 

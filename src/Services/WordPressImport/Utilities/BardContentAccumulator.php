@@ -695,25 +695,62 @@ final class BardContentAccumulator
     }
 
     /**
+     * Reports each image left in HTML that is about to be parsed as text, which drops it.
+     *
+     * @param  string  $html  The HTML, in which an imported image is a set and no `<img>`
+     */
+    public static function reportDroppedImages(
+        string $html
+    ): void {
+        foreach (self::imageTags($html) as $image) {
+            self::reportImage($image, 'An image in the content did not import.');
+        }
+    }
+
+    /**
+     * The `<img>` tags in HTML, without those in a comment.
+     *
+     * @param  string  $html  The HTML
+     * @return list<string> The tags, in order
+     */
+    private static function imageTags(
+        string $html
+    ): array {
+        // A block's comment can hold an `<img>` in its attributes, and an attribute a `>`
+        \preg_match_all('~<!--.*?-->(*SKIP)(*FAIL)|<img\b(?:[^>"\']|"[^"]*"|\'[^\']*\')*+>~is', $html, $images);
+
+        return $images[0];
+    }
+
+    /**
      * Reports an image in the content that was not imported, naming the page.
      *
-     * @param  string  $image  The image's HTML
+     * @param  string  $image  The image's HTML, or that of a figure with one or more images
      * @param  string  $reason  Why it was not imported
      */
     private static function reportImage(
         string $image,
         string $reason
     ): void {
-        ImportWarningManager::addWarning(
-            'content',
-            'images_not_imported',
-            [
-                'page_link' => ProcessingContext::getWordPressPageLink() ?? '',
-                'content_snippet' => \mb_substr($image, 0, 100)
-                    .(\mb_strlen($image) > 100 ? '...' : ''),
-                'reason' => $reason,
-            ]
-        );
+        // A gallery holds more images than the snippet of the gallery shows
+        foreach ([$image, ...\array_slice(self::imageTags($image), 1)] as $html) {
+            // Keep the address whole: it finds the image, and a warning that reads like an
+            // earlier one is dropped. An image written into the page has none to keep
+            $length = \preg_match('~^.*?<img\b(?:[^>"\']|"[^"]*"|\'[^\']*\')*?\ssrc=(["\'])(?!data:).*?\1~isu', $html, $start) === 1
+                ? \max(100, \mb_strlen($start[0]))
+                : 100;
+
+            ImportWarningManager::addWarning(
+                'content',
+                'images_not_imported',
+                [
+                    'page_link' => ProcessingContext::getWordPressPageLink() ?? '',
+                    'content_snippet' => \mb_substr($html, 0, $length)
+                        .(\mb_strlen($html) > $length ? '...' : ''),
+                    'reason' => $reason,
+                ]
+            );
+        }
     }
 
     /**

@@ -13,6 +13,7 @@ use Statamic\Entries\Entry as StatamicEntry;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Blocks\EmbeddedFormParser;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\PageBuilder\ContainerBlocks;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\PageBuilder\PageBuilderParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\XmlParser;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\Processors\ShortcodeProcessor;
@@ -987,10 +988,9 @@ class ContentProcessor
         // Check if content should be processed with PageBuilderParser (has ACF blocks or
         // uses landing_page blueprint) and collection supports page builder.
         //
-        // Note: wp:group blocks are unwrapped during DOM processing by
-        // WpGroupBlockProcessor (used by both PageBuilderParser via NonAcfBlockParser and
-        // TextProcessor for Bard content). This preserves group attributes
-        // (like align="wide") for table alignment functionality.
+        // Note: ContainerBlocks unwraps wp:group and the other blocks that hold blocks
+        // for the page builder, and WpGroupBlockProcessor does so for Bard content,
+        // where group attributes (like align="wide") set a table's alignment.
         // ---
         if (
             $asPageBuilder
@@ -1006,6 +1006,10 @@ class ContentProcessor
                 )
             )
         ) {
+            // Bring the blocks inside a Group, Columns, Details, Media & Text or Cover
+            // block to the top, where the walk below converts them (#1405)
+            ContainerBlocks::unwrap($body);
+
             // Read a quote typed in the Classic editor as a Quote block
             ClassicQuotes::mark($body);
 

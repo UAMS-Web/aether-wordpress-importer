@@ -201,3 +201,26 @@ it('names an image that did not import by the first 100 characters of its HTML',
     'all of it' => [100, str_repeat('0123456789', 10)],
     'more than that' => [101, str_repeat('0123456789', 10).'...'],
 ]);
+
+it('names each image left in text by its whole address, without one in a comment', function (): void {
+    $address = 'https://example.test/'.str_repeat('long-folder-name/', 8);
+    $near = '<img src="/near.png" alt="'.str_repeat('0123456789', 11).'">';
+
+    BardContentAccumulator::reportDroppedImages("<!-- <img src=\"/old.png\"> --><p title=\"a\">A<img title=\"a > b\" src=\"{$address}one.png\" alt=\"\"></p>{$near}");
+
+    expect(array_column(accumulatorWarnings(), 'content_snippet'))->toBe([
+        "<img title=\"a > b\" src=\"{$address}one.png\"...",
+        substr($near, 0, 100).'...',
+    ]);
+});
+
+it('names every image of a gallery that did not import', function (): void {
+    $content = [];
+    BardContentAccumulator::addFailedImage(accumulatorRoot(''), '<figure><img src="/one.png"><img src="/two.png"><img src="/three.png"></figure>', $content, new AccumulatedHtmlParser);
+
+    expect(array_column(accumulatorWarnings(), 'content_snippet'))->toBe([
+        '<figure><img src="/one.png"><img src="/two.png"><img src="/three.png"></figure>',
+        '<img src="/two.png">',
+        '<img src="/three.png">',
+    ]);
+});
