@@ -23,7 +23,7 @@ class BardSetBuilder implements ImageProcessingStepInterface
      * using context data. Includes the caption field even if empty to align with
      * Statamic's behavior. Logging is omitted to minimize verbosity.
      *
-     * @param  array<int|string, mixed>  $context  Processing context with 'imagePath', 'align', 'caption', 'altOverride'
+     * @param  array<int|string, mixed>  $context  Processing context with 'imagePath', 'align', 'caption', 'altOverride', 'link'
      * @param  string  $site  Statamic site handle
      * @param  AssetImporter  $assetImporter  Instance for importing images
      * @param  OutputInterface  $output  Console output
@@ -66,6 +66,11 @@ class BardSetBuilder implements ImageProcessingStepInterface
             && $context['altOverride'] !== ''
         ) {
             $values['alt_override'] = $context['altOverride'];
+        }
+
+        // Add the link around the image, which LinkExtractor leaves out when there is none to keep (#1406)
+        if (\is_array($context['link'] ?? null)) {
+            $values = [...$values, ...$context['link']];
         }
 
         $set = [

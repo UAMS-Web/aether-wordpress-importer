@@ -1756,16 +1756,16 @@ describe('an image nested in content', function (): void {
         expect(textProcessorForBard('<p>A</p>'))->toBe([textProcessorForBardParagraph('A')]);
     });
 
-    it('imports an image in a link or an inline element, without the link', function (string $html): void {
+    it('imports an image in an inline element alone, and one in a link with the link (#1406)', function (string $html, string $image): void {
         $fakes = textProcessorForBardFakes();
 
         $content = textProcessorForBard($html);
 
-        expect(array_column($fakes['image']->calls, 'html'))->toBe(['<img src="a.jpg">'])
+        expect(array_column($fakes['image']->calls, 'html'))->toBe([$image])
             ->and(array_map(textProcessorForBardSummary(...), $content))->toBe(['set:image', 'paragraph: Text']);
     })->with([
-        'a link' => ['<p><a href="https://example.edu/a.jpg"><img src="a.jpg"></a> Text</p>'],
-        'strong text' => ['<p><strong><img src="a.jpg"></strong> Text</p>'],
+        'a link' => ['<p><a href="https://example.edu/a.jpg"><img src="a.jpg"></a> Text</p>', '<a href="https://example.edu/a.jpg"><img src="a.jpg"></a>'],
+        'strong text' => ['<p><strong><img src="a.jpg"></strong> Text</p>', '<img src="a.jpg">'],
     ]);
 
     it('adds no paragraph for whitespace around an image', function (): void {

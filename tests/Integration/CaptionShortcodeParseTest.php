@@ -218,11 +218,11 @@ describe('content it cannot use', function (): void {
 });
 
 describe('what ImageProcessor receives', function (): void {
-    it('receives the image alone', function (string $content): void {
-        expect(captionImageArguments($content)[0])->toBe('<img src="https://example.com/a.jpg">');
+    it('receives the image alone, or in its link (#1406)', function (string $content, string $image = '<img src="https://example.com/a.jpg">'): void {
+        expect(captionImageArguments($content)[0])->toBe($image);
     })->with([
         'bare, with text' => ['<img src="https://example.com/a.jpg"> Text'],
-        'linked, with text' => ['<a href="https://example.com/"><img src="https://example.com/a.jpg"></a> Text'],
+        'linked, with text' => ['<a href="https://example.com/"><img src="https://example.com/a.jpg"></a> Text', '<a href="https://example.com/"><img src="https://example.com/a.jpg"></a>'],
         'the first of two' => ['<img src="https://example.com/a.jpg"><img src="https://example.com/b.jpg">'],
     ]);
 

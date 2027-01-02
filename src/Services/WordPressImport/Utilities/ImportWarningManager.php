@@ -200,9 +200,10 @@ class ImportWarningManager
                     return;
                 }
             }
-        } elseif ($category === 'content' && ($type === 'find_a_doc_unresolved_term' || $type === 'find_a_doc_revision_resolved')) {
+        } elseif ($category === 'content' && \in_array($type, ['find_a_doc_unresolved_term', 'find_a_doc_revision_resolved', 'picture_links_not_kept', 'picture_links_without_name'], true)) {
             // A page's blocks can name the same region or location type, so a term nothing
-            // carries is reported once per page (#931), and so is a revision resolved through its parent (#1068)
+            // carries is reported once per page (#931), and so is a revision resolved through its parent (#1068).
+            // More than one pass can read the same linked picture (#1406)
             if (\in_array($data, $existingWarnings, true)) {
                 return;
             }
