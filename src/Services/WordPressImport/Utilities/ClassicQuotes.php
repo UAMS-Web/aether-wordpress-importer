@@ -231,9 +231,13 @@ class ClassicQuotes
 
         $line = $cite->parentNode ?? $quote;
 
+        $before = $cite->previousSibling;
+
         // Drop the line breaks that set the author apart from the text
-        while (($before = $cite->previousSibling) !== null && self::letters($before->textContent) === '') {
-            $line->removeChild($before);
+        while ($before !== null && self::letters($before->textContent) === '') {
+            $blank = $before;
+            $before = $before->previousSibling;
+            $line->removeChild($blank);
         }
 
         $quote->appendChild($cite);
