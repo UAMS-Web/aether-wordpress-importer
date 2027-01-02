@@ -859,6 +859,12 @@ class BardTexstyleAttributeMapper
             $attributes['lead'] = 'lead';
         }
 
+        // Check if a paragraph stands in the red alert box
+        if ($isParagraph && self::isDangerAlert($element)) {
+            // Add the kind of the box; the site prints its classes
+            $attributes['alert'] = 'danger';
+        }
+
         // ---
         // Extract id attribute for applicable elements
         // ---
@@ -1028,6 +1034,20 @@ class BardTexstyleAttributeMapper
 
         // No part of the element gives all of its text the look
         return false;
+    }
+
+    /**
+     * Whether an element is a red alert box, which needs both of its classes.
+     *
+     * @param  DOMElement  $element  The DOM element
+     */
+    private static function isDangerAlert(
+        DOMElement $element
+    ): bool {
+        return \array_diff(
+            ['alert', 'alert-danger'],
+            self::splitWhitespaceClasses($element->getAttribute('class'))
+        ) === [];
     }
 
     /**

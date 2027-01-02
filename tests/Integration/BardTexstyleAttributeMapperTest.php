@@ -712,3 +712,30 @@ it('adds neither look where the host app does not define it', function (): void 
     expect(texstyleAttrs(texstyleNode('paragraph', [], [texstyleText('Welcome')]), '<p class="text-center lead">Welcome</p>'))
         ->toBe(['id' => null]);
 });
+
+it('keeps the red alert box around a paragraph, and no class name of it', function (string $html, array $expected): void {
+    texstyleConfigureLooks();
+    config()->set('statamic.bard_texstyle.attributes.paragraph', ['centered' => [], 'alert' => []]);
+
+    expect(texstyleAttrs(texstyleNode('paragraph', [], [texstyleText('Call 911.')]), $html))->toBe($expected);
+})->with([
+    'a centered div' => ['<div class="alert alert-danger text-center" role="alert">Call 911.</div>', ['centered' => 'text-center', 'alert' => 'danger']],
+    'a paragraph, with another class' => ['<p class="mb-0 alert-danger alert">Call 911.</p>', ['centered' => null, 'alert' => 'danger']],
+    'only the base class' => ['<div class="alert">Call 911.</div>', ['centered' => null, 'alert' => null]],
+    'only the color class' => ['<div class="alert-danger">Call 911.</div>', ['centered' => null, 'alert' => null]],
+    'another color' => ['<div class="alert alert-info">Call 911.</div>', ['centered' => null, 'alert' => null]],
+    'a longer class name' => ['<div class="alert alert-dangerous">Call 911.</div>', ['centered' => null, 'alert' => null]],
+    'a box around paragraphs' => ['<div class="alert alert-danger"><p>Call 911.</p></div>', ['centered' => null, 'alert' => null]],
+]);
+
+it('adds no alert box to a heading, or where the host app does not define it', function (): void {
+    texstyleConfigureLooks();
+
+    expect(texstyleAttrs(texstyleNode('paragraph', [], [texstyleText('Call 911.')]), '<p class="alert alert-danger">Call 911.</p>'))
+        ->toBe(['centered' => null, 'lead' => null, 'id' => null]);
+
+    config()->set('statamic.bard_texstyle.attributes.heading', ['alert' => []]);
+
+    expect(texstyleAttrs(texstyleNode('heading', ['level' => 2], [texstyleText('Call 911.')]), '<h2 class="alert alert-danger">Call 911.</h2>'))
+        ->toBe(['level' => 2, 'alert' => null]);
+});
