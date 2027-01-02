@@ -55,7 +55,7 @@ class Division extends Node
     private static function isInCode(
         DOMNode $node
     ): bool {
-        for ($parent = $node->parentNode; $parent !== null; $parent = $parent->parentNode) {
+        for ($parent = $node->parentNode; $parent instanceof DOMNode; $parent = $parent->parentNode) {
             if ($parent->nodeName === 'pre') {
                 return true;
             }
