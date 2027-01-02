@@ -7,9 +7,12 @@ namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Page
 use DOMComment;
 use DOMNode;
 use DOMNodeList;
+use Illuminate\Support\Arr;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\BardContentAccumulator;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\BardParser;
+use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\BardTexstyleAttributeMapper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\BlockProcessorHelper;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\HeadingDemoter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\LinkProcessor;
@@ -510,6 +513,37 @@ class NonAcfBlockParser
     }
 
     /**
+     * Adds to each block of text the attributes its HTML sets, such as the look of a
+     * centered heading. Text without any is returned as it was given, so an attribute
+     * the site offers is not added as `null`.
+     *
+     * @param  array<array-key, mixed>  $bardContent  The Bard content
+     * @param  string  $html  The HTML it was parsed from
+     * @return array<array-key, mixed> The Bard content with the attributes
+     */
+    private static function withAttributes(
+        array $bardContent,
+        string $html
+    ): array {
+        foreach (BardTexstyleAttributeMapper::mapAttributes($bardContent, $html) as $key => $mapped) {
+            // The node's own attributes are among these. Leave out the ones the mapper
+            // fills in for the site
+            $attributes = \array_filter(
+                Arr::wrap(data_get($mapped, 'attrs')),
+                static fn (mixed $value): bool => $value !== null
+            );
+            $node = $bardContent[$key] ?? null;
+
+            if ($attributes !== [] && \is_array($node)) {
+                $node['attrs'] = $attributes;
+                $bardContent[$key] = $node;
+            }
+        }
+
+        return $bardContent;
+    }
+
+    /**
      * Finalizes accumulated non-ACF content into a uamsweb_block_content set.
      *
      * Concatenates processed HTML fragments (including Bard set HTML), preprocesses
@@ -569,10 +603,17 @@ class NonAcfBlockParser
         // Name each iframe the Bard content does not hold (#1371)
         VideoIframes::report($html, $bardContent);
 
+        // Name each picture still in the HTML: it became no set, and Bard drops it (#1405)
+        BardContentAccumulator::reportDroppedImages($html);
+
         // Check if the Bard content is empty after parsing
         if ($bardContent === []) {
             return null;
         }
+
+        // Keep the centered and lead looks, among other attributes (#1407). Headings are
+        // matched by their level, so this comes ahead of the demotion
+        $bardContent = self::withAttributes($bardContent, $processedHtml);
 
         // Apply heading demotion (h2→h3, h6→bold paragraph)
         $finalizedContent = $this->headingDemoter->demote($bardContent);

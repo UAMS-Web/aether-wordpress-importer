@@ -78,6 +78,16 @@ class HeadingDemoter
                         );
                     }, \is_array($content) ? $content : []),
                 ];
+
+                // Keep the attributes a paragraph has as well (#1407)
+                $kept = \array_filter(
+                    \array_intersect_key($attrs, \array_flip(['centered', 'id'])),
+                    static fn (mixed $value): bool => $value !== null
+                );
+
+                if ($kept !== []) {
+                    $node['attrs'] = $kept;
+                }
             } else {
                 // Demote heading level (e.g., h2→h3). Levels of six and above took
                 // the branch above, so this never exceeds six.
