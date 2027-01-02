@@ -128,27 +128,30 @@ class WpDetailsBlockProcessor implements BlockProcessorInterface
         string $innerContent,
         DOMNode $node
     ): string {
+        // Convert summary tags to headings in inner content
+        return $this->convertSummaryToHeading(
+            $innerContent,
+            $this->summaryHeadingLevel($node)
+        );
+    }
+
+    /**
+     * The heading level the summary of a Details block takes.
+     *
+     * @param  DOMNode  $node  The block's comment or element
+     * @return int One level below the heading before the block, at most 6, or 2 when none precedes it
+     */
+    public function summaryHeadingLevel(
+        DOMNode $node
+    ): int {
         // Find the first preceding heading level
         $precedingHeadingLevel = $this->findFirstPrecedingHeadingLevel(
             $node
         );
 
-        // Determine heading level for summary tags
-        $summaryHeadingLevel = $precedingHeadingLevel === null
-            ? 2 // Default to H2 if no preceding heading
-            : \min(
-                // convertSummaryToHeading() clamps to h6 again, so raising this
-                // cap does not change the result
-                // @pest-mutate-ignore: IncrementInteger
-                6,
-                $precedingHeadingLevel + 1
-            ); // One level lower than preceding heading, max H6
-
-        // Convert summary tags to headings in inner content
-        return $this->convertSummaryToHeading(
-            $innerContent,
-            $summaryHeadingLevel
-        );
+        return $precedingHeadingLevel === null
+            ? 2
+            : \min(6, $precedingHeadingLevel + 1);
     }
 
     /**
