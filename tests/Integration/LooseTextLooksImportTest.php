@@ -85,7 +85,7 @@ it('keeps the look of text outside the blocks of a page', function (string $html
 it('stores text without a look as it was', function (): void {
     $link = ['type' => 'link', 'attrs' => ['href' => 'https://example.com/']];
 
-    expect(looseTextBody('<h2>Our team</h2><h6>Hours</h6><p>Read <a href="https://example.com/">more</a>.</p>'))->toBe([
+    expect(looseTextBody('<h2>Our team</h2><h6>Hours</h6><p>Read <a href="https://example.com/">more</a>.</p><hr>'))->toBe([
         ['type' => 'heading', 'attrs' => ['level' => 3], 'content' => [['type' => 'text', 'text' => 'Our team']]],
         ['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'Hours', 'marks' => [['type' => 'bold']]]]],
         ['type' => 'paragraph', 'content' => [
@@ -93,5 +93,6 @@ it('stores text without a look as it was', function (): void {
             ['type' => 'text', 'text' => 'more', 'marks' => [$link]],
             ['type' => 'text', 'text' => '.'],
         ]],
+        ['type' => 'horizontalRule'],
     ]);
 });

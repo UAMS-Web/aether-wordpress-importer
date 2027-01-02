@@ -7,6 +7,7 @@ namespace UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Parsers\Page
 use DOMComment;
 use DOMNode;
 use DOMNodeList;
+use Illuminate\Support\Arr;
 use Symfony\Component\Console\Output\OutputInterface;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Assets\AssetImporter;
 use UAMSWeb\Aether\WordPressImporter\Services\WordPressImport\Utilities\BardContentAccumulator;
@@ -525,19 +526,16 @@ class NonAcfBlockParser
         string $html
     ): array {
         foreach (BardTexstyleAttributeMapper::mapAttributes($bardContent, $html) as $key => $mapped) {
+            // The node's own attributes are among these. Leave out the ones the mapper
+            // fills in for the site
+            $attributes = \array_filter(
+                Arr::wrap(data_get($mapped, 'attrs')),
+                static fn (mixed $value): bool => $value !== null
+            );
             $node = $bardContent[$key] ?? null;
-            $attributes = \is_array($mapped) ? ($mapped['attrs'] ?? null) : null;
 
-            if (! \is_array($node) || ! \is_array($attributes)) {
-                continue;
-            }
-
-            // Leave out the attributes the mapper fills in for the site
-            $attributes = \array_filter($attributes, static fn (mixed $value): bool => $value !== null);
-
-            if ($attributes !== []) {
-                $own = $node['attrs'] ?? null;
-                $node['attrs'] = [...(\is_array($own) ? $own : []), ...$attributes];
+            if ($attributes !== [] && \is_array($node)) {
+                $node['attrs'] = $attributes;
                 $bardContent[$key] = $node;
             }
         }

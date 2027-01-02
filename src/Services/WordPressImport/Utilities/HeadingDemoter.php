@@ -81,7 +81,7 @@ class HeadingDemoter
 
                 // Keep the attributes a paragraph has as well (#1407)
                 $kept = \array_filter(
-                    \array_intersect_key($attrs, ['centered' => true, 'id' => true]),
+                    \array_intersect_key($attrs, \array_flip(['centered', 'id'])),
                     static fn (mixed $value): bool => $value !== null
                 );
 
